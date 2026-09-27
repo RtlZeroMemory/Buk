@@ -219,8 +219,10 @@ building profile, runs `BorrowMatrixSampleTests`, a bounded, deterministic
 sample of the borrow matrix
 ([BORROW-MATRIX-001](../roadmap/slices/BORROW-MATRIX-001.md) part 2): the
 pairwise set of a fixed seed, 100 programs of the full product seeded by the
-base commit, and every stored known-hole program. It fails on an internal
-error, wrong code or a case it could not judge. `validate` and the train set
+base commit, every stored known-hole program and every hand-written
+regression of the store. It fails on an internal error (a case whose compile
+exceeds the case limit is one), wrong code, a case it could not judge or a
+stale known-failure mark. `validate` and the train set
 `BUK_BORROW_MATRIX_BASE` to the candidate's base identity, so the receipt's
 base reproduces the sample ([format and commands](../tests/borrow-matrix/README.md#the-s3-sample)).
 The rest of the matrix runs on demand only; there is no scheduled run.

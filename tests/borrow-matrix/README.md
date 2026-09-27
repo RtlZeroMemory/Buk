@@ -17,7 +17,8 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   - `sf1/` and `sf2/`: the 18 source-free (two-package) probes;
   - `mall/`: the 287 programs of the audit's matrix prototype.
 - `t1/`: programs this slice found outside the audit (today one: a closure
-  literal in both a library and its consumer fails to link, LNK006).
+  literal in both a library and its consumer fails to link, LNK006; it carries
+  a `known-failure` mark).
 - `m6/`: the 34 programs of [CALL-ACCESS-002](../../roadmap/slices/CALL-ACCESS-002.md)
   (slice M6), found by M2's review outside the audit: a Change pass of a field
   of an array element (`i1-`), a write through a write token held by Look
@@ -31,6 +32,9 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   generic `T` or an associated type (`g-`, `a-`), a closure that captures a
   write token and forwards it by Look (`c-`), and their source-free copies
   (`sf-`). Run them with `-Path tests/borrow-matrix/m8`.
+- Every directory beside `audit/` holds hand-written regressions: the S3
+  sample runs all of them ([below](#the-s3-sample)), so a new one needs no
+  registration.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 
@@ -68,8 +72,8 @@ explains only programs without source dependencies; for the others the
 snapshot records its SVC007 refusal). `compare` exits 1 when a case differs.
 
 A run writes `results.json` and `report.md` into its directory (default
-`.buk/borrow-matrix/<timestamp>`) and exits 1 when a case has an internal error
-(`-FailOn` names other classes). `-Jobs` sets the worker processes (default
+`.buk/borrow-matrix/<timestamp>`) and exits 1 when a case has an internal error,
+a tool error or a stale known-failure mark (`-FailOn` names other classes). `-Jobs` sets the worker processes (default
 half the hardware threads, at most 8); each worker has its own compiler cache
 under `.buk/borrow-matrix/cache`, never the user's cache.
 
@@ -94,8 +98,46 @@ every building S3 profile (`stdlib-core` among them), and alone with
 - a sample of 100 distinct programs of the full product (`sample:100`) whose
   seed is the base commit's first eight hexadecimal digits without the sign
   bit, so successive landings check different programs;
-- the fixed core: every program of this store with a `hole:` directive (133
-  today), so a fixed hole cannot silently reopen.
+- the fixed core, so a fixed hole or a fixed bug cannot silently reopen:
+  - every program of this store with a `hole:` directive (133 today);
+  - every hand-written regression: each program outside `audit/` (`m6/`,
+    `m7/`, `m8/`, `t1/` and any directory added beside them; 131
+    today), whether or not it names a hole.
+
+A case that fails for a known reason outside the sample's concern carries a
+`known-failure` mark ([case format](#case-format)): it is reported as
+`known-failure` and does not fail the sample while its outcome still has the
+marked class and diagnostic ID. When the case starts passing or fails
+differently, it becomes `stale-known-failure`, which fails the sample until
+the mark is updated or removed.
+
+**The case limit.** Each case's compile (its grants, its build and, for a
+snapshot, `bukc explain borrow`) must finish within `$CaseSeconds` of
+`tools/borrow-matrix.ps1`, which the plan passes to the in-process engine as
+`caseSeconds`. It is 360 s, about eleven times the slowest compile measured on
+2026-09-27 (8 workers on 16 hardware threads, the machine loaded by other
+lanes): 15.4 s in-process over the whole sample, and 32.6 s from the command
+line over the hand-written regressions with a cold worker cache. A compile
+over the limit is an `internal-error` whose failure reads `timed out after N
+s`, so a hanging or looping compiler fails that one case and never holds the
+run:
+- from the command line the runner kills the bukc process with its process
+  tree, by its PID;
+- in-process the engine cannot stop the compile (.NET cannot abort a thread
+  and the compiler takes no cancellation); it abandons the compile's
+  background thread, which runs on until it ends or the test host exits, and
+  judges the next case.
+
+After three compiles timed out (`$StopAfterTimeouts`, the plan's
+`stopAfterTimeouts`), an engine (each command-line worker, or the in-process
+engine as a whole) builds no further case; the rest are tool errors that say
+why. A compiler that hangs on every case so costs at most three case limits
+(about one in-process, where the workers time out together), not one per
+case.
+
+The run of an accepted program has its own limit (60 s from the command line,
+two minutes in-process); a program that does not exit in time is wrong code.
+The report and the test output name the slowest compile beside the limit.
 
 `borrow-matrix.ps1 plan -Output <new directory>` writes the cases and
 `plan.json` (the base commit, the seed, the generator and runner revisions,
@@ -104,10 +146,10 @@ the corpus runner does (about one second of thread time per case against
 seven from the command line), and writes each outcome in this runner's worker
 format; `borrow-matrix.ps1 classify -Output <directory>` then classifies them,
 writes `results.json` and `report.md` (with the compiler identity: a digest of
-every compiler assembly) and exits 1 on an **internal error, wrong code or a
-tool error** (a case without a readable outcome is a tool error). A false
-rejection, a wrong diagnostic or a twin mismatch is reported, not gated: the
-open holes produce them on purpose. The test prints the plan and the counts
+every compiler assembly) and exits 1 on an **internal error, wrong code, a
+tool error or a stale known-failure mark** (a case without a readable outcome
+is a tool error). A false rejection, a wrong diagnostic, a twin mismatch or a
+known failure is reported, not gated: the open holes produce them on purpose. The test prints the plan and the counts
 into its output, which the S3 test evidence (TRX) keeps.
 
 The base commit is `BUK_BORROW_MATRIX_BASE` when set (`validate` and the train
@@ -139,9 +181,15 @@ line:
 // expect-verdict: reject SEM202 or accept 42 either (only for a program that is safe either way)
 // expect-verdict: unsupported <reason>       outside the oracle: only "no internal error" applies
 // hole: H-01, H-04                           the audit holes the case belongs to
+// known-failure: internal-error LNK006 <reason>   a known failure (internal-error, false-rejection or wrong-diagnostic, with its diagnostic ID)
 // matrix: C=split K=direct W=write X=plain U=after B=same   generated coordinates
 // twin: m-split-direct-write-plain-after-same.buk block      a rewrite of that case
 ```
+
+A `known-failure` mark names a failure outside the matrix's concern (such as a
+codegen bug) that the case shows today. It matches an outcome of its class
+whose diagnostics or failure text name its diagnostic ID; any other outcome,
+a pass included, is `stale-known-failure`.
 
 A comment whose text starts with a lowercase `key:` must be one of these keys
 (the corpus keys `corpus`, `expect-exit`, `expect-stdout` and `expect-error`
@@ -161,6 +209,8 @@ The audit's own expectation text is kept as `// Audit expectation: …`.
 | `unsupported` | the case states no verdict the oracle can check; the reason is in its header |
 | `no-verdict` | the case has no `expect-verdict` (a corpus file in a snapshot) |
 | `tool-error` | the runner could not build the case (an invalid header, a failed grant) |
+| `known-failure` | the case has a `known-failure` mark and still fails with its class and diagnostic ID; reported, not gated |
+| `stale-known-failure` | the case has a `known-failure` mark and passes or fails differently: update or remove the mark (gated) |
 
 An expected exit code does not prove memory safety: an accepted program can
 read freed memory and still return the expected byte (H-08 did). Compile

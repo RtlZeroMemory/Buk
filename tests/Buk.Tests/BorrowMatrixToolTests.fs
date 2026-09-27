@@ -13,14 +13,18 @@
 // classify, and the store's headers).
 // `BorrowMatrixSampleTests` is the S3 gate of the matrix: borrow-matrix.ps1 `plan` writes the S3
 // sample (the pairwise set of a fixed seed, 100 programs of the full product seeded by the base
-// commit, and the store's known-hole programs), `BorrowMatrixEngine` builds and runs every case
-// in-process, and `classify` fails the test on an internal error, wrong code or a tool error.
+// commit, and the fixed core: the store's known-hole programs and every hand-written regression
+// outside audit/), `BorrowMatrixEngine` builds and runs every case in-process, each compile within
+// the plan's case limit, and `classify` fails the test on an internal error (a compile over the
+// limit is one), wrong code, a tool error or a stale known-failure mark.
 // Why and how:
 // From the command line a case costs a bukc process start, JIT and the re-verification of Std.Kernel
 // (about seven seconds of thread time), in-process about one, so the gate builds in-process, as the
 // corpus runner does. The engine only builds, runs and records: it writes each case's outcome in the
 // format of the runner's worker, and borrow-matrix.ps1 stays the one owner of the case format, the
-// plan, the oracle and the classes. A generated case needs no F# change. BUK_BORROW_MATRIX_BASE fixes
+// plan, the case limit, the oracle and the classes. A generated case needs no F# change. A compile
+// over the limit cannot be stopped in-process; the engine abandons its thread and fails the case,
+// so one hanging compile never holds the suite. BUK_BORROW_MATRIX_BASE fixes
 // the base commit (validate sets it to the candidate's base), so every sample is reproducible from
 // its base commit.
 // tests/borrow-matrix/README.md is the format reference.
@@ -75,21 +79,33 @@ module internal BorrowMatrixEngine =
           Manifest: string option
           Dependencies: string list }
 
+    /// A planned run: the time limit of one case's compile (the runner's caseSeconds), the number
+    /// of timed-out compiles after which the engine builds no further case (stopAfterTimeouts) and
+    /// its cases.
+    type Plan =
+        { CaseLimit: TimeSpan
+          StopAfterTimeouts: int
+          Cases: PlannedCase list }
+
     let readPlan (runDirectory: string) =
         use document =
             JsonDocument.Parse(File.ReadAllText(Path.Combine(runDirectory, "plan.json")))
 
-        [ for case in document.RootElement.GetProperty("cases").EnumerateArray() ->
-              let manifest = case.GetProperty "manifest"
+        { CaseLimit = TimeSpan.FromSeconds(document.RootElement.GetProperty("caseSeconds").GetInt32() |> float)
+          StopAfterTimeouts = document.RootElement.GetProperty("stopAfterTimeouts").GetInt32()
+          Cases =
+            [ for case in document.RootElement.GetProperty("cases").EnumerateArray() ->
+                  let manifest = case.GetProperty "manifest"
 
-              { Id = case.GetProperty("id").GetString()
-                Directory = case.GetProperty("directory").GetString()
-                Manifest =
-                  if manifest.ValueKind = JsonValueKind.Null then
-                      None
-                  else
-                      Some(manifest.GetString())
-                Dependencies = [ for dependency in case.GetProperty("deps").EnumerateArray() -> dependency.GetString() ] } ]
+                  { Id = case.GetProperty("id").GetString()
+                    Directory = case.GetProperty("directory").GetString()
+                    Manifest =
+                      if manifest.ValueKind = JsonValueKind.Null then
+                          None
+                      else
+                          Some(manifest.GetString())
+                    Dependencies =
+                      [ for dependency in case.GetProperty("deps").EnumerateArray() -> dependency.GetString() ] } ] }
 
     let private text (value: string) : JsonNode = JsonValue.Create value
     let private number (value: int) : JsonNode = JsonValue.Create value
@@ -110,6 +126,7 @@ module internal BorrowMatrixEngine =
         node["failure"] <- (failure |> Option.map text |> Option.toObj)
         node["stdout"] <- (stdout |> Option.map text |> Option.toObj)
         node["explain"] <- null
+        node["seconds"] <- null
         node
 
     let private failed kind (compilerExit: int option) (failure: string) =
@@ -198,7 +215,9 @@ module internal BorrowMatrixEngine =
         with error when error.Message.Contains("did not exit within", StringComparison.Ordinal) ->
             outcome "accepted" (Some 0) (text "timeout") [] None None
 
-    let private judge (case: PlannedCase) manifest =
+    /// Grants the case's authority and builds it: the compile whose time the case limit bounds.
+    /// A failed compile is its outcome; a built one is the artifact to run.
+    let compile (case: PlannedCase) manifest : Result<BuildArtifact, JsonNode> =
         let granted =
             try
                 match Corpus.grantedPackages case.Dependencies with
@@ -211,7 +230,7 @@ module internal BorrowMatrixEngine =
                 Error $"grant failed: {error.Message}"
 
         match granted with
-        | Error failure -> failed "tool-error" None failure
+        | Error failure -> Error(failed "tool-error" None failure)
         | Ok() ->
             let built =
                 try
@@ -220,23 +239,83 @@ module internal BorrowMatrixEngine =
                     Error $"internal compiler error: the compiler threw {error.GetType().Name}: {error.Message}"
 
             match built with
-            | Error failure -> failed "internal" None failure
-            | Ok(Error failure) -> judgeFailure case.Directory (fun () -> Service.rootDiagnosticSource manifest) failure
-            | Ok(Ok artifact) -> runExecutable case.Directory artifact
+            | Error failure -> Error(failed "internal" None failure)
+            | Ok(Error failure) ->
+                Error(judgeFailure case.Directory (fun () -> Service.rootDiagnosticSource manifest) failure)
+            | Ok(Ok artifact) -> Ok artifact
 
-    /// Builds (and, when accepted, runs) one planned case and writes its outcome.json. A passing
-    /// case keeps only its outcome, as the worker's cases do; the others keep their packages.
-    let buildCase (case: PlannedCase) =
+    // The stack of a compile thread: larger than a thread-pool thread's, so the compile has at
+    // least the stack it has on the corpus runner's threads.
+    let private compileStack = 16 * 1024 * 1024
+
+    /// Runs `work` on its own background thread and waits at most `limit`; None when it did not
+    /// finish. .NET cannot stop a thread and the compiler takes no cancellation, so a compile over
+    /// the limit is abandoned: its thread runs on (a background thread never holds the test host
+    /// open) and the caller fails the case instead of waiting for it.
+    let within (limit: TimeSpan) (work: unit -> 'T) : 'T option =
+        let result = ref None
+
+        let thread =
+            Threading.Thread(
+                (fun () ->
+                    result.Value <-
+                        Some(
+                            try
+                                Ok(work ())
+                            with error ->
+                                Error error
+                        )),
+                compileStack
+            )
+
+        thread.IsBackground <- true
+        thread.Start()
+
+        if not (thread.Join limit) then
+            None
+        else
+            match result.Value with
+            | Some(Ok value) -> Some value
+            | Some(Error error) ->
+                Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw()
+                None
+            | None -> failwith "the compile thread ended without a result"
+
+    let private writeOutcome (case: PlannedCase) (node: JsonNode) =
+        File.WriteAllText(Path.Combine(case.Directory, "outcome.json"), node.ToJsonString())
+
+    /// Compiles one planned case with `compileCase` within `limit` (and, when accepted, runs it),
+    /// writes its outcome.json with the compile's seconds and says whether the compile timed out.
+    /// A compile over the limit is an internal error that says so. A passing case keeps only its
+    /// outcome, as the worker's cases do; the others keep their packages.
+    let buildCaseWith
+        (compileCase: PlannedCase -> string -> Result<BuildArtifact, JsonNode>)
+        (limit: TimeSpan)
+        (case: PlannedCase)
+        =
         match case.Manifest with
-        | None -> ()
+        | None -> false
         | Some manifest ->
-            let node =
-                try
-                    judge case manifest
-                with error ->
-                    failed "tool-error" None $"the engine failed: {error.Message}"
+            let timer = Stopwatch.StartNew()
 
-            File.WriteAllText(Path.Combine(case.Directory, "outcome.json"), node.ToJsonString())
+            let timedOut, (node: JsonNode) =
+                try
+                    match within limit (fun () -> compileCase case manifest) with
+                    | None ->
+                        true,
+                        failed
+                            "internal"
+                            None
+                            $"timed out after {limit.TotalSeconds:F0} s: the in-process compile did not finish (its thread is abandoned)"
+                    | Some(Error refused) -> false, refused
+                    | Some(Ok artifact) ->
+                        timer.Stop()
+                        false, runExecutable case.Directory artifact
+                with error ->
+                    false, failed "tool-error" None $"the engine failed: {error.Message}"
+
+            node["seconds"] <- JsonValue.Create(Math.Round(timer.Elapsed.TotalSeconds, 1))
+            writeOutcome case node
 
             match node["kind"].GetValue<string>() with
             | "accepted"
@@ -248,6 +327,34 @@ module internal BorrowMatrixEngine =
                     | :? IOException
                     | :? UnauthorizedAccessException -> ()
             | _ -> ()
+
+            timedOut
+
+    /// Builds every case of `plan` with `workers` parallel workers and returns how many compiles
+    /// timed out. Once the plan's StopAfterTimeouts compiles have timed out, no further case is
+    /// built: each is a tool error that says why, so a compiler that hangs on every case costs at
+    /// most StopAfterTimeouts case limits and abandons at most StopAfterTimeouts + workers - 1
+    /// threads, not one per case.
+    let buildPlan (compileCase: PlannedCase -> string -> Result<BuildArtifact, JsonNode>) (plan: Plan) workers =
+        let timedOut = ref 0
+
+        let buildOne (case: PlannedCase) =
+            if
+                case.Manifest.IsSome
+                && Threading.Volatile.Read(&timedOut.contents) >= plan.StopAfterTimeouts
+            then
+                failed
+                    "tool-error"
+                    None
+                    $"not built: the engine stopped after {plan.StopAfterTimeouts} compile(s) timed out"
+                |> writeOutcome case
+            elif buildCaseWith compileCase plan.CaseLimit case then
+                Threading.Interlocked.Increment(&timedOut.contents) |> ignore
+
+        Parallel.ForEach(plan.Cases, ParallelOptions(MaxDegreeOfParallelism = workers), buildOne)
+        |> ignore
+
+        timedOut.Value
 
 [<Trait("Category", "BorrowMatrix")>]
 type BorrowMatrixToolTests() =
@@ -441,6 +548,75 @@ type BorrowMatrixToolTests() =
                 Assert.Contains("unknown selection", output))
 
     [<Fact>]
+    member _.``a compile over the case limit fails that case as timed out and does not hang``() =
+        Helpers.withArtifactRoot "borrow-matrix-case-limit" (fun artifacts ->
+            use release = new Threading.ManualResetEventSlim(false)
+
+            let planned name =
+                let directory = Path.Combine(artifacts, name)
+                Directory.CreateDirectory directory |> ignore
+
+                ({ Id = $"generated/{name}.buk"
+                   Directory = directory
+                   Manifest = Some(Path.Combine(directory, "buk.toml"))
+                   Dependencies = [] }
+                : BorrowMatrixEngine.PlannedCase)
+
+            let recorded (case: BorrowMatrixEngine.PlannedCase) =
+                JsonNode.Parse(File.ReadAllText(Path.Combine(case.Directory, "outcome.json")))
+
+            try
+                // Compiles that do not finish within the limit: they wait for the end of the test, and
+                // for at most two minutes, so a broken limit fails this test instead of hanging it.
+                let hanging = [ for index in 1..4 -> planned $"hanging-{index}" ]
+
+                let plan: BorrowMatrixEngine.Plan =
+                    { CaseLimit = TimeSpan.FromSeconds 1.0
+                      StopAfterTimeouts = 2
+                      Cases = hanging }
+
+                let timer = Stopwatch.StartNew()
+
+                let timedOut =
+                    BorrowMatrixEngine.buildPlan
+                        (fun _ _ ->
+                            release.Wait(TimeSpan.FromMinutes 2.0) |> ignore
+                            Error(JsonObject() :> JsonNode))
+                        plan
+                        1
+
+                Assert.True(timer.Elapsed < TimeSpan.FromSeconds 30.0, $"the timed-out plan took {timer.Elapsed}")
+                Assert.Equal(2, timedOut)
+                let nodes = hanging |> List.map recorded
+                let kinds = nodes |> List.map (fun node -> node["kind"].GetValue<string>())
+                Assert.Equal<string list>([ "internal"; "internal"; "tool-error"; "tool-error" ], List.sort kinds)
+
+                for node in nodes do
+                    let failure = node["failure"].GetValue<string>()
+
+                    if node["kind"].GetValue<string>() = "internal" then
+                        Assert.StartsWith("timed out after 1 s: ", failure)
+                        Assert.True(node["seconds"].GetValue<float>() >= 1.0)
+                    else
+                        Assert.Equal("not built: the engine stopped after 2 compile(s) timed out", failure)
+
+                // A compile that throws is the engine's failure, never a verdict.
+                let throwing = planned "throwing"
+
+                let throwingTimedOut =
+                    BorrowMatrixEngine.buildCaseWith
+                        (fun _ _ -> failwith "broken engine")
+                        (TimeSpan.FromSeconds 30.0)
+                        throwing
+
+                Assert.False throwingTimedOut
+                let node = recorded throwing
+                Assert.Equal("tool-error", node["kind"].GetValue<string>())
+                Assert.Contains("broken engine", node["failure"].GetValue<string>())
+            finally
+                release.Set())
+
+    [<Fact>]
     member _.``the runner's self-test passes``() =
         let exitCode, output =
             BorrowMatrixTools.pwsh
@@ -465,7 +641,33 @@ type BorrowMatrixSampleTests(output: ITestOutputHelper) =
 
             output.WriteLine planOutput
             Assert.True((planned = 0), $"borrow-matrix.ps1 plan exited {planned}: {planOutput}")
-            let cases = BorrowMatrixEngine.readPlan run
+            let plan = BorrowMatrixEngine.readPlan run
+            let cases = plan.Cases
+            let store = Path.Combine(BorrowMatrixTools.root, "tests", "borrow-matrix")
+            let planned = cases |> List.map _.Id |> set
+
+            // The fixed core holds every hand-written regression: each stored program outside audit/.
+            let regressions =
+                Directory.EnumerateFiles(store, "*.buk", SearchOption.AllDirectories)
+                |> Seq.map (fun file ->
+                    if
+                        Path.GetFileName file = "main.buk"
+                        && File.Exists(Path.Combine(Path.GetDirectoryName file, "lib.buk"))
+                    then
+                        Path.GetDirectoryName file
+                    else
+                        file)
+                |> Seq.filter (fun path -> Path.GetFileName path <> "lib.buk")
+                |> Seq.map (fun path -> Path.GetRelativePath(BorrowMatrixTools.root, path).Replace('\\', '/'))
+                |> Seq.filter (fun id -> not (id.StartsWith("tests/borrow-matrix/audit/", StringComparison.Ordinal)))
+                |> Seq.distinct
+                |> Seq.toList
+
+            Assert.NotEmpty regressions
+
+            for id in regressions do
+                Assert.True(planned.Contains id, $"the S3 plan leaves out the regression {id}")
+
             let engine = JsonObject()
             engine["engine"] <- JsonValue.Create "in-process"
             engine["compiler"] <- JsonValue.Create AppContext.BaseDirectory
@@ -473,25 +675,26 @@ type BorrowMatrixSampleTests(output: ITestOutputHelper) =
             let workers = max 1 (Environment.ProcessorCount / 2)
             let timer = Stopwatch.StartNew()
 
-            Parallel.ForEach(cases, ParallelOptions(MaxDegreeOfParallelism = workers), BorrowMatrixEngine.buildCase)
-            |> ignore
+            let timedOut = BorrowMatrixEngine.buildPlan BorrowMatrixEngine.compile plan workers
 
             output.WriteLine
-                $"built {cases.Length} case(s) in-process in {timer.Elapsed.TotalSeconds:F0} s with {workers} worker(s)"
+                $"built {cases.Length} case(s) in-process in {timer.Elapsed.TotalSeconds:F0} s with {workers} worker(s); case limit {plan.CaseLimit.TotalSeconds:F0} s, {timedOut} timed out"
 
             let classified, report =
                 BorrowMatrixTools.pwsh limit [ runner; "classify"; "-Output"; run ]
 
             output.WriteLine report
 
-            let notOk =
+            let reportText =
                 let path = Path.Combine(run, "report.md")
+                if File.Exists path then File.ReadAllText path else ""
 
-                if File.Exists path then
-                    let text = File.ReadAllText path
-                    let start = text.IndexOf("## Cases that are not ok", StringComparison.Ordinal)
-                    if start < 0 then "" else text.Substring start
-                else
-                    ""
+            for line in reportText.Split('\n') do
+                if line.StartsWith("Slowest compile:", StringComparison.Ordinal) then
+                    output.WriteLine line
+
+            let notOk =
+                let start = reportText.IndexOf("## Cases that are not ok", StringComparison.Ordinal)
+                if start < 0 then "" else reportText.Substring start
 
             Assert.True((classified = 0), $"borrow-matrix.ps1 classify exited {classified}: {report}\n{notOk}"))

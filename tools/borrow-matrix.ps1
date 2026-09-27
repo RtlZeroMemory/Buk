@@ -18,14 +18,16 @@
 #   plan      writes the cases of the S3 sample into a new run directory, one
 #             package per case, and plan.json: the pairwise set of a fixed
 #             seed, a 100-case sample of the full product seeded by the base
-#             commit, and the fixed core of the store's known-hole programs;
+#             commit, and the fixed core: the store's known-hole programs and
+#             every hand-written regression (each program outside audit/);
 #   classify  reads the outcome.json that an engine wrote for each case of a
 #             planned run, classifies them like `run`, writes results.json and
 #             report.md, and exits 1 when a class of the plan's failOn occurs
 #             (a case without an outcome is a tool error);
-#   selftest  checks the header grammar, the verdict classes, the twin
-#             comparison, the base seed and classify on synthetic outcomes,
-#             without a compiler.
+#   selftest  checks the header grammar (known-failure marks included), the
+#             verdict classes, the twin comparison, the base seed, classify on
+#             synthetic outcomes and the case limit with a fake compiler that
+#             never exits, without a real compiler.
 # Why and how: tests/borrow-matrix/README.md is the format reference. A case is
 # one .buk file (package `probe`, entry src/main.buk), a directory holding
 # main.buk and lib.buk (a source-free case: lib.buk is module Lib of a separate
@@ -38,6 +40,10 @@
 # written. Every internal error (bukc exit 2, 3, 4, 5 or 64, `internal compiler
 # error` or `infrastructure:` text) is its own class whatever the expectation,
 # and `run` exits 1 when any case has one (oracle 5 of the audit's section 6.3).
+# A compile over the case limit ($CaseSeconds) is one: bukc's process tree is
+# killed by PID. A known-failure mark keeps a case with a known outside failure
+# from failing a run while it still fails that way, and fails the run once it
+# does not.
 # `run` and `snapshot` build through the bukc command line; a plan's cases are
 # built by the in-process engine of the test suite, which writes the outcome
 # format of this file's worker, so this file stays the one owner of the case
@@ -65,7 +71,7 @@ param(
     [string] $Baseline,
     [ValidateRange(1, 64)] [int] $Jobs = [Math]::Max(1, [Math]::Min(8, [int][Math]::Floor([Environment]::ProcessorCount / 2))),
     # run: the classes that make the run exit 1.
-    [string[]] $FailOn = @('internal-error', 'tool-error'),
+    [string[]] $FailOn = @('internal-error', 'tool-error', 'stale-known-failure'),
     [string] $Bukc,
     [string] $RepositoryRoot,
     # worker (internal): the chunk file a worker process runs.
@@ -81,9 +87,11 @@ $RepositoryRoot = [IO.Path]::GetFullPath($RepositoryRoot)
 
 # The directives a case header may hold. The corpus keys are known so that the
 # corpus can be snapshotted; this runner ignores them (CorpusTests owns them).
-$MatrixKeys = @('deps', 'expect-verdict', 'hole', 'matrix', 'twin')
+$MatrixKeys = @('deps', 'expect-verdict', 'hole', 'known-failure', 'matrix', 'twin')
 $CorpusKeys = @('corpus', 'expect-exit', 'expect-stdout', 'expect-error')
-$ClassNames = @('ok', 'wrong-code', 'false-rejection', 'wrong-diagnostic', 'internal-error', 'twin-mismatch', 'unsupported', 'no-verdict', 'tool-error')
+$ClassNames = @('ok', 'wrong-code', 'false-rejection', 'wrong-diagnostic', 'internal-error', 'twin-mismatch', 'unsupported', 'no-verdict', 'tool-error', 'known-failure', 'stale-known-failure')
+# The classes a known-failure mark may name: each one's outcome carries a diagnostic ID.
+$MarkableClasses = @('internal-error', 'false-rejection', 'wrong-diagnostic')
 
 # Parses one expected verdict: `reject ID|ID`, `accept N`, both joined by ` or `
 # (precision cells that are safe either way), or `unsupported <reason>`.
@@ -109,7 +117,7 @@ function ConvertFrom-Verdict([string] $Text) {
 # Reads the comment block before the first code line. A `// key: value` line
 # with a lowercase key must be a known directive; free text starts otherwise.
 function Read-CaseHeader([string] $Text) {
-    $header = [ordered]@{ deps = @(); verdict = $null; holes = @(); matrix = $null; twinOf = $null; rewrite = $null }
+    $header = [ordered]@{ deps = @(); verdict = $null; holes = @(); knownFailure = $null; matrix = $null; twinOf = $null; rewrite = $null }
     $problems = [Collections.Generic.List[string]]::new()
     foreach ($line in @($Text -split "`n")) {
         $trimmed = $line.Trim()
@@ -127,6 +135,11 @@ function Read-CaseHeader([string] $Text) {
                 try { $header.verdict = ConvertFrom-Verdict $value } catch { $problems.Add($_.Exception.Message) }
             }
             'hole' { $header.holes += @($value -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+            'known-failure' {
+                if ($null -ne $header.knownFailure) { $problems.Add('duplicate known-failure'); continue }
+                if ($value -cnotmatch '\A(?<class>[a-z-]+)\s+(?<id>[A-Z]+[0-9]{3})\s+(?<reason>\S.*)\z' -or $MarkableClasses -cnotcontains $Matches.class) { $problems.Add("invalid known-failure '$value'; write 'known-failure: <$($MarkableClasses -join '|')> <diagnostic ID> <reason>'"); continue }
+                $header.knownFailure = [pscustomobject]@{ class = $Matches.class; id = $Matches.id; reason = $Matches.reason }
+            }
             'matrix' { $header.matrix = $value }
             'twin' {
                 if ($value -cnotmatch '\A(?<base>\S+)\s+(?<rewrite>[a-z-]+)\z') { $problems.Add("invalid twin '$value'; write 'twin: <base case> <rewrite>'"); continue }
@@ -212,6 +225,24 @@ function Select-MatrixCases($Cases, $Holes) {
 }
 
 # ---- Building and running one case ----
+
+# The time limit of one case's compile, in seconds, in both engines: its grants,
+# its build and (for a snapshot) its explanation together. The in-process engine
+# of BorrowMatrixSampleTests reads it from plan.json (caseSeconds). A compile over
+# the limit is an internal error whose failure starts `timed out after N s`; the
+# run of an accepted program has its own limit (a hang there is wrong code).
+# Measured on 2026-09-27 (16 hardware threads, 8 workers, the machine fully
+# loaded by other lanes): the slowest compile of the 548-case S3 sample took
+# 15.4 s in-process, and the slowest of the 131 hand-written regressions 32.6 s
+# from the command line with a cold worker cache. The limit is about eleven
+# times the slower.
+$CaseSeconds = 360
+# After this many compiles timed out, an engine (each command-line worker, or
+# the in-process engine as a whole) builds no further case; the rest are tool
+# errors that say why, so a compiler that hangs on every case costs at most
+# this many case limits, not one per case.
+$StopAfterTimeouts = 3
+$script:TimedOutCompiles = 0
 
 # Runs one child process with a time limit; stdin is an empty pipe.
 function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory, [hashtable] $Environment, [int] $Seconds) {
@@ -326,23 +357,45 @@ function ConvertTo-CaseDiagnostics([string] $CaseDirectory, $Document) {
 
 $InternalText = 'internal compiler error|infrastructure:'
 
+# The outcome of a case without a verdict: a tool error, or an internal error.
+function New-FailedOutcome([string] $Kind, [string] $Failure, $Seconds) {
+    return [pscustomobject][ordered]@{ kind = $Kind; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $Failure; stdout = $null; explain = $null; seconds = $Seconds }
+}
+
 # Builds one case (issuing the grants its build names), runs it when accepted
-# and returns its outcome. $Grants memoizes the grant packages per dependency set.
+# and returns its outcome with the seconds its compile took. $Grants memoizes the
+# grant packages per dependency set.
 function Invoke-MatrixCase($Case, [string] $Directory, [hashtable] $Environment, [hashtable] $Grants, [switch] $Explain) {
     if (Test-Path -LiteralPath $Directory) { Remove-Item -LiteralPath $Directory -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $Directory | Out-Null
-    $outcome = [ordered]@{ kind = $null; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $null; stdout = $null; explain = $null }
+    # The compile clock runs through the grants, the build and the explanation, not the program's run.
+    $compile = [Diagnostics.Stopwatch]::StartNew()
+    $outcome = Invoke-MatrixCaseSteps $Case $Directory $Environment $Grants $compile -Explain:$Explain
+    $outcome.seconds = [Math]::Round($compile.Elapsed.TotalSeconds, 1)
+    return $outcome
+}
+
+# One bukc child of a case, given what is left of the case's compile limit.
+function Invoke-CaseCompiler([string[]] $Arguments, [string] $Directory, [hashtable] $Environment, [Diagnostics.Stopwatch] $Compile) {
+    return Invoke-Child $Bukc $Arguments $Directory $Environment ([Math]::Max(1, $CaseSeconds - [int][Math]::Floor($Compile.Elapsed.TotalSeconds)))
+}
+
+function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environment, [hashtable] $Grants, [Diagnostics.Stopwatch] $Compile, [switch] $Explain) {
+    $outcome = [ordered]@{ kind = $null; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $null; stdout = $null; explain = $null; seconds = $null }
+    $timedOut = { param([string] $Step) $script:TimedOutCompiles++; New-FailedOutcome 'internal' "timed out after $CaseSeconds s: bukc $Step did not finish" $null }
     if ($Case.header.problems.Count) { $outcome.kind = 'tool-error'; $outcome.failure = 'invalid header: ' + ($Case.header.problems -join '; '); return [pscustomobject]$outcome }
     try { $manifest = New-CasePackage $Case $Directory } catch { $outcome.kind = 'tool-error'; $outcome.failure = $_.Exception.Message; return [pscustomobject]$outcome }
     $packageDirectory = Split-Path -Parent $manifest
     $grantKey = "$($Case.kind)|$(@($Case.header.deps) -join ',')"
     if ($Grants.ContainsKey($grantKey) -and $Grants[$grantKey].Count) {
-        $grant = Invoke-Child $Bukc (@('authority', 'grant', $manifest) + $Grants[$grantKey]) $Directory $Environment 120
+        $grant = Invoke-CaseCompiler (@('authority', 'grant', $manifest) + $Grants[$grantKey]) $Directory $Environment $Compile
+        if ($grant.timedOut) { return & $timedOut 'authority grant' }
         if ($grant.exitCode -ne 0) { $outcome.kind = 'tool-error'; $outcome.failure = "grant failed: $($grant.stderr.Trim())"; return [pscustomobject]$outcome }
     }
     $out = Join-Path $Directory 'out'
     for ($pass = 0; ; $pass++) {
-        $build = Invoke-Child $Bukc @('build', $manifest, '--out', $out, '--diagnostics', 'json') $Directory $Environment 600
+        $build = Invoke-CaseCompiler @('build', $manifest, '--out', $out, '--diagnostics', 'json') $Directory $Environment $Compile
+        if ($build.timedOut) { return & $timedOut 'build' }
         $document = Read-DiagnosticsDocument $build.stderr
         $pending = @(if ($build.exitCode -eq 1) { Get-DocumentDiagnostics $document | Where-Object { $_.id -ceq 'PRJ032' } })
         if (-not $pending.Count) { break }
@@ -354,13 +407,13 @@ function Invoke-MatrixCase($Case, [string] $Directory, [hashtable] $Environment,
         }
         if ($Grants.ContainsKey($grantKey)) { foreach ($package in $Grants[$grantKey]) { [void] $packages.Add($package) } }
         $Grants[$grantKey] = @($packages)
-        $grant = Invoke-Child $Bukc (@('authority', 'grant', $manifest) + @($packages)) $Directory $Environment 120
+        $grant = Invoke-CaseCompiler (@('authority', 'grant', $manifest) + @($packages)) $Directory $Environment $Compile
+        if ($grant.timedOut) { return & $timedOut 'authority grant' }
         if ($grant.exitCode -ne 0) { $outcome.kind = 'tool-error'; $outcome.failure = "grant failed: $($grant.stderr.Trim())"; return [pscustomobject]$outcome }
     }
     $outcome.bukcExit = $build.exitCode
     if ($document) { $outcome.diagnostics = @(ConvertTo-CaseDiagnostics $Directory $document) }
     $text = "$($build.stdout)`n$($build.stderr)"
-    if ($build.timedOut) { $outcome.kind = 'internal'; $outcome.failure = 'bukc did not finish within ten minutes'; return [pscustomobject]$outcome }
     if (($build.exitCode -notin @(0, 1)) -or ($text -match $InternalText) -or ($build.exitCode -eq 1 -and (-not $document -or $document.failure -cne 'diagnostics'))) {
         $outcome.kind = 'internal'
         $listed = @(Get-DocumentDiagnostics $document)
@@ -372,13 +425,16 @@ function Invoke-MatrixCase($Case, [string] $Directory, [hashtable] $Environment,
     $extension = if ($IsWindows) { '.exe' } else { '' }
     $executable = @(Get-ChildItem -LiteralPath $out -Recurse -File | Where-Object { $_.Extension -ceq $extension } | Sort-Object FullName)
     if ($executable.Count -ne 1) { $outcome.kind = 'tool-error'; $outcome.failure = "the build wrote $($executable.Count) executables, not one"; return [pscustomobject]$outcome }
+    $Compile.Stop()
     $run = Invoke-Child $executable[0].FullName @() $packageDirectory $null 60
+    $Compile.Start()
     $outcome.kind = 'accepted'
     $outcome.stdout = $run.stdout
     if ($run.timedOut) { $outcome.runExit = 'timeout' } else { $outcome.runExit = $run.exitCode }
     if ($Explain) {
         # The explanation names the case's files; the case directory becomes <case> so snapshots of two runs compare.
-        $explanation = Invoke-Child $Bukc @('explain', 'borrow', $manifest) $Directory $Environment 600
+        $explanation = Invoke-CaseCompiler @('explain', 'borrow', $manifest) $Directory $Environment $Compile
+        if ($explanation.timedOut) { return & $timedOut 'explain borrow' }
         $outcome.explain = if ($explanation.exitCode -eq 0) { $explanation.stdout.Replace("`r`n", "`n").Replace($Directory, '<case>').Replace($Directory.Replace('\', '/'), '<case>') } else { "explain borrow exited $($explanation.exitCode): $((@($explanation.stderr.Trim() -split "`n") | Select-Object -First 1).Trim())" }
     }
     return [pscustomobject]$outcome
@@ -403,6 +459,20 @@ function Get-MatrixClass($Verdict, $Outcome) {
     $ids = @($Outcome.diagnostics | ForEach-Object { $_.id } | Sort-Object -Unique)
     if ($ids.Count -and @($ids | Where-Object { $Verdict.reject -cnotcontains $_ }).Count -eq 0) { return 'ok' }
     return 'wrong-diagnostic'
+}
+
+# The class of a case with a known-failure mark: `known-failure` while the
+# outcome still has the marked class and names the marked diagnostic ID (in a
+# diagnostic or in the failure text), `stale-known-failure` otherwise, so a
+# case that starts passing or fails differently turns the run red until its
+# mark is updated or removed.
+function Get-CaseClass($Header, $Outcome) {
+    $class = Get-MatrixClass $Header.verdict $Outcome
+    $mark = $Header.knownFailure
+    if ($null -eq $mark) { return $class }
+    $named = @($Outcome.diagnostics | Where-Object { $_.id -ceq $mark.id }).Count -or "$($Outcome.failure)" -cmatch "(?<![A-Za-z0-9])$($mark.id)(?![0-9])"
+    if ($class -ceq $mark.class -and $named) { return 'known-failure' }
+    return 'stale-known-failure'
 }
 
 # What a twin must share with its base: the verdict (accepted with its exit code,
@@ -502,11 +572,11 @@ $OutcomeKinds = @('accepted', 'rejected', 'internal', 'tool-error')
 # The outcome an engine wrote for one case: a missing, unreadable or malformed
 # outcome is a tool error, never a verdict.
 function Read-CaseOutcome([string] $Path) {
-    $failure = { param([string] $Text) [pscustomobject]@{ kind = 'tool-error'; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $Text; stdout = $null; explain = $null } }
+    $failure = { param([string] $Text) New-FailedOutcome 'tool-error' $Text $null }
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return & $failure 'the engine wrote no outcome for this case (see worker-*.stderr.txt or the test output)' }
     try { $outcome = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -Depth 20 } catch { return & $failure "unreadable outcome: $($_.Exception.Message)" }
     if ($null -eq $outcome -or $outcome -isnot [pscustomobject] -or $outcome.PSObject.Properties.Name -notcontains 'kind' -or $OutcomeKinds -cnotcontains $outcome.kind) { return & $failure 'the outcome names no known kind' }
-    foreach ($name in @('bukcExit', 'runExit', 'diagnostics', 'failure', 'stdout', 'explain')) { if ($outcome.PSObject.Properties.Name -notcontains $name) { return & $failure "the outcome has no '$name'" } }
+    foreach ($name in @('bukcExit', 'runExit', 'diagnostics', 'failure', 'stdout', 'explain', 'seconds')) { if ($outcome.PSObject.Properties.Name -notcontains $name) { return & $failure "the outcome has no '$name'" } }
     return $outcome
 }
 
@@ -518,7 +588,7 @@ function Read-MatrixRecords($Cases, [string] $CaseRoot) {
             id = $case.id; kind = $case.kind; holes = @($case.header.holes); matrix = $case.header.matrix
             expected = $(if ($case.header.verdict) { $case.header.verdict } else { $null })
             twinOf = $case.header.twinOf; rewrite = $case.header.rewrite
-            outcome = $outcome; class = (Get-MatrixClass $case.header.verdict $outcome); twin = $null
+            knownFailure = $case.header.knownFailure; outcome = $outcome; class = (Get-CaseClass $case.header $outcome); twin = $null
         }
     }
     $records = @($records)
@@ -533,10 +603,16 @@ function Invoke-Worker {
     New-Item -ItemType Directory -Force -Path (Join-Path $chunk.cache 'store'), (Join-Path $chunk.cache 'key') | Out-Null
     $environment = @{ BUK_CACHE_DIR = (Join-Path $chunk.cache 'store'); BUK_CACHE_KEY_DIR = (Join-Path $chunk.cache 'key') }
     $grants = @{}
+    $script:TimedOutCompiles = 0
     foreach ($entry in @($chunk.cases)) {
         $case = New-MatrixCase $entry.kind $entry.path
-        try { $outcome = Invoke-MatrixCase $case $entry.directory $environment $grants -Explain:($chunk.explain -and $case.id -match '(^|/)memory-safety/') }
-        catch { $outcome = [pscustomobject]@{ kind = 'tool-error'; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $_.Exception.Message; stdout = $null; explain = $null } }
+        if ($script:TimedOutCompiles -ge $StopAfterTimeouts) {
+            $outcome = New-FailedOutcome 'tool-error' "not built: the worker stopped after $StopAfterTimeouts compile(s) timed out" $null
+        }
+        else {
+            try { $outcome = Invoke-MatrixCase $case $entry.directory $environment $grants -Explain:($chunk.explain -and $case.id -match '(^|/)memory-safety/') }
+            catch { $outcome = New-FailedOutcome 'tool-error' $_.Exception.Message $null }
+        }
         New-Item -ItemType Directory -Force -Path $entry.directory | Out-Null
         [IO.File]::WriteAllText((Join-Path $entry.directory 'outcome.json'), ($outcome | ConvertTo-Json -Depth 20), $utf8)
         # Passing cases keep only their outcome; the packages of the others stay for inspection.
@@ -603,6 +679,11 @@ function Write-MatrixReport($Records, [string] $RunDirectory, $Identity, $Holes,
     $lines.Add('| Class | Cases |')
     $lines.Add('| --- | --- |')
     foreach ($name in $ClassNames) { if ($counts[$name]) { $lines.Add("| $name | $($counts[$name]) |") } }
+    $timed = @($Records | Where-Object { $null -ne $_.outcome.seconds } | Sort-Object { [double] $_.outcome.seconds } -Descending)
+    if ($timed.Count) {
+        $lines.Add('')
+        $lines.Add("Slowest compile: $($timed[0].outcome.seconds) s (``$($timed[0].id)``); the case limit is $CaseSeconds s.")
+    }
     if ($Records | Where-Object { $_.twinOf }) {
         $lines.Add('')
         $lines.Add("Twins whose verdict differs from their base case (in any class): $twinDifferences.")
@@ -629,7 +710,8 @@ function Write-MatrixReport($Records, [string] $RunDirectory, $Identity, $Holes,
     foreach ($record in $notOk | Sort-Object class, id) {
         $twin = if ($record.twin -and $record.twin.Contains('baseSignature')) { " Twin of ``$($record.twin.base)`` ($($record.twin.rewrite)): base $($record.twin.baseSignature)." } elseif ($record.twin) { " Twin of ``$($record.twin.base)`` ($($record.twin.rewrite)): $($record.twin.note)." } else { '' }
         $holeText = if (@($record.holes).Count) { ' [' + (@($record.holes) -join ', ') + ']' } else { '' }
-        $lines.Add("- **$($record.class)** ``$($record.id)``$holeText$(if ($record.matrix) { " ($($record.matrix))" }): expected $(Format-Expected $record); got $(Format-Outcome $record).$twin")
+        $mark = if ($record.knownFailure) { " Marked known failure: $($record.knownFailure.class) $($record.knownFailure.id) ($($record.knownFailure.reason))$(if ($record.class -ceq 'stale-known-failure') { '; the outcome no longer matches it: update or remove the mark' })." } else { '' }
+        $lines.Add("- **$($record.class)** ``$($record.id)``$holeText$(if ($record.matrix) { " ($($record.matrix))" }): expected $(Format-Expected $record); got $(Format-Outcome $record).$twin$mark")
     }
     $unsupported = @($Records | Where-Object { $_.class -ceq 'unsupported' })
     if ($unsupported.Count) {
@@ -677,18 +759,20 @@ function Invoke-RunAction {
 
 # ---- The plan of the S3 sample ----
 
-# The classes that fail a planned run: an internal error (P2), wrong code (P1)
-# and a tool error (a case that could not be judged, such as one without an
-# outcome). A false rejection, a wrong diagnostic or a twin mismatch is
-# measured and reported, not gated: the holes the story has not fixed yet
-# produce them on purpose.
-$PlanFailOn = @('internal-error', 'wrong-code', 'tool-error')
+# The classes that fail a planned run: an internal error (P2), wrong code (P1),
+# a tool error (a case that could not be judged, such as one without an
+# outcome) and a stale known-failure mark. A false rejection, a wrong
+# diagnostic, a twin mismatch or a known failure is measured and reported, not
+# gated: the holes the story has not fixed yet produce them on purpose.
+$PlanFailOn = @('internal-error', 'wrong-code', 'tool-error', 'stale-known-failure')
 # The S3 sample: the pairwise set of one fixed seed, so every six-dimension pair
 # is checked on every landing, and a sample of the full product whose seed the
 # base commit gives, so successive landings check different programs.
 $S3PairsSeed = 1
 $S3SampleSize = 100
 $PlanSchema = 'buk.borrow-matrix-plan.v1'
+# The store's staged audit probes; every other stored program is a hand-written regression.
+$AuditPrefix = 'tests/borrow-matrix/audit/'
 
 # The base commit that seeds a plan: -Base, else BUK_BORROW_MATRIX_BASE (S3 sets
 # it to the candidate's base identity), else the merge base of HEAD and
@@ -740,8 +824,11 @@ function Invoke-PlanAction {
     if ($generated.Count -ne ($selections | ForEach-Object { $_.cases } | Measure-Object -Sum).Sum) { throw 'the generated programs differ from the cases the generator listed' }
     if ($selections[1].cases -ne $S3SampleSize) { throw "the rotating sample holds $($selections[1].cases) cases, not $S3SampleSize" }
     $store = @(Get-MatrixCases @(Join-Path $RepositoryRoot 'tests/borrow-matrix'))
-    # The S3 core: every stored program of a known hole, so a fixed hole cannot silently reopen.
-    $core = @($store | Where-Object { @($_.header.holes).Count })
+    # The fixed core: every stored program of a known hole, so a fixed hole cannot
+    # silently reopen, and every hand-written regression (each program outside
+    # audit/, the store's staged audit probes).
+    $core = @($store | Where-Object { @($_.header.holes).Count -or -not $_.id.StartsWith($AuditPrefix, [StringComparison]::Ordinal) })
+    $regressions = @($core | Where-Object { -not $_.id.StartsWith($AuditPrefix, [StringComparison]::Ordinal) }).Count
     if (-not $core.Count) { throw 'the plan has no stored case' }
     $caseRoot = Join-Path $runDirectory 'cases'
     $entries = @(foreach ($case in @($generated) + @($core)) {
@@ -752,8 +839,7 @@ function Invoke-PlanAction {
             $failure = if ($case.header.problems.Count) { 'invalid header: ' + ($case.header.problems -join '; ') } else { $null }
             if (-not $failure) { try { $manifest = New-CasePackage $case $directory } catch { $failure = $_.Exception.Message } }
             if ($failure) {
-                $outcome = [ordered]@{ kind = 'tool-error'; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $failure; stdout = $null; explain = $null }
-                [IO.File]::WriteAllText((Join-Path $directory 'outcome.json'), ($outcome | ConvertTo-Json -Depth 4), $utf8)
+                [IO.File]::WriteAllText((Join-Path $directory 'outcome.json'), ((New-FailedOutcome 'tool-error' $failure $null) | ConvertTo-Json -Depth 4), $utf8)
             }
             [ordered]@{ id = $case.id; kind = $case.kind; path = $case.path; directory = $directory; manifest = $manifest; deps = @($case.header.deps) }
         })
@@ -761,12 +847,13 @@ function Invoke-PlanAction {
         schemaVersion = $PlanSchema; plan = 's3'; base = $commit; seed = $rotating
         generatorRevision = $selections[0].generatorRevision
         runnerRevision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
-        failOn = $PlanFailOn; generatedRoot = $script:GeneratedRoot; selections = $selections; storeCases = $core.Count
-        sources = @(@($selections | ForEach-Object { "generated/$($_.name) ($($_.selection), seed $($_.seed))" }) + @('tests/borrow-matrix (programs with a hole)'))
+        failOn = $PlanFailOn; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; generatedRoot = $script:GeneratedRoot; selections = $selections
+        storeCases = $core.Count; regressionCases = $regressions
+        sources = @(@($selections | ForEach-Object { "generated/$($_.name) ($($_.selection), seed $($_.seed))" }) + @('tests/borrow-matrix (programs with a hole, and every program outside audit/)'))
         cases = $entries
     }
     [IO.File]::WriteAllText((Join-Path $runDirectory 'plan.json'), ($document | ConvertTo-Json -Depth 8), $utf8)
-    Write-Host "borrow-matrix plan s3: $($entries.Count) case(s) ($(($selections | ForEach-Object { "$($_.name) $($_.cases)" }) -join ', '), store $($core.Count)), base $commit, seed $rotating, generator $($document.generatorRevision.Substring(0, 16)) -> $runDirectory"
+    Write-Host "borrow-matrix plan s3: $($entries.Count) case(s) ($(($selections | ForEach-Object { "$($_.name) $($_.cases)" }) -join ', '), store $($core.Count) of which $regressions outside audit/), base $commit, seed $rotating, generator $($document.generatorRevision.Substring(0, 16)) -> $runDirectory"
 }
 
 # Classifies the outcomes of a planned run and writes its results.json and
@@ -881,6 +968,10 @@ function Test-ClassifySelf([scriptblock] $Check) {
             'missing' = @('accept 42', $null)
             'malformed' = @('accept 42', 'not json')
             'unknown-kind' = @('accept 42', [ordered]@{ kind = 'built' })
+            'timed-out' = @('accept 42', [ordered]@{ kind = 'internal'; failure = "timed out after $CaseSeconds s: bukc build did not finish"; seconds = $CaseSeconds })
+            'known' = @("accept 42`n// known-failure: internal-error LNK006 a duplicate symbol", [ordered]@{ kind = 'internal'; failure = 'bukc exit 2: LNK006 duplicate symbol' })
+            'known-passes' = @("accept 42`n// known-failure: internal-error LNK006 a duplicate symbol", [ordered]@{ kind = 'accepted'; runExit = 42 })
+            'known-other-id' = @("accept 42`n// known-failure: internal-error LNK006 a duplicate symbol", [ordered]@{ kind = 'internal'; failure = 'bukc exit 5: MIR900 LNK0060 broken' })
         }
         $entries = foreach ($name in $specs.Keys) {
             $file = Join-Path $programs "$name.buk"
@@ -891,7 +982,7 @@ function Test-ClassifySelf([scriptblock] $Check) {
             $outcome = $specs[$name][1]
             if ($outcome -is [string]) { [IO.File]::WriteAllText((Join-Path $directory 'outcome.json'), $outcome, $utf8) }
             elseif ($null -ne $outcome) {
-                $full = [ordered]@{ kind = $null; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $null; stdout = $null; explain = $null }
+                $full = [ordered]@{ kind = $null; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $null; stdout = $null; explain = $null; seconds = 1.5 }
                 foreach ($key in $outcome.Keys) { $full[$key] = $outcome[$key] }
                 [IO.File]::WriteAllText((Join-Path $directory 'outcome.json'), ($full | ConvertTo-Json -Depth 4), $utf8)
             }
@@ -911,7 +1002,11 @@ function Test-ClassifySelf([scriptblock] $Check) {
         foreach ($record in (Get-Content -LiteralPath (Join-Path $run 'results.json') -Raw | ConvertFrom-Json -Depth 24).cases) { $classes[(Split-Path -Leaf $record.id)] = $record.class }
         & $Check 'classify: outcomes take their classes' ($classes['ok-accept.buk'] -ceq 'ok' -and $classes['ok-reject.buk'] -ceq 'ok' -and $classes['false-rejection.buk'] -ceq 'false-rejection' -and $classes['wrong-code.buk'] -ceq 'wrong-code' -and $classes['internal.buk'] -ceq 'internal-error')
         & $Check 'classify: a missing, malformed or unknown outcome is a tool error' ($classes['missing.buk'] -ceq 'tool-error' -and $classes['malformed.buk'] -ceq 'tool-error' -and $classes['unknown-kind.buk'] -ceq 'tool-error')
-        & $Check 'classify: internal errors, wrong code and tool errors fail; a false rejection does not' (($result.failing -join ',') -ceq 'internal-error,wrong-code,tool-error')
+        & $Check 'classify: a known failure that still occurs is not ok but passes; one that passes or changes is stale' ($classes['known.buk'] -ceq 'known-failure' -and $classes['known-passes.buk'] -ceq 'stale-known-failure' -and $classes['known-other-id.buk'] -ceq 'stale-known-failure')
+        & $Check 'classify: internal errors, wrong code, tool errors and stale marks fail; a false rejection or known failure does not' (($result.failing -join ',') -ceq 'internal-error,wrong-code,tool-error,stale-known-failure')
+        $report = Get-Content -LiteralPath (Join-Path $run 'report.md') -Raw
+        & $Check 'classify: the report names a timed-out case with its limit' ($report -cmatch "(?m)^- \*\*internal-error\*\* ``generated/timed-out\.buk``: .*timed out after $CaseSeconds s")
+        & $Check 'classify: the report names the slowest compile and the case limit' ($report.Contains("Slowest compile: $CaseSeconds s (``generated/timed-out.buk``); the case limit is $CaseSeconds s."))
         & $Check 'classify: the report names the plan' ((Get-Content -LiteralPath (Join-Path $run 'report.md') -Raw).Contains('plan s3, base 0000000000000000000000000000000000000000, seed 0'))
         $identity = Get-CompilerIdentity 'selftest' $compiler
         [IO.File]::WriteAllText((Join-Path $compiler 'Buk.Mir.dll'), 'changed', $utf8)
@@ -919,6 +1014,54 @@ function Test-ClassifySelf([scriptblock] $Check) {
     }
     finally {
         $script:GeneratedRoot = $null
+        if (Test-Path -LiteralPath $run) { Remove-Item -LiteralPath $run -Recurse -Force }
+    }
+}
+
+# The case limit on the command line: a worker runs two cases with a fake
+# compiler that never exits and whose own child holds the output pipes. The
+# first compile is killed with its process tree after the limit and is an
+# internal error that says so; the worker then builds no further case. Were a
+# descendant left alive, reading the pipes would wait for it, so a prompt
+# return shows the whole tree is gone.
+function Test-CaseLimitSelf([scriptblock] $Check) {
+    $run = Join-Path ([IO.Path]::GetTempPath()) ('buk-borrow-matrix-limit-' + [guid]::NewGuid().ToString('N'))
+    $saved = @{ CaseSeconds = $script:CaseSeconds; StopAfterTimeouts = $script:StopAfterTimeouts; Bukc = $script:Bukc; Chunk = $script:Chunk }
+    try {
+        New-Item -ItemType Directory -Force -Path $run | Out-Null
+        if ($IsWindows) {
+            $script:Bukc = Join-Path $run 'bukc.cmd'
+            [IO.File]::WriteAllText($script:Bukc, "@`"$(Join-Path ([Environment]::SystemDirectory) 'ping.exe')`" -n 300 127.0.0.1 >nul`r`n", $utf8)
+        }
+        else {
+            $script:Bukc = Join-Path $run 'bukc'
+            [IO.File]::WriteAllText($script:Bukc, "#!/bin/sh`nsleep 300`n", $utf8)
+            [IO.File]::SetUnixFileMode($script:Bukc, [IO.UnixFileMode]'UserRead, UserWrite, UserExecute')
+        }
+        $cases = @(foreach ($name in @('slow-1', 'slow-2')) {
+                $file = Join-Path $run "$name.buk"
+                [IO.File]::WriteAllText($file, "// expect-verdict: accept 42`nmodule Main;`n", $utf8)
+                [ordered]@{ path = $file; kind = 'file'; directory = (Join-Path $run "cases/$name") }
+            })
+        $script:Chunk = Join-Path $run 'chunk.json'
+        [IO.File]::WriteAllText($script:Chunk, ([ordered]@{ bukc = $script:Bukc; explain = $false; cache = (Join-Path $run 'cache'); cases = $cases } | ConvertTo-Json -Depth 4), $utf8)
+        $script:CaseSeconds = 2
+        $script:StopAfterTimeouts = 1
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        Invoke-Worker
+        $elapsed = $timer.Elapsed.TotalSeconds
+        $first = Read-CaseOutcome (Join-Path $cases[0].directory 'outcome.json')
+        $second = Read-CaseOutcome (Join-Path $cases[1].directory 'outcome.json')
+        & $Check 'limit: a compile over the case limit returns promptly' ($elapsed -lt 30)
+        & $Check 'limit: a compile over the case limit is an internal error that says so' ($first.kind -ceq 'internal' -and $first.failure -ceq 'timed out after 2 s: bukc build did not finish' -and (Get-MatrixClass (ConvertFrom-Verdict 'accept 42') $first) -ceq 'internal-error')
+        & $Check 'limit: the timed-out case records its compile seconds' ($first.seconds -ge 2 -and $first.seconds -lt 30)
+        & $Check 'limit: a worker builds no case after its timed-out compiles' ($second.kind -ceq 'tool-error' -and $second.failure -ceq 'not built: the worker stopped after 1 compile(s) timed out')
+    }
+    finally {
+        $script:CaseSeconds = $saved.CaseSeconds
+        $script:StopAfterTimeouts = $saved.StopAfterTimeouts
+        $script:Bukc = $saved.Bukc
+        $script:Chunk = $saved.Chunk
         if (Test-Path -LiteralPath $run) { Remove-Item -LiteralPath $run -Recurse -Force }
     }
 }
@@ -958,6 +1101,12 @@ function Invoke-SelfTest {
     & $check 'header: an unknown directive is a problem' ((Read-CaseHeader "// expect-verdit: accept 42`nmodule Main;").problems.Count -eq 1)
     & $check 'header: a duplicate verdict is a problem' ((Read-CaseHeader "// expect-verdict: accept 42`n// expect-verdict: accept 42`nmodule Main;").problems.Count -eq 1)
     & $check 'header: an invalid hole is a problem' ((Read-CaseHeader "// hole: H1`nmodule Main;").problems.Count -eq 1)
+    $marked = Read-CaseHeader "// expect-verdict: accept 42`n// known-failure: internal-error LNK006 two packages number their thunks from 1`nmodule Main;"
+    & $check 'header: a known-failure mark parses' ($marked.problems.Count -eq 0 -and $marked.knownFailure.class -ceq 'internal-error' -and $marked.knownFailure.id -ceq 'LNK006' -and $marked.knownFailure.reason -ceq 'two packages number their thunks from 1')
+    foreach ($bad in @('internal-error LNK006', 'wrong-code SEM202 a reason', 'ok SEM202 a reason', 'internal-error lnk006 a reason', 'internal-error a reason')) {
+        & $check "header: known-failure '$bad' is a problem" ((Read-CaseHeader "// known-failure: $bad`nmodule Main;").problems.Count -eq 1)
+    }
+    & $check 'header: a duplicate known-failure is a problem' ((Read-CaseHeader "// known-failure: internal-error LNK006 a`n// known-failure: internal-error LNK006 b`nmodule Main;").problems.Count -eq 1)
     & $check 'header: corpus directives are ignored' ((Read-CaseHeader "// corpus: run`n// expect-exit: 3`nmodule Main;").problems.Count -eq 0)
     $problem = $null
     try { $bad = New-MatrixCase 'file' (Join-Path $RepositoryRoot 'tools/borrow-matrix.ps1') } catch { $problem = $_ }
@@ -985,6 +1134,9 @@ function Invoke-SelfTest {
     & $check 'store: every hole is in holes.json' (@($store | ForEach-Object { $_.header.holes } | Where-Object { -not $holes.ContainsKey($_) }).Count -eq 0)
     # A prototype matrix program never escapes, so SEM351 is never its right diagnostic (it would hide H-26).
     & $check 'store: no matrix-prototype cell accepts SEM351' (@($store | Where-Object { $_.id -match '/mall/' -and $_.header.verdict.reject -ccontains 'SEM351' }).Count -eq 0)
+    $regressions = @(Get-MatrixCases @(Join-Path $RepositoryRoot 'tests/borrow-matrix') | Where-Object { -not $_.id.StartsWith($AuditPrefix, [StringComparison]::Ordinal) })
+    & $check 'store: the hand-written regressions outside audit/ are not empty' ($regressions.Count -gt 0)
+    & $check 'store: every regression outside audit/ parses and states a verdict' (@($regressions | Where-Object { $_.header.problems.Count -or $null -eq $_.header.verdict }).Count -eq 0)
     & $check 'store: the S3 core (programs with a hole) is not empty' (@(Get-MatrixCases @(Join-Path $RepositoryRoot 'tests/borrow-matrix') | Where-Object { @($_.header.holes).Count }).Count -gt 0)
     & $check 'seed: a base commit gives its first eight digits without the sign bit' ((Get-BaseSeed 'fdcaee455076a0fe4552e3fd7e6bde65ca550db9') -eq 0x7dcaee45 -and (Get-BaseSeed '0000000100000000000000000000000000000000') -eq 1)
     foreach ($bad in @('fdcaee45', 'FDCAEE455076A0FE4552E3FD7E6BDE65CA550DB9', '')) {
@@ -993,6 +1145,7 @@ function Invoke-SelfTest {
         & $check "seed: '$bad' is refused" $threw
     }
     Test-ClassifySelf $check
+    Test-CaseLimitSelf $check
     if ($failures.Count) { $failures | ForEach-Object { Write-Host "FAIL $_" }; exit 1 }
     Write-Host 'PASS borrow-matrix selftest'
 }

@@ -130,3 +130,27 @@ Built as slice T2 (BORROW-MATRIX-002) of story 2, under BA7.
   as a whole program); it now places 1,464.
 - Not done here: the mutation tests of the cross-check (a compiler change that
   suppresses one access must fail the suite).
+
+## Follow-ups as built (BORROW-MATRIX-003)
+
+Built as slice S5a (BORROW-MATRIX-003) of story 2, under BA7.
+- A case limit: each case's compile (grants, build and, for a snapshot, the
+  explanation) must finish within `$CaseSeconds` of `tools/borrow-matrix.ps1`
+  (360 s, passed to the in-process engine through plan.json; its derivation
+  is in the README). A compile over it
+  is an internal error, `timed out after N s`: the command line kills bukc's
+  process tree by PID; in-process the engine abandons the compile's thread and
+  judges the next case, so one hanging compile never holds the suite. After
+  three timed-out compiles an engine (each command-line worker, or the
+  in-process engine as a whole) builds no further case (tool errors that say
+  why), so a compiler that hangs everywhere costs at most three limits.
+- The fixed core also holds every hand-written regression: each stored
+  program outside `audit/` (`m6/`, `m7/`, `m8/`, `t1/` and any directory added
+  beside them), by path, with no tag to maintain. A case with a known failure
+  outside the sprint carries a `known-failure: <class> <ID> <reason>` mark: it
+  is reported, not gated, while it still fails that way, and turns the sample
+  red (`stale-known-failure`) when it passes or fails differently.
+- Measured on 2026-09-27 (8 in-process workers, 16 hardware threads, the
+  machine loaded by other lanes): the regressions add 131 cases (548 in all)
+  and 561 s of the sample's 2,716 s of compile thread time (21 %), about 80 s
+  of the 378 s the in-process build took.
