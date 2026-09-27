@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// A Thread Scope child Change-captures an outer MutableSpan through the Scope body
+// closure and writes through it; the parent reads the array after the join.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+struct Cell { Value: i32; }
+func Write(cell: MutView[Cell], value: i32) { cell.Value = value; return; }
+func Ignore() { return; }
+func Touch(change span: MutableSpan[Cell], value: i32) { match span.GetMutChecked(0) { .None => Ignore(), .Some(cell) => Write(cell, value), }; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [Cell; 1] = [Cell { Value: 0 }];
+    var span = values.AsMutableSpan();
+    Consume(take Scope[i32](1, |scope| {
+        match scope.Spawn(|| Touch(change span, 42)) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+    }, in: storage));
+    return values[0].Value;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

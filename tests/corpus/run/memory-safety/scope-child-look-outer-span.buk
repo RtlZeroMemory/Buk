@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// A Thread Scope child Look-captures an outer span through the Scope body closure.
+// The child environment must hold the outer place, not the copy in the body frame,
+// which ends before Scope joins the child (R2 probe; it crashed with 0xC0000005).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    Consume(take Scope[i32](1, |scope| {
+        match scope.Spawn(|| { let seen = First(span); return; }) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+    }, in: storage));
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

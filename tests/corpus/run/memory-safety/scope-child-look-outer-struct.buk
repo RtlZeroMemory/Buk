@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// A Thread Scope child reads an outer struct through the Scope body closure and passes
+// it on to a Look parameter; the capture is the outer place, which outlives the join.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+struct Pair { Left: i32; Right: i32; }
+func Sum(pair: Pair): i32 { return pair.Left + pair.Right; }
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let pair = Pair { Left: 40, Right: 2 };
+    var seen = 0;
+    Consume(take Scope[i32](1, |scope| {
+        match scope.Spawn(|| Store(change seen, Sum(pair))) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

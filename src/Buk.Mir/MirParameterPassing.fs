@@ -5,8 +5,10 @@
 // parameter types, to by-value or by-address passing.
 // Why and how:
 // A Look parameter named as a borrow or backing source must reach the callee as the
-// caller's place, or a derived view would point into the callee's frame. The ABI plan
-// records the result; every declaration, call, adapter and runtime entry reads it.
+// caller's place, or a derived view would point into the callee's frame. A closure
+// body's Look capture is the captured place for the same reason: a closure it creates
+// captures that place again. The ABI plan records the result; every declaration, call,
+// adapter and runtime entry reads it.
 namespace Buk.Mir
 
 open Buk.Base
@@ -144,6 +146,22 @@ module MirParameterPassing =
             (function'.Parameters |> List.map _.Mode)
             (function'.Parameters |> List.map _.Type)
             function'.Relations
+
+    /// A closure body's leading parameters are its captures (`captures`, from
+    /// MirFacts.closureCaptureParameters). Every Look capture is an address: the
+    /// environment holds the captured place's address, and a closure the body creates
+    /// captures the parameter by address in turn. Loading the value into the body's
+    /// frame would make that inner environment point into the body's frame, which a
+    /// Thread Scope body leaves before the Scope joins the child it spawned.
+    let ofClosureBody borrowCapable (captures: Set<LocalId>) (function': MirFunction) =
+        List.map2
+            (fun (parameter: MirParameter) passing ->
+                if parameter.Mode = Look && captures.Contains parameter.LocalId then
+                    PassByAddress
+                else
+                    passing)
+            function'.Parameters
+            (ofFunction borrowCapable function')
 
     /// Foreign imports keep the C convention: only Change is an address.
     let ofImported borrowCapable (function': MirImportedFunction) =

@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// Two Thread Scope children Look-capture the same outer span through the Scope body
+// and store into disjoint outer Change captures; both read the array after the body returns.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func At(span: Span[i32], index: usize): i32 { return match span.GetChecked(index) { .None => 0, .Some(v) => v, }; }
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [20, 22];
+    let span = values.AsSpan();
+    var first = 0;
+    var second = 0;
+    Consume(take Scope[i32](2, |scope| {
+        match scope.Spawn(|| Store(change first, At(span, 0))) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        match scope.Spawn(|| Store(change second, At(span, 1))) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+    }, in: storage));
+    return first + second;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

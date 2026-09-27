@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// A Runtime Scope child Look-captures an outer span through the suspending RuntimeHost
+// body closure; the body joins the child and finishes the Scope before it returns.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    return RuntimeHost.Run(Config(), |runtime| {
+        use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+        let result = match scope.Spawn(|| First(span) + 1) {
+            .Started(child) => match await child.Join() { .Completed(value) => value, _ => 0, },
+            .Capacity(work) => 0,
+        };
+        use outcome = await scope.Finish();
+        if result != 42 { fail 1; }
+        return result;
+    }, in: storage) catch { _ => 0, };
+}

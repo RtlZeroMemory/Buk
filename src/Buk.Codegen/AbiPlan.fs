@@ -220,6 +220,8 @@ module internal AbiPlanning =
                         (body.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
                         (body.FixedArrays |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
 
+                let closureCaptures = Pipeline.closureCaptureParameters body
+
                 let indirectByValueParameters modes parameters =
                     List.zip modes parameters
                     |> List.indexed
@@ -534,7 +536,10 @@ module internal AbiPlanning =
                           ParameterPassing =
                             (body.Functions
                              |> List.map (fun function' ->
-                                 function'.FunctionId, MirParameterPassing.ofFunction borrowCapable function'))
+                                 function'.FunctionId,
+                                 match Map.tryFind function'.FunctionId closureCaptures with
+                                 | Some captures -> MirParameterPassing.ofClosureBody borrowCapable captures function'
+                                 | None -> MirParameterPassing.ofFunction borrowCapable function'))
                             @ (body.ImportedFunctions
                                |> List.map (fun function' ->
                                    function'.FunctionId, MirParameterPassing.ofImported borrowCapable function'))

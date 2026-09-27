@@ -1331,7 +1331,16 @@ module internal MirLowering =
                     { Kind = MirAwait awaited
                       Type = expression.Type }
             | HirClosedThunk(target, captures, resultType, failureType) ->
-                let block, values = lowerExpressions block (captures |> List.map snd)
+                // Every Look capture is lent: the environment holds the captured place's
+                // address and the body receives it (MirParameterPassing.ofClosureBody). A
+                // sequencing snapshot would be a local of this frame, which a Thread Scope
+                // body leaves before the Scope joins a child that captured it.
+                let block, values =
+                    lowerExpressionsWithLending
+                        []
+                        (captures |> List.map (fun _ -> PassByAddress))
+                        block
+                        (captures |> List.map snd)
 
                 block,
                 { Kind =

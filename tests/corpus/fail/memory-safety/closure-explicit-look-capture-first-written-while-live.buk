@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM202 @ 12:5
+// An explicit Look capture list is validated like an inferred one: writing the first of
+// two captured locals while the closure is live is rejected; only `[copy …]` snapshots.
+module Main;
+func Call(f: func(): i32): i32 { return f(); }
+export func Main(): i32
+{
+    var x = 1;
+    var y = 2;
+    let f: func(): i32 = [x, y] || x + y;
+    x = 40;
+    return Call(f);
+}

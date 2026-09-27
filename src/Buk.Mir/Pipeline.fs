@@ -30,6 +30,11 @@ module Pipeline =
     let value = MirAdmission.value
     let builtins = MirAdmission.builtins
     let nativeThreadTemplates = MirAdmission.nativeThreadTemplates
+
+    /// The capture parameters of each closure body that only closure thunks call.
+    let closureCaptureParameters (body: UncheckedMir) =
+        MirFacts.closureCaptureParameters ignore body body.Functions
+
     let fingerprint = MirAdmission.fingerprint
     let verifiedFingerprint = MirAdmission.verifiedFingerprint
     let borrowConflictsWithWork = MirAdmission.borrowConflictsWithWork

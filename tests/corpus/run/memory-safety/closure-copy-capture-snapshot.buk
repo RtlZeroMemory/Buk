@@ -1,0 +1,15 @@
+// corpus: run
+// expect-exit: 42
+// An explicit `[copy …]` capture keeps snapshot semantics (callables.md): the closure
+// reads the values at construction, and the captured locals may be written afterwards.
+module Main;
+func Call(f: func(): i32): i32 { return f(); }
+export func Main(): i32
+{
+    var x = 40;
+    var y = 2;
+    let f: func(): i32 = [copy x, copy y] || x + y;
+    x = 1;
+    y = 1;
+    return Call(f);
+}

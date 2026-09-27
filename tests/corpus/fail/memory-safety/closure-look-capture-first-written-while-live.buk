@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM202 @ 14:5
+// An inferred Look capture is a borrow of the captured place (callables.md) in every
+// capture position: writing the first of two captured locals while the closure is live
+// is rejected, as writing the last one is. The first capture was once snapshotted in
+// MIR, which accepted this and read the old value.
+module Main;
+func Call(f: func(): i32): i32 { return f(); }
+export func Main(): i32
+{
+    var x = 1;
+    var y = 2;
+    let f: func(): i32 = || x + y;
+    x = 40;
+    return Call(f);
+}

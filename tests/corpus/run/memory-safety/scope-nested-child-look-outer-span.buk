@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// A child of an inner Thread Scope, opened in an outer Scope's body, Look-captures an
+// outer span through both body closures; each body frame ends before its Scope joins.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func ConsumeOuter(take outcome: ThreadScopeOutcome[AllocError]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    var seen = 0;
+    ConsumeOuter(take Scope[AllocError](1, |outer| {
+        Consume(take Scope[i32](1, |inner| {
+            match inner.Spawn(|| Store(change seen, First(span) + 1)) {
+                .Started => Ignore(),
+                .NotStarted(failure) => Discard(take failure.Work),
+                .Capacity(failure) => Discard(take failure.Work),
+            };
+        }, in: storage));
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
