@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// A span of the array is last used before the Scope call, so the Scope body may capture
+// the array by Change and write it.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    let first = First(span);
+    Consume(take Scope[i32](1, |scope| {
+        values[1] = 1;
+    }, in: storage));
+    return first + values[1];
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// A closure literal nested in another passes the array by Change beside a span of it
+// to the inner call, where the Change capture meets the loan the span carries (BA2).
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Apply(take body: scoped func take()) { body(); }
+export func Main(): i32
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    var seen = 0;
+    Apply(|| { Apply(|| { values[0] = 5; seen = First(span); }); });
+    return seen + 1;
+}

@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A closure literal passed by Take captures one array by Change beside a span of a
+// second array, so the Change capture meets no loan the span carries.
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Apply(take body: scoped func take()) { body(); }
+export func Main(): i32
+{
+    var values: [i32; 2] = [41, 0];
+    var other: [i32; 2] = [0, 0];
+    let span = values.AsSpan();
+    var seen = 0;
+    Apply(|| { other[0] = 1; seen = First(span); });
+    return seen + other[0];
+}

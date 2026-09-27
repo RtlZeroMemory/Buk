@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM202 @ 16:18
+// The Scope body closure captures `values` by Change while `span`, which it also
+// captures, borrows `values`: the body writes through one and reads through the other.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    var seen = 0;
+    Consume(take Scope[i32](1, |scope| {
+        values[0] = 5;
+        seen = First(span);
+    }, in: storage));
+    return seen + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

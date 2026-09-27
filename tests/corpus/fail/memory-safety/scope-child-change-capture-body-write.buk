@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM202 @ 22:9
+// A child changes an element of the array; the scope body writes another element
+// before Scope joins the child, while the child's Change reservation of the array holds.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 0];
+    Consume(take Scope[i32](1, |scope| {
+        match scope.Spawn(|| { values[0] = 7; return; }) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        values[1] = 5;
+    }, in: storage));
+    return values[0] + values[1];
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

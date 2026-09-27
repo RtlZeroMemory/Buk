@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// Two closure literals of one call: the first captures the array by Change, the second
+// captures a span of it by Look, so the Change capture meets the loan the span carries.
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Apply2(take a: scoped func take(), take b: scoped func take()) { a(); b(); }
+export func Main(): i32
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    var other = 0;
+    Apply2(|| { values[0] = 5; }, || { other = First(span); });
+    return other + 1;
+}

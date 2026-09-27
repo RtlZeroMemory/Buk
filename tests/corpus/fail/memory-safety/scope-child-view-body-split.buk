@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM202 @ 23:9
+// A child reads a span of the array; the scope body splits the array mutably before
+// Scope joins the child, which needs the array exclusively while the child's loan holds.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 0];
+    Consume(take Scope[i32](1, |scope| {
+        let span = values.AsSpan();
+        match scope.Spawn(|| { let seen = First(span); return; }) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        var cur = values.AsMutableSpan();
+        let (head, tail) = cur.SplitAtMut(1);
+    }, in: storage));
+    return values[0] + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

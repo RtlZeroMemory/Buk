@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// A closure literal passed by Change captures the array by Change beside a span of it:
+// its captures are arguments of the call (BA2), so the Change capture meets the loan
+// the span carries.
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Apply(change body: scoped func change()) { body(); }
+export func Main(): i32
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    var seen = 0;
+    Apply(|| { values[0] = 5; seen = First(span); });
+    return seen + 1;
+}

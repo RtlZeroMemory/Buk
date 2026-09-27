@@ -1,7 +1,7 @@
 // What this file is:
 // BorrowArguments owns the borrow rules of one call's arguments (MIR066).
 // What it does:
-// Rejects a Change or Take argument that meets a loan another argument carries, a lent Look argument that the same call also changes, and two arguments whose created borrows overlap where one writes.
+// Rejects a Change or Take argument (a closure literal's captures included) that meets a loan another argument carries, a lent Look argument that the same call also changes, and two arguments whose created borrows overlap where one writes.
 // Why and how:
 // The argument rules read the same collected loans and call facts as the boundary exports but judge one call's authority, so they are one module (D3 module 7) that later owns the argument-authority rule (BORROW-OWNERS-002).
 namespace Buk.Mir
@@ -224,31 +224,51 @@ module internal BorrowArguments =
         // meets a Change or Take argument of the loaned place: the callee would hold
         // the place exclusively while the carried borrow is live. The callee's access
         // summary does not matter, since the conflict is one of call authority. It is
-        // the located SEM202 of a carried loan; closure capture loans are carrier
-        // guards, which the solver reports itself.
+        // the located SEM202 of a carried loan. The capture loans a stored closure
+        // carries are carrier guards, which the solver reports itself, so they are
+        // not carried loans here.
+        // A closure literal's captured places are arguments of the call (BA2), whatever
+        // mode passes the closure: a Look capture is a Look argument of the captured
+        // place and a Change or Take capture a Change or Take argument of it. So one
+        // closure that captures a place by Change beside a view of that place (the body
+        // of Thread Scope, a `take` callable) meets its own carried loan here.
         let rejectCarriedArgumentLoans pointId (_, _, _, _, arguments: MirValue list) =
-            let changed =
+            let captures =
                 arguments
-                |> List.collect (fun argument ->
-                    match argument.Kind with
-                    | MirPass(_, (Change | Take), _, _, nested) -> valuePlaces nested
-                    | _ -> [])
+                |> List.collect (captureDependencies recovery origins)
+                |> List.choose (function
+                    | CapturedPlace(source, mode) -> Some(source, mode)
+                    | CopiedCallablePlace _ -> None)
+
+            let changed =
+                (arguments
+                 |> List.collect (fun argument ->
+                     match argument.Kind with
+                     | MirPass(_, (Change | Take), _, _, nested) -> valuePlaces nested
+                     | _ -> []))
+                @ (captures |> List.filter (fun (_, mode) -> mode <> Look) |> List.map fst)
+
+            let observed =
+                (arguments
+                 |> List.filter (fun argument ->
+                     match argument.Kind with
+                     | MirPass(_, Look, _, _, _) -> carriesImportedLoan argument
+                     | _ -> false)
+                 |> List.map valuePlaces)
+                @ (captures
+                   |> List.filter (fun (_, mode) -> mode = Look)
+                   |> List.map (fun (source, _) -> [ source ]))
 
             if not changed.IsEmpty then
-                arguments
-                |> List.tryPick (fun argument ->
-                    match argument.Kind with
-                    | MirPass(_, Look, _, _, _) when carriesImportedLoan argument ->
-                        let observed = valuePlaces argument
-
-                        issues
-                        |> Seq.tryFind (fun (issue, carriers) ->
-                            not (state.CarrierGuardIds.Contains issue.Loan)
-                            && (carriers
-                                |> Seq.exists (fun carrier -> observed |> List.exists (carries carrier)))
-                            && (changed |> List.exists (Relations.placeOverlaps issue.Place)))
-                        |> Option.map fst
-                    | _ -> None)
+                observed
+                |> List.tryPick (fun observed ->
+                    issues
+                    |> Seq.tryFind (fun (issue, carriers) ->
+                        not (state.CarrierGuardIds.Contains issue.Loan)
+                        && (carriers
+                            |> Seq.exists (fun carrier -> observed |> List.exists (carries carrier)))
+                        && (changed |> List.exists (Relations.placeOverlaps issue.Place)))
+                    |> Option.map fst)
                 |> Option.iter (fun issue ->
                     RecoveryProblem.setRule
                         recoveryProblem
