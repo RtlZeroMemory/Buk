@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+// A with-update of a `use` owner consumes and disarms it: only the result is
+// cleaned up (the moved Copy field carries the disarm).
+module Main;
+@must_drop struct Handle { Value: i32; N: i32; @cleanup func Close(take self) { return; } }
+export func Main(): i32
+{
+    use h = Handle { Value: 0, N: 2 };
+    use k = take h with { Value: 40 };
+    return k.Value + k.N;
+}

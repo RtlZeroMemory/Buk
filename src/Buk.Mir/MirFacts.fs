@@ -225,6 +225,41 @@ module internal MirFacts =
                         OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId))
             typeId
 
+    // The one definition of a place a Change argument or a mutator receiver may name:
+    // a mutable local, a field of such a place, any field reached through a MutView,
+    // the payload read of a MutView address (the checked element or field-of-element
+    // carrier) and a mutable-span view of such a place. Value and flow verification
+    // both call it (BA4).
+    let rec mutablePlace
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (mutableLocals: Set<LocalId>)
+        (candidate: MirValue)
+        =
+        match candidate.Kind with
+        | MirLoadLocal local -> mutableLocals.Contains local
+        | MirField(receiver, _) ->
+            match Map.tryFind receiver.Type definitions |> Option.map _.Kind with
+            | Some(MirMutView _) -> true
+            | Some(MirView _) -> false
+            | _ -> mutablePlace definitions mutableLocals receiver
+        | MirUnary(MirViewRead, operand) ->
+            Map.tryFind operand.Type definitions
+            |> Option.exists (fun definition -> definition.Kind = MirMutView candidate.Type)
+        | MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan), operand) ->
+            mutablePlace definitions mutableLocals operand
+        | _ -> false
+
+    // A Change argument names a mutable place or a scoped callable value.
+    let mutablePlaceOrScopedCallable
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (mutableLocals: Set<LocalId>)
+        (candidate: MirValue)
+        =
+        mutablePlace definitions mutableLocals candidate
+        || (match candidate.Kind, Map.tryFind candidate.Type definitions with
+            | (MirClosedThunk _ | MirFunctionAddress _), Some { Kind = MirCallable contract } -> contract.Scoped
+            | _ -> false)
+
     let singleFieldRoot (definitions: Map<TypeId, MirTypeDefinition>) isCopy (value: MirValue) =
         let rec rootAndPath (candidate: MirValue) =
             match candidate.Kind with

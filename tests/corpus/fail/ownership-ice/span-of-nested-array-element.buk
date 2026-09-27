@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM124 @ 8:13
+// IE-03 neighbour: a span of an element of a two-dimensional array is SEM124.
+module Main;
+export func Main(): i32
+{
+    var a: [[u8; 2]; 2] = [[21; 2]; 2];
+    let s = a[1].AsSpan();
+    return 42;
+}

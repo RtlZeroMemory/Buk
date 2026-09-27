@@ -52,6 +52,13 @@ module internal BoundFlow =
         | BoundBinary(owner, BoundFixedArrayIndex, _) -> placeRoot owner
         | _ -> None
 
+    // Whether a field or element place passes through a fixed-array element index.
+    let rec throughIndex (place: BoundExpression) =
+        match place.Kind with
+        | BoundField(owner, _) -> throughIndex owner
+        | BoundBinary(_, BoundFixedArrayIndex, _) -> true
+        | _ -> false
+
     // The structural child view of a bound expression: immediate operands in
     // source/operation order, without interpreting calls, ownership or effects.
     // Collectors that must see every nested expression recurse through it, so a

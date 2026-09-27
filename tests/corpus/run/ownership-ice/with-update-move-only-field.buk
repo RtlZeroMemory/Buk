@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+// IE-08: `take p with { B: 2 }` moves the unchanged move-only field into the result.
+module Main;
+@move_only struct Token { Value: i32; }
+struct Pair { A: Token; B: i32; }
+export func Main(): i32
+{
+    let p = Pair { A: Token { Value: 40 }, B: 1 };
+    let q = take p with { B: p.B + 1 };
+    return q.A.Value + q.B;
+}

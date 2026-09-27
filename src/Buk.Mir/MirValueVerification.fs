@@ -370,26 +370,10 @@ module internal MirValueVerification =
                 | MirField(receiver, _) -> place receiver
                 | _ -> false
 
-            let rec mutablePlace (candidate: MirValue) =
-                match candidate.Kind with
-                | MirLoadLocal local -> mutableLocals.Contains local
-                | MirField(receiver, _) ->
-                    match Map.tryFind receiver.Type typeDefinitions |> Option.map _.Kind with
-                    | Some(MirMutView _) -> true
-                    | Some(MirView _) -> false
-                    | _ -> mutablePlace receiver
-                | MirUnary(MirViewRead, operand) ->
-                    Map.tryFind operand.Type typeDefinitions
-                    |> Option.exists (fun definition -> definition.Kind = MirMutView candidate.Type)
-                | MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan), operand) ->
-                    mutablePlace operand
-                | _ -> false
+            let mutablePlace = MirFacts.mutablePlace typeDefinitions mutableLocals
 
-            let mutablePlaceOrScopedCallable candidate =
-                mutablePlace candidate
-                || (match candidate.Kind, Map.tryFind candidate.Type typeDefinitions with
-                    | (MirClosedThunk _ | MirFunctionAddress _), Some { Kind = MirCallable contract } -> contract.Scoped
-                    | _ -> false)
+            let mutablePlaceOrScopedCallable =
+                MirFacts.mutablePlaceOrScopedCallable typeDefinitions mutableLocals
 
             let callableInvocationSatisfies required actual =
                 match required, actual with

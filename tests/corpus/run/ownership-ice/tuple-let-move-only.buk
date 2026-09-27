@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+// IE-08 (OWNERSHIP-ICE-001, TUPLE-LET-OWNER-001): a tuple binding over an owned
+// tuple with a move-only element moves each element into its binding.
+module Main;
+@move_only struct Token { V: i32; }
+export func Main(): i32
+{
+    let pair = (1, Token { V: 42 });
+    let (a, b) = pair;
+    return b.V + a - 1;
+}

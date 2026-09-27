@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM124 @ 9:13
+// IE-03 neighbour: the mutable span of an array inside an element is SEM124.
+module Main;
+struct Q { Z: [u8; 2]; }
+export func Main(): i32
+{
+    var a: [Q; 2] = [Q { Z: [21; 2] }; 2];
+    let m = a[1].Z.AsMutableSpan();
+    return 42;
+}

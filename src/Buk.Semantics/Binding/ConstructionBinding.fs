@@ -287,6 +287,64 @@ module internal ConstructionBinding =
 
                         Ok(definition, supplied |> List.map (fun (name, (_, value)) -> declared[name], value))
 
+    // `take p with { ... }` of a non-Copy owned local. The replacements are evaluated
+    // first, then the unchanged Copy fields are read, and last one unchanged field
+    // (the carrier) is moved out of `p`, which consumes `p` as a whole and carries
+    // its `use` disarm: the single-field-owner move that HIR and MIR admit when every
+    // other field of `p` is Copy. A with-update that would move two non-Copy fields,
+    // or discard a replaced non-Copy field, is SEM118 (fail-closed, located); a
+    // `match` over `take p` destructures such an owner. With no unchanged field the
+    // product does not read `p`, whose old value keeps its ordinary disposal.
+    let completeWithUpdate
+        tree
+        range
+        (isCopy: TypeId -> bool)
+        (source: BoundExpression)
+        (transferred: BoundExpression)
+        (replaced: SemanticField -> bool)
+        (values: (SemanticField * BoundExpression) list)
+        =
+        let updated, unchanged = values |> List.partition (fst >> replaced)
+        let moved = unchanged |> List.filter (fun (field, _) -> not (isCopy field.Type))
+
+        let product (ordered: (SemanticField * BoundExpression) list) =
+            Ok
+                { Kind = BoundProduct(source.Type, ordered |> List.map (fun (field, value) -> field.FieldId, value))
+                  Type = source.Type
+                  Origin = range }
+
+        let disarm =
+            match transferred.Kind with
+            | BoundTransfer(_, disarm, _) -> disarm
+            | _ -> None
+
+        let carry (field: SemanticField, fieldValue: BoundExpression) =
+            field,
+            { fieldValue with
+                Kind = BoundTransfer(true, disarm, fieldValue) }
+
+        if unchanged.IsEmpty then
+            product updated
+        elif
+            moved.Length > 1
+            || (updated |> List.exists (fun (field, _) -> not (isCopy field.Type)))
+        then
+            Error(
+                diagnostic
+                    "SEM118"
+                    tree
+                    range
+                    "aggregate with-update moves at most one non-Copy field and replaces only Copy fields; destructure the owner with a match"
+            )
+        else
+            let carrier = moved |> List.tryHead |> Option.defaultValue (List.last unchanged)
+
+            let copied =
+                unchanged
+                |> List.filter (fun (field, _) -> field.FieldId <> (fst carrier).FieldId)
+
+            product (updated @ copied @ [ carry carrier ])
+
     // Tuple destructuring uses completed nominal fields, with at least two names.
     // A mutable-span split yields mutable element bindings even through let.
     let tupleBindingShape

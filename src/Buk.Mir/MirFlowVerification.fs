@@ -1510,20 +1510,8 @@ module internal MirFlowVerification =
                 let verifyForm checkedRoot = verifyFormWithMode checkedRoot None
                 let verify = verifyForm false
 
-                let rec mutablePlace (candidate: MirValue) =
-                    match candidate.Kind with
-                    | MirLoadLocal local -> mutableLocals.Contains local
-                    | MirField(receiver, _) -> mutablePlace receiver
-                    | MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan), operand) ->
-                        mutablePlace operand
-                    | _ -> false
-
-                let mutablePlaceOrScopedCallable candidate =
-                    mutablePlace candidate
-                    || (match candidate.Kind, Map.tryFind candidate.Type typeDefinitions with
-                        | (MirClosedThunk _ | MirFunctionAddress _), Some { Kind = MirCallable contract } ->
-                            contract.Scoped
-                        | _ -> false)
+                let mutablePlaceOrScopedCallable =
+                    MirFacts.mutablePlaceOrScopedCallable typeDefinitions mutableLocals
 
                 let verifyInvokeArguments
                     (currentBlock: BlockId)
@@ -1615,13 +1603,7 @@ module internal MirFlowVerification =
                       BorrowedLocals = borrowedPatternLocals
                       CopyBound = context.Retirement.CopyBound }
 
-                let rec mutablePlace (value: MirValue) =
-                    match value.Kind with
-                    | MirLoadLocal local -> mutableLocals.Contains local
-                    | MirField(receiver, _) -> mutablePlace receiver
-                    | MirUnary((MirFixedArrayAsMutableSpan | MirListAsMutableSpan | MirSmallListAsMutableSpan), operand) ->
-                        mutablePlace operand
-                    | _ -> false
+                let mutablePlace = MirFacts.mutablePlace typeDefinitions mutableLocals
 
                 let retireOwnedLocal = retireOwnedLocal ownershipFacts
                 let ownershipArguments = ownershipArguments ownershipFacts

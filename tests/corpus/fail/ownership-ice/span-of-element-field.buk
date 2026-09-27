@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM124 @ 12:13
+// IE-03: a span of an array inside an indexed element has no borrow source yet;
+// it is a located SEM124, never HIR058.
+module Main;
+struct Q { Z: [u8; 2]; }
+func ReadZ(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(z) => z, }; }
+export func Main(): i32
+{
+    var a: [Q; 2] = [Q { Z: [42; 2] }; 2];
+    let v = a[1].Z.AsSpan();
+    return i32.From(ReadZ(v));
+}

@@ -1355,6 +1355,27 @@ module internal BodyBinding =
                     | Some(MutViewType payload) -> not (isCopy payload)
                     | _ -> not (isCopy expression.Type))
 
+            // The ownership admission of a `let` initializer, shared by a name binding
+            // and a tuple binding: a non-Copy View field, an Allocator and a MustDrop
+            // value cannot be bound by `let`.
+            let letInitializerProblem range (value: BoundExpression) =
+                if isNonCopyViewField value then
+                    Some(
+                        diagnostic
+                            "SEM206"
+                            bodyTree
+                            range
+                            "non-Copy field observation through a View cannot transfer ownership"
+                    )
+                elif value.Type = builtins.Allocator then
+                    Some(
+                        diagnostic "SEM148" bodyTree range "Allocator can only be transported through using parameters"
+                    )
+                elif isMustDrop value.Type then
+                    Some(diagnostic "SEM166" bodyTree range "MustDrop values must be bound with use or transferred")
+                else
+                    None
+
             let armedLocals expression =
                 BoundFlow.expressionLocals expression |> BodyState.armedLocals bodyState
 
@@ -5330,31 +5351,16 @@ module internal BodyBinding =
                                                     range
                                                     value
                                                     local
-                                                |> Result.map (fun transferred ->
-                                                    let values =
-                                                        values
-                                                        |> List.map (fun (field, fieldValue) ->
-                                                            if
-                                                                not (Map.containsKey field.Name updateMap)
-                                                                && fieldValue.Kind = BoundField(
-                                                                    value,
-                                                                    field.FieldId
-                                                                )
-                                                            then
-                                                                field,
-                                                                { fieldValue with
-                                                                    Kind = BoundField(transferred, field.FieldId) }
-                                                            else
-                                                                field, fieldValue)
-
-                                                    { Kind =
-                                                        BoundProduct(
-                                                            value.Type,
-                                                            values
-                                                            |> List.map (fun (field, value) -> field.FieldId, value)
-                                                        )
-                                                      Type = value.Type
-                                                      Origin = range })
+                                                |> Result.bind (fun transferred ->
+                                                    ConstructionBinding.completeWithUpdate
+                                                        bodyTree
+                                                        range
+                                                        isCopy
+                                                        value
+                                                        transferred
+                                                        (fun (field: SemanticField) ->
+                                                            Map.containsKey field.Name updateMap)
+                                                        values)
                                             else
                                                 Error(
                                                     diagnostic
@@ -6061,7 +6067,7 @@ module internal BodyBinding =
                             methodName.Text
 
                     let arrayUnary =
-                        PlaceBinding.tryFixedArrayUnary bodyTree range local.Mutable methodName.Text
+                        PlaceBinding.tryFixedArrayUnary bodyTree range local.Mutable false methodName.Text
 
                     match definition, methodName.Text with
                     | _ when pointerUnary.IsSome ->
@@ -6812,6 +6818,24 @@ module internal BodyBinding =
                                 bindBoxCreate caseName definition.TypeId payloadType arguments
                             | BoxType _ ->
                                 Error(diagnostic "SEM039" bodyTree caseName.Range "Box has no such static function")
+                            // Shared is a single-payload obligation carrier (ownership.md): its
+                            // final strong cleanup discharges a MustDrop payload only through
+                            // the payload's one exact @cleanup, so a payload without one has no
+                            // discharge and is rejected at creation.
+                            | SharedType payloadType when
+                                caseName.Text = "Create"
+                                && isMustDrop payloadType
+                                && (match bodyResolveCleanup payloadType with
+                                    | Ok(Some _) -> false
+                                    | _ -> true)
+                                ->
+                                Error(
+                                    diagnostic
+                                        "SEM165"
+                                        bodyTree
+                                        caseName.Range
+                                        "Shared of a MustDrop payload requires the payload's one exact @cleanup method"
+                                )
                             | SharedType payloadType when caseName.Text = "Create" ->
                                 bindStorageCreate
                                     caseName
@@ -7344,6 +7368,7 @@ module internal BodyBinding =
                                     bodyTree
                                     range
                                     (PlaceBinding.mutableSyntax bodyState receiverSyntax)
+                                    (BoundFlow.throughIndex receiver)
                                     methodName.Text
 
                         let arrayChecked =
@@ -9284,31 +9309,84 @@ module internal BodyBinding =
                         with
                         | Error problem -> reject problem
                         | Ok(elements, fields, mutableElements) ->
-                            let tupleValue, declarations =
-                                BodyState.bindTupleLocals
-                                    bodyTree
-                                    bodyState
-                                    range
-                                    names
-                                    elements
-                                    fields
-                                    mutableElements
-                                    value
+                            match letInitializerProblem range value with
+                            | Some problem -> reject problem
+                            | None ->
+                                // A tuple bound from borrowed storage (a Look parameter or a
+                                // borrowed binding) lends its elements, exactly as `let x = p`
+                                // does: each non-Copy element binding is borrowed (a `take`
+                                // of it is SEM207) and the source is not retired.
+                                // Such a place is projected directly, without a hidden local.
+                                let borrowed = not (isCopy value.Type) && borrowedBound value
 
-                            markReachedAuthority
-                                value
-                                (declarations
-                                 |> List.choose (function
-                                     | BoundLocalDeclaration(local, _, _, _) -> Some local
-                                     | _ -> None))
+                                let place expression =
+                                    (BoundFlow.placeRoot expression).IsSome && not (BoundFlow.throughIndex expression)
 
-                            Some(
-                                ConstructionBinding.completeTupleBinding
-                                    range
-                                    (isCopy value.Type)
-                                    tupleValue
-                                    declarations
-                            )
+                                // An owned non-Copy tuple local moves into the binding: the
+                                // name is retired here, so a later use is SEM117.
+                                let moved =
+                                    match BindingModel.ungroupPlace valueSyntax, value.Kind with
+                                    | NameExpression token, BoundLocal _ when
+                                        not borrowed
+                                        && not (isCopy value.Type)
+                                        && bodyState.Locals.ContainsKey token.Text
+                                        ->
+                                        StorageBinding.transferOwner
+                                            bodyTree
+                                            bodyState
+                                            token
+                                            range
+                                            value
+                                            bodyState.Locals[token.Text]
+                                        |> Result.map ignore
+                                    // A move out of a field of an owned place needs place analysis
+                                    // (as `take s.P` does): located SEM124.
+                                    | _, BoundField _ when not borrowed && not (isCopy value.Type) ->
+                                        Error(
+                                            diagnostic
+                                                "SEM124"
+                                                bodyTree
+                                                range
+                                                "a tuple binding cannot move a tuple out of a field; destructure the owner with a match"
+                                        )
+                                    | _ -> Ok()
+
+                                match moved with
+                                | Error problem -> reject problem
+                                | Ok() ->
+                                    let tupleValue, declarations =
+                                        BodyState.bindTupleLocals
+                                            bodyTree
+                                            bodyState
+                                            range
+                                            names
+                                            elements
+                                            fields
+                                            mutableElements
+                                            (borrowed && place value)
+                                            value
+
+                                    let elementLocals =
+                                        declarations
+                                        |> List.choose (function
+                                            | BoundLocalDeclaration(local, _, _, _) -> Some local
+                                            | _ -> None)
+
+                                    if borrowed then
+                                        bodyState.Locals.Values
+                                        |> Seq.filter (fun binding ->
+                                            List.contains binding.Id elementLocals && not (isCopy binding.Type))
+                                        |> Seq.iter (fun binding -> binding.Borrowed <- true)
+
+                                    markReachedAuthority value elementLocals
+
+                                    Some(
+                                        ConstructionBinding.completeTupleBinding
+                                            range
+                                            (isCopy value.Type || borrowed)
+                                            tupleValue
+                                            declarations
+                                    )
                 | ConstantStatement syntax ->
                     match syntax.Name with
                     | Some name when
@@ -9379,26 +9457,13 @@ module internal BodyBinding =
 
                         None
 
+                    let initializerProblem =
+                        boundValue |> Result.toOption |> Option.bind (letInitializerProblem range)
+
                     match name, boundValue with
                     | Some name, Ok value ->
-                        match declared with
-                        | _ when isNonCopyViewField value ->
-                            diagnostic
-                                "SEM206"
-                                bodyTree
-                                range
-                                "non-Copy field observation through a View cannot transfer ownership"
-                            |> reject name
-                        | _ when value.Type = builtins.Allocator ->
-                            diagnostic
-                                "SEM148"
-                                bodyTree
-                                range
-                                "Allocator can only be transported through using parameters"
-                            |> reject name
-                        | _ when isMustDrop value.Type ->
-                            diagnostic "SEM166" bodyTree range "MustDrop values must be bound with use or transferred"
-                            |> reject name
+                        match declared, initializerProblem with
+                        | _, Some problem -> reject name problem
                         | _ when
                             isBox value.Type
                             && (match value.Kind with
@@ -9419,8 +9484,8 @@ module internal BodyBinding =
                                 range
                                 "Box owners are not admitted in nested control scopes before edge cleanup"
                             |> reject name
-                        | Some(Error problem) -> reject name problem
-                        | Some(Ok type') when type' <> value.Type ->
+                        | Some(Error problem), _ -> reject name problem
+                        | Some(Ok type'), _ when type' <> value.Type ->
                             diagnostic
                                 "SEM022"
                                 bodyTree

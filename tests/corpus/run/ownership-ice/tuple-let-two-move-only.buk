@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+// A tuple with two move-only elements, bound from a returned tuple.
+module Main;
+@move_only struct Token { V: i32; }
+func Make(): (Token, Token) { return (Token { V: 40 }, Token { V: 2 }); }
+func Eat(take t: Token): i32 { return t.V; }
+export func Main(): i32
+{
+    let (a, b) = Make();
+    return Eat(take a) + Eat(take b);
+}

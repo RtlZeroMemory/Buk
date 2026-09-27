@@ -188,18 +188,19 @@ module OwnershipObligations =
         | OpaqueRepresentation representation -> DispositionAggregate(moveOnlyRoot, mustDropRoot, [ representation ])
         | DeclaredRepresentation -> DispositionAggregate(moveOnlyRoot, mustDropRoot, storedMembers)
 
-    /// The cleanup (MustDrop) shape of a representation: collections and the inline
-    /// iterator carry their payload's obligation; Box, views and pointers carry none;
-    /// Shared and Weak are MustDrop roots. StorageReclaim is a separate question.
+    /// The cleanup (MustDrop) shape of a representation: every owning container
+    /// (collections, the inline iterator and the storage owners Box, List and
+    /// OwnedArray) carries its payload's obligation, so a Box of a MustDrop payload is
+    /// MustDrop exactly as the payload is; views and pointers carry none; Shared and
+    /// Weak are MustDrop roots. StorageReclaim is a separate question.
     let cleanupShape mustDropRoot (storedMembers: 'typeId list) representation =
         match representation with
         | BuiltinRepresentation(identity, payload) ->
             match builtinOwnership identity with
             | BuiltinOwnership.InlineCollection
-            | BuiltinOwnership.InlineIterator -> CleanupAggregate(false, payload)
-            | BuiltinOwnership.StorageOwner when identity <> BuiltinTypeIdentity.Box -> CleanupAggregate(false, payload)
+            | BuiltinOwnership.InlineIterator
+            | BuiltinOwnership.StorageOwner -> CleanupAggregate(false, payload)
             | BuiltinOwnership.SharedClaim -> CleanupAggregate(true, [])
-            | BuiltinOwnership.StorageOwner
             | BuiltinOwnership.CopyScalar
             | BuiltinOwnership.CopyView
             | BuiltinOwnership.WriteToken

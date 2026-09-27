@@ -1623,7 +1623,39 @@ module internal HirTypes =
         | _ -> true
 
 
-    let rec validTransferStatementWithFacts
+    // A tuple binding (`let (a, b) = pair;`) declares one binding per field of its
+    // hidden tuple local and then retires that local without dropping it. The
+    // retirement is admitted only directly after declarations that project every
+    // field of that local exactly once; MIR's aggregate retirement authenticates the
+    // same shape. `preceding` lists the earlier statements of the list, latest first.
+    let tupleBindingRetirement
+        (typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        (preceding: HirStatement list)
+        (value: HirExpression)
+        =
+        match value.Kind, Map.tryFind value.Type typeDefinitions with
+        | HirTransfer(true, None, { Kind = HirLocal tuple }), Some({ Kind = HirTuple _ } as definition) ->
+            let fieldIds = definition.Fields |> List.map _.FieldId
+
+            let projected =
+                preceding
+                |> List.truncate fieldIds.Length
+                |> List.choose (function
+                    | HirLocalDeclaration(_,
+                                          _,
+                                          { Kind = HirField({ Kind = HirLocal root
+                                                              Type = rootType },
+                                                            field) },
+                                          _) when root = tuple && rootType = value.Type -> Some field
+                    | _ -> None)
+
+            not fieldIds.IsEmpty
+            && projected.Length = fieldIds.Length
+            && Set.ofList projected = Set.ofList fieldIds
+        | _ -> false
+
+
+    let rec validTransferStatementsWithFacts
         (
             builtins: BuiltinTypes,
             exactCleanupOwners: Set<TypeId>,
@@ -1632,50 +1664,47 @@ module internal HirTypes =
             typeDefinitions: Map<TypeId, HirTypeDefinition>
         )
         cleanupOwner
-        statement
+        (statements: HirStatement list)
         =
         let emptyCaseUpdateType = emptyCaseUpdateTypeWithFacts (typeDefinitions)
 
         let validTransferExpression =
             validTransferExpressionWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
 
-        let validTransferStatement =
-            validTransferStatementWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+        let validTransferStatements =
+            validTransferStatementsWithFacts
+                (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+                cleanupOwner
 
-        match statement with
-        | HirReturn(_, value, _) -> validTransferExpression cleanupOwner true value
-        | HirUse(_, _, _, value, _) -> validTransferExpression cleanupOwner true value
-        | HirLocalDeclaration(_, _, value, _) -> validTransferExpression cleanupOwner false value
-        | HirExpressionStatement(({ Kind = HirTransfer(true, None, { Kind = HirLocal _ }) } as value), _) when
-            Map.tryFind value.Type typeDefinitions
-            |> Option.exists (fun definition ->
-                match definition.Kind with
-                | HirTuple elements ->
-                    elements
-                    |> List.forall (fun element ->
-                        Map.tryFind element typeDefinitions
-                        |> Option.exists (fun item ->
-                            match item.Kind with
-                            | HirMutableSpan _ -> true
-                            | _ -> false))
-                | _ -> false)
-            ->
-            validTransferExpression cleanupOwner true value
-        | HirExpressionStatement(value, _) -> validTransferExpression cleanupOwner false value
-        | HirAssignment(_, value, _) -> validTransferExpression cleanupOwner true value
-        | HirFieldAssignment(target, value, _) ->
-            validTransferExpression cleanupOwner false target
-            && validTransferExpression cleanupOwner (emptyCaseUpdateType value.Type) value
-        | HirIf(condition, yes, no, _) ->
-            validTransferExpression cleanupOwner false condition
-            && List.forall (validTransferStatement cleanupOwner) yes
-            && List.forall (validTransferStatement cleanupOwner) no
-        | HirWhile(condition, body, _) ->
-            validTransferExpression cleanupOwner false condition
-            && List.forall (validTransferStatement cleanupOwner) body
-        | HirLoop(body, _)
-        | HirBlock(body, _) -> List.forall (validTransferStatement cleanupOwner) body
-        | _ -> true
+        let validTransferStatement preceding statement =
+            match statement with
+            | HirReturn(_, value, _) -> validTransferExpression cleanupOwner true value
+            | HirUse(_, _, _, value, _) -> validTransferExpression cleanupOwner true value
+            | HirLocalDeclaration(_, _, value, _) -> validTransferExpression cleanupOwner false value
+            | HirExpressionStatement(value, _) when tupleBindingRetirement typeDefinitions preceding value ->
+                validTransferExpression cleanupOwner true value
+            | HirExpressionStatement(value, _) -> validTransferExpression cleanupOwner false value
+            | HirAssignment(_, value, _) -> validTransferExpression cleanupOwner true value
+            | HirFieldAssignment(target, value, _) ->
+                validTransferExpression cleanupOwner false target
+                && validTransferExpression cleanupOwner (emptyCaseUpdateType value.Type) value
+            | HirIf(condition, yes, no, _) ->
+                validTransferExpression cleanupOwner false condition
+                && validTransferStatements yes
+                && validTransferStatements no
+            | HirWhile(condition, body, _) ->
+                validTransferExpression cleanupOwner false condition
+                && validTransferStatements body
+            | HirLoop(body, _)
+            | HirBlock(body, _) -> validTransferStatements body
+            | _ -> true
+
+        let rec walk preceding remaining =
+            match remaining with
+            | [] -> true
+            | statement :: rest -> validTransferStatement preceding statement && walk (statement :: preceding) rest
+
+        walk [] statements
 
 
     let containsBoxWithFacts (boxReachableTypes: Set<TypeId>) _ typeId = boxReachableTypes.Contains typeId
@@ -3278,13 +3307,13 @@ module internal HirTypes =
             fixedArrays: Map<TypeId, HirFixedArray>,
             typeDefinitions: Map<TypeId, HirTypeDefinition>
         ) : HirTransferChecks =
-        let validTransferStatement =
-            validTransferStatementWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+        let validTransferStatements =
+            validTransferStatementsWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
 
         let invalidTransferPlacement =
             allBodies
             |> List.exists (fun body ->
                 let cleanupOwner = if body.IsCleanup then body.OwnerTypeId else None
-                body.Statements |> List.forall (validTransferStatement cleanupOwner) |> not)
+                validTransferStatements cleanupOwner body.Statements |> not)
 
         { InvalidTransferPlacement = invalidTransferPlacement }

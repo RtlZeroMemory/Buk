@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM124 @ 11:5
+// IE-08: moving a tuple out of a field of an owned local needs place analysis; it is
+// a located SEM124, never an internal error.
+module Main;
+@move_only struct Token { V: i32; }
+struct S { P: (Token, i32); }
+export func Main(): i32
+{
+    let s = S { P: (Token { V: 40 }, 2) };
+    let (a, n) = s.P;
+    return a.V + n;
+}

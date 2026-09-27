@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM167 @ 9:5
+// WC-04: discarding a Box of a MustDrop payload is SEM167.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+export func Main(in storage: Allocator): i32
+{
+    Box[Handle].Create(Handle { Value: 42 }) catch { _ => panic, };
+    return 42;
+}

@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM165 @ 10:24
+// Shared discharges a MustDrop payload only through its one exact @cleanup; a
+// payload without one is rejected at creation.
+module Main;
+@must_drop struct H2 { Value: i32; }
+export func Main(in storage: Allocator): i32
+{
+    use s = Shared[H2].Create(H2 { Value: 42 }) catch { _ => panic, };
+    return 42;
+}

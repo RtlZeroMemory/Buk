@@ -660,7 +660,9 @@ module internal BodyState =
             statements
 
     // Allocate the hidden tuple local first, then named field locals in source
-    // order. Duplicate-name errors keep earlier declarations and their IDs.
+    // order. Duplicate-name errors keep earlier declarations and their IDs. A tuple
+    // lent by a borrowed place (`lentPlace`) has no hidden local: its elements are
+    // projected from that place, as `let a = p.0;` would bind them.
     let bindTupleLocals
         tree
         (state: BodyBindingState)
@@ -669,18 +671,22 @@ module internal BodyState =
         elements
         (fields: SemanticField list)
         mutableElements
+        lentPlace
         (value: BoundExpression)
         =
-        let tupleLocal, next = SemanticContext.addLocal state.Context
-        state.Context <- next
+        let declarations = ResizeArray<BoundStatement>()
 
         let tupleValue =
-            { Kind = BoundLocal tupleLocal
-              Type = value.Type
-              Origin = range }
+            if lentPlace then
+                value
+            else
+                let tupleLocal, next = SemanticContext.addLocal state.Context
+                state.Context <- next
+                declarations.Add(BoundLocalDeclaration(tupleLocal, false, value, range))
 
-        let declarations = ResizeArray<BoundStatement>()
-        declarations.Add(BoundLocalDeclaration(tupleLocal, false, value, range))
+                { Kind = BoundLocal tupleLocal
+                  Type = value.Type
+                  Origin = range }
 
         for name, field, element in List.zip3 names fields elements do
             addLocal state tree name.Text element mutableElements name.Range

@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A MustDrop payload with one exact @cleanup is admitted in Shared, whose final
+// strong cleanup discharges it.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+export func Main(in storage: Allocator): i32
+{
+    use s = Shared[Handle].Create(Handle { Value: 42 }) catch { _ => panic, };
+    return s.Get().Value;
+}

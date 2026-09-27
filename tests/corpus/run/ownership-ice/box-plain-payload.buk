@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// WC-04 neighbour: a Box of an obligation-free payload stays an ordinary owner.
+module Main;
+struct Plain { Value: i32; }
+export func Main(in storage: Allocator): i32
+{
+    let b = Box[Plain].Create(Plain { Value: 42 }) catch { _ => panic, };
+    return b.Get().Value;
+}

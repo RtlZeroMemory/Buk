@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM117 @ 10:12
+// IE-08: an owned tuple is retired by its tuple binding; a later use is SEM117.
+module Main;
+@move_only struct Token { V: i32; }
+export func Main(): i32
+{
+    let pair = (1, Token { V: 42 });
+    let (a, b) = pair;
+    return pair.0 + a + b.V;
+}

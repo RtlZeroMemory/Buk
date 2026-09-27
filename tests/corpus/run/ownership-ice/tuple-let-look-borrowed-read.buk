@@ -1,0 +1,7 @@
+// corpus: run
+// expect-exit: 42
+// A Look tuple with a move-only element lends it: the binding is read, not moved.
+module Main;
+@move_only struct Token { Value: i32; }
+func F(p: (Token, i32)): i32 { let (a, n) = p; return a.Value + n; }
+export func Main(): i32 { return F((Token { Value: 40 }, 2)); }

@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM166 @ 8:5
+// IE-08: a tuple holding a MustDrop element cannot be bound by `let` (use or match).
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+export func Main(): i32
+{
+    let (h, n) = (Handle { Value: 1 }, 41);
+    return n + 1;
+}
