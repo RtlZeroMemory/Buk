@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 41
+// A store into a nested array element is a retention into the array parameter: Put's
+// contract retains `s` into `grid` (element address locals resolve to their root).
+module Main;
+
+func Put(change grid: [[Span[u8]; 2]; 2], s: Span[u8], i: usize)
+{
+    grid[i][1] = s;
+}
+
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [41; 4];
+    let b: [u8; 4] = [42; 4];
+    var grid: [[Span[u8]; 2]; 2] = [[b.AsSpan(), b.AsSpan()], [b.AsSpan(), b.AsSpan()]];
+    Put(change grid, a.AsSpan(), 0);
+    return i32.From(First(grid[0][1]));
+}

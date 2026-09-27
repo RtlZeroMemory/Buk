@@ -1750,6 +1750,8 @@ type BorrowRelationTests() =
             |> Result.isError
         )
 
+        // A forwarded relation that its member does not forward stays forwarded after P3b
+        // on MIR, whose metadata check requires an exact one (decision BA6).
         Assert.True(
             lendingSource.Replace(".ExclusiveLend", ".Forwarded")
             |> Helpers.parse
@@ -1758,6 +1760,8 @@ type BorrowRelationTests() =
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
+            |> Result.map (Pipeline.lower builtins)
+            |> Result.bind (Pipeline.tryAdmitSemanticGenericUnchecked id)
             |> Result.isError
         )
 
@@ -1775,6 +1779,11 @@ type BorrowRelationTests() =
                 context
             |> Result.bind (EntryPoint.validateExecutable builtins)
 
+        // P3b derives a forwarded relation on MIR (decision BA6): the admitted associated
+        // relations of the program's one local conformance.
+        let admittedAssociated verified =
+            (Helpers.contracts builtins verified).Conformances[(Hir.value verified).Conformances.Head.ConformanceId]
+
         let forwarded =
             forwardingSource
             |> bindForwarding
@@ -1782,7 +1791,7 @@ type BorrowRelationTests() =
             |> Hir.lower
             |> Hir.verify builtins
             |> Helpers.get
-            |> Hir.value
+            |> admittedAssociated
 
         let item = { Root = ResultRoot; Path = [] }
 
@@ -1794,8 +1803,9 @@ type BorrowRelationTests() =
             RelationDescriptor.create [ SharedBorrow(item, [ iterator ]); BackedBy(item, [ iterator ]) ]
             |> Helpers.get
 
-        Assert.True(
-            forwarded.Conformances.Head.AssociatedRelations = [ "ItemRelation", ExactRelation forwardedDescriptor ]
+        Assert.Equal<(string * AssociatedRelationValue) list>(
+            [ "ItemRelation", ExactRelation forwardedDescriptor ],
+            forwarded
         )
 
         let inferredForwarded =
@@ -1808,11 +1818,11 @@ type BorrowRelationTests() =
             |> Hir.lower
             |> Hir.verify builtins
             |> Helpers.get
-            |> Hir.value
+            |> admittedAssociated
 
         Assert.Equal<(string * AssociatedRelationValue) list>(
             [ "ItemRelation", ExactRelation forwardedDescriptor ],
-            inferredForwarded.Conformances.Head.AssociatedRelations
+            inferredForwarded
         )
 
         let aliasedForwarded =
@@ -1822,14 +1832,18 @@ type BorrowRelationTests() =
             |> Hir.lower
             |> Hir.verify builtins
             |> Helpers.get
-            |> Hir.value
+            |> admittedAssociated
 
-        Assert.True(
-            aliasedForwarded.Conformances.Head.AssociatedRelations =
-                [ "ItemRelation", ExactRelation forwardedDescriptor ]
+        Assert.Equal<(string * AssociatedRelationValue) list>(
+            [ "ItemRelation", ExactRelation forwardedDescriptor ],
+            aliasedForwarded
         )
 
-        Assert.True(
+        // A member whose stated contract is not what the calls it returns give does not
+        // authentically forward, and more than one preset fits it: the relation stays
+        // forwarded after P3b and MIR rejects it as a source refinement (SEM356, like
+        // base's HIR rule; tests/corpus/fail/relations/forwarded-relation-underivable.buk).
+        match
             forwardingSource.Replace(
                 "func Next(change self): Option[View[Cell]]",
                 "func Next(change self): Option[View[Cell]] [borrows(result.Some, self.Values), backed_by(result.Some, self.Values), invalidated_by(result.Some, next_change(self.Values))]"
@@ -1838,8 +1852,12 @@ type BorrowRelationTests() =
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
-            |> Result.isError
-        )
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        with
+        | Error message -> Assert.StartsWith("MIR062 a relation contract does not refine its stated contract", message)
+        | Ok() -> failwith "an underivable forwarded relation was admitted"
 
         Assert.True(
             lending
@@ -2118,12 +2136,13 @@ type BorrowRelationTests() =
                     $"module Main; union Never {{}} union Option[T] {{ None, Some(T) }} struct Item {{ Value: i32; }} interface Iterator {{ type Item; type Error = Never; relation ItemRelation = .Independent; func Next(change self): Option[Self.Item] fails Self.Error [applies(Self.ItemRelation, result.Some, self)]; }} struct Cursor {{ Current: Item; {next} }} conform Cursor to Iterator; export func Main(): i32 {{ return 42; }}"
                 |> Helpers.get
 
-            bound
-            |> Hir.lower
-            |> Hir.verify (Helpers.builtins context)
-            |> Helpers.get
-            |> Hir.value
-            |> _.Conformances.Head.AssociatedRelations.Head
+            // P3b derives the forwarded relation on MIR (decision BA6).
+            let verified =
+                bound |> Hir.lower |> Hir.verify (Helpers.builtins context) |> Helpers.get
+
+            let conformance = (Hir.value verified).Conformances.Head.ConformanceId
+
+            (Helpers.contracts (Helpers.builtins context) verified).Conformances[conformance].Head
             |> snd
             |> fun actual -> Assert.Equal<AssociatedRelationValue>(ExactRelation relation, actual)
 
@@ -2817,6 +2836,9 @@ export func Main(): i32 {{
                      |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, interface', method')))
                  |> Map.ofList)
                 body.Conformances
+                Map.empty
+                (Set.ofList body.SourceLocals)
+                (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
 
         let shared = program ()
 

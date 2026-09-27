@@ -867,6 +867,15 @@ type MirSourceRule =
     /// cannot regain write authority (OD2b). The binder rejects it in concrete code; a
     /// generic instance reaches MIR with it once substitution made the value a token.
     | SharedTokenWrite
+    /// A return of a body whose stated result relation does not cover what it returns
+    /// (P6 of decision BA6, formerly HIR's pinned-relation check).
+    | ReturnOutsideStatedRelation
+    /// A conformance member, or an interface's default body, whose relation contract does
+    /// not refine its interface method's (P6 of decision BA6, formerly HIR's check).
+    | ConformanceRelationNotRefined
+    /// A function or closure coerced to a callable type whose relations its contract does
+    /// not refine (P6 of decision BA6, formerly HIR's check).
+    | CallableRelationNotRefined
 
 /// One user-caused rule violation: the function, and the MIR point when the producer knows it.
 type MirRuleViolation =
@@ -989,6 +998,11 @@ type internal MirFfiAuthority =
       MayTrap: bool
       Execution: ExecutionKind }
 
+/// The production states of one body-bearing function's boundary contracts (decision
+/// BA6). Admission keeps them beside the body (EventEffectAuthority.ContractStates), never
+/// on the function records: only the summary scheduler writes them, and P6 reads them.
+type internal MirContractStates = { RelationState: ContractState }
+
 type internal EventEffectAuthority =
     { I32: TypeId
       USize: TypeId
@@ -996,6 +1010,8 @@ type internal EventEffectAuthority =
       U16: TypeId
       Span: TypeId
       Rows: Map<FunctionId, BoundaryRelation list>
+      // Exactly one entry per SemanticGeneric body-bearing function and template.
+      ContractStates: Map<FunctionId, MirContractStates>
       Primitives: Map<FunctionId, CompilerPrimitive option>
       ConcurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>
       ConcurrencySignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>

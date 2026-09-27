@@ -3162,35 +3162,9 @@ module internal MirMaterialization =
                                     else
                                         block) }
 
-                    let mutableLocals =
-                        materialized.Blocks
-                        |> instructionsWithWork checkWork
-                        |> Seq.choose (function
-                            | MirDeclareLocal(local, true, _) -> Some local
-                            | _ -> None)
-                        |> Set.ofSeq
-
-                    let inferred =
-                        if not (RelationDescriptor.relations materialized.Relations).IsEmpty then
-                            None
-                        else
-                            inferWithWork
-                                checkWork
-                                builtins
-                                concreteTypes
-                                (body.FixedArrays |> mapWithWork checkWork (fun array -> array.TypeId, array))
-                                mutableLocals
-                                (fun _ -> None)
-                                false
-                                materialized
-                            |> Option.bind (RelationDescriptor.create >> Result.toOption)
-
-                    inferred
-                    |> Option.map (fun relations ->
-                        { materialized with
-                            Relations = relations })
-                    |> Option.defaultValue materialized
-                    |> Some)
+                    // Its contract is its application's (P3c, MirSummaryScheduler); the
+                    // export check verifies the materialized body refines it.
+                    Some materialized)
 
         let rootTargets =
             body.Functions

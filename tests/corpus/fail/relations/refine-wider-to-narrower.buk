@@ -1,6 +1,7 @@
 // corpus: fail
-// expect-error: SEM359 @ 19:28
-// A "left or right" result does not refine a contract that names only left.
+// expect-error: SEM359 @ 20:5
+// A "left or right" result does not refine a contract that names only left. MIR
+// locates the coercion at the statement that holds it (decision BA6, P6).
 module Main;
 
 struct Buffer { Bytes: [u8; 4]; }

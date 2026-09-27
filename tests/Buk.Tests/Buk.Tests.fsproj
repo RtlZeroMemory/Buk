@@ -60,6 +60,7 @@
     <Compile Include="IteratorTests.fs" />
     <Compile Include="HirVerifierTests.fs" />
     <Compile Include="MirVerifierTests.fs" />
+    <Compile Include="SummaryProductionTests.fs" />
     <Compile Include="MirBorrowTests.fs" />
     <Compile Include="MirAsyncTests.fs" />
     <Compile Include="SemanticClosureTests.fs" />

@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BR-54, BR-73: a stated ceiling that changes only self.Count is published as the
+// contract; a live exclusive view of self.Bytes survives the call (H-25's form).
+module Main;
+
+struct B
+{
+    Bytes: [u8; 4]; Count: u8;
+    func Bump(change self) [access change self.Count] { self.Count = self.Count + 1; }
+}
+
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4], Count: 0 };
+    let v = b.Bytes.AsMutableSpan();
+    b.Bump();
+    let first = ReadX(v);
+    let count = b.Count;
+    return i32.From(first) + i32.From(count) - 1;
+}

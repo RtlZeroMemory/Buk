@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM358 @ 11:5
+// BR-68: a stated relation is an assertion over every return, recursive ones
+// too; the recursive call returns a view of right, outside the stated source.
+module Main;
+
+func Pick(left: [u8; 4], right: [u8; 4], n: i32): Span[u8]
+    [borrows(result, left)]
+{
+    if n <= 0 { return left.AsSpan(); }
+    return Pick(right, left, n - 1);
+}
+
+export func Main(): i32 { return 42; }

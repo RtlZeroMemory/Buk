@@ -135,10 +135,16 @@ module internal BorrowArguments =
                     | MirProduct(_, fields) -> fields |> List.collect (snd >> created)
                     | MirFixedArrayValue items
                     | MirSumCase(_, _, items) -> items |> List.collect created
-                    // An argument sequenced into a temporary is the value evaluated there.
-                    | MirLoadLocal local when Map.containsKey local origins.Snapshots ->
+                    // An argument sequenced into a temporary, or lent from a compiler
+                    // temporary, is the value evaluated there.
+                    | MirLoadLocal local when
+                        Map.containsKey local origins.Snapshots
+                        || Map.containsKey local origins.ArgumentTemporaries
+                        ->
                         if followed.Add local then
-                            created origins.Snapshots[local]
+                            Map.tryFind local origins.Snapshots
+                            |> Option.defaultWith (fun () -> origins.ArgumentTemporaries[local])
+                            |> created
                         else
                             RecoveryProblem.set recoveryProblem
                             <| Some "MIR061 cyclic argument sequencing temporary"

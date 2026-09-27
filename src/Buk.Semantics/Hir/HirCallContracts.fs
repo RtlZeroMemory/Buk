@@ -10,28 +10,22 @@ open System.Collections.Generic
 open Buk.Base
 
 type internal HirCallFacts =
-    {
-        ImportedFunctionsById: Map<FunctionId, HirImportedFunction>
-        InfallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>
-        BodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>
-        BodyNonBlockingCache: IReadOnlyDictionary<FunctionId, bool>
-        EffectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>
-        InvalidTakeFailureDispositions: bool
-        BodyRoles: Map<FunctionId, ParameterRole list>
-        CallRelations: Map<FunctionId, RelationDescriptor>
-        CallAccessSummaries: Map<FunctionId, AccessSummary>
-        CallSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
-        InvalidCallExecutionMetadata: bool
-        CallExecutions: Map<FunctionId, ExecutionKind>
-        CallUnsafeObligations: Map<FunctionId, bool>
-        CallRuntimeHostEntries: Map<FunctionId, bool>
-        InvalidEffectMetadata: bool
-        InvalidInterfaceMetadata: bool
-        InvalidInterfaceMetadataDetail: string option
-        /// Conformance members (origin and name) whose relations do not refine their
-        /// slot's (OD3). A source-level classification of an interface-metadata rejection.
-        ConformanceRelationMismatches: (TextRange * string) list
-    }
+    { ImportedFunctionsById: Map<FunctionId, HirImportedFunction>
+      InfallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>
+      BodyExitSafeCache: IReadOnlyDictionary<bool * bool * FunctionId, bool>
+      BodyNonBlockingCache: IReadOnlyDictionary<FunctionId, bool>
+      EffectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>
+      InvalidTakeFailureDispositions: bool
+      BodyRoles: Map<FunctionId, ParameterRole list>
+      CallAccessSummaries: Map<FunctionId, AccessSummary>
+      CallSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
+      InvalidCallExecutionMetadata: bool
+      CallExecutions: Map<FunctionId, ExecutionKind>
+      CallUnsafeObligations: Map<FunctionId, bool>
+      CallRuntimeHostEntries: Map<FunctionId, bool>
+      InvalidEffectMetadata: bool
+      InvalidInterfaceMetadata: bool
+      InvalidInterfaceMetadataDetail: string option }
 
 type internal HirContractChecks =
     { ValidFunctionApplicationMetadata: bool
@@ -2193,16 +2187,6 @@ module internal HirCallContracts =
                |> List.map (fun imported -> imported.FunctionId, imported.ParameterRoles))
             |> Map.ofList
 
-        let bodyRelations =
-            ((dispositionBodies |> Map.values |> Seq.toList)
-             |> List.map (fun body -> body.FunctionId, body.Relations))
-            @ (program.ImportedFunctions
-               |> List.map (fun imported -> imported.FunctionId, imported.Relations))
-            @ (program.Interfaces
-               |> List.collect _.Methods
-               |> List.map (fun method' -> method'.FunctionId, method'.Relations))
-            |> Map.ofList
-
         let bodyAccessSummaries =
             ((dispositionBodies |> Map.values |> Seq.toList)
              |> List.map (fun body -> body.FunctionId, body.AccessSummary))
@@ -2218,13 +2202,6 @@ module internal HirCallContracts =
              |> List.map (fun body -> body.FunctionId, body.TakeFailureDispositions))
             @ (program.ImportedFunctions
                |> List.map (fun imported -> imported.FunctionId, imported.TakeFailureDispositions))
-            |> Map.ofList
-
-        let bodyReceivers =
-            ((dispositionBodies |> Map.values |> Seq.toList)
-             |> List.map (fun body -> body.FunctionId, body.HasReceiver))
-            @ (program.ImportedFunctions
-               |> List.map (fun imported -> imported.FunctionId, imported.HasReceiver))
             |> Map.ofList
 
         let substitute =
@@ -2856,7 +2833,6 @@ module internal HirCallContracts =
                                         )
                                         || (method'.Execution <> Selectable
                                             && template.Body.PublishedExecution <> method'.Execution)
-                                        || not (RelationDescriptor.refines method'.Relations template.Body.Relations)
                                         || ((method'.Pure || method'.NoAlloc)
                                             && not (effectBodySafe method'.Pure Set.empty target))
                                         || (method'.NonBlocking && not (bodyNonBlocking Set.empty target))
@@ -3096,12 +3072,6 @@ module internal HirCallContracts =
                                     // the body against the slot.
                                     false
                                 | Some(interfaceId, _, method') when interfaceId = conformance.InterfaceId ->
-                                    let appliedDefault =
-                                        method'.DefaultImplementation
-                                        |> Option.exists (fun templateId ->
-                                            Map.tryFind target functionApplicationsById
-                                            |> Option.exists (fun application ->
-                                                application.TemplateFunctionId = templateId))
 
                                     let targetParameters =
                                         match Map.tryFind target functionApplicationsById with
@@ -3267,26 +3237,6 @@ module internal HirCallContracts =
                                                            Transferred(substitute methodSubstitution typeId)
                                                        | value -> value))
                                            )
-                                        || (effectiveMethodRelations conformance.AssociatedRelations method'
-                                            |> Option.bind (fun expected ->
-                                                if
-                                                    method'.HasReceiver
-                                                    && Map.tryFind target bodyReceivers = Some false
-                                                then
-                                                    RelationDescriptor.receiverAsFirstParameter expected
-                                                    |> Result.toOption
-                                                else
-                                                    Some expected)
-                                            |> Option.forall (fun expected ->
-                                                // Instantiated Echo defaults can infer extra
-                                                // Owned facts the empty slot cannot name.
-                                                // Inherent Span returns still have to match.
-                                                not (
-                                                    appliedDefault && (RelationDescriptor.relations expected).IsEmpty
-                                                )
-                                                && (Map.tryFind target bodyRelations
-                                                    |> Option.exists (RelationDescriptor.refines expected)
-                                                    |> not)))
                                         || (method'.AccessSummary |> AccessSummary.accesses |> List.isEmpty |> not
                                             && (Map.tryFind target bodyAccessSummaries
                                                 |> Option.exists (AccessSummary.refines method'.AccessSummary)
@@ -3314,32 +3264,6 @@ module internal HirCallContracts =
 
                                     invalid
                                 | _ -> true))))
-
-        let conformanceRelationMismatches =
-            program.Conformances
-            |> List.collect (fun conformance ->
-                conformance.MethodBindings
-                |> List.choose (fun { Slot = slot; Target = target } ->
-                    match Map.tryFind slot interfaceMethods, Map.tryFind target dispositionBodies with
-                    | Some(interfaceId, _, method'), Some body when
-                        interfaceId = conformance.InterfaceId
-                        && method'.DefaultImplementation <> Some target
-                        && not (
-                            method'.DefaultImplementation
-                            |> Option.exists (fun templateId ->
-                                Map.tryFind target functionApplicationsById
-                                |> Option.exists (fun application -> application.TemplateFunctionId = templateId))
-                        )
-                        ->
-                        effectiveMethodRelations conformance.AssociatedRelations method'
-                        |> Option.bind (fun expected ->
-                            if method'.HasReceiver && not body.HasReceiver then
-                                RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
-                            else
-                                Some expected)
-                        |> Option.filter (fun expected -> not (RelationDescriptor.refines expected body.Relations))
-                        |> Option.map (fun _ -> body.Origin, body.Name)
-                    | _ -> None))
 
         let invalidInterfaceMetadataDetail =
             if not invalidInterfaceMetadata then
@@ -3722,7 +3646,6 @@ module internal HirCallContracts =
           EffectBodySafeCache = effectBodySafeCache
           InvalidTakeFailureDispositions = invalidTakeFailureDispositions
           BodyRoles = bodyRoles
-          CallRelations = bodyRelations
           CallAccessSummaries = bodyAccessSummaries
           CallSignatures = callSignatures
           InvalidCallExecutionMetadata = invalidCallExecutionMetadata
@@ -3731,8 +3654,7 @@ module internal HirCallContracts =
           CallRuntimeHostEntries = callRuntimeHostEntries
           InvalidEffectMetadata = invalidEffectMetadata
           InvalidInterfaceMetadata = invalidInterfaceMetadata
-          InvalidInterfaceMetadataDetail = invalidInterfaceMetadataDetail
-          ConformanceRelationMismatches = conformanceRelationMismatches }
+          InvalidInterfaceMetadataDetail = invalidInterfaceMetadataDetail }
 
     let checkApplications
         (

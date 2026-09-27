@@ -79,15 +79,17 @@ module MirParameterPassing =
         | _ -> BorrowPlain
 
     /// The EL1 classifier over MIR's catalogs. A type without a definition (a scalar)
-    /// neither lends nor borrows; MIR bodies are monomorphic.
+    /// neither lends nor borrows; `isParameter` names the type parameters of generic
+    /// bodies (the summary scheduler's P3c), which may carry a borrow once substituted.
     let borrowClassifier
         (stringView: TypeId)
+        (isParameter: TypeId -> bool)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         =
         BorrowClassifier.create
             stringView
-            (fun _ -> false)
+            isParameter
             (fun typeId ->
                 Map.tryFind typeId fixedArrays
                 |> Option.map (fun array -> array.ElementTypeId, ConstantExtent.isZero array.Length))

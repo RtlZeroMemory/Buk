@@ -1,0 +1,46 @@
+// corpus: fail
+// expect-error: SEM202 @ 44:5
+// A callee's relation path is not appended below an owner (an opaque type) that cut the
+// argument's place: Get's result borrows its whole receiver, not a path "Ready" of it
+// (BORROW-OWNERS-001, Std.Sync GetOrInit's shape).
+module Main;
+
+union Slot
+{
+    Empty,
+    Ready(i32),
+}
+
+struct Storage
+{
+    State: Slot;
+}
+
+func ReadyOf(state: View[Slot]): View[i32]
+{
+    return match state
+    {
+        .Ready(value) => value,
+        .Empty => panic,
+    };
+}
+
+opaque Cell: Storage
+{
+    func Get(change self): View[i32]
+    {
+        if self.Value.State is .Empty
+        {
+            self.Value.State = Slot.Ready(41);
+        }
+        return ReadyOf(self.Value.State);
+    }
+}
+
+export func Main(): i32
+{
+    var cell = Cell { Value: Storage { State: Slot.Empty } };
+    let seen = cell.Get();
+    cell.Value.State = Slot.Empty;
+    return seen + 1;
+}

@@ -85,12 +85,30 @@ module internal MirBorrow =
 
         let snapshots = snapshotSources ignore function'
 
+        let argumentTemporaries =
+            function'.Blocks
+            |> List.collect _.Instructions
+            |> List.choose (function
+                | MirStoreLocal(local, value) -> Some(local, value)
+                | _ -> None)
+            |> List.groupBy fst
+            |> List.choose (fun (local, stores) ->
+                match stores with
+                | [ _, value ] when
+                    not (mutableLocals.Contains local)
+                    && not (program.SourceLocals.Contains(function'.FunctionId, local))
+                    ->
+                    Some(local, value)
+                | _ -> None)
+            |> Map.ofList
+
         let originFacts: BorrowOriginFacts =
             { Boundary = boundaryFacts
               Blocks = blocks
               Initializers = immutableInitializers
               Affine = affine
-              Snapshots = snapshots }
+              Snapshots = snapshots
+              ArgumentTemporaries = argumentTemporaries }
 
         let resolvedCall = resolvedCall originFacts
 
@@ -231,7 +249,15 @@ module internal MirBorrow =
             retentions
             invokedEnvironments
 
-        verifyBoundaryExports program.RelationCatalog originFacts recoveryFacts collectedLoans entries
+        verifyBoundaryExports
+            program.RelationCatalog
+            (Map.tryFind function'.FunctionId program.ContractStates
+             |> Option.map _.RelationState)
+            (program.Templates.Contains function'.FunctionId)
+            originFacts
+            recoveryFacts
+            collectedLoans
+            entries
 
         let accessFacts: BorrowAccessFacts =
             { AffineFacts = affineFacts
@@ -247,6 +273,7 @@ module internal MirBorrow =
         checkWork
         select
         builtins
+        (contractStates: Map<FunctionId, MirContractStates>)
         (body: UncheckedMir)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (functions: MirFunction list)
@@ -288,7 +315,10 @@ module internal MirBorrow =
                      |> List.map (fun imported -> imported.FunctionId, imported)
                      |> Map.ofList)
                     interfaceMethods
-                    body.Conformances)
+                    body.Conformances
+                    contractStates
+                    (Set.ofList body.SourceLocals)
+                    (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList))
 
         functions
         |> List.collect (fun function' ->

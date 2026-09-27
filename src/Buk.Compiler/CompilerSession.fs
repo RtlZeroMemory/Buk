@@ -424,19 +424,25 @@ type internal CompilerSession
                     |> Hir.verifyLibrary builtins
                     |> Result.mapError InfrastructureFailure
                     |> Result.bind (fun hir ->
-                        StableKey.create snapshot.Manifest.Name
-                        |> Result.mapError InfrastructureFailure
-                        |> Result.bind (fun package ->
-                            Projection.projectModule
-                                package
-                                ProjectionCohort.current
-                                builtins
-                                bound
-                                hir
-                                []
-                                None
-                                None
-                            |> Result.mapError (fun problem -> InfrastructureFailure $"{problem}")))))
+                        let generic = Pipeline.lower builtins hir
+
+                        Pipeline.checkedContracts generic
+                        |> Result.mapError (mirFailure generic)
+                        |> Result.bind (fun contracts ->
+                            StableKey.create snapshot.Manifest.Name
+                            |> Result.mapError InfrastructureFailure
+                            |> Result.bind (fun package ->
+                                Projection.projectModule
+                                    package
+                                    ProjectionCohort.current
+                                    builtins
+                                    bound
+                                    hir
+                                    contracts
+                                    []
+                                    None
+                                    None
+                                |> Result.mapError (fun problem -> InfrastructureFailure $"{problem}"))))))
             Projection.inputPublicContract
 
     // Public projection supplies normalized contracts; optional MIR witnesses supplement

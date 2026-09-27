@@ -1,0 +1,35 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A recursive component's contract names every terminating path's source: Pick(a,
+// b, 1) returns right through Other, passed by address (the pending Look argument
+// of a callee in the same component is lent), so the view reads the caller's b
+// after deeper frames reused the stack; b is writable after the view's last use.
+module Main;
+
+func Pick(left: [u8; 4], right: [u8; 4], n: i32): Span[u8]
+{
+    if n <= 0 { return left.AsSpan(); }
+    return Other(left, right, n - 1);
+}
+
+func Other(left: [u8; 4], right: [u8; 4], n: i32): Span[u8]
+{
+    if n <= 0 { return right.AsSpan(); }
+    return Pick(left, right, n - 1);
+}
+
+func Deep(n: i32): i32 { var pad: [u8; 64] = [0; 64]; pad[1] = 1; if n <= 0 { return i32.From(pad[1]); } return Deep(n - 1) + 1; }
+
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [41; 4];
+    var b: [u8; 4] = [42; 4];
+    let s = Pick(a, b, 1);
+    let d = Deep(8);
+    let first = ReadS(s);
+    b[0] = 7;
+    return i32.From(first) + d - 9;
+}

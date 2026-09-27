@@ -932,16 +932,9 @@ module internal MirTransforms =
 
         let types = types @ internedTypeDefinitions @ internedStructuralTypes
 
-        let functionsResult =
-            inferMaterializedRelationsWithWork
-                checkWork
-                builtins
-                (types |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
-                generic
-                functions
-
-
-        functionsResult
+        // Each materialized application carries its application's contract (P3c); the
+        // export check verifies its body refines it.
+        Ok functions
         |> Result.bind (fun functions ->
             let functionParameters =
                 [ yield!

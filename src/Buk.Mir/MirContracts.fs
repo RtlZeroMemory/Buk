@@ -41,8 +41,7 @@ type internal MirStructuralMetadataFacts =
       InvalidScopedCallableEscape: bool }
 
 type internal MirProgramMetadataChecks =
-    { RelationInferenceProblem: string option
-      InvalidTransferPlacement: bool
+    { InvalidTransferPlacement: bool
       InvalidGenericMetadata: bool
       InvalidSourceMetadata: string option
       InvalidAccessMetadata: bool
@@ -3680,7 +3679,6 @@ module internal MirContracts =
         let valueCycles = structural.ValueCycles
         let closureEnvironmentOwners = structural.ClosureEnvironmentOwners
         let invalidScopedCallableEscape = structural.InvalidScopedCallableEscape
-        let relationInferenceProblem = checks.RelationInferenceProblem
         let invalidTransferPlacement = checks.InvalidTransferPlacement
         let invalidTakeDispositions = calls.InvalidTakeDispositions
         let invalidGenericMetadata = checks.InvalidGenericMetadata
@@ -3696,9 +3694,7 @@ module internal MirContracts =
         let invalidErasedPackOrigins = hidden.InvalidErasedPackOrigins
         let invalidErasedTypePositions = hidden.InvalidErasedTypePositions
 
-        if relationInferenceProblem.IsSome then
-            Error relationInferenceProblem.Value
-        elif invalidTransferPlacement then
+        if invalidTransferPlacement then
             Error "MIR056 invalid storage transfer placement"
         elif invalidTakeDispositions then
             Error "MIR057 invalid fallible Take disposition"

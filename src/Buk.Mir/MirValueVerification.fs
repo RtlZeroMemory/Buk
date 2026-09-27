@@ -403,7 +403,11 @@ module internal MirValueVerification =
                 | Some { Kind = MirCallable required }, Some { Kind = MirCallable actual } ->
                     // Completed EL1 readings, as the binder and HIR compare them (RE3).
                     let classifier =
-                        MirParameterPassing.borrowClassifier builtins.StringView typeDefinitions fixedArrays
+                        MirParameterPassing.borrowClassifier
+                            builtins.StringView
+                            (fun _ -> false)
+                            typeDefinitions
+                            fixedArrays
 
                     let relationFactsSatisfy =
                         CallableContract.admits

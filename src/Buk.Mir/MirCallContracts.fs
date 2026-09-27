@@ -1433,7 +1433,11 @@ module internal MirCallContracts =
         && (targetBoundaryFacts
             |> Option.exists (fun (actualRelations, _) ->
                 CallableContract.admits
-                    (MirParameterPassing.borrowClassifier input.Builtins.StringView input.Definitions input.FixedArrays)
+                    (MirParameterPassing.borrowClassifier
+                        input.Builtins.StringView
+                        (fun _ -> false)
+                        input.Definitions
+                        input.FixedArrays)
                     contract
                     actualRelations))
         && (targetBoundaryFacts

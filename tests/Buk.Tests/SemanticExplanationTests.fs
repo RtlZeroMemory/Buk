@@ -156,7 +156,7 @@ type SemanticExplanationTests() =
             | "local-changed-origin"
             | "local-field-origin"
             | "local-call-origin"
-            // HIR inference does not follow the field overwrite: the published
+            // Retention inference does not follow the field overwrite: the published
             // retention is an upper bound (sound for callers; backlog).
             | "local-field-overwritten" -> Some 1
             | "separate" -> Some 2
@@ -167,10 +167,7 @@ type SemanticExplanationTests() =
               Path = [] }
 
         let retained =
-            Hir.value verified
-            |> _.Bodies
-            |> List.find (fun body -> body.Name = "Save")
-            |> _.Relations
+            Helpers.admittedRelations builtins verified "Save"
             |> RelationDescriptor.relations
             |> List.choose (function
                 | BackedBy(target, sources) when target = parameter 0 -> Some sources
@@ -1223,7 +1220,16 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
         let package = StableKey.create "test" |> Helpers.get
 
         let projected =
-            Projection.projectModule package ProjectionCohort.current builtins bound hir [] None None
+            Projection.projectModule
+                package
+                ProjectionCohort.current
+                builtins
+                bound
+                hir
+                (Helpers.contracts builtins hir)
+                []
+                None
+                None
             |> Helpers.get
 
         let signer, trust = ProjectionAuthority.createEphemeral ()

@@ -2372,6 +2372,7 @@ export func Snapshot[T](ignored: T): i32
                     (SemanticContext.builtins producerContext)
                     producerBound
                     producerHir
+                    (Helpers.contracts (SemanticContext.builtins producerContext) producerHir)
                     []
                     None
                     None

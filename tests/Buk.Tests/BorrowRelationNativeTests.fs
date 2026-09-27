@@ -917,7 +917,6 @@ type BorrowRelationNativeTests() =
                 |> Hir.verify builtins
 
             match hir with
-            | Error problem when problem.StartsWith("HIR053") -> ()
             | Error problem -> failwith $"unexpected HIR conflict {problem}: {source}"
             | Ok verified ->
                 match
@@ -926,8 +925,15 @@ type BorrowRelationNativeTests() =
                     |> Pipeline.tryAdmitSemanticGenericUnchecked id
                 with
                 // A borrow returned by a call in one call's arguments beside a Change of
-                // its source is conflicting call authority (MIR066, SEM125).
-                | Error problem when problem.StartsWith("MIR061") || problem.StartsWith("MIR066") -> ()
+                // its source is conflicting call authority (MIR066, SEM125); a stated
+                // relation weaker than its body is rejected at its return (SEM358, P6 of
+                // decision BA6, formerly HIR053).
+                | Error problem when
+                    problem.StartsWith("MIR061")
+                    || problem.StartsWith("MIR066")
+                    || problem.StartsWith("MIR062 a return lies outside")
+                    ->
+                    ()
                 | Error problem -> failwith $"unexpected MIR conflict {problem}: {source}"
                 | Ok _ -> failwith $"expected imported boundary conflict: {source}"
 
@@ -1081,19 +1087,17 @@ type BorrowRelationNativeTests() =
 
         Assert.Equal(42, Helpers.run ownedSeverArtifact.ExecutablePath)
 
+        // A stated relation its body does not cover is rejected at its return on MIR (SEM358,
+        // P6 of decision BA6).
         let dishonest =
-            Helpers.parse
-                "module Main; view struct TestView { Value: i32; } func Wrong(left: TestView, right: TestView): TestView [borrows(result, left)] { return right; } export func Main(): i32 { return 42; }"
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
-            |> Helpers.get
-            |> Hir.lower
-            |> Hir.verify builtins
+            "module Main; view struct TestView { Value: i32; } func Wrong(left: TestView, right: TestView): TestView [borrows(result, left)] { return right; } export func Main(): i32 { return 42; }"
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
 
         match dishonest with
-        | Error problem when problem.StartsWith("HIR053") -> ()
+        | Error problem when problem.StartsWith("MIR062 a return lies outside") -> ()
         | Error problem -> failwith $"wrong dishonest-summary firewall: {problem}"
-        | Ok _ -> failwith "dishonest body relation summary reached MIR"
+        | Ok _ -> failwith "dishonest body relation summary was admitted"
 
         let inferredIdentity =
             Helpers.parse
@@ -1106,11 +1110,7 @@ type BorrowRelationNativeTests() =
             |> Helpers.get
 
         let inferredRelations =
-            inferredIdentity
-            |> Hir.value
-            |> _.Bodies
-            |> List.find (fun body -> body.ResultType <> builtins.I32)
-            |> _.Relations
+            Helpers.admittedRelations builtins inferredIdentity "Identity"
             |> RelationDescriptor.relations
 
         Assert.Equal<BoundaryRelation list>(
@@ -1118,20 +1118,13 @@ type BorrowRelationNativeTests() =
             inferredRelations
         )
 
-        let assertHirSummaryRejected source =
-            let result =
-                source
-                |> Helpers.parse
-                |> Binding.bindModule context
-                |> Result.bind (EntryPoint.validateExecutable builtins)
-                |> Helpers.get
-                |> Hir.lower
-                |> Hir.verify builtins
-
-            match result with
-            | Error problem when problem.StartsWith("HIR053") -> ()
+        // An irreducible summary is rejected on MIR: its contract is not produced, or a
+        // stated one does not cover its body (P3 and P6 of decision BA6).
+        let assertSummaryRejected source =
+            match source |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
+            | Error problem when problem.StartsWith("MIR06") -> ()
             | Error problem -> failwith $"wrong irreducible-summary firewall: {problem}"
-            | Ok _ -> failwith "irreducible view summary reached MIR"
+            | Ok _ -> failwith "irreducible view summary was admitted"
 
         let mutableInference =
             Helpers.parse
@@ -1144,11 +1137,7 @@ type BorrowRelationNativeTests() =
             |> Helpers.get
 
         let mutableRelations =
-            mutableInference
-            |> Hir.value
-            |> _.Bodies
-            |> List.find (fun body -> body.ResultType <> builtins.I32)
-            |> _.Relations
+            Helpers.admittedRelations builtins mutableInference "Mutable"
             |> RelationDescriptor.relations
 
         Assert.Equal<BoundaryRelation list>(
@@ -1167,11 +1156,7 @@ type BorrowRelationNativeTests() =
             |> Helpers.get
 
         let aggregateRelations =
-            aggregateInference
-            |> Hir.value
-            |> _.Bodies
-            |> List.find (fun body -> body.ResultType <> builtins.I32)
-            |> _.Relations
+            Helpers.admittedRelations builtins aggregateInference "Wrap"
             |> RelationDescriptor.relations
 
         Assert.Equal<BoundaryRelation list>(
@@ -1210,10 +1195,7 @@ type BorrowRelationNativeTests() =
             |> Hir.lower
             |> Hir.verify builtins
             |> Helpers.get
-            |> Hir.value
-            |> _.Bodies
-            |> List.find (fun body -> body.ResultType <> builtins.I32)
-            |> _.Relations
+            |> fun verified -> Helpers.admittedRelations builtins verified "Pick"
             |> RelationDescriptor.relations
 
         Assert.Contains(
@@ -1225,19 +1207,19 @@ type BorrowRelationNativeTests() =
         )
 
         "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Rewrite(change holder: Holder, replacement: TestView): TestView { holder.Item = replacement; return holder.Item; } export func Main(): i32 { return 42; }"
-        |> assertHirSummaryRejected
+        |> assertSummaryRejected
 
         "module Main; union E { Bad } view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Rewrite(change holder: Holder): i32 fails E { holder.Item = TestView { Value: 1 }; fail E.Bad; } func Hidden(change holder: Holder): TestView { let ignored = Rewrite(change holder) catch { .Bad => 0, }; return holder.Item; } export func Main(): i32 { return 42; }"
-        |> assertHirSummaryRejected
+        |> assertSummaryRejected
 
         "module Main; view struct TestView { Value: i32; } view struct Pair { Left: TestView; Right: TestView; } func Duplicate(change source: TestView): Pair { return Pair { Left: source, Right: source }; } export func Main(): i32 { return 42; }"
-        |> assertHirSummaryRejected
+        |> assertSummaryRejected
 
         "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Wrong(left: TestView, right: TestView): Holder [borrows(result.Item, left)] { return Holder { Item: right }; } export func Main(): i32 { return 42; }"
-        |> assertHirSummaryRejected
+        |> assertSummaryRejected
 
         "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } interface Choose { func Choose(left: Self, right: TestView): TestView [relation result = .SharedFrom(left)]; } conform Holder to Choose { func Choose(left: Holder, right: TestView): TestView [relation result = .SharedFrom(left)] { return right; } } export func Main(): i32 { return 42; }"
-        |> assertHirSummaryRejected
+        |> assertSummaryRejected
 
         let twoSourceIdentity =
             Helpers.parse
@@ -1569,17 +1551,14 @@ type BorrowRelationNativeTests() =
                 "func Forward(source: TestView): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)]",
                 "func Forward(source: TestView): TestView [pure, noalloc, no_panic, no_trap, backed_by(result, source)]"
             )
-            |> Helpers.parse
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
-            |> Helpers.get
-            |> Hir.lower
-            |> Hir.verify builtins
+            |> lower
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
 
+        // A stated contract weaker than its body is rejected on MIR (P6 of decision BA6).
         match weakened with
-        | Error problem when problem.StartsWith("HIR053") -> ()
+        | Error problem when problem.StartsWith("MIR06") -> ()
         | Error problem -> failwith $"wrong weakened-summary firewall: {problem}"
-        | Ok _ -> failwith "weakened body relation summary reached MIR"
+        | Ok _ -> failwith "weakened body relation summary was admitted"
 
         "module Main; view struct TestView { Value: i32; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [backed_by(result, source), invalidated_by(result, next_change(source))] { return TestView { Value: source.Value }; } func Forward(source: TestView): TestView [backed_by(result, source)] { return source; } func Edit(change source: Cell) { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); let forwarded = Forward(borrowed); Edit(change cell); return forwarded.Value; }"
         |> assertConflict
@@ -2118,10 +2097,12 @@ export func Main(): i32 {{ return Run() catch {{ _ => TestFailed, }}; }}
 
         // CARRIED-LOAN-CONTAINERS-001: the store is Write's retention of `bytes` in
         // `self`, and the Writer slot states none, so the conformance does not refine
-        // its slot (SEM356 in source diagnostics).
+        // its slot (SEM356 in source diagnostics, located on MIR: decision BA6).
         if retain then
-            match hir with
-            | Error problem -> Assert.StartsWith("HIR022 conformance member 'Write'", problem)
+            match hir |> Helpers.get |> Pipeline.lower builtins |> Pipeline.instantiate with
+            | Error(SourceViolation violation) ->
+                Assert.Contains(violation.Rules, fun rule -> rule.Rule = ConformanceRelationNotRefined)
+            | Error problem -> failwith $"wrong rejection: {MirRejection.message problem}"
             | Ok _ -> failwith "Writer retained its call-only source backing"
         else
             hir

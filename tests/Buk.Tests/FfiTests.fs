@@ -121,7 +121,16 @@ type FfiTests() =
             Directory.CreateDirectory directory |> ignore
             let path = Path.Combine(directory, "handles.bki")
 
-            Projection.projectModule key "handles" builtins bound hir [] None (Some native)
+            Projection.projectModule
+                key
+                "handles"
+                builtins
+                bound
+                hir
+                (Helpers.contracts builtins hir)
+                []
+                None
+                (Some native)
             |> Result.bind (Projection.emit signer path)
             |> Helpers.get
             |> ignore
@@ -161,10 +170,10 @@ type FfiTests() =
             |> Hir.verify builtins
             |> Helpers.get
 
-        let opened =
-            (Hir.value hir).Bodies |> List.find (fun body -> body.Name = "OpenHandle")
-
-        Assert.Contains(Owned { Root = ResultRoot; Path = [] }, RelationDescriptor.relations opened.Relations)
+        Assert.Contains(
+            Owned { Root = ResultRoot; Path = [] },
+            RelationDescriptor.relations (Helpers.admittedRelations builtins hir "OpenHandle")
+        )
 
         hir
         |> Pipeline.lower builtins
@@ -211,11 +220,9 @@ type FfiTests() =
             |> Helpers.get
 
         for name in [ "Text"; "Echo" ] do
-            let body = (Hir.value hir).Bodies |> List.find (fun body -> body.Name = name)
-
             Assert.Contains(
                 SharedBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ]),
-                RelationDescriptor.relations body.Relations
+                RelationDescriptor.relations (Helpers.admittedRelations builtins hir name)
             )
 
         let result =
@@ -720,10 +727,11 @@ type FfiTests() =
 
         match Hir.verify (Helpers.builtins context) hir with
         | Ok verified ->
-            let forward =
-                (Hir.value verified).Bodies |> List.find (fun body -> body.Name = "Forward")
+            Assert.Contains(
+                Owned { Root = ResultRoot; Path = [] },
+                RelationDescriptor.relations (Helpers.admittedRelations (Helpers.builtins context) verified "Forward")
+            )
 
-            Assert.Contains(Owned { Root = ResultRoot; Path = [] }, RelationDescriptor.relations forward.Relations)
             let generic = Pipeline.lower (Helpers.builtins context) verified
 
             let ready =
@@ -915,12 +923,12 @@ type FfiTests() =
         let hir = bound |> Hir.lower |> Hir.verify builtins |> Helpers.get
 
         let pointer =
-            (Hir.value hir).Bodies |> List.find (fun body -> body.Name = "Pointer")
+            RelationDescriptor.relations (Helpers.admittedRelations builtins hir "Pointer")
 
         let result = { Root = ResultRoot; Path = [] }
         let source = { Root = ParameterRoot 0; Path = [] }
-        Assert.Contains(SharedBorrow(result, [ source ]), RelationDescriptor.relations pointer.Relations)
-        Assert.Contains(BackedBy(result, [ source ]), RelationDescriptor.relations pointer.Relations)
+        Assert.Contains(SharedBorrow(result, [ source ]), pointer)
+        Assert.Contains(BackedBy(result, [ source ]), pointer)
 
         hir
         |> Pipeline.lower builtins
@@ -3213,7 +3221,16 @@ name = "{sdkName}"
         Directory.CreateDirectory root |> ignore
 
         let emit path companion =
-            Projection.projectModule package "test" builtins bound hir [] None companion
+            Projection.projectModule
+                package
+                "test"
+                builtins
+                bound
+                hir
+                (Helpers.contracts builtins hir)
+                []
+                None
+                companion
             |> Result.bind (Projection.emit signer path)
             |> Helpers.get
             |> ignore

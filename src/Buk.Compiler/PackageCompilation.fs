@@ -37,18 +37,33 @@ module internal PackageCompilation =
         builtins
         (boundModule: BoundModule)
         (verified: VerifiedHir)
+        contracts
         targets
         tooling
         native
         =
-        Projection.projectModule package cohort builtins boundModule verified targets tooling native
+        Projection.projectModule package cohort builtins boundModule verified contracts targets tooling native
 
+    // An interface-only projection lowers to MIR for the body-derived contracts, which
+    // SemanticGeneric admission verifies before they are published (P6, P8).
     let projectPackageInterface package cohort builtins (boundModule: BoundModule) targets tooling native =
         Hir.lower { Module = boundModule; Main = None }
         |> Hir.verifyLibrary builtins
         |> Result.mapError VerificationFailed
         |> Result.bind (fun verified ->
-            projectPackageInterfaceFromAdmitted package cohort builtins boundModule verified targets tooling native)
+            Pipeline.verifiedContracts (Pipeline.lower builtins verified)
+            |> Result.mapError (MirRejection.message >> VerificationFailed)
+            |> Result.bind (fun contracts ->
+                projectPackageInterfaceFromAdmitted
+                    package
+                    cohort
+                    builtins
+                    boundModule
+                    verified
+                    contracts
+                    targets
+                    tooling
+                    native))
 
     let emitPackageInterfaceFromAdmitted
         trustKey
@@ -58,11 +73,21 @@ module internal PackageCompilation =
         builtins
         boundModule
         verified
+        contracts
         targets
         tooling
         native
         =
-        projectPackageInterfaceFromAdmitted package cohort builtins boundModule verified targets tooling native
+        projectPackageInterfaceFromAdmitted
+            package
+            cohort
+            builtins
+            boundModule
+            verified
+            contracts
+            targets
+            tooling
+            native
         |> Result.bind (fun input -> Projection.emit trustKey path input)
 
     let emitPackageInterface trustKey path package cohort builtins boundModule targets tooling native =
@@ -537,12 +562,13 @@ module internal PackageCompilation =
                             |> Result.bind (Pipeline.specializeWithWork (checkMirWork work))
                             |> Result.bind (Pipeline.primitiveWithWork (checkMirWork work))
                             |> Result.bind (Pipeline.codegenReadyWithWork (checkMirWork work))
+                            |> Result.map (fun mir -> Pipeline.contracts generic, mir)
                             |> Result.mapError (
                                 MirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) generic
                                 >> CompilerFailure.localize snapshot.Sources
                             )
                     )
-                    |> Result.bind (fun mir ->
+                    |> Result.bind (fun (contracts, mir) ->
                         work.Queries.Measure(
                             "leaf-abi-plan",
                             fun () ->
@@ -567,6 +593,7 @@ module internal PackageCompilation =
                                         builtins
                                         bound
                                         hir
+                                        contracts
                                         []
                                         None
                                         (ffiNativeCompanion package bound)
@@ -601,6 +628,7 @@ module internal PackageCompilation =
                                                     builtins
                                                     bound
                                                     hir
+                                                    contracts
                                                     [ target ]
                                                     None
                                                     native
@@ -839,6 +867,7 @@ module internal PackageCompilation =
                                 (SemanticContext.builtins compilation.Bound.Context)
                                 compilation.ProjectionBound
                                 compilation.Hir
+                                compilation.Contracts
                                 []
                                 None
                                 native
@@ -870,6 +899,7 @@ module internal PackageCompilation =
                                         (SemanticContext.builtins compilation.Bound.Context)
                                         compilation.ProjectionBound
                                         compilation.Hir
+                                        compilation.Contracts
                                         [ target ]
                                         None
                                         native

@@ -441,12 +441,17 @@ dependent invalidation when an implementation changes without widening access.
 
 ## Summary production on MIR: the phase schedule (design, BA6)
 
-Status: **design, not implemented.** This section is part 0 of
+Status: **relations implemented (S1a); access summaries still the binder's.**
+This section is part 0 of
 [BORROW-OWNERS-001](../roadmap/slices/BORROW-OWNERS-001.md) and the phase
-schedule that decision BA6 waits on. The rest of this document describes the
-checker as built; where they differ, this section is the proposed target and
-the other sections stay true of the current code until BORROW-OWNERS-001
-lands. Line numbers below are on `469f14ee`; the audit's are on `076f5c1b`.
+schedule that decision BA6 waits on. The slice lands in two parts. S1a makes
+MIR the sole producer of relation contracts (P2, P3, P3b, P3c, P6 for
+relations, P8); S1b moves access summaries (P5, SEM201) and deletes
+`FunctionSummaries.prepareAccess`. Until S1b lands, the binder is the one
+producer of access summaries, so every summary still has one owner. "Today"
+below describes the code before S1a; "As implemented (S1a)" records where the
+code differs from the design. Line numbers below are on `469f14ee`; the
+audit's are on `076f5c1b`.
 
 "Summary" means the two body-derived facts of a function: its result-relation
 summary (`RelationDescriptor`) and its access summary (`AccessSummary`).
@@ -494,6 +499,71 @@ function's own relations, which `inferMaterializedRelationsWithWork`
 re-infers when the template's are empty. When the template reads as
 independent and the specialization infers a borrow (the H-10 family), the call
 site was lowered as unlent and the callee is planned by address.
+
+### As implemented (S1a)
+
+- **Producer.** `MirSummaryScheduler.produce`, called only by
+  `MirAdmission.lower`, runs P3 per strongly connected component (callees
+  first) from the bottom state (an owned result when the result needs a
+  contract, else no facts), within a pass budget of members x sources + 1; an
+  exhausted component takes its conservative ceiling as Explicit. It derives
+  forwarded associated relations (P3b) once a conformance's members are final
+  (a caller through that interface depends on those members) and writes every
+  application's contract from its template's at its substitution (P3c).
+  `HirRelations` keeps only type normalization and interface-constraint
+  expansion; HIR holds no inferred relation.
+- **Slot adoption.** A conformance member, or an interface default body, whose
+  relations its source does not state takes its interface method's result
+  facts when they cover its inferred ones (the export check's coverage rule,
+  `BorrowExports.statedCovers`), so it refines its slot and is passed as the
+  slot is; its retention stays its own (the former HIR rule, moved).
+- **Contract states.** A side table `EventEffectAuthority.ContractStates`
+  (captured in `MirAdmission.lower`) holds one state per body-bearing function
+  and template, with exact coverage checked fail-closed at SemanticGeneric.
+  Stated means non-empty relations for a local body and the published contract
+  for a capsule template.
+- **P2 without P4 (coordinator decision 1).** A call to a local body or
+  template whose relations are not stated, and every application call, lowers
+  its arguments with `MirParameterPassing.undetermined`, the generic-call-site
+  form: a lend-capable Look argument keeps its place when no later argument may
+  write its root, and a non-addressable Copy value is passed from a snapshot
+  temporary (`MirSnapshotLocal`), so the argument rules (MIR066) read the value
+  evaluated there. Passing is therefore final at lowering and P4 does not
+  exist; `AbiPlan` reads the final contract.
+- **P6.** At SemanticGeneric, `MirSummaryScheduler.verifyVerified` re-derives
+  every Verified contract (MIR062 when it differs; a member whose slot relation
+  P3b derived after the member was final may equal either derivation), and
+  `refinementViolations` reports SEM356 at a conformance member or default
+  body that does not refine its interface method, and SEM359 at a function
+  coercion's MIR point (the statement or argument that holds it) or at the
+  closure a coercion creates; each dominates the verifier's invariant for the
+  same refinement. `BorrowExports.verifyBoundaryExports` never skips an empty
+  contract, rejects an Unavailable one (MIR062) and reports SEM358 at the first
+  return that reaches a source outside a stated contract. The access part of
+  SEM359 stays in HIR until S1b.
+- **P8.** `MirAdmission.contracts` gives the `ContractTable` (every
+  body-bearing function's relation contract and state, every conformance's
+  associated relations); projection publishes it instead of HIR body relations.
+  It must cover exactly the verified bodies and templates, hold no Unavailable
+  entry, publish a stated contract as stated and cover every local conformance
+  (BKI225 otherwise). Every host passes it; an interface-only projection lowers
+  to MIR for it (decision 5). A host reads the table only from an admitted body:
+  compilation reads it after instantiation verified SemanticGeneric;
+  `PackageCompilation.projectPackageInterface` (interface publication without
+  compilation) takes `MirAdmission.verifiedContracts`, the full SemanticGeneric
+  admission; the session's public view (`CompilerSession.PublicProjection`, read
+  by explanation and API comparison of modules whose bodies may still hold loan
+  errors) takes `MirAdmission.checkedContracts`, P6's contract checks alone
+  (re-derivation, SEM356/SEM359), and publishes nothing.
+- **Local aliases in inference.** A local stored once stands for its value
+  only when it is immutable, or a `var` that nothing writes in place (no Change
+  pass or capture, no field or element store, no retention call into it); a
+  parameter never does, since its entry value has no store. Element stores
+  resolve nested element addresses to the array's root local.
+- **P5 deviation (S1b).** P5 will port the binder's mode-based access rule to
+  MIR exactly, with no fixed point, rather than D1's reading of callee access
+  summaries; transitive access-summary narrowing is a precision proposal, not
+  part of BM1.
 
 ### Contract states
 

@@ -1504,7 +1504,16 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
         let forgedPackage = StableKey.create "iface-mem" |> Helpers.get
 
         let baseline =
-            Projection.projectModule forgedPackage CompilationHost.projectionCohort builtins bound hir [] None None
+            Projection.projectModule
+                forgedPackage
+                CompilationHost.projectionCohort
+                builtins
+                bound
+                hir
+                (Helpers.contracts builtins hir)
+                []
+                None
+                None
             |> Helpers.get
 
         let forgedPath = Path.Combine(root, "forged-republish.bki")

@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 18:5
+// A `var` stored once is not an alias of that store when a call retains another value
+// into it: the returned holder carries the local array's view too, which escapes.
+// (S1a review: the one-store alias rule excludes locals written in place.)
+module Main;
+
+view struct Holder { View: Span[u8]; }
+
+func Fill(change h: Holder, s: Span[u8]) { h.View = s; }
+
+func Make(p: Span[u8]): Holder
+{
+    var local: [u8; 64] = [41; 64];
+    var h = Holder { View: p };
+    Fill(change h, local.AsSpan());
+    return h;
+}
+
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    let b: [u8; 4] = [42; 4];
+    return i32.From(First(Make(b.AsSpan()).View));
+}

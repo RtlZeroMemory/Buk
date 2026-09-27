@@ -25,9 +25,33 @@ type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReady
 module internal MirAdmission =
     let private bodyFingerprint (body: UncheckedMir) = StructuralFingerprint.ofValue body
 
-    let private verifyWithWork checkWork phase builtins authority body =
+    // P6's contract checks at SemanticGeneric: every Verified contract re-derives from its
+    // body (MIR062), then a contract that does not refine what its source states is the
+    // program's error, which dominates the verifier's invariant for the same refinement.
+    let private verifyContracts builtins authority body =
         MirAuthority.verifyEventEffectAuthority authority body
+        |> Result.bind (fun authenticated ->
+            MirSummaryScheduler.verifyVerified builtins authority.ContractStates authenticated
+            |> Result.map (fun () -> authenticated))
         |> Result.mapError InvariantViolation
+        |> Result.bind (fun authenticated ->
+            match MirSummaryScheduler.refinementViolations builtins authority.ContractStates authenticated with
+            | [] -> Ok authenticated
+            | rules ->
+                Error(
+                    BorrowDiagnostics.rejection
+                        "MIR062 a relation contract does not refine its stated contract"
+                        { Borrows = []
+                          Suspensions = []
+                          Rules = rules }
+                ))
+
+    let private verifyWithWork checkWork phase builtins authority body =
+        (if phase = SemanticGeneric then
+             verifyContracts builtins authority body
+         else
+             MirAuthority.verifyEventEffectAuthority authority body
+             |> Result.mapError InvariantViolation)
         |> Result.bind (
             MirVerification.verifyUncheckedWithWork
                 checkWork
@@ -43,11 +67,56 @@ module internal MirAdmission =
                 authority.OpaqueOwnedTypes
                 authority.SealedTypes
                 authority.SealedOwnedTypes
+                authority.ContractStates
         )
 
+    /// Lowers verified HIR and produces its body-derived contracts (P3, P3b, P3c: the
+    /// summary scheduler is their one producer, decision BA6); the authority keeps each
+    /// contract's state for P6.
     let lower builtins verifiedHir : MirBody<SemanticGenericState> =
-        let body = MirLowering.lower builtins verifiedHir
-        MirBody(builtins, MirAuthority.captureEventEffectAuthority builtins body, body)
+        let produced =
+            MirSummaryScheduler.produce builtins (MirLowering.lower builtins verifiedHir)
+
+        MirBody(
+            builtins,
+            MirAuthority.captureEventEffectAuthority builtins produced.States produced.Body,
+            produced.Body
+        )
+
+    /// The body-derived contracts projection publishes (P8): each body-bearing function's
+    /// and template's relation contract with its state, and each conformance's associated
+    /// relations, exactly as the summary scheduler left them. A host reads it only from a
+    /// body it has admitted (instantiation verifies SemanticGeneric first); a host that
+    /// does not compile the body uses verifiedContracts.
+    let contracts (MirBody(_, authority, body): MirBody<SemanticGenericState>) : ContractTable =
+        { Functions =
+            body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+            |> List.choose (fun function' ->
+                Map.tryFind function'.FunctionId authority.ContractStates
+                |> Option.map (fun states ->
+                    function'.FunctionId,
+                    { State = states.RelationState
+                      Relations = function'.Relations }))
+            |> Map.ofList
+          Conformances =
+            body.Conformances
+            |> List.map (fun conformance -> conformance.ConformanceId, conformance.AssociatedRelations)
+            |> Map.ofList }
+
+    /// The contract table of a body that passes SemanticGeneric admission: a host that
+    /// publishes an interface without compiling the body reads its contracts through this,
+    /// so it never publishes a contract that verification rejects (P6, P8).
+    let verifiedContracts (MirBody(builtins, authority, body) as generic: MirBody<SemanticGenericState>) =
+        verifyWithWork ignore SemanticGeneric builtins authority body
+        |> Result.map (fun _ -> contracts generic)
+
+    /// The contract table after P6's contract checks alone (re-derivation, SEM356/SEM359),
+    /// for a session's public view of a module whose bodies may still hold loan errors
+    /// (explanation, API comparison): it publishes nothing, and a stated contract is shown
+    /// as its source states it.
+    let checkedContracts (MirBody(builtins, authority, body) as generic: MirBody<SemanticGenericState>) =
+        verifyContracts builtins authority body
+        |> Result.map (fun _ -> contracts generic)
 
     let instantiateWithWork
         checkWork
@@ -109,6 +178,7 @@ module internal MirAdmission =
                     authority.OpaqueOwnedTypes
                     authority.SealedTypes
                     authority.SealedOwnedTypes
+                    authority.ContractStates
             )
             |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
 
@@ -150,7 +220,7 @@ module internal MirAdmission =
     let verifiedFingerprint (VerifiedCodegenReady(MirBody(_, authority, body))) =
         StructuralFingerprint.ofValue (authority, body)
 
-    let private boundaryConflicts checkWork select builtins (body: UncheckedMir) =
+    let private boundaryConflicts checkWork select builtins contractStates (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
 
         let materializedTypes, _, _ =
@@ -166,21 +236,16 @@ module internal MirAdmission =
         let materialized, _, _, _ =
             MirMaterialization.materializeFunctionsWithWork checkWork builtins constantFailures false body
 
-        let applications =
-            materialized
-            |> MirRelationInference.inferMaterializedRelationsWithWork checkWork builtins typeDefinitions body
-            |> Result.defaultWith invalidOp
-
         let functions =
-            body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ applications
+            body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ materialized
 
         if constantFailures.Count > 0 then
             invalidOp "admitted MIR lost its normalized constant reconstruction facts"
 
-        MirBorrow.boundaryConflicts checkWork select builtins body typeDefinitions functions
+        MirBorrow.boundaryConflicts checkWork select builtins contractStates body typeDefinitions functions
 
-    let borrowConflictsWithWork checkWork (MirBody(builtins, _, body): MirBody<SemanticGenericState>) =
-        boundaryConflicts checkWork _.Borrows builtins body
+    let borrowConflictsWithWork checkWork (MirBody(builtins, authority, body): MirBody<SemanticGenericState>) =
+        boundaryConflicts checkWork _.Borrows builtins authority.ContractStates body
         |> List.map (BorrowDiagnostics.sourcedBorrowConflict body)
 
     let borrowRelationExplanations (MirBody(_, _, body): MirBody<SemanticGenericState>) =
@@ -189,9 +254,9 @@ module internal MirAdmission =
     let suspensionConflictsWithWork checkWork (MirBody(_, _, source) as body) =
         instantiateWithWork checkWork body
         |> Result.bind (prepareSpecializationWithWork checkWork)
-        |> Result.map (fun (builtins, _, prepared, crossingProblems) ->
+        |> Result.map (fun (builtins, authority, prepared, crossingProblems) ->
             ((crossingProblems |> List.map fst)
-             @ boundaryConflicts checkWork _.Suspensions builtins prepared)
+             @ boundaryConflicts checkWork _.Suspensions builtins authority.ContractStates prepared)
             |> List.distinct
             |> List.map (BorrowDiagnostics.sourcedSuspensionConflict source))
 

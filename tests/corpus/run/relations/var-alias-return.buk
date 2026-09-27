@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+// A `var` local stored once stands for its value: the returned alias borrows the
+// parameter (MIR relation inference, decision BA6; an internal MIR062 before).
+module Main;
+view struct TestView { Value: i32; }
+func Alias(source: TestView): TestView
+{
+    var alias = source;
+    return alias;
+}
+export func Main(): i32
+{
+    let value = TestView { Value: 42 };
+    return Alias(value).Value;
+}

@@ -344,7 +344,7 @@ type MirVerifierTests() =
                         else
                             definition) }
 
-        let authority = MirAuthority.captureEventEffectAuthority builtins imported
+        let authority = MirAuthority.captureEventEffectAuthority builtins Map.empty imported
 
         let admitWith authority candidate =
             MirAuthority.verifyEventEffectAuthority authority candidate
@@ -363,6 +363,7 @@ type MirVerifierTests() =
                     authority.OpaqueOwnedTypes
                     authority.SealedTypes
                     authority.SealedOwnedTypes
+                    authority.ContractStates
                     candidate
                 |> Result.mapError MirRejection.message)
 
@@ -388,7 +389,7 @@ type MirVerifierTests() =
                                 |> Set.add (hidden.TypeId, hiddenField.FieldId, OpaqueMutView, AccessLook) } }
 
         let lookOnlyAuthority =
-            MirAuthority.captureEventEffectAuthority builtins lookOnlyBorrow
+            MirAuthority.captureEventEffectAuthority builtins Map.empty lookOnlyBorrow
 
         match admitWith lookOnlyAuthority lookOnlyBorrow with
         | Error problem -> Assert.StartsWith("MIR018 invalid opaque field authority", problem)
@@ -570,7 +571,7 @@ type MirVerifierTests() =
                             definition)
                 OpaqueAccessRows = Map.add inspectId access body.OpaqueAccessRows }
 
-        let authority = MirAuthority.captureEventEffectAuthority builtins imported
+        let authority = MirAuthority.captureEventEffectAuthority builtins Map.empty imported
 
         let admit candidate =
             MirAuthority.verifyEventEffectAuthority authority candidate
@@ -589,6 +590,7 @@ type MirVerifierTests() =
                     authority.OpaqueOwnedTypes
                     authority.SealedTypes
                     authority.SealedOwnedTypes
+                    authority.ContractStates
                     candidate
                 |> Result.mapError MirRejection.message)
 
@@ -2576,117 +2578,6 @@ type MirVerifierTests() =
                 problem
             )
         | Ok _ -> failwith "invalid field update crossed MIR admission"
-
-    [<Fact; Trait("Category", "Architecture"); Trait("Category", "MIR"); Trait("Category", "Relations")>]
-    member _.``materialized relation inference follows deep reverse dependencies and is bounded``() =
-        let context = Helpers.semanticContext ()
-        let builtins = Helpers.builtins context
-
-        let generic =
-            Helpers.parse
-                "module Main; view struct TestView { Value: i32; } func Identity[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { let value = Identity[TestView](TestView { Value: 42 }); return value.Value; }"
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
-            |> Helpers.get
-            |> Hir.lower
-            |> Hir.verify builtins
-            |> Helpers.get
-            |> Pipeline.lower builtins
-
-        let mutable exercised = false
-
-        generic
-        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun body ->
-            let seed =
-                MirMaterialization.materializeFunctions builtins false body
-                |> Helpers.get
-                |> List.exactlyOne
-
-            let parameter = seed.Parameters |> List.exactlyOne
-
-            let typeDefinitions =
-                body.Types
-                @ (MirMaterialization.materializeApplications builtins false body |> Helpers.get)
-                |> List.map (fun definition -> definition.TypeId, definition)
-                |> Map.ofList
-
-            let chainLength = 4096
-            let functionId index = FunctionId.create (100000 + index)
-
-            let chain =
-                List.init chainLength (fun index ->
-                    let argument =
-                        { Kind = MirLoadLocal parameter.LocalId
-                          Type = parameter.Type }
-
-                    let returned =
-                        if index = chainLength - 1 then
-                            argument
-                        else
-                            { Kind = MirCall(functionId (index + 1), [ argument ])
-                              Type = seed.ResultType }
-
-                    { seed with
-                        FunctionId = functionId index
-                        BodyId = BodyId.create (100000 + index)
-                        Relations = RelationDescriptor.independent
-                        Blocks =
-                            [ { Id = BlockId.create 0
-                                Instructions = []
-                                Terminator = Some(MirReturn returned) } ] })
-
-            let inferred =
-                MirRelationInference.inferMaterializedRelations builtins typeDefinitions body chain
-                |> Helpers.get
-
-            Assert.NotEmpty(RelationDescriptor.relations inferred.Head.Relations)
-            Assert.Equal(inferred.Head.Relations, inferred[inferred.Length - 1].Relations)
-
-            let deeplyNested =
-                (parameter.Type,
-                 { Kind = MirLoadLocal parameter.LocalId
-                   Type = parameter.Type })
-                |> fun (typeId, value) ->
-                    (value, [ 1..12000 ])
-                    ||> List.fold (fun nested _ ->
-                        { Kind = MirUnary(MirViewRead, nested)
-                          Type = typeId })
-
-            let nestedFunction =
-                { seed with
-                    FunctionId = functionId (chainLength + 1)
-                    BodyId = BodyId.create (100000 + chainLength + 1)
-                    Relations = RelationDescriptor.independent
-                    Blocks =
-                        [ { Id = BlockId.create 0
-                            Instructions = [ MirEvaluate deeplyNested ]
-                            Terminator =
-                              Some(
-                                  MirReturn
-                                      { Kind = MirLoadLocal parameter.LocalId
-                                        Type = parameter.Type }
-                              ) } ] }
-
-            MirRelationInference.inferMaterializedRelations builtins typeDefinitions body [ nestedFunction ]
-            |> Helpers.get
-            |> Assert.Single
-            |> ignore
-
-            let overBudget =
-                List.init 16385 (fun index ->
-                    { seed with
-                        FunctionId = functionId index
-                        BodyId = BodyId.create (100000 + index) })
-
-            match MirRelationInference.inferMaterializedRelations builtins typeDefinitions body overBudget with
-            | Error problem -> Assert.StartsWith("MIR062", problem)
-            | Ok _ -> failwith "materialized relation inference exceeded its node budget"
-
-            exercised <- true
-            body)
-        |> ignore
-
-        Assert.True(exercised)
 
     [<Fact; Trait("Category", "Callable"); Trait("Category", "MIR"); Trait("Category", "Cleanup")>]
     member _.``ownership-bearing closure environments require use on every terminal path``() =

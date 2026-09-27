@@ -57,6 +57,15 @@ type internal BoundaryLoanProgram =
       ImportedFunctions: Map<FunctionId, MirImportedFunction>
       InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
       Conformances: MirConformance list
+      // The admitted contract states (BA6): P6 checks a Verified contract by equality
+      // (MirSummaryScheduler) and reports an Explicit one's violation as the source's.
+      ContractStates: Map<FunctionId, MirContractStates>
+      // The locals a source declares (parameters and statement locals); every other
+      // local is a compiler temporary.
+      SourceLocals: Set<FunctionId * LocalId>
+      // The SemanticGeneric templates: one may leave its result undescribed for its
+      // applications to complete (P3c).
+      Templates: Set<FunctionId>
       CallableRelations: CallableContract -> RelationDescriptor
       ViewTypes: Set<TypeId>
       BorrowTypes: Set<TypeId>
@@ -166,7 +175,11 @@ module internal BorrowModel =
           Blocks: Map<BlockId, MirBlock>
           Initializers: Map<LocalId, MirValue>
           Affine: AffineScope
-          Snapshots: Map<LocalId, MirValue> }
+          Snapshots: Map<LocalId, MirValue>
+          // Compiler temporaries stored once with an evaluated value (a lent
+          // non-addressable Copy argument, a materialized owned array): a call's argument
+          // rules read the value evaluated there, as for a snapshot.
+          ArgumentTemporaries: Map<LocalId, MirValue> }
 
     // Where recoverBorrowValues found an origin: evaluated by the recovered value itself,
     // by the defining store of a local it loads, or flowing in from the function entry.
@@ -254,6 +267,9 @@ module internal BorrowModel =
         (importedFunctions: Map<FunctionId, MirImportedFunction>)
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
         (conformances: MirConformance list)
+        (contractStates: Map<FunctionId, MirContractStates>)
+        (sourceLocals: Set<FunctionId * LocalId>)
+        (templates: Set<FunctionId>)
         : BoundaryLoanProgram =
         let relationCatalog =
             MirRelationInference.catalogWithWork ignore builtins typeDefinitions fixedArrays
@@ -269,6 +285,9 @@ module internal BorrowModel =
           ImportedFunctions = importedFunctions
           InterfaceMethods = interfaceMethods
           Conformances = conformances
+          ContractStates = contractStates
+          SourceLocals = sourceLocals
+          Templates = templates
           CallableRelations = MirFacts.callableCallRelationsFor builtins typeDefinitions fixedArrays
           ViewTypes = relationCatalog.ViewTypes
           BorrowTypes = relationCatalog.RelationTypes

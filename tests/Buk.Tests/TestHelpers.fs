@@ -64,6 +64,25 @@ module internal Helpers =
         | Ok value -> value
         | Error problem -> failwithf "expected success, got %A" problem
 
+    /// The admitted MIR contracts a projection of this verified HIR publishes (P8): the one
+    /// route every test that projects a module directly takes.
+    let contracts builtins verified =
+        Pipeline.contracts (Pipeline.lower builtins verified)
+
+    /// The admitted relation contract of the body or template named `name`: MIR produces
+    /// it (decision BA6); HIR holds only stated relations.
+    let admittedRelations builtins (verified: VerifiedHir) name =
+        let hir = Hir.value verified
+
+        let functionId =
+            (hir.Bodies |> List.map (fun body -> body.Name, body.FunctionId))
+            @ (hir.FunctionTemplates
+               |> List.map (fun template -> template.Body.Name, template.Body.FunctionId))
+            |> List.find (fst >> (=) name)
+            |> snd
+
+        (contracts builtins verified).Functions[functionId].Relations
+
     let syncAuthorityPackages =
         [ "Buk.Std.Kernel"
           "Buk.Std.Sync"

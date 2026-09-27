@@ -3856,55 +3856,43 @@ module internal MirLowering =
             |> List.map (fun template -> template.Body.FunctionId, template)
             |> Map.ofList
 
+        // A call's passing is final only when its callee's contract is: a stated body or
+        // template, or an import. A local body or template without stated relations, and
+        // every application (its contract is its template's at its substitution, P3c), is
+        // inferred after lowering (the summary scheduler), so its call sites lend each
+        // lend-capable Look argument as generic call sites do; the ABI and codegen read the
+        // final contract and materialize the kept place (decision BA6, P2).
+        let bodyPassing (body: HirBody) =
+            let modes = body.Parameters |> List.map _.Mode
+            let types = body.Parameters |> List.map _.Type
+
+            if (RelationDescriptor.relations body.Relations).IsEmpty then
+                MirParameterPassing.undetermined lendCapable modes types
+            else
+                signaturePassing body.HasReceiver modes types body.Relations
+
         let functionPassing =
             [ for body in hir.Bodies do
-                  yield
-                      body.FunctionId,
-                      signaturePassing
-                          body.HasReceiver
-                          (body.Parameters |> List.map _.Mode)
-                          (body.Parameters |> List.map _.Type)
-                          body.Relations
+                  yield body.FunctionId, bodyPassing body
               for template in hir.FunctionTemplates do
-                  let body = template.Body
-
-                  yield
-                      body.FunctionId,
-                      signaturePassing
-                          body.HasReceiver
-                          (body.Parameters |> List.map _.Mode)
-                          (body.Parameters |> List.map _.Type)
-                          body.Relations
+                  yield template.Body.FunctionId, bodyPassing template.Body
               for application in hir.FunctionApplications do
                   match Map.tryFind application.TemplateFunctionId templatesByFunction with
                   | Some template ->
-                      let body = template.Body
-
                       // The application's own parameter types: a bare `T` lends as the
                       // type it is instantiated with.
                       let substitution =
                           Seq.zip (template.Parameters |> List.map _.TypeId) application.Arguments
                           |> Map.ofSeq
 
-                      let modes = body.Parameters |> List.map _.Mode
-
-                      let types =
-                          body.Parameters
-                          |> List.map (fun parameter ->
-                              Map.tryFind parameter.Type substitution |> Option.defaultValue parameter.Type)
-
-                      // A generic call site whose application has no contract yet (it is
-                      // read at its substitution) lends its Look arguments, so the place a
-                      // materialized contract borrows is the caller's, never a copy.
                       yield
                           application.FunctionId,
-                          if
-                              not application.Concrete
-                              && (RelationDescriptor.relations application.Relations).IsEmpty
-                          then
-                              MirParameterPassing.undetermined lendCapable modes types
-                          else
-                              signaturePassing body.HasReceiver modes types application.Relations
+                          MirParameterPassing.undetermined
+                              lendCapable
+                              (template.Body.Parameters |> List.map _.Mode)
+                              (template.Body.Parameters
+                               |> List.map (fun parameter ->
+                                   Map.tryFind parameter.Type substitution |> Option.defaultValue parameter.Type))
                   | None -> ()
               for imported in hir.ImportedFunctions do
                   yield

@@ -555,6 +555,7 @@ type CapsuleDispatchTests() =
                 builtins
                 bound
                 hir
+                (Helpers.contracts builtins hir)
                 []
                 None
                 None

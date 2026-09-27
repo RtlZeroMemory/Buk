@@ -284,6 +284,8 @@ type SourceFreeConsumerCompilation =
       ProjectionRelations: RelationSummary list
       ProjectionTypeApplications: TypeApplicationContract list
       Hir: VerifiedHir
+      // The admitted SemanticGeneric MIR's body-derived contracts, which projection publishes.
+      Contracts: ContractTable
       Mir: VerifiedCodegenReady
       Abi: CodegenUnit
       Artifact: BackendArtifact }

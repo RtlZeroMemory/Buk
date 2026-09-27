@@ -432,6 +432,7 @@ module internal SourceFreeCompilationHost =
                                             builtins
                                             projectionBound
                                             hir
+                                            (Pipeline.contracts generic)
                                             []
                                             None
                                             None
@@ -461,6 +462,7 @@ module internal SourceFreeCompilationHost =
                             @ (dependencies |> List.collect (snd >> _.Bundle >> Projection.typeApplications))
                             |> List.distinctBy _.TypeKey
                           Hir = hir
+                          Contracts = Pipeline.contracts generic
                           Mir = mir
                           Abi = codegenUnit
                           Artifact = artifact }))))

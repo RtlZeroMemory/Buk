@@ -32,6 +32,7 @@ module internal MirVerification =
         (opaqueOwnedTypes: Set<TypeId>)
         (sealedTypes: Set<TypeId>)
         (sealedOwnedTypes: Set<TypeId>)
+        (contractStates: Map<FunctionId, MirContractStates>)
         (body: UncheckedMir)
         =
         let constantFailures = ResizeArray<Diagnostic>()
@@ -167,8 +168,6 @@ module internal MirVerification =
                 |> List.map (fun definition -> definition.TypeId, definition)
                 |> Map.ofList
 
-            let mutable relationInferenceProblem = None
-
             let generatedBodies = HashSet<FunctionId * BodyId>()
 
             let cleanupTargets =
@@ -245,20 +244,6 @@ module internal MirVerification =
                     let applications =
                         applications
                         |> List.filter (fun function' -> needed.Contains function'.FunctionId)
-
-                    let applications =
-                        match
-                            inferMaterializedRelationsWithWork
-                                checkWork
-                                builtins
-                                (effectiveTypes |> List.map (fun value -> value.TypeId, value) |> Map.ofList)
-                                body
-                                applications
-                        with
-                        | Ok inferred -> inferred
-                        | Error problem ->
-                            relationInferenceProblem <- Some problem
-                            []
 
                     for application in applications do
                         generatedBodies.Add(application.FunctionId, application.BodyId) |> ignore
@@ -995,8 +980,7 @@ module internal MirVerification =
             let storageReachableTypes = structuralFacts.StorageReachableTypes
 
             let programChecks: MirProgramMetadataChecks =
-                { RelationInferenceProblem = relationInferenceProblem
-                  InvalidTransferPlacement = invalidTransferPlacement
+                { InvalidTransferPlacement = invalidTransferPlacement
                   InvalidGenericMetadata = invalidGenericMetadata
                   InvalidSourceMetadata = invalidSourceMetadata
                   InvalidAccessMetadata = invalidAccessMetadata
@@ -1084,7 +1068,10 @@ module internal MirVerification =
                                 closureCaptures
                                 importedFunctionsById
                                 interfaceMethods
-                                body.Conformances) }
+                                body.Conformances
+                                contractStates
+                                (Set.ofList body.SourceLocals)
+                                (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)) }
 
                 let verifyFunction = MirFlowVerification.verifyFunction checkWork functionFacts
 
@@ -1120,4 +1107,5 @@ module internal MirVerification =
             Set.empty
             Set.empty
             Set.empty
+            Map.empty
             body

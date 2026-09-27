@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 22:5
+// expect-error: SEM202 @ 22:5
+// A self-recursive body's contract is the least fixed point from the bottom state:
+// the path that only recurses adds nothing, the terminating path borrows items, so
+// the result borrows items and a write while it lives conflicts.
+module Main;
+
+func Walk(items: [u8; 8], n: i32): Span[u8]
+{
+    if n <= 0 { return items.AsSpan(); }
+    return Walk(items, n - 1);
+}
+
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 8] = [42; 8];
+    let s = Walk(a, 3);
+    a[0] = 7;
+    return i32.From(ReadS(s));
+}

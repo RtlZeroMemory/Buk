@@ -14,12 +14,6 @@ type VerifiedHir = private VerifiedHir of bool * HirProgram
 /// Why HIR admission rejected a program. A source-level rejection names the
 /// declaration a driver reports as a located user diagnostic.
 type HirRejection =
-    /// A conformance member (origin and name) whose relations do not refine its
-    /// interface slot's (SEM356).
-    | ConformanceRelationMismatch of TextRange * string
-    /// A return of a body whose stated result relation does not cover the backing it
-    /// returns (SEM358), located at that return.
-    | PinnedRelationMismatch of TextRange
     /// A known body coerced to a callable type whose relations it does not refine
     /// (SEM359), located at the coercion.
     | CallableRelationMismatch of TextRange
@@ -76,49 +70,10 @@ module HirVerification =
         let typeDefinitions = preliminaryTypes.TypeDefinitions
         let invalidPrimitiveShape = preliminaryTypes.InvalidPrimitiveShape
         let viewTypes = preliminaryTypes.ViewTypes
-        let relationTypes = preliminaryTypes.RelationTypes
-        let fieldNames = preliminaryTypes.FieldNames
-        let cases = preliminaryTypes.Cases
 
         let typeParameters = HirFacts.typeParameters program
 
-        // A function application's substituted signature, for its relation contract.
-        let substitute =
-            HirTypes.substituteWithFacts (
-                activeAssociatedSubstitutions,
-                applications,
-                applicationsByKey,
-                associatedSlots,
-                callableTypesById,
-                callableTypesByShape,
-                constructors,
-                declaredTypeDefinitions,
-                fixedArrays,
-                fixedArraysByKey,
-                program,
-                tupleTypesById,
-                tupleTypesByShape
-            )
-
-        let relationsFacts =
-            HirRelations.normalizeProgram (
-                applications,
-                builtins,
-                cases,
-                constructors,
-                fieldNames,
-                fixedArrays,
-                program,
-                relationTypes,
-                substitute,
-                typeParameters,
-                typeDefinitions,
-                viewTypes
-            )
-
-        let invalidInferredRelations = relationsFacts.InvalidInferredRelations
-        let invalidInferredRelationDetails = relationsFacts.InvalidInferredRelationDetails
-        let program = relationsFacts.Program
+        let program = HirRelations.normalizeProgram (program, typeDefinitions)
 
         let normalizedTypes =
             HirTypes.indexNormalized (
@@ -199,7 +154,6 @@ module HirVerification =
         let effectBodySafeCache = callsFacts.EffectBodySafeCache
         let invalidTakeFailureDispositions = callsFacts.InvalidTakeFailureDispositions
         let bodyRoles = callsFacts.BodyRoles
-        let callRelations = callsFacts.CallRelations
         let callAccessSummaries = callsFacts.CallAccessSummaries
         let callSignatures = callsFacts.CallSignatures
         let invalidCallExecutionMetadata = callsFacts.InvalidCallExecutionMetadata
@@ -309,7 +263,6 @@ module HirVerification =
               Builtins = builtins
               CallExecutions = callExecutions
               CallRuntimeHostEntries = callRuntimeHostEntries
-              CallRelations = callRelations
               CallAccessSummaries = callAccessSummaries
               CallSignatures = callSignatures
               CallUnsafeObligations = callUnsafeObligations
@@ -545,24 +498,15 @@ module HirVerification =
             invariant "HIR050 invalid opaque static type position"
         elif invalidHiddenInterfaceMetadata then
             invariant "HIR052 hidden type in interface or conformance metadata"
-        elif relationsFacts.PinnedRelationMismatches.Count > 0 then
-            Error(PinnedRelationMismatch relationsFacts.PinnedRelationMismatches[0])
-        elif invalidInferredRelations then
-            invariant (
-                "HIR053 invalid inferred relation summary ("
-                + String.concat "; " invalidInferredRelationDetails
-                + ")"
-            )
         elif allBodies |> List.exists invalidBoundary then
             let body = allBodies |> List.find invalidBoundary
 
             invariant
                 $"HIR022 invalid function boundary relation on function#{FunctionId.value body.FunctionId} at {body.Origin.Start}: {RelationDescriptor.relations body.Relations} ({signatureProblems body})"
         elif invalidInterfaceMetadata then
-            match callsFacts.ConformanceRelationMismatches, callsFacts.InvalidInterfaceMetadataDetail with
-            | (origin, name) :: _, _ -> Error(ConformanceRelationMismatch(origin, name))
-            | [], Some detail -> invariant $"HIR022 invalid interface or conformance identity: {detail}"
-            | [], None -> invariant "HIR022 invalid interface or conformance identity"
+            match callsFacts.InvalidInterfaceMetadataDetail with
+            | Some detail -> invariant $"HIR022 invalid interface or conformance identity: {detail}"
+            | None -> invariant "HIR022 invalid interface or conformance identity"
         elif invalidOpaqueMetadata then
             invariant "HIR050 invalid opaque static metadata"
         elif invalidEffectMetadata then
@@ -665,9 +609,6 @@ module HirVerification =
 
     let private message rejection =
         match rejection with
-        | ConformanceRelationMismatch(_, name) ->
-            $"HIR022 conformance member '{name}' does not refine its interface slot's relations"
-        | PinnedRelationMismatch _ -> "HIR053 a return lies outside its function's stated result relation"
         | CallableRelationMismatch _ -> "HIR060 a function does not refine the callable type it is coerced to"
         | HirInvariant message -> message
 

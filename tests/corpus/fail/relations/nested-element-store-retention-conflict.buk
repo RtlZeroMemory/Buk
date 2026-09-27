@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 22:5
+// expect-error: SEM202 @ 22:5
+// The negative twin of run/relations/nested-element-store-retention.buk: `grid` holds a
+// view of `a` after Put, so writing `a` while `grid` is used later is a conflict.
+module Main;
+
+func Put(change grid: [[Span[u8]; 2]; 2], s: Span[u8], i: usize)
+{
+    grid[i][1] = s;
+}
+
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [41; 4];
+    let b: [u8; 4] = [42; 4];
+    var grid: [[Span[u8]; 2]; 2] = [[b.AsSpan(), b.AsSpan()], [b.AsSpan(), b.AsSpan()]];
+    Put(change grid, a.AsSpan(), 0);
+    a[0] = 7;
+    return i32.From(First(grid[0][1]));
+}

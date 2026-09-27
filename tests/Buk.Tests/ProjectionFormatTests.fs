@@ -392,6 +392,7 @@ type ProjectionFormatTests() =
                 builtins
                 bound.Module
                 verified
+                (Helpers.contracts builtins verified)
                 []
                 None
                 None
@@ -1136,6 +1137,7 @@ type ProjectionFormatTests() =
                 builtins
                 bound.Module
                 verified
+                (Helpers.contracts builtins verified)
                 []
                 None
                 None
@@ -1199,6 +1201,7 @@ type ProjectionFormatTests() =
                 builtins
                 bound.Module
                 verified
+                (Helpers.contracts builtins verified)
                 []
                 None
                 None
@@ -1403,6 +1406,7 @@ type ProjectionFormatTests() =
                 builtins
                 bound.Module
                 verified
+                (Helpers.contracts builtins verified)
                 []
                 None
                 None
@@ -3391,6 +3395,7 @@ type ProjectionFormatTests() =
                 builtins
                 bound
                 hir
+                (Helpers.contracts builtins hir)
                 []
                 None
                 None

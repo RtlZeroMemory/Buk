@@ -19,10 +19,61 @@ module internal BorrowExports =
     open BorrowRecovery
     open BorrowIssue
 
+    // Whether a boundary place covers another: the same root and a prefix of its path.
+    let private coversPlace broader narrower =
+        broader.Root = narrower.Root
+        && broader.Path.Length <= narrower.Path.Length
+        && List.take broader.Path.Length narrower.Path = broader.Path
+
+    // A parameter of a view-struct or view-descriptor type is its own precise source: a
+    // stated source on it covers only itself, never a path below it.
+    let private preciseSource typeDefinitions (function': MirFunction) boundary =
+        BoundarySignature.item function'.HasReceiver boundary function'.Parameters
+        |> Option.bind (fun parameter -> Map.tryFind parameter.Type typeDefinitions)
+        |> Option.exists (fun (definition: MirTypeDefinition) ->
+            definition.Kind = MirViewStruct || MirFacts.isViewDescriptor definition.Kind)
+
+    /// Whether stated result facts (`declared`, without retention) cover the result facts
+    /// inferred from a body: each inferred borrow or backing is listed, with an upper-bound
+    /// source list (RE1), and an owned result needs no listing. The export check's rule
+    /// for a stated contract; P3 adopts a conformance member's slot contract by it.
+    let internal statedCovers typeDefinitions (function': MirFunction) declared inferred =
+        let authenticatesSource candidate source =
+            candidate = source
+            || (not (preciseSource typeDefinitions function' candidate)
+                && coversPlace candidate source)
+
+        let covered targetCovered inferredSources sources =
+            targetCovered
+            && (inferredSources
+                |> List.forall (fun source ->
+                    sources |> List.exists (fun candidate -> authenticatesSource candidate source)))
+
+        inferred
+        |> List.forall (fun relation ->
+            match relation with
+            | Owned _ -> true
+            | _ ->
+                declared
+                |> List.exists (fun stated ->
+                    match stated, relation with
+                    | SharedBorrow(target, sources), SharedBorrow(inferredTarget, inferredSources) ->
+                        covered (coversPlace target inferredTarget) inferredSources sources
+                    // A declared exclusive source list is an upper bound (RE1); it also
+                    // covers an inferred shared borrow, whose callers it loans more strongly.
+                    | ExclusiveBorrow(target, sources), ExclusiveBorrow(inferredTarget, inferredSources)
+                    | ExclusiveBorrow(target, sources), SharedBorrow(inferredTarget, inferredSources) ->
+                        covered (coversPlace target inferredTarget) inferredSources sources
+                    | BackedBy(target, sources), BackedBy(inferredTarget, inferredSources) ->
+                        covered (coversPlace target inferredTarget) inferredSources sources
+                    | _ -> false))
+
     // Export validation observes the collected/forwarded buffers in their current order.
     // It only writes the shared diagnostic cell; returned summaries cannot mint loans.
     let internal verifyBoundaryExports
         (catalog: RelationInferenceCatalog)
+        (contractState: ContractState option)
+        (template: bool)
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
         (state: BorrowCollectedLoans)
@@ -31,7 +82,6 @@ module internal BorrowExports =
         let function' = recovery.Function
         let builtins = recovery.Builtins
         let mutableLocals = recovery.MutableLocals
-        let importedFunctions = origins.Boundary.Calls.Imports
         let typeDefinitions = origins.Boundary.Calls.Definitions
         let fixedArrays = origins.Boundary.FixedArrays
         let blocks = origins.Blocks
@@ -185,143 +235,140 @@ module internal BorrowExports =
                 | Some(MirReturn value) -> Some value
                 | _ -> None)
 
-        if canCarryBorrow Set.empty function'.ResultType && not returned.IsEmpty then
-            let foreignTarget target =
-                Map.tryFind target importedFunctions
-                |> Option.exists (fun callee -> callee.Ffi.IsSome)
+        // A body infers its contract against the admitted contracts (P6): only the
+        // returns in `live` are read, so a failing return can be named.
+        let inferReturning (live: BlockId -> bool) =
+            MirRelationInference.inferWithCatalog
+                catalog
+                builtins
+                typeDefinitions
+                fixedArrays
+                mutableLocals
+                (inferenceCall origins)
+                false
+                { function' with
+                    Blocks =
+                        function'.Blocks
+                        |> List.map (fun block ->
+                            match block.Terminator with
+                            | Some(MirReturn _) when not (live block.Id) ->
+                                { block with
+                                    Terminator = Some MirUnreachable }
+                            | _ -> block) }
 
-            let isForeignCall (value: MirValue) =
-                match value.Kind with
-                | MirCall(target, _) -> foreignTarget target
-                | MirInvokeSuccess predecessor ->
-                    Map.tryFind predecessor blocks
-                    |> Option.exists (fun block ->
+        if contractState = Some Unavailable then
+            RecoveryProblem.set recoveryProblem
+            <| Some $"MIR062 relation contract of function#{FunctionId.value function'.FunctionId} was not produced"
+        elif canCarryBorrow Set.empty function'.ResultType && not returned.IsEmpty then
+            // Retention is checked store by store (rejectUnretainedStore in forwardLoans);
+            // the result relations are compared here, never skipped for an empty contract.
+            let declared =
+                RelationDescriptor.relations function'.Relations
+                |> List.filter (RelationDescriptor.isRetention >> not)
+
+            let covers = coversPlace
+            let preciseSource = preciseSource typeDefinitions function'
+            let authenticated = statedCovers typeDefinitions function' declared
+
+            let weakensSource inferred =
+                let weakened sources candidates =
+                    sources
+                    |> List.exists (fun source ->
+                        candidates
+                        |> List.exists (fun candidate ->
+                            preciseSource candidate && candidate <> source && covers candidate source))
+
+                inferred
+                |> List.exists (function
+                    | SharedBorrow(_, sources)
+                    | BackedBy(_, sources) ->
+                        declared
+                        |> List.exists (function
+                            | SharedBorrow(_, candidates)
+                            | BackedBy(_, candidates) -> weakened sources candidates
+                            | _ -> false)
+                    | ExclusiveBorrow(_, sources) ->
+                        declared
+                        |> List.exists (function
+                            | ExclusiveBorrow(_, candidates) -> weakened sources candidates
+                            | _ -> false)
+                    | _ -> false)
+
+            // Whether a return's facts borrow or are backed by a source no stated relation
+            // lists, whatever its kind.
+            let outsideSources inferred =
+                inferred
+                |> List.exists (function
+                    | SharedBorrow(target, sources)
+                    | ExclusiveBorrow(target, sources)
+                    | BackedBy(target, sources) ->
+                        sources
+                        |> List.exists (fun source ->
+                            declared
+                            |> List.exists (function
+                                | SharedBorrow(stated, candidates)
+                                | ExclusiveBorrow(stated, candidates)
+                                | BackedBy(stated, candidates) ->
+                                    covers stated target
+                                    && candidates |> List.exists (fun candidate -> covers candidate source)
+                                | _ -> false)
+                            |> not)
+                    | _ -> false)
+
+            // A stated contract's violation is the source program's (SEM358), located at
+            // the first return whose own facts reach a source outside it, else at the first
+            // return whose facts it does not cover; any other contract's (Verified, or a
+            // materialized application's) is an invariant failure.
+            let statedWitness () =
+                let returns =
+                    function'.Blocks
+                    |> List.choose (fun block ->
                         match block.Terminator with
-                        | Some(MirInvoke(target, _, _, _))
-                        | Some(MirInvokeNoPanic(target, _, _))
-                        | Some(MirInvokePanic(target, _, _, _))
-                        | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> foreignTarget target
-                        | _ -> false)
-                | _ -> false
+                        | Some(MirReturn _) ->
+                            inferReturning ((=) block.Id)
+                            |> Option.filter (authenticated >> not)
+                            |> Option.map (fun facts -> (block.Id, block.Instructions.Length), facts)
+                        | _ -> None)
 
-            match
-                MirRelationInference.inferWithCatalog
-                    catalog
-                    builtins
-                    typeDefinitions
-                    fixedArrays
-                    mutableLocals
-                    (fun value ->
-                        resolvedCall value
-                        |> Option.map (fun ((signature: BoundarySignature), resultType, relations, _, arguments) ->
-                            signature, resultType, relations, arguments, isForeignCall value))
-                    false
-                    function'
-            with
+                returns
+                |> List.tryFind (snd >> outsideSources)
+                |> Option.orElse (List.tryHead returns)
+                |> Option.map fst
+
+            match inferReturning (fun _ -> true) with
+            // A template whose result depends on its type arguments leaves it undescribed
+            // (MirSummaryScheduler): each application's body is checked against the
+            // contract its application completes (P3c).
+            | None when
+                template
+                && RelationDescriptor.relations function'.Relations
+                   |> List.forall RelationDescriptor.isRetention
+                ->
+                ()
             | None ->
                 RecoveryProblem.set recoveryProblem
                 <| Some
                     $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inference failed"
-            | Some inferred ->
-                // Retention is checked store by store (rejectUnretainedStore in
-                // forwardLoans); the result relations are compared here.
-                let declared =
-                    RelationDescriptor.relations function'.Relations
-                    |> List.filter (RelationDescriptor.isRetention >> not)
-
-                let covers broader narrower =
-                    broader.Root = narrower.Root
-                    && broader.Path.Length <= narrower.Path.Length
-                    && List.take broader.Path.Length narrower.Path = broader.Path
-
-                let preciseSource boundary =
-                    BoundarySignature.item function'.HasReceiver boundary function'.Parameters
-                    |> Option.bind (fun parameter -> Map.tryFind parameter.Type typeDefinitions)
-                    |> Option.exists (fun definition ->
-                        definition.Kind = MirViewStruct || MirFacts.isViewDescriptor definition.Kind)
-
-                let authenticatesSource candidate source =
-                    candidate = source || (not (preciseSource candidate) && covers candidate source)
-
-                let authenticated =
-                    inferred
-                    |> List.forall (fun relation ->
-                        match relation with
-                        | Owned _ -> true
-                        | _ ->
-                            declared
-                            |> List.exists (function
-                                | SharedBorrow(target, declared) ->
-                                    match relation with
-                                    | SharedBorrow(inferredTarget, inferredSources) ->
-                                        covers target inferredTarget
-                                        && (inferredSources
-                                            |> List.forall (fun source ->
-                                                declared
-                                                |> List.exists (fun candidate -> authenticatesSource candidate source)))
-                                    | _ -> false
-                                // A declared exclusive source list is an upper bound (RE1); it also covers
-                                // an inferred shared borrow, whose callers it loans more strongly.
-                                | ExclusiveBorrow(target, declared) ->
-                                    match relation with
-                                    | ExclusiveBorrow(inferredTarget, inferredSources)
-                                    | SharedBorrow(inferredTarget, inferredSources) ->
-                                        covers target inferredTarget
-                                        && (inferredSources
-                                            |> List.forall (fun source ->
-                                                declared
-                                                |> List.exists (fun candidate -> authenticatesSource candidate source)))
-                                    | _ -> false
-                                | BackedBy(target, declared) ->
-                                    match relation with
-                                    | BackedBy(inferredTarget, inferredSources) ->
-                                        covers target inferredTarget
-                                        && (inferredSources
-                                            |> List.forall (fun source ->
-                                                declared
-                                                |> List.exists (fun candidate -> authenticatesSource candidate source)))
-                                    | _ -> false
-                                | _ -> false))
-
-                if not declared.IsEmpty && not authenticated then
-                    let weakensSource =
-                        inferred
-                        |> List.exists (function
-                            | SharedBorrow(_, sources)
-                            | BackedBy(_, sources) ->
-                                declared
-                                |> List.exists (function
-                                    | SharedBorrow(_, candidates)
-                                    | BackedBy(_, candidates) ->
-                                        sources
-                                        |> List.exists (fun source ->
-                                            candidates
-                                            |> List.exists (fun candidate ->
-                                                preciseSource candidate
-                                                && candidate <> source
-                                                && covers candidate source))
-                                    | _ -> false)
-                            | ExclusiveBorrow(_, sources) ->
-                                declared
-                                |> List.exists (function
-                                    | ExclusiveBorrow(_, candidates) ->
-                                        sources
-                                        |> List.exists (fun source ->
-                                            candidates
-                                            |> List.exists (fun candidate ->
-                                                preciseSource candidate
-                                                && candidate <> source
-                                                && covers candidate source))
-                                    | _ -> false)
-                            | _ -> false)
-
+            | Some inferred when weakensSource inferred && not (authenticated inferred) ->
+                RecoveryProblem.set recoveryProblem
+                <| Some "MIR061 forwarded relation cannot weaken its source loan"
+            | Some inferred when not (authenticated inferred) ->
+                match
+                    (if contractState = Some Explicit then
+                         statedWitness ()
+                     else
+                         None)
+                with
+                | Some location ->
+                    RecoveryProblem.setRule
+                        recoveryProblem
+                        (violation ReturnOutsideStatedRelation (Some location))
+                        "MIR062 a return lies outside its function's stated result relation"
+                | None ->
                     RecoveryProblem.set recoveryProblem
-                    <| Some(
-                        if weakensSource then
-                            "MIR061 forwarded relation cannot weaken its source loan"
-                        else
-                            $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inferred={inferred}; declared={declared}"
-                    )
+                    <| Some
+                        $"MIR062 invalid inferred relation summary in function#{FunctionId.value function'.FunctionId}: inferred={inferred}; declared={declared}"
+            | Some _ -> ()
 
         if
             recoveryProblem.Problem.IsNone

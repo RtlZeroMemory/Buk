@@ -250,7 +250,7 @@ type HktTests() =
         let package = StableKey.create "hkt_projection" |> Helpers.get
 
         let projection =
-            Projection.projectModule package "test" builtins bound hir [] None None
+            Projection.projectModule package "test" builtins bound hir (Helpers.contracts builtins hir) [] None None
             |> Helpers.get
 
         Assert.Contains(

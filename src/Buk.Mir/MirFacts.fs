@@ -410,6 +410,22 @@ module internal MirFacts =
             | MirCallable _ -> true
             | _ -> false)
 
+    /// The types whose values can hold a callable (and with it a closure's capture
+    /// dependencies) or a value of a type parameter, which may carry a borrow once
+    /// substituted: what a retention (BA8) can keep beside the borrow-carrying types.
+    let retentionHolderTypes
+        (checkWork: unit -> unit)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (typeParameters: Set<TypeId>)
+        =
+        typesHolding heldPayloads checkWork definitions fixedArrays (fun definition children ->
+            (match definition.Kind with
+             | MirCallable _ -> true
+             | _ -> false)
+            || children |> Seq.exists typeParameters.Contains)
+        |> Set.union typeParameters
+
     /// The types whose values can hold a value of one callable type: a call whose
     /// result type is not among them cannot return a closure of that type.
     let typesHoldingCallable
@@ -428,7 +444,7 @@ module internal MirFacts =
         (fixedArrays: Map<TypeId, MirFixedArray>)
         =
         CallableContract.callerRelations (
-            MirParameterPassing.borrowClassifier builtins.StringView definitions fixedArrays
+            MirParameterPassing.borrowClassifier builtins.StringView (fun _ -> false) definitions fixedArrays
         )
 
     // How callers pass one MIR boundary's inputs, in argument order; BA1's transfer

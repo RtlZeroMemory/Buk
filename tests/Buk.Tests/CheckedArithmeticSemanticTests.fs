@@ -1723,7 +1723,9 @@ type CheckedArithmeticSemanticTests() =
 
         let verified =
             Helpers.parse
-                "module Main; func Observe[T](value: T, bytes: Span[u8]): Span[u8] { return bytes; } func Run[T](value: T, bytes: Span[u8]): usize { return Observe(value, bytes).Count(); } export func Main(): i32 { var a: [u8; 2] = [1; 2]; return i32.Truncate(Run(41, a.AsSpan())) + 40; }"
+                // A later argument may write `value`'s root, so the lent `value` operand (a
+                // template parameter type) is sequenced by snapshot (decision BA6, P2).
+                "module Main; func Observe[T](value: T, bytes: Span[u8]): Span[u8] requires T: Copy { return bytes; } func Poke[T](change value: T, bytes: Span[u8]): Span[u8] requires T: Copy { return bytes; } func Run[T](change value: T, bytes: Span[u8]): usize requires T: Copy { return Observe(value, Poke(change value, bytes)).Count(); } export func Main(): i32 { var a: [u8; 2] = [1; 2]; var n = 41; return i32.Truncate(Run(change n, a.AsSpan())) + 40; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1777,8 +1779,8 @@ type CheckedArithmeticSemanticTests() =
                                                                 | _ -> MirDeclareLocal(local, false, value.Type)
                                                             | instruction -> instruction) }) } }) }
 
-            // Observe's result borrows `bytes`, so its contract is known and `value` (a
-            // template parameter type) is passed by value and sequenced by snapshot.
+            // `value` (a template parameter type) is sequenced by snapshot before the
+            // later argument that changes it.
             match Pipeline.tryAdmitSemanticGenericUnchecked forge verified with
             | Error problem when malformed = 0 ->
                 Assert.Contains("MIR061 cyclic argument sequencing temporary", problem)

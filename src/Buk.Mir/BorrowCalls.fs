@@ -492,6 +492,35 @@ module internal BorrowCalls =
         | _ -> directCall value
 
 
+    /// A call as relation inference reads it (MirRelationInference's resolveCall): its
+    /// boundary, relations and arguments, and whether it is a foreign import, whose
+    /// result without relations borrows nothing. The summary scheduler (P3) and the
+    /// export check (P6) resolve calls through this one reading, so a re-derivation of
+    /// an admitted body sees the calls its contract was inferred from.
+    let internal inferenceCall (context: BorrowOriginFacts) (value: MirValue) =
+        let imports = context.Boundary.Calls.Imports
+
+        let foreignTarget target =
+            Map.tryFind target imports |> Option.exists (fun callee -> callee.Ffi.IsSome)
+
+        let isForeign =
+            match value.Kind with
+            | MirCall(target, _) -> foreignTarget target
+            | MirInvokeSuccess predecessor ->
+                Map.tryFind predecessor context.Blocks
+                |> Option.exists (fun block ->
+                    match block.Terminator with
+                    | Some(MirInvoke(target, _, _, _))
+                    | Some(MirInvokeNoPanic(target, _, _))
+                    | Some(MirInvokePanic(target, _, _, _))
+                    | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> foreignTarget target
+                    | _ -> false)
+            | _ -> false
+
+        resolvedCall context value
+        |> Option.map (fun ((signature: BoundarySignature), resultType, relations, _, arguments) ->
+            signature, resultType, relations, arguments, isForeign)
+
     let borrowsResult ((signature: BoundarySignature), _, relations, _, _) =
         RelationDescriptor.lending signature relations
         |> RelationDescriptor.relations

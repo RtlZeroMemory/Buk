@@ -96,7 +96,13 @@ module internal MirAuthority =
         |> List.map (fun application -> application.FunctionId, (application.TemplateFunctionId, application.Arguments))
         |> Map.ofList
 
-    let captureEventEffectAuthority (builtins: BuiltinTypes) (body: UncheckedMir) : EventEffectAuthority =
+    /// The authority of a SemanticGeneric body whose contracts the summary scheduler
+    /// produced with `contractStates` (MirSummaryScheduler.produce).
+    let captureEventEffectAuthority
+        (builtins: BuiltinTypes)
+        (contractStates: Map<FunctionId, MirContractStates>)
+        (body: UncheckedMir)
+        : EventEffectAuthority =
         let ffiAuthority (imported: MirImportedFunction) =
             imported.Ffi
             |> Option.map (fun ffi ->
@@ -602,6 +608,7 @@ module internal MirAuthority =
           U16 = builtins.U16
           Span = builtins.Span
           Rows = rows
+          ContractStates = contractStates
           Primitives = primitives
           ConcurrencyPrimitives = concurrencyPrimitives
           ConcurrencySignatures = concurrencySignatureRows

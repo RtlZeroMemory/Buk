@@ -30,7 +30,6 @@ type internal HirBodyVerificationContext =
       Builtins: BuiltinTypes
       CallExecutions: Map<FunctionId, ExecutionKind>
       CallRuntimeHostEntries: Map<FunctionId, bool>
-      CallRelations: Map<FunctionId, RelationDescriptor>
       CallAccessSummaries: Map<FunctionId, AccessSummary>
       CallSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
       CallUnsafeObligations: Map<FunctionId, bool>
@@ -569,7 +568,6 @@ module internal HirExpressionVerification =
         let builtins = context.Builtins
         let callExecutions = context.CallExecutions
         let callRuntimeHostEntries = context.CallRuntimeHostEntries
-        let callRelations = context.CallRelations
         let callAccessSummaries = context.CallAccessSummaries
         let callSignatures = context.CallSignatures
         let callUnsafeObligations = context.CallUnsafeObligations
@@ -1110,30 +1108,20 @@ module internal HirExpressionVerification =
                 && accessFactsSatisfy
             | _ -> false
 
+        // A function's access ceiling must refine the callable type's (SEM359 at the
+        // coercion). Its result relations are produced on MIR (decision BA6), where the
+        // callable coercion's relation refinement is verified.
         let callableBoundarySatisfies (contract: CallableContract) target captureCount =
-            match Map.tryFind target callRelations, Map.tryFind target callAccessSummaries with
-            | Some actualRelations, Some actualAccess ->
-                let actualRelations =
-                    captureCount
-                    |> Option.bind (fun count ->
-                        RelationDescriptor.closureParametersAsEnvironment count actualRelations
-                        |> Result.toOption)
-                    |> Option.defaultValue actualRelations
-
+            match Map.tryFind target callAccessSummaries with
+            | Some actualAccess ->
                 let actualAccess =
                     captureCount
                     |> Option.map (fun count -> AccessSummary.closureParametersAsEnvironment count actualAccess)
                     |> Option.defaultValue actualAccess
 
-                let relationSatisfied =
-                    CallableContract.admits borrowClassifier contract actualRelations
-
-                let accessSatisfied =
-                    AccessSummary.accesses contract.AccessSummary |> List.isEmpty
-                    || AccessSummary.refines contract.AccessSummary actualAccess
-
-                relationSatisfied && accessSatisfied
-            | _ -> false
+                AccessSummary.accesses contract.AccessSummary |> List.isEmpty
+                || AccessSummary.refines contract.AccessSummary actualAccess
+            | None -> false
 
         let closedThunkFields (captures: (FieldId * HirExpression) list) =
             match captures with

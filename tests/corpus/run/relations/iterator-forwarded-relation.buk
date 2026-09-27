@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A conformance without a stated ItemRelation forwards its Next's contract: the
+// relation is derived from the member's inferred contract, and each item views
+// the cursor's array, readable in the loop.
+module Main;
+import Std.Kernel.{Iterator};
+
+struct Cursor
+{
+    Items: Span[u8];
+    Left: i32;
+
+    func Next(change self): Option[Span[u8]]
+    {
+        if self.Left <= 0 { return .None; }
+        self.Left = self.Left - 1;
+        return .Some(self.Items);
+    }
+}
+
+conform Cursor to Iterator;
+
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    let a: [u8; 4] = [14; 4];
+    var cursor = Cursor { Items: a.AsSpan(), Left: 3 };
+    var total = 0;
+    for item in cursor { total = total + i32.From(First(item)); }
+    return total;
+}

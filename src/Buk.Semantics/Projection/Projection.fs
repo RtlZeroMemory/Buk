@@ -20,6 +20,66 @@ open System.Globalization
 [<RequireQualifiedAccess>]
 module Projection =
 
+    // The admitted contracts cover exactly the verified bodies and templates (P8), every
+    // one produced (never Unavailable); a contract the source states is published as
+    // stated, and every local conformance has its associated relations. BKI225 otherwise.
+    let private admittedContracts (hir: HirProgram) (boundModule: BoundModule) (contracts: ContractTable) =
+        let bodies =
+            (hir.Bodies |> List.map (fun (body: HirBody) -> body.FunctionId, body.Relations))
+            @ (hir.FunctionTemplates
+               |> List.map (fun (template: HirFunctionTemplate) -> template.Body.FunctionId, template.Body.Relations))
+
+        let stated (declared: RelationDescriptor) (contract: AdmittedContract) =
+            (RelationDescriptor.relations declared).IsEmpty || contract.Relations = declared
+
+        let statedAssociated declared admitted =
+            declared
+            |> List.forall (fun (name, value) ->
+                match value with
+                | ExactRelation _ -> List.contains (name, value) admitted
+                | ForwardedRelation -> admitted |> List.exists (fst >> (=) name))
+
+        let hirConformances =
+            hir.Conformances
+            |> List.map (fun value -> value.ConformanceId, value.AssociatedRelations)
+            |> Map.ofList
+
+        let covered = Set.ofList (List.map fst bodies)
+        let tabled = Set.ofSeq contracts.Functions.Keys
+
+        let functionName functionId =
+            $"function#{FunctionId.value functionId}"
+
+        if covered <> tabled then
+            Error(
+                "the table does not cover exactly the verified bodies: missing "
+                + (Set.difference covered tabled |> Seq.map functionName |> String.concat ",")
+                + " extra "
+                + (Set.difference tabled covered |> Seq.map functionName |> String.concat ",")
+            )
+        else
+            match
+                contracts.Functions
+                |> Map.tryFindKey (fun _ contract -> contract.State = Unavailable),
+                bodies
+                |> List.tryFind (fun (functionId, declared) -> not (stated declared contracts.Functions[functionId])),
+                boundModule.Conformances
+                |> List.tryFind (fun conformance ->
+                    match
+                        Map.tryFind conformance.ConformanceId contracts.Conformances,
+                        Map.tryFind conformance.ConformanceId hirConformances
+                    with
+                    | Some admitted, Some declared -> not (statedAssociated declared admitted)
+                    | _ -> true)
+            with
+            | Some functionId, _, _ -> Error $"{functionName functionId} has no produced contract"
+            | None, Some(functionId, _), _ ->
+                Error $"{functionName functionId} publishes other than its stated contract"
+            | None, None, Some conformance ->
+                Error
+                    $"conformance#{ConformanceId.value conformance.ConformanceId} has no admitted associated relations"
+            | None, None, None -> Ok()
+
     let projectModuleWithClosureAndSymbols
         externalDeclarations
         externalGenerics
@@ -30,6 +90,7 @@ module Projection =
         builtins
         (boundModule: BoundModule)
         (verified: VerifiedHir)
+        (contracts: ContractTable)
         targets
         tooling
         native
@@ -68,74 +129,68 @@ module Projection =
             ->
             Error(VerificationFailed "BKI221 projection input does not match verified HIR")
         | Some _ ->
-            let bodyRelations =
-                (hir.Bodies |> List.map (fun (body: HirBody) -> body.FunctionId, body.Relations))
-                @ (hir.FunctionTemplates
-                   |> List.map (fun (template: HirFunctionTemplate) ->
-                       template.Body.FunctionId, template.Body.Relations))
-                |> Map.ofList
+            match admittedContracts hir boundModule contracts with
+            | Error problem ->
+                Error(
+                    VerificationFailed $"BKI225 projection contracts do not match the admitted MIR contracts: {problem}"
+                )
+            | Ok() ->
+                let interfaces =
+                    hir.Interfaces |> List.map (fun value -> value.InterfaceId, value) |> Map.ofList
 
-            let interfaces =
-                hir.Interfaces |> List.map (fun value -> value.InterfaceId, value) |> Map.ofList
+                let normalizeFunction (function': BoundFunction) =
+                    { function' with
+                        Relations = contracts.Functions[function'.FunctionId].Relations }
 
-            let conformances =
-                hir.Conformances
-                |> List.map (fun value -> value.ConformanceId, value)
-                |> Map.ofList
+                let normalized =
+                    { boundModule with
+                        Functions = boundModule.Functions |> List.map normalizeFunction
+                        FunctionTemplates =
+                            boundModule.FunctionTemplates
+                            |> List.map (fun template ->
+                                { template with
+                                    Function = normalizeFunction template.Function })
+                        Interfaces =
+                            boundModule.Interfaces
+                            |> List.map (fun interface' ->
+                                let verifiedInterface = interfaces[interface'.InterfaceId]
 
-            let normalizeFunction (function': BoundFunction) =
-                { function' with
-                    Relations = bodyRelations[function'.FunctionId] }
+                                let methods =
+                                    verifiedInterface.Methods
+                                    |> List.map (fun method' -> method'.FunctionId, method')
+                                    |> Map.ofList
 
-            let normalized =
-                { boundModule with
-                    Functions = boundModule.Functions |> List.map normalizeFunction
-                    FunctionTemplates =
-                        boundModule.FunctionTemplates
-                        |> List.map (fun template ->
-                            { template with
-                                Function = normalizeFunction template.Function })
-                    Interfaces =
-                        boundModule.Interfaces
-                        |> List.map (fun interface' ->
-                            let verifiedInterface = interfaces[interface'.InterfaceId]
+                                { interface' with
+                                    AssociatedRelations = verifiedInterface.AssociatedRelations
+                                    Methods =
+                                        interface'.Methods
+                                        |> List.map (fun method' ->
+                                            let verifiedMethod = methods[method'.FunctionId]
 
-                            let methods =
-                                verifiedInterface.Methods
-                                |> List.map (fun method' -> method'.FunctionId, method')
-                                |> Map.ofList
+                                            { method' with
+                                                Relations = verifiedMethod.Relations
+                                                RelationApplications = verifiedMethod.RelationApplications }) })
+                        Conformances =
+                            boundModule.Conformances
+                            |> List.map (fun conformance ->
+                                { conformance with
+                                    AssociatedRelations = contracts.Conformances[conformance.ConformanceId] }) }
 
-                            { interface' with
-                                AssociatedRelations = verifiedInterface.AssociatedRelations
-                                Methods =
-                                    interface'.Methods
-                                    |> List.map (fun method' ->
-                                        let verifiedMethod = methods[method'.FunctionId]
-
-                                        { method' with
-                                            Relations = verifiedMethod.Relations
-                                            RelationApplications = verifiedMethod.RelationApplications }) })
-                    Conformances =
-                        boundModule.Conformances
-                        |> List.map (fun conformance ->
-                            { conformance with
-                                AssociatedRelations = conformances[conformance.ConformanceId].AssociatedRelations }) }
-
-            ProjectionClosure.projectBoundModule
-                package
-                cohort
-                builtins
-                externalDeclarations
-                externalGenerics
-                externalRelations
-                externalTypeApplications
-                panicFunctions
-                trapFunctions
-                hir
-                normalized
-                targets
-                tooling
-                native
+                ProjectionClosure.projectBoundModule
+                    package
+                    cohort
+                    builtins
+                    externalDeclarations
+                    externalGenerics
+                    externalRelations
+                    externalTypeApplications
+                    panicFunctions
+                    trapFunctions
+                    hir
+                    normalized
+                    targets
+                    tooling
+                    native
 
     let projectModuleWithClosure
         externalDeclarations
@@ -147,6 +202,7 @@ module Projection =
         builtins
         boundModule
         verified
+        contracts
         targets
         tooling
         native
@@ -161,13 +217,27 @@ module Projection =
             builtins
             boundModule
             verified
+            contracts
             targets
             tooling
             native
         |> Result.map fst
 
-    let projectModule package cohort builtins boundModule verified targets tooling native =
-        projectModuleWithClosure [] [] [] [] package cohort builtins boundModule verified targets tooling native
+    let projectModule package cohort builtins boundModule verified contracts targets tooling native =
+        projectModuleWithClosure
+            []
+            []
+            []
+            []
+            package
+            cohort
+            builtins
+            boundModule
+            verified
+            contracts
+            targets
+            tooling
+            native
 
 
     // Dependency lists are for the admitted bundle/capsule graph. Raw tools use

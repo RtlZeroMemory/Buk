@@ -45,7 +45,16 @@ type NativeAdmissionTests() =
         let package = StableKey.create "callablemodel" |> Helpers.get
 
         let projected =
-            Projection.projectModule package ProjectionCohort.current builtins bound hir [] None None
+            Projection.projectModule
+                package
+                ProjectionCohort.current
+                builtins
+                bound
+                hir
+                (Helpers.contracts builtins hir)
+                []
+                None
+                None
             |> Helpers.get
 
         let required =

@@ -253,7 +253,14 @@ type MirBorrowTests() =
                 || problem.Contains("MIR064 CodegenReady body differs from authenticated content"),
                 problem
             )
-        | Error problem -> Assert.Contains("MIR061", problem)
+        // The forged body no longer derives its Verified contract (MIR062, BA6 P6), or the
+        // borrow check finds the retaining mutation (MIR061).
+        | Error problem ->
+            Assert.True(
+                problem.Contains("MIR061")
+                || problem.Contains("MIR062 verified relation contract"),
+                problem
+            )
         | Ok _ -> failwith "callback return expression lost retaining mutation"
 
     [<Theory;
@@ -414,7 +421,14 @@ type MirBorrowTests() =
                 || problem.Contains("MIR064 CodegenReady body differs from authenticated content"),
                 problem
             )
-        | Error problem -> Assert.Contains("MIR061 borrowed result cannot escape into field storage", problem)
+        // The forged body no longer derives its Verified contract (MIR062, BA6 P6), or the
+        // borrow check finds the retaining store (MIR061).
+        | Error problem ->
+            Assert.True(
+                problem.Contains("MIR061 borrowed result cannot escape into field storage")
+                || problem.Contains("MIR062 verified relation contract"),
+                problem
+            )
         | Ok _ -> failwith "valid returned relation hid the retaining store"
 
     [<Fact; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
@@ -485,7 +499,14 @@ type MirBorrowTests() =
         Assert.Equal(1, changed)
 
         match result with
-        | Error problem -> Assert.Contains("MIR061 borrowed result cannot escape into whole Change storage", problem)
+        // The forged body no longer derives its Verified contract (MIR062, BA6 P6), or the
+        // borrow check finds the retention (MIR061).
+        | Error problem ->
+            Assert.True(
+                problem.Contains("MIR061 borrowed result cannot escape into whole Change storage")
+                || problem.Contains("MIR062 verified relation contract"),
+                problem
+            )
         | Ok _ -> failwith "a stale access summary hid callback retention"
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); Trait("Category", "Cleanup")>]

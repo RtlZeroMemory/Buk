@@ -398,9 +398,39 @@ module internal CanonicalFixes =
     // complete verified program unchanged, signatures and relation contracts included. The
     // candidate pads the removed text with spaces, so every source range is unchanged and
     // the structural fingerprint compares exactly the semantic content. The textual HIR dump
-    // is a display that omits contract detail, so it cannot prove equivalence.
-    let private sameVerifiedHir candidate original =
-        Hir.fingerprint (Hir.value candidate) = Hir.fingerprint (Hir.value original)
+    // is a display that omits contract detail, so it cannot prove equivalence. HIR holds
+    // only the relations a source states and MIR produces the rest (decision BA6), so the
+    // program compared is the verified HIR with its admitted contracts written in.
+    let private admittedProgram (session: CompilerSession) =
+        session.Hir()
+        |> Result.bind (fun verified ->
+            session.MirGeneric()
+            |> Result.map (fun generic ->
+                let contracts = Buk.Mir.Pipeline.contracts generic
+                let hir = Hir.value verified
+
+                let admitted (body: HirBody) =
+                    { body with
+                        Relations =
+                            Map.tryFind body.FunctionId contracts.Functions
+                            |> Option.map _.Relations
+                            |> Option.defaultValue body.Relations }
+
+                Hir.fingerprint
+                    { hir with
+                        Bodies = hir.Bodies |> List.map admitted
+                        FunctionTemplates =
+                            hir.FunctionTemplates
+                            |> List.map (fun template ->
+                                { template with
+                                    Body = admitted template.Body })
+                        Conformances =
+                            hir.Conformances
+                            |> List.map (fun conformance ->
+                                { conformance with
+                                    AssociatedRelations =
+                                        Map.tryFind conformance.ConformanceId contracts.Conformances
+                                        |> Option.defaultValue conformance.AssociatedRelations }) }))
 
     // Candidate sources replace the one member of a single-module package; source-edit
     // fixes are not offered for multi-module packages.
@@ -416,7 +446,7 @@ module internal CanonicalFixes =
         if PackageSources.isComposite session.Snapshot.Sources then
             Ok []
         else
-            session.Hir()
+            admittedProgram session
             |> Result.map (fun original ->
                 let source = Text.content (PackageSources.text session.Snapshot.Sources)
 
@@ -440,8 +470,8 @@ module internal CanonicalFixes =
                                 QueryExecutor()
                             )
 
-                        match candidate.Hir() with
-                        | Ok value when sameVerifiedHir value original ->
+                        match admittedProgram candidate with
+                        | Ok value when value = original ->
                             Some
                                 { Id = "CAN008"
                                   Applicability = "machine-applicable"
@@ -458,7 +488,7 @@ module internal CanonicalFixes =
         if PackageSources.isComposite session.Snapshot.Sources then
             Ok []
         else
-            session.Hir()
+            admittedProgram session
             |> Result.map (fun original ->
                 let source = Text.content (PackageSources.text session.Snapshot.Sources)
 
@@ -509,14 +539,13 @@ module internal CanonicalFixes =
                         | Error _ -> None
                         | Ok candidateSource ->
                             match
-                                session
-                                    .Candidate(
-                                        (candidateSnapshot session.Snapshot candidateSource).Value,
-                                        QueryExecutor()
-                                    )
-                                    .Hir()
+                                session.Candidate(
+                                    (candidateSnapshot session.Snapshot candidateSource).Value,
+                                    QueryExecutor()
+                                )
+                                |> admittedProgram
                             with
-                            | Ok value when sameVerifiedHir value original ->
+                            | Ok value when value = original ->
                                 Some
                                     { Id = "CAN006"
                                       Applicability = "machine-applicable"

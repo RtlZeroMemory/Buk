@@ -120,6 +120,28 @@ type AssociatedRelationApplication =
       Target: BoundaryPlace
       Source: BoundaryPlace }
 
+/// The production state of a body-bearing function's boundary contract (decision BA6,
+/// compiler/borrow-solver.md "Summary production on MIR"): stated by its source or
+/// published by its capsule (Explicit: the body must refine it), produced by MIR's summary
+/// scheduler (Verified: a re-derivation must equal it), or not produced (Unavailable: no
+/// reader may take its empty facts as "independent" or "no access"; admission rejects it).
+type ContractState =
+    | Unavailable
+    | Verified
+    | Explicit
+
+/// One body-bearing function's admitted relation contract and its production state.
+type AdmittedContract =
+    { State: ContractState
+      Relations: RelationDescriptor }
+
+/// The admitted MIR's body-derived contracts (P8): every body-bearing function's and
+/// template's relation contract and every conformance's associated relations after P3b.
+/// Projection publishes these, never a body's HIR facts; MirAdmission is its one producer.
+type ContractTable =
+    { Functions: Map<FunctionId, AdmittedContract>
+      Conformances: Map<ConformanceId, (string * AssociatedRelationValue) list> }
+
 type RelationDescriptorError =
     | InvalidBoundaryParameter of int
     | InvalidBoundaryReceiver
@@ -359,6 +381,55 @@ module RelationDescriptor =
 
     // Empty facts can mean either a proven independent boundary or an omitted
     // bodyless contract. Keep that distinction at the canonical descriptor owner.
+    /// The descriptor with every place (targets, sources and event places) mapped by
+    /// `place`; None when a place does not map or the mapped relations are not canonical.
+    let tryMapPlaces (place: BoundaryPlace -> BoundaryPlace option) descriptor =
+        let event =
+            function
+            | NextChange value -> place value |> Option.map NextChange
+            | Reset value -> place value |> Option.map Reset
+            | Rewind value -> place value |> Option.map Rewind
+            | Release value -> place value |> Option.map Release
+
+        let places values =
+            values
+            |> List.fold
+                (fun state value -> Option.map2 (fun mapped value -> value :: mapped) state (place value))
+                (Some [])
+            |> Option.map List.rev
+
+        let relation =
+            function
+            | Owned value -> place value |> Option.map Owned
+            | SharedBorrow(value, sources) ->
+                Option.map2 (fun value sources -> SharedBorrow(value, sources)) (place value) (places sources)
+            | ExclusiveBorrow(value, sources) ->
+                Option.map2 (fun value sources -> ExclusiveBorrow(value, sources)) (place value) (places sources)
+            | BackedBy(value, sources) ->
+                Option.map2 (fun value sources -> BackedBy(value, sources)) (place value) (places sources)
+            | InvalidatedBy(value, invalidator) ->
+                Option.map2
+                    (fun value invalidator -> InvalidatedBy(value, invalidator))
+                    (place value)
+                    (event invalidator)
+            | RetainedUntil(value, invalidator) ->
+                Option.map2
+                    (fun value invalidator -> RetainedUntil(value, invalidator))
+                    (place value)
+                    (event invalidator)
+            | GenerationBound(value, source) ->
+                Option.map2 (fun value source -> GenerationBound(value, source)) (place value) (place source)
+            | Disjoint(left, right) -> Option.map2 (fun left right -> Disjoint(left, right)) (place left) (place right)
+            | NoSuspendWhileLive value -> place value |> Option.map NoSuspendWhileLive
+            | CrossingRequirement(value, fact) ->
+                place value |> Option.map (fun value -> CrossingRequirement(value, fact))
+
+        relations descriptor
+        |> List.fold
+            (fun state value -> Option.map2 (fun mapped value -> value :: mapped) state (relation value))
+            (Some [])
+        |> Option.bind (List.rev >> create >> Result.toOption)
+
     let unspecified = UnspecifiedRelationDescriptor
 
     let isUnspecified descriptor =

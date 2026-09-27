@@ -278,6 +278,18 @@ module internal MirSourceDiagnostics =
                     "SEM202",
                     $"shared access cannot lend a mutable view or span: {functionName} reaches the write token through a Look parameter",
                     "pass the write token itself, or the container by `change`"
+                | ReturnOutsideStatedRelation ->
+                    "SEM358",
+                    $"this return in {functionName} borrows from a source outside the function's stated result relation",
+                    "return from a listed source or list this one"
+                | ConformanceRelationNotRefined ->
+                    "SEM356",
+                    $"{functionName} does not refine the relations of its interface method",
+                    "state on the interface method the relation this member needs, or change the member so it borrows or keeps only what the method's relations allow"
+                | CallableRelationNotRefined ->
+                    "SEM359",
+                    $"a function coerced to a callable type in {functionName} does not refine the type's relations: it borrows or keeps a source the type does not list, or with stronger authority",
+                    "coerce a function whose relations the callable type lists, or state them on the callable type"
                 | LentArgumentChanged ->
                     "SEM125",
                     $"conflicting call authority in {functionName}: the call's result borrows {lentArgument}, which the same call also changes",

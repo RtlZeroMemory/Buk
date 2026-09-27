@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 24:5
+// expect-error: SEM202 @ 24:5
+// A Change parameter assigned once on one path still returns its entry value on the
+// other path, so the result borrows both, and writing the entry value's source while the
+// result is live is a conflict. (A parameter is never a one-store alias; S1a review.)
+module Main;
+
+func Pick(change p: Span[u8], q: Span[u8], c: bool): Span[u8]
+{
+    if c { p = q; }
+    return p;
+}
+
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [41; 4];
+    var b: [u8; 4] = [42; 4];
+    var p = a.AsSpan();
+    let r = Pick(change p, b.AsSpan(), false);
+    a[0] = 7;
+    return i32.From(First(r));
+}

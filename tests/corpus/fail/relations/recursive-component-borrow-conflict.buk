@@ -1,0 +1,31 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 29:5
+// expect-error: SEM202 @ 29:5
+// A recursive component's relation contract converges from the bottom state to
+// the facts of every terminating path: Pick's result borrows both arrays through
+// the mutual recursion with Other, so a write to either while the view lives conflicts.
+module Main;
+
+func Pick(left: [u8; 4], right: [u8; 4], n: i32): Span[u8]
+{
+    if n <= 0 { return left.AsSpan(); }
+    return Other(left, right, n - 1);
+}
+
+func Other(left: [u8; 4], right: [u8; 4], n: i32): Span[u8]
+{
+    if n <= 0 { return right.AsSpan(); }
+    return Pick(left, right, n - 1);
+}
+
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [41; 4];
+    var b: [u8; 4] = [42; 4];
+    let s = Pick(a, b, 3);
+    b[0] = 7;
+    return i32.From(ReadS(s));
+}

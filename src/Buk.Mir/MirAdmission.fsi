@@ -15,6 +15,9 @@ type VerifiedCodegenReady
 
 module internal MirAdmission =
     val lower: BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
+    val contracts: MirBody<SemanticGenericState> -> ContractTable
+    val verifiedContracts: MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>
+    val checkedContracts: MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>
 
     val instantiateWithWork:
         (unit -> unit) -> MirBody<SemanticGenericState> -> Result<MirBody<InstantiatedState>, MirRejection>
