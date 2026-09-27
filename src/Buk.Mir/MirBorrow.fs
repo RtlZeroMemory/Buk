@@ -231,7 +231,7 @@ module internal MirBorrow =
             retentions
             invokedEnvironments
 
-        verifyBoundaryExports originFacts recoveryFacts collectedLoans entries
+        verifyBoundaryExports program.RelationCatalog originFacts recoveryFacts collectedLoans entries
 
         let accessFacts: BorrowAccessFacts =
             { AffineFacts = affineFacts

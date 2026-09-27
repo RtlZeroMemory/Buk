@@ -460,7 +460,7 @@ Producers (audit section 4.1, fact rows 1 and 4):
 | --- | --- | --- |
 | Result relation of a body or template | `HirRelations.normalizeProgram` (`HirRelations.fs:80`), through `inferRelations` (:196) and a whole-program fixed point (:1466-1486), called from `HirVerification.verifyCore` (`HirVerification.fs:84-96`) | HIR admission |
 | Result relation of a specialization whose template relations are empty | `MirRelationInference.inferMaterializedRelationsWithWork` (`MirRelationInference.fs:1206`; "pinned" means non-empty relations, :1216-1223), called from `MirTransforms.instantiateWithWork` (`MirTransforms.fs:936`), `MirVerification.verifyUncheckedWithWork` (`MirVerification.fs:237`) and `MirAdmission.boundaryConflicts` (`MirAdmission.fs:171`) | MIR instantiation and verification |
-| Result relation, re-inferred as a check | `MirRelationInference.infer`, called by `BorrowExports.verifyBoundaryExports`; compared one way and skipped when the declared relations are empty | MIR verification |
+| Result relation, re-inferred as a check | `MirRelationInference.inferWithCatalog` (the program's hoisted catalog), called by `BorrowExports.verifyBoundaryExports`; compared one way and skipped when the declared relations are empty | MIR verification |
 | Access summary | `FunctionSummaries.prepareAccess` and its `inferAccessSummary` (`FunctionSummaries.fs:836`, :855), run by the binder after effect finalization (`Binding.fs:1367-1376`). It reads parameter modes at passes and callable contracts (`FunctionSummaries.fs:953-971`), no other callee summary, so it needs no fixed point. A stated ceiling replaces the inferred summary (:1099-1105) | end of binding |
 
 Consumers that run before MIR verification, or that decide code shape:

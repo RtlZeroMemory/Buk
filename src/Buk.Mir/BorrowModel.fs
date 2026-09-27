@@ -60,6 +60,8 @@ type internal BoundaryLoanProgram =
       CallableRelations: CallableContract -> RelationDescriptor
       ViewTypes: Set<TypeId>
       BorrowTypes: Set<TypeId>
+      // Relation inference's facts of TypeDefinitions, built once for every function.
+      RelationCatalog: RelationInferenceCatalog
       CallableTypes: Set<TypeId>
       // Whether a value of the first type can hold a value of the second, callable, type.
       CanHoldCallable: TypeId -> TypeId -> bool
@@ -253,6 +255,9 @@ module internal BorrowModel =
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
         (conformances: MirConformance list)
         : BoundaryLoanProgram =
+        let relationCatalog =
+            MirRelationInference.catalogWithWork ignore builtins typeDefinitions fixedArrays
+
         { Builtins = builtins
           Constructors = constructors
           TypeApplications = typeApplications
@@ -265,8 +270,9 @@ module internal BorrowModel =
           InterfaceMethods = interfaceMethods
           Conformances = conformances
           CallableRelations = MirFacts.callableCallRelationsFor builtins typeDefinitions fixedArrays
-          ViewTypes = borrowReachableTypes false ignore builtins typeDefinitions fixedArrays
-          BorrowTypes = borrowReachableTypes true ignore builtins typeDefinitions fixedArrays
+          ViewTypes = relationCatalog.ViewTypes
+          BorrowTypes = relationCatalog.RelationTypes
+          RelationCatalog = relationCatalog
           CallableTypes = callableReachableTypes ignore typeDefinitions fixedArrays
           CanHoldCallable =
             let holders =

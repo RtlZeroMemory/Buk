@@ -22,6 +22,7 @@ module internal BorrowExports =
     // Export validation observes the collected/forwarded buffers in their current order.
     // It only writes the shared diagnostic cell; returned summaries cannot mint loans.
     let internal verifyBoundaryExports
+        (catalog: RelationInferenceCatalog)
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
         (state: BorrowCollectedLoans)
@@ -70,19 +71,9 @@ module internal BorrowExports =
                     { Root = parameter.LocalId
                       Projections = [] })
 
-        let fieldNames =
-            typeDefinitions
-            |> Map.values
-            |> Seq.collect (fun definition -> definition.Fields @ (definition.Cases |> List.collect _.Fields))
-            |> Seq.map (fun field -> field.FieldId, field.Name)
-            |> Map.ofSeq
-
-        let caseDefinitions =
-            typeDefinitions
-            |> Map.values
-            |> Seq.collect _.Cases
-            |> Seq.map (fun case -> case.CaseId, case)
-            |> Map.ofSeq
+        // Built once per verification from the same TypeDefinitions (BoundaryLoanProgram).
+        let fieldNames = catalog.FieldNames
+        let caseDefinitions = catalog.Cases
 
         let projectionNames =
             fun projections ->
@@ -214,7 +205,8 @@ module internal BorrowExports =
                 | _ -> false
 
             match
-                MirRelationInference.infer
+                MirRelationInference.inferWithCatalog
+                    catalog
                     builtins
                     typeDefinitions
                     fixedArrays

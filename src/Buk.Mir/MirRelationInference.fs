@@ -3,7 +3,7 @@
 // What it does:
 // Infers body relations and runs the bounded reverse-dependent materialization worklist.
 // Why and how:
-// Local origin propagation and reverse-dependent function worklists compute relation closure. Existing node, edge and visit bounds constrain each invocation without a global solver cache.
+// Local origin propagation and reverse-dependent function worklists compute relation closure. Existing node, edge and visit bounds constrain each invocation without a global solver cache. The type-catalog facts inference reads (RelationInferenceCatalog) depend only on the type definitions, so a caller that verifies many functions against one catalog builds them once.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -11,11 +11,49 @@ open Buk.Base
 open Buk.Semantics
 
 
+// The facts of one type-definition catalog that relation inference reads. They
+// depend only on the catalog, so a caller that infers many functions against one
+// catalog (a verification's BoundaryLoanProgram) builds them once; they are valid
+// only for the catalog they were built from.
+type internal RelationInferenceCatalog =
+    { RelationTypes: Set<TypeId>
+      ViewTypes: Set<TypeId>
+      FieldNames: Map<FieldId, string>
+      Cases: Map<CaseId, MirCaseDefinition> }
+
 module internal MirRelationInference =
     open MirFacts
 
-    let inferWithWork
+    let internal catalogWithWork
         (checkWork: unit -> unit)
+        (builtins: BuiltinTypes)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        : RelationInferenceCatalog =
+        { RelationTypes = borrowReachableTypes true checkWork builtins typeDefinitions fixedArrays
+          ViewTypes = borrowReachableTypes false checkWork builtins typeDefinitions fixedArrays
+          FieldNames =
+            seq {
+                for definition in Map.values typeDefinitions do
+                    checkWork ()
+                    yield! definition.Fields
+
+                    for case in definition.Cases do
+                        checkWork ()
+                        yield! case.Fields
+            }
+            |> mapWithWork checkWork (fun field -> field.FieldId, field.Name)
+          Cases =
+            typeDefinitions
+            |> Map.values
+            |> Seq.collect (fun definition ->
+                checkWork ()
+                definition.Cases)
+            |> mapWithWork checkWork (fun case -> case.CaseId, case) }
+
+    let private inferFrom
+        (checkWork: unit -> unit)
+        (catalog: RelationInferenceCatalog)
         (builtins: BuiltinTypes)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
@@ -23,17 +61,10 @@ module internal MirRelationInference =
         resolveCall
         allowPartial
         (function': MirFunction)
+        (blocks: Map<BlockId, MirBlock>)
         =
-        checkWork ()
-
-        let blocks =
-            function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
-
-        let relationTypes =
-            borrowReachableTypes true checkWork builtins typeDefinitions fixedArrays
-
-        let viewTypes =
-            borrowReachableTypes false checkWork builtins typeDefinitions fixedArrays
+        let relationTypes = catalog.RelationTypes
+        let viewTypes = catalog.ViewTypes
 
         let mayCarryRelation _ typeId =
             typeId = builtins.StringView || relationTypes.Contains typeId
@@ -87,25 +118,8 @@ module internal MirRelationInference =
                 | TransparentBorrow nested -> place projections nested
                 | _ -> None
 
-        let fieldNames =
-            seq {
-                for definition in Map.values typeDefinitions do
-                    checkWork ()
-                    yield! definition.Fields
-
-                    for case in definition.Cases do
-                        checkWork ()
-                        yield! case.Fields
-            }
-            |> mapWithWork checkWork (fun field -> field.FieldId, field.Name)
-
-        let cases =
-            typeDefinitions
-            |> Map.values
-            |> Seq.collect (fun definition ->
-                checkWork ()
-                definition.Cases)
-            |> mapWithWork checkWork (fun case -> case.CaseId, case)
+        let fieldNames = catalog.FieldNames
+        let cases = catalog.Cases
 
         let rec boundaryType typeId path =
             checkWork ()
@@ -1238,6 +1252,61 @@ module internal MirRelationInference =
                         inferredFacts
 
                 inferred
+
+    let inferWithWork
+        (checkWork: unit -> unit)
+        (builtins: BuiltinTypes)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (mutableLocals: Set<LocalId>)
+        resolveCall
+        allowPartial
+        (function': MirFunction)
+        =
+        checkWork ()
+
+        let blocks =
+            function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
+
+        let catalog = catalogWithWork checkWork builtins typeDefinitions fixedArrays
+
+        inferFrom
+            checkWork
+            catalog
+            builtins
+            typeDefinitions
+            fixedArrays
+            mutableLocals
+            resolveCall
+            allowPartial
+            function'
+            blocks
+
+    // One function against a catalog it did not build: the catalog's facts are charged once
+    // to the catalog, here nothing (checkWork is ignore, as in `infer`).
+    let internal inferWithCatalog
+        (catalog: RelationInferenceCatalog)
+        builtins
+        typeDefinitions
+        fixedArrays
+        mutableLocals
+        resolveCall
+        allowPartial
+        (function': MirFunction)
+        =
+        let blocks = function'.Blocks |> mapWithWork ignore (fun block -> block.Id, block)
+
+        inferFrom
+            ignore
+            catalog
+            builtins
+            typeDefinitions
+            fixedArrays
+            mutableLocals
+            resolveCall
+            allowPartial
+            function'
+            blocks
 
     let infer builtins typeDefinitions fixedArrays mutableLocals resolveCall allowPartial function' =
         inferWithWork ignore builtins typeDefinitions fixedArrays mutableLocals resolveCall allowPartial function'
