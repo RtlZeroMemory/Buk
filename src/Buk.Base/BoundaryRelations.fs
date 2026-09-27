@@ -591,7 +591,7 @@ module RelationDescriptor =
     /// here; a caller's container then carries the loans the source argument carries.
     /// A `BackedBy` beside a shared or exclusive borrow of the same input is that
     /// borrow's backing, a lending relation into an input that no boundary admits
-    /// yet (MirBorrow.unsupportedBoundary), not retention.
+    /// yet (BorrowCalls.unsupportedBoundary), not retention.
     let retentions signature descriptor =
         let relations = relations descriptor
 

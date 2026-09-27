@@ -339,6 +339,8 @@ module MirOperation =
 
 [<RequireQualifiedAccess>]
 module internal MirValue =
+    // The canonical child traversal: a value's immediate nested values, exhaustive over
+    // MirValueKind (BA3). Producers that must see every nested value walk through it.
     let children (value: MirValue) =
         match value.Kind with
         | MirTransfer(_, _, nested)
@@ -362,7 +364,21 @@ module internal MirValue =
         | MirClosedThunk(_, captures, _, _, _)
         | MirProduct(_, captures) -> captures |> List.map snd
         | MirBinary(left, _, right) -> [ left; right ]
-        | _ -> []
+        // Leaves, listed so that a new value form must state its children (BA3).
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirScratchAllocator _ -> []
 
     /// A value with static storage: a string constant or a code address. It needs
     /// no caller-owned place to back a borrow of it.

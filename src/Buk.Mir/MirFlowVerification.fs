@@ -3599,10 +3599,10 @@ module internal MirFlowVerification =
                 // The boundary solver ran first and seeded the flow state, so its problem is
                 // the reported one; only the solver can classify it as a source violation.
                 match boundaryProblem, flowState.Problem with
-                | Some boundary, _ -> Error(rejection boundary boundaryWitnesses)
+                | Some boundary, _ -> Error(BorrowDiagnostics.rejection boundary boundaryWitnesses)
                 | None, Some value ->
                     Error(
-                        rejection
+                        BorrowDiagnostics.rejection
                             value
                             { Borrows = []
                               Suspensions = []

@@ -945,7 +945,7 @@ $script:ReviewTierReviewers = @{ A = 1; B = 1; C = 3 }
 # self-contained (no helpers, no script variables): once published it runs alone,
 # as the base tier of later candidates (Get-BaseReviewTier).
 function Get-ReviewTier([string[]] $ChangedPaths) {
-    $critical = '^language/|^std/|^src/Buk\.Semantics/Projection/|^src/Buk\.Semantics/Imports/|^src/Buk\.Codegen/|^src/Buk\.Backend\.Llvm/|^src/Buk\.Mir/(MirBorrow|Relations|MirRelationInference|MirAsync|MirAdmission)|^lib/Std\.Sys\.|^status/compiler-primitives\.json$|^tools/|^development/agent-workflow-profiles\.json$|^development/validation-policy\.md$'
+    $critical = '^language/|^std/|^src/Buk\.Semantics/Projection/|^src/Buk\.Semantics/Imports/|^src/Buk\.Codegen/|^src/Buk\.Backend\.Llvm/|^src/Buk\.Mir/(MirBorrow|Borrow|Relations|MirRelationInference|MirAsync|MirAdmission)|^lib/Std\.Sys\.|^status/compiler-primitives\.json$|^tools/|^development/agent-workflow-profiles\.json$|^development/validation-policy\.md$'
     if (@($ChangedPaths | Where-Object { $_ -match $critical }).Count -gt 0) { return 'C' }
     $low = '^tests/|^roadmap/|^status/(project-state|language-capabilities|stdlib-capabilities|compiler-architecture)\.json$|^CONTEXT\.md$'
     foreach ($path in $ChangedPaths) {
@@ -2084,7 +2084,7 @@ function Test-ReviewFixture([string] $Root, $TestStep) {
         'C tools/buk.ps1', 'C TOOLS/docker/linux-x64.Dockerfile',
         'B lib/Std.Kernel/src/kernel.buk', 'B src/Buk.Mir/MirLowering.fs', 'B status/compiler-primitives.json.bak', 'C roadmap/plan.md language/ownership.md',
         'C std/charter.md', 'C SRC/Buk.Codegen/AbiPlan.fs', 'C src/Buk.Semantics/Projection/Bki.fs', 'C src/Buk.Semantics/Imports/Imports.fs',
-        'C src/Buk.Backend.Llvm/LlvmModule.fs', 'C src/Buk.Mir/MirBorrow.fs', 'C src/Buk.Mir/MirAdmission.fsi', 'C src/Buk.Mir/Relations.fs',
+        'C src/Buk.Backend.Llvm/LlvmModule.fs', 'C src/Buk.Mir/MirBorrow.fs', 'C src/Buk.Mir/BorrowIssue.fs', 'C src/Buk.Mir/MirAdmission.fsi', 'C src/Buk.Mir/Relations.fs',
         'C lib/Std.Sys.Files/src/files.buk', 'C status/compiler-primitives.json', 'C tools/harness-state.ps1', 'C tests/x.fs development/agent-workflow-profiles.json',
         'C development/validation-policy.md', 'C DEVELOPMENT/Validation-Policy.md'
     )) {

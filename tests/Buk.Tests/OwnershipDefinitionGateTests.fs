@@ -112,7 +112,7 @@ type OwnershipDefinitionGateTests() =
             "CopyBounds.concrete call sites"
             @"\bCopyBounds\.concrete\b"
             (fun file -> file <> "src/Buk.Semantics/SemanticModel.fs")
-            [ "src/Buk.Mir/MirBorrow.fs", 1
+            [ "src/Buk.Mir/BorrowIssue.fs", 1
               "src/Buk.Mir/MirCleanupVerification.fs", 2
               "src/Buk.Mir/MirFacts.fs", 2
               "src/Buk.Mir/MirMaterialization.fs", 1

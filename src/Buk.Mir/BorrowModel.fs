@@ -1,0 +1,291 @@
+// What this file is:
+// BorrowModel owns the typed fact records that the MIR borrow pipeline's stages pass to each other.
+// What it does:
+// Declares the call, boundary, origin, recovery, store-graph, collected-loan and access fact records, the bounded recovery problem, loan carriers, call retentions and the per-program BoundaryLoanProgram with its builder.
+// Why and how:
+// The records are the module interfaces of the D3 split (borrow audit, section 5): every later Borrow module reads and fills them, so no stage reaches into another's closures. BoundaryLoanProgram is built once per verification and hoists the catalogs every function reads.
+namespace Buk.Mir
+
+open System.Collections.Generic
+open Buk.Base
+open Buk.Semantics
+
+// Recovery shares one diagnostic cell and memo tables across the original function
+// invocation. A failed query keeps precisely the original partial/negative cache entry.
+// `Rule` classifies `Problem` as a user-caused rule. Every write goes through
+// RecoveryProblem, whose precedence does not depend on write order: a user-caused rule
+// dominates an invariant problem recorded before or after it. An invariant that the
+// user's error causes (such as relation inference failing on the escaping result) is
+// then reported as that error; once the program is fixed, an independent invariant
+// still fails the build as an internal compiler error.
+type internal BorrowRecoveryProblem =
+    { mutable Problem: string option
+      mutable Rule: MirRuleViolation option }
+
+[<RequireQualifiedAccess>]
+module internal RecoveryProblem =
+    /// Records an invariant problem, or clears the problem, unless a user-caused rule is
+    /// already recorded.
+    let set (state: BorrowRecoveryProblem) problem =
+        if state.Rule.IsNone then
+            state.Problem <- problem
+
+    /// Records a user-caused rule violation with its verifier text.
+    let setRule (state: BorrowRecoveryProblem) rule problem =
+        state.Problem <- Some problem
+        state.Rule <- Some rule
+
+/// The witnesses of one function's boundary check: borrow conflicts and suspension
+/// crossings with witness pairs, and user-caused rules reported without one.
+type internal BoundaryWitnesses =
+    { Borrows: BorrowConflict list
+      Suspensions: SuspensionConflict list
+      Rules: MirRuleViolation list }
+
+// Body-level catalogs of one boundary-loan verification. Every function of the body
+// reads the same catalogs and the type sets derived from them, so a verification
+// derives them once (boundaryLoanProgram) instead of once per function.
+type internal BoundaryLoanProgram =
+    { Builtins: BuiltinTypes
+      Constructors: Map<TypeId, MirTypeConstructor>
+      TypeApplications: Map<TypeId, MirTypeApplication>
+      TypeDefinitions: Map<TypeId, MirTypeDefinition>
+      FixedArrays: Map<TypeId, MirFixedArray>
+      Crossing: MirCrossingFacts
+      Functions: Map<FunctionId, MirFunction>
+      ClosureCaptures: Map<FunctionId, Set<LocalId>>
+      ImportedFunctions: Map<FunctionId, MirImportedFunction>
+      InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
+      Conformances: MirConformance list
+      CallableRelations: CallableContract -> RelationDescriptor
+      ViewTypes: Set<TypeId>
+      BorrowTypes: Set<TypeId>
+      CallableTypes: Set<TypeId>
+      // Whether a value of the first type can hold a value of the second, callable, type.
+      CanHoldCallable: TypeId -> TypeId -> bool
+      StableOwnerTypes: Set<TypeId> }
+
+// The fact records the borrow stages pass to each other. They are scoped to this
+// module, which only the Borrow modules open.
+module internal BorrowModel =
+    open MirFacts
+
+    // Immutable callable modes shared by affine invalidation and reaching-store recovery.
+    type BorrowCallFacts =
+        { Functions: Map<FunctionId, MirFunction>
+          Imports: Map<FunctionId, MirImportedFunction>
+          InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
+          Definitions: Map<TypeId, MirTypeDefinition>
+          // The caller's relations for a callable contract (MirFacts.callableCallRelations).
+          CallableRelations: CallableContract -> RelationDescriptor }
+
+    // Boundary resolution consumes concrete tables; imported fallback rules stay here.
+    type BorrowBoundaryFacts =
+        { Calls: BorrowCallFacts
+          Constructors: Map<TypeId, MirTypeConstructor>
+          TypeApplications: Map<TypeId, MirTypeApplication>
+          FixedArrays: Map<TypeId, MirFixedArray>
+          Conformances: MirConformance list }
+
+    type BorrowForwardingState =
+        { Cache: Dictionary<LoanId * Place, Place list * Set<LoanId>>
+          mutable Work: int64
+          mutable NextLoan: int
+          mutable Problem: string option }
+
+    // The index locals an affine value may name and the single stores it may read
+    // through (BR-04, AFFINE-INDEX-FACT-001). A local changed other than by its own
+    // stores (a `change` argument, a closure's, callback's or defer's `change`
+    // capture) names no affine value, since its changes have no program point. A
+    // single-store local is read through its initializer only where no store of the
+    // initializer's local can lie between that store and a load of the local.
+    type AffineScope =
+        { Initializers: Map<LocalId, MirValue>
+          Ineligible: Set<LocalId>
+          // The points that store each local (whole or field stores): an eligible
+          // local's only changes.
+          Stores: Map<LocalId, PointId list> }
+
+    type BorrowStoreGraph =
+        { FunctionBody: MirFunction
+          BlocksById: Map<BlockId, MirBlock>
+          Initializers: Map<LocalId, MirValue>
+          Affine: AffineScope
+          Entry: PointId
+          Exits: PointId list
+          Predecessors: Map<PointId, PointId list>
+          Entries: Map<PointId, MirInstruction option * MirValue list>
+          Terminators: Map<PointId, MirTerminator option>
+          Environments: Map<PointId, (FunctionId * MirValue list) list> }
+
+    type BorrowOwnerPathState =
+        { mutable Work: int
+          mutable Cutoff: bool }
+
+    type BorrowRecoveryFacts =
+        { Builtins: BuiltinTypes
+          CanonicalDisjointFunctionId: FunctionId option
+          Boundary: BorrowBoundaryFacts
+          Function: MirFunction
+          FunctionPoints: Dictionary<FunctionId, Dictionary<BlockId * int, PointId>>
+          Graphs: Dictionary<FunctionId, BorrowStoreGraph>
+          ReachingStores:
+              Dictionary<
+                  FunctionId * PointId * LocalId * PlaceProjection list,
+                  (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list
+               >
+          BorrowTypes: Set<TypeId>
+          CallableTypes: Set<TypeId>
+          CanHoldCallable: TypeId -> TypeId -> bool
+          Blocks: Map<BlockId, MirBlock>
+          StoreCounts: Map<LocalId, int>
+          MutableLocals: Set<LocalId>
+          PointIds: Dictionary<BlockId * int, PointId>
+          Problem: BorrowRecoveryProblem }
+
+    // Located rule violations of the function a recovery describes, shared by the
+    // export and argument rules.
+    [<RequireQualifiedAccess>]
+    module BorrowRecoveryFacts =
+        let violation (recovery: BorrowRecoveryFacts) rule location =
+            { Rule = rule
+              FunctionId = recovery.Function.FunctionId
+              Location = location
+              SourceLocal = None }
+
+        // The block and instruction index of a point, when the point has one.
+        let locationOf (recovery: BorrowRecoveryFacts) pointId =
+            recovery.PointIds
+            |> Seq.tryFind (fun pair -> pair.Value = pointId)
+            |> Option.map _.Key
+
+    type BorrowOriginFacts =
+        { Boundary: BorrowBoundaryFacts
+          Blocks: Map<BlockId, MirBlock>
+          Initializers: Map<LocalId, MirValue>
+          Affine: AffineScope
+          Snapshots: Map<LocalId, MirValue> }
+
+    // Where recoverBorrowValues found an origin: evaluated by the recovered value itself,
+    // by the defining store of a local it loads, or flowing in from the function entry.
+    type RecoveredOrigin =
+        | RootOrigin
+        | DefinedAt of PointId
+        | EntryOrigin
+
+    // Loan identities continue monotonically across collection and forwarding. Collections
+    // are the same ordered buffers later consumed by export validation and the one solver.
+    type BorrowCollectedLoans =
+        { Issues: ResizeArray<LoanIssue * ResizeArray<Place>>
+          DisjointLoans: ResizeArray<LoanId * LoanId>
+          SameAuthorityLoans: ResizeArray<LoanId * LoanId>
+          SharedLoanBackings: ResizeArray<LoanId * BackingId>
+          CarrierGuardIds: HashSet<LoanId>
+          // Loans a raw pointer's creation issued. A raw pointer's provenance is the unsafe
+          // code's obligation beyond the carriers that can hold one (MirFacts
+          // borrowReachableTypes): collections, owners and claims do not carry them.
+          RawPointerLoans: HashSet<LoanId>
+          // Partition children that reborrow the partitioned span beside the span's
+          // own loans: they guard access through the span's current value only.
+          SourceGuards: HashSet<LoanId>
+          UnprovenIndexSources: ResizeArray<Place>
+          LoanKills: ResizeArray<LoanId * PointId>
+          LocalTypes: Map<LocalId, TypeId>
+          StructuredReservations: ResizeArray<ChangeReservation>
+          StructuredSharedLoans: HashSet<LoanId>
+          SharedStrongClaims: ResizeArray<SharedStrongClaim>
+          mutable NextLoan: int }
+
+    // Where one value's loans go (collectLoans): a store into a local, which the store's
+    // next execution overwrites, so its loans end there; or a retention into a Change
+    // argument's place, a container the call adds to, so it ends nothing
+    // (CARRIED-LOAN-CONTAINERS-001). A retained value's loans are carried by the whole
+    // target place: its layout does not follow the stored value's.
+    type LoanCarrier =
+        | StoredInto of LocalId * PointId
+        | RetainedInto of Place
+
+    [<RequireQualifiedAccess>]
+    module LoanCarrier =
+        let at carrier (path: PlaceProjection list) =
+            match carrier with
+            | StoredInto(local, _) -> { Root = local; Projections = path }
+            | RetainedInto place -> place
+
+        let kill carrier =
+            match carrier with
+            | StoredInto(_, point) -> Some point
+            | RetainedInto _ -> None
+
+        let local carrier =
+            match carrier with
+            | StoredInto(local, _) -> Some local
+            | RetainedInto _ -> None
+
+    // One retention of a call (RelationDescriptor.retentions): the Change argument place
+    // that keeps the argument value the call hands it, at the call's point; its loans are
+    // issued where the call has completed (after its instruction, or at the entry of each
+    // block its terminator continues to), so the call's own argument accesses precede them.
+    type CallRetention =
+        { Point: PointId
+          IssuePoint: PointId
+          Target: Place
+          Value: MirValue }
+
+    type BorrowAccessFacts =
+        { AffineFacts: (PointId * AffineFact) list
+          Edges: (PointId * PointId) list
+          Crossing: MirCrossingFacts
+          StableOwnerTypes: Set<TypeId>
+          OwnerPaths: BorrowOwnerPathState
+          RepeatedAllocations: Dictionary<PointId, bool> }
+
+    let internal boundaryLoanProgram
+        (builtins: BuiltinTypes)
+        (constructors: Map<TypeId, MirTypeConstructor>)
+        (typeApplications: Map<TypeId, MirTypeApplication>)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (crossingState: MirCrossingFacts)
+        (functions: Map<FunctionId, MirFunction>)
+        (closureCaptures: Map<FunctionId, Set<LocalId>>)
+        (importedFunctions: Map<FunctionId, MirImportedFunction>)
+        (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
+        (conformances: MirConformance list)
+        : BoundaryLoanProgram =
+        { Builtins = builtins
+          Constructors = constructors
+          TypeApplications = typeApplications
+          TypeDefinitions = typeDefinitions
+          FixedArrays = fixedArrays
+          Crossing = crossingState
+          Functions = functions
+          ClosureCaptures = closureCaptures
+          ImportedFunctions = importedFunctions
+          InterfaceMethods = interfaceMethods
+          Conformances = conformances
+          CallableRelations = MirFacts.callableCallRelationsFor builtins typeDefinitions fixedArrays
+          ViewTypes = borrowReachableTypes false ignore builtins typeDefinitions fixedArrays
+          BorrowTypes = borrowReachableTypes true ignore builtins typeDefinitions fixedArrays
+          CallableTypes = callableReachableTypes ignore typeDefinitions fixedArrays
+          CanHoldCallable =
+            let holders =
+                System.Collections.Concurrent.ConcurrentDictionary<TypeId, Set<TypeId>>()
+
+            fun holder callableType ->
+                holders.GetOrAdd(callableType, typesHoldingCallable ignore typeDefinitions fixedArrays).Contains holder
+          StableOwnerTypes =
+            SemanticTypeGraph.typesReaching
+                typeDefinitions.Keys
+                (fun typeId ->
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some { Kind = MirOpaque payload }
+                    | Some { Kind = MirShared payload }
+                    | Some { Kind = MirBox payload } -> [ payload ]
+                    | Some definition -> definition.Fields |> List.map _.Type
+                    | None -> [])
+                (typeDefinitions
+                 |> Seq.choose (fun entry ->
+                     match entry.Value.Kind with
+                     | MirOwnedArray _ -> Some entry.Key
+                     | _ -> None)) }

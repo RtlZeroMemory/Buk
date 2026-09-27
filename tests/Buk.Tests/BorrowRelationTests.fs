@@ -2795,7 +2795,7 @@ export func Main(): i32 {{
         let functions = body.Functions
 
         let program () =
-            MirBorrow.boundaryLoanProgram
+            BorrowModel.boundaryLoanProgram
                 builtins
                 (body.TypeConstructors
                  |> List.map (fun constructor -> constructor.TypeId, constructor)

@@ -711,7 +711,7 @@ module internal HirRelations =
 
                                 { place with Path = projectedPath }, mode))
                     // A single-value owner's creation takes its payload, whose
-                    // dependencies the owner carries (BA1; MirBorrow.ownerCreation).
+                    // dependencies the owner carries (BA1; BorrowCalls.ownerCreation).
                     | HirBoxCreate(_, _, ({ Kind = HirPass(_, Take, _, _, _) } as payload) :: _) when
                         mayCarryRelation Set.empty expression.Type
                         ->
@@ -815,7 +815,7 @@ module internal HirRelations =
                     | HirSumCase(_, _, values) -> values |> List.forall independent
                     // A list's creation owns fresh, empty storage; an owned array's
                     // holds what its initializer returns; a single-value owner's takes
-                    // its payload (origin, MirBorrow.ownerCreation).
+                    // its payload (origin, BorrowCalls.ownerCreation).
                     | HirBoxCreate(_, _, { Kind = HirPass(_, Take, _, _, _) } :: _) -> false
                     | HirBoxCreate _ -> ownedArrayInitializer expression |> Option.forall independent
                     | _ -> false

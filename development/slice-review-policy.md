@@ -25,7 +25,7 @@ stays A), or a path under `tests/` or `roadmap/`, or one of
 `status/project-state.json`,
 `status/language-capabilities.json`, `status/stdlib-capabilities.json`,
 `status/compiler-architecture.json` and `CONTEXT.md`. The MIR owners are the
-files whose names start with `MirBorrow`, `Relations`, `MirRelationInference`,
+files whose names start with `MirBorrow`, `Borrow`, `Relations`, `MirRelationInference`,
 `MirAsync` or `MirAdmission`. The changed paths are the full base-to-tree diff
 without rename detection, so a moved file counts at both paths.
 

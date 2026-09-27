@@ -85,7 +85,7 @@ module internal MirAdmission =
             (match conflicts with
              | (_, problem) :: _ ->
                  Error(
-                     MirBorrow.rejection
+                     BorrowDiagnostics.rejection
                          problem
                          { Borrows = []
                            Suspensions = conflicts |> List.map fst
@@ -181,10 +181,10 @@ module internal MirAdmission =
 
     let borrowConflictsWithWork checkWork (MirBody(builtins, _, body): MirBody<SemanticGenericState>) =
         boundaryConflicts checkWork _.Borrows builtins body
-        |> List.map (MirBorrow.sourcedBorrowConflict body)
+        |> List.map (BorrowDiagnostics.sourcedBorrowConflict body)
 
     let borrowRelationExplanations (MirBody(_, _, body): MirBody<SemanticGenericState>) =
-        MirBorrow.borrowRelationExplanations body
+        BorrowDiagnostics.borrowRelationExplanations body
 
     let suspensionConflictsWithWork checkWork (MirBody(_, _, source) as body) =
         instantiateWithWork checkWork body
@@ -193,10 +193,10 @@ module internal MirAdmission =
             ((crossingProblems |> List.map fst)
              @ boundaryConflicts checkWork _.Suspensions builtins prepared)
             |> List.distinct
-            |> List.map (MirBorrow.sourcedSuspensionConflict source))
+            |> List.map (BorrowDiagnostics.sourcedSuspensionConflict source))
 
     let locateSourceViolation (MirBody(_, _, generic): MirBody<SemanticGenericState>) violation =
-        MirBorrow.locate generic violation
+        BorrowDiagnostics.locate generic violation
 
     let tryAdmitUnchecked builtins body =
         MirVerification.verifyUnchecked CodegenReady builtins Map.empty Map.empty body

@@ -1073,7 +1073,7 @@ module internal MirVerification =
                       SealedOwnedTypes = sealedOwnedTypes
                       BoundaryLoans =
                         lazy
-                            (MirBorrow.boundaryLoanProgram
+                            (BorrowModel.boundaryLoanProgram
                                 builtins
                                 constructors
                                 typeApplications

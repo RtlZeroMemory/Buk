@@ -111,12 +111,12 @@ runtime-link imports: every Change input retains every Take and Look input.
   retention is not inferred, and MIR checks each store against the statement.
   Materialized MIR inference keeps retention and treats retention-only
   relations as unpinned. BA6 moves the publisher to MIR.
-- **Callee check.** `MirBorrow.rejectUnretainedStore` checks every store into a
+- **Callee check.** `rejectUnretainedStore` (in `BorrowForwarding.forwardLoans`) checks every store into a
   Change parameter's storage (through views, indexed places, write-token
   referents and retained locals): a stored loan whose source is not a stated or
   inferred retention source is SEM351. A view of the callee's own storage is
   never a retention source.
-- **Caller.** `MirBorrow.callRetentions` resolves each retention to the
+- **Caller.** `BorrowIssue.callRetentions` resolves each retention to the
   argument places (`viewedPlace`: an array element is its array;
   `MirFacts.mutatorRetention` for the intrinsic mutators), and
   `issueStoredLoans` (`RetainedInto`) puts the retained value's loans on the
@@ -126,7 +126,7 @@ runtime-link imports: every Change input retains every Take and Look input.
 - **Payloads.** `MirFacts.heldPayloads` is the one list of held payloads
   (tuples, views, List, SmallList and its iterator, OwnedArray, Box, Shared,
   Weak, Atomic); HIR relation types follow the same list. `Box.Create` and
-  `Shared.Create` are a compiler-owned transfer (`MirBorrow.ownerCreation`,
+  `Shared.Create` are a compiler-owned transfer (`BorrowCalls.ownerCreation`,
   `backed_by(result, payload)`); `List.Create` owns fresh storage. Raw-pointer
   loans travel only through fields, fixed arrays and owned arrays
   (`BorrowCollectedLoans.RawPointerLoans`).
@@ -135,6 +135,43 @@ runtime-link imports: every Change input retains every Take and Look input.
   SEM359. A closure's retention between its own captures stays inside its
   environment (`closureParametersAsEnvironment`) and is not part of the
   callable contract.
+
+## Module map of the MIR borrow checker
+
+The MIR side of the solver is split into one-responsibility modules
+(BORROW-SPLIT-001, the audit's D3; `src/Buk.Mir/`, in compile order). The
+stages pass the typed records of `BorrowModel` to each other.
+
+| Module | Responsibility |
+| --- | --- |
+| `BorrowModel` | the fact records, the bounded recovery problem, `BoundaryLoanProgram` (built once per verification) |
+| `BorrowPlaces` | value-to-place extraction, projections, carrier paths |
+| `BorrowCalls` | what a call or a compiler-known view borrows and accesses |
+| `BorrowAffine` | affine index facts and the changed-roots walk |
+| `BorrowRecovery` | indexing, points, store graphs, reaching stores, stable owners, loan-origin recovery |
+| `BorrowIssue` | loan issue per source form, capture dependencies, call retentions |
+| `BorrowArguments` | the argument rules of one call (MIR066) |
+| `BorrowForwarding` | forwarding along reaching stores and closure environments |
+| `BorrowExports` | boundary export verification (relation re-inference, returned loans, events) |
+| `BorrowSolve` | the `Relations` solve adapter and shared claims |
+| `BorrowAccesses` | access generation, kills, reservations and demands |
+| `BorrowDiagnostics` | explanations, source origins, located rejections |
+| `MirBorrow` | the facade: `verifyBoundaryLoans` and `boundaryConflicts` |
+
+The split is coarse (story 1, slice M5): `recoverBorrowValues`,
+`collectLoans`, `forwardLoans`, `verifyBoundaryExports` and `solveAccesses`
+moved whole and exceed BA3's 150-line guideline as tracked exceptions until
+story 2 splits them. Two orders differ from D3 until then:
+`compilerKnownLoan` sits in `BorrowCalls` because recovery reads it, and
+`BorrowSolve` compiles before `BorrowAccesses` because `solveAccesses` still
+ends in the solve. Other placements not named by D3: `freshenAffineIndices` in
+`BorrowAffine`, `values` and `valuePlaces` in `BorrowPlaces`,
+`captureAuthority` and `carriesImportedLoan` in `BorrowIssue`. The argument
+checker (`BorrowArguments.checker`), `verifyBoundaryLoans` and
+`expandLoanSources` also exceed 150 lines until story 2. Deferred to story 2:
+the size-ceiling architecture test, and `MirRelationInference` and
+`MirFlowVerification` using `BorrowPlaces` instead of their own place walks
+(which needs `BorrowPlaces` moved above `MirRelationInference` in the fsproj).
 
 ## Canonical baseline inputs
 
@@ -423,7 +460,7 @@ Producers (audit section 4.1, fact rows 1 and 4):
 | --- | --- | --- |
 | Result relation of a body or template | `HirRelations.normalizeProgram` (`HirRelations.fs:80`), through `inferRelations` (:196) and a whole-program fixed point (:1466-1486), called from `HirVerification.verifyCore` (`HirVerification.fs:84-96`) | HIR admission |
 | Result relation of a specialization whose template relations are empty | `MirRelationInference.inferMaterializedRelationsWithWork` (`MirRelationInference.fs:1206`; "pinned" means non-empty relations, :1216-1223), called from `MirTransforms.instantiateWithWork` (`MirTransforms.fs:936`), `MirVerification.verifyUncheckedWithWork` (`MirVerification.fs:237`) and `MirAdmission.boundaryConflicts` (`MirAdmission.fs:171`) | MIR instantiation and verification |
-| Result relation, re-inferred as a check | `MirRelationInference.infer`, called by `MirBorrow.verifyBoundaryExports` (`MirBorrow.fs:3594`); compared one way (:3632-3664) and skipped when the declared relations are empty (:3674) | MIR verification |
+| Result relation, re-inferred as a check | `MirRelationInference.infer`, called by `BorrowExports.verifyBoundaryExports`; compared one way and skipped when the declared relations are empty | MIR verification |
 | Access summary | `FunctionSummaries.prepareAccess` and its `inferAccessSummary` (`FunctionSummaries.fs:836`, :855), run by the binder after effect finalization (`Binding.fs:1367-1376`). It reads parameter modes at passes and callable contracts (`FunctionSummaries.fs:953-971`), no other callee summary, so it needs no fixed point. A stated ceiling replaces the inferred summary (:1099-1105) | end of binding |
 
 Consumers that run before MIR verification, or that decide code shape:
@@ -439,10 +476,10 @@ Consumers that run before MIR verification, or that decide code shape:
 | Stated access ceiling, SEM201 | a stated ceiling against the inferred summary | `FunctionSummaries.inferAccessSummary` (`FunctionSummaries.fs:1088-1098`) |
 | Header agreement | a body's relations and access summary equal its header's | `HirAuthority.extendPrimitiveAuthority` (`HirAuthority.fs:671-674`) |
 | Projection | HIR body relations; bound access summaries | `Projection.projectModuleWithClosureAndSymbols` (`Projection.fs:71-88`). `PackageCompilation.projectPackageInterface` (`PackageCompilation.fs:46-51`) and `CompilerSession.PublicProjection` (`CompilerSession.fs:417-440`) project from HIR alone, without MIR |
-| Borrow solving | callee relations and access summaries | `MirBorrow.callable` (`MirBorrow.fs:728-763`): a local summary only when non-empty, an ordinary import's even when empty (H-07); `MirBorrow.effectiveInterfaceRelations` (:687-725) |
+| Borrow solving | callee relations and access summaries | `BorrowCalls.callable`: a local summary only when non-empty, an ordinary import's even when empty (H-07); `BorrowCalls.effectiveInterfaceRelations` |
 
 Three readings of "empty" coexist: an empty local access summary means "use the
-modes", an empty imported one means "no access" (`MirBorrow.callable`, above);
+modes", an empty imported one means "no access" (`BorrowCalls.callable`, above);
 empty template relations mean "infer again" at materialization
 (`inferMaterializedRelationsWithWork`, above); empty declared relations skip
 the MIR comparison (`verifyBoundaryExports`, above). `RelationDescriptor` has
@@ -638,8 +675,8 @@ parameter roots:
 - a parameter's own place maps to its root (the receiver first, as
   `MirParameterPassing.ofSignature` numbers roots);
 - a local view, alias or carrier maps to the sources of the loans it carries,
-  found by loan recovery (`BorrowRecovery` after the D3 split; today
-  `MirBorrow.recoverBorrowValues` and `expandLoanSources`), with the view's
+  found by loan recovery (`BorrowRecovery.recoverBorrowValues` and
+  `expandLoanSources`), with the view's
   projection appended where the loan is a place borrow; an access through a
   write token lent by Look is a Change of its referent (OD2b);
 - in a closure thunk, an access to an environment field maps to
@@ -656,7 +693,7 @@ parameter roots:
   `normalize` does today (:891-913); that normalization moves to P5;
 - an access whose place cannot be mapped widens to the whole root with its
   kind; it is never dropped (BA3). It replaces the drop of an unprojectable summary path in
-  `MirBorrow.solveAccesses` (audit section 4.3, lines 4492 and 4562 on
+  `BorrowAccesses.solveAccesses` (audit section 4.3, lines 4492 and 4562 on
   `076f5c1b`).
 
 ### Source origins
@@ -664,7 +701,7 @@ parameter roots:
 Every Verified fact keeps witness origins, the MIR source points of the
 returns and accesses that produced it, in a table owned by the admitted MIR.
 The table never projects (see "Meta boundary"). The moved checks are located
-through `SourcePoints` and `MirBorrow.locate` and reported by
+through `SourcePoints` and `BorrowDiagnostics.locate` and reported by
 `MirSourceDiagnostics`, which takes over the SEM356, SEM358 and SEM359 mapping
 of `HirSourceDiagnostics.fs:24-46`:
 - SEM358 at the return outside the stated relation;
@@ -690,7 +727,7 @@ transformation widened a body beyond its contract.
   (`normalizeProgram` keeps its non-inference normalization);
   `FunctionSummaries.prepareAccess`; the "empty means infer" rule of
   `inferMaterializedRelationsWithWork`; the one-way, skipped-when-empty
-  comparison in `MirBorrow.verifyBoundaryExports`;
+  comparison in `BorrowExports.verifyBoundaryExports`;
 - moved: the passing-dependent argument lowering of `MirLowering` into P4;
   SEM201 from the binder and SEM356, SEM358 and SEM359 from HIR into P6;
 - new: the contract-state type, the component scheduler (one owner, called
@@ -713,11 +750,11 @@ Four implementations (audit sections 4.1 and 9.2):
   field or index projections;
 - MIR033 in `MirFlowVerification.callAuthority` (`MirFlowVerification.fs:382-475`),
   a one-point `Relations.solve`;
-- MIR066 in `MirBorrow.verifyBoundaryExports`: `rejectLentChange`
-  (`MirBorrow.fs:3394-3445`) and `rejectArgumentBorrows` (:3458-3548), the only
+- MIR066 in `BorrowArguments.checker`: `rejectLentChange` and
+  `rejectArgumentBorrows`, the only
   check that sees borrows created during argument evaluation; and the imported
-  carried-loan check `conflictingArgumentAuthority` in `forwardLoans`
-  (:5373-5393).
+  carried-loan check `rejectCarriedArgumentLoans` (formerly
+  `conflictingArgumentAuthority` in `forwardLoans`).
 
 `Buk.Mir` depends on `Buk.Semantics` (`Buk.Mir.fsproj`), so HIR cannot call a
 MIR module, and `Relations` and MIR's `Place` live in `Buk.Mir`
@@ -777,7 +814,7 @@ locates SEM125 at the later fact. `f(w, w)` with a write token `w` is rule 1
   the affine overlap `Relations.placeOverlapsWith`
   (`Relations.fs:259`, private today; the public `placeOverlaps`, :346, passes
   no facts), exposed for this caller. It replaces `rejectLentChange`,
-  `rejectArgumentBorrows` and `conflictingArgumentAuthority`.
+  `rejectArgumentBorrows` and `rejectCarriedArgumentLoans`.
 - **MIR033**, after every transformation: lent facts only, an invariant; it
   replaces the one-point solve in `MirFlowVerification.callAuthority`.
 - **HIR027**, on imported executable-capsule HIR only: lent facts from
@@ -809,7 +846,7 @@ corpus program, with the binder check removed, reports MIR's located SEM125
 and no HIR027.
 
 MIR locates SEM125 at the call's source point, as MIR066 does today
-(`MirBorrow.fs:3443`, :3546). Binder-located cases whose diagnostic sat on an
+(`BorrowArguments.checker`). Binder-located cases whose diagnostic sat on an
 argument token move to the call; BORROW-OWNERS-002's acceptance lists them
 (owner decision 7).
 

@@ -1,0 +1,208 @@
+// What this file is:
+// BorrowPlaces owns the MIR value-to-place extraction and place projections of the borrow checker.
+// What it does:
+// Maps a MIR value to the place it names, appends named projections, resolves the type at a place, selects carrier paths and stored view paths, and walks a value with its nested values.
+// Why and how:
+// One place algebra for every borrow stage (D3 module 2): loans, accesses, exports and diagnostics compare places built by the same functions, and nested values come from the canonical MirValue.children view.
+namespace Buk.Mir
+
+open System.Collections.Generic
+open Buk.Base
+open Buk.Semantics
+
+module internal BorrowPlaces =
+    open MirFacts
+
+    let internal startsWith (prefix: PlaceProjection list) (value: PlaceProjection list) =
+        prefix.Length <= value.Length && List.take prefix.Length value = prefix
+
+    let internal carries (carrier: Place) (stored: Place) =
+        carrier.Root = stored.Root && startsWith stored.Projections carrier.Projections
+
+    let internal preserves upstream downstream =
+        upstream = downstream
+        || (downstream = BackingLoan && (upstream = SharedLoan || upstream = ExclusiveLoan))
+        || (upstream = ExclusiveLoan && downstream = SharedLoan)
+
+    // The place a value names: a local with its field, case-payload and view steps.
+    // `element` resolves the forms this walk does not name (an element of a fixed
+    // array for call arguments); `place` resolves none of them.
+    let rec internal placeWith element (typeDefinitions: Map<TypeId, MirTypeDefinition>) projections (value: MirValue) =
+        let place = placeWith element
+
+        match value.Kind with
+        | MirLoadLocal local ->
+            Some
+                { Root = local
+                  Projections = projections }
+        | MirField(receiver, field) ->
+            match Map.tryFind receiver.Type typeDefinitions with
+            | Some { Kind = MirView _ }
+            | Some { Kind = MirMutView _ } -> place typeDefinitions projections receiver
+            | _ -> place typeDefinitions (FieldProjection field :: projections) receiver
+        | MirCasePayload(receiver, caseId, field, _) ->
+            place typeDefinitions (CaseFieldProjection(caseId, field) :: projections) receiver
+        | MirPass(_, _, _, _, nested)
+        | MirTransfer(_, _, nested)
+        | MirOpaquePack(_, nested)
+        | MirErasedPack(_, _, nested)
+        | MirUnary(MirViewRead, nested)
+        | MirUnary((MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
+                   nested) -> place typeDefinitions projections nested
+        | MirBinary(nested, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> place typeDefinitions projections nested
+        | _ -> element projections value
+
+    let internal place typeDefinitions projections value =
+        placeWith (fun _ _ -> None) typeDefinitions projections value
+
+
+    let rec internal appendProjections (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId names projections =
+        match names with
+        | [] -> Some projections
+        | name :: rest ->
+            match Map.tryFind typeId typeDefinitions with
+            | Some { Kind = MirView payload }
+            | Some { Kind = MirMutView payload } -> appendProjections typeDefinitions payload names projections
+            | Some { Kind = (MirStruct | MirViewStruct | MirTuple _ | MirOpaque _)
+                     Fields = fields } ->
+                fields
+                |> List.tryFind (fun field -> field.Name = name)
+                |> Option.bind (fun field ->
+                    appendProjections typeDefinitions field.Type rest (projections @ [ FieldProjection field.FieldId ]))
+            | Some definition when definition.Kind = MirUnion || definition.Kind = MirEnum ->
+                definition.Cases
+                |> List.tryFind (fun case -> case.Name = name)
+                |> Option.bind (fun case ->
+                    if case.Fields.Length = 1 then
+                        let field = case.Fields.Head
+
+                        let rest =
+                            match rest with
+                            | fieldName :: fieldRest when fieldName = field.Name -> fieldRest
+                            | _ -> rest
+
+                        appendProjections
+                            typeDefinitions
+                            field.Type
+                            rest
+                            (projections @ [ CaseFieldProjection(case.CaseId, field.FieldId) ])
+                    else
+                        match rest with
+                        | [] -> Some projections
+                        | fieldName :: fieldRest ->
+                            case.Fields
+                            |> List.tryFind (fun field -> field.Name = fieldName)
+                            |> Option.bind (fun field ->
+                                appendProjections
+                                    typeDefinitions
+                                    field.Type
+                                    fieldRest
+                                    (projections @ [ CaseFieldProjection(case.CaseId, field.FieldId) ])))
+            | _ -> None
+
+
+    let rec internal storedViewPaths
+        (builtins: BuiltinTypes)
+        (boundaryBorrowTypes: Set<TypeId>)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        visiting
+        typeId
+        =
+        let canCarryBorrow _ typeId =
+            typeId = builtins.StringView || boundaryBorrowTypes.Contains typeId
+
+        if not (canCarryBorrow Set.empty typeId) then
+            []
+        elif Set.contains typeId visiting then
+            [ [] ]
+        else
+            let fields =
+                match Map.tryFind typeId typeDefinitions with
+                | Some { Kind = (MirStruct | MirViewStruct | MirTuple _)
+                         Fields = fields } ->
+                    fields
+                    |> List.collect (fun field ->
+                        storedViewPaths
+                            builtins
+                            boundaryBorrowTypes
+                            typeDefinitions
+                            (Set.add typeId visiting)
+                            field.Type
+                        |> List.map (fun path -> FieldProjection field.FieldId :: path))
+                | _ -> []
+
+            if fields.IsEmpty then [ [] ] else fields
+
+
+    let rec internal typeAtPlace
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        typeId
+        projections
+        =
+        match projections with
+        | [] -> Some typeId
+        | FieldProjection field :: rest ->
+            Map.tryFind typeId typeDefinitions
+            |> Option.bind (fun definition ->
+                definition.Fields
+                |> List.tryFind (_.FieldId >> (=) field)
+                |> Option.bind (fun field -> typeAtPlace typeDefinitions fixedArrays field.Type rest))
+        | CaseFieldProjection(caseId, fieldId) :: rest ->
+            Map.tryFind typeId typeDefinitions
+            |> Option.bind (fun definition ->
+                definition.Cases
+                |> List.tryFind (_.CaseId >> (=) caseId)
+                |> Option.bind (fun case ->
+                    case.Fields
+                    |> List.tryFind (_.FieldId >> (=) fieldId)
+                    |> Option.bind (fun field -> typeAtPlace typeDefinitions fixedArrays field.Type rest)))
+        | (IndexProjection _ | RangeProjection _ | AffineIndexProjection _ | AffineRangeProjection _) :: rest ->
+            Map.tryFind typeId fixedArrays
+            |> Option.map _.ElementTypeId
+            |> Option.orElseWith (fun () ->
+                Map.tryFind typeId typeDefinitions
+                |> Option.bind (fun definition ->
+                    match definition.Kind with
+                    | MirOwnedArray payload -> Some payload
+                    | _ -> None))
+            |> Option.bind (fun payload -> typeAtPlace typeDefinitions fixedArrays payload rest)
+
+
+    let rec internal selectCarrierPath selection path =
+        match selection, path with
+        | [], path -> Some path
+        | _, [] -> Some []
+        | selected :: selection, carried :: path when selected = carried -> selectCarrierPath selection path
+        | IndexProjection index :: selection, RangeProjection(first, finish) :: path when
+            index >= 0 && first <= uint64 index && uint64 index < finish
+            ->
+            selectCarrierPath selection path
+        | AffineIndexProjection _ :: selection, (RangeProjection _ | IndexProjection _) :: path ->
+            selectCarrierPath selection path
+        | RangeProjection(first, finish) :: selection, IndexProjection index :: path when
+            index >= 0 && first <= uint64 index && uint64 index < finish
+            ->
+            selectCarrierPath selection path
+        | RangeProjection(first, finish) :: selection, RangeProjection(otherFirst, otherFinish) :: path when
+            first < otherFinish && otherFirst < finish
+            ->
+            selectCarrierPath selection path
+        | _ -> None
+
+
+    let internal selectedCarrier prefix selection path =
+        selectCarrierPath selection path |> Option.map (fun path -> prefix @ path)
+
+
+    // Every value of a root, the root first, through the canonical child view, so no
+    // nested form (a callable call's arguments, an await) is skipped (BA3, H-08).
+    let rec values (value: MirValue) : MirValue list =
+        value :: (MirValue.children value |> List.collect values)
+
+    let rec internal valuePlaces (typeDefinitions: Map<TypeId, MirTypeDefinition>) (value: MirValue) =
+        let place = place typeDefinitions
+
+        match place [] value with
+        | Some place -> [ place ]
+        | None -> MirValue.children value |> List.collect (valuePlaces typeDefinitions)
