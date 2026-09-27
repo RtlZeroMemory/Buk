@@ -306,7 +306,6 @@ module internal MirSummaryScheduler =
                         program.Builtins
                         program.TypeDefinitions
                         program.FixedArrays
-                        (mutableLocals function')
                         resolve
                         false
                         function'

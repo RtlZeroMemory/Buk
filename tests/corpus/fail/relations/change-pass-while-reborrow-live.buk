@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 9:80
+// A Change pass of a parameter while an exclusive reborrow of it is live conflicts in
+// the body, so exclusive results beside Change passes stay sound.
+module Main;
+import Std.Kernel.{Range};
+func Shrink(change m: MutableSpan[u8]) { unsafe "index 0 is within the span" { m.AsPointer().Offset(0).Write(7); } }
+func F(change m: MutableSpan[u8]): MutableSpan[u8] { let r = (change m)[0..2]; Shrink(change m); return r; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [40; 4];
+    var m = a.AsMutableSpan();
+    let r = F(change m);
+    return i32.Truncate(r.Count()) + 40;
+}

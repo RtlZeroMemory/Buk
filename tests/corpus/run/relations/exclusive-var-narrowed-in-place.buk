@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// An exclusive view var narrowed in place and returned is exclusive from its parameter
+// (RELATION-ICE-001).
+module Main;
+import Std.Kernel.{Range};
+func N(change m: MutableSpan[u8]): MutableSpan[u8] { var t = (change m)[0..4]; t = (change t)[1..]; return t; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    let r = N(change m);
+    return i32.Truncate(r.Count()) + 39;
+}

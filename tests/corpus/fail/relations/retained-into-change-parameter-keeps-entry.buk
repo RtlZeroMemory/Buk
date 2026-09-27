@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// A Change parameter that a call may retain into still returns its entry value: the
+// result keeps the loan of the entry value (wrong code, exit 7, before RELATION-
+// ICE-001).
+module Main;
+func Keep(change s: Span[u8], take q: Span[u8], c: bool) { if c { s = q; } }
+func F(change p: Span[u8], q: Span[u8]): Span[u8] { Keep(change p, q, false); return p; }
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b: [u8; 4] = [1; 4];
+    var p = a.AsSpan();
+    let r = F(change p, b.AsSpan());
+    a[0] = 7;
+    return i32.From(First(r));
+}

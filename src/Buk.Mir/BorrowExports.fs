@@ -243,7 +243,6 @@ module internal BorrowExports =
                 builtins
                 typeDefinitions
                 fixedArrays
-                mutableLocals
                 (inferenceCall origins)
                 false
                 { function' with

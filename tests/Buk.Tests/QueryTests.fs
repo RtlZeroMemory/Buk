@@ -268,17 +268,14 @@ type QueryTests() =
             |> List.find (fun function' -> function'.ResultType = builtins.StringView)
 
         let infer check =
-            Buk.Mir.Pipeline.inferWithWork check builtins definitions arrays Set.empty (fun _ -> None) false function'
+            Buk.Mir.Pipeline.inferWithWork check builtins definitions arrays (fun _ -> None) false function'
 
         let mutable inferenceWork = 0
         let inferred = infer (fun () -> inferenceWork <- inferenceWork + 1)
         Assert.True(inferenceWork > 2)
         Assert.True(inferred |> Option.exists (not << List.isEmpty))
 
-        Assert.Equal(
-            inferred,
-            Buk.Mir.Pipeline.infer builtins definitions arrays Set.empty (fun _ -> None) false function'
-        )
+        Assert.Equal(inferred, Buk.Mir.Pipeline.infer builtins definitions arrays (fun _ -> None) false function')
 
         for maximum in [ inferenceWork; inferenceWork - 1 ] do
             let inferenceQueries = QueryExecutor()

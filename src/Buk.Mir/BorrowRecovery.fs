@@ -957,10 +957,18 @@ module internal BorrowRecovery =
                 // (BR-12): like every compiler-known view of a view it borrows the
                 // operand span itself, and it keeps the operand's own origin. An
                 // operand that is itself a compiler-known view evaluated here (the
-                // span of `(change array)[a..b]`) already is that one borrow of its
-                // source; recording the subslice beside it would lend the source
+                // span of `(change array)[a..b]`, also when passed on by Change, as in
+                // `(change (change array)[a..b])[c..d]`) already is that one borrow of
+                // its source; recording the subslice beside it would lend the source
                 // twice from one evaluation.
-                if (compilerKnownLoan operand).IsNone then
+                let rec evaluated (operand: MirValue) =
+                    match checkedPredecessorValue graph.BlocksById operand, operand.Kind with
+                    | Some checkedValue, _ -> evaluated checkedValue
+                    | None, MirPass(_, _, _, _, nested)
+                    | None, MirTransfer(_, _, nested) -> evaluated nested
+                    | None, _ -> operand
+
+                if (compilerKnownLoan (evaluated operand)).IsNone then
                     found.Add(value, prefix, selection, recoveredAt fallback at)
 
                 push (operand, prefix, selection)
@@ -1106,6 +1114,10 @@ module internal BorrowRecovery =
                                             | None -> ()
                                     | _ -> ()
                             | _ -> ()
+                // A loop-carried local reached again on this path (`tail = tail[1..]` in a
+                // loop): the enclosing query over the same reaching stores already recovers
+                // every origin it can hold, so the cycle adds none (RELATION-ICE-001).
+                | Some _, _ -> ()
                 | _ -> found.Add(value, prefix, selection, recoveredAt fallback at)
             | _ when canCarryBorrow Set.empty value.Type ->
                 let nested projection child =

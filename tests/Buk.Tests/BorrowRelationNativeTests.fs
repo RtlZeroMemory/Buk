@@ -1209,8 +1209,25 @@ type BorrowRelationNativeTests() =
         "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Rewrite(change holder: Holder, replacement: TestView): TestView { holder.Item = replacement; return holder.Item; } export func Main(): i32 { return 42; }"
         |> assertSummaryRejected
 
-        "module Main; union E { Bad } view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Rewrite(change holder: Holder): i32 fails E { holder.Item = TestView { Value: 1 }; fail E.Bad; } func Hidden(change holder: Holder): TestView { let ignored = Rewrite(change holder) catch { .Bad => 0, }; return holder.Item; } export func Main(): i32 { return 42; }"
-        |> assertSummaryRejected
+        // A Change pass leaves in its input only what the callee derives from it or retains
+        // (BA8), so the input's field returned after one borrows the input itself
+        // (RELATION-ICE-001; an irreducible summary before).
+        let hiddenRelations =
+            "module Main; union E { Bad } view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Rewrite(change holder: Holder): i32 fails E { holder.Item = TestView { Value: 1 }; fail E.Bad; } func Hidden(change holder: Holder): TestView { let ignored = Rewrite(change holder) catch { .Bad => 0, }; return holder.Item; } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> fun verified -> Helpers.admittedRelations builtins verified "Hidden"
+            |> RelationDescriptor.relations
+
+        Assert.Equal<BoundaryRelation list>(
+            [ ExclusiveBorrow({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [ "Item" ] } ]) ],
+            hiddenRelations
+        )
 
         "module Main; view struct TestView { Value: i32; } view struct Pair { Left: TestView; Right: TestView; } func Duplicate(change source: TestView): Pair { return Pair { Left: source, Right: source }; } export func Main(): i32 { return 42; }"
         |> assertSummaryRejected
@@ -1343,10 +1360,12 @@ type BorrowRelationNativeTests() =
                             else
                                 function') })
 
+        // A Change pass in a terminator leaves in the input only what the callee derives
+        // from it or retains (BA8), so the exclusive return stays sound and is admitted
+        // (RELATION-ICE-001; the pass made the summary irreducible before).
         match terminatorForgery with
-        | Error problem when problem.StartsWith("MIR062") -> ()
-        | Error problem -> failwith $"wrong terminator-mutation firewall: {problem}"
-        | Ok _ -> failwith "terminator-side Change mutation authenticated an exclusive return"
+        | Ok _ -> ()
+        | Error problem -> failwith $"terminator-side Change pass rejected an exclusive return: {problem}"
 
         forwarded.Replace(
             "let snapshot = forwarded.Value; Edit(change cell); return snapshot + cell.Value;",

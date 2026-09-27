@@ -555,11 +555,20 @@ site was lowered as unlent and the callee is planned by address.
   by explanation and API comparison of modules whose bodies may still hold loan
   errors) takes `MirAdmission.checkedContracts`, P6's contract checks alone
   (re-derivation, SEM356/SEM359), and publishes nothing.
-- **Local aliases in inference.** A local stored once stands for its value
-  only when it is immutable, or a `var` that nothing writes in place (no Change
-  pass or capture, no field or element store, no retention call into it); a
-  parameter never does, since its entry value has no store. Element stores
-  resolve nested element addresses to the array's root local.
+- **Local values in inference (RELATION-ICE-001).** Relation inference joins
+  every value a local can hold, flow-insensitively (an RE1 upper bound): its
+  whole stores, a parameter's entry value, and the values stored into it in
+  place (field and element stores, retention calls, and every other capture of
+  a closure or deferred block that holds it by Change). Whole-store values are
+  aliases, so a field read projects them; in-place values may land in any part
+  of the local and are never projected. A Change pass without retention adds
+  nothing (BA8: a callee leaves in a Change input only what it derives from it
+  or retains), so a Change pass or a second store no longer blocks an exclusive
+  result. A local one of whose values has no origin is read through its facts;
+  one without facts fails closed. Element stores resolve nested element
+  addresses to the array's root local. A path whose type holds an address in a
+  field, element or case payload (a view struct or a tuple of views returned
+  whole) is backed by its sources too.
 - **P5 deviation (S1b).** P5 will port the binder's mode-based access rule to
   MIR exactly, with no fixed point, rather than D1's reading of callee access
   summaries; transitive access-summary narrowing is a precision proposal, not

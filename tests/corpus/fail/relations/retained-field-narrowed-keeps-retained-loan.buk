@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// Twin of the retained var returned by field, narrowed: the result keeps the loan of
+// the retained view.
+module Main;
+view struct H { View: Span[u8]; }
+func Keep(change h: H, take s: Span[u8]) { h.View = s; }
+func F(a: Span[u8], q: Span[u8]): Span[u8] { var h = H { View: a }; Keep(change h, q); return h.View[1..]; }
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let x: [u8; 4] = [1; 4];
+    var b: [u8; 4] = [42; 4];
+    let r = F(x.AsSpan(), b.AsSpan());
+    b[1] = 7;
+    return i32.From(First(r));
+}
