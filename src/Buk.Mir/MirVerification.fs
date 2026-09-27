@@ -111,6 +111,20 @@ module internal MirVerification =
                |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
             |> Set.ofList
 
+        // A type whose write authority only substitution decides: a type parameter, or an
+        // application of an associated type or a constructor parameter (`T.Item`). A
+        // generic body's access summary reads it as a write token (AccessSummary.instantiate).
+        let undeterminedTypes =
+            let templates =
+                genericParameterTypes
+                |> Set.union (body.Interfaces |> List.collect _.AssociatedTypes |> List.map fst |> Set.ofList)
+
+            body.TypeApplications
+            |> List.filter (fun application -> templates.Contains application.TemplateTypeId)
+            |> List.map _.TypeId
+            |> Set.ofList
+            |> Set.union genericParameterTypes
+
         let typeDefinitions =
             body.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
 
@@ -818,7 +832,7 @@ module internal MirVerification =
                 |> Set.ofList
 
             let invalidAccessMetadata =
-                MirContracts.invalidAccessMetadata body effectiveFunctions boundaryTypes
+                MirContracts.invalidAccessMetadata body effectiveFunctions boundaryTypes undeterminedTypes.Contains
 
             let opaqueTypes =
                 body.OpaqueInterfaces

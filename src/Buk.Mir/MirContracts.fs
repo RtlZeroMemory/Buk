@@ -1316,6 +1316,7 @@ module internal MirContracts =
 
     let private validAccessSummary
         (boundaryTypes: MirBoundaryTypeFacts)
+        (undetermined: TypeId -> bool)
         hasReceiver
         parameterModes
         parameterTypes
@@ -1332,13 +1333,13 @@ module internal MirContracts =
 
         let accesses = AccessSummary.accesses summary
 
-        // A directly held write token (OD2b), classified by the EL1 view of the type.
-        let writeToken typeId =
-            boundaryDefinition boundaryTypes typeId
-            |> Option.exists (fun definition ->
-                match MirParameterPassing.borrowView definition with
-                | BorrowLeaf writable -> writable
-                | _ -> false)
+        // A Look parameter may carry a Change when it is a directly held write token
+        // (OD2b) or, in a generic body, when its type may become one (`undetermined`: a
+        // type parameter or an associated type; AccessSummary.instantiate).
+        let lendsWrite typeId =
+            undetermined typeId
+            || boundaryDefinition boundaryTypes typeId
+               |> Option.exists MirParameterPassing.writeTokenDefinition
 
         parameterModes.Length = parameterTypes.Length
         && accesses = (accesses |> AccessSummary.create |> AccessSummary.accesses)
@@ -1346,18 +1347,20 @@ module internal MirContracts =
             |> List.forall (fun access ->
                 match root access.Target with
                 | Some mode, Some typeId when validBoundaryPath boundaryTypes typeId access.Target.Path ->
-                    AccessSummary.admits (writeToken typeId) mode access.AccessKind
+                    AccessSummary.admits (lendsWrite typeId) mode access.AccessKind
                 | _ -> false))
 
     let invalidAccessMetadata
         (body: UncheckedMir)
         (effectiveFunctions: MirFunction list)
         (boundaryTypes: MirBoundaryTypeFacts)
+        (undetermined: TypeId -> bool)
         =
         (effectiveFunctions
          |> List.exists (fun function' ->
              validAccessSummary
                  boundaryTypes
+                 undetermined
                  function'.HasReceiver
                  (function'.Parameters |> List.map _.Mode)
                  (function'.Parameters |> List.map _.Type)
@@ -1367,6 +1370,7 @@ module internal MirContracts =
             |> List.exists (fun function' ->
                 validAccessSummary
                     boundaryTypes
+                    undetermined
                     function'.HasReceiver
                     function'.ParameterModes
                     function'.ParameterTypes
@@ -1377,6 +1381,7 @@ module internal MirContracts =
             |> List.exists (fun method' ->
                 validAccessSummary
                     boundaryTypes
+                    undetermined
                     method'.HasReceiver
                     method'.ParameterModes
                     method'.ParameterTypes

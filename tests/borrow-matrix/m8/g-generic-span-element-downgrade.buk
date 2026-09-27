@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Guard: a generic takes a token out of a shared Span of T while the array holding the token is still live; rejected at the call (the element-through-Span downgrade itself is on the backlog).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func G[T](xs: Span[T], g: func(x: T)) { g(match xs.GetChecked(0) { .Some(x) => x, .None => trap, }); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let ts: [MutableSpan[u8]; 1] = [a.AsMutableSpan()];
+    G[MutableSpan[u8]](ts.AsSpan(), W);
+    return i32.From(a[0]);
+}

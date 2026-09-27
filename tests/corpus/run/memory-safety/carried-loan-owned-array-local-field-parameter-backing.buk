@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Respelling: the owned array is bound to a local before it is stored in the
+// returned struct; the struct still borrows the parameter.
+module Main;
+
+struct Holder { Values: OwnedArray[Span[u8]]; }
+
+func Pack(bytes: Span[u8], in storage: Allocator): Holder fails AllocError
+{
+    let values = OwnedArray[Span[u8]].Create(2, |index| bytes);
+    return Holder { Values: values };
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var data: [u8; 3] = [14; 3];
+    let holder = Pack(data.AsSpan());
+    let second: Span[u8] = match holder.Values.AsSpan().GetChecked(1) { .Some(values) => values, .None => trap, };
+    if second.Count() == 3 { return 42; }
+    return 1;
+}
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }

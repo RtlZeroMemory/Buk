@@ -2036,3 +2036,7 @@ module SemanticBorrowTypes =
         | SharedType _
         | CallableType _ -> BorrowLender
         | _ -> BorrowPlain
+
+    /// The binder's one write-token test: a directly held MutView or MutableSpan, which
+    /// lends exclusive referent authority when passed by Look (OD2b).
+    let writeToken (definition: SemanticTypeDefinition) = describe definition = BorrowLeaf true

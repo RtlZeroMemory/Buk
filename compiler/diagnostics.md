@@ -81,6 +81,7 @@ user diagnostic (exit code 1), whether or not its producer has witness spans.
 | A function coerced to a callable type whose (completed) relations it does not refine | HIR admission, presented by `HirSourceDiagnostics` | User | `SEM359` at the coercion |
 | A relation presentation naming a source that cannot lend (a `take` parameter, a Copy scalar by value), a multi-owner `.RetainedBy`, or split exclusive facts on one place | Signature binding | User | `SEM201` at the declaration |
 | A call whose result borrows a Look argument that the same call also receives as Change | Boundary call checks (`MirBorrow`) | User | `SEM125` at the call |
+| A write token lent by Look (to a callee or a closure capture) that the function reaches through a Look parameter that is not itself a token (a shared downgrade, OD2b); only a generic instance reaches MIR with one, since the binder rejects it in concrete code | Boundary call checks (`MirBorrow`) | User | `SEM202` at the call or closure, in the generic body |
 | Structural relation errors, work-limit cutoffs, unrecognized imported places, relation-inference failure and every other verifier, transform and authority check | All MIR owners | Invariant | none: internal compiler error |
 
 When one function's check records both a user-caused rule and an invariant

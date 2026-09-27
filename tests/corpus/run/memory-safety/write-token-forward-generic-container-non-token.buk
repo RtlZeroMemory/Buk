@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// WRITE-TOKEN-FORWARD-001 Item 1 sibling boundary: the same Look container of a non-token T is only read.
+module Main;
+struct Holder[T] { V: T; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func G[T](b: Holder[T], g: func(x: T): u8): u8 { return g(b.V); }
+func First(x: [u8; 4]): u8 { return x[0]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [21; 4];
+    let b = Holder[[u8; 4]] { V: a };
+    let r = a.AsSpan();
+    let x = G(b, First);
+    return i32.From(ReadS(r)) + i32.From(x);
+}

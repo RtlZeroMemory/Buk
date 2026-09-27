@@ -2668,6 +2668,15 @@ module internal MirBorrow =
         | CapturedPlace of Place * PassingMode
         | CopiedCallablePlace of Place
 
+    // The authority a closure holds over one captured place. A directly held write token
+    // captured by Look lends exclusive authority over its referent (OD2b, callables.md):
+    // the closure may write through it whenever it is called, so the capture is
+    // exclusive, as a Look pass of a token to a callee is a write of it (BR-80).
+    let private captureAuthority typeDefinitions mode (passed: MirValue) =
+        match mode with
+        | Look when MirParameterPassing.writeToken typeDefinitions passed.Type -> Change
+        | _ -> mode
+
     let private captureDependencies (context: BorrowRecoveryFacts) (origins: BorrowOriginFacts) (root: MirValue) =
         let place = place origins.Boundary.Calls.Definitions
         // Sequencing temporaries are followed once each. A temporary reached again while
@@ -2693,7 +2702,8 @@ module internal MirBorrow =
                     match capture.Kind with
                     | MirPass(_, mode, _, _, passed) ->
                         match place [] passed with
-                        | Some source -> [ CapturedPlace(source, mode) ]
+                        | Some source ->
+                            [ CapturedPlace(source, captureAuthority origins.Boundary.Calls.Definitions mode passed) ]
                         | None -> walk results passed
                     | _ -> walk results capture)
             | MirClosedThunk _ -> []
@@ -5282,6 +5292,8 @@ module internal MirBorrow =
                     for _, capture in captures do
                         match capture.Kind with
                         | MirPass(_, (Look | Change as mode), _, _, passed) ->
+                            let mode = captureAuthority typeDefinitions mode passed
+
                             place [] passed
                             |> Option.iter (fun captured ->
                                 carrying captured
@@ -5411,6 +5423,64 @@ module internal MirBorrow =
                 |> Option.orElseWith (fun () -> boundaryPlace signature arguments target)
             | _ -> boundaryPlace signature arguments target
 
+        // A write through a write token lent by Look (to a callee or a closure) needs a
+        // directly held token (OD2b). A place under a Look parameter that is not itself a
+        // token is a shared downgrade, which cannot regain write authority: the binder
+        // rejects it in concrete code, and a generic instance, whose forwarded value
+        // substitution made a token, is rejected here.
+        let sharedParameters =
+            function'.Parameters
+            |> List.filter (fun parameter ->
+                parameter.Mode = Look
+                && not (MirParameterPassing.writeToken typeDefinitions parameter.Type))
+            |> List.map _.LocalId
+            |> Set.ofList
+
+        // A local that holds a value read from under a shared root (`let t = b.V`)
+        // is an alias of the downgraded token, which OD2b's "aliases" covers: any one
+        // store of such a value makes the local shared. Flow-insensitive, so a local
+        // later reassigned an owned token stays shared (fail-closed).
+        let sharedRoots =
+            let stores =
+                function'.Blocks
+                |> List.collect _.Instructions
+                |> List.choose (function
+                    | MirStoreLocal(local, value)
+                    | MirSnapshotLocal(local, value) -> Some(local, value)
+                    | _ -> None)
+
+            let rec close roots =
+                let grown =
+                    stores
+                    |> List.fold
+                        (fun roots (local, value) ->
+                            match argumentPlace [] value with
+                            | Some source when Set.contains source.Root roots -> Set.add local roots
+                            | _ -> roots)
+                        roots
+
+                if grown = roots then roots else close grown
+
+            close sharedParameters
+
+        let addLentTokenWrite pointId (source: Place) =
+            if sharedRoots.Contains source.Root then
+                RecoveryProblem.setRule
+                    recoveryProblem
+                    { Rule = SharedTokenWrite
+                      FunctionId = function'.FunctionId
+                      Location =
+                        recovery.PointIds
+                        |> Seq.tryPick (fun (KeyValue(location, candidate)) ->
+                            if candidate = pointId then Some location else None)
+                      SourceLocal = Some source.Root }
+                    "MIR067 a write token reached through a Look parameter lends no write authority"
+
+            accesses.Add
+                { Point = pointId
+                  Place = source
+                  Kind = WriteAccess }
+
         let addArgumentAccesses pointId call (arguments: MirValue list) =
             let stableReceiver =
                 call
@@ -5456,10 +5526,23 @@ module internal MirBorrow =
                             | AccessTake -> MoveAccess
                             | AccessInvalidate -> InvalidateAccess
 
-                        accesses.Add
-                            { Point = pointId
-                              Place = place
-                              Kind = kind }
+                        // A Change of a write token the callee holds by Look is a write
+                        // through the lent token.
+                        let lentToken =
+                            match
+                                BoundarySignature.item signature.HasReceiver { access.Target with Path = [] } arguments
+                            with
+                            | Some { Kind = MirPass(_, Look, _, _, passed) } ->
+                                MirParameterPassing.writeToken typeDefinitions passed.Type
+                            | _ -> false
+
+                        if kind = WriteAccess && lentToken then
+                            addLentTokenWrite pointId place
+                        else
+                            accesses.Add
+                                { Point = pointId
+                                  Place = place
+                                  Kind = kind }
                     | None -> ()
             | None ->
                 for argument in arguments do
@@ -5475,12 +5558,7 @@ module internal MirBorrow =
                     // A directly held write token passed by Look lends exclusive authority
                     // over its referent (OD2b): without a summary, the callee may write it.
                     | MirPass(_, Look, _, _, passed) when MirParameterPassing.writeToken typeDefinitions passed.Type ->
-                        argumentPlace [] passed
-                        |> Option.iter (fun place ->
-                            accesses.Add
-                                { Point = pointId
-                                  Place = place
-                                  Kind = WriteAccess })
+                        argumentPlace [] passed |> Option.iter (addLentTokenWrite pointId)
                     | MirPass(_, Take, _, _, passed) ->
                         argumentPlace [] passed
                         |> Option.iter (fun place ->
@@ -5765,6 +5843,15 @@ module internal MirBorrow =
                               Kind = WriteAccess })
                 | MirBinary(_, MirRetainedCallbackStart _, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
                     addThreadCaptureDemands pointId (fun _ -> Some SendRequired) captures
+                // A write token captured by Look is lent to the closure exclusively where
+                // the closure is built, as a Look pass of it to a callee writes it (BR-80):
+                // every live view derived from the token meets that write.
+                | MirClosedThunk(_, captures, _, _, _) ->
+                    for _, capture in captures do
+                        match capture.Kind with
+                        | MirPass(_, Look, _, _, passed) when captureAuthority typeDefinitions Look passed = Change ->
+                            place [] passed |> Option.iter (addLentTokenWrite pointId)
+                        | _ -> ()
                 | MirCall(_, arguments)
                 | MirInterfaceCall(_, _, _, arguments, _) -> addCallAccesses pointId (directCall value) arguments
                 | MirCallableCall(callable, arguments) ->

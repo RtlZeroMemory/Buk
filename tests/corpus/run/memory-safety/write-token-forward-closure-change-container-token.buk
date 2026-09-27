@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// WRITE-TOKEN-FORWARD-001 Item 3 boundary: the closure captures the token taken from a Change container, and writes.
+module Main;
+struct H { M: MutableSpan[u8]; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Invoke(f: scoped func()) { f(); }
+func G(change h: H) { let m = h.M; Invoke(|| W(m)); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = H { M: a.AsMutableSpan() };
+    G(change h);
+    return i32.From(a[0]);
+}

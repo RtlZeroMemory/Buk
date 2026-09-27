@@ -810,6 +810,7 @@ module internal FunctionSummaries =
         (tree: Buk.SourceSyntax.SyntaxTree)
         (errors: ResizeArray<Diagnostic>)
         (definitionsById: Map<TypeId, SemanticTypeDefinition>)
+        (undeterminedType: TypeId -> bool)
         =
         let fieldNames: Map<FieldId, string> =
             definitionsById
@@ -820,10 +821,15 @@ module internal FunctionSummaries =
             |> Map.ofSeq
 
         let exclusiveView typeId =
-            match Map.tryFind typeId definitionsById |> Option.map _.Kind with
-            | Some(MutableSpanType _)
-            | Some(MutViewType _) -> true
-            | _ -> false
+            Map.tryFind typeId definitionsById
+            |> Option.exists SemanticBorrowTypes.writeToken
+
+        // A Look pass of a value lends write authority when its type is a directly held
+        // write token (OD2b), or may be one: a generic body is summarized once, before
+        // substitution, so a type parameter or an associated type is read as a token.
+        // Each instance's summary reads the substituted types (AccessSummary.instantiate).
+        let lendsWrite typeId =
+            exclusiveView typeId || undeterminedType typeId
 
         let inferAccessSummary (function': BoundFunction) =
             let offset = if function'.HasReceiver then 1 else 0
@@ -906,7 +912,8 @@ module internal FunctionSummaries =
                                   Path = [] } })
 
             // A Look parameter is only read, except a directly held write token (MutView,
-            // MutableSpan): it lends exclusive authority over its referent (OD2b), so a
+            // MutableSpan, or a type that may be one, `lendsWrite`): it lends exclusive
+            // authority over its referent (OD2b), so a
             // write through it is a Change of the token's place, which a caller applies
             // to the token it passes. It cannot be replaced or consumed, so a Take or an
             // invalidation through it is a Change too. A token reached through a Look
@@ -923,7 +930,7 @@ module internal FunctionSummaries =
                     let kind =
                         match
                             parameter
-                            |> Option.map (fun parameter -> parameter.Mode, exclusiveView parameter.Type),
+                            |> Option.map (fun parameter -> parameter.Mode, lendsWrite parameter.Type),
                             kind
                         with
                         | Some(Look, true), (AccessChange | AccessTake | AccessInvalidate) -> AccessChange
@@ -975,12 +982,13 @@ module internal FunctionSummaries =
                 | BoundField _ -> passed AccessLook value
                 | BoundTransfer(true, _, nested) -> passed AccessTake nested
                 | BoundTransfer(false, _, nested) -> expression nested
-                // A write token passed by Look lends exclusive authority over its referent
-                // (OD2b): the callee may write it, a Change of the passed place.
+                // A write token (or a value that may be one) passed by Look lends
+                // exclusive authority over its referent (OD2b): the callee may write it, a
+                // Change of the passed place.
                 | BoundPass(_, mode, _, _, nested) ->
                     passed
                         (match mode with
-                         | Look when exclusiveView nested.Type -> AccessChange
+                         | Look when lendsWrite nested.Type -> AccessChange
                          | Look -> AccessLook
                          | Change -> AccessChange
                          | Take -> AccessTake)

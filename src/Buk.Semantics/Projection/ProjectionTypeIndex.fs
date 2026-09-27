@@ -32,6 +32,23 @@ module internal ProjectionTypeIndex =
             | BuiltinTypeIdentity.MutableSpan -> true
             | _ -> false)
 
+    /// Whether a projected parameter type's write authority is decided only by
+    /// substitution (AccessSummary.instantiate): a generic parameter or associated type
+    /// slot in `parameters`, or an application of one (`T.Item`).
+    let undeterminedKey (typeApplications: Map<StableKey, TypeApplicationContract>) (parameters: Set<StableKey>) key =
+        parameters.Contains key
+        || Map.tryFind key typeApplications
+           |> Option.exists (fun application -> parameters.Contains application.TemplateKey)
+
+    /// The associated type slots of the projected interfaces.
+    let associatedSlotKeys (declarations: DeclarationContract seq) =
+        declarations
+        |> Seq.collect (fun declaration ->
+            match declaration.Shape with
+            | InterfaceDeclaration value -> value.AssociatedTypes |> List.map (fun (_, slot, _) -> slot)
+            | _ -> [])
+        |> Set.ofSeq
+
     let realizedFixedArrayKeys
         (declarations: DeclarationContract list)
         (typeApplications: TypeApplicationContract list)

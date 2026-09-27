@@ -1114,6 +1114,21 @@ module AccessSummary =
         | AccessChange, Look -> writeToken
         | (AccessInvalidate | AccessTake), _ -> false
 
+    /// The summary of one instance of a generic body. Before substitution a Look
+    /// parameter whose type may be a write token (a type parameter or an associated
+    /// type) is summarized like a token: a write through a Look pass of it is a
+    /// Change (OD2b). `lookWriteToken` says, per root, whether the instance's parameter
+    /// is Look and a directly held write token (None: not a Look parameter). A Change
+    /// of a Look parameter that is not a token is a read in the instance: a Look
+    /// non-token lends no write authority, so `admits` holds for every instance.
+    let instantiate (lookWriteToken: BoundaryPlace -> bool option) summary =
+        accesses summary
+        |> List.map (fun access ->
+            match access.AccessKind, lookWriteToken access.Target with
+            | AccessChange, Some false -> { access with AccessKind = AccessLook }
+            | _ -> access)
+        |> create
+
     let environmentAsFirstParameter summary =
         let place value =
             match value.Root with

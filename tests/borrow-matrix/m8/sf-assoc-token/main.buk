@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Item 1 through a .bki: the associated-type forwarder comes from a library.
+module Main;
+import Lib.{Wr, Call};
+struct H { N: u8; }
+conform H to Wr { type Item = MutableSpan[u8]; func Put(self, s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = H { N: 0 };
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    Call(h, m);
+    return i32.From(ReadS(r));
+}

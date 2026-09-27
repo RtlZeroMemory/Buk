@@ -274,6 +274,10 @@ module internal MirSourceDiagnostics =
                     "SEM125",
                     $"conflicting call authority in {functionName}: two arguments of this call borrow {lentArgument}, and one of them writes it",
                     "create the borrows in separate statements, or borrow disjoint places"
+                | SharedTokenWrite ->
+                    "SEM202",
+                    $"shared access cannot lend a mutable view or span: {functionName} reaches the write token through a Look parameter",
+                    "pass the write token itself, or the container by `change`"
                 | LentArgumentChanged ->
                     "SEM125",
                     $"conflicting call authority in {functionName}: the call's result borrows {lentArgument}, which the same call also changes",

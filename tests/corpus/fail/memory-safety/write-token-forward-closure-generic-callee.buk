@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// WRITE-TOKEN-FORWARD-001 Items 1 and 2: a generic callee's closure captures its T parameter and forwards it to a writing callable.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Invoke(f: scoped func()) { f(); }
+func F[T](x: T, g: func(x: T)) { Invoke(|| g(x)); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    F(m, W);
+    return i32.From(ReadS(r));
+}

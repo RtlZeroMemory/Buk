@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202 or accept 42
+// Item 1 boundary: the forwarded callable only reads; the generic cannot know it, so either verdict is safe.
+module Main;
+func R(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func FwdRead[T](x: T, g: func(x: T): u8): u8 { return g(x); }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [21; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    let x = FwdRead(m, R);
+    return i32.From(ReadS(r)) + i32.From(x);
+}

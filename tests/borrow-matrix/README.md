@@ -26,6 +26,11 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   (no audit hole): Box, Shared and Weak payloads (`i1-*`), values retained by
   Change inputs and container mutators (`i2-*`), and the `using`-witness closure
   of `Channel.Create` (`i3-*`). Run them with `-Path tests/borrow-matrix/m7`.
+- `m8/`: the programs of [WRITE-TOKEN-FORWARD-001](../../roadmap/slices/WRITE-TOKEN-FORWARD-001.md)
+  (slice M8), found by M6's review: a Look write token forwarded through a
+  generic `T` or an associated type (`g-`, `a-`), a closure that captures a
+  write token and forwards it by Look (`c-`), and their source-free copies
+  (`sf-`). Run them with `-Path tests/borrow-matrix/m8`.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 

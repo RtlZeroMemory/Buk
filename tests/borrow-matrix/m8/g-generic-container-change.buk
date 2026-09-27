@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// Item 1 sibling boundary: a container held by Change lends its token's write authority.
+module Main;
+struct Holder[T] { V: T; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func G[T](change b: Holder[T], g: func(x: T)) { g(b.V); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b = Holder[MutableSpan[u8]] { V: a.AsMutableSpan() };
+    G(change b, W);
+    return i32.From(a[0]);
+}

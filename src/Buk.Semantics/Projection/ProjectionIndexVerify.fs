@@ -1671,7 +1671,22 @@ module internal ProjectionIndexVerify =
             |> List.length
             |> fun count -> count <= 1
 
-        let validAccessSummary validatePaths hasReceiver (parameters: ParameterContract list) accesses =
+        let associatedSlots = ProjectionTypeIndex.associatedSlotKeys declarations
+
+        // `genericParameters`: a generic function's own parameters, whose Look parameters
+        // may carry a Change when their type may become a write token (OD2b).
+        let validAccessSummary
+            validatePaths
+            (genericParameters: StableKey list)
+            hasReceiver
+            (parameters: ParameterContract list)
+            accesses
+            =
+            let undetermined =
+                ProjectionTypeIndex.undeterminedKey
+                    applicationsByKey
+                    (Set.union associatedSlots (Set.ofList genericParameters))
+
             let parameterArray = List.toArray parameters
 
             let parameter place =
@@ -1700,7 +1715,8 @@ module internal ProjectionIndexVerify =
                     parameter access.Target
                     |> Option.exists (fun parameter ->
                         AccessSummary.admits
-                            (ProjectionTypeIndex.writeTokenKey applicationsByKey parameter.TypeKey)
+                            (ProjectionTypeIndex.writeTokenKey applicationsByKey parameter.TypeKey
+                             || (not genericParameters.IsEmpty && undetermined parameter.TypeKey))
                             parameter.Mode
                             access.AccessKind)))
 
@@ -2566,6 +2582,7 @@ module internal ProjectionIndexVerify =
                     || not (
                         validAccessSummary
                             declaration.GenericCapsule.IsNone
+                            (function'.GenericParameters |> List.map snd)
                             function'.HasReceiver
                             function'.Parameters
                             function'.Accesses
@@ -2721,7 +2738,7 @@ module internal ProjectionIndexVerify =
                                    method'.TakeFailureDispositions
                            )
                            || method'.Relations |> List.exists (hasRelation >> not)
-                           || not (validAccessSummary true method'.HasReceiver method'.Parameters method'.Accesses))
+                           || not (validAccessSummary true [] method'.HasReceiver method'.Parameters method'.Accesses))
                 then
                     Some "invalid typed interface contract"
                 else

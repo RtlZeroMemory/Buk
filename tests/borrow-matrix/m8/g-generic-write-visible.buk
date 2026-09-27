@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// Item 1 boundary: without a live view the forwarded write builds and happens.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Fwd[T](x: T, g: func(x: T)) { g(x); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    Fwd(m, W);
+    return i32.From(a[0]);
+}

@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 11:30
+// WRITE-TOKEN-FORWARD-001 Item 3 boundary (OD2b): a closure that only reads h.M captures the container by Look,
+// so the token it reaches is a shared downgrade even though G holds h by Change. Capturing the token itself writes
+// (write-token-forward-closure-change-container-token).
+module Main;
+struct H { M: MutableSpan[u8]; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Invoke(f: scoped func()) { f(); }
+func G(change h: H) { Invoke(|| W(h.M)); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = H { M: a.AsMutableSpan() };
+    G(change h);
+    return i32.From(a[0]);
+}

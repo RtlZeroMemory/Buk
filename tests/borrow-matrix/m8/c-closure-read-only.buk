@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202 or accept 42
+// Item 2 boundary: the closure forwards the token to a reader only; either verdict is safe.
+module Main;
+func R(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Once(f: scoped func(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [21; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    let x = Once(|| R(m));
+    return i32.From(ReadS(r)) + i32.From(x);
+}

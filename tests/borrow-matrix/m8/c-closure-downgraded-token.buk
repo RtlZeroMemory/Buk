@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Item 2 sibling (OD2b): a closure that forwards a token reached through a Look container.
+module Main;
+struct H { M: MutableSpan[u8]; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Invoke(f: scoped func()) { f(); }
+func G(h: H) { Invoke(|| W(h.M)); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = H { M: a.AsMutableSpan() };
+    G(h);
+    return 42;
+}

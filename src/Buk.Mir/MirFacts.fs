@@ -865,7 +865,12 @@ module internal MirFacts =
             Some(BoundarySignature.create true None parameterModes, relations, arguments)
 
         match terminator with
-        | Some(MirCheckedBinary(receiver, MirListAddReserved, value, _, _, _))
+        // The checked-capacity insert (List.AddReserved), found through the primitive
+        // effect table: the one operator whose receiver grows by its value argument.
+        | Some(MirCheckedBinary(receiver, operation, value, _, _, _)) when
+            MirOperation.binaryEffect operation = PrimitiveEffect.CheckedCapacity
+            ->
+            receiverKeeps [ Change; Take ] 0 [ receiver; value ]
         | Some(MirSmallListAdd(receiver, value, _, _)) -> receiverKeeps [ Change; Take ] 0 [ receiver; value ]
         | Some(MirSmallListSet(receiver, index, value, _, _)) ->
             receiverKeeps [ Change; Look; Take ] 1 [ receiver; index; value ]

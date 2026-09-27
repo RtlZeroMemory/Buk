@@ -771,6 +771,21 @@ module internal HirRelations =
                 let mutable ownedLocals = Set.empty
                 let mutable deferredLocals = Set.empty
 
+                // An owned array's creation stores what its initializer returns for
+                // each element, so the array carries the initializer's facts
+                // (CARRIED-LOAN-CONTAINERS-001); a list's creation owns fresh storage.
+                let ownedArrayInitializer (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirBoxCreate(_, _, [ _; _; _; initializer ]) when
+                        Map.tryFind expression.Type typeDefinitions
+                        |> Option.exists (fun definition ->
+                            match definition.Kind with
+                            | HirOwnedArray _ -> true
+                            | _ -> false)
+                        ->
+                        Some initializer
+                    | _ -> None
+
                 let rec independent (expression: HirExpression) =
                     match expression.Kind with
                     | HirAssociatedConstant _
@@ -798,10 +813,11 @@ module internal HirRelations =
                     | HirFixedArray values -> values |> List.forall independent
                     | HirFixedArrayRepeat(value, _) -> independent value
                     | HirSumCase(_, _, values) -> values |> List.forall independent
-                    // A collection's creation owns fresh, empty storage; a single-value
-                    // owner's takes its payload (origin, MirBorrow.ownerCreation).
+                    // A list's creation owns fresh, empty storage; an owned array's
+                    // holds what its initializer returns; a single-value owner's takes
+                    // its payload (origin, MirBorrow.ownerCreation).
                     | HirBoxCreate(_, _, { Kind = HirPass(_, Take, _, _, _) } :: _) -> false
-                    | HirBoxCreate _ -> true
+                    | HirBoxCreate _ -> ownedArrayInitializer expression |> Option.forall independent
                     | _ -> false
 
                 let rec deferred (expression: HirExpression) =
@@ -1124,14 +1140,8 @@ module internal HirRelations =
                 and factsCore (target: BoundaryPlace) (expression: HirExpression) =
                     match expression.Kind with
                     | _ when not (mayCarryRelation Set.empty expression.Type) -> Some []
-                    | HirBoxCreate(_, _, [ _; _; _; initializer ]) when
-                        Map.tryFind expression.Type typeDefinitions
-                        |> Option.exists (fun definition ->
-                            match definition.Kind with
-                            | HirOwnedArray _ -> true
-                            | _ -> false)
-                        ->
-                        facts target initializer
+                    | HirBoxCreate _ when (ownedArrayInitializer expression).IsSome ->
+                        ownedArrayInitializer expression |> Option.bind (facts target)
                     | HirCall(targetFunction, _, _, arguments) ->
                         match
                             Map.tryFind targetFunction directMethods

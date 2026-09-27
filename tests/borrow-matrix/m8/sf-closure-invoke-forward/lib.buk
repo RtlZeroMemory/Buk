@@ -1,0 +1,2 @@
+module Lib;
+export func Invoke(f: scoped func()) { f(); }

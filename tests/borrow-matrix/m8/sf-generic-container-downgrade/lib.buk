@@ -1,0 +1,3 @@
+module Lib;
+export struct Holder[T] { V: T; }
+export func G[T](b: Holder[T], g: func(x: T)) { g(b.V); }

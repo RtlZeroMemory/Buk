@@ -1022,6 +1022,15 @@ module internal ProjectionGenericVerify =
 
             let parameterArray = List.toArray definition.Parameters
 
+            // A Look parameter whose type may become a write token may carry a Change (OD2b,
+            // AccessSummary.instantiate).
+            let undetermined =
+                ProjectionTypeIndex.undeterminedKey
+                    allTypeApplicationsByKey
+                    (Set.union
+                        (ProjectionTypeIndex.associatedSlotKeys allDeclarations)
+                        (Set.ofList definition.GenericParameters))
+
             let parameter place =
                 match place.Root with
                 | ReceiverRoot when hasReceiver && parameterArray.Length > 0 -> Some parameterArray[0]
@@ -1051,7 +1060,8 @@ module internal ProjectionGenericVerify =
                     |> Option.forall (fun parameter ->
                         not (
                             AccessSummary.admits
-                                (ProjectionTypeIndex.writeTokenKey allTypeApplicationsByKey parameter.TypeKey)
+                                (ProjectionTypeIndex.writeTokenKey allTypeApplicationsByKey parameter.TypeKey
+                                 || undetermined parameter.TypeKey)
                                 parameter.Mode
                                 access.AccessKind
                         ))))

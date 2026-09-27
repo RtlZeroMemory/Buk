@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Item 2 guard (correct before the slice): the callee closure captures its Look token parameter; the summary walk sees the capture.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Invoke(f: scoped func()) { f(); }
+func F(s: MutableSpan[u8]) { Invoke(|| W(s)); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    F(m);
+    return i32.From(ReadS(r));
+}

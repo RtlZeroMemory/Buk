@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:5
+// Negative neighbor: the owned array's elements borrow a local list, so the
+// struct that holds it cannot be returned.
+module Main;
+
+struct Holder { Values: OwnedArray[Span[u8]]; }
+
+func Pack(in storage: Allocator): Holder fails AllocError
+{
+    var bytes = List[u8].Create(1); bytes.AddReserved(65);
+    return Holder { Values: OwnedArray[Span[u8]].Create(1, |index| bytes.AsSpan()) };
+}
+
+func Run(in storage: Allocator): i32 fails AllocError { let holder = Pack(); return 42; }
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }

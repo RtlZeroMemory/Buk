@@ -96,10 +96,10 @@ module MirParameterPassing =
     /// Whether each parameter type is a directly held write token (MutView, MutableSpan):
     /// passed by Look it lends exclusive authority over its referent (OD2b), so a
     /// boundary relation may name it as an exclusive source.
+    let writeTokenDefinition (definition: MirTypeDefinition) = borrowView definition = BorrowLeaf true
+
     let writeToken (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
-        match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-        | Some(MirMutView _ | MirMutableSpan _) -> true
-        | _ -> false
+        Map.tryFind typeId typeDefinitions |> Option.exists writeTokenDefinition
 
     let writeTokens typeDefinitions (types: TypeId list) =
         types |> List.map (writeToken typeDefinitions)

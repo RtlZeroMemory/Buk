@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Item 1 boundary: an associated type bound to a plain array is only read under a live shared view.
+module Main;
+interface Rd { type Item; func Get(self, s: Self.Item): u8; }
+struct H { N: u8; }
+conform H to Rd { type Item = [u8; 4]; func Get(self, s: [u8; 4]): u8 { return s[0]; } }
+func Call[T](x: T, s: T.Item): u8 requires T: Rd { return x.Get(s); }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [21; 4];
+    let h = H { N: 0 };
+    let r = a.AsSpan();
+    let x = Call(h, a);
+    return i32.From(ReadS(r)) + i32.From(x);
+}

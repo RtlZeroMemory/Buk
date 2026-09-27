@@ -3017,6 +3017,31 @@ module internal MirMaterialization =
                               FrameTooLargeCase =
                                 substituteCase roles.CapacityErrorType capacityErrorType roles.FrameTooLargeCase })
 
+                    // The instance's access summary (AccessSummary.instantiate): each Look
+                    // parameter is a directly held write token when its substituted type
+                    // is an application of MutView or MutableSpan.
+                    let instanceParameters =
+                        template.Function.Parameters
+                        |> List.map (fun parameter -> parameter.Mode, substituteType substitution parameter.Type)
+
+                    let lookWriteToken (target: BoundaryPlace) =
+                        let offset = if template.Function.HasReceiver then 1 else 0
+
+                        match target.Root with
+                        | ReceiverRoot when template.Function.HasReceiver -> List.tryHead instanceParameters
+                        | ParameterRoot index when index >= 0 -> List.tryItem (index + offset) instanceParameters
+                        | _ -> None
+                        |> Option.bind (fun (mode, typeId) ->
+                            match mode with
+                            | Look ->
+                                tryCatalogApplication substitutionCatalog typeId
+                                |> Option.exists (fun instance ->
+                                    instance.TemplateTypeId = builtins.MutView
+                                    || instance.TemplateTypeId = builtins.MutableSpan)
+                                |> Some
+                            | Change
+                            | Take -> None)
+
                     let materialized: MirFunction =
                         { FunctionId = application.FunctionId
                           BodyId = application.BodyId
@@ -3037,7 +3062,7 @@ module internal MirMaterialization =
                           PublishedExecution = template.Function.PublishedExecution
                           Frame = None
                           Relations = application.Relations
-                          AccessSummary = template.Function.AccessSummary
+                          AccessSummary = AccessSummary.instantiate lookWriteToken template.Function.AccessSummary
                           Parameters =
                             template.Function.Parameters
                             |> List.map (fun parameter ->

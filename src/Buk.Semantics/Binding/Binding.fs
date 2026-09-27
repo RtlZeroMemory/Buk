@@ -1364,7 +1364,16 @@ module Binding =
                                 generativeFacts
                                 effectFinalizedFunctionTemplates
 
-                            let inferAccessSummary = FunctionSummaries.prepareAccess tree errors definitionsById
+                            // A generic parameter or an associated type: whether it is a
+                            // write token is known only after substitution.
+                            let undeterminedType typeId =
+                                (SemanticTypeCatalog.tryParameter typeCatalog typeId).IsSome
+                                || (match applicationsById.TryGetValue typeId with
+                                    | true, { Template = AssociatedTemplate _ | ParameterTemplate _ } -> true
+                                    | _ -> false)
+
+                            let inferAccessSummary =
+                                FunctionSummaries.prepareAccess tree errors definitionsById undeterminedType
 
                             let accessFinalizedFunctions =
                                 effectFinalizedFunctions |> List.map inferAccessSummary

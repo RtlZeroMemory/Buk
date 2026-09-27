@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Item 1 boundary: the associated-type write after the view's last use.
+module Main;
+interface Wr { type Item; func Put(self, s: Self.Item); }
+struct H { N: u8; }
+conform H to Wr { type Item = MutableSpan[u8]; func Put(self, s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } } }
+func Call[T](x: T, s: T.Item) requires T: Wr { x.Put(s); }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = H { N: 0 };
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    let before = ReadS(r);
+    Call(h, m);
+    return i32.From(before);
+}

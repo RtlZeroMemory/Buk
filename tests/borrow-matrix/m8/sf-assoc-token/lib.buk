@@ -1,0 +1,3 @@
+module Lib;
+export interface Wr { type Item; func Put(self, s: Self.Item); }
+export func Call[T](x: T, s: T.Item) requires T: Wr { x.Put(s); }

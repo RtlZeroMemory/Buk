@@ -1,0 +1,2 @@
+module Lib;
+export func Fwd[T](x: T, g: func(x: T)) { g(x); }

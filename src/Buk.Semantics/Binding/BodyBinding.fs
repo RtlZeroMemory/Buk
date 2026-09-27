@@ -870,9 +870,7 @@ module internal BodyBinding =
 
             // A directly held write token passed by Look lends exclusive referent authority.
             let isWriteToken typeId =
-                match tryDefinition typeId |> Option.map _.Kind with
-                | Some(MutViewType _ | MutableSpanType _) -> true
-                | _ -> false
+                tryDefinition typeId |> Option.exists SemanticBorrowTypes.writeToken
 
             // Callable adoption (EL1, EL1a): an immutable callable local initialized from a
             // known body (a named function or a closure literal) adopts that body's inferred

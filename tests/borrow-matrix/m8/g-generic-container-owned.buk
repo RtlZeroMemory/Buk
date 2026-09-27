@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// Item 1 sibling boundary: a generic that owns the container (Take) writes through its token.
+module Main;
+struct Holder[T] { V: T; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func G[T](take b: Holder[T], g: func(x: T)) { g(b.V); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Holder[MutableSpan[u8]] { V: a.AsMutableSpan() };
+    G(take b, W);
+    return i32.From(a[0]);
+}

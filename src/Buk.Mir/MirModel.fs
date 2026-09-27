@@ -846,6 +846,11 @@ type MirSourceRule =
     /// Two arguments of one call borrow overlapping places, at least one of them a
     /// borrow created while the arguments are evaluated, and one of them writes.
     | ArgumentBorrowConflict
+    /// A write token lent by Look (to a callee or a closure) that the function reaches
+    /// through a Look parameter that is not itself a token: a shared downgrade, which
+    /// cannot regain write authority (OD2b). The binder rejects it in concrete code; a
+    /// generic instance reaches MIR with it once substitution made the value a token.
+    | SharedTokenWrite
 
 /// One user-caused rule violation: the function, and the MIR point when the producer knows it.
 type MirRuleViolation =

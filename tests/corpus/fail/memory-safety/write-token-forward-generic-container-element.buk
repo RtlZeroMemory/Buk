@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// WRITE-TOKEN-FORWARD-001 Item 1 sibling (OD2b): a generic reaches a token as an element of a Look array of T and forwards it to a writer.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func G[T](xs: [T; 1], g: func(x: T)) { g(xs[0]); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let xs: [MutableSpan[u8]; 1] = [a.AsMutableSpan()];
+    G[MutableSpan[u8]](xs, W);
+    return i32.From(a[0]);
+}

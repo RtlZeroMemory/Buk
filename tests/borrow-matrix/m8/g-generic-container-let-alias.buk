@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Item 3 respelling (OD2b "aliases"): the token read from the Look container is bound to a local before it is forwarded.
+module Main;
+struct Holder[T] { V: T; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func G[T](b: Holder[T], g: func(x: T)) { let t = b.V; g(t); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Holder[MutableSpan[u8]] { V: a.AsMutableSpan() };
+    let r = b.V.AsSpan();
+    G(b, W);
+    return i32.From(ReadS(r));
+}

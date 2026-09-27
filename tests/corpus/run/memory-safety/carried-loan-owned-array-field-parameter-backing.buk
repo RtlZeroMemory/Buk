@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// An owned array whose initializer returns a borrow of a parameter, stored in a
+// struct field, gives the struct a borrow of that parameter (not an owned result).
+module Main;
+
+struct Holder { Values: OwnedArray[Span[u8]]; }
+
+func Pack(bytes: Span[u8], in storage: Allocator): Holder fails AllocError
+{
+    return Holder { Values: OwnedArray[Span[u8]].Create(2, |index| bytes) };
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var data: [u8; 3] = [14; 3];
+    let holder = Pack(data.AsSpan());
+    let second: Span[u8] = match holder.Values.AsSpan().GetChecked(1) { .Some(values) => values, .None => trap, };
+    if second.Count() == 3 { return 42; }
+    return 1;
+}
+
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }

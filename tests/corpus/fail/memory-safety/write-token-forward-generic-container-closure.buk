@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// WRITE-TOKEN-FORWARD-001 Items 1 and 2 sibling (OD2b): a generic closure reaches the token through its Look container capture.
+module Main;
+struct Holder[T] { V: T; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Invoke(f: scoped func()) { f(); }
+func G[T](b: Holder[T], g: func(x: T)) { Invoke(|| g(b.V)); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Holder[MutableSpan[u8]] { V: a.AsMutableSpan() };
+    let r = b.V.AsSpan();
+    G(b, W);
+    return i32.From(ReadS(r));
+}
