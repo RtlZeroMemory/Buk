@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 46
+// A closure literal passed by Take writes the array after the last use of a span of it:
+// the Change capture writes the array at the call, where no loan of it is live.
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Apply(take body: scoped func take()) { body(); }
+export func Main(): i32
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    let first = First(span);
+    Apply(|| { values[1] = 5; });
+    return first + values[1];
+}

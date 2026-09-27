@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// A closure literal takes a struct that holds a span of the array and also writes
+// the array. The taken holder brings the span's loan into the closure, and the Change
+// capture meets it at the call (BA2).
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+struct Holder { S: Span[i32]; }
+func Read(take holder: Holder): i32 { return First(holder.S); }
+func Apply(take body: scoped func take()) { body(); }
+export func Main(): i32
+{
+    var values: [i32; 2] = [41, 0];
+    let holder = Holder { S: values.AsSpan() };
+    var seen = 0;
+    Apply(|| { values[0] = 5; seen = Read(take holder); });
+    return seen + 1;
+}

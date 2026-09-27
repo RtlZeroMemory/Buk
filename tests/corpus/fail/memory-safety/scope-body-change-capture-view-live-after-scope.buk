@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM202 @ 16:18
+// The Scope body writes the array, so the body closure captures it by Change; that
+// capture writes the array at the Scope call (BA2) while a span of it is still read
+// after Scope returns.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    Consume(take Scope[i32](1, |scope| { values[0] = 5; }, in: storage));
+    return First(span) + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

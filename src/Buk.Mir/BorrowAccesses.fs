@@ -772,11 +772,35 @@ module internal BorrowAccesses =
                               Fact = fact })
                 | _ -> ())
 
+        // A closure literal an argument evaluates for the call carries its capture
+        // dependencies into the call (BA2), whatever the callee does with it: a Look
+        // capture reads its place at the call, a Change capture writes it and a Take
+        // capture moves it, so a loan of the place live across the call meets it.
+        // The captures come from the one capture walk, which also follows a closure
+        // through wrappers and callable-returning calls in the argument.
+        let addClosureCaptureAccesses pointId (arguments: MirValue list) =
+            for dependency in arguments |> List.collect (captureDependencies recovery origins) do
+                match dependency with
+                | CapturedPlace(source, mode) ->
+                    accesses.Add
+                        { Point = pointId
+                          Place = source
+                          Kind =
+                            match mode with
+                            | Look -> ReadAccess
+                            | Change -> WriteAccess
+                            | Take -> MoveAccess }
+                // A copied callable place is read by the call like any argument place;
+                // its closures' loans travel with the carrier that holds them.
+                | CopiedCallablePlace _ -> ()
+
         // One call's accesses: its argument accesses (the applied summary, or the
-        // parameter modes) and its boundary events and crossing demands. `arguments`
-        // are the call's own; a callable call passes its callable value first.
+        // parameter modes), the capture accesses of its closure-literal arguments and
+        // its boundary events and crossing demands. `arguments` are the call's own; a
+        // callable call passes its callable value first.
         let addCallAccesses pointId call arguments =
             addArgumentAccesses pointId call arguments
+            addClosureCaptureAccesses pointId arguments
 
             call
             |> Option.iter (fun call ->
@@ -1193,8 +1217,15 @@ module internal BorrowAccesses =
                         loanUses
                         @ [ for issue, _ in issues do
                                 if structuredSharedLoans.Contains issue.Loan then
-                                    // A child's shared loan is used by the later accesses of
-                                    // its place, never by those before the child starts.
+                                    // A child holds its shared loan until Scope joins it,
+                                    // after the scope body returns, as it holds an exclusive
+                                    // reservation that no completion ends. The loan is
+                                    // therefore used by every later event that could meet
+                                    // it, not only by the later uses of the captured place:
+                                    // each later access of an overlapping place and each
+                                    // later loan or reservation of one (a checked element
+                                    // write, a view, another child's capture). Never by
+                                    // those before the child starts.
                                     let after =
                                         reachableIn
                                             "structured shared loan uses"
@@ -1202,12 +1233,21 @@ module internal BorrowAccesses =
                                             (fun _ -> false)
                                             issue.Point
 
+                                    let meets (place: Place) at =
+                                        Relations.placeOverlaps issue.Place place && after.Contains at
+
                                     for access in accesses do
-                                        if
-                                            Relations.placeOverlaps issue.Place access.Place
-                                            && after.Contains access.Point
-                                        then
-                                            yield issue.Loan, access.Point ]
+                                        if meets access.Place access.Point then
+                                            yield issue.Loan, access.Point
+
+                                    for other, _ in issues do
+                                        if other.Loan <> issue.Loan && meets other.Place other.Point then
+                                            yield issue.Loan, other.Point
+
+                                    for reservation in structuredReservations do
+                                        for at in reservation.ReservedAt :: Option.toList reservation.ActivatedAt do
+                                            if meets reservation.Place at then
+                                                yield issue.Loan, at ]
                       LoanKills = loanKills |> Seq.toList
                       ChangeReservations = structuredReservations |> Seq.toList
                       Accesses = accesses |> Seq.toList

@@ -1083,7 +1083,15 @@ a child loan; authenticated join/scope drain does. A structured child's captures
 are loaned once, by its child reservation: the capture walk that carries closure
 loans through values (BA2) stops at the child start, so the Work a
 `NotStarted`/`Capacity` result hands back, a scoped value of the scope body,
-carries no second loan of the same capture. Guard release kills every
+carries no second loan of the same capture. Both kinds of reservation last until
+Scope joins the child, after the scope body returns: an exclusive one has no
+completion, and a shared one is used by every later access, loan or reservation
+of an overlapping place in the body, not only by later uses of the captured place.
+A Runtime Scope child (`MirScopeSpawn`) needs no reservation: its direct work
+completes before the parent resumes. Outside structured children, a closure
+literal that an argument evaluates contributes its captures at the call (BA2): a
+Look capture reads its place there, a Change capture writes it and a Take capture
+moves it, so a loan of the place live across the call conflicts. Guard release kills every
 guard-backed projection. Cancellation resolves no ownership until terminal
 commit/return/release/drain truth exists.
 
