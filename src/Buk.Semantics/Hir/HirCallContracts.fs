@@ -17,7 +17,6 @@ type internal HirCallFacts =
       EffectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>
       InvalidTakeFailureDispositions: bool
       BodyRoles: Map<FunctionId, ParameterRole list>
-      CallAccessSummaries: Map<FunctionId, AccessSummary>
       CallSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
       InvalidCallExecutionMetadata: bool
       CallExecutions: Map<FunctionId, ExecutionKind>
@@ -2187,16 +2186,6 @@ module internal HirCallContracts =
                |> List.map (fun imported -> imported.FunctionId, imported.ParameterRoles))
             |> Map.ofList
 
-        let bodyAccessSummaries =
-            ((dispositionBodies |> Map.values |> Seq.toList)
-             |> List.map (fun body -> body.FunctionId, body.AccessSummary))
-            @ (program.ImportedFunctions
-               |> List.map (fun imported -> imported.FunctionId, imported.AccessSummary))
-            @ (program.Interfaces
-               |> List.collect _.Methods
-               |> List.map (fun method' -> method'.FunctionId, method'.AccessSummary))
-            |> Map.ofList
-
         let bodyDispositions =
             ((dispositionBodies |> Map.values |> Seq.toList)
              |> List.map (fun body -> body.FunctionId, body.TakeFailureDispositions))
@@ -3237,10 +3226,6 @@ module internal HirCallContracts =
                                                            Transferred(substitute methodSubstitution typeId)
                                                        | value -> value))
                                            )
-                                        || (method'.AccessSummary |> AccessSummary.accesses |> List.isEmpty |> not
-                                            && (Map.tryFind target bodyAccessSummaries
-                                                |> Option.exists (AccessSummary.refines method'.AccessSummary)
-                                                |> not))
                                         || ((method'.Pure || method'.NoAlloc)
                                             && not (effectBodySafe method'.Pure Set.empty target))
                                         || (method'.NonBlocking && not (bodyNonBlocking Set.empty target))
@@ -3646,7 +3631,6 @@ module internal HirCallContracts =
           EffectBodySafeCache = effectBodySafeCache
           InvalidTakeFailureDispositions = invalidTakeFailureDispositions
           BodyRoles = bodyRoles
-          CallAccessSummaries = bodyAccessSummaries
           CallSignatures = callSignatures
           InvalidCallExecutionMetadata = invalidCallExecutionMetadata
           CallExecutions = callExecutions

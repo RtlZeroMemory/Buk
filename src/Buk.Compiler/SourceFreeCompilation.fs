@@ -317,12 +317,9 @@ module internal SourceFreeCompilationHost =
                 |> Result.bind (fun hir ->
                     work.Queries.Measure(
                         "sf-hir-verify",
-                        fun () -> Hir.verifyClassified requireExecutable builtins hir
+                        fun () -> (if requireExecutable then Hir.verify else Hir.verifyLibrary) builtins hir
                     )
-                    |> Result.mapError (fun rejection ->
-                        match HirSourceDiagnostics.failure text rejection with
-                        | Ok diagnostic -> ConsumerDiagnostics [ diagnostic ]
-                        | Error problem -> ConsumerVerification problem))
+                    |> Result.mapError ConsumerVerification)
                 |> Result.map (fun hir -> text, bound, ImportedGenericHir.imports prepared, types, hir))
             |> Result.bind (fun (text, bound, imports, types, hir) ->
                 let generic =

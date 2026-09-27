@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM359 @ 11:39
+// BORROW-OWNERS-001 P6: a function coerced to a callable type with a stated access
+// ceiling must refine it; one that also changes another field is SEM359 at the
+// statement that holds the coercion (formerly HIR's check).
+module Main;
+struct Cell { Left: i32; Right: i32; }
+func Both(change c: Cell) { c.Left = 1; c.Right = 2; }
+func Apply(change c: Cell, f: func(change c: Cell) [access change c.Left]) { f(change c); }
+export func Main(): i32
+{ var c = Cell { Left: 0, Right: 0 }; Apply(change c, Both); return c.Left; }

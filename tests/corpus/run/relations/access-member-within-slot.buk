@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 42
+// BORROW-OWNERS-001 P6 neighbour: a member whose accesses stay inside its interface
+// method's stated ceiling is admitted and runs.
+module Main;
+struct Config { Value: i32; }
+struct State { Config: Config; Counter: i32; }
+interface StateOps { func Bump(change state: State) [access change state.Counter]; }
+conform State to StateOps { func Bump(change state: State) { state.Counter = state.Counter + 1; } }
+func Run[T](change state: State): i32 requires T: StateOps { T.Bump(change state); return state.Counter; }
+export func Main(): i32 { var state = State { Config: Config { Value: 0 }, Counter: 41 }; return Run[State](change state); }

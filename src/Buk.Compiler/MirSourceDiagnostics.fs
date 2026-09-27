@@ -284,12 +284,16 @@ module internal MirSourceDiagnostics =
                     "return from a listed source or list this one"
                 | ConformanceRelationNotRefined ->
                     "SEM356",
-                    $"{functionName} does not refine the relations of its interface method",
-                    "state on the interface method the relation this member needs, or change the member so it borrows or keeps only what the method's relations allow"
+                    $"{functionName} does not refine the relations or accesses of its interface method",
+                    "state on the interface method the relation or access this member needs, or change the member so it borrows, keeps or accesses only what the method's contract allows"
                 | CallableRelationNotRefined ->
                     "SEM359",
-                    $"a function coerced to a callable type in {functionName} does not refine the type's relations: it borrows or keeps a source the type does not list, or with stronger authority",
-                    "coerce a function whose relations the callable type lists, or state them on the callable type"
+                    $"a function coerced to a callable type in {functionName} does not refine the type's contract: it borrows, keeps or accesses a source the type does not list, or with stronger authority",
+                    "coerce a function whose relations and accesses the callable type lists, or state them on the callable type"
+                | AccessOutsideStatedSummary ->
+                    "SEM201",
+                    $"this access in {functionName} is outside the function's stated access summary",
+                    "list the accessed place in the function's `[access ...]` summary, or remove the access"
                 | LentArgumentChanged ->
                     "SEM125",
                     $"conflicting call authority in {functionName}: the call's result borrows {lentArgument}, which the same call also changes",

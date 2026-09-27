@@ -441,16 +441,16 @@ dependent invalidation when an implementation changes without widening access.
 
 ## Summary production on MIR: the phase schedule (design, BA6)
 
-Status: **relations implemented (S1a); access summaries still the binder's.**
+Status: **implemented: relations (S1a) and access summaries (S1b).**
 This section is part 0 of
 [BORROW-OWNERS-001](../roadmap/slices/BORROW-OWNERS-001.md) and the phase
-schedule that decision BA6 waits on. The slice lands in two parts. S1a makes
+schedule that decision BA6 waits on. The slice landed in two parts. S1a made
 MIR the sole producer of relation contracts (P2, P3, P3b, P3c, P6 for
-relations, P8); S1b moves access summaries (P5, SEM201) and deletes
-`FunctionSummaries.prepareAccess`. Until S1b lands, the binder is the one
-producer of access summaries, so every summary still has one owner. "Today"
-below describes the code before S1a; "As implemented (S1a)" records where the
-code differs from the design. Line numbers below are on `469f14ee`; the
+relations, P8); S1b moved access summaries (P5, P6 for access with SEM201) and
+deleted `FunctionSummaries.prepareAccess`. MIR is now the one producer of both
+body-derived summaries. "Today" below describes the code before S1a; "As
+implemented (S1a)" and "As implemented (S1b)" record where the code differs
+from the design. Line numbers below are on `469f14ee`; the
 audit's are on `076f5c1b`.
 
 "Summary" means the two body-derived facts of a function: its result-relation
@@ -540,7 +540,7 @@ site was lowered as unlent and the callee is planned by address.
   same refinement. `BorrowExports.verifyBoundaryExports` never skips an empty
   contract, rejects an Unavailable one (MIR062) and reports SEM358 at the first
   return that reaches a source outside a stated contract. The access part of
-  SEM359 stays in HIR until S1b.
+  SEM359 moved to P6 in S1b (below).
 - **P8.** `MirAdmission.contracts` gives the `ContractTable` (every
   body-bearing function's relation contract and state, every conformance's
   associated relations); projection publishes it instead of HIR body relations.
@@ -560,10 +560,74 @@ site was lowered as unlent and the callee is planned by address.
   pass or capture, no field or element store, no retention call into it); a
   parameter never does, since its entry value has no store. Element stores
   resolve nested element addresses to the array's root local.
-- **P5 deviation (S1b).** P5 will port the binder's mode-based access rule to
-  MIR exactly, with no fixed point, rather than D1's reading of callee access
+- **P5 deviation (S1b).** P5 ports the binder's mode-based access rule to
+  MIR, with no fixed point, rather than D1's reading of callee access
   summaries; transitive access-summary narrowing is a precision proposal, not
   part of BM1.
+
+### As implemented (S1b)
+
+- **P5 deviates from D1's text (coordinator decision 3).** D1 describes P5 as
+  `BorrowAccesses`' access generation iterated to a fixed point over callee
+  access summaries, with loan recovery for local views. The implementation
+  instead moves the binder's mode-based rule to MIR
+  (`MirSummaryScheduler.witnessedAccesses`), which reads parameter modes at
+  passes and callable contracts at callable calls and no callee summary, so it
+  needs no fixed point and no component order. It covers: parameter-rooted
+  places of loads (a field path, an element as its whole array, a view read as
+  the view); passes by mode (a Look pass of a write token, or of a type that
+  may be one, is a Change, OD2b); field, element and whole stores; defer
+  captures by the same pass rule (a Look-captured write token is a Change: the
+  second soundness correction, since the binder recorded it as a Look and a live
+  shared view observed the deferred write); the accesses of a callable call's contract on the
+  arguments it passes; mutating operators and exclusive borrows
+  (`MirOperation.unaryChangesReceiver` / `binaryReceiverChange`, the binder's
+  classification of MIR operators); retirement as a Take; a Take parameter's
+  own root; paths cut at opaque storage; and each kind capped by its
+  parameter's mode. Transitive access-summary narrowing through callee
+  summaries is a precision proposal, not part of BM1.
+- **Places through locals.** A compiler temporary stored once stands for the
+  value lowering stored in it, so a snapshot argument or an element address is
+  the place the binder saw. A source local (`let` or `var`) that may hold a
+  write token stands for every place stored in it: a copied token writes its
+  referent. This is the port's one intended difference from the binder, a
+  soundness fix: the binder rooted accesses at parameters only, so
+  `let y = x; g(y)` with a generic or token `x` recorded no Change of `x`
+  (corpus `fail/memory-safety/write-token-forward-generic-let-alias.buk`). A
+  copy of any other value carries no authority over its source; its read is
+  recorded where it is copied.
+- **States.** `MirContractStates.AccessState`: Explicit for a stated ceiling
+  (a non-empty summary, since no source spelling states an empty one) and for
+  a capsule's published template; Verified for every other body, template and
+  closure thunk. An application's summary is its template's, instantiated
+  (`AccessSummary.instantiate`). `AdmittedContract` carries the access summary
+  and its state, and projection publishes it; BKI225 also rejects an
+  Unavailable access state and a stated ceiling published as anything else.
+  HIR bodies carry only stated summaries.
+- **P6 for access.** `verifyVerified` re-derives every Verified summary
+  (MIR062 when it differs) and requires a capsule's published summary to
+  cover the consumer's derivation (MIR062: an invalid imported fact). At
+  SemanticGeneric admission the order is: authority, refinement (the SEM
+  rules below), the structural verifier, then re-derivation, since inference
+  presumes a well-formed body; an accepted body passes all four, so the order
+  only decides which invariant a forged body reports first.
+  `refinementViolations` reports SEM201 at the first access outside a stated
+  ceiling (`AccessOutsideStatedSummary`, located at its MIR point), SEM356
+  when a conformance member's summary exceeds its interface method's stated
+  one, and SEM359 when a coerced function's or closure's summary exceeds the
+  callable type's stated one (formerly HIR's `callableBoundarySatisfies`).
+  With no source-level rejection left, HIR admission's `HirRejection` folded
+  into its invariant string and `HirSourceDiagnostics` was removed, and so was
+  HIR conformance metadata's access clause (it gave HIR022 for a member whose
+  stated ceiling exceeds its slot's; P6 reports SEM356).
+- **Stated ceilings use the one admission table.** The binder admits a stated
+  access clause by `AccessSummary.admits`, the table MIR and both `.bki`
+  verifiers read: a Look parameter that is a write token, or whose type may
+  become one (a type parameter, or an application of a constructor parameter or
+  an associated type), may state a Change, so every ceiling MIR can need is
+  writable; a Look parameter of plain data still may not.
+- **Consumers unchanged.** `BorrowCalls.callable` still reads a local summary
+  only when it is non-empty, as it read the binder's.
 
 ### Contract states
 

@@ -331,13 +331,7 @@ type internal CompilerSession
             "VerifyHir:Main"
             (fun () ->
                 this.HirBody()
-                |> Result.bind (
-                    Hir.verifyClassified true builtins
-                    >> Result.mapError (fun rejection ->
-                        match HirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) rejection with
-                        | Ok diagnostic -> UserDiagnostics [ Diagnostics.localize snapshot.Sources diagnostic ]
-                        | Error problem -> InfrastructureFailure problem)
-                ))
+                |> Result.bind (Hir.verify builtins >> Result.mapError InfrastructureFailure))
             (Hir.value >> Hir.fingerprint)
 
     member this.MirGeneric() =

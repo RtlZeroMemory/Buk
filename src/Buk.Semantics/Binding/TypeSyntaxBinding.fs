@@ -691,6 +691,7 @@ module internal TypeSyntaxBinding =
         (declaredEffects: Result<DeclaredEffects, string>)
         (validateBoundaryPath: TypeId -> string list -> bool)
         (isWriteToken: TypeId -> bool)
+        (mayLendWrite: TypeId -> bool)
         (isCopyScalar: TypeId -> bool)
         =
         match collectResults parameterTypes, resultType, failureType, declaredEffects with
@@ -725,10 +726,16 @@ module internal TypeSyntaxBinding =
                 | EnvironmentRoot -> List.isEmpty path
                 | _ -> typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
 
-            let writeToken root =
+            let parameterType root =
                 match root with
-                | ParameterRoot index -> parameterTypes |> List.tryItem index |> Option.exists isWriteToken
-                | _ -> false
+                | ParameterRoot index -> parameterTypes |> List.tryItem index
+                | _ -> None
+
+            let writeToken root =
+                parameterType root |> Option.exists isWriteToken
+
+            let lendsWrite root =
+                parameterType root |> Option.exists mayLendWrite
 
             let sourceLends (place: BoundaryPlace) =
                 not place.Path.IsEmpty
@@ -742,6 +749,7 @@ module internal TypeSyntaxBinding =
                 parameters
                 validatePath
                 writeToken
+                lendsWrite
                 sourceLends
                 (fun _ -> None)
                 callable.Effects

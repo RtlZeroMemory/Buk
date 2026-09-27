@@ -1692,14 +1692,18 @@ type BorrowRelationTests() =
             inferredAccess
             |> Hir.value
             |> _.Bodies
-            |> List.find (fun body -> body.AccessSummary |> AccessSummary.accesses |> List.isEmpty |> not)
+            |> List.find (fun body -> body.Name = "Bump")
+
+        // HIR carries only stated summaries; MIR produces the inferred one (P5).
+        Assert.Empty(bump.AccessSummary |> AccessSummary.accesses)
 
         Assert.Equal<BoundaryAccess list>(
             [ { AccessKind = AccessChange
                 Target =
                   { Root = ParameterRoot 0
                     Path = [ "Counter" ] } } ],
-            bump.AccessSummary |> AccessSummary.accesses
+            (Helpers.contracts builtins inferredAccess).Functions[bump.FunctionId].AccessSummary
+            |> AccessSummary.accesses
         )
 
         inferredAccess
@@ -1856,7 +1860,7 @@ type BorrowRelationTests() =
             |> Pipeline.lower builtins
             |> Pipeline.tryAdmitSemanticGenericUnchecked id
         with
-        | Error message -> Assert.StartsWith("MIR062 a relation contract does not refine its stated contract", message)
+        | Error message -> Assert.StartsWith("MIR062 a contract does not refine its stated contract", message)
         | Ok() -> failwith "an underivable forwarded relation was admitted"
 
         Assert.True(
@@ -2060,7 +2064,19 @@ type BorrowRelationTests() =
             |> Helpers.get
             |> Hir.lower
 
-        Assert.True(Hir.verify builtins invalidAccessHir |> Result.isError)
+        // The member's access summary is produced on MIR (P5); P6 rejects a member whose
+        // accesses exceed its interface method's stated ceiling, at the member (SEM356).
+        match
+            invalidAccessHir
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+        with
+        | Error(SourceViolation violation) ->
+            Assert.Contains(violation.Rules, fun rule -> rule.Rule = ConformanceRelationNotRefined)
+        | Error(InvariantViolation problem) -> failwith $"expected SEM356, got the invariant {problem}"
+        | Ok _ -> failwith "a member whose accesses exceed its slot's ceiling was admitted"
 
         let invalidRelations =
             RelationDescriptor.create

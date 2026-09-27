@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM356 @ 10:29
+// BORROW-OWNERS-001 P6: a conformance member's access summary is produced on MIR and must
+// refine its interface method's stated ceiling; a change outside it is SEM356 at the
+// member (formerly a HIR invariant).
+module Main;
+struct Config { Value: i32; }
+struct State { Config: Config; Counter: i32; }
+interface StateOps { func Bump(change state: State) [access change state.Counter]; }
+conform State to StateOps { func Bump(change state: State) { state.Config.Value = 42; } }
+export func Main(): i32 { return 42; }

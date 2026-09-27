@@ -30,7 +30,6 @@ type internal HirBodyVerificationContext =
       Builtins: BuiltinTypes
       CallExecutions: Map<FunctionId, ExecutionKind>
       CallRuntimeHostEntries: Map<FunctionId, bool>
-      CallAccessSummaries: Map<FunctionId, AccessSummary>
       CallSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
       CallUnsafeObligations: Map<FunctionId, bool>
       CallableTypesById: Map<TypeId, CallableContract>
@@ -40,8 +39,6 @@ type internal HirBodyVerificationContext =
       ConcurrencyPrimitiveRows: Map<FunctionId, ConcurrencyPrimitive>
       Constructors: Map<TypeId, SemanticTypeConstructor>
       CrossingState: CrossingState<TypeId>
-      // Function coercions whose relations do not refine the callable type (SEM359).
-      CallableRelationMismatches: ResizeArray<TextRange>
       DeclaredTypeDefinitions: Map<TypeId, HirTypeDefinition>
       EffectBodySafeCache: IReadOnlyDictionary<bool * FunctionId, bool>
       ErasedByType: Map<TypeId, HirErasedInterface>
@@ -568,7 +565,6 @@ module internal HirExpressionVerification =
         let builtins = context.Builtins
         let callExecutions = context.CallExecutions
         let callRuntimeHostEntries = context.CallRuntimeHostEntries
-        let callAccessSummaries = context.CallAccessSummaries
         let callSignatures = context.CallSignatures
         let callUnsafeObligations = context.CallUnsafeObligations
         let callableTypesById = context.CallableTypesById
@@ -1108,21 +1104,6 @@ module internal HirExpressionVerification =
                 && accessFactsSatisfy
             | _ -> false
 
-        // A function's access ceiling must refine the callable type's (SEM359 at the
-        // coercion). Its result relations are produced on MIR (decision BA6), where the
-        // callable coercion's relation refinement is verified.
-        let callableBoundarySatisfies (contract: CallableContract) target captureCount =
-            match Map.tryFind target callAccessSummaries with
-            | Some actualAccess ->
-                let actualAccess =
-                    captureCount
-                    |> Option.map (fun count -> AccessSummary.closureParametersAsEnvironment count actualAccess)
-                    |> Option.defaultValue actualAccess
-
-                AccessSummary.accesses contract.AccessSummary |> List.isEmpty
-                || AccessSummary.refines contract.AccessSummary actualAccess
-            | None -> false
-
         let closedThunkFields (captures: (FieldId * HirExpression) list) =
             match captures with
             | [] -> true
@@ -1265,14 +1246,8 @@ module internal HirExpressionVerification =
                     && (not contract.NoPanic || bodyExitSafe true false Set.empty target)
                     && (not contract.NoTrap || bodyExitSafe false true Set.empty target)
                     ->
-                    // Body relations are inferred here, after binding: a function whose
-                    // relations do not refine the callable type's reading is a user error
-                    // at this coercion (SEM359), not an invariant failure.
-                    if callableBoundarySatisfies contract target None then
-                        Ok()
-                    else
-                        context.CallableRelationMismatches.Add expression.Origin
-                        Error "HIR060 function relations do not refine the callable type"
+                    // Its relation and access refinement is P6's, on MIR (SEM359).
+                    Ok()
                 | _ when expression.Type = builtins.USize -> Ok()
                 | _ -> Error "HIR060 invalid function-pointer address"
             | HirClosedThunk(target, captures, resultType, failureType) ->
@@ -1306,30 +1281,23 @@ module internal HirExpressionVerification =
                                          @ contract.ParameterModes)
                     && parameterTypes = (captures |> List.map (snd >> _.Type)) @ contract.ParameterTypes
                     ->
-                    // A closure whose inferred relations (a retention into its
-                    // environment included) do not refine the callable type's reading
-                    // is a user error at this coercion (SEM359), as for a function.
-                    if not (callableBoundarySatisfies contract target (Some captures.Length)) then
-                        context.CallableRelationMismatches.Add expression.Origin
-                        Error "HIR060 closure relations do not refine the callable type"
-                    else
-
-                        captures
-                        |> List.mapi (fun index (field, capture) ->
-                            match Map.tryFind field fields, capture.Kind with
-                            | Some(_, fieldType), HirPass(parameterIndex, mode, retires, _, passed) when
-                                parameterIndex = index
-                                && fieldType = capture.Type
-                                && passed.Type = capture.Type
-                                && (callableInvocationSatisfies contract.Invocation mode
-                                    || (mode = Take && not retires && dispositionCopy capture.Type))
-                                && (mode = Take || not retires)
-                                && (mode <> Change || mutablePlaceOrScopedCallable passed)
-                                ->
-                                verifyPassed mode capture.Type passed
-                            | _ -> Error "HIR079 invalid callable capture")
-                        |> List.tryFind Result.isError
-                        |> Option.defaultValue (Ok())
+                    // Its relation and access refinement is P6's, on MIR (SEM359).
+                    captures
+                    |> List.mapi (fun index (field, capture) ->
+                        match Map.tryFind field fields, capture.Kind with
+                        | Some(_, fieldType), HirPass(parameterIndex, mode, retires, _, passed) when
+                            parameterIndex = index
+                            && fieldType = capture.Type
+                            && passed.Type = capture.Type
+                            && (callableInvocationSatisfies contract.Invocation mode
+                                || (mode = Take && not retires && dispositionCopy capture.Type))
+                            && (mode = Take || not retires)
+                            && (mode <> Change || mutablePlaceOrScopedCallable passed)
+                            ->
+                            verifyPassed mode capture.Type passed
+                        | _ -> Error "HIR079 invalid callable capture")
+                    |> List.tryFind Result.isError
+                    |> Option.defaultValue (Ok())
                 | _ -> Error "HIR079 invalid callable closure"
             | HirTransfer(retires, cleanup, operand) when operand.Type = expression.Type ->
                 match retires, cleanup, operand.Kind with

@@ -2479,11 +2479,20 @@ type MirVerifierTests() =
 
         let update = hir.Bodies |> List.find (fun body -> body.Name = "Update")
         let retire = hir.Bodies |> List.find (fun body -> body.Name = "Retire")
-        let generic = Hir.verify builtins hir |> Helpers.get |> Pipeline.lower builtins
+        // Forged after instantiation: at SemanticGeneric the forged Take of `holder` changes
+        // the body's access summary, which P6's re-derivation rejects first (MIR062).
+        let instantiated =
+            Hir.verify builtins hir
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.mapError MirRejection.message
+            |> Helpers.get
+
         let mutable changed = 0
 
         let result =
-            Pipeline.tryAdmitSemanticGenericUnchecked
+            Pipeline.tryAdmitInstantiatedUnchecked
                 (fun program ->
                     let state = program.Types |> List.find (fun definition -> definition.Name = "State")
                     let ready = state.Cases |> List.find (fun case -> case.Name = "Ready")
@@ -2564,7 +2573,7 @@ type MirVerifierTests() =
 
                     { program with
                         Functions = program.Functions |> List.map forgeBody })
-                generic
+                instantiated
 
         Assert.Equal(1, changed)
 

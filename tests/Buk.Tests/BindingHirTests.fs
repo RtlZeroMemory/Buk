@@ -300,16 +300,21 @@ type BindingHirTests() =
                 && application.Arguments = wrap.Arguments
         )
 
-        Assert.NotEqual(AccessSummary.independent, wrapTemplate.Function.AccessSummary)
+        let hir =
+            module'
+            |> EntryPoint.validateExecutable builtins
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
 
-        module'
-        |> EntryPoint.validateExecutable builtins
-        |> Helpers.get
-        |> Hir.lower
-        |> Hir.verify builtins
-        |> Helpers.get
-        |> Pipeline.lower builtins
-        |> ignore
+        // The template's access summary is produced on MIR (P5), never by the binder.
+        Assert.Equal(AccessSummary.independent, wrapTemplate.Function.AccessSummary)
+
+        Assert.NotEqual(
+            AccessSummary.independent,
+            (Helpers.contracts builtins hir).Functions[wrapTemplate.Function.FunctionId].AccessSummary
+        )
 
     [<Fact; Trait("Category", "Semantics"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
     member _.``await-for bodies participate in inferred effect ceilings``() =

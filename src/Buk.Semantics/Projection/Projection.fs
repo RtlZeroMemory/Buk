@@ -21,16 +21,23 @@ open System.Globalization
 module Projection =
 
     // The admitted contracts cover exactly the verified bodies and templates (P8), every
-    // one produced (never Unavailable); a contract the source states is published as
-    // stated, and every local conformance has its associated relations. BKI225 otherwise.
+    // relation and access contract produced (never Unavailable); a contract the source
+    // states is published as stated, and every local conformance has its associated
+    // relations. BKI225 otherwise.
     let private admittedContracts (hir: HirProgram) (boundModule: BoundModule) (contracts: ContractTable) =
         let bodies =
-            (hir.Bodies |> List.map (fun (body: HirBody) -> body.FunctionId, body.Relations))
+            (hir.Bodies
+             |> List.map (fun (body: HirBody) -> body.FunctionId, (body.Relations, body.AccessSummary)))
             @ (hir.FunctionTemplates
-               |> List.map (fun (template: HirFunctionTemplate) -> template.Body.FunctionId, template.Body.Relations))
+               |> List.map (fun (template: HirFunctionTemplate) ->
+                   template.Body.FunctionId, (template.Body.Relations, template.Body.AccessSummary)))
 
-        let stated (declared: RelationDescriptor) (contract: AdmittedContract) =
-            (RelationDescriptor.relations declared).IsEmpty || contract.Relations = declared
+        // HIR bodies carry only stated facts: a non-empty relation or access summary.
+        let stated (relations: RelationDescriptor, access: AccessSummary) (contract: AdmittedContract) =
+            ((RelationDescriptor.relations relations).IsEmpty
+             || contract.Relations = relations)
+            && ((AccessSummary.accesses access).IsEmpty
+                || (contract.AccessState = Explicit && contract.AccessSummary = access))
 
         let statedAssociated declared admitted =
             declared
@@ -60,7 +67,8 @@ module Projection =
         else
             match
                 contracts.Functions
-                |> Map.tryFindKey (fun _ contract -> contract.State = Unavailable),
+                |> Map.tryFindKey (fun _ contract ->
+                    contract.RelationState = Unavailable || contract.AccessState = Unavailable),
                 bodies
                 |> List.tryFind (fun (functionId, declared) -> not (stated declared contracts.Functions[functionId])),
                 boundModule.Conformances
@@ -139,8 +147,11 @@ module Projection =
                     hir.Interfaces |> List.map (fun value -> value.InterfaceId, value) |> Map.ofList
 
                 let normalizeFunction (function': BoundFunction) =
+                    let contract = contracts.Functions[function'.FunctionId]
+
                     { function' with
-                        Relations = contracts.Functions[function'.FunctionId].Relations }
+                        Relations = contract.Relations
+                        AccessSummary = contract.AccessSummary }
 
                 let normalized =
                     { boundModule with

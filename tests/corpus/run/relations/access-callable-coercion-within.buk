@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+// BORROW-OWNERS-001 P6 neighbour: a coerced function whose accesses stay inside the
+// callable type's stated ceiling is admitted and runs.
+module Main;
+struct Cell { Left: i32; Right: i32; }
+func OnlyLeft(change c: Cell) { c.Left = 42; }
+func Apply(change c: Cell, f: func(change c: Cell) [access change c.Left]) { f(change c); }
+export func Main(): i32
+{ var c = Cell { Left: 0, Right: 0 }; Apply(change c, OnlyLeft); return c.Left; }

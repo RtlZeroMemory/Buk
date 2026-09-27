@@ -574,10 +574,15 @@ type CheckedArithmeticSemanticTests() =
                 "module Main; struct Cell[T] { Value: T; } export func Main(): i32 { let read: scoped func(item: Cell[i32]): i32 = |item| item.Value; return read(Cell[i32] { Value: 42 }); }"
             |> Helpers.get
 
+        // MIR produces access summaries (BORROW-OWNERS-001 S1b, BA6).
+        let builtins = Helpers.builtins program.Module.Context
+        let verified = Hir.lower program |> Hir.verify builtins |> Helpers.get
+
         let accesses =
-            program.Module.Functions
-            @ (program.Module.FunctionTemplates |> List.map _.Function)
-            |> List.collect (fun function' -> AccessSummary.accesses function'.AccessSummary)
+            (Helpers.contracts builtins verified).Functions
+            |> Map.values
+            |> Seq.toList
+            |> List.collect (fun contract -> AccessSummary.accesses contract.AccessSummary)
 
         Assert.Contains(
             { AccessKind = AccessLook

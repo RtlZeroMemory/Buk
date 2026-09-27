@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 10
+// BORROW-OWNERS-001 S1b: a Look parameter whose type may become a write token (a type
+// parameter) may state a Change ceiling (AccessSummary.admits, OD2b): MIR infers Change
+// for the Look pass of `x`, and the stated clause must be able to cover it.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Fwd[T](x: T, g: func(x: T)) [access change x, access look g] { g(x); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    Fwd(m, W);
+    return i32.From(a[0]) + 3;
+}

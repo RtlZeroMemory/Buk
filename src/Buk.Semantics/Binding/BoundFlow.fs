@@ -2,10 +2,11 @@
 // BoundFlow owns source-independent bound-body dependency, local and flow facts.
 // What it does:
 // Collects local occurrences, retained-owner candidates, captured failures, storage exits and divergence,
-// plus application dependencies for generated bodies and cleanup consumers. Owns the one
-// receiver-change classification of expressions (changedReceiver, over BoundOperation's
-// operator classes) that access-summary inference and closure capture inference share,
-// and the one place-root spine (placeRoot).
+// plus application dependencies for generated bodies and cleanup consumers. Owns the
+// receiver-change classification of bound expressions (changedReceiver, over
+// BoundOperation's operator classes) that closure capture inference reads, and the one
+// place-root spine (placeRoot). MIR's access inference reads the same classification of
+// MIR operators (MirOperation).
 // Why and how:
 // One structural child view (expressionChildren) serves every demand collector:
 // calls, interface calls, drain targets and application locals add their own
@@ -24,8 +25,7 @@ module internal BoundFlow =
     // operator, or the source of an exclusive borrow it creates. The operators are
     // classified once, exhaustively, by BoundOperation (unaryChangesReceiver,
     // binaryReceiverChange); `exclusiveView` says whether a span narrowing produces a
-    // mutable span. This one classification serves access-summary inference and
-    // closure capture inference.
+    // mutable span. Closure capture inference reads it.
     let changedReceiver (exclusiveView: TypeId -> bool) (expression: BoundExpression) =
         match expression.Kind with
         | BoundUnary(operation, receiver) when BoundOperation.unaryChangesReceiver operation -> Some receiver

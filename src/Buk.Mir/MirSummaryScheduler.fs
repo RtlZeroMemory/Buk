@@ -1,15 +1,16 @@
 // What this file is:
 // MirSummaryScheduler is the one producer of the body-derived boundary contracts of
 // local functions (decision BA6): result relations and retention (P3), forwarded
-// associated relations (P3b) and application contracts (P3c); access summaries (P5)
-// are still the binder's until P5 moves here.
+// associated relations (P3b), application contracts (P3c) and access summaries (P5).
 // What it does:
 // Orders the local call graph (bodies, templates, closure thunks, and the members of a
 // conformance with a forwarded relation for its interface's callers) into strongly
 // connected components, callees first, and infers each component's contracts to a
 // fixed point from the bottom state with MirRelationInference, reading final
-// contracts outside the component and the component's own iterates inside it. It
-// records each contract's state for admission and re-derives Verified ones (P6).
+// contracts outside the component and the component's own iterates inside it. Access
+// summaries follow the binder's mode-based rule on each body, with no fixed point. It
+// records each contract's state for admission, re-derives Verified ones and checks
+// stated ones and refinements (P6).
 // Why and how:
 // A component's iterates are Provisional: they live only in this module's fixed point
 // and never reach a function record, a projection or another phase. Iteration starts
@@ -651,8 +652,433 @@ module internal MirSummaryScheduler =
               | _ -> () ]
         |> List.distinct
 
-    /// A program whose contracts the summary scheduler produced, and the state of each
-    /// SemanticGeneric body-bearing function's and template's relation contract.
+    // P5, access contracts (coordinator decision 3 of BORROW-OWNERS-001): the binder's
+    // mode-based rule, moved to MIR. An access reads parameter modes at passes, callable
+    // contracts at callable calls, and no callee summary, so it needs no fixed point;
+    // transitive narrowing through callee summaries is not part of it. The one intended
+    // difference from the binder is a soundness fix: a local copy of a value that may hold
+    // a write token is an access path to the place it was copied from.
+
+    /// One inferred access and the MIR point that performs it: (block, instruction index,
+    /// or the instruction count for its terminator); None for a Take parameter's own root.
+    type private WitnessedAccess =
+        { Access: BoundaryAccess
+          Point: (BlockId * int) option }
+
+    // The facts access inference reads besides one function.
+    type private AccessProgram =
+        { TypeDefinitions: Map<TypeId, MirTypeDefinition>
+          FieldNames: Map<FieldId, string>
+          SourceLocals: Set<FunctionId * LocalId>
+          // A directly held write token, or a type parameter, associated type or applied
+          // type-constructor parameter, which may be one once substituted
+          // (AccessSummary.instantiate reads each instance).
+          LendsWrite: TypeId -> bool
+          // Whether a value of the type may hold a write token: one that lends write, or a
+          // composite with a writable or undetermined borrowed path. A copy of such a value
+          // keeps its write authority.
+          CarriesWrite: TypeId -> bool }
+
+    let private accessProgram (relations: RelationProgram) (body: UncheckedMir) =
+        let typeDefinitions = relations.TypeDefinitions
+        let parameters = typeParameters body
+
+        let slots =
+            body.Interfaces
+            |> List.collect (fun interface' ->
+                (interface'.AssociatedTypes |> List.map fst)
+                @ (interface'.AssociatedConstructors |> List.map (fst >> _.TypeId)))
+            |> Set.ofList
+            |> Set.union parameters
+
+        let applied =
+            body.TypeApplications
+            |> List.filter (fun application -> slots.Contains application.TemplateTypeId)
+            |> List.map _.TypeId
+            |> Set.ofList
+
+        let definitions =
+            (typeDefinitions |> Map.values |> Seq.toList)
+            @ (body.TypeTemplates |> List.map _.Definition)
+
+        let lendsWrite typeId =
+            MirParameterPassing.writeToken typeDefinitions typeId
+            || slots.Contains typeId
+            || applied.Contains typeId
+
+        let writableShape typeId =
+            match relations.Classifier.BorrowShape typeId with
+            | WritableBorrow
+            | UnknownBorrow -> true
+            | NoBorrow
+            | ReadOnlyBorrow
+            | BorrowPaths _ -> false
+
+        { TypeDefinitions = typeDefinitions
+          FieldNames =
+            definitions
+            |> List.collect (fun definition -> definition.Fields @ (definition.Cases |> List.collect _.Fields))
+            |> List.map (fun field -> field.FieldId, field.Name)
+            |> Map.ofList
+          SourceLocals = Set.ofList body.SourceLocals
+          LendsWrite = lendsWrite
+          CarriesWrite =
+            fun typeId ->
+                lendsWrite typeId
+                || writableShape typeId
+                || (match relations.Classifier.BorrowShape typeId with
+                    | BorrowPaths paths -> paths |> List.exists (fun (_, leaf) -> lendsWrite leaf || writableShape leaf)
+                    | NoBorrow
+                    | ReadOnlyBorrow
+                    | WritableBorrow
+                    | UnknownBorrow -> false) }
+
+    // The accesses of one body to its parameters' places. A place is a parameter local
+    // with a field path; an element names its whole array, a view read the view it reads
+    // through. A compiler temporary stands for the value lowering stored in it, and a
+    // local copy of a write token for the places it was copied from (`aliases` below).
+    // Paths stop at opaque storage; parameter modes cap each kind.
+    let private witnessedAccesses (program: AccessProgram) (function': MirFunction) =
+        let offset = if function'.HasReceiver then 1 else 0
+
+        let rootAt index =
+            if function'.HasReceiver && index = 0 then
+                ReceiverRoot
+            else
+                ParameterRoot(index - offset)
+
+        let roots =
+            function'.Parameters
+            |> List.mapi (fun index parameter -> parameter.LocalId, rootAt index)
+            |> Map.ofList
+
+        let parameterAt root =
+            match root with
+            | ReceiverRoot when function'.HasReceiver -> function'.Parameters |> List.tryHead
+            | ParameterRoot index when index >= 0 -> function'.Parameters |> List.tryItem (index + offset)
+            | _ -> None
+
+        let blocks =
+            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+        let mutableLocals = mutableLocals function'
+
+        let lendsWrite = program.LendsWrite
+
+        let declared =
+            function'.Blocks
+            |> List.collect _.Instructions
+            |> List.choose (function
+                | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
+                | _ -> None)
+            |> Map.ofList
+
+        // The locals that stand for the values stored in them. A compiler temporary (not a
+        // source local) stored once stands for its value, so a snapshot argument or an
+        // element address is the place the binder saw. A source local (`let` or `var`)
+        // whose value may hold a write token stands for every value stored in it: a copied
+        // token writes its referent, so an access through the copy is an access of the
+        // place it was copied from (the soundness fix of this port; the binder lost it). A
+        // copy of any other value carries no authority over its source: its read was
+        // recorded where it was copied.
+        let aliases =
+            function'.Blocks
+            |> List.collect _.Instructions
+            |> List.choose (function
+                | MirStoreLocal(local, value)
+                | MirSnapshotLocal(local, value) when not (roots.ContainsKey local) -> Some(local, value)
+                | _ -> None)
+            |> List.groupBy fst
+            |> List.choose (fun (local, stores) ->
+                let values = stores |> List.map snd
+
+                if program.SourceLocals.Contains(function'.FunctionId, local) then
+                    if Map.tryFind local declared |> Option.exists program.CarriesWrite then
+                        Some(local, values)
+                    else
+                        None
+                elif values.Length = 1 && not (mutableLocals.Contains local) then
+                    Some(local, values)
+                else
+                    None)
+            |> Map.ofList
+
+        // The parameter places a value names (several through a `var` token copy).
+        let rec places visited (value: MirValue) : BoundaryPlace list =
+            match value.Kind with
+            | MirLoadLocal local ->
+                match Map.tryFind local roots with
+                | Some root -> [ { Root = root; Path = [] } ]
+                | None when Set.contains local visited -> []
+                | None ->
+                    Map.tryFind local aliases
+                    |> Option.defaultValue []
+                    |> List.collect (places (Set.add local visited))
+            | MirField(parent, field) ->
+                match Map.tryFind field program.FieldNames with
+                | Some name ->
+                    places visited parent
+                    |> List.map (fun parent ->
+                        { parent with
+                            Path = parent.Path @ [ name ] })
+                | None -> []
+            | MirBinary(parent, MirFixedArrayIndex, _)
+            | MirUnary(MirViewRead, parent)
+            | MirPass(_, _, _, _, parent)
+            | MirTransfer(_, _, parent) -> places visited parent
+            // A checked element address: the terminator that computed it.
+            | MirInvokeSuccess _ ->
+                MirFacts.checkedPredecessorValue blocks value
+                |> Option.map (places visited)
+                |> Option.defaultValue []
+            // Not rooted at a parameter: the callers walk the operands.
+            | _ -> []
+
+        let normalize target =
+            let rec visiblePath typeId accepted remaining =
+                match remaining, Map.tryFind typeId program.TypeDefinitions with
+                | [], _ -> accepted
+                | _, Some { Kind = MirOpaque _ } -> accepted
+                | name :: rest, Some definition ->
+                    definition.Fields
+                    |> List.tryFind (fun field -> field.Name = name)
+                    |> Option.map (fun field -> visiblePath field.Type (accepted @ [ name ]) rest)
+                    |> Option.defaultValue accepted
+                | _ -> accepted
+
+            { target with
+                Path =
+                    parameterAt target.Root
+                    |> Option.map (fun parameter -> visiblePath parameter.Type [] target.Path)
+                    |> Option.defaultValue target.Path }
+
+        let accesses = ResizeArray<WitnessedAccess>()
+        let mutable point = None
+
+        let record kind target =
+            accesses.Add
+                { Access =
+                    { AccessKind = kind
+                      Target = normalize target }
+                  Point = point }
+
+        // A Look parameter is only read, except a directly held write token (or a type
+        // that may be one, `lendsWrite`): it lends exclusive authority over its referent
+        // (OD2b), so a write, a Take or an invalidation through it is a Change of the
+        // token's place. A Change parameter cannot be consumed: its Take is a Change.
+        let add kind value =
+            places Set.empty value
+            |> List.iter (fun target ->
+                let kind =
+                    match
+                        parameterAt target.Root
+                        |> Option.map (fun parameter -> parameter.Mode, lendsWrite parameter.Type),
+                        kind
+                    with
+                    | Some(Look, true), (AccessChange | AccessTake | AccessInvalidate) -> AccessChange
+                    | Some(Look, _), _ -> AccessLook
+                    | Some(Change, _), (AccessTake | AccessInvalidate) -> AccessChange
+                    | _ -> kind
+
+                record kind target)
+
+        // The access a value passed (or captured) with `mode` performs. A write token (or
+        // a value that may be one) passed or captured by Look lends exclusive authority
+        // over its referent (OD2b): the callee or the deferred body may write it.
+        let passKind mode typeId =
+            match mode with
+            | Look when lendsWrite typeId -> AccessChange
+            | Look -> AccessLook
+            | Change -> AccessChange
+            | Take -> AccessTake
+
+        // A callable call performs its contract's accesses on the arguments it passes.
+        let callableAccesses (callable: MirValue) (arguments: MirValue list) =
+            match Map.tryFind callable.Type program.TypeDefinitions with
+            | Some { Kind = MirCallable contract } ->
+                contract.AccessSummary
+                |> AccessSummary.accesses
+                |> List.iter (fun access ->
+                    match access.Target.Root with
+                    | ParameterRoot index when index >= 0 ->
+                        arguments
+                        |> List.tryItem index
+                        |> Option.map (places Set.empty)
+                        |> Option.defaultValue []
+                        |> List.iter (fun target ->
+                            record
+                                access.AccessKind
+                                { target with
+                                    Path = target.Path @ access.Target.Path })
+                    | _ -> ())
+            | _ -> ()
+
+        // The place a value changes where it evaluates: the receiver of a mutating
+        // operator, or the source of an exclusive borrow it creates.
+        let changedReceiver (value: MirValue) =
+            match value.Kind with
+            | MirUnary(operation, receiver) when MirOperation.unaryChangesReceiver operation -> Some receiver
+            | MirBinary(receiver, operation, _) when
+                match MirOperation.binaryReceiverChange operation with
+                | ReceiverChange.Changed -> true
+                | ReceiverChange.ChangedWhenExclusive ->
+                    MirParameterPassing.writeToken program.TypeDefinitions value.Type
+                | ReceiverChange.Unchanged -> false
+                ->
+                Some receiver
+            | _ -> None
+
+        let rec expression (value: MirValue) =
+            match changedReceiver value with
+            | Some receiver ->
+                add AccessChange receiver
+                MirValue.children value |> List.iter expression
+            | None -> operands value
+
+        and operands (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal _
+            | MirField _ -> passed AccessLook value
+            | MirTransfer(true, _, nested) -> passed AccessTake nested
+            | MirPass(_, mode, _, _, nested) -> passed (passKind mode nested.Type) nested
+            | MirCallableCall(callable, arguments) ->
+                expression callable
+                arguments |> List.iter expression
+                callableAccesses callable arguments
+            // Any other form: its operands, so no nested access is dropped.
+            | _ -> MirValue.children value |> List.iter expression
+
+        // A place used with `kind`, and every access its evaluation performs (H-06).
+        and passed kind (operand: MirValue) =
+            add kind operand
+            placeOperands operand
+
+        // The evaluated parts of a place: its indices and a computed root.
+        and placeOperands (target: MirValue) =
+            match target.Kind with
+            | MirLoadLocal _ -> ()
+            | MirField(parent, _) -> placeOperands parent
+            | MirBinary(parent, MirFixedArrayIndex, index) ->
+                placeOperands parent
+                expression index
+            | _ -> expression target
+
+        let binary left operation right resultType =
+            expression
+                { Kind = MirBinary(left, operation, right)
+                  Type = resultType }
+
+        let instruction =
+            function
+            | MirStoreLocal(local, value) ->
+                Map.tryFind local roots
+                |> Option.iter (fun root -> record AccessChange { Root = root; Path = [] })
+
+                expression value
+            | MirSnapshotLocal(_, value)
+            | MirEvaluate value -> expression value
+            // A field or element store changes the stored place (an element's address is a
+            // temporary that stands for its array).
+            | MirStoreField(local, path, value) ->
+                path
+                |> List.fold
+                    (fun (receiver: MirValue) (owner, field) ->
+                        { Kind = MirField(receiver, field)
+                          Type = owner })
+                    { Kind = MirLoadLocal local
+                      Type = value.Type }
+                |> add AccessChange
+
+                expression value
+            // A deferred body's captures are passed to it where it registers, by the same
+            // rule as a call's arguments (a Look-captured write token is a Change, OD2b).
+            | MirRegisterCleanup(_, MirDeferredThunk(_, captures)) ->
+                captures
+                |> List.iter (fun (local, mode, typeId, _) ->
+                    add
+                        (passKind mode typeId)
+                        { Kind = MirLoadLocal local
+                          Type = typeId })
+            | MirRetireLocal(local, typeId) ->
+                add
+                    AccessTake
+                    { Kind = MirLoadLocal local
+                      Type = typeId }
+            | MirRegisterCleanup(_,
+                                 (MirStaticCleanup _ | MirIntrinsicCleanup _ | MirCallableCleanup _ | MirStaticPlaceCleanup _ | MirIntrinsicPlaceCleanup _ | MirCallablePlaceCleanup _))
+            | MirDeclareLocal _
+            | MirRunCleanups _
+            | MirStorageDead _
+            | MirStorageReclaim _
+            | MirCancellationSnapshot _
+            | MirSuspendPoint _ -> ()
+
+        let terminator =
+            function
+            | MirReturn value
+            | MirFail value
+            | MirBranch(value, _, _)
+            | MirTryResult(value, _, _, _, _) -> expression value
+            | MirInvoke(_, values, _, _)
+            | MirInvokeNoPanic(_, values, _)
+            | MirInvokePanic(_, values, _, _)
+            | MirInvokeFailurePanic(_, values, _, _, _)
+            | MirInterfaceInvoke(_, _, _, values, _, _, _)
+            | MirInterfaceInvokeNoPanic(_, _, _, values, _, _)
+            | MirInterfaceInvokePanic(_, _, _, values, _, _, _)
+            | MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _)
+            | MirBoxCreate(_, _, values, _, _, _)
+            | MirSystemBoxAllocate(_, _, values, _, _, _) -> values |> List.iter expression
+            | MirCallableInvoke(callable, values, _, _, _) ->
+                expression callable
+                values |> List.iter expression
+                callableAccesses callable values
+            // List growth and element replacement change the list they mutate.
+            | MirListReserve(receiver, operand, _, _)
+            | MirSystemListReserve(receiver, operand, _, _)
+            | MirSmallListAdd(receiver, operand, _, _) ->
+                add AccessChange receiver
+                expression receiver
+                expression operand
+            | MirSmallListSet(receiver, index, value, _, _) ->
+                add AccessChange receiver
+                [ receiver; index; value ] |> List.iter expression
+            | MirCheckedBinary(left, operation, right, resultType, _, _) -> binary left operation right resultType
+            | MirCheckedBinaryFailure(left, operation, right, resultType, _, _, _, _, _, bounds, distinct) ->
+                binary left operation right resultType
+                (Option.toList bounds @ Option.toList distinct) |> List.iter expression
+            | MirCheckedRefCount(operation, operand, resultType, _, _) ->
+                expression
+                    { Kind = MirUnary(operation, operand)
+                      Type = resultType }
+            | MirPanic
+            | MirTrap
+            | MirGoto _
+            | MirUnreachable -> ()
+
+        function'.Parameters
+        |> List.iteri (fun index parameter ->
+            if parameter.Mode = Take then
+                record AccessTake { Root = rootAt index; Path = [] })
+
+        for block in function'.Blocks do
+            block.Instructions
+            |> List.iteri (fun index value ->
+                point <- Some(block.Id, index)
+                instruction value)
+
+            block.Terminator
+            |> Option.iter (fun value ->
+                point <- Some(block.Id, block.Instructions.Length)
+                terminator value)
+
+        accesses |> Seq.toList
+
+    let private inferAccess program function' =
+        witnessedAccesses program function' |> List.map _.Access |> AccessSummary.create
+
+    /// A program whose contracts the summary scheduler produced, and the states of each
+    /// SemanticGeneric body-bearing function's and template's relation and access contracts.
     type internal ProducedContracts =
         { Body: UncheckedMir
           States: Map<FunctionId, MirContractStates> }
@@ -851,24 +1277,34 @@ module internal MirSummaryScheduler =
 
             deriveReadyConformances ()
 
-        let contract (function': MirFunction) =
-            (Map.find function'.FunctionId current).Relations
+        // P5: every body and template whose source states no access summary, and that is
+        // not a capsule's published template, gets its inferred summary (Verified); a
+        // stated ceiling stays the contract (Explicit), which P6 checks the body against.
+        let accesses = accessProgram program body
 
+        let accessStated (function': MirFunction) =
+            not (AccessSummary.accesses function'.AccessSummary).IsEmpty
+            || body.ImportedFunctionTemplateIds.Contains function'.FunctionId
+
+        let finished (function': MirFunction) =
+            let current = Map.find function'.FunctionId current
+
+            { function' with
+                Relations = current.Relations
+                AccessSummary =
+                    if accessStated function' then
+                        function'.AccessSummary
+                    else
+                        inferAccess accesses function' }
 
         { Body =
             { body with
-                Functions =
-                    body.Functions
-                    |> List.map (fun function' ->
-                        { function' with
-                            Relations = contract function' })
+                Functions = body.Functions |> List.map finished
                 FunctionTemplates =
                     body.FunctionTemplates
                     |> List.map (fun template ->
                         { template with
-                            Function =
-                                { template.Function with
-                                    Relations = contract template.Function } })
+                            Function = finished template.Function })
                 FunctionApplications =
                     body.FunctionApplications
                     |> List.map (fun application ->
@@ -876,8 +1312,14 @@ module internal MirSummaryScheduler =
                             Relations = applicationContract application })
                 Conformances = conformances }
           States =
+            let stated =
+                owned |> List.filter accessStated |> List.map _.FunctionId |> Set.ofList
+
             states
-            |> Seq.map (fun pair -> pair.Key, { RelationState = pair.Value })
+            |> Seq.map (fun pair ->
+                pair.Key,
+                { RelationState = pair.Value
+                  AccessState = if stated.Contains pair.Key then Explicit else Verified })
             |> Map.ofSeq }
 
     /// P3, P3b and P3c with the schedule's pass budget: a component of `members` bodies
@@ -886,9 +1328,9 @@ module internal MirSummaryScheduler =
     let internal produce builtins body =
         produceWithBudget (fun members sources -> members * sources + 1) builtins body
 
-    /// P6 for relations at SemanticGeneric: every body-bearing function and template has
-    /// exactly one contract state, and a Verified contract equals its body's re-derivation
-    /// against the admitted contracts. Error names the first violation (MIR062: a producer
+    /// P6 at SemanticGeneric: every body-bearing function and template has exactly one
+    /// contract state, and a Verified relation or access contract equals its body's
+    /// re-derivation against the admitted contracts. Error names the first violation (MIR062: a producer
     /// or a forged contract, never the source program). An Unavailable contract is
     /// rejected by the export check (BorrowExports), after the body's own source rules.
     let internal verifyVerified builtins (states: Map<FunctionId, MirContractStates>) (body: UncheckedMir) =
@@ -932,6 +1374,26 @@ module internal MirSummaryScheduler =
                  |> Map.ofList)
                 body.Conformances
 
+        let accesses = accessProgram program body
+
+        // P6 for access: a Verified summary equals its body's re-derivation; a capsule's
+        // published summary covers the consumer's derivation, or the imported fact is
+        // invalid (a stated source ceiling is the program's own SEM201, located below).
+        let accessProblem (function': MirFunction) =
+            let name = $"function#{FunctionId.value function'.FunctionId}"
+
+            match (Map.find function'.FunctionId states).AccessState with
+            | Verified when inferAccess accesses function' <> function'.AccessSummary ->
+                Some $"MIR062 verified access contract of {name} differs from its body"
+            | Explicit when
+                body.ImportedFunctionTemplateIds.Contains function'.FunctionId
+                && not (AccessSummary.refines function'.AccessSummary (inferAccess accesses function'))
+                ->
+                Some $"MIR062 published access contract of capsule template {name} does not cover its body"
+            | Unavailable -> Some $"MIR062 access contract of {name} was not produced"
+            | Verified
+            | Explicit -> None
+
         if ownedIds <> stateIds then
             Error "MIR062 contract states do not cover exactly the body-bearing functions"
         else
@@ -948,18 +1410,19 @@ module internal MirSummaryScheduler =
                     ->
                     Some
                         $"MIR062 verified relation contract of function#{FunctionId.value function'.FunctionId} differs from its body"
-                | _ -> None)
+                | _ -> accessProblem function')
             |> function
                 | Some problem -> Error problem
                 | None -> Ok()
 
-    /// P6's located relation refinements at SemanticGeneric (decision BA6): a conformance
-    /// member whose contract does not refine its interface method's (SEM356, at the
-    /// member), an interface default body whose contract does not refine its method's
-    /// (SEM356, at the body), and a function or closure coerced to a callable type whose
-    /// relations its contract does not refine (SEM359, at the coercion). The verifier keeps
-    /// each refinement as an invariant (MIR027, MIR078, MIR079); this names the source cause
-    /// first. A member that is the interface's default or an application of it is checked
+    /// P6's located refinements at SemanticGeneric (decision BA6): a conformance member
+    /// whose relations or accesses do not refine its interface method's (SEM356, at the
+    /// member), an interface default body whose relations do not refine its method's
+    /// (SEM356, at the body), a function or closure coerced to a callable type whose
+    /// relations or accesses its contract does not refine (SEM359, at the coercion), and
+    /// the first access of a body outside its stated access ceiling (SEM201, at the
+    /// access). The verifier keeps each refinement as an invariant (MIR027, MIR078,
+    /// MIR079); this names the source cause first. A member that is the interface's default or an application of it is checked
     /// at the default body. A body whose contract was not produced (Unavailable) is left to
     /// the export check, which reports its own error (SEM351, SEM358) or MIR062.
     let internal refinementViolations
@@ -1017,6 +1480,14 @@ module internal MirSummaryScheduler =
                             else
                                 Some expected)
                         |> Option.filter (fun expected -> not (RelationDescriptor.refines expected member'.Relations))
+                        |> Option.orElseWith (fun () ->
+                            if
+                                not (AccessSummary.accesses method'.AccessSummary).IsEmpty
+                                && not (AccessSummary.refines method'.AccessSummary member'.AccessSummary)
+                            then
+                                Some method'.Relations
+                            else
+                                None)
                         |> Option.map (fun _ -> violation ConformanceRelationNotRefined target None)
                     | _ -> None))
 
@@ -1040,13 +1511,13 @@ module internal MirSummaryScheduler =
                     not (RelationDescriptor.refines method'.Relations template.Relations))
                 |> Option.map (fun template -> violation ConformanceRelationNotRefined template.FunctionId None))
 
-        let targetRelations target =
+        let targetContract target =
             Map.tryFind target functions
-            |> Option.map _.Relations
+            |> Option.map (fun function' -> function'.Relations, function'.AccessSummary)
             |> Option.orElseWith (fun () ->
                 body.ImportedFunctions
                 |> List.tryFind (fun imported -> imported.FunctionId = target)
-                |> Option.map _.Relations)
+                |> Option.map (fun imported -> imported.Relations, imported.AccessSummary))
 
         // The classifier the verifier's callable check uses, so this rule fires exactly
         // where that invariant would.
@@ -1066,14 +1537,24 @@ module internal MirSummaryScheduler =
                 | MirClosedThunk(target, captures, _, _, _) -> Some(target, captures.Length, Some target)
                 | _ -> None
 
+            // The access ceiling of the callable type, when it states one, must cover the
+            // target's accesses (formerly HIR's check), as its relations must admit its
+            // result relations.
+            let accessesRefined (contract: CallableContract) captureCount access =
+                (AccessSummary.accesses contract.AccessSummary).IsEmpty
+                || AccessSummary.refines
+                    contract.AccessSummary
+                    (AccessSummary.closureParametersAsEnvironment captureCount access)
+
             match coerced, Map.tryFind value.Type program.TypeDefinitions with
             | Some(target, captureCount, closure), Some { Kind = MirCallable contract } ->
-                targetRelations target
-                |> Option.bind (
-                    RelationDescriptor.closureParametersAsEnvironment captureCount
-                    >> Result.toOption
-                )
-                |> Option.filter (CallableContract.admits classifier contract >> not)
+                targetContract target
+                |> Option.filter (fun (relations, access) ->
+                    match RelationDescriptor.closureParametersAsEnvironment captureCount relations with
+                    | Ok relations ->
+                        not (CallableContract.admits classifier contract relations)
+                        || not (accessesRefined contract captureCount access)
+                    | Error _ -> false)
                 |> Option.map (fun _ -> closure)
             | _ -> None
 
@@ -1098,4 +1579,21 @@ module internal MirSummaryScheduler =
                             | None ->
                                 violation CallableRelationNotRefined function'.FunctionId (Some(block.Id, index))))))
 
-        members @ underived @ defaults @ coercions
+        // SEM201 at the first access of a body outside its stated ceiling (a capsule's
+        // published contract is checked as an imported fact, in verifyVerified).
+        let accesses = accessProgram program body
+
+        let ceilings =
+            body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+            |> List.filter (fun function' ->
+                (Map.tryFind function'.FunctionId states
+                 |> Option.exists (fun state -> state.AccessState = Explicit))
+                && not (body.ImportedFunctionTemplateIds.Contains function'.FunctionId))
+            |> List.choose (fun function' ->
+                witnessedAccesses accesses function'
+                |> List.tryFind (fun witnessed ->
+                    not (AccessSummary.refines function'.AccessSummary (AccessSummary.create [ witnessed.Access ])))
+                |> Option.map (fun witnessed ->
+                    violation AccessOutsideStatedSummary function'.FunctionId witnessed.Point))
+
+        members @ underived @ defaults @ coercions @ ceilings

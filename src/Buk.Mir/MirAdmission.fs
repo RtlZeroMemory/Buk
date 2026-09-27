@@ -25,33 +25,48 @@ type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReady
 module internal MirAdmission =
     let private bodyFingerprint (body: UncheckedMir) = StructuralFingerprint.ofValue body
 
-    // P6's contract checks at SemanticGeneric: every Verified contract re-derives from its
-    // body (MIR062), then a contract that does not refine what its source states is the
-    // program's error, which dominates the verifier's invariant for the same refinement.
-    let private verifyContracts builtins authority body =
+    // P6's refinement check at SemanticGeneric: a contract that does not refine what its
+    // source states is the program's error, which dominates the verifier's invariant for
+    // the same refinement.
+    let private verifyRefinement builtins (authority: EventEffectAuthority) authenticated =
+        match MirSummaryScheduler.refinementViolations builtins authority.ContractStates authenticated with
+        | [] -> Ok authenticated
+        | rules ->
+            Error(
+                BorrowDiagnostics.rejection
+                    "MIR062 a contract does not refine its stated contract"
+                    { Borrows = []
+                      Suspensions = []
+                      Rules = rules }
+            )
+
+    // P6's re-derivation at SemanticGeneric: every Verified contract re-derives from its
+    // body (MIR062). It runs after the structural verifier, because inference presumes a
+    // well-formed body; an accepted body passes both, so the order only decides which
+    // invariant a forged body reports first.
+    let private verifyDerivation phase builtins (authority: EventEffectAuthority) (verified: UncheckedMir) =
+        if phase = SemanticGeneric then
+            MirSummaryScheduler.verifyVerified builtins authority.ContractStates verified
+            |> Result.map (fun () -> verified)
+            |> Result.mapError InvariantViolation
+        else
+            Ok verified
+
+    // P6's contract checks alone, for a view that may hold loan errors (checkedContracts).
+    let private verifyContracts builtins (authority: EventEffectAuthority) body =
         MirAuthority.verifyEventEffectAuthority authority body
-        |> Result.bind (fun authenticated ->
-            MirSummaryScheduler.verifyVerified builtins authority.ContractStates authenticated
-            |> Result.map (fun () -> authenticated))
+        |> Result.mapError InvariantViolation
+        |> Result.bind (verifyDerivation SemanticGeneric builtins authority)
+        |> Result.bind (verifyRefinement builtins authority)
+
+    let private verifyWithWork checkWork phase builtins (authority: EventEffectAuthority) body =
+        MirAuthority.verifyEventEffectAuthority authority body
         |> Result.mapError InvariantViolation
         |> Result.bind (fun authenticated ->
-            match MirSummaryScheduler.refinementViolations builtins authority.ContractStates authenticated with
-            | [] -> Ok authenticated
-            | rules ->
-                Error(
-                    BorrowDiagnostics.rejection
-                        "MIR062 a relation contract does not refine its stated contract"
-                        { Borrows = []
-                          Suspensions = []
-                          Rules = rules }
-                ))
-
-    let private verifyWithWork checkWork phase builtins authority body =
-        (if phase = SemanticGeneric then
-             verifyContracts builtins authority body
-         else
-             MirAuthority.verifyEventEffectAuthority authority body
-             |> Result.mapError InvariantViolation)
+            if phase = SemanticGeneric then
+                verifyRefinement builtins authority authenticated
+            else
+                Ok authenticated)
         |> Result.bind (
             MirVerification.verifyUncheckedWithWork
                 checkWork
@@ -69,9 +84,10 @@ module internal MirAdmission =
                 authority.SealedOwnedTypes
                 authority.ContractStates
         )
+        |> Result.bind (verifyDerivation phase builtins authority)
 
-    /// Lowers verified HIR and produces its body-derived contracts (P3, P3b, P3c: the
-    /// summary scheduler is their one producer, decision BA6); the authority keeps each
+    /// Lowers verified HIR and produces its body-derived contracts (P3, P3b, P3c and P5:
+    /// the summary scheduler is their one producer, decision BA6); the authority keeps each
     /// contract's state for P6.
     let lower builtins verifiedHir : MirBody<SemanticGenericState> =
         let produced =
@@ -84,7 +100,7 @@ module internal MirAdmission =
         )
 
     /// The body-derived contracts projection publishes (P8): each body-bearing function's
-    /// and template's relation contract with its state, and each conformance's associated
+    /// and template's relation and access contracts with their states, and each conformance's associated
     /// relations, exactly as the summary scheduler left them. A host reads it only from a
     /// body it has admitted (instantiation verifies SemanticGeneric first); a host that
     /// does not compile the body uses verifiedContracts.
@@ -95,8 +111,10 @@ module internal MirAdmission =
                 Map.tryFind function'.FunctionId authority.ContractStates
                 |> Option.map (fun states ->
                     function'.FunctionId,
-                    { State = states.RelationState
-                      Relations = function'.Relations }))
+                    { RelationState = states.RelationState
+                      Relations = function'.Relations
+                      AccessState = states.AccessState
+                      AccessSummary = function'.AccessSummary }))
             |> Map.ofList
           Conformances =
             body.Conformances
@@ -110,7 +128,8 @@ module internal MirAdmission =
         verifyWithWork ignore SemanticGeneric builtins authority body
         |> Result.map (fun _ -> contracts generic)
 
-    /// The contract table after P6's contract checks alone (re-derivation, SEM356/SEM359),
+    /// The contract table after P6's contract checks alone (re-derivation, SEM201, SEM356,
+    /// SEM359),
     /// for a session's public view of a module whose bodies may still hold loan errors
     /// (explanation, API comparison): it publishes nothing, and a stated contract is shown
     /// as its source states it.

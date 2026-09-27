@@ -891,7 +891,12 @@ type MirBorrowTests() =
                 )
             | Ok _ -> failwith "borrowed selected result escaped into field storage"
         else
-            result |> Helpers.get
+            // The ownership verifier admits the independent store. The forgery moves the
+            // store from `Count` to `Saved`, so P6's access re-derivation, which runs after
+            // the verifier (BORROW-OWNERS-001 S1b), is what rejects the forged body.
+            match result with
+            | Error problem -> Assert.Contains("MIR062 verified access contract", problem)
+            | Ok _ -> failwith "a forged body kept an access contract it does not derive"
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR"); Trait("Category", "Callable")>]
     member _.``lowered fallible use requires cleanup on every controlled exit``(removeAll: bool) =

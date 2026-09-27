@@ -546,11 +546,8 @@ module internal PackageCompilation =
                     "leaf-hir-lower-verify",
                     fun () ->
                         Hir.lower program
-                        |> Hir.verifyClassified false builtins
-                        |> Result.mapError (fun rejection ->
-                            match HirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) rejection with
-                            | Ok diagnostic -> UserDiagnostics [ Diagnostics.localize snapshot.Sources diagnostic ]
-                            | Error problem -> InfrastructureFailure problem)
+                        |> Hir.verifyLibrary builtins
+                        |> Result.mapError InfrastructureFailure
                 )
                 |> Result.bind (fun hir ->
                     work.Queries.Measure(

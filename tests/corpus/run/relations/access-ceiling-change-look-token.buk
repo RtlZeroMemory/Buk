@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 70
+// BORROW-OWNERS-001 S1b: a stated access clause is admitted by the one table
+// (AccessSummary.admits) that MIR and both `.bki` verifiers read. A write token passed
+// by Look lends exclusive authority over its referent (OD2b), so `[access change s]` on
+// a Look MutableSpan parameter is a valid ceiling, and it covers the inferred Change.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Set(s: MutableSpan[u8]) [access change s] { W(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    Set(m);
+    return i32.From(a[0]) * 10;
+}

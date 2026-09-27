@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM201 @ 7:1
+// BORROW-OWNERS-001 S1b boundary: a Look parameter of plain data (no write token, no
+// type that may become one) lends no write authority, so a stated Change ceiling on it
+// is still rejected by the one admission table (AccessSummary.admits).
+module Main;
+func Touch(p: Point) [access change p] { let v = p.X; }
+struct Point { X: i32; }
+export func Main(): i32 { let p = Point { X: 4 }; Touch(p); return p.X; }

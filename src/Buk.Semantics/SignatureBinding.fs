@@ -151,6 +151,7 @@ module internal SignatureBinding =
         (parameters: ParameterSyntax list)
         (validatePath: BoundaryRoot -> string list -> bool)
         (writeToken: BoundaryRoot -> bool)
+        (lendsWrite: BoundaryRoot -> bool)
         (sourceLends: BoundaryPlace -> bool)
         (resolveApplied: string -> AssociatedRelationValue option)
         (items: BracketItemSyntax list)
@@ -480,14 +481,14 @@ module internal SignatureBinding =
                     | "retain" -> Ok AccessRetain
                     | _ -> Error "access kind must be look, change, take, invalidate, or retain"
 
+                // The one admission table (AccessSummary.admits) that MIR and both `.bki`
+                // verifiers read: a Look parameter that is, or may become, a write token
+                // may carry a Change (OD2b), so a stated ceiling can cover what MIR infers.
                 map2 (fun kind place -> kind, place) kind (bindPlace placeTokens)
                 |> Result.bind (fun (kind, place) ->
-                    match kind, sourceMode place with
-                    | AccessLook, Some _
-                    | AccessRetain, Some _
-                    | AccessChange, Some Change
-                    | AccessInvalidate, Some Change
-                    | AccessTake, Some Take -> Ok { AccessKind = kind; Target = place }
+                    match sourceMode place with
+                    | Some mode when AccessSummary.admits (lendsWrite place.Root) mode kind ->
+                        Ok { AccessKind = kind; Target = place }
                     | _ -> Error $"access {kind.ToString().Substring(6).ToLowerInvariant()} lacks parameter authority")
             | _ -> Error "access contract must be 'access <kind> <place>'"
 

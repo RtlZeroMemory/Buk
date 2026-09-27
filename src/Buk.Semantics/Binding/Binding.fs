@@ -1364,26 +1364,6 @@ module Binding =
                                 generativeFacts
                                 effectFinalizedFunctionTemplates
 
-                            // A generic parameter or an associated type: whether it is a
-                            // write token is known only after substitution.
-                            let undeterminedType typeId =
-                                (SemanticTypeCatalog.tryParameter typeCatalog typeId).IsSome
-                                || (match applicationsById.TryGetValue typeId with
-                                    | true, { Template = AssociatedTemplate _ | ParameterTemplate _ } -> true
-                                    | _ -> false)
-
-                            let inferAccessSummary =
-                                FunctionSummaries.prepareAccess tree errors definitionsById undeterminedType
-
-                            let accessFinalizedFunctions =
-                                effectFinalizedFunctions |> List.map inferAccessSummary
-
-                            let accessFinalizedFunctionTemplates =
-                                effectFinalizedFunctionTemplates
-                                |> List.map (fun template ->
-                                    { template with
-                                        Function = inferAccessSummary template.Function })
-
                             let finalizedFunctions, finalizedFunctionTemplates =
                                 ExecutionBinding.finalize
                                     { Tree = tree
@@ -1401,8 +1381,8 @@ module Binding =
                                       Interfaces = semanticInterfaces
                                       InterfacesById = semanticInterfacesById
                                       Conformances = semanticConformances }
-                                    accessFinalizedFunctions
-                                    accessFinalizedFunctionTemplates
+                                    effectFinalizedFunctions
+                                    effectFinalizedFunctionTemplates
 
                             let finalizedInterfaces =
                                 FunctionSummaries.finalizeInterfaces publication semanticInterfaces semanticConformances

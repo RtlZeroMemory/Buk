@@ -1,14 +1,17 @@
 // What this file is:
-// Focused tests of relation-contract production on MIR (decision BA6, the P0-P8 schedule,
-// S1a: relations; access summaries stay the binder's until S1b).
+// Focused tests of contract production on MIR (decision BA6, the P0-P8 schedule): result
+// relations (S1a) and access summaries (P5, S1b).
 // What it does:
 // Checks that a recursive component converges from the bottom state, that an exhausted
 // pass budget gives the conservative ceiling as an Explicit contract, that re-verification
 // rejects a forged Verified contract, that an application reads its template's substituted
 // contract, that a conformance member adopts its slot's contract, that an element store
-// retains, that HIR holds no inferred relations, and that projection accepts only a
-// contract table covering exactly the verified bodies (BKI225), and that the component
-// search orders a deep chain without recursion.
+// retains, that HIR holds no inferred relations or accesses, and that projection accepts
+// only a contract table covering exactly the verified bodies (BKI225), and that the
+// component search orders a deep chain without recursion. For access summaries: the
+// binder's mode-based rule on MIR (field, element, nested pass, Take root, write token,
+// defer capture), re-verification of a forged Verified summary, a stated ceiling kept
+// Explicit, and SEM201 located at the access outside a stated ceiling.
 // Why and how:
 // Each test binds a small module, verifies HIR, lowers it (the scheduler runs in
 // MirAdmission.lower) and reads the admitted contract table, or forges one input.
@@ -62,7 +65,7 @@ type SummaryProductionTests() =
 
         for name in [ "Pick"; "Other" ] do
             let contract = table.Functions[functionId hir name]
-            Assert.Equal(Verified, contract.State)
+            Assert.Equal(Verified, contract.RelationState)
             // Both terminating paths' sources, from both members, through the cycle.
             Assert.Equal<Set<BoundaryRoot>>(Set.ofList [ ParameterRoot 0; ParameterRoot 1 ], borrowedSources contract)
 
@@ -73,7 +76,7 @@ type SummaryProductionTests() =
                 "Walk"
                 "module Main; func Walk(items: [u8; 8], other: [u8; 8], n: i32): Span[u8] { if n <= 0 { return items.AsSpan(); } return Walk(items, other, n - 1); } export func Main(): i32 { return 42; }"
 
-        Assert.Equal(Verified, walk.State)
+        Assert.Equal(Verified, walk.RelationState)
         Assert.Equal<Set<BoundaryRoot>>(Set.ofList [ ParameterRoot 0 ], borrowedSources walk)
 
     [<Fact; Trait("Category", "BorrowCore")>]
@@ -140,7 +143,7 @@ type SummaryProductionTests() =
                 "module Main; view struct TestView { Value: i32; } func Pick(left: TestView, right: TestView): TestView [borrows(result, left), borrows(result, right)] { return left; } export func Main(): i32 { return 42; }"
 
         let generic = Pipeline.lower builtins hir
-        Assert.Equal(Explicit, (Pipeline.contracts generic).Functions[functionId hir "Pick"].State)
+        Assert.Equal(Explicit, (Pipeline.contracts generic).Functions[functionId hir "Pick"].RelationState)
 
         Pipeline.instantiate generic
         |> Result.mapError MirRejection.message
@@ -196,7 +199,7 @@ type SummaryProductionTests() =
             |> List.find (fun method' -> not (RelationDescriptor.relations method'.Relations).IsEmpty)
 
         let member' = table.Functions[functionId hir "Borrow"]
-        Assert.Equal(Verified, member'.State)
+        Assert.Equal(Verified, member'.RelationState)
         // Its own inference is an owned result, which the slot's borrow covers.
         Assert.Equal(slot.Relations, member'.Relations)
 
@@ -210,6 +213,110 @@ type SummaryProductionTests() =
         Assert.Contains(BackedBy(parameter 0, [ parameter 1 ]), RelationDescriptor.relations put.Relations)
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``P5 infers the binder's mode-based access summary on MIR``() =
+        let hir, table =
+            contracts
+                "module Main; func Bump(change x: u8) { x = x + 1; } func Inner(change x: [u8; 4]): i32 { x[0] = 7; return 0; } func Outer(n: i32): i32 { return n; } func Poke(s: MutableSpan[u8]) { return; } struct State { Bytes: [u8; 4]; Count: u8; func Touch(change self) { Bump(change self.Bytes[0]); } func Step(change self) { self.Count = self.Count + 1; } func Read(self): u8 { return self.Count; } } func Nested(change p: [u8; 4]): i32 { let z = Outer(Inner(change p)); return z; } func Consume(take state: State): u8 { return state.Count; } func Lend(s: MutableSpan[u8]) { Poke(s); } func Later(change x: u8) { defer { x = 1; } return; } func LaterToken(x: MutableSpan[u8]) { defer { Poke(x); } return; } export func Main(): i32 { return 42; }"
+
+        let receiver path = { Root = ReceiverRoot; Path = path }
+
+        let summary name =
+            let contract = table.Functions[functionId hir name]
+            Assert.Equal(Verified, contract.AccessState)
+            AccessSummary.accesses contract.AccessSummary
+
+        let access kind target = { AccessKind = kind; Target = target }
+
+        // An element pass is a Change of the whole array field; a field store and a field
+        // read name their field.
+        Assert.Equal<BoundaryAccess list>([ access AccessChange (receiver [ "Bytes" ]) ], summary "Touch")
+        Assert.Equal<BoundaryAccess list>([ access AccessChange (receiver [ "Count" ]) ], summary "Step")
+        Assert.Equal<BoundaryAccess list>([ access AccessLook (receiver [ "Count" ]) ], summary "Read")
+        // A Change pass nested in another call's argument (H-06).
+        Assert.Equal<BoundaryAccess list>([ access AccessChange (parameter 0) ], summary "Nested")
+        // A Take parameter records Take of its root.
+        Assert.Equal<BoundaryAccess list>([ access AccessTake (parameter 0) ], summary "Consume")
+        // A write token passed by Look lends its referent: a Change (OD2b).
+        Assert.Equal<BoundaryAccess list>([ access AccessChange (parameter 0) ], summary "Lend")
+        // A deferred block's capture accesses by its capture mode.
+        Assert.Equal<BoundaryAccess list>([ access AccessChange (parameter 0) ], summary "Later")
+        // A write token captured by Look is passed to the deferred body by the call rule:
+        // a Change (OD2b), not a Look.
+        Assert.Equal<BoundaryAccess list>([ access AccessChange (parameter 0) ], summary "LaterToken")
+        Assert.Empty(summary "Poke")
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``re-verification rejects a Verified access summary that differs from its body``() =
+        let builtins, hir =
+            verified
+                "module Main; struct State { Count: u8; Other: u8; func Step(change self) { self.Count = self.Count + 1; } } export func Main(): i32 { return 42; }"
+
+        let step = functionId hir "Step"
+        let produced = MirSummaryScheduler.produce builtins (MirLowering.lower builtins hir)
+        Assert.Equal(Verified, produced.States[step].AccessState)
+
+        MirSummaryScheduler.verifyVerified builtins produced.States produced.Body
+        |> Helpers.get
+
+        // Narrower (nothing), wider (all of self) and another field: none is the body's.
+        for accesses in
+            [ []
+              [ { AccessKind = AccessChange
+                  Target = { Root = ReceiverRoot; Path = [] } } ]
+              [ { AccessKind = AccessChange
+                  Target =
+                    { Root = ReceiverRoot
+                      Path = [ "Other" ] } } ] ] do
+            let forged =
+                { produced.Body with
+                    Functions =
+                        produced.Body.Functions
+                        |> List.map (fun function' ->
+                            if function'.FunctionId = step then
+                                { function' with
+                                    AccessSummary = AccessSummary.create accesses }
+                            else
+                                function') }
+
+            match MirSummaryScheduler.verifyVerified builtins produced.States forged with
+            | Error problem -> Assert.StartsWith("MIR062 verified access contract", problem)
+            | Ok() -> failwith $"a Verified access summary {accesses} that differs from inference was admitted"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``a stated access ceiling stays Explicit and a body outside it is SEM201 at the access``() =
+        let program (ceiling: string) =
+            "module Main; struct State { Count: i32; Other: i32; func Bump(change self) [access change CEILING] { self.Other = self.Other + 1; } } export func Main(): i32 { return 42; }"
+                .Replace("CEILING", ceiling)
+
+        // A ceiling wider than the body is the contract, as stated.
+        let builtins, hir = verified (program "self")
+        let generic = Pipeline.lower builtins hir
+        let bump = (Pipeline.contracts generic).Functions[functionId hir "Bump"]
+        Assert.Equal(Explicit, bump.AccessState)
+
+        Assert.Equal<BoundaryAccess list>(
+            [ { AccessKind = AccessChange
+                Target = { Root = ReceiverRoot; Path = [] } } ],
+            AccessSummary.accesses bump.AccessSummary
+        )
+
+        Pipeline.instantiate generic
+        |> Result.mapError MirRejection.message
+        |> Helpers.get
+        |> ignore
+
+        // A narrower one is the program's error, located at the store.
+        let builtins, hir = verified (program "self.Count")
+
+        match Pipeline.instantiate (Pipeline.lower builtins hir) with
+        | Error(SourceViolation violation) ->
+            let rule = Assert.Single(violation.Rules)
+            Assert.Equal(AccessOutsideStatedSummary, rule.Rule)
+            Assert.True(rule.Location.IsSome)
+        | Error(InvariantViolation problem) -> failwith $"expected SEM201, got the invariant {problem}"
+        | Ok _ -> failwith "a body outside its stated access ceiling was admitted"
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``HIR holds no inferred relation contract``() =
         let _, hir =
             verified
@@ -219,6 +326,8 @@ type SummaryProductionTests() =
             (Hir.value hir).Bodies |> List.find (fun body -> body.Name = "Identity")
 
         Assert.Empty(RelationDescriptor.relations identity.Relations)
+        // Nor an inferred access summary: the body reads its parameter.
+        Assert.Empty(AccessSummary.accesses identity.AccessSummary)
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Projection")>]
     member _.``projection accepts only contracts covering exactly the verified bodies``() =
@@ -269,7 +378,7 @@ type SummaryProductionTests() =
                     Map.add
                         identity
                         { table.Functions[identity] with
-                            State = Unavailable }
+                            RelationState = Unavailable }
                         table.Functions }
 
         rejected
@@ -279,6 +388,16 @@ type SummaryProductionTests() =
                         keep
                         { table.Functions[keep] with
                             Relations = RelationDescriptor.independent }
+                        table.Functions }
+
+        // An access contract that was not produced is never published.
+        rejected
+            { table with
+                Functions =
+                    Map.add
+                        identity
+                        { table.Functions[identity] with
+                            AccessState = Unavailable }
                         table.Functions }
 
     [<Fact; Trait("Category", "BorrowCore")>]

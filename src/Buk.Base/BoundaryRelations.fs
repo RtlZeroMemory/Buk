@@ -130,13 +130,17 @@ type ContractState =
     | Verified
     | Explicit
 
-/// One body-bearing function's admitted relation contract and its production state.
+/// One body-bearing function's admitted contracts, each with its production state: the
+/// result relations (P3) and the access summary (P5).
 type AdmittedContract =
-    { State: ContractState
-      Relations: RelationDescriptor }
+    { RelationState: ContractState
+      Relations: RelationDescriptor
+      AccessState: ContractState
+      AccessSummary: AccessSummary }
 
 /// The admitted MIR's body-derived contracts (P8): every body-bearing function's and
-/// template's relation contract and every conformance's associated relations after P3b.
+/// template's relation and access contracts and every conformance's associated relations
+/// after P3b.
 /// Projection publishes these, never a body's HIR facts; MirAdmission is its one producer.
 type ContractTable =
     { Functions: Map<FunctionId, AdmittedContract>

@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM356 @ 10:29
+// BORROW-OWNERS-001 S1b (review a F1 / b F1): a conformance member that states its own
+// access ceiling wider than its interface slot's ceiling does not refine the slot; MIR's
+// P6 reports SEM356 at the member (the stale HIR clause gave HIR022 infrastructure).
+module Main;
+struct Config { Value: i32; }
+struct State { Config: Config; Counter: i32; }
+interface StateOps { func Bump(change state: State) [access change state.Counter]; }
+conform State to StateOps { func Bump(change state: State) [access change state.Config.Value] { state.Config.Value = 42; } }
+export func Main(): i32 { return 42; }

@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// BORROW-OWNERS-001 P5: a `let` copy of a generic Look parameter that may be a write
+// token keeps its authority, so the caller's live shared view `r` conflicts with the
+// call. Isolation note (review c): today the copy `let y = x;` is by itself a Change of
+// `x` (a generic copy retires, S3's D-4), so no spelling isolates the write through
+// `g(y)` yet: the Take form fails at the take itself, and every other copy form moves
+// or retires first. When D-4 lands, re-check with a read-only callable (it must run).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Fwd[T](x: T, g: func(x: T)) { let y = x; g(y); }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    Fwd(m, W);
+    return i32.From(ReadS(r));
+}

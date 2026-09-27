@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM201 @ 12:72
+// BR-73: a stated access ceiling is an assertion; a body that changes a field
+// outside it is rejected at its first such access, the read of self.Other (SEM201
+// moved from the binder to MIR's P6).
+module Main;
+
+struct State
+{
+    Counter: i32;
+    Other: i32;
+    func Bump(change self) [access change self.Counter] { self.Other = self.Other + 1; }
+}
+
+export func Main(): i32
+{
+    var state = State { Counter: 0, Other: 0 };
+    state.Bump();
+    return 42;
+}

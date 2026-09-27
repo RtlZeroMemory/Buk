@@ -11,15 +11,6 @@ open Buk.Base
 
 type VerifiedHir = private VerifiedHir of bool * HirProgram
 
-/// Why HIR admission rejected a program. A source-level rejection names the
-/// declaration a driver reports as a located user diagnostic.
-type HirRejection =
-    /// A known body coerced to a callable type whose relations it does not refine
-    /// (SEM359), located at the coercion.
-    | CallableRelationMismatch of TextRange
-    /// A compiler invariant failure.
-    | HirInvariant of string
-
 [<RequireQualifiedAccess>]
 module HirVerification =
     open HirFacts
@@ -154,7 +145,6 @@ module HirVerification =
         let effectBodySafeCache = callsFacts.EffectBodySafeCache
         let invalidTakeFailureDispositions = callsFacts.InvalidTakeFailureDispositions
         let bodyRoles = callsFacts.BodyRoles
-        let callAccessSummaries = callsFacts.CallAccessSummaries
         let callSignatures = callsFacts.CallSignatures
         let invalidCallExecutionMetadata = callsFacts.InvalidCallExecutionMetadata
         let callExecutions = callsFacts.CallExecutions
@@ -263,7 +253,6 @@ module HirVerification =
               Builtins = builtins
               CallExecutions = callExecutions
               CallRuntimeHostEntries = callRuntimeHostEntries
-              CallAccessSummaries = callAccessSummaries
               CallSignatures = callSignatures
               CallUnsafeObligations = callUnsafeObligations
               CallableTypesById = callableTypesById
@@ -273,7 +262,6 @@ module HirVerification =
               ConcurrencyPrimitiveRows = concurrencyPrimitiveRows
               Constructors = constructors
               CrossingState = crossingState
-              CallableRelationMismatches = ResizeArray()
               DeclaredTypeDefinitions = declaredTypeDefinitions
               EffectBodySafeCache = effectBodySafeCache
               ErasedByType = erasedByType
@@ -414,7 +402,7 @@ module HirVerification =
 
         let validType = HirTypes.validTypeWithFacts (builtins, userTypes)
 
-        let invariant message = Error(HirInvariant message)
+        let invariant message = Error message
 
         if program.ModuleName = "" || (requireExecutableEntry && allBodies.IsEmpty) then
             invariant "HIR005 program is empty"
@@ -593,11 +581,6 @@ module HirVerification =
             |> List.map (HirOwnershipVerification.verifyBody context)
             |> List.tryFind Result.isError
             |> Option.defaultValue (Ok())
-            |> Result.mapError (fun message ->
-                if context.CallableRelationMismatches.Count > 0 then
-                    CallableRelationMismatch context.CallableRelationMismatches[0]
-                else
-                    HirInvariant message)
             |> Result.bind (fun () ->
                 if activeAssociatedSubstitutions.Failures.Count = 0 then
                     Ok(VerifiedHir(requireExecutableEntry, program))
@@ -607,19 +590,9 @@ module HirVerification =
                     |> String.concat "\n"
                     |> invariant)
 
-    let private message rejection =
-        match rejection with
-        | CallableRelationMismatch _ -> "HIR060 a function does not refine the callable type it is coerced to"
-        | HirInvariant message -> message
+    let verify builtins program = verifyCore true builtins program
 
-    let verifyClassified requireExecutableEntry builtins program =
-        verifyCore requireExecutableEntry builtins program
-
-    let verify builtins program =
-        verifyCore true builtins program |> Result.mapError message
-
-    let verifyLibrary builtins program =
-        verifyCore false builtins program |> Result.mapError message
+    let verifyLibrary builtins program = verifyCore false builtins program
 
     let value (VerifiedHir(_, program)) = program
     let requiresExecutableEntry (VerifiedHir(required, _)) = required

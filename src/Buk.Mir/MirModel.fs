@@ -328,6 +328,131 @@ module MirOperation =
         | MirListAddReserved -> PrimitiveEffect.CheckedCapacity
         | MirRangeIterStepBy -> PrimitiveEffect.CheckedStep
 
+    /// Whether a unary operator changes its receiver (the operand): it mutates it or
+    /// creates an exclusive borrow of it. Exhaustive (BA3), the same classification as the
+    /// binder's (BoundOperation.unaryChangesReceiver); access inference (P5) reads it.
+    let unaryChangesReceiver =
+        function
+        | MirFixedArrayAsMutableSpan
+        | MirListAsMutableSpan
+        | MirSmallListAsMutableSpan
+        | MirBoxGetMut
+        | MirMutableSpanMut
+        | MirSpanNext
+        | MirMutableSpanNext
+        | MirListNext
+        | MirRangeIterNext
+        | MirSmallListClear
+        | MirMutableSpanAsPointer
+        | MirOwnedArrayAsPointer
+        | MirMutViewFromRaw _ -> true
+        | MirNegate
+        | MirNot
+        | MirBitNot
+        | MirIntegerConvert _
+        | MirNullPointer
+        | MirPointerNullable
+        | MirPointerIsNotNull
+        | MirViewRead
+        | MirPointerRead
+        | MirPointerTake
+        | MirPointerReinterpret
+        | MirViewFromRaw _
+        | MirAssumeNonNull
+        | MirOutTake
+        | MirAssumeInit
+        | MirUninitCreate
+        | MirStringByteCount
+        | MirStringAsBytes
+        | MirBoxGet
+        | MirSharedGet
+        | MirSharedRetain
+        | MirSharedDowngrade
+        | MirSharedRelease
+        | MirWeakUpgrade
+        | MirWeakRelease
+        | MirCallableDischarge
+        | MirSpanCount
+        | MirMutableSpanCount
+        | MirMutableSpanAsSpan
+        | MirSpanAsPointer
+        | MirSpanUtf8View
+        | MirSpanIter
+        | MirMutableSpanIter
+        | MirFixedArrayCount
+        | MirFixedArrayAsSpan
+        | MirListCount
+        | MirListCapacity
+        | MirListIsEmpty
+        | MirListAsSpan
+        | MirListIntoIter
+        | MirListDischargeRemaining
+        | MirOwnedArrayFromList
+        | MirSmallListCreate
+        | MirSmallListDischargeRemaining
+        | MirSmallListCount
+        | MirSmallListCapacity
+        | MirSmallListIntoIter
+        | MirSmallListAsSpan
+        | MirRetainedCallbackFinish _
+        | MirProcessArgumentCount _
+        | MirProcessArgument _
+        | MirRangeIsEmpty
+        | MirRangeTryLength
+        | MirRangeIter
+        | MirRangeIterRev -> false
+
+    /// How a binary operator changes its receiver (the left operand): it mutates it or
+    /// creates an exclusive borrow of it, or, for a span narrowing, only when the result
+    /// is a mutable span. Exhaustive (BA3), the binder's classification
+    /// (BoundOperation.binaryReceiverChange).
+    let binaryReceiverChange =
+        function
+        | MirFixedArrayGetMutChecked
+        | MirMutableSpanGetMutChecked
+        | MirMutableSpanGetDisjointMut
+        | MirMutableSpanSplitAt
+        | MirMutableSpanSlice
+        | MirMutableSpanFromRaw _
+        | MirSmallListRemove
+        | MirSmallListDrain
+        | MirListAddReserved
+        | MirScopeSpawn _
+        | MirStructuredChildStart _ -> ReceiverChange.Changed
+        | MirSpanPrefix
+        | MirSpanSuffix
+        | MirSpanSlice -> ReceiverChange.ChangedWhenExclusive
+        | MirAnd
+        | MirBitAnd
+        | MirBitOr
+        | MirBitXor
+        | MirEqual
+        | MirNotEqual
+        | MirLess
+        | MirLessEqual
+        | MirGreater
+        | MirGreaterEqual
+        | MirPointerWrite
+        | MirPointerOffset
+        | MirStringGetByteChecked
+        | MirSpanFromRaw _
+        | MirSpanGetChecked
+        | MirMutableSpanGetChecked
+        | MirFixedArrayGetChecked
+        | MirFixedArrayIntoIter
+        | MirListGetChecked
+        | MirRetainedCallbackStart _
+        | MirRangeContains
+        | MirAdd
+        | MirSubtract
+        | MirMultiply
+        | MirDivide
+        | MirRemainder
+        | MirShiftLeft
+        | MirShiftRight
+        | MirFixedArrayIndex
+        | MirRangeIterStepBy -> ReceiverChange.Unchanged
+
     /// The primitive effect of a value's own operation, or None for a form that is not a
     /// primitive operation (calls and callable calls have their own contracts).
     let valueEffect (kind: MirValueKind) =
@@ -870,12 +995,16 @@ type MirSourceRule =
     /// A return of a body whose stated result relation does not cover what it returns
     /// (P6 of decision BA6, formerly HIR's pinned-relation check).
     | ReturnOutsideStatedRelation
-    /// A conformance member, or an interface's default body, whose relation contract does
-    /// not refine its interface method's (P6 of decision BA6, formerly HIR's check).
+    /// A conformance member, or an interface's default body, whose relation or access
+    /// contract does not refine its interface method's (P6 of decision BA6, formerly HIR's
+    /// check).
     | ConformanceRelationNotRefined
-    /// A function or closure coerced to a callable type whose relations its contract does
-    /// not refine (P6 of decision BA6, formerly HIR's check).
+    /// A function or closure coerced to a callable type whose relations or accesses its
+    /// contract does not refine (P6 of decision BA6, formerly HIR's check).
     | CallableRelationNotRefined
+    /// An access of a body outside its stated access summary (P6 of decision BA6,
+    /// formerly the binder's check).
+    | AccessOutsideStatedSummary
 
 /// One user-caused rule violation: the function, and the MIR point when the producer knows it.
 type MirRuleViolation =
@@ -1001,7 +1130,9 @@ type internal MirFfiAuthority =
 /// The production states of one body-bearing function's boundary contracts (decision
 /// BA6). Admission keeps them beside the body (EventEffectAuthority.ContractStates), never
 /// on the function records: only the summary scheduler writes them, and P6 reads them.
-type internal MirContractStates = { RelationState: ContractState }
+type internal MirContractStates =
+    { RelationState: ContractState
+      AccessState: ContractState }
 
 type internal EventEffectAuthority =
     { I32: TypeId

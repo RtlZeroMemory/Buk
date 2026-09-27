@@ -1,0 +1,20 @@
+// corpus: fail
+// expect-error: SEM201 @ 12:70
+// BR-73: an element pass is a Change of the whole array field; a ceiling naming
+// only another field does not cover it. MIR reports SEM201 at the element (P6).
+module Main;
+
+func Bump(change x: u8) { x = x + 1; }
+
+struct State
+{
+    Bytes: [u8; 4]; Count: u8;
+    func Touch(change self) [access change self.Count] { Bump(change self.Bytes[0]); }
+}
+
+export func Main(): i32
+{
+    var state = State { Bytes: [41; 4], Count: 0 };
+    state.Touch();
+    return i32.From(state.Bytes[0]);
+}

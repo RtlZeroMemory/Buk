@@ -198,6 +198,17 @@ module internal DeclarationCompletion =
         | true, { Template = BuiltinTemplate(BuiltinMutView | BuiltinMutableSpan) } -> true
         | _ -> false
 
+    // A type that is, or may become, a write token: a directly held one, or a type whose
+    // write authority only substitution decides (a type parameter, or an application of
+    // a constructor parameter or an associated type). A Look parameter of such a type may
+    // carry a Change (AccessSummary.admits, OD2b).
+    let private mayLendWrite (state: State) typeId =
+        isWriteToken state typeId
+        || (SemanticTypeCatalog.tryParameter state.TypeCatalog typeId).IsSome
+        || (match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+            | true, { Template = ParameterTemplate _ | AssociatedTemplate _ } -> true
+            | _ -> false)
+
     let private bindHeader
         (tree: SyntaxTree)
         (i32Type: TypeId)
@@ -210,6 +221,7 @@ module internal DeclarationCompletion =
         (resolveResultType: TypeSyntax option -> Result<TypeId, Diagnostic>)
         (validateBoundaryPath: TypeId -> string list -> bool)
         (isWriteToken: TypeId -> bool)
+        (mayLendWrite: TypeId -> bool)
         (isCopyScalar: TypeId -> bool)
         (allocate: unit -> FunctionId * BodyId)
         (syntax: FunctionSyntax)
@@ -254,12 +266,18 @@ module internal DeclarationCompletion =
 
                     typeId |> Option.exists (fun typeId -> validateBoundaryPath typeId path)
 
-                let writeToken root =
+                let rootType root =
                     match root with
-                    | ReceiverRoot -> receiverTypes |> List.tryHead |> Option.exists isWriteToken
-                    | ParameterRoot index -> explicitTypes |> List.tryItem index |> Option.exists isWriteToken
+                    | ReceiverRoot -> receiverTypes |> List.tryHead
+                    | ParameterRoot index -> explicitTypes |> List.tryItem index
                     | EnvironmentRoot
-                    | ResultRoot -> false
+                    | ResultRoot -> None
+
+                let writeToken root =
+                    rootType root |> Option.exists isWriteToken
+
+                let lendsWrite root =
+                    rootType root |> Option.exists mayLendWrite
 
                 let sourceLends (place: BoundaryPlace) =
                     not place.Path.IsEmpty
@@ -275,6 +293,7 @@ module internal DeclarationCompletion =
                         syntax.Parameters
                         validatePath
                         writeToken
+                        lendsWrite
                         sourceLends
                         (fun _ -> None)
                         syntax.Effects
@@ -1004,6 +1023,7 @@ module internal DeclarationCompletion =
                     declaredEffects
                     (validateBoundaryPath state bindInitializer)
                     (isWriteToken state)
+                    (mayLendWrite state)
                     (BuiltinTypes.isCopyScalar state.Builtins)
                 |> Result.map (requestCallableType state)
             | TypeSyntaxBinding.AssociatedNameRequest(syntax, qualified) ->
@@ -2184,13 +2204,16 @@ module internal DeclarationCompletion =
                         typeId
                         |> Option.exists (fun typeId -> (validateBoundaryPath state bindInitializer) typeId path)
 
-                    let writeToken root =
+                    let parameterType root =
                         match root with
-                        | ParameterRoot index ->
-                            explicitParameterTypes
-                            |> List.tryItem index
-                            |> Option.exists (isWriteToken state)
-                        | _ -> false
+                        | ParameterRoot index -> explicitParameterTypes |> List.tryItem index
+                        | _ -> None
+
+                    let writeToken root =
+                        parameterType root |> Option.exists (isWriteToken state)
+
+                    let lendsWrite root =
+                        parameterType root |> Option.exists (mayLendWrite state)
 
                     let sourceLends (place: BoundaryPlace) =
                         not place.Path.IsEmpty
@@ -2208,6 +2231,7 @@ module internal DeclarationCompletion =
                             syntax.Parameters
                             validatePath
                             writeToken
+                            lendsWrite
                             sourceLends
                             (fun name -> InterfaceBinding.tryRelation draft name)
                             syntax.Effects
@@ -2824,6 +2848,7 @@ module internal DeclarationCompletion =
                     (resolveResultType constraints)
                     (validateBoundaryPath state bindInitializer)
                     (isWriteToken state)
+                    (mayLendWrite state)
                     (BuiltinTypes.isCopyScalar state.Builtins)
                     allocate
                     syntax
@@ -4724,6 +4749,7 @@ module internal DeclarationCompletion =
                             ((resolveType state bindInitializer) Map.empty methodSubstitution)
                             (validateBoundaryPath state bindInitializer)
                             (isWriteToken state)
+                            (mayLendWrite state)
                             (BuiltinTypes.isCopyScalar state.Builtins)
                             allocate
                             methodSyntax

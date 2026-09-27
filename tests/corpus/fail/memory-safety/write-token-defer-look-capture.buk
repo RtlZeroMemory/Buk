@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// BORROW-OWNERS-001 S1b (review a F2 / c F1): a `defer` that captures a write token by
+// Look lends it the token's exclusive authority (OD2b), so the deferred write is a
+// Change of `x`, the same rule as a direct Look pass. Before the fix the capture was
+// summarized as Look and the live shared view `r` observed the write.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Later(x: MutableSpan[u8]) { defer { W(x); } return; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    Later(m);
+    return i32.From(ReadS(r));
+}
