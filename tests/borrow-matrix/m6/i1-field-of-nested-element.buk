@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Item 1 through a nested fixed array.
+module Main;
+struct P { X: u8; }
+func Set7(change x: u8) { x = 7; }
+func ReadR(s: Span[[P; 2]]): u8 { return match s.GetChecked(1) { .None => 9, .Some(r) => r[0].X, }; }
+export func Main(): i32
+{
+    var a: [[P; 2]; 2] = [[P { X: 42 }; 2]; 2];
+    let v = a.AsSpan();
+    Set7(change a[1][0].X);
+    return i32.From(ReadR(v));
+}

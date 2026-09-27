@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Item 3 boundary: a lent Look argument whose summary reads the borrowed field.
+module Main;
+struct B { Bytes: [u8; 4]; Tail: [u8; 2]; }
+func BytesOf(b: B): Span[u8] { return b.Bytes.AsSpan(); }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var b = B { Bytes: [40; 4], Tail: [2; 2] };
+    let v = b.Bytes.AsMutableSpan();
+    let t = BytesOf(b);
+    return i32.From(ReadX(v)) + i32.From(ReadS(t));
+}

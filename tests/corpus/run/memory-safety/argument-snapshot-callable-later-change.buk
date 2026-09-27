@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 41
+// A callable value's Look argument is evaluated before a later argument changes
+// the same place, like a direct call's (the undetermined boundary lends by address).
+module Main;
+struct P { X: i32; }
+func Replace(change current: P, next: P): i32 { current = next; return 2; }
+func Select(first: P, ignored: i32): P { return first; }
+export func Main(): i32
+{
+    let g: func(first: P, ignored: i32): P = Select;
+    var current = P { X: 41 };
+    return g(current, Replace(change current, P { X: 42 })).X;
+}

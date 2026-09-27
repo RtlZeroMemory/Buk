@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// The field-of-element pass with an index the checker cannot evaluate writes some
+// element of a, so it conflicts with the live view v of the whole array.
+module Main;
+struct P { X: u8; }
+struct Q { Y: P; }
+func Bump(change p: P) { p.X = 7; }
+func ReadQ(s: Span[Q]): u8 { return match s.GetChecked(0) { .None => 9, .Some(q) => q.Y.X, }; }
+func Zero(): usize { return 0; }
+export func Main(): i32
+{
+    var a: [Q; 4] = [Q { Y: P { X: 42 } }; 4];
+    let v = a.AsSpan();
+    let i = Zero();
+    Bump(change a[i].Y);
+    return i32.From(ReadQ(v));
+}

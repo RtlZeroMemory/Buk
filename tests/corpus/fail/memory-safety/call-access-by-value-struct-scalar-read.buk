@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// CountOf's summary reads only b.Count, but b is passed by value, so the copy reads
+// b.Bytes under the live exclusive view v.
+module Main;
+struct B { Bytes: [u8; 4]; Count: u8; }
+func CountOf(b: B): u8 { return b.Count; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4], Count: 0 };
+    let v = b.Bytes.AsMutableSpan();
+    let c = CountOf(b);
+    return i32.From(ReadX(v)) + i32.From(c);
+}

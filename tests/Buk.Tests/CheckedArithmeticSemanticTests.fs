@@ -1723,7 +1723,7 @@ type CheckedArithmeticSemanticTests() =
 
         let verified =
             Helpers.parse
-                "module Main; func Observe[T](value: T, ignored: i32): i32 { return 42; } func Run[T](value: T): i32 { return Observe(value, 1 + 1); } export func Main(): i32 { return Run(41); }"
+                "module Main; func Observe[T](value: T, bytes: Span[u8]): Span[u8] { return bytes; } func Run[T](value: T, bytes: Span[u8]): usize { return Observe(value, bytes).Count(); } export func Main(): i32 { var a: [u8; 2] = [1; 2]; return i32.Truncate(Run(41, a.AsSpan())) + 40; }"
             |> Binding.bindModule context
             |> Result.bind (EntryPoint.validateExecutable builtins)
             |> Helpers.get
@@ -1777,8 +1777,13 @@ type CheckedArithmeticSemanticTests() =
                                                                 | _ -> MirDeclareLocal(local, false, value.Type)
                                                             | instruction -> instruction) }) } }) }
 
+            // Observe's result borrows `bytes`, so its contract is known and `value` (a
+            // template parameter type) is passed by value and sequenced by snapshot.
             match Pipeline.tryAdmitSemanticGenericUnchecked forge verified with
+            | Error problem when malformed = 0 ->
+                Assert.Contains("MIR061 cyclic argument sequencing temporary", problem)
             | Error problem -> Assert.DoesNotContain("MIR064", problem)
+            | Ok _ when not changed -> failwith "the program lowers no generic operand snapshot to forge"
             | Ok _ -> failwith "malformed generic snapshot was admitted"
 
             Assert.True(changed)

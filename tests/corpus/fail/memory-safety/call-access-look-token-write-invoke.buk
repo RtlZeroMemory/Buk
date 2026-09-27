@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// BR-80 at an invoke terminator (W may panic): the write through the Look token
+// conflicts with the live view r.
+module Main;
+struct P { X: u8; }
+func W(s: MutableSpan[P])
+{
+    let slot = match s.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+    slot.X = slot.X - 35;
+}
+func ReadS(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 42 }; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    W(m);
+    return i32.From(ReadS(r));
+}

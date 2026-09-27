@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Item 2: an exclusive split of the Look token, written.
+module Main;
+func W(s: MutableSpan[u8])
+{
+    let (head, rest) = s.SplitAtMut(1);
+    unsafe "index 0 is within the span" { head.AsPointer().Offset(0).Write(7); }
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    W(m);
+    return i32.From(ReadS(r));
+}

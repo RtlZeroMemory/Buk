@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Item 3: a Look receiver passed by value.
+module Main;
+struct H { A: [u8; 4]; N: u8; func Zero(self): i32 { return 0; } }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var h = H { A: [42; 4], N: 0 };
+    let m = h.A.AsMutableSpan();
+    let z = h.Zero();
+    return i32.From(ReadM(m)) + z;
+}

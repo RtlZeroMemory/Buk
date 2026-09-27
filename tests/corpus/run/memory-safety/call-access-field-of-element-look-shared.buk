@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Look pass of a field of an element only reads it, so a live shared view of the
+// array survives the call.
+module Main;
+struct P { X: u8; }
+struct Q { Y: P; }
+func Get(p: P): u8 { return p.X; }
+func ReadQ(s: Span[Q]): u8 { return match s.GetChecked(0) { .None => 9, .Some(q) => q.Y.X, }; }
+export func Main(): i32
+{
+    var a: [Q; 4] = [Q { Y: P { X: 21 } }; 4];
+    let v = a.AsSpan();
+    let x = Get(a[0].Y);
+    return i32.From(ReadQ(v)) + i32.From(x);
+}

@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A callee that only reads through its Look token leaves a shared view of the
+// token's referent live across the call (its summary is a Look).
+module Main;
+struct P { X: u8; }
+func R(s: MutableSpan[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+func ReadS(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 21 }; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    let x = R(m);
+    return i32.From(ReadS(r)) + i32.From(x);
+}

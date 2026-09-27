@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Item 2 through a .bki after the shared view's last use: the writes happen.
+module Main;
+import Lib.{Poke, PokeWith};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let before = ReadS(m.AsSpan());
+    Poke(m);
+    PokeWith(m, 1);
+    return i32.From(before) + i32.From(a[0]) - 7;
+}

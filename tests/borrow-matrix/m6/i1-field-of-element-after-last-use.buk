@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Item 1 after the view's last use.
+module Main;
+struct P { X: u8; }
+struct Q { Y: P; }
+func Bump(change p: P) { p.X = 7; }
+func ReadQ(s: Span[Q]): u8 { return match s.GetChecked(0) { .None => 9, .Some(q) => q.Y.X, }; }
+export func Main(): i32
+{
+    var a: [Q; 4] = [Q { Y: P { X: 42 } }; 4];
+    let v = a.AsSpan();
+    let before = ReadQ(v);
+    Bump(change a[0].Y);
+    let after = a[0].Y.X;
+    return i32.From(before) + i32.From(after) - 7;
+}

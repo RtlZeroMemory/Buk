@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 41
+// The Take variant: a later Take of a Copy current copies it; the earlier Look
+// argument still reads the value evaluated first.
+module Main;
+func Consume[T](take value: T): i32 requires T: Copy { return 2; }
+func SelectSnapshot[T](first: T, ignored: i32): T requires T: Copy { return first; }
+func Earlier[T](initial: T): T requires T: Copy
+{
+    var current = initial;
+    return SelectSnapshot(current, Consume(take current));
+}
+export func Main(): i32 { return Earlier(41); }

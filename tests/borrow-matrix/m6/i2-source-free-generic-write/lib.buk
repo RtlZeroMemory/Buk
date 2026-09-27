@@ -1,0 +1,3 @@
+module Lib;
+export func Poke(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+export func PokeWith[T](s: MutableSpan[u8], ignored: T) { Poke(s); }

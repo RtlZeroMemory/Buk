@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 41
+// The generic evaluation-order case instantiated with an aggregate (a borrow-capable
+// type that the undetermined application lends by address).
+module Main;
+struct P { X: i32; }
+func ReplaceSnapshot[T](change current: T, next: T): i32 requires T: Copy { current = next; return 1 + 1; }
+func SelectSnapshot[T](first: T, ignored: i32): T requires T: Copy { return first; }
+func Earlier[T](initial: T, next: T): T requires T: Copy
+{
+    var current = initial;
+    return SelectSnapshot(current, ReplaceSnapshot(change current, next));
+}
+export func Main(): i32 { return Earlier(P { X: 41 }, P { X: 42 }).X; }

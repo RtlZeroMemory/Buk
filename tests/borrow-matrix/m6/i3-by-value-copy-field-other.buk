@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Item 3 boundary: a by-value read of a disjoint field.
+module Main;
+struct H { A: [u8; 4]; N: u8; }
+func G(x: u8): i32 { return i32.From(x); }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var h = H { A: [42; 4], N: 0 };
+    let m = h.A.AsMutableSpan();
+    let z = G(h.N);
+    return i32.From(ReadM(m)) + z;
+}

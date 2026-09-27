@@ -905,21 +905,30 @@ module internal FunctionSummaries =
                                         ParameterRoot(index - offset)
                                   Path = [] } })
 
+            // A Look parameter is only read, except a directly held write token (MutView,
+            // MutableSpan): it lends exclusive authority over its referent (OD2b), so a
+            // write through it is a Change of the token's place, which a caller applies
+            // to the token it passes. It cannot be replaced or consumed, so a Take or an
+            // invalidation through it is a Change too. A token reached through a Look
+            // container is rooted at that container and stays a read (shared downgrade).
             let add kind expression =
                 place expression
                 |> Option.iter (fun target ->
-                    let mode =
+                    let parameter =
                         match target.Root with
-                        | ReceiverRoot when function'.HasReceiver ->
-                            function'.Parameters |> List.tryHead |> Option.map _.Mode
-                        | ParameterRoot index when index >= 0 ->
-                            function'.Parameters |> List.tryItem (index + offset) |> Option.map _.Mode
+                        | ReceiverRoot when function'.HasReceiver -> function'.Parameters |> List.tryHead
+                        | ParameterRoot index when index >= 0 -> function'.Parameters |> List.tryItem (index + offset)
                         | _ -> None
 
                     let kind =
-                        match mode, kind with
-                        | Some Look, _ -> AccessLook
-                        | Some Change, (AccessTake | AccessInvalidate) -> AccessChange
+                        match
+                            parameter
+                            |> Option.map (fun parameter -> parameter.Mode, exclusiveView parameter.Type),
+                            kind
+                        with
+                        | Some(Look, true), (AccessChange | AccessTake | AccessInvalidate) -> AccessChange
+                        | Some(Look, _), _ -> AccessLook
+                        | Some(Change, _), (AccessTake | AccessInvalidate) -> AccessChange
                         | _ -> kind
 
                     accesses.Add
@@ -966,9 +975,12 @@ module internal FunctionSummaries =
                 | BoundField _ -> passed AccessLook value
                 | BoundTransfer(true, _, nested) -> passed AccessTake nested
                 | BoundTransfer(false, _, nested) -> expression nested
+                // A write token passed by Look lends exclusive authority over its referent
+                // (OD2b): the callee may write it, a Change of the passed place.
                 | BoundPass(_, mode, _, _, nested) ->
                     passed
                         (match mode with
+                         | Look when exclusiveView nested.Type -> AccessChange
                          | Look -> AccessLook
                          | Change -> AccessChange
                          | Take -> AccessTake)

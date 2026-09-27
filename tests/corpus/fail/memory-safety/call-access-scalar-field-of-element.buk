@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// A Change pass of a scalar field of an element writes the element under the live
+// view v of a.
+module Main;
+struct P { X: u8; }
+func Set7(change x: u8) { x = 7; }
+func ReadP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 42 }; 4];
+    let v = a.AsSpan();
+    Set7(change a[0].X);
+    return i32.From(ReadP(v));
+}

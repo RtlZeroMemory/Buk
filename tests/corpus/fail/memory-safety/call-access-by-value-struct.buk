@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// A non-Copy struct not lent by the callee is passed by value: the copy reads h.A
+// under the live exclusive view m.
+module Main;
+struct H { A: [u8; 4]; N: u8; }
+func G(h: H): i32 { return 0; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var h = H { A: [42; 4], N: 0 };
+    let m = h.A.AsMutableSpan();
+    let z = G(h);
+    return i32.From(ReadM(m)) + z;
+}

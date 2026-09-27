@@ -889,6 +889,20 @@ module AccessSummary =
 
     let independent = AccessSummary []
 
+    /// Whether a parameter passed in `mode` may carry an access of `kind`: the one
+    /// authority table every summary admission reads. Look reads; Change also writes
+    /// and invalidates; Take also consumes. A directly held write token (`writeToken`:
+    /// a MutView or MutableSpan) passed by Look lends exclusive authority over its
+    /// referent (OD2b), so it may carry a Change of that referent, never a Take.
+    let admits writeToken mode kind =
+        match kind, mode with
+        | AccessLook, _
+        | AccessRetain, _
+        | (AccessChange | AccessInvalidate), (Change | Take)
+        | AccessTake, Take -> true
+        | AccessChange, Look -> writeToken
+        | (AccessInvalidate | AccessTake), _ -> false
+
     let environmentAsFirstParameter summary =
         let place value =
             match value.Root with

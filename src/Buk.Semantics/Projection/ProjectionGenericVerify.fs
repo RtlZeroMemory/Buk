@@ -1022,15 +1022,15 @@ module internal ProjectionGenericVerify =
 
             let parameterArray = List.toArray definition.Parameters
 
-            let mode place =
+            let parameter place =
                 match place.Root with
-                | ReceiverRoot when hasReceiver && parameterArray.Length > 0 -> Some parameterArray[0].Mode
+                | ReceiverRoot when hasReceiver && parameterArray.Length > 0 -> Some parameterArray[0]
                 | ParameterRoot index when index < 0 -> None
                 | ParameterRoot index ->
                     let index = index + if hasReceiver then 1 else 0
 
                     if index >= 0 && index < parameterArray.Length then
-                        Some parameterArray[index].Mode
+                        Some parameterArray[index]
                     else
                         None
                 | _ -> None
@@ -1047,15 +1047,14 @@ module internal ProjectionGenericVerify =
             )
             || (definition.Accesses
                 |> List.exists (fun access ->
-                    match access.AccessKind, mode access.Target with
-                    | AccessLook, Some _
-                    | AccessRetain, Some _
-                    | AccessChange, Some Change
-                    | AccessChange, Some Take
-                    | AccessInvalidate, Some Change
-                    | AccessInvalidate, Some Take
-                    | AccessTake, Some Take -> false
-                    | _ -> true))
+                    parameter access.Target
+                    |> Option.forall (fun parameter ->
+                        not (
+                            AccessSummary.admits
+                                (ProjectionTypeIndex.writeTokenKey allTypeApplicationsByKey parameter.TypeKey)
+                                parameter.Mode
+                                access.AccessKind
+                        ))))
 
         let invalidDefinitionDispositions (definition: GenericDefinition) =
             let parameterArray = List.toArray definition.Parameters

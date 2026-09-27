@@ -358,7 +358,7 @@ type HirUnsafeCallSite =
 // Shared collectors use one explicit case split without assigning new identities
 // or interpreting calls, ownership or effects.
 [<RequireQualifiedAccess>]
-module internal HirExpression =
+module HirExpression =
     let children (expression: HirExpression) =
         match expression.Kind with
         | HirTransfer(_, _, value)

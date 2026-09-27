@@ -1290,7 +1290,12 @@ module internal MirBorrow =
           Suspensions = suspensionConflicts |> Seq.toList
           Rules = rules }
 
-    let rec private place (typeDefinitions: Map<TypeId, MirTypeDefinition>) projections (value: MirValue) =
+    // The place a value names: a local with its field, case-payload and view steps.
+    // `element` resolves the forms this walk does not name (an element of a fixed
+    // array for call arguments); `place` resolves none of them.
+    let rec private placeWith element (typeDefinitions: Map<TypeId, MirTypeDefinition>) projections (value: MirValue) =
+        let place = placeWith element
+
         match value.Kind with
         | MirLoadLocal local ->
             Some
@@ -1311,7 +1316,10 @@ module internal MirBorrow =
         | MirUnary((MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
                    nested) -> place typeDefinitions projections nested
         | MirBinary(nested, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> place typeDefinitions projections nested
-        | _ -> None
+        | _ -> element projections value
+
+    let private place typeDefinitions projections value =
+        placeWith (fun _ _ -> None) typeDefinitions projections value
 
 
     let rec private appendProjections (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId names projections =
@@ -2524,8 +2532,10 @@ module internal MirBorrow =
 
     let private captureDependencies (context: BorrowRecoveryFacts) (origins: BorrowOriginFacts) (root: MirValue) =
         let place = place origins.Boundary.Calls.Definitions
-        // Sequencing temporaries are followed once each, so a malformed cycle ends.
+        // Sequencing temporaries are followed once each. A temporary reached again while
+        // its own source is being walked is a cycle: malformed MIR, which fails closed.
         let followed = HashSet<LocalId>()
+        let active = HashSet<LocalId>()
 
         // A closure-holding value reaches the root through the enclosing calls (their
         // result types in `results`) only when each result type can hold its callable
@@ -2550,8 +2560,16 @@ module internal MirBorrow =
                     | _ -> walk results capture)
             | MirClosedThunk _ -> []
             | MirLoadLocal local when Map.containsKey local origins.Snapshots ->
-                if followed.Add local then
-                    walk results origins.Snapshots[local]
+                if active.Contains local then
+                    RecoveryProblem.set context.Problem
+                    <| Some "MIR061 cyclic argument sequencing temporary"
+
+                    []
+                elif followed.Add local then
+                    active.Add local |> ignore
+                    let dependencies = walk results origins.Snapshots[local]
+                    active.Remove local |> ignore
+                    dependencies
                 else
                     []
             | _ when not (context.CallableTypes.Contains value.Type) -> []
@@ -4957,6 +4975,38 @@ module internal MirBorrow =
             Map.tryFind typeId typeDefinitions
             |> Option.exists (fun definition -> MirFacts.isViewDescriptor definition.Kind)
 
+        let elementIndex (value: MirValue) =
+            checkedPredecessorValue blocks value |> Option.defaultValue value
+
+        // The place a call argument names. Beyond `place`, it names an element of a
+        // fixed array (an unchecked index, or the success value of a checked one), so
+        // `change a[0].Y` reaches a: a constant index is that element, an affine one
+        // its affine element, and any other index every element.
+        let rec argumentPlace projections (value: MirValue) =
+            placeWith elementPlace typeDefinitions projections value
+
+        and elementPlace projections (value: MirValue) =
+            match (elementIndex value).Kind with
+            | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
+                let projection =
+                    match affineValue Set.empty index with
+                    | Some(AffineConstant index) when index <= uint64 System.Int32.MaxValue ->
+                        IndexProjection(int index)
+                    | Some index -> AffineIndexProjection index
+                    | None -> RangeProjection(0UL, System.UInt64.MaxValue)
+
+                argumentPlace (projection :: projections) operand
+            | _ -> None
+
+        // Whether a passed value names the caller's place: a local, a field path or an
+        // element of a fixed array, not a view constructed from a place.
+        let rec namesArgumentPlace (value: MirValue) =
+            match value.Kind, (elementIndex value).Kind with
+            | (MirLoadLocal _ | MirField _), _
+            | _, MirBinary(_, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), _) -> true
+            | MirUnary(MirViewRead, nested), _ -> namesArgumentPlace nested
+            | _ -> false
+
         // A callee's summary access reaches the caller through the argument's own place.
         // A path into a view-struct argument is not resolved to the backing its
         // initializer borrows: the argument's loans already cover that backing, and
@@ -4978,8 +5028,8 @@ module internal MirBorrow =
                     | _ -> argument)
 
             match passed with
-            | Some({ Kind = MirLoadLocal _ | MirField _ } as passed) ->
-                place [] passed
+            | Some passed when namesArgumentPlace passed ->
+                argumentPlace [] passed
                 |> Option.bind (fun argumentPlace ->
                     appendProjections typeDefinitions passed.Type target.Path argumentPlace.Projections
                     |> Option.map (fun projections ->
@@ -5043,14 +5093,23 @@ module internal MirBorrow =
                     match argument.Kind with
                     | MirPass(0, Change, _, _, _) when stableReceiver -> ()
                     | MirPass(_, Change, _, _, passed) ->
-                        place [] passed
+                        argumentPlace [] passed
+                        |> Option.iter (fun place ->
+                            accesses.Add
+                                { Point = pointId
+                                  Place = place
+                                  Kind = WriteAccess })
+                    // A directly held write token passed by Look lends exclusive authority
+                    // over its referent (OD2b): without a summary, the callee may write it.
+                    | MirPass(_, Look, _, _, passed) when MirParameterPassing.writeToken typeDefinitions passed.Type ->
+                        argumentPlace [] passed
                         |> Option.iter (fun place ->
                             accesses.Add
                                 { Point = pointId
                                   Place = place
                                   Kind = WriteAccess })
                     | MirPass(_, Take, _, _, passed) ->
-                        place [] passed
+                        argumentPlace [] passed
                         |> Option.iter (fun place ->
                             accesses.Add
                                 { Point = pointId
@@ -5108,17 +5167,46 @@ module internal MirBorrow =
                                   Fact = fact }))
                 | _ -> ())
 
+        let borrowCapable =
+            MirParameterPassing.borrowCapable typeDefinitions origins.Boundary.FixedArrays
+
+        // The arguments a call's evaluation reads. An argument the callee receives by
+        // address (a Change place, or a Look place the passing rule lends by address)
+        // is reached by the callee's summary through its own place (argumentAccessPlace),
+        // so evaluating it reads nothing more (BR-54). Every other argument is read where
+        // the caller evaluates it: a Look argument passed by value is copied at the call,
+        // whatever the summary says. Without a summary every argument is read.
+        let readArguments (hasReceiver, _, relations, summary: AccessSummary option, arguments: MirValue list) =
+            match summary with
+            | None -> arguments
+            | Some _ ->
+                let modes =
+                    arguments
+                    |> List.map (fun argument ->
+                        match argument.Kind with
+                        | MirPass(_, mode, _, _, _) -> mode
+                        | _ -> Look)
+
+                let passing =
+                    MirParameterPassing.ofSignature
+                        borrowCapable
+                        hasReceiver
+                        modes
+                        (arguments |> List.map _.Type)
+                        relations
+
+                List.zip arguments passing
+                |> List.filter (fun (argument, passing) ->
+                    match argument.Kind with
+                    | MirPass(_, (Change | Look), _, _, passed) when
+                        passing = PassByAddress && namesArgumentPlace passed
+                        ->
+                        (argumentPlace [] passed).IsNone
+                    | _ -> true)
+                |> List.map fst
+
         // Metadata extraction does not read a container's borrowed elements. Reads
         // needed to obtain a descriptor (calls or view dereferences) still count.
-        // A call's summary access reaches a passed place through the argument's own
-        // place (argumentAccessPlace), so evaluating that argument reads nothing more;
-        // without a summary, or for any other argument, the argument is read (BR-54).
-        let summaryCovers (_, _, _, summary: AccessSummary option, _) (argument: MirValue) =
-            summary.IsSome
-            && (match argument.Kind with
-                | MirPass(_, _, _, _, passed) -> (place [] passed).IsSome
-                | _ -> false)
-
         let rec readValuePlaces (value: MirValue) =
             match value.Kind with
             | MirTransfer(true, _, operand) when
@@ -5134,10 +5222,7 @@ module internal MirBorrow =
             | _ ->
                 match place [] value, directCall value with
                 | Some source, _ -> [ source ]
-                | None, Some((_, _, _, _, arguments) as call) ->
-                    arguments
-                    |> List.filter (summaryCovers call >> not)
-                    |> List.collect readValuePlaces
+                | None, Some call -> readArguments call |> List.collect readValuePlaces
                 | None, None -> MirValue.children value |> List.collect readValuePlaces
 
         and descriptorReads (value: MirValue) =
@@ -5216,8 +5301,9 @@ module internal MirBorrow =
 
             // A terminator call's roots are its arguments.
             let readPlaces =
-                roots
-                |> List.filter (fun root -> terminatorCall |> Option.forall (fun call -> not (summaryCovers call root)))
+                terminatorCall
+                |> Option.map readArguments
+                |> Option.defaultValue roots
                 |> List.collect (fun value ->
                     match value.Kind with
                     | MirBinary(operand,

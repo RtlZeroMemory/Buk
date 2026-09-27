@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 41
+// The concrete twin of argument-snapshot-generic-later-change.
+module Main;
+func ReplaceSnapshot(change current: i32, next: i32): i32 { current = next; return 1 + 1; }
+func SelectSnapshot(first: i32, ignored: i32): i32 { return first; }
+func Earlier(initial: i32, next: i32): i32
+{
+    var current = initial;
+    return SelectSnapshot(current, ReplaceSnapshot(change current, next));
+}
+export func Main(): i32 { return Earlier(41, 42); }

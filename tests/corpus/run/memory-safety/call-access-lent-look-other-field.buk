@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// TailOf lends b by address (its result borrows b.Tail), so the call reads only what
+// its summary says: b.Tail, disjoint from the live exclusive view of b.Bytes.
+module Main;
+struct B { Bytes: [u8; 4]; Tail: [u8; 2]; }
+func TailOf(b: B): Span[u8] { return b.Tail.AsSpan(); }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var b = B { Bytes: [40; 4], Tail: [2; 2] };
+    let v = b.Bytes.AsMutableSpan();
+    let t = TailOf(b);
+    return i32.From(ReadX(v)) + i32.From(ReadS(t));
+}

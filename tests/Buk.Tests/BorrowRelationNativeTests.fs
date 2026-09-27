@@ -2486,6 +2486,84 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
             | result -> failwithf "source-free %s lost its conflict: %A" name result
 
+    // CALL-ACCESS-002 (BR-80, OD2b) through a .bki: a function that writes through a
+    // write token it takes by Look publishes a Change of that token, the projection
+    // admits it, and a consumer's call conflicts with a live view derived from the
+    // token (as in tests/corpus/fail/memory-safety/call-access-look-token-write.buk).
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free Look write token writes are applied``() =
+        let prelude =
+            "module Main; import Std.Kernel.{Option}; import Token.Api.{Poke, PokeWith}; func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }"
+
+        let consumer =
+            prelude
+            + " export func Main(): i32 { var a: [u8; 4] = [42; 4]; let m = a.AsMutableSpan(); let r = m.AsSpan(); let before = ReadS(r); Poke(m); PokeWith(m, 1); return i32.From(before) + i32.From(a[0]) - 7; }"
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "token")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Token.Api; import Std.Kernel.{Option}; export func Poke(s: MutableSpan[u8]) { unsafe \"index 0 is within the span\" { s.AsPointer().Offset(0).Write(7); } } export func PokeWith[T](s: MutableSpan[u8], ignored: T) { Poke(s); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"tokenapi\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "token = { path = \"token\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "tokenapi" |> Helpers.get, Path.Combine(output, "tokenapi.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let conflicts =
+            [ "a write through a Look token",
+              " export func Main(): i32 { var a: [u8; 4] = [42; 4]; let m = a.AsMutableSpan(); let r = m.AsSpan(); Poke(m); return i32.From(ReadS(r)); }"
+              "a generic forwarder of a Look token",
+              " export func Main(): i32 { var a: [u8; 4] = [42; 4]; let m = a.AsMutableSpan(); let r = m.AsSpan(); PokeWith(m, 1); return i32.From(ReadS(r)); }" ]
+
+        for index, (name, body) in conflicts |> List.indexed do
+            match
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create (index + 2))
+                    (Encoding.UTF8.GetBytes(prelude + body))
+                    bundle
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
+            | result -> failwithf "source-free %s lost its conflict: %A" name result
+
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free write token lends exclusive subviews and keeps shared downgrade``() =
         let consumer =

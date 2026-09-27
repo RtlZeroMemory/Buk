@@ -1332,21 +1332,21 @@ module internal MirContracts =
 
         let accesses = AccessSummary.accesses summary
 
+        // A directly held write token (OD2b), classified by the EL1 view of the type.
+        let writeToken typeId =
+            boundaryDefinition boundaryTypes typeId
+            |> Option.exists (fun definition ->
+                match MirParameterPassing.borrowView definition with
+                | BorrowLeaf writable -> writable
+                | _ -> false)
+
         parameterModes.Length = parameterTypes.Length
         && accesses = (accesses |> AccessSummary.create |> AccessSummary.accesses)
         && (accesses
             |> List.forall (fun access ->
                 match root access.Target with
                 | Some mode, Some typeId when validBoundaryPath boundaryTypes typeId access.Target.Path ->
-                    match access.AccessKind, mode with
-                    | AccessLook, _
-                    | AccessRetain, _
-                    | AccessChange, Change
-                    | AccessChange, Take
-                    | AccessInvalidate, Change
-                    | AccessInvalidate, Take
-                    | AccessTake, Take -> true
-                    | _ -> false
+                    AccessSummary.admits (writeToken typeId) mode access.AccessKind
                 | _ -> false))
 
     let invalidAccessMetadata

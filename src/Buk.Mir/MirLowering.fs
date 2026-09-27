@@ -21,6 +21,32 @@ module internal MirLowering =
     open MirFacts
     open MirRelationInference
 
+    // The local at the root of a place expression (fields and fixed-array elements).
+    let rec private placeRoot (expression: HirExpression) =
+        match expression.Kind with
+        | HirLocal local -> Some local
+        | HirField(owner, _)
+        | HirBinary(owner, HirFixedArrayIndex, _) -> placeRoot owner
+        | _ -> None
+
+    // Whether evaluating `expression` may write storage rooted at `root`. A Look pass,
+    // a field read and an element read of a place rooted there only read it (their
+    // indices are still evaluated); any other use of the root (a Change or Take pass,
+    // a closure capture, a mutating operator, a copy into an operator) may write it.
+    let rec private mayWriteRoot root (expression: HirExpression) =
+        let rec placeIndices (place: HirExpression) =
+            match place.Kind with
+            | HirField(owner, _) -> placeIndices owner
+            | HirBinary(owner, HirFixedArrayIndex, index) -> placeIndices owner || mayWriteRoot root index
+            | _ -> false
+
+        match expression.Kind with
+        | HirPass(_, Look, _, _, place) when placeRoot place = Some root -> placeIndices place
+        | HirField _
+        | HirBinary(_, HirFixedArrayIndex, _) when placeRoot expression = Some root -> placeIndices expression
+        | HirLocal local -> local = root
+        | _ -> HirExpression.children expression |> List.exists (mayWriteRoot root)
+
     let private lowerFunction
         (allocateLocal: unit -> LocalId)
         (unresolvedTypes: Set<TypeId>)
@@ -778,8 +804,11 @@ module internal MirLowering =
             lowerExpressionsWithLending passing passing block expressions
 
         // `passing` is the call ABI; `lending` marks, as PassByAddress, the Look arguments
-        // the call lends. A lent argument keeps its place; every other argument is
-        // sequenced by snapshot.
+        // the call lends. A lent argument keeps its place unless a later argument may write
+        // that place: arguments are evaluated in order, so the callee must see the value
+        // evaluated here (a snapshot). A contract that borrows such an argument is then
+        // rejected at the call (MIR066), never read from a changed place. Every other
+        // argument is sequenced by snapshot.
         and lowerExpressionsWithLending passing lending block expressions =
             let rec addressable (value: MirValue) =
                 match value.Kind with
@@ -822,8 +851,12 @@ module internal MirLowering =
 
                     let keepLentPlace =
                         match expression.Kind, value.Kind with
-                        | HirPass(index, Look, _, _, _), MirPass(_, Look, _, _, passed) ->
-                            List.tryItem index lending = Some PassByAddress && addressable passed
+                        | HirPass(index, Look, _, _, place), MirPass(_, Look, _, _, passed) ->
+                            List.tryItem index lending = Some PassByAddress
+                            && addressable passed
+                            && (match placeRoot place with
+                                | Some root -> not (rest |> List.exists (mayWriteRoot root))
+                                | None -> true)
                         | _ -> false
 
                     let block, value =

@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Item 1: an element of a nested array passed whole.
+module Main;
+struct P { X: u8; }
+func Bump(change p: P) { p.X = 7; }
+func ReadR(s: Span[[P; 2]]): u8 { return match s.GetChecked(1) { .None => 9, .Some(r) => r[0].X, }; }
+export func Main(): i32
+{
+    var a: [[P; 2]; 2] = [[P { X: 42 }; 2]; 2];
+    let v = a.AsSpan();
+    Bump(change a[1][0]);
+    return i32.From(ReadR(v));
+}

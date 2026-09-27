@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Item 3: the summary reads another field, the copy reads the whole struct.
+module Main;
+struct B { Bytes: [u8; 4]; Count: u8; }
+func CountOf(b: B): u8 { return b.Count; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4], Count: 0 };
+    let v = b.Bytes.AsMutableSpan();
+    let c = CountOf(b);
+    return i32.From(ReadX(v)) + i32.From(c);
+}

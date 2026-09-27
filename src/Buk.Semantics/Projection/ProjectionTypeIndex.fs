@@ -21,6 +21,17 @@ module internal ProjectionTypeIndex =
     open ProjectionIdentity
     open ProjectionCodec
 
+    /// Whether a projected type is a directly held write token (an application of
+    /// MutView or MutableSpan), which lends exclusive referent authority by Look (OD2b).
+    let writeTokenKey (typeApplications: Map<StableKey, TypeApplicationContract>) key =
+        Map.tryFind key typeApplications
+        |> Option.bind (fun application ->
+            BuiltinTypeIdentity.tryParseStableKey (StableKey.value application.TemplateKey))
+        |> Option.exists (function
+            | BuiltinTypeIdentity.MutView
+            | BuiltinTypeIdentity.MutableSpan -> true
+            | _ -> false)
+
     let realizedFixedArrayKeys
         (declarations: DeclarationContract list)
         (typeApplications: TypeApplicationContract list)

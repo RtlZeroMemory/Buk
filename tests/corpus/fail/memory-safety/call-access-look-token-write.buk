@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// BR-80, OD2b: W takes the write token by Look and writes through it, a Change of
+// the token's referent, so W(m) conflicts with the shared view r derived from m.
+module Main;
+struct P { X: u8; }
+func W(s: MutableSpan[P])
+{
+    let slot = match s.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+    slot.X = 7;
+}
+func ReadS(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(p) => p.X, }; }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 42 }; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    W(m);
+    return i32.From(ReadS(r));
+}

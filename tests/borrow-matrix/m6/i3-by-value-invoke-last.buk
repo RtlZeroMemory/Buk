@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Item 3 at an invoke terminator.
+module Main;
+struct H { A: [u8; 4]; N: u8; }
+func G(n: u8, x: [u8; 4]): u8 { return n + 1; }
+func ReadM(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var h = H { A: [42; 4], N: 0 };
+    let m = h.A.AsMutableSpan();
+    let z = G(h.N, h.A);
+    return i32.From(ReadM(m)) + i32.From(z) - 1;
+}

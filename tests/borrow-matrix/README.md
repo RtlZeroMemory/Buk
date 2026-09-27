@@ -16,6 +16,10 @@ Part 2 adds the S3 sample.
   - `mall/`: the 287 programs of the audit's matrix prototype.
 - `t1/`: programs this slice found outside the audit (today one: a closure
   literal in both a library and its consumer fails to link, LNK006).
+- `m6/`: the 34 programs of [CALL-ACCESS-002](../../roadmap/slices/CALL-ACCESS-002.md)
+  (slice M6), found by M2's review outside the audit: a Change pass of a field
+  of an array element (`i1-`), a write through a write token held by Look
+  (`i2-`, BR-80) and by-value Look arguments read by the caller (`i3-`).
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 

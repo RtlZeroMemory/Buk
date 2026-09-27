@@ -1674,15 +1674,15 @@ module internal ProjectionIndexVerify =
         let validAccessSummary validatePaths hasReceiver (parameters: ParameterContract list) accesses =
             let parameterArray = List.toArray parameters
 
-            let mode place =
+            let parameter place =
                 match place.Root with
-                | ReceiverRoot when hasReceiver && parameterArray.Length > 0 -> Some parameterArray[0].Mode
+                | ReceiverRoot when hasReceiver && parameterArray.Length > 0 -> Some parameterArray[0]
                 | ParameterRoot index when index < 0 -> None
                 | ParameterRoot index ->
                     let index = index + if hasReceiver then 1 else 0
 
                     if index >= 0 && index < parameterArray.Length then
-                        Some parameterArray[index].Mode
+                        Some parameterArray[index]
                     else
                         None
                 | _ -> None
@@ -1697,15 +1697,12 @@ module internal ProjectionIndexVerify =
                     (accesses |> List.map _.Target))
             && (accesses
                 |> List.forall (fun access ->
-                    match access.AccessKind, mode access.Target with
-                    | AccessLook, Some _
-                    | AccessRetain, Some _
-                    | AccessChange, Some Change
-                    | AccessChange, Some Take
-                    | AccessInvalidate, Some Change
-                    | AccessInvalidate, Some Take
-                    | AccessTake, Some Take -> true
-                    | _ -> false))
+                    parameter access.Target
+                    |> Option.exists (fun parameter ->
+                        AccessSummary.admits
+                            (ProjectionTypeIndex.writeTokenKey applicationsByKey parameter.TypeKey)
+                            parameter.Mode
+                            access.AccessKind)))
 
         let validConstant typeKey value =
             match BuiltinTypeIdentity.tryParseStableKey (StableKey.value typeKey), value with

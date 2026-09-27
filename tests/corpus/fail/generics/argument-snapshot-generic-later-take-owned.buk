@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM125 @ 12:41
+// The Take variant with a non-Copy value: a later argument moves the place an
+// earlier argument holds, a call authority conflict.
+module Main;
+struct Owned { X: i32; }
+func Consume[T](take value: T): i32 { return 2; }
+func SelectFirst[T](first: T, ignored: i32): i32 { return 41; }
+func Earlier[T](take initial: T): i32
+{
+    var current = initial;
+    return SelectFirst(current, Consume(take current));
+}
+export func Main(): i32 { return Earlier(Owned { X: 1 }); }

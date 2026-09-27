@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 41
+// Arguments are evaluated in order: SelectSnapshot's Look argument is read before the
+// later argument changes current, even though the generic call has no contract yet
+// (B3 kept the place by address, so the callee read 42; M6 snapshots it).
+module Main;
+func ReplaceSnapshot[T](change current: T, next: T): i32 requires T: Copy { current = next; return 1 + 1; }
+func SelectSnapshot[T](first: T, ignored: i32): T requires T: Copy { return first; }
+func Earlier[T](initial: T, next: T): T requires T: Copy
+{
+    var current = initial;
+    return SelectSnapshot(current, ReplaceSnapshot(change current, next));
+}
+export func Main(): i32 { return Earlier(41, 42); }
