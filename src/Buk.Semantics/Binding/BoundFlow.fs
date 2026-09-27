@@ -3,8 +3,9 @@
 // What it does:
 // Collects local occurrences, retained-owner candidates, captured failures, storage exits and divergence,
 // plus application dependencies for generated bodies and cleanup consumers. Owns the one
-// classification of receiver-changing operators (changedReceiver) that access-summary
-// inference and closure capture inference share, and the one place-root spine (placeRoot).
+// receiver-change classification of expressions (changedReceiver, over BoundOperation's
+// operator classes) that access-summary inference and closure capture inference share,
+// and the one place-root spine (placeRoot).
 // Why and how:
 // One structural child view (expressionChildren) serves every demand collector:
 // calls, interface calls, drain targets and application locals add their own
@@ -20,18 +21,19 @@ open Buk.SourceSyntax
 
 module internal BoundFlow =
     // The place an expression changes where it evaluates: the receiver of a mutating
-    // operator, or the source of an exclusive borrow it creates. `exclusiveView` says
-    // whether a span narrowing produces a mutable span. This one classification serves
-    // access-summary inference and closure capture inference.
+    // operator, or the source of an exclusive borrow it creates. The operators are
+    // classified once, exhaustively, by BoundOperation (unaryChangesReceiver,
+    // binaryReceiverChange); `exclusiveView` says whether a span narrowing produces a
+    // mutable span. This one classification serves access-summary inference and
+    // closure capture inference.
     let changedReceiver (exclusiveView: TypeId -> bool) (expression: BoundExpression) =
         match expression.Kind with
-        | BoundUnary((BoundFixedArrayAsMutableSpan | BoundListAsMutableSpan | BoundSmallListAsMutableSpan | BoundBoxGetMut | BoundMutableSpanMut | BoundSpanNext | BoundMutableSpanNext | BoundListNext | BoundRangeIterNext | BoundSmallListClear | BoundMutableSpanAsPointer | BoundOwnedArrayAsPointer | BoundMutViewFromRaw _),
-                     receiver) -> Some receiver
-        | BoundBinary(receiver,
-                      (BoundFixedArrayGetMutChecked | BoundMutableSpanGetMutChecked | BoundMutableSpanGetDisjointMut | BoundMutableSpanSplitAt | BoundMutableSpanSlice | BoundMutableSpanFromRaw _ | BoundSmallListRemove | BoundSmallListDrain | BoundListAddReserved | BoundScopeSpawn _ | BoundStructuredChildStart _),
-                      _) -> Some receiver
-        | BoundBinary(receiver, (BoundSpanPrefix | BoundSpanSuffix | BoundSpanSlice), _) when
-            exclusiveView expression.Type
+        | BoundUnary(operation, receiver) when BoundOperation.unaryChangesReceiver operation -> Some receiver
+        | BoundBinary(receiver, operation, _) when
+            match BoundOperation.binaryReceiverChange operation with
+            | ReceiverChange.Changed -> true
+            | ReceiverChange.ChangedWhenExclusive -> exclusiveView expression.Type
+            | ReceiverChange.Unchanged -> false
             ->
             Some receiver
         | BoundListReserve(receiver, _, _)

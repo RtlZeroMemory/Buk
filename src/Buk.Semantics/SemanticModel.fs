@@ -742,6 +742,14 @@ and BoundExpression =
       Type: TypeId
       Origin: TextRange }
 
+// Which receiver an operator changes (BoundOperation.binaryReceiverChange).
+[<RequireQualifiedAccess>]
+type ReceiverChange =
+    | Unchanged
+    | Changed
+    /// A span narrowing changes its receiver only when it produces a mutable span.
+    | ChangedWhenExclusive
+
 // The binder's operator adapter onto the canonical PrimitiveEffect table (BA4): exhaustive,
 // so a new operator cannot silently read as Total.
 [<RequireQualifiedAccess>]
@@ -863,6 +871,130 @@ module BoundOperation =
         | BoundMutableSpanSlice -> PrimitiveEffect.CheckedIndex
         | BoundListAddReserved -> PrimitiveEffect.CheckedCapacity
         | BoundRangeIterStepBy -> PrimitiveEffect.CheckedStep
+
+    /// Whether a unary operator changes its receiver (the operand): it mutates it or
+    /// creates an exclusive borrow of it. Exhaustive, so a new operator states its answer
+    /// (BA3); BoundFlow.changedReceiver is the one consumer.
+    let unaryChangesReceiver =
+        function
+        | BoundFixedArrayAsMutableSpan
+        | BoundListAsMutableSpan
+        | BoundSmallListAsMutableSpan
+        | BoundBoxGetMut
+        | BoundMutableSpanMut
+        | BoundSpanNext
+        | BoundMutableSpanNext
+        | BoundListNext
+        | BoundRangeIterNext
+        | BoundSmallListClear
+        | BoundMutableSpanAsPointer
+        | BoundOwnedArrayAsPointer
+        | BoundMutViewFromRaw _ -> true
+        | BoundNegate
+        | BoundNot
+        | BoundBitNot
+        | BoundIntegerConvert _
+        | BoundNullPointer
+        | BoundPointerNullable
+        | BoundPointerIsNotNull
+        | BoundViewRead
+        | BoundPointerRead
+        | BoundPointerTake
+        | BoundPointerReinterpret
+        | BoundViewFromRaw _
+        | BoundAssumeNonNull
+        | BoundOutTake
+        | BoundAssumeInit
+        | BoundUninitCreate
+        | BoundStringByteCount
+        | BoundStringAsBytes
+        | BoundBoxGet
+        | BoundSharedGet
+        | BoundSharedRelease
+        | BoundWeakRelease
+        | BoundSpanCount
+        | BoundMutableSpanCount
+        | BoundMutableSpanAsSpan
+        | BoundSpanAsPointer
+        | BoundSpanUtf8View
+        | BoundSpanIter
+        | BoundMutableSpanIter
+        | BoundFixedArrayCount
+        | BoundFixedArrayAsSpan
+        | BoundListCount
+        | BoundListCapacity
+        | BoundListIsEmpty
+        | BoundListAsSpan
+        | BoundListIntoIter
+        | BoundListDischargeRemaining
+        | BoundOwnedArrayFromList
+        | BoundSmallListCreate
+        | BoundSmallListDischargeRemaining
+        | BoundSmallListCount
+        | BoundSmallListCapacity
+        | BoundSmallListIntoIter
+        | BoundSmallListAsSpan
+        | BoundRetainedCallbackFinish _
+        | BoundProcessArgumentCount _
+        | BoundRangeIsEmpty
+        | BoundRangeTryLength
+        | BoundRangeIter
+        | BoundRangeIterRev
+        | BoundSharedRetain
+        | BoundSharedDowngrade
+        | BoundWeakUpgrade
+        | BoundProcessArgument _ -> false
+
+    /// How a binary operator changes its receiver (the left operand): it mutates it or
+    /// creates an exclusive borrow of it, or, for a span narrowing, only when the result
+    /// is a mutable span. Exhaustive (BA3).
+    let binaryReceiverChange =
+        function
+        | BoundFixedArrayGetMutChecked
+        | BoundMutableSpanGetMutChecked
+        | BoundMutableSpanGetDisjointMut
+        | BoundMutableSpanSplitAt
+        | BoundMutableSpanSlice
+        | BoundMutableSpanFromRaw _
+        | BoundSmallListRemove
+        | BoundSmallListDrain
+        | BoundListAddReserved
+        | BoundScopeSpawn _
+        | BoundStructuredChildStart _ -> ReceiverChange.Changed
+        | BoundSpanPrefix
+        | BoundSpanSuffix
+        | BoundSpanSlice -> ReceiverChange.ChangedWhenExclusive
+        | BoundAnd
+        | BoundOr
+        | BoundBitAnd
+        | BoundBitOr
+        | BoundBitXor
+        | BoundEqual
+        | BoundNotEqual
+        | BoundLess
+        | BoundLessEqual
+        | BoundGreater
+        | BoundGreaterEqual
+        | BoundPointerWrite
+        | BoundPointerOffset
+        | BoundStringGetByteChecked
+        | BoundSpanFromRaw _
+        | BoundSpanGetChecked
+        | BoundMutableSpanGetChecked
+        | BoundFixedArrayGetChecked
+        | BoundFixedArrayIntoIter
+        | BoundListGetChecked
+        | BoundRetainedCallbackStart _
+        | BoundRangeContains
+        | BoundAdd
+        | BoundSubtract
+        | BoundMultiply
+        | BoundDivide
+        | BoundRemainder
+        | BoundShiftLeft
+        | BoundShiftRight
+        | BoundFixedArrayIndex
+        | BoundRangeIterStepBy -> ReceiverChange.Unchanged
 
     /// The primitive effect of an expression's own operation, or None for a form that is not a
     /// primitive operation (calls, callable calls, panic and trap have their own contracts).
