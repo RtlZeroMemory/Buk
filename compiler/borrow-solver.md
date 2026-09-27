@@ -286,7 +286,9 @@ is killed where its issuing store executes again. The implemented loop rules:
   store of the span or its scope end. A store that recovers a partition result
   through an alias carries its children again.
   An exclusive subslice `(change s)[a..b]` reborrows `s` like any view of a
-  view and keeps `s`'s origin.
+  view and keeps `s`'s origin. When the operand is itself a view evaluated in
+  the same expression (the span of `(change array)[a..b]`), that view's loan is
+  the one borrow of its source; the subslice lends nothing beside it.
 - **Affine indices.** A local changed other than by its own stores (a `change`
   argument or capture) names no affine index. A loan whose affine index names
   a local that a store can change between the loan's creation and a use
@@ -564,6 +566,13 @@ by the states, and none of them can see a Provisional contract.
   result is an invariant failure (MIR062), because the template contract was
   unsound. The rule "infer only when the template's relations are empty" is
   deleted. This removes the lowering/ABI disagreement described under "Today".
+  Until then (GENERIC-CALLABLE-RESULT-001) an application's contract is the
+  template's relations completed by the EL1 reading of the substituted
+  signature for the result paths they leave undescribed. The completion runs
+  only when the template has no relations or its result's borrowed paths
+  depend on its type arguments; otherwise the template's relations (inferred,
+  or pinned and checked against inference, over the same paths) are the
+  contract, and a path they only back (a copied raw pointer) holds no borrow.
 - **Capsules.** An executable capsule's template reaches the consumer as HIR
   (`ImportedGenericHir`), is admitted and lowered, and its published contract
   is Explicit there. P3 and P5 infer on the consumer's lowering and P6 requires
@@ -916,7 +925,11 @@ nonmigrating local await does not require Send.
 Concurrency extends the same solver with scoped child capture/join, synchronized
 shared/exclusive access, guard backing/release, pending acquisition, channels,
 permits, happens-before, and abstract lock-order edges. Spawn return never kills
-a child loan; authenticated join/scope drain does. Guard release kills every
+a child loan; authenticated join/scope drain does. A structured child's captures
+are loaned once, by its child reservation: the capture walk that carries closure
+loans through values (BA2) stops at the child start, so the Work a
+`NotStarted`/`Capacity` result hands back, a scoped value of the scope body,
+carries no second loan of the same capture. Guard release kills every
 guard-backed projection. Cancellation resolves no ownership until terminal
 commit/return/release/drain truth exists.
 

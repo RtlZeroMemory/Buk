@@ -40,6 +40,10 @@ module internal ShortReadCase =
         =
         let oversized = if oversized then "true" else "false"
 
+        // The partitions of `bytes`, the reader and the Panic cleanup live in one block: a
+        // partition keeps `bytes` exclusively borrowed while it is live (BR-13), and the
+        // deferred Observe keeps `buffer` live to every exit of its scope, so the bytes are
+        // read back only after that scope ends.
         let panicCleanup =
             if expectedExit = 101 then
                 "defer { Observe(change buffer); }"
@@ -98,17 +102,19 @@ import Std.Platform.{{Args, File, FileError, PathView}};
 conform Input to Reader {{ type Error = FileError; }}
 func Check(path: PathView): i32 fails FileError {{
     var bytes: [u8; 7] = [99; 7];
-    var whole = bytes.AsMutableSpan();
-    let (before, rest) = whole.SplitAtMut(1);
-    let (buffer, after) = rest.SplitAtMut({capacity});
-    use input = Input {{ File: File.OpenRead(path), Calls: 0, Position: 0, Limit: {limit} }};
-    {panicCleanup}
-    {readOperation}
-    if count != {expectedCount} or input.Calls != {expectedCalls} {{ return 0; }}
-    if buffer.Count() != {capacity} or input.Position != {written} {{ return 0; }}
-    input.Limit = {written};
-    let second = ReadUpTo(change input, change buffer) catch {{ _ => 99, }};
-    if second != 0 {{ return 0; }}
+    {{
+        var whole = bytes.AsMutableSpan();
+        let (before, rest) = whole.SplitAtMut(1);
+        let (buffer, after) = rest.SplitAtMut({capacity});
+        use input = Input {{ File: File.OpenRead(path), Calls: 0, Position: 0, Limit: {limit} }};
+        {panicCleanup}
+        {readOperation}
+        if count != {expectedCount} or input.Calls != {expectedCalls} {{ return 0; }}
+        if buffer.Count() != {capacity} or input.Position != {written} {{ return 0; }}
+        input.Limit = {written};
+        let second = ReadUpTo(change input, change buffer) catch {{ _ => 99, }};
+        if second != 0 {{ return 0; }}
+    }}
     var index: usize = 0;
     while index < 7 {{
         var expected: u8 = 99;

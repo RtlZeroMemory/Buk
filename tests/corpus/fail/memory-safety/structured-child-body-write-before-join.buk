@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM202
+// The scope body writes a place a child captured by Change before Scope joins it,
+// while the child's Work may still be running or handed back.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Set(change value: i32) { value = 41; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var value = 0;
+    Consume(take Scope[i32](1, |scope| {
+        match scope.Spawn(|| Set(change value)) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        value = 5;
+    }, in: storage));
+    return value + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

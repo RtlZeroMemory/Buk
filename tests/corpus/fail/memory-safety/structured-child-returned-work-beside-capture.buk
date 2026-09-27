@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM202 @ 19:33
+// expect-error: SEM202 @ 20:31
+// A Work handed back by a Scope without capacity still holds its Change capture until
+// the join: passing it beside a Change of the captured place conflicts.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Set(change value: i32) { value = 41; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func InvokeAfter(func take work() fails i32, change value: i32) { value = 1; work() catch { _ => Ignore(), }; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var value = 0;
+    Consume(take Scope[i32](0, |scope| match scope.Spawn(|| Set(change value)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => InvokeAfter(take failure.Work, change value),
+        .Capacity(failure) => InvokeAfter(take failure.Work, change value),
+    }, in: storage));
+    return value + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

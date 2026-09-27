@@ -2107,8 +2107,14 @@ module internal MirBorrow =
             | _, MirBinary(operand, MirMutableSpanSlice, _) ->
                 // An exclusive subslice is an exclusive reborrow of its operand
                 // (BR-12): like every compiler-known view of a view it borrows the
-                // operand span itself, and it keeps the operand's own origin.
-                found.Add(value, prefix, selection, recoveredAt fallback at)
+                // operand span itself, and it keeps the operand's own origin. An
+                // operand that is itself a compiler-known view evaluated here (the
+                // span of `(change array)[a..b]`) already is that one borrow of its
+                // source; recording the subslice beside it would lend the source
+                // twice from one evaluation.
+                if (compilerKnownLoan operand).IsNone then
+                    found.Add(value, prefix, selection, recoveredAt fallback at)
+
                 push (operand, prefix, selection)
             | _, MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice), _) ->
                 // Shared partitions preserve external backing, not the storage of
@@ -2526,6 +2532,10 @@ module internal MirBorrow =
     // aggregates, sequencing temporaries, joins and calls whose result can hold a
     // callable. A value whose type cannot hold a callable ended every closure its
     // evaluation built, as a call consuming a closure and returning a scalar does.
+    // A structured child start of a closure is not followed: its captures have one
+    // owner, the structured reservation collectLoans issues at the start, which lasts
+    // until the scope joins; the Work a NotStarted/Capacity result returns is a scoped
+    // value of the scope body, so it cannot outlive that reservation.
     type private CaptureDependency =
         | CapturedPlace of Place * PassingMode
         | CopiedCallablePlace of Place
@@ -2559,6 +2569,7 @@ module internal MirBorrow =
                         | None -> walk results passed
                     | _ -> walk results capture)
             | MirClosedThunk _ -> []
+            | MirBinary(_, MirStructuredChildStart _, { Kind = MirClosedThunk _ }) -> []
             | MirLoadLocal local when Map.containsKey local origins.Snapshots ->
                 if active.Contains local then
                     RecoveryProblem.set context.Problem

@@ -135,9 +135,13 @@ module internal HirRelations =
         // The one contract of a function application (GENERIC-CALLABLE-RESULT-001): the
         // template's relations, completed by the EL1 reading of the substituted signature
         // for every result path they leave undescribed (a template whose result depends on
-        // its type arguments describes none), a missing reading loaned conservatively. An
-        // application inside a template stays undetermined here and is read at its own
-        // substitution. Lowering, MIR materialization and the ABI read this one value.
+        // its type arguments describes none), a missing reading loaned conservatively. A
+        // template whose result's borrowed paths are known without its type arguments and
+        // that has relations is not read again: its relations (inferred, or stated and, for
+        // a body, checked against inference) describe those same paths, so a path they only
+        // back holds no borrow. An application inside a template stays undetermined here
+        // and is read at its own substitution. Lowering, MIR materialization and the ABI read this one
+        // value.
         let applicationRelations (template: HirFunctionTemplate) (application: HirFunctionApplication) =
             let body = template.Body
             let stated = RelationDescriptor.relations body.Relations
@@ -153,6 +157,11 @@ module internal HirRelations =
 
             if template.Parameters.Length <> application.Arguments.Length then
                 invalid "arguments do not match its template's parameters"
+            elif
+                not stated.IsEmpty
+                && (BodylessReading.borrowedPaths borrowClassifier.BorrowShape body.ResultType).IsSome
+            then
+                body.Relations
             else
                 let substituted =
                     substitute (

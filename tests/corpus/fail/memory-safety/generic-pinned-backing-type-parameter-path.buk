@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// A generic template pins only a backing for a result path whose type is its type
+// parameter; the completed application borrows the span, so writing its source while
+// the result is used later conflicts.
+module Main;
+struct Holder[T] { Value: T; Tag: i32; }
+func Wrap[T](x: T): Holder[T] [backed_by(result.Value, x)] requires T: Copy { return Holder[T] { Value: x, Tag: 1 }; }
+export func Main(): i32
+{
+    var buf: [u8; 4] = [1; 4];
+    let s = buf.AsSpan();
+    let h = Wrap(s);
+    buf[0] = 9;
+    return match h.Value.GetChecked(0) { .Some(v) => 42, .None => 0, };
+}

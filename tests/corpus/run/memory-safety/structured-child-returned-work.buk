@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// A Scope without capacity hands the child's Work back; the body invokes it, so the
+// Change capture reaches the parent's place through the returned Work before the join.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Set(change value: i32) { value = 41; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Invoke(func take work() fails i32) { work() catch { _ => Ignore(), }; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var value = 0;
+    Consume(take Scope[i32](0, |scope| match scope.Spawn(|| Set(change value)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Invoke(take failure.Work),
+        .Capacity(failure) => Invoke(take failure.Work),
+    }, in: storage));
+    return value + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

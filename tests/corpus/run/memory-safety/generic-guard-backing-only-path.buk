@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync
+// expect-exit: 42
+// Generic RwLock guards: each application's contract is its template's summary, whose
+// raw-pointer Native path is backed by the lock and not borrowed, so a guard's borrows
+// of the lock do not conflict with each other.
+module Main;
+import Std.Sync.{RwLock};
+union Error { Bad }
+struct Cell { Value: i32; }
+func Write(value: MutView[Cell], replacement: i32): i32 { value.Value = replacement; return value.Value; }
+func Set(change value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { value.Value = 42; return value.Value; }
+func Read(value: Cell): i32 fails Error [noalloc, nonblocking, no_panic, no_trap] { return value.Value; }
+func Keep(take value: RwLock[Cell]): RwLock[Cell] { return take value; }
+func Use(take incoming: RwLock[Cell]): i32 fails Error
+{
+    use lock = Keep(take incoming);
+    { use readGuard = lock.ReadLock(); let first = readGuard.Value().Value; }
+    { use writeGuard = lock.WriteLock(); let second = Write(writeGuard.Value(), 20); }
+    let changed = lock.WithWrite(Set);
+    let observed = lock.WithRead(Read);
+    let inner = lock.IntoInner();
+    return match inner { .Healthy(value) => changed + observed + value.Value - 84, .Poisoned(value) => value.Value, };
+}
+export func Main(): i32
+{
+    return match RwLock[Cell].Create(Cell { Value: 0 }) {
+        .Created(lock) => Use(take lock) catch { .Bad => 1, },
+        .NotCreated(failure) => failure.Error,
+    };
+}

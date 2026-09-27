@@ -1,0 +1,38 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM202
+// The scope body writes a half that a started child still holds (its Change capture
+// is lent until Scope joins the child).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+struct Cell { Value: i32; }
+func Write(cell: MutView[Cell], value: i32) { cell.Value = value; return; }
+func Ignore() { return; }
+func Touch(change span: MutableSpan[Cell], value: i32) { match span.GetMutChecked(0) { .None => Ignore(), .Some(cell) => Write(cell, value), }; }
+func Consume(func take work() fails i32): i32 { work() catch { _ => Ignore(), }; return 0; }
+func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [Cell; 2] = [Cell { Value: 0 }, Cell { Value: 0 }];
+    var span = values.AsMutableSpan();
+    let (left, right) = span.SplitAtMut(1);
+    var started = 0;
+    ConsumeOutcome(take Scope(2, |scope| {
+        let first = match scope.Spawn(|| Touch(change left, 20)) {
+            .Started => 1,
+            .NotStarted(failure) => Consume(take failure.Work),
+            .Capacity(failure) => Consume(take failure.Work),
+        };
+        Touch(change left, 99);
+        let second = match scope.Spawn(|| Touch(change right, 22)) {
+            .Started => 1,
+            .NotStarted(failure) => Consume(take failure.Work),
+            .Capacity(failure) => Consume(take failure.Work),
+        };
+        started = first + second;
+    }, in: storage));
+    if started == 2 { return values[0].Value + values[1].Value; }
+    return 0;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
