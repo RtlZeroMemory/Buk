@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM149 @ 21:5
+// expect-error: SEM149 @ 22:5
+// expect-error: SEM149 @ 23:5
+// A discarded struct, tuple or union value that holds storage has no owning
+// binding to reclaim it at, so it is rejected like a discarded Box or List
+// (bind it with `let` or `let _` to reclaim it at scope end).
+module Main;
+
+struct Box2 { V: List[u32]; }
+union Holder { Full(List[u32]), Empty }
+
+func Make(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func MakeBox2(in storage: Allocator): Box2 { return Box2 { V: Make() }; }
+
+export func Main(in storage: Allocator): i32
+{
+    let first = Make();
+    let second = Make();
+    MakeBox2();
+    (first, 1);
+    Holder.Full(second);
+    return 42;
+}

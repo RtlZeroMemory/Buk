@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// `let _` binds a storage-holding struct and reclaims it at scope end.
+module Main;
+
+struct Box2 { V: List[u32]; }
+
+export func Main(in storage: Allocator): i32
+{
+    let list = List[u32].Create(4) catch { _ => panic, };
+    let _ = Box2 { V: list };
+    return 42;
+}

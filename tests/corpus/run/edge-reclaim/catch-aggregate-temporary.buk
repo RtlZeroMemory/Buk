@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Both part 1 fixes together: a local moved into an aggregate temporary after
+// a failing call inside a catch operand is reclaimed once on each path.
+module Main;
+
+union Oops { Bad }
+struct Box2 { V: List[u32]; }
+
+func Fallible(n: i32): i32 fails Oops { if n > 100 { fail Oops.Bad; } return n; }
+func Keep(take b: Box2): i32 { return 40; }
+
+func Run(n: i32, in storage: Allocator): i32
+{
+    let list = List[u32].Create(4) catch { _ => panic, };
+    var t = 0;
+    t = (Fallible(n) + Keep(Box2 { V: list })) catch { _ => 7, };
+    return t;
+}
+
+export func Main(in storage: Allocator): i32 { return Run(2) + Run(200) - 7; }

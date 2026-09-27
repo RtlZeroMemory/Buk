@@ -1388,6 +1388,34 @@ module internal BodyBinding =
                     | OwnedArrayType _ -> true
                     | _ -> false)
 
+            // A struct, tuple, union or fixed array that holds a storage owner in a field,
+            // payload or element: StorageReclaim reclaims it field by field where an owning
+            // binding ends, so a discarded one has no reclaim point (SEM149), like a Box.
+            let ownsNestedStorage typeId =
+                let rec reaches visited typeId =
+                    if Set.contains typeId visited then
+                        false
+                    elif isBox typeId then
+                        true
+                    else
+                        let visited = Set.add typeId visited
+
+                        match bodyTryFixedArray typeId with
+                        | Some array -> not (ConstantExtent.isZero array.Length) && reaches visited array.ElementTypeId
+                        | None ->
+                            match tryDefinition typeId with
+                            | None -> false
+                            | Some definition ->
+                                match definition.Kind with
+                                | SmallListType(payload, _, _) -> reaches visited payload
+                                | _ ->
+                                    (definition.Fields |> List.exists (fun field -> reaches visited field.Type))
+                                    || (definition.Cases
+                                        |> List.exists (fun case ->
+                                            case.Fields |> List.exists (fun field -> reaches visited field.Type)))
+
+                not (isBox typeId) && reaches Set.empty typeId
+
             let addLocal = BodyState.addLocal bodyState bodyTree
             let localNames = BodyState.localNames bodyState
 
@@ -9838,6 +9866,16 @@ module internal BodyBinding =
                         | _ when isBox value.Type ->
                             bodyState.Errors.Add(
                                 diagnostic "SEM149" bodyTree range "Box result requires an owning binding"
+                            )
+
+                            None
+                        | _ when ownsNestedStorage value.Type ->
+                            bodyState.Errors.Add(
+                                diagnostic
+                                    "SEM149"
+                                    bodyTree
+                                    range
+                                    $"result of type '{describeType value.Type}' holds storage and requires an owning binding"
                             )
 
                             None

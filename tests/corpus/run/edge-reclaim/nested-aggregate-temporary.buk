@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A struct nested in a struct, holding a moved List, is reclaimed recursively
+// exactly once, by the Take callee for a temporary and at scope end for a local.
+module Main;
+
+struct Box2 { V: List[u32]; }
+struct Outer { B: Box2; N: i32; }
+
+func KeepOuter(take o: Outer): i32 { return 40; }
+
+export func Main(in storage: Allocator): i32
+{
+    let first = List[u32].Create(4) catch { _ => panic, };
+    let second = List[u32].Create(4) catch { _ => panic, };
+    let local = Outer { B: Box2 { V: second }, N: 2 };
+    return KeepOuter(Outer { B: Box2 { V: first }, N: 1 }) + local.N;
+}

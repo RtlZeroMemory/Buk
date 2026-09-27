@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A Box take parameter moved after a failing operation inside a catch operand
+// is reclaimed on the failure edge.
+module Main;
+union Oops { Bad }
+func Fallible(n: i32): i32 fails Oops { if n > 100 { fail Oops.Bad; } return n; }
+
+func Count(take value: Box[u32]): i32 { return 40; }
+func Run(take value: Box[u32], n: i32): i32
+{
+    var t = 0;
+    t = (Fallible(n) + Count(take value)) catch { _ => 7, };
+    return t;
+}
+export func Main(in storage: Allocator): i32
+{
+    let first = Box[u32].Create(1) catch { _ => panic, };
+    let second = Box[u32].Create(2) catch { _ => panic, };
+    return Run(take first, 2) + Run(take second, 200) - 7;
+}

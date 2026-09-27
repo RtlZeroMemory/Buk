@@ -1,0 +1,45 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// An owner moved only on the right of `and`/`or` reaches the join still owned
+// on the short-circuit branch edge; that edge reclaims it. Covered for a List
+// and a struct holding one, a parameter and a local, and both truth values.
+module Main;
+
+struct Box2 { V: List[u32]; }
+
+func TakeList(take v: List[u32]): bool { return true; }
+func TakeBox(take b: Box2): bool { return false; }
+func Make(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+
+func AndList(take v: List[u32], c: bool): i32
+{
+    let ok = c and TakeList(take v);
+    if ok { return 5; }
+    return 1;
+}
+
+func OrBox(take b: Box2, c: bool): i32
+{
+    if c or TakeBox(take b) { return 5; }
+    return 1;
+}
+
+func AndLocal(c: bool, in storage: Allocator): i32
+{
+    let b = Box2 { V: Make() };
+    let ok = c and TakeBox(take b);
+    if ok { return 100; }
+    return 5;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let first = Make();
+    let second = Make();
+    let third = Box2 { V: Make() };
+    let fourth = Box2 { V: Make() };
+    let lists = AndList(take first, false) + AndList(take second, true);
+    let boxes = OrBox(take third, false) + OrBox(take fourth, true);
+    return lists + boxes + AndLocal(false) + AndLocal(true) + 20;
+}

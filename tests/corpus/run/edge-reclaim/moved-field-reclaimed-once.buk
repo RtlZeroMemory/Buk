@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A storage field moved out of its single-field owner is reclaimed by its
+// receiver only: the partially moved aggregate does not reclaim it again.
+module Main;
+
+struct Box2 { V: List[u32]; }
+struct Tagged { V: List[u32]; N: i32; }
+
+func Count(take values: List[u32]): i32 { return 20; }
+
+export func Main(in storage: Allocator): i32
+{
+    let first = List[u32].Create(4) catch { _ => panic, };
+    let second = List[u32].Create(4) catch { _ => panic, };
+    let b = Box2 { V: first };
+    let t = Tagged { V: second, N: 2 };
+    let n = t.N;
+    return Count(take b.V) + Count(take t.V) + n;
+}

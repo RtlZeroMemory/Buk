@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A storage let moved after a failing operation inside a catch operand is
+// reclaimed on the failure edge (failure path) or by its receiver (success).
+module Main;
+union Oops { Bad }
+func Fallible(n: i32): i32 fails Oops { if n > 100 { fail Oops.Bad; } return n; }
+func Size(values: List[u32], n: i32): i32 { return n; }
+func Count(take values: List[u32]): i32 { return 40; }
+func Run(n: i32, in storage: Allocator): i32
+{
+    let values = List[u32].Create(4) catch { _ => panic, };
+    var t = 0;
+    t = (Fallible(Size(values, n)) + Count(take values)) catch { _ => 7, };
+    return t;
+}
+export func Main(in storage: Allocator): i32 { return Run(2) + Run(200) - 7; }

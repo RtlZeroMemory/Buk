@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// The catch-subject repro: a take parameter moved after a failing call inside
+// the handled expression joins the handler with no ownership mismatch.
+module Main;
+union Oops { Bad }
+func Fallible(n: i32): i32 fails Oops { if n > 100 { fail Oops.Bad; } return n; }
+func Size(values: List[u32]): i32 { return 2; }
+func Count(take values: List[u32]): i32 { return 40; }
+func Run(take values: List[u32]): i32
+{
+    var t = 0;
+    t = (Fallible(Size(values)) + Count(take values)) catch { _ => 7, };
+    return t;
+}
+export func Main(in storage: Allocator): i32
+{
+    let list = List[u32].Create(4) catch { _ => panic, };
+    return Run(take list);
+}

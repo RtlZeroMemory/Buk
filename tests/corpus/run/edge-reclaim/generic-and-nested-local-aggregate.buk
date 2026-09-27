@@ -1,0 +1,28 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Generic aggregate temporaries, and a local aggregate moved into another
+// aggregate, are reclaimed once, by their Take receiver.
+module Main;
+
+struct Box2 { V: List[u32]; }
+struct Outer { B: Box2; }
+struct Wrap[T] { V: T; }
+union Opt[T] { Some(T), None }
+
+func KeepOuter(take o: Outer): i32 { return 10; }
+func KeepWrap(take w: Wrap[List[u32]]): i32 { return 10; }
+func KeepOpt(take o: Opt[List[u32]]): i32 { return 10; }
+func Make(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+
+export func Main(in storage: Allocator): i32
+{
+    let first = Make();
+    let second = Make();
+    let third = Make();
+    let b = Box2 { V: first };
+    let outer = KeepOuter(Outer { B: b });
+    let wrapped = KeepWrap(Wrap[List[u32]] { V: second });
+    let optional = KeepOpt(Opt[List[u32]].Some(third));
+    return outer + wrapped + optional + 12;
+}

@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A tuple and a fixed array built from moved Lists and passed by Take are
+// reclaimed element by element by the callee, never again by the caller.
+module Main;
+
+func KeepTuple(take t: (List[u32], i32)): i32 { return 20; }
+func KeepArray(take a: [List[u32]; 2]): i32 { return 20; }
+
+export func Main(in storage: Allocator): i32
+{
+    let first = List[u32].Create(4) catch { _ => panic, };
+    let second = List[u32].Create(4) catch { _ => panic, };
+    let third = List[u32].Create(4) catch { _ => panic, };
+    let local = List[u32].Create(4) catch { _ => panic, };
+    let t = (local, 2);
+    return KeepTuple((first, 1)) + KeepArray([second, third]) + 2;
+}

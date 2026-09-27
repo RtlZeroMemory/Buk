@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A local struct holding a List is reclaimed field by field where it is
+// dropped, and one moved on by Take is reclaimed only by its receiver.
+module Main;
+
+struct Box2 { V: List[u32]; }
+
+func Keep(take b: Box2): i32 { return 40; }
+
+func Dropped(in storage: Allocator): i32
+{
+    let list = List[u32].Create(4) catch { _ => panic, };
+    let b = Box2 { V: list };
+    return 1;
+}
+
+func Moved(in storage: Allocator): i32
+{
+    let list = List[u32].Create(4) catch { _ => panic, };
+    let b = Box2 { V: list };
+    return Keep(take b);
+}
+
+export func Main(in storage: Allocator): i32 { return Dropped() + Moved() + 1; }

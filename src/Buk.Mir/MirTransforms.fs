@@ -2178,11 +2178,14 @@ module internal MirTransforms =
             let rec rewriteValue preserveTransfers stack (value: MirValue) =
                 checkWork ()
 
-                let rewriteMany stack (values: MirValue list) =
+                // An aggregate element's transfer is its own move, which no enclosing
+                // passing form records: it stays visible so storage reclaim retires the
+                // moved owner exactly once (the aggregate reclaims it field by field).
+                let rewriteElements stack (values: MirValue list) =
                     values
                     |> List.fold
                         (fun (stack, values) value ->
-                            let stack, value = rewriteValue preserveTransfers stack value
+                            let stack, value = rewriteValue true stack value
                             stack, value :: values)
                         (stack, [])
                     |> fun (stack, values) -> stack, List.rev values
@@ -2299,7 +2302,7 @@ module internal MirTransforms =
                     { value with
                         Kind = MirCasePayload(nested, caseId, fieldId, consuming) }
                 | MirSumCase(typeId, caseId, values) ->
-                    let stack, values = rewriteMany stack values
+                    let stack, values = rewriteElements stack values
 
                     stack,
                     { value with
@@ -2525,7 +2528,7 @@ module internal MirTransforms =
                         fields
                         |> List.fold
                             (fun (stack, fields) (field, value) ->
-                                let stack, value = rewriteValue preserveTransfers stack value
+                                let stack, value = rewriteValue true stack value
                                 stack, (field, value) :: fields)
                             (stack, [])
 
@@ -2533,13 +2536,13 @@ module internal MirTransforms =
                     { value with
                         Kind = MirProduct(typeId, List.rev fields) }
                 | MirFixedArrayValue values ->
-                    let stack, values = rewriteMany stack values
+                    let stack, values = rewriteElements stack values
 
                     stack,
                     { value with
                         Kind = MirFixedArrayValue values }
                 | MirFixedArrayRepeat(item, length) ->
-                    let stack, item = rewriteValue preserveTransfers stack item
+                    let stack, item = rewriteValue true stack item
 
                     stack,
                     { value with
@@ -3197,10 +3200,32 @@ module internal MirTransforms =
                 | Some(MirGoto target) -> merge target available
                 | _ -> ()
 
+            // Storage reclaims for the final owners that `keep` selects, latest declared first.
+            let reclaimsOf keep =
+                order
+                |> List.rev
+                |> List.choose (fun local ->
+                    if keep local && not (changedParameters.Contains local) then
+                        Some(
+                            MirStorageReclaim
+                                { Root = local
+                                  FieldPath = []
+                                  Type = localTypes[local] }
+                        )
+                    else
+                        None)
+
+            // The owners an edge carries into `target` that the join there does not keep.
+            let droppedAt (available: Set<LocalId>) target local =
+                available.Contains local && not (incoming[target].Contains local)
+
+            let mutable nextBlock =
+                (function'.Blocks |> List.map (_.Id >> BlockId.value) |> List.max) + 1
+
             { function' with
                 Blocks =
                     function'.Blocks
-                    |> List.map (fun block ->
+                    |> List.collect (fun block ->
                         let block =
                             { block with
                                 Instructions =
@@ -3307,29 +3332,7 @@ module internal MirTransforms =
                                     |> List.concat }
 
                         match block.Terminator with
-                        | Some(MirReturn value) ->
-                            let available = retirements beforeTerminator[block.Id] value
-
-                            let available =
-                                match value.Kind with
-                                | MirLoadLocal local when boxTypes.Contains value.Type -> Set.remove local available
-                                | _ -> available
-
-                            { block with
-                                Instructions =
-                                    block.Instructions
-                                    @ (order
-                                       |> List.rev
-                                       |> List.choose (fun local ->
-                                           if available.Contains local && not (changedParameters.Contains local) then
-                                               Some(
-                                                   MirStorageReclaim
-                                                       { Root = local
-                                                         FieldPath = []
-                                                         Type = localTypes[local] }
-                                               )
-                                           else
-                                               None)) }
+                        | Some(MirReturn value)
                         | Some(MirFail value) ->
                             let available = retirements beforeTerminator[block.Id] value
 
@@ -3338,64 +3341,40 @@ module internal MirTransforms =
                                 | MirLoadLocal local when boxTypes.Contains value.Type -> Set.remove local available
                                 | _ -> available
 
-                            { block with
-                                Instructions =
-                                    block.Instructions
-                                    @ (order
-                                       |> List.rev
-                                       |> List.choose (fun local ->
-                                           if available.Contains local && not (changedParameters.Contains local) then
-                                               Some(
-                                                   MirStorageReclaim
-                                                       { Root = local
-                                                         FieldPath = []
-                                                         Type = localTypes[local] }
-                                               )
-                                           else
-                                               None)) }
+                            [ { block with
+                                  Instructions = block.Instructions @ reclaimsOf available.Contains } ]
                         | Some MirPanic ->
-                            { block with
-                                Instructions =
-                                    block.Instructions
-                                    @ (order
-                                       |> List.rev
-                                       |> List.choose (fun local ->
-                                           if
-                                               beforeTerminator[block.Id].Contains local
-                                               && not (changedParameters.Contains local)
-                                           then
-                                               Some(
-                                                   MirStorageReclaim
-                                                       { Root = local
-                                                         FieldPath = []
-                                                         Type = localTypes[local] }
-                                               )
-                                           else
-                                               None)) }
+                            [ { block with
+                                  Instructions = block.Instructions @ reclaimsOf beforeTerminator[block.Id].Contains } ]
                         | Some(MirGoto target) ->
-                            let retained = incoming[target]
+                            [ { block with
+                                  Instructions =
+                                      block.Instructions @ reclaimsOf (droppedAt beforeTerminator[block.Id] target) } ]
+                        // A branch edge into a join that drops an owner gets its own edge block,
+                        // so the owner is reclaimed on that edge only, as on a goto edge.
+                        | Some(MirBranch(condition, yes, no)) ->
+                            let available = retirements beforeTerminator[block.Id] condition
+
+                            let edge target =
+                                match reclaimsOf (droppedAt available target) with
+                                | [] -> target, []
+                                | reclaims ->
+                                    let edgeBlock: MirBlock =
+                                        { Id = BlockId.create nextBlock
+                                          Instructions = reclaims
+                                          Terminator = Some(MirGoto target) }
+
+                                    nextBlock <- nextBlock + 1
+                                    edgeBlock.Id, [ edgeBlock ]
+
+                            let yes, yesBlocks = edge yes
+                            let no, noBlocks = edge no
 
                             { block with
-                                Instructions =
-                                    block.Instructions
-                                    @ (order
-                                       |> List.rev
-                                       |> List.choose (fun local ->
-                                           if
-                                               beforeTerminator[block.Id].Contains local
-                                               && not (retained.Contains local)
-                                               && not (changedParameters.Contains local)
-                                           then
-                                               Some(
-                                                   MirStorageReclaim
-                                                       { Root = local
-                                                         FieldPath = []
-                                                         Type = localTypes[local] }
-                                               )
-                                           else
-                                               None)) }
-                        | Some MirTrap -> block
-                        | _ -> block) }
+                                Terminator = Some(MirBranch(condition, yes, no)) }
+                            :: yesBlocks
+                            @ noBlocks
+                        | _ -> [ block ]) }
 
         let boolValue value =
             { Kind = MirBooleanConstant value

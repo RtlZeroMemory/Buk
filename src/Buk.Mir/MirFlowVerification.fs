@@ -329,29 +329,33 @@ module internal MirFlowVerification =
         state.Problem <- Some problem
         state.Rule <- Some rule
 
-    // Box/List availability must agree exactly at a join. Other ownership, assignment
-    // and case facts intersect; enqueue only a new or changed incoming state.
+    // From the Primitive phase on, the availability of every storage owner (a Box,
+    // List or owned array, or an aggregate holding one) must agree exactly at a join:
+    // the primitive transform's reclaim insertion, the one StorageReclaim owner,
+    // reclaims an owner on the goto or branch edge where a join drops it, and this
+    // check is its tripwire (`storageOwner` is None before that phase). Other
+    // ownership, assignment and case facts intersect; enqueue only a new or changed
+    // incoming state.
     let mergeIncoming
         (locals: Map<LocalId, TypeId>)
-        (definitions: Map<TypeId, MirTypeDefinition>)
         (state: MirFlowState)
+        (storageOwner: (TypeId -> bool) option)
         target
         (assigned, available, facts)
         =
-        let storageAvailable available =
-            available
-            |> Set.filter (fun local ->
-                Map.tryFind local locals
-                |> Option.bind (fun typeId -> Map.tryFind typeId definitions)
-                |> Option.exists (fun definition ->
-                    match definition.Kind with
-                    | MirBox _
-                    | MirList _ -> true
-                    | _ -> false))
+        let disagrees known available =
+            match storageOwner with
+            | None -> false
+            | Some owns ->
+                let storageAvailable available =
+                    available
+                    |> Set.filter (fun local -> Map.tryFind local locals |> Option.exists owns)
+
+                storageAvailable known <> storageAvailable available
 
         match state.Incoming.TryGetValue target with
         | true, (knownAssigned, knownAvailable, knownFacts) ->
-            if storageAvailable knownAvailable <> storageAvailable available then
+            if disagrees knownAvailable available then
                 setProblem state
                 <| Some "MIR043 storage ownership differs across control-flow join"
             else
@@ -1377,7 +1381,14 @@ module internal MirFlowVerification =
                     && not (resolvedByCopyOnlyCase facts local)
                     && (Map.tryFind local locals |> Option.exists (isMustDrop))
 
-                let mergeIncoming = mergeIncoming locals typeDefinitions flowState
+                let mergeIncoming =
+                    mergeIncoming
+                        locals
+                        flowState
+                        (if expectedPhase = Primitive || expectedPhase = CodegenReady then
+                             Some ownsStorage
+                         else
+                             None)
 
                 let rec hasUnauthenticatedPanicCall (value: MirValue) =
                     let nested values =

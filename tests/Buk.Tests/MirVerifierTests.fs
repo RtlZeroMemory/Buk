@@ -4047,6 +4047,47 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
         Assert.True duplicated
         Assert.True(Pipeline.tryAdmitUnchecked builtins doubleReclaim |> Result.isError)
 
+    // MIR043 checks storage agreement at a join from the Primitive phase on, after the
+    // primitive transform's reclaim insertion (EDGE-RECLAIM-001 part 1). A catch whose
+    // failure edge still owns a moved Box is admitted only because that edge reclaims
+    // it; the same join without the reclaim is a real disagreement and still fails.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``Primitive MIR043 rejects a catch join whose failure-edge reclaim is removed``() =
+        let source =
+            "module Main; union Oops { Bad } func Fallible(n: i32): i32 fails Oops { if n > 100 { fail Oops.Bad; } return n; } func Count(take value: Box[i32]): i32 { return 40; } func Run(take value: Box[i32], n: i32): i32 { var t = 0; t = (Fallible(n) + Count(take value)) catch { _ => 7, }; return t; } func Make(in storage: Allocator): i32 fails AllocError { let first = Box[i32].Create(1); return Run(take first, 2); } export func Main(in storage: Allocator): i32 { return Make() catch { _ => 1, }; }"
+
+        let admitted = Helpers.codegenReadySource source
+        let mutable removed = false
+
+        let withoutEdgeReclaims (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    match block.Terminator with
+                                    | Some(MirGoto _) ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.filter (function
+                                                    | MirStorageReclaim _ ->
+                                                        removed <- true
+                                                        false
+                                                    | _ -> true) }
+                                    | _ -> block) }) }
+
+        Assert.Equal(Ok(), Pipeline.tryAdmitCodegenReadyUnchecked id admitted)
+
+        match Pipeline.tryAdmitCodegenReadyUnchecked withoutEdgeReclaims admitted with
+        | Ok() -> failwith "a join that still owns a Box on one edge was admitted"
+        | Error message -> Assert.Contains("MIR043", message)
+
+        Assert.True removed
+
     [<Fact;
       Trait("Category", "MIR");
       HostileTestId("HIR-BUILTIN-OWNER-FORGERY");

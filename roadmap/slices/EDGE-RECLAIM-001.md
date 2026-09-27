@@ -8,7 +8,7 @@
 | Unblocks | storage `let`s in nested scopes; unmoved storage payload bindings in match, catch and `is` |
 | Decisions | MJ6 (the restriction this relaxes) |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | part 1 done (the two bugs, R6 of BORROW-STORY-001); the SEM151 feature is queued |
 
 ## Goal
 
@@ -18,10 +18,40 @@ as [ownership](../../language/ownership.md) specifies for `StorageReclaim`.
 
 ## Why now
 
-Today MIR admits `StorageReclaim` only from the Primitive phase, and MIR043
-requires storage availability to agree at every join before it. The binder
-therefore refuses a storage `let` in a nested control scope (SEM151) and, since
-BOX-PAYLOAD-BINDING-001, an unmoved storage payload binding at its scope end.
+Today MIR admits `StorageReclaim` only from the Primitive phase, where the
+primitive transform reclaims an owner on the `goto` or branch edge into a join
+that drops it; MIR043 checks the result from the Primitive phase on (part 1
+moved it there; it used to reject every pre-primitive mismatch). The binder therefore
+refuses a storage `let` in a nested control scope (SEM151) and, since
+BOX-PAYLOAD-BINDING-001, an unmoved storage payload binding at its scope end:
+those scope exits need the explicit scope-end reclaim below, not a join
+intersection.
+
+## Part 1 (done)
+
+Part 1 fixed the two bugs below; the remaining scope is the SEM151 feature.
+
+- **Aggregate storage owners (WC-05).** The `Box2` repro was a double reclaim,
+  not a leak: defer expansion in the primitive transform dropped the transfer
+  of a moved local inside an aggregate built in a call argument, so the caller
+  reclaimed the moved `List` again after the callee had reclaimed the
+  aggregate. Aggregate elements now keep their transfers, and the one reclaim
+  insertion retires the moved owner exactly once; the aggregate itself is
+  reclaimed field by field (a union through its tag) wherever it is dropped.
+  A discarded aggregate that holds storage has no reclaim point and is
+  rejected like a discarded `Box` (SEM149).
+- **The `catch` failure edge (IE-15).** The failure edge reclaims the owner:
+  the primitive transform's reclaim insertion reclaims an owner on the `goto`
+  edge, or on a new edge block of a branch edge (`and`, `or`), where a join
+  drops it. MIR043 now applies from the Primitive phase on, as that
+  insertion's tripwire, and covers every storage owner (a `Box`, `List`,
+  owned array or an aggregate holding one), not only `Box` and `List`. The
+  repro runs on both paths, for a parameter, a `let`, a pattern binding, a
+  `Box` and an aggregate; an owner moved only on the right of `and`/`or`
+  (an internal error for a `List`, a silent leak for an aggregate) is
+  reclaimed on the short-circuit edge.
+- Corpus: `tests/corpus/run/edge-reclaim/` and
+  `tests/corpus/fail/edge-reclaim/`.
 
 ## Scope
 
@@ -33,24 +63,8 @@ BOX-PAYLOAD-BINDING-001, an unmoved storage payload binding at its scope end.
   scopes are not marked yet and get the same instruction here.
 - Borrow and async handling of the new form (suspension, cancellation plans).
 - Lift SEM151 for nested `let`s and for match, catch and `is` pattern bindings.
-- The failure edge of a `catch` subject: a storage owner (a parameter, a `let`
-  or a pattern binding) moved after a failing operation inside the handled
-  expression is still owned on the failure edge, so the handler join reaches
-  the internal `MIR043 storage ownership differs across control-flow join`
-  today, on main as well (found by the MATCH-LITERAL-JOIN-001 review):
-  `t = (Fallible(Size(values)) + Count(take values)) catch { _ => 7, };` with
-  `take values: List[u32]`. The failure edge reclaims the owner, or the binder
-  reports a located diagnostic for every storage owner, never only for pattern
-  bindings.
-- Storage owners nested in aggregate fields: a struct, tuple or union value
-  that holds a `List`, `Box` or owned array is reclaimed field by field at every
-  scope end where it is dropped (a `take` parameter, a local or a temporary),
-  through the same reclaim insertion in the primitive transform. Today such a
-  value leaks at runtime, on main as well (found by the MATCH-LITERAL-JOIN-001
-  review): with `struct Box2 { V: List[u32]; }`,
-  `func Keep(take b: Box2): i32 { return 42; }` called as
-  `Keep(Box2 { V: list })` exits 103 (`storage_leaked`), while a plain `List`
-  dropped the same way is reclaimed.
+- Done in part 1: the `catch` failure edge and storage owners nested in
+  aggregate fields (see Part 1).
 - Migrate any first-party workarounds (SB7).
 
 ## Acceptance
@@ -58,7 +72,7 @@ BOX-PAYLOAD-BINDING-001, an unmoved storage payload binding at its scope end.
 - The `tests/corpus/fail/payload-storage/` cases become `run` cases, and a nested
   storage `let` runs, with native execution showing no leak (a counting allocator
   or equivalent).
-- The `Box2` repro exits 42 with no leak, and so do the same drop through a
-  local, a temporary, a tuple field and a union payload.
-- The `catch` subject repro above runs (both the success and the failure path),
-  or is one located diagnostic, for a parameter, a `let` and a pattern binding.
+- Done in part 1: the `Box2` repro exits 42 with no leak, and so do the same
+  drop through a local, a temporary, a tuple field and a union payload; the
+  `catch` subject repro runs on both paths for a parameter, a `let` and a
+  pattern binding.

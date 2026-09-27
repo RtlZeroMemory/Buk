@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A take parameter moved only by the catch handler is reclaimed on the
+// success edge, where the join drops it: 2 + 40.
+module Main;
+union Oops { Bad }
+func Fallible(n: i32): i32 fails Oops { if n > 100 { fail Oops.Bad; } return n; }
+func Count(take values: List[u32]): i32 { return 40; }
+func Run(take values: List[u32], n: i32): i32
+{
+    var t = 0;
+    t = Fallible(n) catch { _ => Count(take values), };
+    return t;
+}
+export func Main(in storage: Allocator): i32
+{
+    let first = List[u32].Create(4) catch { _ => panic, };
+    let second = List[u32].Create(4) catch { _ => panic, };
+    return Run(take first, 2) + Run(take second, 200);
+}

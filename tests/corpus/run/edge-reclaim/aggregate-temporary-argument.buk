@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A struct temporary built from a moved List and passed by Take is reclaimed
+// once, by the callee; the caller no longer reclaims the moved List. The
+// runtime's storage balance check traps on a leak or a double reclaim.
+module Main;
+
+struct Box2 { V: List[u32]; }
+
+func Keep(take b: Box2): i32 { return 42; }
+
+export func Main(in storage: Allocator): i32
+{
+    let list = List[u32].Create(4) catch { _ => panic, };
+    return Keep(Box2 { V: list });
+}

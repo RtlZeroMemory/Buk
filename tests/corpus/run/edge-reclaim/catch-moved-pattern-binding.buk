@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A storage pattern binding moved after a failing operation inside a catch
+// operand is reclaimed on the failure edge or by its receiver.
+module Main;
+union Oops { Bad }
+union Holder { Full(List[u32]), Empty }
+func Fallible(n: i32): i32 fails Oops { if n > 100 { fail Oops.Bad; } return n; }
+func Size(values: List[u32], n: i32): i32 { return n; }
+func Count(take values: List[u32]): i32 { return 40; }
+func Run(take held: Holder, n: i32): i32
+{
+    return match held
+    {
+        .Full(take values) => (Fallible(Size(values, n)) + Count(take values)) catch { _ => 7, },
+        .Empty => 0,
+    };
+}
+export func Main(in storage: Allocator): i32
+{
+    let first = List[u32].Create(4) catch { _ => panic, };
+    let second = List[u32].Create(4) catch { _ => panic, };
+    return Run(Holder.Full(first), 2) + Run(Holder.Full(second), 200) - 7;
+}
