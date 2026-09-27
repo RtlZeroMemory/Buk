@@ -145,15 +145,31 @@ module BoundarySignature =
           EnvironmentMode = environmentMode
           ParameterModes = parameterModes }
 
+    /// The one receiver-offset rule: the position of a receiver or parameter root in
+    /// an argument or parameter list that holds the receiver at zero. No bound check;
+    /// `item` and `argumentIndex` check the list.
+    let rootIndex hasReceiver place =
+        match place.Root with
+        | ReceiverRoot when hasReceiver -> Some 0
+        | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+        | _ -> None
+
+    /// The boundary root of a position in such a list (the inverse of `rootIndex`).
+    let indexRoot hasReceiver index =
+        if hasReceiver && index = 0 then
+            ReceiverRoot
+        else
+            ParameterRoot(index - if hasReceiver then 1 else 0)
+
+    /// The item of an argument or parameter list (receiver at zero) at a boundary root.
+    let item hasReceiver place items =
+        rootIndex hasReceiver place
+        |> Option.bind (fun index -> List.tryItem index items)
+
     /// The argument index of a receiver or parameter root (the receiver at zero).
     let argumentIndex signature place =
-        let receiverOffset = if signature.HasReceiver then 1 else 0
-        let parameterCount = signature.ParameterModes.Length - receiverOffset
-
-        match place.Root with
-        | ReceiverRoot when signature.HasReceiver -> Some 0
-        | ParameterRoot index when index >= 0 && index < parameterCount -> Some(index + receiverOffset)
-        | _ -> None
+        rootIndex signature.HasReceiver place
+        |> Option.filter (fun index -> index < signature.ParameterModes.Length)
 
     /// The mode a caller passes a boundary root with; None for the result and for a
     /// root the signature does not have.
@@ -173,6 +189,42 @@ module BoundarySignature =
     /// storage dies with the callee). Only `BackedBy` may name one: a shared or
     /// exclusive borrow lends from a place, which a transfer does not.
     let isTransferSource signature place = modeOf signature place = Some Take
+
+    /// Retention (CARRIED-LOAN-CONTAINERS-001), the one definition of its target: a
+    /// Change input (receiver, parameter or `func change` environment) whose storage
+    /// keeps, after the call, a value the call handed it. `BackedBy(target, sources)`
+    /// with such a target states it (source spelling `backed_by(self, value)`).
+    let isRetentionTarget signature place =
+        place.Root <> ResultRoot && modeOf signature place = Some Change
+
+    /// A retention source: a Take input, whose supplied value's dependencies transfer
+    /// into the target (BA1's composition), or a Look input, whose value the callee
+    /// may copy or whose referent it may view again. A Change input is never one: a
+    /// value moved between two Change inputs is a callee escape (SEM351). Retention
+    /// creates no loan of the source argument's storage and no exclusive authority.
+    let isRetentionSource signature place =
+        match modeOf signature place with
+        | Some Take
+        | Some Look -> true
+        | _ -> false
+
+    /// The retention of a boundary no verification covers (a foreign or runtime-link
+    /// import): every Change input keeps every Take and Look input, since unknown
+    /// dependencies are not independence (BA1). A stated retention replaces it.
+    let conservativeRetentions signature =
+        let inputs =
+            signature.ParameterModes
+            |> List.indexed
+            |> List.map (fun (index, mode) ->
+                { Root = indexRoot signature.HasReceiver index
+                  Path = [] },
+                mode)
+
+        [ for target, targetMode in inputs do
+              if targetMode = Change then
+                  for source, sourceMode in inputs do
+                      if source <> target && (sourceMode = Take || sourceMode = Look) then
+                          yield target, source ]
 
     /// A callable's signature with its environment as parameter zero, matching
     /// `RelationDescriptor.environmentAsFirstParameter`.
@@ -314,6 +366,14 @@ module RelationDescriptor =
         | UnspecifiedRelationDescriptor -> true
         | RelationDescriptor _ -> false
 
+    /// Whether a relation states retention: a `BackedBy` whose target is an input, not
+    /// the result. Signature validation admits only a Change input as its target
+    /// (`BoundarySignature.isRetentionTarget`), so this needs no signature.
+    let isRetention relation =
+        match relation with
+        | BackedBy(target, _) -> target.Root <> ResultRoot
+        | _ -> false
+
     let refines expected actual =
         match expected, actual with
         | UnspecifiedRelationDescriptor, _
@@ -391,9 +451,20 @@ module RelationDescriptor =
 
             let expected = expected |> List.filter (unborrowedListedInvalidation >> not)
 
+            // A stated retention is an upper bound: a supplied contract may retain into
+            // fewer targets from fewer sources, never more; its callers then keep fewer
+            // loans on their containers than the wider contract makes them keep.
+            let expectedRetained, expected = expected |> List.partition isRetention
+            let actualRetained, actual = actual |> List.partition isRetention
+
+            let retentionCovered =
+                actualRetained
+                |> List.forall (fun relation -> expectedRetained |> List.exists (fun value -> matches value relation))
+
             // Relation refinement keeps the canonical fact count and requires coverage in
             // both directions. Access ceilings below instead allow an unused permission.
-            expected.Length = actual.Length
+            retentionCovered
+            && expected.Length = actual.Length
             && (actual
                 |> List.forall (fun relation -> expected |> List.exists (fun value -> matches value relation)))
             && (expected
@@ -402,9 +473,14 @@ module RelationDescriptor =
     // An omitted requirement imposes no boundary constraint; it never becomes an
     // independence fact. A specified requirement may only be met by a completed
     // descriptor, so unresolved bodyless contracts cannot cross that boundary.
+    /// An omitted requirement reads no retention, since callers of an interface slot or
+    /// callable type keep no loans on a Change input unless its contract states them
+    /// (CARRIED-LOAN-CONTAINERS-001): a supplied contract that retains does not meet it.
     let satisfies required actual =
-        isUnspecified required
-        || (not (isUnspecified actual) && refines required actual)
+        if isUnspecified required then
+            relations actual |> List.forall (isRetention >> not)
+        else
+            not (isUnspecified actual) && refines required actual
 
     /// Checks a signature's relations against its parameter authority. `writeTokens`
     /// follows `parameterModes` (receiver at zero) and marks the parameters whose type
@@ -454,6 +530,29 @@ module RelationDescriptor =
                   yield! rootErrors place
 
               match relation with
+              // Retention names whole inputs: a Change input and the Take inputs and
+              // Look inputs (not write tokens, whose referent is lent for the call
+              // only, OD2b) whose values it keeps.
+              | BackedBy(target, sources) when target.Root <> ResultRoot ->
+                  if
+                      not (BoundarySignature.isRetentionTarget signature target)
+                      || not target.Path.IsEmpty
+                  then
+                      yield BoundaryAuthorityMismatch target
+
+                  for source in sources do
+                      let writeToken =
+                          mode source = Some Look
+                          && (BoundarySignature.argumentIndex signature source
+                              |> Option.bind (fun index -> List.tryItem index writeTokens)
+                              |> Option.defaultValue false)
+
+                      if
+                          not (BoundarySignature.isRetentionSource signature source)
+                          || not source.Path.IsEmpty
+                          || writeToken
+                      then
+                          yield BoundaryAuthorityMismatch source
               | SharedBorrow(_, sources) ->
                   for source in sources do
                       if mode source <> Some Look && mode source <> Some Change then
@@ -480,21 +579,50 @@ module RelationDescriptor =
     let transfers signature descriptor =
         relations descriptor
         |> List.collect (function
-            | BackedBy(target, sources) ->
+            | BackedBy(({ Root = ResultRoot } as target), sources) ->
                 sources
                 |> List.filter (BoundarySignature.isTransferSource signature)
                 |> List.map (fun source -> target, source)
             | _ -> [])
 
-    /// The descriptor without its transfer sources: what the boundary lends from its
-    /// callers' places. A transfer creates no loan of an argument's storage (BA1), so
-    /// caller loans, argument lending and backing checks read only this part.
+    /// Retention: the (Change input place, source input) pairs through which a call
+    /// leaves the dependencies of the values it is handed in a Change input's storage,
+    /// composed as a transfer into that input (BA1). Every consumer reads retention
+    /// here; a caller's container then carries the loans the source argument carries.
+    /// A `BackedBy` beside a shared or exclusive borrow of the same input is that
+    /// borrow's backing, a lending relation into an input that no boundary admits
+    /// yet (MirBorrow.unsupportedBoundary), not retention.
+    let retentions signature descriptor =
+        let relations = relations descriptor
+
+        let lentInto target =
+            relations
+            |> List.exists (function
+                | SharedBorrow(borrowed, _)
+                | ExclusiveBorrow(borrowed, _) -> borrowed = target
+                | _ -> false)
+
+        relations
+        |> List.collect (function
+            | BackedBy(target, sources) when
+                BoundarySignature.isRetentionTarget signature target && not (lentInto target)
+                ->
+                sources
+                |> List.filter (BoundarySignature.isRetentionSource signature)
+                |> List.map (fun source -> target, source)
+            | _ -> [])
+
+    /// The descriptor without its transfer sources and retention facts: what the
+    /// boundary lends from its callers' places. Neither a transfer nor a retention
+    /// creates a loan of an argument's storage (BA1), so caller loans, argument
+    /// lending and backing checks read only this part.
     let lending signature descriptor =
         match descriptor with
         | UnspecifiedRelationDescriptor -> descriptor
         | RelationDescriptor relations ->
             relations
             |> List.choose (function
+                | BackedBy(target, _) when target.Root <> ResultRoot -> None
                 | BackedBy(target, sources) ->
                     match sources |> List.filter (BoundarySignature.isTransferSource signature >> not) with
                     | [] -> None
@@ -904,17 +1032,28 @@ module RelationDescriptor =
                 | Release value -> Release(place value)
 
             relations
-            |> List.map (function
-                | Owned value -> Owned(place value)
-                | SharedBorrow(value, sources) -> SharedBorrow(place value, sources |> List.map place)
-                | ExclusiveBorrow(value, sources) -> ExclusiveBorrow(place value, sources |> List.map place)
-                | BackedBy(value, sources) -> BackedBy(place value, sources |> List.map place)
-                | InvalidatedBy(value, invalidator) -> InvalidatedBy(place value, event invalidator)
-                | RetainedUntil(value, invalidator) -> RetainedUntil(place value, event invalidator)
-                | GenerationBound(value, source) -> GenerationBound(place value, place source)
-                | Disjoint(left, right) -> Disjoint(place left, place right)
-                | NoSuspendWhileLive value -> NoSuspendWhileLive(place value)
-                | CrossingRequirement(value, fact) -> CrossingRequirement(place value, fact))
+            |> List.choose (function
+                | Owned value -> Some(Owned(place value))
+                | SharedBorrow(value, sources) -> Some(SharedBorrow(place value, sources |> List.map place))
+                | ExclusiveBorrow(value, sources) -> Some(ExclusiveBorrow(place value, sources |> List.map place))
+                // A capture that keeps another capture's value stays inside the
+                // environment (MIR follows it at each invocation); only a retention
+                // from an invocation parameter describes the callable's boundary.
+                | BackedBy(value, sources) when value.Root <> ResultRoot && (place value).Root = EnvironmentRoot ->
+                    match
+                        sources
+                        |> List.map place
+                        |> List.filter (fun source -> source.Root <> EnvironmentRoot)
+                    with
+                    | [] -> None
+                    | sources -> Some(BackedBy(place value, sources))
+                | BackedBy(value, sources) -> Some(BackedBy(place value, sources |> List.map place))
+                | InvalidatedBy(value, invalidator) -> Some(InvalidatedBy(place value, event invalidator))
+                | RetainedUntil(value, invalidator) -> Some(RetainedUntil(place value, event invalidator))
+                | GenerationBound(value, source) -> Some(GenerationBound(place value, place source))
+                | Disjoint(left, right) -> Some(Disjoint(place left, place right))
+                | NoSuspendWhileLive value -> Some(NoSuspendWhileLive(place value))
+                | CrossingRequirement(value, fact) -> Some(CrossingRequirement(place value, fact)))
             |> create
 
     let flatMapCanStoreInner stableBacking descriptor =

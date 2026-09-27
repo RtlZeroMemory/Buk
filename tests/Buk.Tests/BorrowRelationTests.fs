@@ -2609,14 +2609,14 @@ type BorrowRelationTests() =
       InlineData("Suffix", "self", false);
       InlineData("Prefix", "self-alias", false);
       InlineData("Suffix", "self-alias", false);
-      InlineData("Prefix", "foreign", true);
-      InlineData("Suffix", "foreign", true);
+      InlineData("Prefix", "foreign", false);
+      InlineData("Suffix", "foreign", false);
       InlineData("Prefix", "local-empty", true);
       InlineData("Suffix", "local-empty", true);
-      InlineData("Prefix", "foreign-snapshot", true);
-      InlineData("Suffix", "foreign-snapshot", true);
-      InlineData("Prefix", "mixed-branch", true);
-      InlineData("Suffix", "mixed-branch", true);
+      InlineData("Prefix", "foreign-snapshot", false);
+      InlineData("Suffix", "foreign-snapshot", false);
+      InlineData("Prefix", "mixed-branch", false);
+      InlineData("Suffix", "mixed-branch", false);
       Trait("Category", "BorrowCore")>]
     member _.``Span partitions preserve incoming descriptor origin at Change writeback``
         (operation: string, shape: string, escapes: bool)
@@ -2675,6 +2675,9 @@ export func Main(): i32 {{
             |> Pipeline.lower builtins
             |> Pipeline.tryAdmitSemanticGenericUnchecked id
 
+        // CARRIED-LOAN-CONTAINERS-001: a partition of the Look input `foreign` written
+        // back into the Change receiver is Narrow's retention (the caller keeps `other`
+        // borrowed); a partition of body-local storage still escapes.
         if escapes then
             match result with
             | Error problem -> Assert.Contains("MIR061", problem)
@@ -3352,6 +3355,80 @@ export func Main(): i32 {{
         Assert.Contains(
             BoundaryAuthorityMismatch environment,
             RelationDescriptor.validateSignatureWithEnvironment false (Some Take) [] [] consumed
+        )
+
+    // CARRIED-LOAN-CONTAINERS-001: retention is `BackedBy` with a Change input as its
+    // target, read once (RelationDescriptor.retentions). It lends nothing, names whole
+    // Take or Look inputs (never a Change input or a Look write token), is an upper
+    // bound in refinement, and an unstated slot or callable contract reads none.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``a Change input retains the inputs its contract names``() =
+        let receiver = { Root = ReceiverRoot; Path = [] }
+
+        let parameter index =
+            { Root = ParameterRoot index
+              Path = [] }
+
+        let result = { Root = ResultRoot; Path = [] }
+
+        let create relations =
+            RelationDescriptor.create relations |> Result.defaultWith (failwithf "%A")
+        // receiver Change; value Take; view Look; token Look (a write token); other Change
+        let modes = [ Change; Take; Look; Look; Change ]
+        let tokens = [ false; false; false; true; false ]
+        let signature = BoundarySignature.create true None modes
+
+        let retaining =
+            create
+                [ BackedBy(receiver, [ parameter 0; parameter 1 ])
+                  BackedBy(result, [ parameter 0 ]) ]
+
+        Assert.Equal<(BoundaryPlace * BoundaryPlace) list>(
+            [ receiver, parameter 0; receiver, parameter 1 ],
+            RelationDescriptor.retentions signature retaining
+        )
+
+        // Retention is not a result transfer and lends nothing.
+        Assert.Equal<(BoundaryPlace * BoundaryPlace) list>(
+            [ result, parameter 0 ],
+            RelationDescriptor.transfers signature retaining
+        )
+
+        Assert.Empty(RelationDescriptor.lending signature retaining |> RelationDescriptor.relations)
+        Assert.Empty(RelationDescriptor.validateSignature true modes tokens retaining)
+
+        // Invalid: a Take target, a Change source, a write-token source, a path target.
+        for invalid, culprit in
+            [ BackedBy(parameter 0, [ parameter 1 ]), parameter 0
+              BackedBy(receiver, [ parameter 3 ]), parameter 3
+              BackedBy(receiver, [ parameter 2 ]), parameter 2
+              BackedBy({ receiver with Path = [ "Items" ] }, [ parameter 0 ]), { receiver with Path = [ "Items" ] } ] do
+            Assert.Contains(
+                BoundaryAuthorityMismatch culprit,
+                RelationDescriptor.validateSignature true modes tokens (create [ invalid ])
+            )
+
+        // A stated retention is an upper bound; retaining more does not refine it.
+        let stated = create [ BackedBy(receiver, [ parameter 0 ]) ]
+        let none = create []
+        Assert.True(RelationDescriptor.refines stated none)
+        Assert.True(RelationDescriptor.refines stated stated)
+        Assert.False(RelationDescriptor.refines none stated)
+        Assert.False(RelationDescriptor.refines stated (create [ BackedBy(receiver, [ parameter 0; parameter 1 ]) ]))
+
+        // An unstated contract reads no retention, so a retaining supply does not meet it.
+        Assert.False(RelationDescriptor.satisfies RelationDescriptor.unspecified stated)
+        Assert.True(RelationDescriptor.satisfies RelationDescriptor.unspecified none)
+
+        // An unverifiable boundary retains every Take and Look input in every Change input.
+        Assert.Equal<(BoundaryPlace * BoundaryPlace) list>(
+            [ receiver, parameter 0
+              receiver, parameter 1
+              receiver, parameter 2
+              parameter 3, parameter 0
+              parameter 3, parameter 1
+              parameter 3, parameter 2 ],
+            BoundarySignature.conservativeRetentions signature
         )
 
     // A shared contract lets callers keep reading its sources, so it never describes a

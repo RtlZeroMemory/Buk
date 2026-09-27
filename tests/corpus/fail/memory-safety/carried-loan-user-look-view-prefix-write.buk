@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// A callee may store a view derived from a Look Copy view parameter (here its
+// prefix): it depends on the caller's `a`, and the Change argument retains it.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Put(change l: List[Span[u8]], s: Span[u8]) { l.AddReserved(s.Prefix(1)); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    Put(change l, a.AsSpan());
+    a[0] = 7;
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

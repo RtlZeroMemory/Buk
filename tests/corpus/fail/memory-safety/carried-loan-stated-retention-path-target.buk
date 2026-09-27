@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM201 @ 8:1
+// A stated retention names a whole Change input, not a path of it.
+module Main;
+import Std.Kernel.{Rejected, Option};
+struct Holder { Last: Option[Span[u8]]; }
+func PathTarget(change h: Holder, take s: Span[u8]) [backed_by(h.Last, s)] { h.Last = Option[Span[u8]].Some(s); }
+export func Main(): i32 { return 42; }

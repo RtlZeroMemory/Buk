@@ -1,0 +1,16 @@
+// expect-verdict: reject SEM359
+// deps: Std.Kernel
+// A function that retains its Take view in its Change list does not refine a
+// callable type that states no retention (the ruling's rule 2, callable route).
+// CARRIED-LOAN-CONTAINERS-001 item 2 (the coordinator's retention ruling).
+module Main;
+import Std.Kernel.{Rejected};
+func Push(change l: List[Span[u8]], take s: Span[u8]) { l.AddReserved(take s); }
+func Apply(change l: List[Span[u8]], f: func(change l: List[Span[u8]], take s: Span[u8]), s: Span[u8]) { f(change l, s); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    Apply(change l, Push, a.AsSpan());
+    return 42;
+}

@@ -89,6 +89,53 @@ boundaries state a sufficient ceiling only where coarse whole-parameter access
 would be unnecessarily restrictive. Public summaries project and participate in
 API diff. Implementations/specializations may be narrower, never broader.
 
+### Retention into Change inputs (BA8)
+
+Retention is `BackedBy` whose target is a Change input
+([borrowing](../language/borrowing.md#retention-into-change-inputs)). It is
+interpreted once, beside BA1's transfer definition, in `BoundaryRelations`:
+`BoundarySignature.isRetentionTarget` and `isRetentionSource` (whole Change
+target; whole Take or non-token Look source), `RelationDescriptor.retentions`
+(the pairs), `isRetention`, validation (any other `BackedBy` form with a
+non-result target is `BoundaryAuthorityMismatch`; the binder reports it as
+SEM201 in `SignatureBinding`), `lending` (drops retention: it lends nothing),
+`refines` (a stated retention is an upper bound) and `satisfies` (an
+unspecified slot or callable contract reads no retention).
+`BoundarySignature.conservativeRetentions` is the reading of foreign and
+runtime-link imports: every Change input retains every Take and Look input.
+
+- **Publisher (interim, until BA6).** `HirRelations.inferRetentions` infers a
+  body's retention for the published contract (stores into a Change input's
+  reachable storage, through retained locals and retaining calls, including
+  compiler-owned mutators). A body with stated relations is pinned: its
+  retention is not inferred, and MIR checks each store against the statement.
+  Materialized MIR inference keeps retention and treats retention-only
+  relations as unpinned. BA6 moves the publisher to MIR.
+- **Callee check.** `MirBorrow.rejectUnretainedStore` checks every store into a
+  Change parameter's storage (through views, indexed places, write-token
+  referents and retained locals): a stored loan whose source is not a stated or
+  inferred retention source is SEM351. A view of the callee's own storage is
+  never a retention source.
+- **Caller.** `MirBorrow.callRetentions` resolves each retention to the
+  argument places (`viewedPlace`: an array element is its array;
+  `MirFacts.mutatorRetention` for the intrinsic mutators), and
+  `issueStoredLoans` (`RetainedInto`) puts the retained value's loans on the
+  container, where they live until the container's last use. `forwardLoans`
+  forwards retained loans to mutable targets, so a container moved or returned
+  through a Take call keeps them.
+- **Payloads.** `MirFacts.heldPayloads` is the one list of held payloads
+  (tuples, views, List, SmallList and its iterator, OwnedArray, Box, Shared,
+  Weak, Atomic); HIR relation types follow the same list. `Box.Create` and
+  `Shared.Create` are a compiler-owned transfer (`MirBorrow.ownerCreation`,
+  `backed_by(result, payload)`); `List.Create` owns fresh storage. Raw-pointer
+  loans travel only through fields, fixed arrays and owned arrays
+  (`BorrowCollectedLoans.RawPointerLoans`).
+- **Refinement.** A conformance that retains more than its slot states is
+  SEM356; a function or closure coerced to a callable type that states less is
+  SEM359. A closure's retention between its own captures stays inside its
+  environment (`closureParametersAsEnvironment`) and is not part of the
+  callable contract.
+
 ## Canonical baseline inputs
 
 Verified inputs include CFG edges; place prefix/overlap; origin liveness and

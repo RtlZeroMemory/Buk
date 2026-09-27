@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:5
+// A view moved into a Shared payload keeps its loan of `a`.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    use s = Shared[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    a[0] = 7;
+    return First(s.Get());
+}

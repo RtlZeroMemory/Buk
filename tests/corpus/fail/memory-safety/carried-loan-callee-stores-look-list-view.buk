@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 12:5
+// A view of a Look list's own storage stored into a Change parameter is an
+// escape, not retention.
+module Main;
+import Std.Kernel.{Rejected, Option};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Copy(change l: List[Span[Span[u8]]], src: List[Span[u8]])
+{
+    l.AddReserved(src.AsSpan());
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(1) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    var l = List[Span[Span[u8]]].Create(1) catch { _ => trap, };
+    Copy(change l, m);
+    return 42;
+}

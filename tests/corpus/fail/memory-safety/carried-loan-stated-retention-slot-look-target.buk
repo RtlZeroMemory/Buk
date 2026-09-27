@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM201 @ 8:20
+// An interface slot cannot state retention into a Look receiver.
+module Main;
+import Std.Kernel.{Rejected, Option};
+struct Holder { Last: Option[Span[u8]]; }
+interface Keeper { func Keep(self, take s: Span[u8]) [backed_by(self, s)]; }
+export func Main(): i32 { return 42; }

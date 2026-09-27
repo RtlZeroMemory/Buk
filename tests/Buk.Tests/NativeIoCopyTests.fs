@@ -529,30 +529,37 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
         |> Helpers.run
         |> fun code -> Assert.Equal(42, code)
 
+        // CARRIED-LOAN-CONTAINERS-001: a store of `bytes` into `self`, directly or
+        // through a retaining helper, is Write's retention, which the Writer slot does not
+        // state (SEM356 on the conformance). A store made inside a closure and a failure
+        // payload have no relation to publish, so they stay escapes (SEM351); each
+        // diagnostic names its own function, so the check pins only the quoted name.
+        let slotMismatch = "SEM356", "'Write'"
+        let escape = "SEM351", "' escapes into"
+
         let invalidSources =
-            [ source "i32" "self.Saved = bytes; return bytes.Count();" ""
-              source "i32" "self = Sink { Saved: bytes, Count: bytes.Count() }; return bytes.Count();" ""
+            [ slotMismatch, source "i32" "self.Saved = bytes; return bytes.Count();" ""
+              slotMismatch, source "i32" "self = Sink { Saved: bytes, Count: bytes.Count() }; return bytes.Count();" ""
+              slotMismatch,
               source
                   "i32"
                   "return Retain(change self, bytes);"
                   "func Retain(change destination: Sink, bytes: Span[u8]): usize fails i32 { destination.Saved = bytes; fail FaultCode; }"
+              escape,
               source
                   "i32"
                   "var replacement = Sink { Saved: self.Saved, Count: InitialCount }; let borrowed = Sink { Saved: bytes, Count: Capacity }; Apply(|| { replacement = borrowed; return InitialCount; }); self = replacement; fail FaultCode;"
                   ""
               for saved in [ "bytes"; "bytes.Prefix(Partition)"; "bytes.Suffix(Partition)" ] do
-                  source "Fault" $"fail Fault {{ Saved: {saved} }};" "" ]
+                  escape, source "Fault" $"fail Fault {{ Saved: {saved} }};" "" ]
 
-        // The invalid sources escape from different functions; each diagnostic names its
-        // own, so the check pins only that a quoted source name precedes the rule text.
-        for invalid in invalidSources do
+        for (rule, name), invalid in invalidSources do
             File.WriteAllText(sourcePath, invalid)
 
             match Service.build manifest (Path.Combine(root, "rejected")) with
-            | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "' escapes into" diagnostics
+            | Error(UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule rule name diagnostics
             | result -> failwithf "expected Writer source retention rejection, got %A" result
 
             match compile invalid with
-            | Error(ConsumerDiagnostics diagnostics) ->
-                RuntimeSupport.expectUserRule "SEM351" "' escapes into" diagnostics
+            | Error(ConsumerDiagnostics diagnostics) -> RuntimeSupport.expectUserRule rule name diagnostics
             | result -> failwithf "expected Writer published retention rejection, got %A" result

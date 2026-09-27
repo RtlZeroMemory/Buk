@@ -1,0 +1,21 @@
+// expect-verdict: accept 42
+// deps: Std.Kernel
+// A stated retention is an upper bound: an implementation that retains nothing refines it.
+// CARRIED-LOAN-CONTAINERS-001.
+module Main;
+import Std.Kernel.{Option};
+interface Keeper { func Keep(change self, take s: Span[u8]) [backed_by(self, s)]; }
+struct Counter { Count: usize; Last: Option[Span[u8]]; }
+conform Counter to Keeper
+{
+    func Keep(change self, take s: Span[u8]) { self.Count = self.Count + s.Count(); }
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c = Counter { Count: 0, Last: Option[Span[u8]].None };
+    c.Keep(a.AsSpan());
+    let n = c.Count;
+    a[0] = 7;
+    return i32.From(u8.Truncate(n)) + 38;
+}

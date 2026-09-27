@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 27:5
+// expect-error: SEM202 @ 27:5
+// A slot that states retention (`backed_by(self, s)`): a generic call through it keeps the
+// view's loan on the keeper, so the write while it lives is rejected.
+module Main;
+import Std.Kernel.{Option};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+interface Keeper { func Keep(change self, take s: Span[u8]) [backed_by(self, s)]; }
+struct Holder
+{
+    Last: Option[Span[u8]];
+    func Read(self): i32 { return match self.Last { .None => 9, .Some(s) => First(s), }; }
+}
+conform Holder to Keeper
+{
+    func Keep(change self, take s: Span[u8]) { self.Last = Option[Span[u8]].Some(s); }
+}
+func KeepThrough[K](change keeper: K, take s: Span[u8]) requires K: Keeper { keeper.Keep(take s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { Last: Option[Span[u8]].None };
+    KeepThrough(change h, a.AsSpan());
+    a[0] = 7;
+    return h.Read();
+}

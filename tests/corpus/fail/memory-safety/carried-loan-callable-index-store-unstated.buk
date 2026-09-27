@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM359 @ 17:11
+// A function whose indexed store retains its Take view does not refine a callable
+// type that states no retention.
+module Main;
+import Std.Kernel.{Rejected, Option};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Keep(change c: [Span[u8]; 1], take s: Span[u8]) { c[0] = s; }
+func Apply(f: func(change c: [Span[u8]; 1], take s: Span[u8]), change c: [Span[u8]; 1], take s: Span[u8]) { f(change c, take s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [5; 4];
+    var c: [Span[u8]; 1] = [b.AsSpan()];
+    Apply(Keep, change c, a.AsSpan());
+    a[0] = 7;
+    return First(c[0]);
+}

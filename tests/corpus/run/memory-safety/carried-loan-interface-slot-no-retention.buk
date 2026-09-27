@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A generic call through an interface slot that states no retention: the default
+// reading is none (implementations must refine the slot), so the write between the
+// two calls builds even though the sink type could hold a view.
+module Main;
+import Std.Kernel.{Option};
+interface Sink { func Put(change self, bytes: Span[u8]); }
+struct Counter
+{
+    Last: Option[Span[u8]];
+    Count: usize;
+}
+conform Counter to Sink
+{
+    func Put(change self, bytes: Span[u8]) { self.Count = self.Count + bytes.Count(); }
+}
+func Emit[W](change w: W, buf: [u8; 4]) requires W: Sink { w.Put(buf.AsSpan()); }
+export func Main(): i32
+{
+    var buf: [u8; 4] = [7; 4];
+    var c = Counter { Last: Option[Span[u8]].None, Count: 0 };
+    c.Put(buf.AsSpan());
+    buf[0] = 1;
+    c.Put(buf.AsSpan());
+    Emit(change c, buf);
+    return i32.From(u8.Truncate(c.Count)) + 30;
+}

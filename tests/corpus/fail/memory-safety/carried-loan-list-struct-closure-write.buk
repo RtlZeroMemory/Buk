@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 16:5
+// A struct literal holding a closure, added to a list: the list carries the capture loan.
+module Main;
+import Std.Kernel.{Rejected};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+struct Holder { F: func(): u8; }
+func CallHolder(h: Holder): i32 { return Call(h.F); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[Holder].Create(1) catch { _ => trap, };
+    l.AddReserved(Holder { F: || match a.GetChecked(0) { .None => 9, .Some(v) => v, } });
+    a[0] = 7;
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(h) => CallHolder(h), };
+}

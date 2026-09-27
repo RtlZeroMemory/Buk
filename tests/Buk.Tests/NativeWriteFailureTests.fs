@@ -687,8 +687,12 @@ export func Main(): i32 {
 
         let root = Helpers.tempKernelSourcePackage source
 
+        // A view of the consumed source's own storage escapes storage the callee
+        // destroys (BA1, SEM351). A view the consumed source carries transfers into the
+        // result (BA1), which the From slot does not state, so the member does not
+        // refine it (SEM356).
+        let expected = if ownsStorage then "SEM351" else "SEM356"
+
         match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
-        | Error(InfrastructureFailure message) ->
-            Assert.Contains("HIR022", message)
-            Assert.Contains("BoundaryAuthorityMismatch", message)
+        | Error(UserDiagnostics diagnostics) -> Assert.Equal<string list>([ expected ], diagnostics |> List.map _.Id)
         | result -> failwithf "expected consumed-source backing rejection, got %A" result

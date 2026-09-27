@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The valid twin of carried-loan-user-field-store-write: the write follows the
+// holder's last use.
+module Main;
+import Std.Kernel.{Option};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+struct Holder
+{
+    Last: Option[Span[u8]];
+    func Keep(change self, take s: Span[u8]) { self.Last = Option[Span[u8]].Some(s); }
+    func Read(self): i32 { return match self.Last { .None => 9, .Some(s) => First(s), }; }
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { Last: Option[Span[u8]].None };
+    h.Keep(a.AsSpan());
+    let r = h.Read();
+    a[0] = 7;
+    return r;
+}

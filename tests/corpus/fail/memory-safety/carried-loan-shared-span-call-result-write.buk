@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// The Shared analogue: a returned Shared claim to a view keeps its loan of `a`.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Share(take s: Span[u8], in storage: Allocator): Shared[Span[u8]] { return Shared[Span[u8]].Create(take s) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    use s = Share(a.AsSpan());
+    a[0] = 7;
+    return First(s.Get());
+}

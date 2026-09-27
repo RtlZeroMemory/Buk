@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A copied scalar carries no loan: a List[u8] retains nothing of `a`.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[u8].Create(1) catch { _ => trap, };
+    l.AddReserved(a[0]);
+    a[0] = 7;
+    return First(l.AsSpan());
+}

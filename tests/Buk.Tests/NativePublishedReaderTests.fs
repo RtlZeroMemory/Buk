@@ -334,8 +334,11 @@ export func Main(): i32 {{
               "if destination.Count == 0 { destination.Saved = borrowed.Inner.Saved; }"
               if fallible then
                   "destination.Saved = borrowed.Inner.Saved; fail 7;" ] do
+            // CARRIED-LOAN-CONTAINERS-001: Save now publishes its retention of
+            // `borrowed` in `destination`; Read's argument is a view of its Change
+            // `buffer`, which is no retention source, so the escape is Read's.
             match compile (source store) with
-            | Error(ConsumerDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Save'" diagnostics
+            | Error(ConsumerDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM351" "'Read'" diagnostics
             | result -> failwithf "expected independent stored-backing rejection, got %A" result
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]

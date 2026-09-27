@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A returned list filled from a Look view is read before any conflicting write.
+module Main;
+import Std.Kernel.{Rejected};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Make(s: Span[u8], in storage: Allocator): List[Span[u8]] { var l = List[Span[u8]].Create(1) catch { _ => trap, }; l.AddReserved(s); return l; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = Make(a.AsSpan());
+    return match m.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

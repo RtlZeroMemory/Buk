@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// CARRIED-LOAN-CONTAINERS-001 item 2 (Change inputs retain transferred values).
+module Main;
+import Std.Kernel.{Rejected};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Swap(change x: Span[u8], change y: Span[u8]) { let t = x; x = y; y = t; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var x = a.AsSpan();
+    var y = b.AsSpan();
+    Swap(change x, change y);
+    b[0] = 7;
+    return First(x) + First(y) - 42;
+}

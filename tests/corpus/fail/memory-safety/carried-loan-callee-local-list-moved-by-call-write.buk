@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 23:5
+// expect-error: SEM202 @ 23:5
+// The callee moves a local list holding its Take view into its Change parameter
+// through a retaining call: the caller's list keeps `a` borrowed.
+module Main;
+import Std.Kernel.{Rejected, Option};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Put(change l: List[Span[u8]], take s: Span[u8], in storage: Allocator)
+{
+    var tmp = List[Span[u8]].Create(1) catch { _ => trap, };
+    tmp.AddReserved(take s);
+    Move(change l, take tmp);
+}
+func Move(change l: List[Span[u8]], take t: List[Span[u8]]) { l = t; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    Put(change l, a.AsSpan());
+    a[0] = 7;
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

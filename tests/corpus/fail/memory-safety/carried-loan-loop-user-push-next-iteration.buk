@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 20:9
+// expect-error: SEM202 @ 20:9
+// A loan retained by a user Push in one iteration conflicts with the write in the
+// next iteration.
+module Main;
+import Std.Kernel.{Rejected};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Push(change l: List[Span[u8]], take s: Span[u8]) { l.AddReserved(take s); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[Span[u8]].Create(2) catch { _ => trap, };
+    var i: usize = 0;
+    while i < 2
+    {
+        a[0] = 7;
+        let bytes = a.AsSpan();
+        Push(change l, bytes);
+        i = i + 1;
+    }
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

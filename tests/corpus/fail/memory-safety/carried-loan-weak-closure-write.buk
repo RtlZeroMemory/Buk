@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// A Weak claim can be upgraded to the closure it names, so it carries the closure's
+// capture loan like the Shared claim it came from.
+module Main;
+import Std.Kernel.{Rejected};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+func Hold(take t: Shared[func(): u8]): i32 { use u = take t; return Call(u.Get()); }
+func Up(w: Weak[func(): u8]): i32 { return match w.Upgrade() { .None => 9, .Some(t) => Hold(take t), }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    use s = Shared[func(): u8].Create(|| match a.GetChecked(0) { .None => 9, .Some(v) => v, }) catch { _ => trap, };
+    use w = s.Downgrade();
+    a[0] = 7;
+    return Up(w);
+}

@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Change sink whose type can hold a view, handed a view it never stores: the
+// inferred contract states no retention, so writing the source between two writes
+// builds (the coordinator's ruling: retention is inferred from the body).
+module Main;
+import Std.Kernel.{Option};
+struct Recorder
+{
+    Last: Option[Span[u8]];
+    Count: usize;
+    func Write(change self, bytes: Span[u8]) { self.Count = self.Count + bytes.Count(); }
+}
+export func Main(): i32
+{
+    var buf: [u8; 4] = [7; 4];
+    var rec = Recorder { Last: Option[Span[u8]].None, Count: 0 };
+    rec.Write(buf.AsSpan());
+    buf[0] = 1;
+    rec.Write(buf.AsSpan());
+    return i32.From(u8.Truncate(rec.Count)) + 34;
+}

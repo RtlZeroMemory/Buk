@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 49
+// The Box's capture loan ends at the Box's last use: the write after it is valid
+// (7 + 42 = 49).
+module Main;
+import Std.Kernel.{Rejected};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[func(): u8].Create(|| match a.GetChecked(0) { .None => 9, .Some(v) => v, }) catch { _ => trap, };
+    let r = Call(b.Get());
+    a[0] = 7;
+    return r + i32.From(a[0]);
+}

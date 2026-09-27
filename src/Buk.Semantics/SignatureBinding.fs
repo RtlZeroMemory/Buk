@@ -227,6 +227,38 @@ module internal SignatureBinding =
                 | _ -> Error "boundary event is missing ')'"
             | _ -> Error "boundary event must be next_change, reset, rewind, or release"
 
+        // `backed_by` into an input states retention (CARRIED-LOAN-CONTAINERS-001): the
+        // one definition (RelationDescriptor.validateSignatureWithEnvironment) admits a
+        // whole Change input as its target and whole Take inputs or Look inputs that are
+        // not write tokens as its sources.
+        let retention relation =
+            match relation with
+            | BackedBy(target, _) when target.Root <> ResultRoot ->
+                let modes = (receiverMode |> Option.toList) @ (parameters |> List.map _.Mode)
+
+                let tokens =
+                    (if receiverMode.IsSome then
+                         [ writeToken ReceiverRoot ]
+                     else
+                         [])
+                    @ (parameters |> List.mapi (fun index _ -> writeToken (ParameterRoot index)))
+
+                match RelationDescriptor.create [ relation ] with
+                | Ok descriptor when
+                    RelationDescriptor.validateSignatureWithEnvironment
+                        receiverMode.IsSome
+                        environmentMode
+                        modes
+                        tokens
+                        descriptor
+                    |> List.isEmpty
+                    ->
+                    Ok relation
+                | _ ->
+                    Error
+                        "'backed_by' into an input states retention: its target must be a whole Change input and its sources whole Take inputs or Look inputs that are not write tokens"
+            | _ -> Ok relation
+
         let bindRelation (item: BracketItemSyntax) =
             match item.Tokens with
             | { Kind = Identifier; Text = name } :: { Kind = LeftParen } :: rest when
@@ -265,6 +297,7 @@ module internal SignatureBinding =
                             (fun target sources -> BackedBy(target, sources))
                             (place 0)
                             (arguments.Tail |> List.map bindPlace |> sequenceResults)
+                        |> Result.bind retention
                     | "invalidated_by" ->
                         exact 2
                         |> Result.bind (fun () ->

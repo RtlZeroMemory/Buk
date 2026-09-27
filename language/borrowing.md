@@ -172,6 +172,49 @@ exclusive sources require an admitted finite normal form: two conjunctive
 dependencies. The [boundary reconciliation](../roadmap/history/bki-contract-reconciliation-2026-09-23.md)
 records current implementation gaps and their qualification gates.
 
+### Retention into Change inputs
+
+A call can leave a borrow-carrying input inside one of its `change` inputs:
+`list.AddReserved(a.AsSpan())`, `holder.Save(take bytes)`. That is retention,
+spelled with the same atom as a transfer, `backed_by(self, value)`: `BackedBy`
+whose target is a Change input (decision BA8). After the call the Change input
+carries the retained value's dependencies (its loans, captures and transferred
+dependencies, BA1), so the caller keeps them live for as long as the container
+lives, and a conflicting write or move in that time is SEM202.
+
+- **Form.** A retention names whole inputs. Its target is a Change input
+  (the receiver or a parameter); its sources are Take inputs and Look inputs
+  that are not write tokens. A Change source, a write-token source, a Look or
+  Take target and a path target are rejected at the declaration (SEM201). A
+  value moved between two Change inputs is not retention and stays an escape
+  in the callee.
+- **It lends nothing.** Retention does not describe a borrowed result path, so
+  it never creates a loan by itself; it moves the retained input's existing
+  dependencies onto the container.
+- **Body-bearing functions** retain an input only when the body stores it, or
+  a value derived from it, into the Change input's reachable storage (fields,
+  elements, payloads, a local that is then stored). The published contract is
+  inferred from the body unless the function states its relations; then every
+  store must be within the stated retention (SEM351 at the store otherwise).
+  A store of a view of the callee's own storage (a Look array parameter, the
+  referent of a Look write token) is an escape, not retention (SEM351).
+- **Bodyless slots and callable types** read no retention unless they state
+  it. An implementation or a callable value that retains more does not refine
+  them: SEM356 for a conformance, SEM359 for a callable conversion. A stated
+  retention is an upper bound: an implementation may retain fewer inputs.
+- **Unverifiable boundaries** (foreign and runtime-link imports) are
+  conservative: every Change input retains every Take and Look input.
+  Unknown is not independence (BA1). A source-free import reads its published
+  relations like stated ones (the producer-trust boundary).
+- **Compiler-owned mutators** (`List.AddReserved` and `Add`, `SmallList.Add`
+  and `Set`, `OwnedArray.Set`) carry the same fact as their contract, and a
+  `Box` or `Shared` created from a value carries it as a transfer
+  (`backed_by(result, value)`), so inference through a body that calls them
+  composes.
+- **Raw pointers** carry their loans only through fields, fixed arrays and
+  owned arrays. Collections, owners and claims do not carry a raw pointer's
+  loan: its provenance is the unsafe code's obligation.
+
 ## Access summaries and view-like callable contracts
 
 Place sensitivity survives calls through a separate finite `AccessSummary`.

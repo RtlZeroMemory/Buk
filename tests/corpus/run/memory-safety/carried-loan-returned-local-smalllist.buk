@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A returned SmallList filled from a view is read while its source is untouched.
+module Main;
+import Std.Kernel.{CapacityError};
+import Std.Kernel.{Rejected};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Make(take s: Span[u8]): SmallList[Span[u8], 2] { var l = SmallList[Span[u8], 2].Create(); l.Add(take s) catch { _ => trap, }; return l; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = Make(a.AsSpan());
+    return match m.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

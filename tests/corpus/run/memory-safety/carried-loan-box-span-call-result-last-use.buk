@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The boxed view's loan ends at the Box's last use.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Wrap(take s: Span[u8], in storage: Allocator): Box[Span[u8]] { return Box[Span[u8]].Create(take s) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Wrap(a.AsSpan());
+    let r = First(b.Get());
+    a[0] = 7;
+    return r;
+}

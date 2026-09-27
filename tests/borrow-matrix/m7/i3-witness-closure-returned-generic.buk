@@ -1,0 +1,25 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// CARRIED-LOAN-CONTAINERS-001 item 3 (the using-witness ruling).
+module Main;
+import Std.Kernel.{Rejected, Discharge};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+enum ByteDischarge { Value }
+conform ByteDischarge to Discharge[u8]
+{
+    func Discharge(take value: u8) [noalloc, no_panic, no_trap] { }
+}
+struct Control[T] { Discharge: noalloc no_panic no_trap func(take T); Count: u8; }
+func Fire(c: Control[u8]): i32 { let f = c.Discharge; f(1); return 42; }
+func Make[T,D](using witness: D): Control[T] requires D: Discharge[T]
+{
+    let dischargeValue: noalloc no_panic no_trap func(take T) = |take value| D.Discharge(take value);
+    return Control[T] { Discharge: dischargeValue, Count: 42 };
+}
+export func Main(): i32
+{
+    let c = Make[u8, ByteDischarge](witness: ByteDischarge.Value);
+    return Fire(c);
+}

@@ -1,0 +1,17 @@
+// expect-verdict: accept 42
+// deps: Std.Kernel
+// A Change list and a Take view whose body never stores the view: no retention is
+// inferred, so the write to `a` after the call builds.
+// CARRIED-LOAN-CONTAINERS-001 item 2 (the coordinator's retention ruling).
+module Main;
+import Std.Kernel.{Rejected};
+func Peek(change l: List[Span[u8]], take s: Span[u8]): usize { return l.Count() + s.Count(); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    let n = Peek(change l, a.AsSpan());
+    a[0] = 7;
+    let m = Peek(change l, a.AsSpan());
+    return i32.From(u8.Truncate(n + m)) + 34;
+}

@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// Std.Runtime's Channel.Create stores a discharge closure (calling the static member
+// through the `using` witness's type) in a Shared payload and returns it. The closure
+// borrows nothing, so following Shared payloads must keep Std building and this
+// program running (CARRIED-LOAN-CONTAINERS-001 item 3).
+module Main;
+import Std.Kernel.{Discharge};
+import Std.Runtime.{Channel, ChannelEndpoints, Sender, Receiver, TryReceive, TrySend};
+enum ByteDischarge { Value }
+conform ByteDischarge to Discharge[u8]
+{
+    func Discharge(take value: u8) [noalloc, no_panic, no_trap] { }
+}
+func Use(take sender: Sender[u8,u8], take receiver: Receiver[u8,u8]): i32
+{
+    let sent = match sender.TrySend(42) { .Sent => 0, .Full(_) => 1, .Closed(_) => 2, };
+    let got = match receiver.TryReceive() { .Item(v) => i32.From(v), .Empty => 3, .Closed => 4, };
+    sender.Release();
+    receiver.Finish();
+    return got + sent;
+}
+func Exchange(take endpoints: ChannelEndpoints[u8,u8]): i32
+{
+    return match endpoints
+    {
+        ChannelEndpoints { Sender: sender, Receiver: receiver } => Use(take sender, take receiver),
+    };
+}
+export func Main(in storage: Allocator): i32
+{
+    return Exchange(Channel.Create[u8, u8, ByteDischarge](4, messageDischarge: ByteDischarge.Value) catch { _ => trap, });
+}

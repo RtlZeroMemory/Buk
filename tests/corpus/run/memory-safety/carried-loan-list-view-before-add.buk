@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The view of the retaining list ends before the add, so the add is valid.
+module Main;
+import Std.Kernel.{Rejected, Option};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func FirstOf(ss: Span[Span[u8]]): i32 { return match ss.GetChecked(0) { .None => 8, .Some(s) => First(s), }; }
+func Eat(take m: List[Span[u8]]) { }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [7; 4];
+    var m = List[Span[u8]].Create(2) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    let v = m.AsSpan();
+    let r = FirstOf(v);
+    m.AddReserved(b.AsSpan());
+    return r;
+}

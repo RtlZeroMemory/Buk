@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The list is consumed by a call before the write: its retained loan ends there.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Drain(take l: List[Span[u8]]): i32 { return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    l.AddReserved(a.AsSpan());
+    let r = Drain(take l);
+    a[0] = 7;
+    return r;
+}

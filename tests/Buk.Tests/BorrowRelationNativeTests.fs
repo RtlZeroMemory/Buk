@@ -1669,7 +1669,20 @@ type BorrowRelationNativeTests() =
         "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Observe(holder: Holder, change source: Cell): i32 [pure, noalloc, no_panic, no_trap] { source.Value = 1; return holder.Item.Value; } export func Main(): i32 { var cell = Cell { Value: 0 }; let borrowed = Borrow(cell); return Observe(Holder { Item: borrowed }, change cell); }"
         |> assertConflict
 
-        "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } struct Store { Saved: Holder; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Save(holder: Holder, change store: Store): i32 [pure, noalloc, no_panic, no_trap] { store.Saved = holder; return 0; } export func Main(): i32 { let cell = Cell { Value: 0 }; var store = Store { Saved: Holder { Item: TestView { Value: 0 } } }; let borrowed = Borrow(cell); return Save(Holder { Item: borrowed }, change store); }"
+        // CARRIED-LOAN-CONTAINERS-001: Save retains `holder` in `store` (its inferred
+        // retention), so the caller's `store` keeps `cell` borrowed: admitted while
+        // `cell` is untouched, a conflict when `cell` changes before `store` is read.
+        let retained =
+            "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } struct Store { Saved: Holder; } struct Cell { Value: i32; } func Borrow(source: Cell): TestView [pure, noalloc, no_panic, no_trap, borrows(result, source)] { return TestView { Value: source.Value }; } func Save(holder: Holder, change store: Store): i32 [pure, noalloc, no_panic, no_trap] { store.Saved = holder; return 0; } func Edit(change source: Cell) [pure, noalloc, no_panic, no_trap] { source.Value = 42; } export func Main(): i32 { var cell = Cell { Value: 0 }; var store = Store { Saved: Holder { Item: TestView { Value: 0 } } }; let borrowed = Borrow(cell); let saved = Save(Holder { Item: borrowed }, change store); return saved + store.Saved.Item.Value; }"
+
+        match retained |> lower |> Pipeline.tryAdmitSemanticGenericUnchecked id with
+        | Ok _ -> ()
+        | Error problem -> failwith $"retaining boundary store rejected: {problem}"
+
+        retained.Replace(
+            "return saved + store.Saved.Item.Value;",
+            "Edit(change cell); return saved + store.Saved.Item.Value;"
+        )
         |> assertConflict
 
         for binding in [ "let"; "var" ] do
@@ -2102,17 +2115,21 @@ export func Main(): i32 {{ return Run() catch {{ _ => TestFailed, }}; }}
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
-            |> Helpers.get
 
-        let result =
-            hir |> Pipeline.lower builtins |> Pipeline.tryAdmitSemanticGenericUnchecked id
-
+        // CARRIED-LOAN-CONTAINERS-001: the store is Write's retention of `bytes` in
+        // `self`, and the Writer slot states none, so the conformance does not refine
+        // its slot (SEM356 in source diagnostics).
         if retain then
-            match result with
-            | Error problem -> Assert.Contains("MIR061", problem)
+            match hir with
+            | Error problem -> Assert.StartsWith("HIR022 conformance member 'Write'", problem)
             | Ok _ -> failwith "Writer retained its call-only source backing"
         else
-            result |> Helpers.get
+            hir
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.tryAdmitSemanticGenericUnchecked id
+            |> Helpers.get
+
             let root = Helpers.tempSourcePackage source
 
             let artifact =

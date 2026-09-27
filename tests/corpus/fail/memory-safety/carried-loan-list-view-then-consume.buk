@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// A view of a list carrying a retained loan keeps the list borrowed: consuming
+// the list while the view lives is a conflict.
+module Main;
+import Std.Kernel.{Rejected, Option};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func FirstOf(ss: Span[Span[u8]]): i32 { return match ss.GetChecked(0) { .None => 8, .Some(s) => First(s), }; }
+func Eat(take m: List[Span[u8]]) { }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = List[Span[u8]].Create(1) catch { _ => trap, };
+    m.AddReserved(a.AsSpan());
+    let v = m.AsSpan();
+    Eat(take m);
+    return FirstOf(v);
+}

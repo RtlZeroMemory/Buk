@@ -1,0 +1,33 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 42
+// CARRIED-LOAN-CONTAINERS-001 item 3 (the using-witness ruling).
+module Main;
+import Std.Kernel.{Rejected, Discharge};
+import Std.Runtime.{Channel, ChannelEndpoints, Sender, Receiver, TryReceive, TrySend};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+enum ByteDischarge { Value }
+conform ByteDischarge to Discharge[u8]
+{
+    func Discharge(take value: u8) [noalloc, no_panic, no_trap] { }
+}
+func Exchange(take endpoints: ChannelEndpoints[u8,u8]): i32
+{
+    return match endpoints
+    {
+        ChannelEndpoints { Sender: sender, Receiver: receiver } => Use(take sender, take receiver),
+    };
+}
+func Use(take sender: Sender[u8,u8], take receiver: Receiver[u8,u8]): i32
+{
+    let sent = match sender.TrySend(42) { .Sent => 0, .Full(_) => 1, .Closed(_) => 2, };
+    let got = match receiver.TryReceive() { .Item(v) => i32.From(v), .Empty => 3, .Closed => 4, };
+    sender.Release();
+    receiver.Finish();
+    return got + sent;
+}
+export func Main(in storage: Allocator): i32
+{
+    return Exchange(Channel.Create[u8, u8, ByteDischarge](4, messageDischarge: ByteDischarge.Value) catch { _ => trap, });
+}

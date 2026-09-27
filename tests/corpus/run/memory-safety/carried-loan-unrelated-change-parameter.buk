@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Change input whose type cannot hold a borrow (u8) retains nothing, so a Take
+// view beside it leaves no loan after the call.
+module Main;
+func Count(change n: u8, take s: Span[u8]) { n = n + u8.Truncate(s.Count()); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var n: u8 = 0;
+    Count(change n, a.AsSpan());
+    a[0] = 7;
+    return i32.From(n) + 38;
+}

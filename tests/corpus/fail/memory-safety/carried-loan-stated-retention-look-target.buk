@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM201 @ 8:1
+// A stated retention needs a Change target; a Look input cannot retain.
+module Main;
+import Std.Kernel.{Rejected, Option};
+struct Holder { Last: Option[Span[u8]]; }
+func LookTarget(l: List[Span[u8]], take s: Span[u8]) [backed_by(l, s)] { }
+export func Main(): i32 { return 42; }

@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:12
+// A value carrying a loan of `a`, passed as a scoped erased interface argument beside
+// `change a`, keeps its loan (an erased value hides what it holds, never its loans).
+// Erased values exist only as scoped Look arguments (SEM180 for a local, SEM193 for
+// dispatch that could call a closure), so this is the whole erased surface today.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+interface Firster { func Get(self): i32 [pure, noalloc, no_panic, no_trap]; }
+struct Reader { S: Span[u8]; }
+conform Reader to Firster { func Get(self): i32 [pure, noalloc, no_panic, no_trap] { return First(self.S); } }
+func Run(change a: [u8; 4], e: erased Firster): i32 { a[0] = 7; return e.Get(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Reader { S: a.AsSpan() };
+    return Run(change a, h);
+}

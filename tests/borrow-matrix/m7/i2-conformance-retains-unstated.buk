@@ -1,0 +1,21 @@
+// expect-verdict: reject SEM356
+// deps: Std.Kernel
+// An implementation that stores its input into `self` must be declared on a slot
+// that states the retention: here the slot states none, so the conformance does not
+// refine it (the ruling's rule 2).
+// CARRIED-LOAN-CONTAINERS-001 item 2 (the coordinator's retention ruling).
+module Main;
+import Std.Kernel.{Option};
+interface Keeper { func Keep(change self, take s: Span[u8]); }
+struct Holder { Last: Option[Span[u8]]; }
+conform Holder to Keeper
+{
+    func Keep(change self, take s: Span[u8]) { self.Last = Option[Span[u8]].Some(s); }
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { Last: Option[Span[u8]].None };
+    h.Keep(a.AsSpan());
+    return 42;
+}

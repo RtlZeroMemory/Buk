@@ -1,0 +1,18 @@
+// expect-verdict: reject SEM359
+// deps: Std.Kernel
+// A closure that stores its Take view in a list it captures by Change retains into its
+// environment; a callable type states no retention, so the closure does not meet it.
+// CARRIED-LOAN-CONTAINERS-001.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    var f: func change(take s: Span[u8]) = |take s| l.AddReserved(take s);
+    f(a.AsSpan());
+    a[0] = 7;
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 21:5
+// expect-error: SEM202 @ 21:5
+// A function that fills a local list with its Take view and returns it transfers
+// the view: the returned list keeps `a` borrowed (no inference failure).
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Make(take s: Span[u8], in storage: Allocator): List[Span[u8]]
+{
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    l.AddReserved(take s);
+    return take l;
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = Make(a.AsSpan());
+    a[0] = 7;
+    return match m.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

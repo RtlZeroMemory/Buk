@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// expect-error: SEM202 @ 13:5
+// A closure moved into a Shared payload keeps its capture loan while the claim lives.
+module Main;
+import Std.Kernel.{Rejected};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    use s = Shared[func(): u8].Create(|| match a.GetChecked(0) { .None => 9, .Some(v) => v, }) catch { _ => trap, };
+    a[0] = 7;
+    return Call(s.Get());
+}

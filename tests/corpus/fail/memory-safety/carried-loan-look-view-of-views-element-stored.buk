@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 14:20
+// The callee copies the views that a Look view of views holds into its Change list.
+// The element read through the Look view counts as a borrow of its referent, so the
+// store is an escape (fail-closed; the precise reading, retention of the Look input,
+// is in the backlog).
+module Main;
+import Std.Kernel.{Rejected, Option};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Copy(change l: List[Span[u8]], src: Span[Span[u8]])
+{
+    for x in src { l.AddReserved(x); }
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let views: [Span[u8]; 1] = [a.AsSpan()];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    Copy(change l, views.AsSpan());
+    a[0] = 7;
+    return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), };
+}

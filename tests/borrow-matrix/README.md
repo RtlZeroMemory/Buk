@@ -20,6 +20,10 @@ Part 2 adds the S3 sample.
   (slice M6), found by M2's review outside the audit: a Change pass of a field
   of an array element (`i1-`), a write through a write token held by Look
   (`i2-`, BR-80) and by-value Look arguments read by the caller (`i3-`).
+- `m7/`: the programs of [CARRIED-LOAN-CONTAINERS-001](../../roadmap/slices/CARRIED-LOAN-CONTAINERS-001.md)
+  (no audit hole): Box, Shared and Weak payloads (`i1-*`), values retained by
+  Change inputs and container mutators (`i2-*`), and the `using`-witness closure
+  of `Channel.Create` (`i3-*`). Run them with `-Path tests/borrow-matrix/m7`.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 

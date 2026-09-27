@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 49
+// CARRIED-LOAN-CONTAINERS-001 item 1 (payloads keep their loans).
+module Main;
+import Std.Kernel.{Rejected};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[func(): u8].Create(|| match a.GetChecked(0) { .None => 9, .Some(v) => v, }) catch { _ => trap, };
+    let r = Call(b.Get());
+    a[0] = 7;
+    return r + i32.From(a[0]);
+}

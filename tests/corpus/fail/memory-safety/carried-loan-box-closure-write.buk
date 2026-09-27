@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:5
+// A closure moved into a Box keeps its capture loan: the Box carries it, so the
+// write to `a` while the Box lives is rejected (CARRIED-LOAN-CONTAINERS-001 item 1).
+module Main;
+import Std.Kernel.{Rejected};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[func(): u8].Create(|| match a.GetChecked(0) { .None => 9, .Some(v) => v, }) catch { _ => trap, };
+    a[0] = 7;
+    return Call(b.Get());
+}

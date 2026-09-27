@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The array element retaining the view is read before the write to its source.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+struct Holder { Last: Span[u8]; func Put(change self, take s: Span[u8]) { self.Last = s; } }
+func Keep(change h: Holder, take s: Span[u8]) { h.Last = s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let z: [u8; 4] = [1; 4];
+    var hs: [Holder; 2] = [Holder { Last: z.AsSpan() }; 2];
+    let bytes = a.AsSpan();
+    Keep(change hs[1], bytes);
+    let r = First(hs[1].Last);
+    a[0] = 7;
+    return r;
+}

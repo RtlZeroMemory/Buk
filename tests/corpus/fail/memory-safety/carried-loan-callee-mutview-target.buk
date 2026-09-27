@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 10:51
+// A Look MutView is no retention target: storing a Take view through it escapes.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+struct Holder { Last: Option[Span[u8]]; }
+func Keep(m: MutView[Holder], take s: Span[u8]) { m.Last = Option[Span[u8]].Some(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var hs: [Holder; 1] = [Holder { Last: Option[Span[u8]].None }; 1];
+    var span = hs.AsMutableSpan();
+    match span.GetMutChecked(0) { .None => trap, .Some(m) => Keep(m, a.AsSpan()), };
+    a[0] = 7;
+    return match hs[0].Last { .None => 9, .Some(s) => First(s), };
+}

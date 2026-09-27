@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 18:5
+// Box.Get of a Box holding a view keeps the Box borrowed: consuming the Box
+// while the view lives is a conflict (no internal error).
+module Main;
+import Std.Kernel.{Rejected, Option};
+import Std.Memory.{BoundsError};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func FirstOf(ss: Span[Span[u8]]): i32 { return match ss.GetChecked(0) { .None => 8, .Some(s) => First(s), }; }
+func Eat(take m: Box[Span[u8]]) { }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let v = b.Get();
+    Eat(take b);
+    return First(v);
+}

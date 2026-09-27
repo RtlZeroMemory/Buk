@@ -24,19 +24,19 @@ type SemanticExplanationTests() =
         report.Explanations |> List.filter (fun value -> value.Witnesses.IsEmpty)
 
     [<Theory;
-      InlineData("whole", true);
-      InlineData("field", true);
-      InlineData("branch", true);
-      InlineData("alias", true);
-      InlineData("nested", true);
-      InlineData("separate", true);
-      InlineData("invoke", true);
-      InlineData("failure", true);
-      InlineData("mixed", true);
+      InlineData("whole", false);
+      InlineData("field", false);
+      InlineData("branch", false);
+      InlineData("alias", false);
+      InlineData("nested", false);
+      InlineData("separate", false);
+      InlineData("invoke", false);
+      InlineData("failure", false);
+      InlineData("mixed", false);
       InlineData("changed-origin", true);
-      InlineData("local-changed-origin", true);
-      InlineData("local-call-origin", true);
-      InlineData("local-field-origin", true);
+      InlineData("local-changed-origin", false);
+      InlineData("local-call-origin", false);
+      InlineData("local-field-origin", false);
       InlineData("local-callback-origin", true);
       InlineData("nested-callback-origin", true);
       InlineData("nested-callback-independent", false);
@@ -132,12 +132,50 @@ type SemanticExplanationTests() =
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
 
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
         let result =
-            Hir.lower bound
-            |> Hir.verify builtins
-            |> Helpers.get
+            verified
             |> Pipeline.lower builtins
             |> Pipeline.tryAdmitSemanticGenericUnchecked id
+
+        // CARRIED-LOAN-CONTAINERS-001: a store of a Look input into the Change
+        // destination is the body's retention, published as `backed_by(destination,
+        // input)`; the returned relation still authorizes nothing. A Change source
+        // (`incoming`) and a store made inside a closure stay rejected.
+        let retainedInput =
+            match shape with
+            | "whole"
+            | "field"
+            | "branch"
+            | "alias"
+            | "nested"
+            | "invoke"
+            | "failure"
+            | "mixed"
+            | "local-changed-origin"
+            | "local-field-origin"
+            | "local-call-origin"
+            // HIR inference does not follow the field overwrite: the published
+            // retention is an upper bound (sound for callers; backlog).
+            | "local-field-overwritten" -> Some 1
+            | "separate" -> Some 2
+            | _ -> None
+
+        let parameter index =
+            { Root = ParameterRoot index
+              Path = [] }
+
+        let retained =
+            Hir.value verified
+            |> _.Bodies
+            |> List.find (fun body -> body.Name = "Save")
+            |> _.Relations
+            |> RelationDescriptor.relations
+            |> List.choose (function
+                | BackedBy(target, sources) when target = parameter 0 -> Some sources
+                | _ -> None)
+            |> List.concat
 
         if retain then
             match result with
@@ -145,6 +183,10 @@ type SemanticExplanationTests() =
             | Ok _ -> failwith "returned relation authorized a separate retaining store"
         else
             result |> Helpers.get
+
+            match retainedInput with
+            | Some input -> Assert.Equal<BoundaryPlace list>([ parameter input ], retained)
+            | None -> Assert.Empty retained
 
     [<Theory;
       InlineData("direct", true);

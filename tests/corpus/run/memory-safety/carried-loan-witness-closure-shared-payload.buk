@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The Channel.Create shape in user code: a closure calling `D.Discharge` through a
+// `using` witness, stored in a Shared payload and returned, carries no loan.
+module Main;
+import Std.Kernel.{Discharge};
+enum ByteDischarge { Value }
+conform ByteDischarge to Discharge[u8]
+{
+    func Discharge(take value: u8) [noalloc, no_panic, no_trap] { }
+}
+struct Control[T] { Discharge: noalloc no_panic no_trap func(take T); Count: u8; }
+func Fire(c: Control[u8]): i32 { let f = c.Discharge; f(1); return 42; }
+func Make[T,D](using witness: D, in storage: Allocator): Shared[Control[T]] requires D: Discharge[T]
+{
+    let dischargeValue: noalloc no_panic no_trap func(take T) = |take value| D.Discharge(take value);
+    return Shared[Control[T]].Create(Control[T] { Discharge: dischargeValue, Count: 42 }) catch { _ => trap, };
+}
+export func Main(in storage: Allocator): i32
+{
+    use s = Make[u8, ByteDischarge](witness: ByteDischarge.Value);
+    return Fire(s.Get());
+}

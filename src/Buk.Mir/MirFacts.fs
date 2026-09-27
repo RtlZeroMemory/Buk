@@ -329,34 +329,15 @@ module internal MirFacts =
                  else
                      None))
 
-    let borrowReachableTypes
-        includeRawPointers
-        (checkWork: unit -> unit)
-        (builtins: BuiltinTypes)
-        (definitions: Map<TypeId, MirTypeDefinition>)
-        (fixedArrays: Map<TypeId, MirFixedArray>)
-        =
-        let payloadsOf =
-            function
-            | MirOwnedArray payload when includeRawPointers -> [ payload ]
-            | _ -> []
-
-        typesHolding payloadsOf checkWork definitions fixedArrays (fun definition children ->
-            definition.Kind = MirViewStruct
-            || isViewDescriptor definition.Kind
-            || (match definition.Kind with
-                | MirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
-                    includeRawPointers
-                | _ -> false)
-            || (children |> Seq.contains builtins.StringView))
-
-    // The payloads through which a value can hold a callable: aggregates' elements,
-    // collections and views. Raw memory is outside the checker (its provenance is the
-    // obligation of the unsafe code that reads it), and an erased interface value
-    // hides what it holds. Box, Shared, Weak and Atomic owners are not followed yet:
-    // Std stores closures that capture a `using` witness behind them, which needs the
-    // owner's ruling before it becomes a borrow (backlog-borrow-m3.md).
-    let private callablePayloads =
+    // The payloads through which a value holds other values: aggregate elements,
+    // collections, views, and single-value owners and claims (Box, Shared, Weak,
+    // Atomic). A payload keeps the loans of what it holds for as long as its owner or
+    // a claim to it lives (CARRIED-LOAN-CONTAINERS-001), so borrow-carrying and
+    // callable-holding types follow the same list. Raw memory is outside the checker
+    // (its provenance is the obligation of the unsafe code that reads it), and an
+    // erased interface value hides what it holds: erased values exist only as scoped
+    // Look arguments, whose packed value's loans the caller already carries.
+    let private heldPayloads =
         function
         | MirTuple elements -> elements
         | MirView payload
@@ -366,11 +347,11 @@ module internal MirFacts =
         | MirList payload
         | MirSmallList(payload, _, _)
         | MirSmallListIterator payload
-        | MirOwnedArray payload -> [ payload ]
-        | MirBox _
-        | MirShared _
-        | MirWeak _
-        | MirAtomic _
+        | MirOwnedArray payload
+        | MirBox payload
+        | MirShared payload
+        | MirWeak payload
+        | MirAtomic payload -> [ payload ]
         | MirStruct
         | MirViewStruct
         | MirEnum
@@ -382,6 +363,40 @@ module internal MirFacts =
         | MirCFunctionPointer _
         | MirCallable _ -> []
 
+    /// The types whose values can carry a borrow: views, view structs, StringView, and
+    /// every type whose fields, cases or held payloads can hold one. With
+    /// `includeRawPointers`, also the types that hold a raw pointer (the boundary's
+    /// backing view of raw memory) through fields, cases, fixed arrays or an owned
+    /// array; a raw pointer's provenance is otherwise the unsafe code's obligation, so
+    /// collections, owners and claims do not make their holders carry it.
+    let borrowReachableTypes
+        includeRawPointers
+        (checkWork: unit -> unit)
+        (builtins: BuiltinTypes)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        =
+        let views =
+            typesHolding heldPayloads checkWork definitions fixedArrays (fun definition children ->
+                definition.Kind = MirViewStruct
+                || isViewDescriptor definition.Kind
+                || (children |> Seq.contains builtins.StringView))
+
+        if includeRawPointers then
+            let rawPayloads =
+                function
+                | MirOwnedArray payload -> [ payload ]
+                | _ -> []
+
+            typesHolding rawPayloads checkWork definitions fixedArrays (fun definition _ ->
+                match definition.Kind with
+                | MirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
+                    true
+                | _ -> false)
+            |> Set.union views
+        else
+            views
+
     /// The types whose values can hold a callable, and with it a closure's capture
     /// dependencies (BA2): callables and every aggregate, container or view whose
     /// fields or payload can hold one.
@@ -390,7 +405,7 @@ module internal MirFacts =
         (definitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         =
-        typesHolding callablePayloads checkWork definitions fixedArrays (fun definition _ ->
+        typesHolding heldPayloads checkWork definitions fixedArrays (fun definition _ ->
             match definition.Kind with
             | MirCallable _ -> true
             | _ -> false)
@@ -403,7 +418,7 @@ module internal MirFacts =
         (fixedArrays: Map<TypeId, MirFixedArray>)
         (callableType: TypeId)
         =
-        typesHolding callablePayloads checkWork definitions fixedArrays (fun definition _ ->
+        typesHolding heldPayloads checkWork definitions fixedArrays (fun definition _ ->
             definition.TypeId = callableType)
 
     /// CallableContract.callerRelations with the EL1 classifier of one verification's catalogs.
@@ -831,6 +846,30 @@ module internal MirFacts =
             { value with
                 Kind = MirUnary(MirViewRead, nested receiver) }
         | _ -> value
+
+    // The compiler-owned retention contracts of the container mutators: the receiver
+    // keeps the value argument (List.AddReserved, List.Add's append, SmallList.Add,
+    // SmallList.Set, OwnedArray.Set). They are read through RelationDescriptor.retentions
+    // like a stated or inferred contract, so a body that calls them infers the same fact.
+    let mutatorRetention terminator =
+        let receiverKeeps parameterModes valueIndex arguments =
+            let relations =
+                RelationDescriptor.create
+                    [ BackedBy(
+                          { Root = ReceiverRoot; Path = [] },
+                          [ { Root = ParameterRoot valueIndex
+                              Path = [] } ]
+                      ) ]
+                |> Result.defaultWith (fun _ -> invalidOp "invalid container mutator retention")
+
+            Some(BoundarySignature.create true None parameterModes, relations, arguments)
+
+        match terminator with
+        | Some(MirCheckedBinary(receiver, MirListAddReserved, value, _, _, _))
+        | Some(MirSmallListAdd(receiver, value, _, _)) -> receiverKeeps [ Change; Take ] 0 [ receiver; value ]
+        | Some(MirSmallListSet(receiver, index, value, _, _)) ->
+            receiverKeeps [ Change; Look; Take ] 1 [ receiver; index; value ]
+        | _ -> None
 
     let initializationDescriptor (definitions: Map<TypeId, MirTypeDefinition>) =
         function

@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 23:5
+// expect-error: SEM202 @ 23:5
+// A `change self` method that stores its Take view in a field: MIR infers the
+// retention from the body, so the caller's `h` carries the view's loan and the
+// write while `h` lives is rejected (today the callee is rejected with SEM351).
+module Main;
+import Std.Kernel.{Option};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+struct Holder
+{
+    Last: Option[Span[u8]];
+    func Keep(change self, take s: Span[u8]) { self.Last = Option[Span[u8]].Some(s); }
+    func Read(self): i32 { return match self.Last { .None => 9, .Some(s) => First(s), }; }
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { Last: Option[Span[u8]].None };
+    h.Keep(a.AsSpan());
+    a[0] = 7;
+    return h.Read();
+}

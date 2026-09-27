@@ -2503,6 +2503,22 @@ module internal HirTypes =
                             yield definition.TypeId
                 })
 
+        // A collection, single-value owner or claim holds its payload, and keeps the
+        // payload's borrows while it lives (CARRIED-LOAN-CONTAINERS-001); MIR's
+        // MirFacts.borrowReachableTypes follows the same payload list. A raw pointer's
+        // provenance is the unsafe code's obligation: only fields, fixed arrays and an
+        // owned array make their holder carry it.
+        let payloadViewTypes =
+            SemanticTypeGraph.typesReaching
+                typeIds
+                (fun typeId ->
+                    match Map.tryFind typeId typeDefinitions with
+                    | Some { Kind = HirTuple elements } -> elements @ relationChildren typeId
+                    | Some { Kind = (HirList payload | HirSmallListIterator payload | HirOwnedArray payload | HirBox payload | HirShared payload | HirWeak payload | HirAtomic payload) } ->
+                        [ payload ]
+                    | _ -> relationChildren typeId)
+                viewTypes
+
         let relationTypes =
             SemanticTypeGraph.typesReaching
                 typeIds
@@ -2519,6 +2535,7 @@ module internal HirTypes =
                             yield definition.TypeId
                         | _ -> ()
                 })
+            |> Set.union payloadViewTypes
 
         let fieldNames =
             programTypes

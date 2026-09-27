@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// A struct holding a closure, moved into a Box, keeps the closure's capture loan.
+module Main;
+import Std.Kernel.{Rejected};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+struct Holder { F: func(): u8; }
+func CallHolder(h: Holder): i32 { return Call(h.F); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[Holder].Create(Holder { F: || match a.GetChecked(0) { .None => 9, .Some(v) => v, } }) catch { _ => trap, };
+    a[0] = 7;
+    return CallHolder(b.Get());
+}

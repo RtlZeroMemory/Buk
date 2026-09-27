@@ -183,15 +183,8 @@ module internal HirRelations =
                         | SharedSource
                         | ExclusiveSource
                         | WriteTokenSource ->
-                            let index =
-                                match source.Place.Root with
-                                | ReceiverRoot -> Some 0
-                                | ParameterRoot index -> Some(index + if body.HasReceiver then 1 else 0)
-                                | _ -> None
-
                             let fields =
-                                index
-                                |> Option.bind (fun index -> List.tryItem index parameterTypes)
+                                BoundarySignature.item body.HasReceiver source.Place parameterTypes
                                 |> Option.bind (BodylessReading.borrowedPaths borrowClassifier.BorrowShape)
                                 |> Option.defaultValue []
                                 |> List.choose (fun (path, _) ->
@@ -308,12 +301,238 @@ module internal HirRelations =
             else
                 Some relations
 
-        let inferRelations final pinned directMethods (body: HirBody) =
+        // The types that can hold a callable, and with it a closure's capture
+        // dependencies, or a type parameter's value, which may carry a borrow once
+        // substituted: callables, type parameters and every type whose fields, cases or
+        // held payloads can hold one (MIR's MirFacts.callableReachableTypes over MIR's
+        // monomorphic catalog).
+        let callableHolders =
+            let typeIds =
+                Seq.append typeDefinitions.Keys fixedArrays.Keys
+                |> Seq.append typeParameters
+                |> Set.ofSeq
+
+            let children typeId =
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition ->
+                    let payloads =
+                        match definition.Kind with
+                        | HirTuple elements -> elements
+                        | HirView payload
+                        | HirMutView payload
+                        | HirSpan payload
+                        | HirMutableSpan payload
+                        | HirList payload
+                        | HirSmallList(payload, _, _)
+                        | HirSmallListIterator payload
+                        | HirOwnedArray payload
+                        | HirBox payload
+                        | HirShared payload
+                        | HirWeak payload
+                        | HirAtomic payload -> [ payload ]
+                        | _ -> []
+
+                    payloads
+                    @ (definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                       |> List.map _.Type)
+                | None ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.map (fun array -> [ array.ElementTypeId ])
+                    |> Option.defaultValue []
+
+            SemanticTypeGraph.typesReaching
+                typeIds
+                children
+                (Seq.append
+                    typeParameters
+                    (typeDefinitions
+                     |> Seq.choose (fun entry ->
+                         match entry.Value.Kind with
+                         | HirCallable _ -> Some entry.Key
+                         | _ -> None)))
+
+        // Retention flows (CARRIED-LOAN-CONTAINERS-001): every place a body stores a
+        // value into, as (root local, stored value): declarations and assignments,
+        // field and element assignments, container mutators, and calls whose contract
+        // retains an argument into another (RelationDescriptor.retentions; without an
+        // exact conformance a generic subject's slot contract applies, as at MIR call
+        // sites). A root local that is not a parameter stands for the inputs stored into
+        // it (flow-insensitive, so it only adds sources).
+        let retentionFlows directMethods (body: HirBody) =
+            let rec rootLocal (expression: HirExpression) =
+                match expression.Kind with
+                | HirLocal local -> Some local
+                | HirField(receiver, _)
+                | HirPass(_, _, _, _, receiver)
+                | HirBinary(receiver, HirFixedArrayIndex, _) -> rootLocal receiver
+                | _ -> None
+
+            let rec statementFlows statements =
+                statements
+                |> List.collect (function
+                    | HirLocalDeclaration(local, _, value, _)
+                    | HirAssignment(local, value, _) -> [ local, value ]
+                    | HirFieldAssignment(place, value, _) ->
+                        rootLocal place |> Option.map (fun local -> local, value) |> Option.toList
+                    | HirIf(_, yes, no, _) -> statementFlows yes @ statementFlows no
+                    | HirWhile(_, body, _)
+                    | HirLoop(body, _)
+                    | HirAwaitFor(body, _)
+                    | HirBlock(body, _) -> statementFlows body
+                    | _ -> [])
+
+            let rec statementExpressions statements =
+                statements
+                |> List.collect (function
+                    | HirLocalDeclaration(_, _, value, _)
+                    | HirAssignment(_, value, _)
+                    | HirExpressionStatement(value, _)
+                    | HirReturn(_, value, _)
+                    | HirUse(_, _, _, value, _) -> [ value ]
+                    | HirFieldAssignment(place, value, _) -> [ place; value ]
+                    | HirIf(condition, yes, no, _) -> condition :: statementExpressions yes @ statementExpressions no
+                    | HirWhile(condition, body, _) -> condition :: statementExpressions body
+                    | HirLoop(body, _)
+                    | HirAwaitFor(body, _)
+                    | HirBlock(body, _) -> statementExpressions body
+                    | HirDefer _
+                    | HirBreak _
+                    | HirContinue _ -> [])
+
+            let rec expressions (expression: HirExpression) =
+                expression :: (HirExpression.children expression |> List.collect expressions)
+
+            let callFlows (signature: BoundarySignature) relations arguments =
+                RelationDescriptor.retentions signature relations
+                |> List.choose (fun (targetBoundary, sourceBoundary) ->
+                    Option.map2
+                        (fun targetArgument sourceArgument ->
+                            rootLocal targetArgument |> Option.map (fun local -> local, sourceArgument))
+                        (BoundarySignature.item signature.HasReceiver targetBoundary arguments)
+                        (BoundarySignature.item signature.HasReceiver sourceBoundary arguments)
+                    |> Option.flatten)
+
+            let expressionFlows =
+                statementExpressions body.Statements
+                |> List.collect expressions
+                |> List.collect (fun expression ->
+                    match expression.Kind with
+                    | HirBinary(receiver, HirListAddReserved, value)
+                    | HirListAdd(_, receiver, value, _, _, _, _)
+                    | HirSmallListSet(receiver, _, value, _, _, _, _) ->
+                        rootLocal receiver |> Option.map (fun local -> local, value) |> Option.toList
+                    | HirCall(targetFunction, _, _, arguments) ->
+                        Map.tryFind targetFunction directMethods
+                        |> Option.map (fun (signature, relations) -> callFlows signature relations arguments)
+                        |> Option.defaultValue []
+                    | HirInterfaceCall(subject, interfaceId, targetFunction, _, _, arguments, interfaceArguments) ->
+                        effectiveInterfaceMethod subject interfaceId interfaceArguments targetFunction
+                        |> Option.orElseWith (fun () ->
+                            Map.tryFind targetFunction interfaceMethods
+                            |> Option.filter (fun (owner, _, _) -> owner = interfaceId)
+                            |> Option.map (fun (_, _, method') ->
+                                BoundarySignature.create method'.HasReceiver None method'.ParameterModes,
+                                method'.Relations))
+                        |> Option.map (fun (signature, relations) -> callFlows signature relations arguments)
+                        |> Option.defaultValue []
+                    | _ -> [])
+
+            statementFlows body.Statements @ expressionFlows
+
+        // The locals of a body that receive stored values other than through their own
+        // declaration or whole assignment: a container filled by a mutator or a
+        // retaining call, or a struct whose field or element is assigned.
+        let retainedLocals directMethods (body: HirBody) =
+            let wholeStores =
+                let rec collect statements =
+                    statements
+                    |> List.collect (function
+                        | HirLocalDeclaration(local, _, value, _)
+                        | HirAssignment(local, value, _) -> [ local, value ]
+                        | HirIf(_, yes, no, _) -> collect yes @ collect no
+                        | HirWhile(_, body, _)
+                        | HirLoop(body, _)
+                        | HirAwaitFor(body, _)
+                        | HirBlock(body, _) -> collect body
+                        | _ -> [])
+
+                collect body.Statements |> Set.ofList
+
+            retentionFlows directMethods body
+            |> List.filter (fun flow -> not (wholeStores.Contains flow))
+            |> List.map fst
+            |> Set.ofList
+
+        // Retention (CARRIED-LOAN-CONTAINERS-001), inferred from a body for its
+        // published contract: a Change parameter keeps the Take and Look inputs whose
+        // values, or values derived from them (retentionFlows), the body stores into its
+        // storage. A value moved between Change parameters is never a source, and a
+        // view of a parameter's own storage derives from no input: MIR checks every
+        // store against the published contract and rejects the rest (SEM351).
+        let inferRetentions directMethods (body: HirBody) =
+            let parameters =
+                body.Parameters
+                |> List.indexed
+                |> List.map (fun (index, parameter) ->
+                    parameter.LocalId,
+                    ({ Root = BoundarySignature.indexRoot body.HasReceiver index
+                       Path = [] },
+                     parameter))
+                |> Map.ofList
+
+            let canHold typeId =
+                mayCarryRelation Set.empty typeId || callableHolders.Contains typeId
+
+            let flows = retentionFlows directMethods body
+            let mutable derived = Map.empty<LocalId, Set<BoundaryPlace>>
+
+            let rec inputs (expression: HirExpression) =
+                if not (canHold expression.Type) then
+                    Set.empty
+                else
+                    match expression.Kind with
+                    | HirLocal local ->
+                        match Map.tryFind local parameters with
+                        | Some(root, parameter) when
+                            parameter.Mode = Take
+                            || (parameter.Mode = Look
+                                && not (HirTypeDefinition.writeToken typeDefinitions parameter.Type))
+                            ->
+                            Set.singleton root
+                        | Some _ -> Set.empty
+                        | None -> Map.tryFind local derived |> Option.defaultValue Set.empty
+                    | _ -> HirExpression.children expression |> List.map inputs |> Set.unionMany
+
+            let mutable changed = true
+
+            while changed do
+                changed <- false
+
+                for local, value in flows do
+                    if not (Map.containsKey local parameters) then
+                        let current = Map.tryFind local derived |> Option.defaultValue Set.empty
+                        let next = Set.union current (inputs value)
+
+                        if next <> current then
+                            derived <- Map.add local next derived
+                            changed <- true
+
+            flows
+            |> List.collect (fun (local, value) ->
+                match Map.tryFind local parameters with
+                | Some(root, parameter) when parameter.Mode = Change && canHold parameter.Type ->
+                    inputs value
+                    |> Set.remove root
+                    |> Set.toList
+                    |> List.map (fun source -> root, source)
+                | _ -> [])
+            |> List.groupBy fst
+            |> List.map (fun (root, pairs) -> BackedBy(root, pairs |> List.map snd |> List.distinct |> List.sort))
+
+        let inferResultRelations final pinned directMethods (body: HirBody) =
             if not (mayCarryRelation Set.empty body.ResultType) then
                 body
             else
-                let offset = if body.HasReceiver then 1 else 0
-
                 let rec boundaryType typeId path =
                     match path, Map.tryFind typeId typeDefinitions with
                     | [], _ -> Some typeId
@@ -333,9 +552,10 @@ module internal HirRelations =
                 let boundaryRootType place =
                     match place.Root with
                     | ResultRoot -> Some body.ResultType
-                    | ReceiverRoot when body.HasReceiver -> body.Parameters |> List.tryHead |> Option.map _.Type
-                    | ParameterRoot index when index >= 0 ->
-                        body.Parameters |> List.tryItem (index + offset) |> Option.map _.Type
+                    | ReceiverRoot
+                    | ParameterRoot _ ->
+                        BoundarySignature.item body.HasReceiver place body.Parameters
+                        |> Option.map _.Type
                     | _ -> None
 
                 let boundaryPlaceType place =
@@ -386,11 +606,7 @@ module internal HirRelations =
                     List.zip body.Parameters writeTokens
                     |> List.indexed
                     |> List.map (fun (index, (parameter, writeToken)) ->
-                        let root =
-                            if body.HasReceiver && index = 0 then
-                                ReceiverRoot
-                            else
-                                ParameterRoot(index - offset)
+                        let root = BoundarySignature.indexRoot body.HasReceiver index
 
                         let mode =
                             if parameter.Mode = Look && writeToken then
@@ -441,17 +657,22 @@ module internal HirRelations =
                     | HirOpaquePack(_, value)
                     | HirErasedPack(_, _, value)
                     | HirUnary((HirPointerReinterpret | HirPointerNullable | HirAssumeNonNull), value) -> origin value
-                    | HirUnary((HirStringAsBytes | HirMutableSpanAsSpan | HirSpanAsPointer | HirSpanUtf8View | HirListAsSpan | HirFixedArrayAsSpan | HirSmallListAsSpan),
+                    | HirUnary((HirStringAsBytes | HirMutableSpanAsSpan | HirSpanAsPointer | HirSpanUtf8View), value) ->
+                        origin value
+                        |> Option.map (fun (place, mode) -> place, InferredBorrowOrigin.derive (AccessOrigin Look) mode)
+                    | HirUnary(HirMutableSpanAsPointer, value) -> origin value
+                    // A view of an input's own storage: none of a Take input's (BA1).
+                    | HirUnary((HirListAsSpan | HirFixedArrayAsSpan | HirSmallListAsSpan), value) ->
+                        origin value
+                        |> Option.bind (fun (place, mode) ->
+                            InferredBorrowOrigin.deriveStorageView (AccessOrigin Look) mode
+                            |> Option.map (fun mode -> place, mode))
+                    | HirUnary((HirOwnedArrayAsPointer | HirListAsMutableSpan | HirListIntoIter | HirSmallListIntoIter | HirFixedArrayAsMutableSpan | HirSmallListAsMutableSpan),
                                value) ->
                         origin value
-                        |> Option.map (fun (place, mode) ->
-                            place,
-                            (if mode = AccessOrigin Take then
-                                 AccessOrigin Take
-                             else
-                                 AccessOrigin Look))
-                    | HirUnary((HirMutableSpanAsPointer | HirOwnedArrayAsPointer | HirListAsMutableSpan | HirListIntoIter | HirSmallListIntoIter | HirFixedArrayAsMutableSpan | HirSmallListAsMutableSpan),
-                               value) -> origin value
+                        |> Option.bind (fun (place, mode) ->
+                            InferredBorrowOrigin.deriveStorageView mode mode
+                            |> Option.map (fun mode -> place, mode))
                     | HirBinary(value,
                                 (HirSpanPrefix | HirSpanSuffix | HirSpanSlice | HirMutableSpanSlice | HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirFixedArrayIndex | HirPointerOffset),
                                 _)
@@ -476,20 +697,25 @@ module internal HirRelations =
 
                                 let mode =
                                     match Map.tryFind expression.Type typeDefinitions with
-                                    | _ when mode = AccessOrigin Take -> mode
                                     | Some { Kind = HirView _ }
                                     | Some { Kind = HirSpan _ } -> AccessOrigin Look
                                     | Some { Kind = HirMutView _ }
                                     | Some { Kind = HirMutableSpan _ } -> AccessOrigin Change
                                     | _ when
-                                        mode <> AccessOrigin Take
-                                        && mayCarryRelation Set.empty expression.Type
+                                        mayCarryRelation Set.empty expression.Type
                                         && not (carriesView Set.empty expression.Type)
                                         ->
                                         BackingOrigin
                                     | _ -> mode
+                                    |> fun derived -> InferredBorrowOrigin.derive derived mode
 
                                 { place with Path = projectedPath }, mode))
+                    // A single-value owner's creation takes its payload, whose
+                    // dependencies the owner carries (BA1; MirBorrow.ownerCreation).
+                    | HirBoxCreate(_, _, ({ Kind = HirPass(_, Take, _, _, _) } as payload) :: _) when
+                        mayCarryRelation Set.empty expression.Type
+                        ->
+                        origin payload
                     | HirCall(targetFunction, _, _, arguments) ->
                         if mayCarryRelation Set.empty expression.Type then
                             Map.tryFind targetFunction directMethods
@@ -527,15 +753,8 @@ module internal HirRelations =
 
                     match source with
                     | [ boundary, borrowMode ] ->
-                        let index =
-                            match boundary.Root with
-                            | ReceiverRoot when hasReceiver -> Some 0
-                            | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
-                            | _ -> None
-
                         let candidate =
-                            index
-                            |> Option.bind (fun index -> List.tryItem index arguments)
+                            BoundarySignature.item hasReceiver boundary arguments
                             |> Option.orElseWith (fun () ->
                                 match boundary.Root, boundary.Path, callable with
                                 | EnvironmentRoot, [], Some callable -> Some callable
@@ -579,6 +798,10 @@ module internal HirRelations =
                     | HirFixedArray values -> values |> List.forall independent
                     | HirFixedArrayRepeat(value, _) -> independent value
                     | HirSumCase(_, _, values) -> values |> List.forall independent
+                    // A collection's creation owns fresh, empty storage; a single-value
+                    // owner's takes its payload (origin, MirBorrow.ownerCreation).
+                    | HirBoxCreate(_, _, { Kind = HirPass(_, Take, _, _, _) } :: _) -> false
+                    | HirBoxCreate _ -> true
                     | _ -> false
 
                 let rec deferred (expression: HirExpression) =
@@ -1048,15 +1271,8 @@ module internal HirRelations =
                     let hasReceiver = signature.HasReceiver
 
                     let boundaryOrigins boundary =
-                        let index =
-                            match boundary.Root with
-                            | ReceiverRoot when hasReceiver -> Some 0
-                            | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
-                            | _ -> None
-
                         let candidate =
-                            index
-                            |> Option.bind (fun index -> List.tryItem index arguments)
+                            BoundarySignature.item hasReceiver boundary arguments
                             |> Option.orElseWith (fun () ->
                                 match boundary.Root, boundary.Path, callable with
                                 | EnvironmentRoot, [], Some callable -> Some callable
@@ -1359,7 +1575,27 @@ module internal HirRelations =
                 let declared = RelationDescriptor.relations declaredDescriptor
                 let result = { Root = ResultRoot; Path = [] }
 
-                let resolved = returned |> List.map (facts result)
+                // A returned local that received values through a mutator, a retaining
+                // call or a field assignment carries every value stored into it.
+                let retained = retainedLocals directMethods body
+
+                let rec returnedLocal (expression: HirExpression) =
+                    match expression.Kind with
+                    | HirLocal local when retained.Contains local -> Some local
+                    | HirPass(_, _, _, _, value)
+                    | HirTransfer(_, _, value) -> returnedLocal value
+                    | _ -> None
+
+                let returnedFacts (expression: HirExpression) =
+                    match returnedLocal expression with
+                    | Some local ->
+                        retentionFlows directMethods body
+                        |> List.filter (fst >> (=) local)
+                        |> List.map (snd >> facts result)
+                        |> List.fold (Option.map2 (@)) (Some [])
+                    | None -> facts result expression
+
+                let resolved = returned |> List.map returnedFacts
 
                 if returned.IsEmpty then
                     body
@@ -1414,48 +1650,24 @@ module internal HirRelations =
                                 backed Set.empty typeId)
                         | _ -> false
 
-                    // A Take origin on a path that can carry a borrow is the supplied
-                    // value's transfer (BA1); on any other path the result is owned.
-                    let transferred target (source, mode) =
-                        if
-                            mode = AccessOrigin Take
-                            && boundaryType body.ResultType target.Path
-                               |> Option.exists (mayCarryRelation Set.empty)
-                        then
-                            source, TransferOrigin
-                        else
-                            source, mode
-
-                    // Change sources give an exclusive result (one upper-bound list when
-                    // return paths borrow different ones, RE1) unless the body may store a
-                    // borrow into a place or pass a place by Change, which could replace
-                    // the source of what it returns. A scalar write does not (OD1: a
-                    // single-Change operation may change its argument and then return a
-                    // borrow of it).
+                    // A scalar write does not count as a change (OD1: a single-Change
+                    // operation may change its argument and then return a borrow of it).
                     let exclusiveAdmitted =
-                        not (changes body.Statements)
-                        || (body.ConcurrencyPrimitive
-                            |> Option.exists Concurrency.permitsChangedExclusiveReturn)
-                        || program.CanonicalDisjointFunctionId = Some body.FunctionId
+                        InferredBorrowOrigin.exclusiveAdmitted
+                            (changes body.Statements)
+                            ((body.ConcurrencyPrimitive
+                              |> Option.exists Concurrency.permitsChangedExclusiveReturn)
+                             || program.CanonicalDisjointFunctionId = Some body.FunctionId)
 
                     let inferred =
-                        if inferredFacts.IsEmpty then
-                            Some [ Owned result ]
-                        else
+                        InferredBorrowOrigin.inferredRelations
+                            exclusiveAdmitted
+                            addressBacked
+                            (fun target ->
+                                boundaryType body.ResultType target.Path
+                                |> Option.exists (mayCarryRelation Set.empty))
+                            result
                             inferredFacts
-                            |> List.groupBy fst
-                            |> List.fold
-                                (fun relations (target, values) ->
-                                    relations
-                                    |> Option.bind (fun accumulated ->
-                                        values
-                                        |> List.map (snd >> transferred target)
-                                        |> InferredBorrowOrigin.relationsOf
-                                            exclusiveAdmitted
-                                            (addressBacked target)
-                                            target
-                                        |> Option.map (fun added -> added @ accumulated)))
-                                (Some [])
 
                     match inferred with
                     | None ->
@@ -1564,6 +1776,31 @@ module internal HirRelations =
 
                             body
 
+        // A body's published relations: its result relations and, unless its relations
+        // are stated (pinned: MIR then verifies each store against them), its inferred
+        // retention, replacing the previous pass's.
+        let inferRelations final pinned directMethods (body: HirBody) =
+            let inferred = inferResultRelations final pinned directMethods body
+
+            if pinned then
+                inferred
+            else
+                let kept =
+                    RelationDescriptor.relations inferred.Relations
+                    |> List.filter (RelationDescriptor.isRetention >> not)
+
+                match RelationDescriptor.create (kept @ inferRetentions directMethods body) with
+                | Ok relations -> { inferred with Relations = relations }
+                | Error errors ->
+                    if final then
+                        invalidInferredRelations <- true
+
+                        invalidInferredRelationDetails.Add(
+                            $"function#{FunctionId.value body.FunctionId}: invalid retention {errors}"
+                        )
+
+                    inferred
+
         let inferProgram final current =
             let directMethods = callableRelations current
 
@@ -1666,18 +1903,12 @@ module internal HirRelations =
                     | _ -> [])
 
             let authenticDescriptor (body: HirBody) expression =
-                let offset = if body.HasReceiver then 1 else 0
-
                 let parameters =
                     body.Parameters
                     |> List.indexed
                     |> List.map (fun (index, parameter) ->
                         parameter.LocalId,
-                        { Root =
-                            if body.HasReceiver && index = 0 then
-                                ReceiverRoot
-                            else
-                                ParameterRoot(index - offset)
+                        { Root = BoundarySignature.indexRoot body.HasReceiver index
                           Path = [] })
                     |> Map.ofList
 
@@ -1713,9 +1944,8 @@ module internal HirRelations =
                             |> Option.map (fun source ->
                                 { source with
                                     Path = source.Path @ value.Path })
-                        | ParameterRoot index when index >= 0 ->
-                            arguments
-                            |> List.tryItem (index + if hasReceiver then 1 else 0)
+                        | ParameterRoot _ ->
+                            BoundarySignature.item hasReceiver value arguments
                             |> Option.bind (origin Set.empty)
                             |> Option.map (fun source ->
                                 { source with

@@ -1306,7 +1306,6 @@ module internal HirExpressionVerification =
                         (functionEffectFacts target)
                     && (not contract.NoPanic || bodyExitSafe true false Set.empty target)
                     && (not contract.NoTrap || bodyExitSafe false true Set.empty target)
-                    && callableBoundarySatisfies contract target (Some captures.Length)
                     && closedThunkFields captures
                     && parameterModes = ((captures
                                           |> List.map (
@@ -1319,22 +1318,30 @@ module internal HirExpressionVerification =
                                          @ contract.ParameterModes)
                     && parameterTypes = (captures |> List.map (snd >> _.Type)) @ contract.ParameterTypes
                     ->
-                    captures
-                    |> List.mapi (fun index (field, capture) ->
-                        match Map.tryFind field fields, capture.Kind with
-                        | Some(_, fieldType), HirPass(parameterIndex, mode, retires, _, passed) when
-                            parameterIndex = index
-                            && fieldType = capture.Type
-                            && passed.Type = capture.Type
-                            && (callableInvocationSatisfies contract.Invocation mode
-                                || (mode = Take && not retires && dispositionCopy capture.Type))
-                            && (mode = Take || not retires)
-                            && (mode <> Change || mutablePlaceOrScopedCallable passed)
-                            ->
-                            verifyPassed mode capture.Type passed
-                        | _ -> Error "HIR079 invalid callable capture")
-                    |> List.tryFind Result.isError
-                    |> Option.defaultValue (Ok())
+                    // A closure whose inferred relations (a retention into its
+                    // environment included) do not refine the callable type's reading
+                    // is a user error at this coercion (SEM359), as for a function.
+                    if not (callableBoundarySatisfies contract target (Some captures.Length)) then
+                        context.CallableRelationMismatches.Add expression.Origin
+                        Error "HIR060 closure relations do not refine the callable type"
+                    else
+
+                        captures
+                        |> List.mapi (fun index (field, capture) ->
+                            match Map.tryFind field fields, capture.Kind with
+                            | Some(_, fieldType), HirPass(parameterIndex, mode, retires, _, passed) when
+                                parameterIndex = index
+                                && fieldType = capture.Type
+                                && passed.Type = capture.Type
+                                && (callableInvocationSatisfies contract.Invocation mode
+                                    || (mode = Take && not retires && dispositionCopy capture.Type))
+                                && (mode = Take || not retires)
+                                && (mode <> Change || mutablePlaceOrScopedCallable passed)
+                                ->
+                                verifyPassed mode capture.Type passed
+                            | _ -> Error "HIR079 invalid callable capture")
+                        |> List.tryFind Result.isError
+                        |> Option.defaultValue (Ok())
                 | _ -> Error "HIR079 invalid callable closure"
             | HirTransfer(retires, cleanup, operand) when operand.Type = expression.Type ->
                 match retires, cleanup, operand.Kind with

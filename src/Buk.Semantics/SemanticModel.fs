@@ -94,6 +94,42 @@ module InferredBorrowOrigin =
                       target, Some(transfers, TransferOrigin) ]
             | _ -> [])
 
+    /// The origin of a value a view, projection or copy derives from its operand:
+    /// `derived` is the operand's origin read through that derivation (Look for a
+    /// shared view, Change for a mutable one, Backing for a copied descriptor). A Take
+    /// input's origin stays Take whatever derives from it: whether its storage or its
+    /// supplied value backs a result is the MIR loan check's question (BA1).
+    let derive derived origin =
+        match origin with
+        | AccessOrigin Take -> origin
+        | _ -> derived
+
+    /// The origin of a view of an input's own storage (an array, list or owned array
+    /// the input holds, not the referent of a view it carries). A Take input's storage
+    /// dies with the callee, and transfer does not authorize escape from it (BA1): such
+    /// a view backs no result through the input, so it has no origin, and the MIR loan
+    /// check reports the escape (SEM351). Any other input's storage view derives as
+    /// `derive` does.
+    let deriveStorageView derived origin =
+        match origin with
+        | AccessOrigin Take -> None
+        | _ -> Some derived
+
+    /// A Take origin on a result path that can carry a borrow is the supplied value's
+    /// transfer (BA1); on any other path the result is owned.
+    let transferredOn pathCarries (source, origin) =
+        if origin = AccessOrigin Take && pathCarries then
+            source, TransferOrigin
+        else
+            source, origin
+
+    /// Change sources give an exclusive result (one upper-bound list when return paths
+    /// borrow different ones, RE1) unless the body may store a borrow into a place or
+    /// pass a place by Change, which could replace the source of what it returns; a
+    /// concurrency primitive that permits it and the canonical disjoint helper are the
+    /// admitted exceptions.
+    let exclusiveAdmitted changes permitted = not changes || permitted
+
     /// The relations one result path's inferred origins give, shared by HIR and MIR
     /// inference: backing alone is backing; Look alone a shared borrow; Change alone
     /// an exclusive borrow when `exclusiveAdmitted`; Take of a borrow-free value
@@ -126,6 +162,31 @@ module InferredBorrowOrigin =
             Some(if transfer.IsEmpty then [ Owned target ] else transfer)
         else
             None
+
+    /// The relations a body's inferred result facts give, shared by HIR and MIR: an
+    /// owned result without facts; otherwise each target's `relationsOf` over its
+    /// origins, Take origins read by `transferredOn`. None for an incompatible mix.
+    let inferredRelations
+        exclusiveAdmitted
+        (addressBacked: BoundaryPlace -> bool)
+        (pathCarries: BoundaryPlace -> bool)
+        result
+        (facts: (BoundaryPlace * (BoundaryPlace * InferredBorrowOrigin)) list)
+        =
+        if facts.IsEmpty then
+            Some [ Owned result ]
+        else
+            facts
+            |> List.groupBy fst
+            |> List.fold
+                (fun relations (target, sources) ->
+                    relations
+                    |> Option.bind (fun accumulated ->
+                        sources
+                        |> List.map (snd >> transferredOn (pathCarries target))
+                        |> relationsOf exclusiveAdmitted (addressBacked target) target
+                        |> Option.map (fun added -> added @ accumulated)))
+                (Some [])
 
 type BoundUnaryOperator =
     | BoundNegate

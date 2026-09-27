@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A stated retention is an upper bound: a body that stores nothing is valid.
+module Main;
+import Std.Kernel.{Rejected};
+func Call(f: func(): u8): i32 { return i32.From(f()); }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Push(change l: List[Span[u8]], take s: Span[u8]) [backed_by(l, s)] { }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    Push(change l, a.AsSpan());
+    let r = i32.From(u8.Truncate(l.Count())) + 42;
+    a[0] = 7;
+    return r;
+}

@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 20:5
+// expect-error: SEM202 @ 20:5
+// Std's StringMap.Add stores its Take value through List.AddReserved: the retention
+// is inferred from its body, so the map carries the view's loan.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.Collections.{StringMap};
+import Std.Memory.Text.{String};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func Ignore() { return; }
+func Read(map: StringMap[Span[u8]]): i32 { return match map.Get("k") { .None => 9, .Some(s) => First(s), }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var map = StringMap[Span[u8]].Create(1) catch { _ => trap, };
+    map.Add(String.ToOwned("k") catch { _ => trap, }, a.AsSpan()) catch { _ => Ignore(), };
+    a[0] = 7;
+    return Read(map);
+}

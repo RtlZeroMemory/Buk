@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// A list held in a struct field retains the view; the struct carries the loan.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+struct Holder { L: List[Span[u8]]; N: u8; }
+func Top(h: Holder): i32 { return match h.L.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { L: List[Span[u8]].Create(1) catch { _ => trap, }, N: 1 };
+    h.L.AddReserved(a.AsSpan());
+    a[0] = 7;
+    return Top(h);
+}
