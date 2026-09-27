@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// Negative twin of take-inline-view-beside-view: taking an inline shared view of
+// `a` reads `a`, which conflicts with a live exclusive loan of `a` (BORROW-OWNERS-002).
+module Main;
+struct P { X: u8; }
+func Eat(take s: Span[P]): usize { return s.Count(); }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 42 }; 4];
+    let m = a.AsMutableSpan();
+    let n = Eat(a.AsSpan());
+    let slot = match m.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+    slot.X = 7;
+    return i32.Truncate(n) + 38;
+}

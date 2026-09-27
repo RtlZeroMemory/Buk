@@ -381,8 +381,11 @@ module internal MirFlowVerification =
 
     // Call arguments are checked for overlap before retirement, then evaluated in
     // source order. Only the owning local (or sole non-Copy field) may be retired;
-    // Copy values leave availability unchanged. The existing relation solver still
-    // authenticates simultaneous Look/Change/Take authority at the call point.
+    // Copy values leave availability unchanged. The lent places of one call meet the one
+    // argument rule (ArgumentAuthority) as an invariant after every transformation; MIR066
+    // (BorrowArguments) reports the same rule, with every fact, as SEM125 first. Without
+    // passing facts a Copy Look argument is a Copy read, which conflicts no more often
+    // than the shared borrow MIR066 may give it.
     let callAuthority (context: MirOwnershipFacts) (arguments: MirValue list) =
         let rec place projections (value: MirValue) =
             match value.Kind with
@@ -395,88 +398,24 @@ module internal MirFlowVerification =
             | MirErasedPack(_, _, packed) -> place projections packed
             | _ -> None
 
-        let point = PointId.create 0
+        let writeToken = MirParameterPassing.writeToken context.Definitions
 
-        let facts =
-            arguments
-            |> List.mapi (fun index argument ->
-                match argument.Kind with
-                | MirPass(_, mode, _, _, passed) ->
-                    place [] passed
-                    |> Option.map (fun place -> LoanId.create (index + 1), mode, passed.Type, place)
-                | _ -> None)
-            |> List.choose id
-
-        let loans =
-            facts
-            |> List.choose (fun (loan, mode, typeId, place) ->
-                if mode = Look && not (isCopy context typeId) then
-                    Some
-                        { Loan = loan
-                          Origin = OriginId.create (LoanId.value loan)
-                          Place = place
-                          Kind = SharedLoan
-                          Point = point }
-                else
-                    None)
-
-        let reservations =
-            facts
-            |> List.choose (fun (loan, mode, _, place) ->
-                if mode = Change then
-                    Some
-                        { Loan = loan
-                          Place = place
-                          ReservedAt = point
-                          ActivatedAt = Some point
-                          CompletedAt = None }
-                else
-                    None)
-
-        let accesses =
-            facts
-            |> List.choose (fun (_, mode, typeId, place) ->
-                if mode = Take && not (isCopy context typeId) then
-                    Some
-                        { Point = point
-                          Place = place
-                          Kind = MoveAccess }
-                else
-                    None)
-
-        let solution =
-            Relations.solve
-                { Points = [ point ]
-                  Edges = []
-                  Loans = loans
-                  LoanUses = loans |> List.map (fun loan -> loan.Loan, point)
-                  LoanKills = []
-                  ChangeReservations = reservations
-                  Accesses = accesses
-                  DisjointPlaces = []
-                  AffineFacts = []
-                  DisjointLoans = []
-                  SameAuthorityLoans = []
-                  SharedStrongClaims = []
-                  SharedLoanBackings = []
-                  SharedBackingReleases = []
-                  LoanCarriers = []
-                  CrossingEvidence = []
-                  CrossingDemands = []
-                  SuspensionResumePolicy = SameExecutionContextSameNativeThread
-                  SuspensionDemands = []
-                  Backings = []
-                  PlaceBackings = []
-                  Invalidations = []
-                  RegionChildren = []
-                  Marks = []
-                  BackingsAfterMarks = []
-                  Rewinds = [] }
-
-        if solution.Errors.IsEmpty then
-            None
-        else
-            Some "MIR033 conflicting call authority"
+        arguments
+        |> List.indexed
+        |> List.choose (fun (index, argument) ->
+            match argument.Kind with
+            | MirPass(_, mode, retires, _, passed) ->
+                place [] passed
+                |> Option.map (fun place ->
+                    { Place = place
+                      Authority = BorrowArguments.lentAuthority writeToken (isCopy context) false mode retires passed
+                      Created = false
+                      Carried = false
+                      Transient = false
+                      Argument = index })
+            | _ -> None)
+        |> ArgumentAuthority.firstConflict Relations.placeOverlaps
+        |> Option.map (fun _ -> "MIR033 conflicting call authority")
 
     let singleFieldRoot (context: MirOwnershipFacts) (value: MirValue) =
         MirFacts.singleFieldRoot context.Definitions (isCopy context) value
@@ -509,6 +448,8 @@ module internal MirFlowVerification =
 
                                 match mode, retires, passed.Kind, retiringOwner with
                                 | Take, true, _, Some local -> retireOwnedLocal context available local
+                                // A non-retiring Take of a Copy value copies it: a read.
+                                | Take, false, _, _ when isCopy context passed.Type -> Ok available
                                 | Take, false, MirLoadLocal _, _ when not (isCopy context passed.Type) ->
                                     Error "MIR032 implicit Take requires Copy"
                                 | Take, _, MirField _, _ -> Error "MIR032 field Take requires place analysis"

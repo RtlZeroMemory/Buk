@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
+// expect-error: SEM125
 // Respelling of H-20 without generics: a view held in a local and `change` of its
 // source passed to one concrete call conflict (an internal MIR061 before).
 module Main;

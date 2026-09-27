@@ -1,0 +1,27 @@
+// corpus: run
+// expect-exit: 42
+// Change arguments of elements of one array whose indices are proven distinct (the
+// constant-valued locals 1 and 2, and an index beside its successor i + 1) do not
+// conflict. Both elements are written through (the binder rejected the first with
+// SEM125 before BORROW-OWNERS-002; invoke arguments were MIR002).
+module Main;
+func Swap(change left: i32, change right: i32): i32
+{
+    left = 20;
+    right = 1;
+    return left + right;
+}
+func Neighbors(i: usize): i32
+{
+    var values: [i32; 4] = [0; 4];
+    let sum = Swap(change values[i], change values[i + 1]);
+    return sum + values[i] - values[i + 1] - 19;
+}
+export func Main(): i32
+{
+    var values: [i32; 4] = [0; 4];
+    var i: usize = 1;
+    var j: usize = 2;
+    let sum = Swap(change values[i], change values[j]);
+    return sum + values[1] + values[2] + Neighbors(1) - 21;
+}

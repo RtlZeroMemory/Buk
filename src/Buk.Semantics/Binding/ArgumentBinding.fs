@@ -128,34 +128,6 @@ module internal ArgumentBinding =
         | BracketExpression(receiver, _, _) -> rootLocal receiver
         | _ -> None
 
-    let rec localPlace syntax =
-        match syntax with
-        | NameExpression token -> Some(token, [])
-        | MemberExpression(receiver, Some field, _) ->
-            localPlace receiver
-            |> Option.map (fun (root, path) -> root, path @ [ field.Text ])
-        | BracketExpression(receiver, [ item ], _) ->
-            let index =
-                match item.Tokens with
-                | [ token ] when token.Kind = Integer ->
-                    match System.UInt64.TryParse token.Text with
-                    | true, value -> $"[{value}]"
-                    | _ -> "[]"
-                | _ -> "[]"
-
-            localPlace receiver |> Option.map (fun (root, path) -> root, path @ [ index ])
-        | _ -> None
-
-    let rec prefix left right =
-        match left, right with
-        | [], _ -> true
-        | _, [] -> false
-        | leftHead :: leftTail, rightHead :: rightTail when leftHead = rightHead || leftHead = "[]" || rightHead = "[]" ->
-            prefix leftTail rightTail
-        | _ -> false
-
-    let overlaps left right = prefix left right || prefix right left
-
     let private mutableLocal (tree: SyntaxTree) (state: BodyBindingState) (token: Token) =
         match state.Locals.TryGetValue token.Text with
         | true, local when local.Available && local.Mutable -> Ok(ArgumentPass(Change, false))
@@ -332,59 +304,26 @@ module internal ArgumentBinding =
         | _ -> ()
 
         value
-    // Access facts live for one selected call and accumulate only after each
-    // argument binds successfully; implicit candidates observe that same state.
-    type AccessState =
-        private
-            { Seen: Dictionary<string, ResizeArray<string list * PassingMode * bool * bool>> }
+    // The bindings one selected call already passes by Change or by a retiring Take
+    // (through any field or element): implicit-argument selection cannot pass them
+    // again. The state lives for one call and grows only after each argument binds.
+    // Conflicting call authority itself is MIR's (ArgumentAuthority, SEM125).
+    type ImplicitSelectionState =
+        private { Unavailable: HashSet<string> }
 
-    let createAccesses () =
-        { Seen = Dictionary(StringComparer.Ordinal) }
+    let createImplicitSelection () =
+        { Unavailable = HashSet(StringComparer.Ordinal) }
 
-    // An earlier Change argument reserves its place until call entry (two-phase
-    // reservation): a later shared Copy read of the place is compatible, because it
-    // is evaluated into a copy before the reservation activates. A later write, move,
-    // Change or non-Copy Look (which could alias the changed place) conflicts. A lent
-    // Copy read keeps its place and is rejected by MIR's lent-argument check instead.
-    let conflictAt (state: AccessState) mode retires copy (name: string) path =
-        let sharedCopyRead = mode = Look && not retires && copy
+    let recordPass (state: ImplicitSelectionState) mode retires operand =
+        match rootLocal operand with
+        | Some token when mode = Change || retires -> state.Unavailable.Add token.Text |> ignore
+        | _ -> ()
 
-        match state.Seen.TryGetValue name with
-        | true, accesses ->
-            accesses
-            |> Seq.exists (fun (previousPath, previousMode, previousRetires, previousCopy) ->
-                overlaps previousPath path
-                && ((previousMode = Change && not sharedCopyRead)
-                    || previousRetires
-                    || ((mode = Change || retires) && not previousCopy)))
-        | _ -> false
-
-    let conflict (state: AccessState) mode retires copy operand =
-        match localPlace operand with
-        | Some(token, path) when conflictAt state mode retires copy token.Text path -> Some token
-        | _ -> None
-
-    let recordAccess (state: AccessState) (token: Token) path mode retires copy =
-        let accesses =
-            match state.Seen.TryGetValue token.Text with
-            | true, accesses -> accesses
-            | _ ->
-                let accesses = ResizeArray()
-                state.Seen[token.Text] <- accesses
-                accesses
-
-        accesses.Add(path, mode, retires, copy)
-
-    let implicitCandidates (body: BodyBindingState) (state: AccessState) (typed: BoundParameter list) =
+    let implicitCandidates (body: BodyBindingState) (state: ImplicitSelectionState) (typed: BoundParameter list) =
         typed
         |> List.filter (fun parameter ->
             body.Locals[parameter.Name].Available
-            && (match state.Seen.TryGetValue parameter.Name with
-                | true, accesses ->
-                    accesses
-                    |> Seq.exists (fun (_, mode, retires, _) -> mode = Change || retires)
-                    |> not
-                | _ -> true))
+            && not (state.Unavailable.Contains parameter.Name))
 
     let selectImplicit tree range role name (typed: BoundParameter list) (candidates: BoundParameter list) defaultNoop =
         let missingMessage =

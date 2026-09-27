@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM125 @ 14:5
 // A closure literal nested in another passes the array by Change beside a span of it
 // to the inner call, where the Change capture meets the loan the span carries (BA2).
 module Main;

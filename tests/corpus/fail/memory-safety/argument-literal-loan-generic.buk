@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 16:5
+// expect-error: SEM125 @ 16:5
 // The same conflict through a generic callee.
 module Main;
 

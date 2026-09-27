@@ -609,7 +609,8 @@
       "files": [
         "src/Buk.Base/Primitives.fs",
         "src/Buk.Base/StructuralFingerprint.fs",
-        "src/Buk.Base/BoundaryRelations.fs"
+        "src/Buk.Base/BoundaryRelations.fs",
+        "src/Buk.Base/ArgumentAuthority.fs"
       ],
       "uses": [],
       "stateLifetime": "Immutable identity and relation vocabulary; no mutable compilation state. StructuralFingerprint caches reflection readers per CLR type for the process lifetime and keeps its encoder state per call.",

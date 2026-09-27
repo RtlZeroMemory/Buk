@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM125 @ 20:12
+// An erased-interface Look of h, then a nested Change of h in a later argument:
+// the callee would see h changed after its argument was evaluated (review (a) e8).
+module Main;
+interface Reader
+{
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap];
+}
+struct Holder { First: i32; }
+conform Holder to Reader
+{
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap] { return self.First; }
+}
+func Bump(change h: Holder): i32 { h.First = 40; return 0; }
+func Mix(reader: erased Reader, n: i32): i32 { return reader.Get() + n; }
+export func Main(): i32
+{
+    var h = Holder { First: 2 };
+    return Mix(h, Bump(change h));
+}

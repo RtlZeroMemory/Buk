@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 21:12
+// expect-error: SEM125 @ 21:12
 // The TAKE-VIEW-RETURN-LOAN-001 reproduction: an exclusive span of an owned array,
 // passed by take and returned, aliases a view of the array in one call (it exited 42).
 module Main;

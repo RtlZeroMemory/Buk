@@ -1,0 +1,24 @@
+// corpus: fail
+// expect-error: SEM125 @ 23:5
+// The mirror of argument-authority-erased-look-then-change: a Change, then an
+// erased-interface Look of the same local (review (a) e2).
+module Main;
+interface Reader
+{
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap];
+}
+struct Counter { Value: i32; }
+conform Counter to Reader
+{
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; }
+}
+func Mix(change target: Counter, reader: erased Reader): i32
+{
+    target.Value = 7;
+    return reader.Get();
+}
+export func Main(): i32
+{
+    var c = Counter { Value: 42 };
+    return Mix(change c, c);
+}

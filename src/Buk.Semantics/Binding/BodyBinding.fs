@@ -927,40 +927,6 @@ module internal BodyBinding =
                 | Some(MutViewType payload) -> payload
                 | _ -> typeId
 
-            // The places passed by Change or Take inside an argument's nested calls, by
-            // binding name and field path (the keys of ArgumentBinding's access state),
-            // with the pass's range. Every nested form is reached through
-            // BoundFlow.expressionChildren, so no expression hides its operands.
-            let nestedPassedPlaces (argument: BoundExpression) =
-                let rec placeName (place: BoundExpression) =
-                    match place.Kind with
-                    | BoundLocal local ->
-                        bodyState.Locals
-                        |> Seq.tryPick (fun (KeyValue(name, binding)) ->
-                            if binding.Id = local then Some(name, []) else None)
-                    | BoundField(receiver, field) ->
-                        placeName receiver
-                        |> Option.bind (fun (name, path) ->
-                            tryDefinition (fieldOwnerType receiver.Type)
-                            |> Option.bind (fun definition ->
-                                definition.Fields |> List.tryFind (fun candidate -> candidate.FieldId = field))
-                            |> Option.map (fun field -> name, path @ [ field.Name ]))
-                    | BoundTransfer(_, _, value) -> placeName value
-                    | _ -> None
-
-                let rec collect (expression: BoundExpression) =
-                    BoundFlow.expressionChildren expression
-                    |> List.collect (fun child ->
-                        (match child.Kind with
-                         | BoundPass(_, (Change | Take as mode), retires, _, place) ->
-                             placeName place
-                             |> Option.map (fun (name, path) -> name, path, mode, retires, child.Origin)
-                             |> Option.toList
-                         | _ -> [])
-                        @ collect child)
-
-                collect argument
-
             // The representation-privacy check, evaluated once per use as a pattern.
             let (|PrivateRepresentation|_|) range typeId = bodyPrivateRepresentation typeId range
 
@@ -3290,7 +3256,7 @@ module internal BodyBinding =
                     | Ok layout ->
                         let slots = layout.Slots
 
-                        let seen = ArgumentBinding.createAccesses ()
+                        let seen = ArgumentBinding.createImplicitSelection ()
 
                         let bindArgumentCore index expectedMode expectedArgumentType syntax =
                             let _, operand = ArgumentBinding.passing syntax
@@ -3553,57 +3519,11 @@ module internal BodyBinding =
 
                                 contextualArgumentType type'
                                 |> Result.bind (fun typeId ->
-                                    // A Look-held write token lends its referent exclusively
-                                    // even though the descriptor itself is passed by Look.
-                                    let accessMode = if mode = Look && isWriteToken typeId then Change else mode
-                                    let copy = isCopy typeId
-
-                                    match ArgumentBinding.conflict seen accessMode retires copy operand with
-                                    | Some token ->
-                                        Error(
-                                            diagnostic
-                                                "SEM125"
-                                                bodyTree
-                                                token.Range
-                                                $"conflicting call authority for binding '{token.Text}'"
-                                        )
-                                    | None ->
-                                        bindArgument index mode typeId value
-                                        |> Result.bind (fun bound ->
-                                            match
-                                                nestedPassedPlaces bound
-                                                |> List.tryFind (fun (name, path, passMode, passRetires, _) ->
-                                                    ArgumentBinding.conflictAt
-                                                        seen
-                                                        passMode
-                                                        passRetires
-                                                        false
-                                                        name
-                                                        path)
-                                            with
-                                            | Some(name, _, _, _, origin) ->
-                                                Error(
-                                                    diagnostic
-                                                        "SEM125"
-                                                        bodyTree
-                                                        origin
-                                                        $"conflicting call authority for binding '{name}': a later argument changes it while an earlier argument holds it"
-                                                )
-                                            | None ->
-                                                boundValues.Add bound
-
-                                                match ArgumentBinding.localPlace operand with
-                                                | Some(token, path) ->
-                                                    ArgumentBinding.recordAccess
-                                                        seen
-                                                        token
-                                                        path
-                                                        accessMode
-                                                        retires
-                                                        copy
-                                                | _ -> ()
-
-                                                bindAll remaining))
+                                    bindArgument index mode typeId value
+                                    |> Result.bind (fun bound ->
+                                        boundValues.Add bound
+                                        ArgumentBinding.recordPass seen mode retires operand
+                                        bindAll remaining))
 
                         discovered
                         |> Result.bind (fun _ -> bindAll layout.Ordered)

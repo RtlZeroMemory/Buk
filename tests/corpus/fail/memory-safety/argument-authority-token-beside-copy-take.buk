@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 14:13
+// Negative twin of argument-authority-lent-look-beside-copy-take: a write token of
+// `a` passed by Look lends `a` exclusively (OD2b), so a non-retiring Copy Take of
+// `a` in the same call conflicts (BORROW-OWNERS-002, one rule, SEM125 at the call).
+module Main;
+struct P { X: u8; }
+func Mix(s: MutableSpan[P], take copy: [P; 4]): usize { let x = copy[0].X; return s.Count() + usize.From(x); }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 38 }; 4];
+    let m = a.AsMutableSpan();
+    let n = Mix(m, a);
+    return i32.Truncate(n);
+}

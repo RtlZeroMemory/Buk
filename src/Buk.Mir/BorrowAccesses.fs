@@ -547,37 +547,8 @@ module internal BorrowAccesses =
             Map.tryFind typeId typeDefinitions
             |> Option.exists (fun definition -> MirFacts.isViewDescriptor definition.Kind)
 
-        let elementIndex (value: MirValue) =
-            checkedPredecessorValue blocks value |> Option.defaultValue value
-
-        // The place a call argument names. Beyond `place`, it names an element of a
-        // fixed array (an unchecked index, or the success value of a checked one), so
-        // `change a[0].Y` reaches a: a constant index is that element, an affine one
-        // its affine element, and any other index every element.
-        let rec argumentPlace projections (value: MirValue) =
-            placeWith elementPlace typeDefinitions projections value
-
-        and elementPlace projections (value: MirValue) =
-            match (elementIndex value).Kind with
-            | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
-                let projection =
-                    match affineValue Set.empty index with
-                    | Some(AffineConstant index) when index <= uint64 System.Int32.MaxValue ->
-                        IndexProjection(int index)
-                    | Some index -> AffineIndexProjection index
-                    | None -> RangeProjection(0UL, System.UInt64.MaxValue)
-
-                argumentPlace (projection :: projections) operand
-            | _ -> None
-
-        // Whether a passed value names the caller's place: a local, a field path or an
-        // element of a fixed array, not a view constructed from a place.
-        let rec namesArgumentPlace (value: MirValue) =
-            match value.Kind, (elementIndex value).Kind with
-            | (MirLoadLocal _ | MirField _), _
-            | _, MirBinary(_, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), _) -> true
-            | MirUnary(MirViewRead, nested), _ -> namesArgumentPlace nested
-            | _ -> false
+        let argumentPlace = argumentPlace typeDefinitions blocks origins.Affine
+        let namesArgumentPlace = namesArgumentPlace blocks
 
         // A callee's summary access reaches the caller through the argument's own place.
         // A path into a view-struct argument is not resolved to the backing its
@@ -661,6 +632,31 @@ module internal BorrowAccesses =
                   Place = source
                   Kind = WriteAccess }
 
+        // The caller access of a Take argument, for the applied summary and the parameter
+        // modes alike (D-2): a retiring Take of a named place moves it, and a non-retiring
+        // one copies it, which reads it. A Take of a computed value (an inline view, a
+        // call result) transfers the value and what it carries (BA1), never the place a
+        // view of it names: the reached backing is written when the value carries write
+        // authority and read otherwise, by BorrowClassifier.authority. A value whose borrow
+        // shape substitution decides moves the place (fail closed).
+        let takeClassifier =
+            MirParameterPassing.borrowClassifier
+                recovery.Builtins.StringView
+                recovery.TypeParameters.Contains
+                typeDefinitions
+                origins.Boundary.FixedArrays
+
+        let takeAccess retires (passed: MirValue) =
+            if namesArgumentPlace passed then
+                Some(if retires then MoveAccess else ReadAccess)
+            else
+                match BorrowClassifier.authority takeClassifier Take passed.Type with
+                | Some(Some(TransferSource true)) -> Some WriteAccess
+                | Some(Some(TransferSource false)) -> Some ReadAccess
+                | Some None -> None
+                | Some(Some(SharedSource | ExclusiveSource | WriteTokenSource))
+                | None -> Some MoveAccess
+
         let addArgumentAccesses pointId call (arguments: MirValue list) =
             let stableReceiver =
                 call
@@ -696,33 +692,35 @@ module internal BorrowAccesses =
             with
             | Some(signature, summary) ->
                 for access in AccessSummary.accesses summary do
+                    let argument =
+                        BoundarySignature.item signature.HasReceiver { access.Target with Path = [] } arguments
+
                     match argumentAccessPlace signature arguments access.Target with
                     | Some place ->
                         let kind =
-                            match access.AccessKind with
-                            | AccessLook
-                            | AccessRetain -> ReadAccess
-                            | AccessChange -> WriteAccess
-                            | AccessTake -> MoveAccess
-                            | AccessInvalidate -> InvalidateAccess
+                            match access.AccessKind, argument with
+                            | (AccessLook | AccessRetain), _ -> Some ReadAccess
+                            | AccessChange, _ -> Some WriteAccess
+                            | AccessTake, Some { Kind = MirPass(_, _, retires, _, passed) } -> takeAccess retires passed
+                            | AccessTake, _ -> Some MoveAccess
+                            | AccessInvalidate, _ -> Some InvalidateAccess
 
                         // A Change of a write token the callee holds by Look is a write
                         // through the lent token.
                         let lentToken =
-                            match
-                                BoundarySignature.item signature.HasReceiver { access.Target with Path = [] } arguments
-                            with
+                            match argument with
                             | Some { Kind = MirPass(_, Look, _, _, passed) } ->
                                 MirParameterPassing.writeToken typeDefinitions passed.Type
                             | _ -> false
 
-                        if kind = WriteAccess && lentToken then
-                            addLentTokenWrite pointId place
-                        else
+                        match kind with
+                        | Some WriteAccess when lentToken -> addLentTokenWrite pointId place
+                        | Some kind ->
                             accesses.Add
                                 { Point = pointId
                                   Place = place
                                   Kind = kind }
+                        | None -> ()
                     | None -> ()
             | None ->
                 for argument in arguments do
@@ -739,13 +737,14 @@ module internal BorrowAccesses =
                     // over its referent (OD2b): without a summary, the callee may write it.
                     | MirPass(_, Look, _, _, passed) when MirParameterPassing.writeToken typeDefinitions passed.Type ->
                         argumentPlace [] passed |> Option.iter (addLentTokenWrite pointId)
-                    | MirPass(_, Take, _, _, passed) ->
-                        argumentPlace [] passed
-                        |> Option.iter (fun place ->
+                    | MirPass(_, Take, retires, _, passed) ->
+                        match argumentPlace [] passed, takeAccess retires passed with
+                        | Some place, Some kind ->
                             accesses.Add
                                 { Point = pointId
                                   Place = place
-                                  Kind = MoveAccess })
+                                  Kind = kind }
+                        | _ -> ()
                     | _ -> ()
 
         let addBoundaryEventAccesses pointId ((signature: BoundarySignature), _, relations, _, arguments) =

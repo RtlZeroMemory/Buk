@@ -1,7 +1,9 @@
 // corpus: fail
-// expect-error: SEM202 @ 31:20
+// expect-error: SEM202 @ 33:20
 // EL1 per path: consuming b while the read-only field of a Pair from
-// (change a, b) lives is rejected.
+// (change a, b) lives is rejected. The Take retires `other` explicitly: an implicit
+// Take of the Copy Buffer is a read (BORROW-OWNERS-002 D-2), see
+// run/relations/el1-composite-copy-take-reads.buk.
 module Main;
 
 struct Buffer { Bytes: [u8; 4]; }
@@ -28,7 +30,7 @@ export func Main(): i32
     var holder = Holder { Bytes: [1; 4] };
     let other = Buffer { Bytes: [2; 4] };
     let pair = holder.Split(other);
-    let consumed = Consume(other);
+    let consumed = Consume(take other);
     if pair.R.Count() == 4 { return 42; }
     return consumed;
 }

@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Respelling: a Take of an inline view of a field transfers the view; the struct
+// is only read, so a live shared view of the field stays valid (BORROW-OWNERS-002).
+module Main;
+struct Holder { Bytes: [u8; 4]; Count: i32; }
+func Eat(take s: Span[u8]): usize { return s.Count(); }
+export func Main(): i32
+{
+    var holder = Holder { Bytes: [42; 4], Count: 0 };
+    let v = holder.Bytes.AsSpan();
+    let n = Eat(holder.Bytes.AsSpan());
+    if v.Count() + n == 8 { return 42; }
+    return 1;
+}

@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM125 @ 12:41
+// expect-error: SEM125 @ 12:5
 // The Take variant with a non-Copy value: a later argument moves the place an
 // earlier argument holds, a call authority conflict.
 module Main;

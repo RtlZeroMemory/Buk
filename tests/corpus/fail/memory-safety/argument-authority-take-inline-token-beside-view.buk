@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// Taking an inline write token transfers exclusive authority over the array: it
+// is a write of `a`, so a live shared view of `a` conflicts (BORROW-OWNERS-002
+// negative boundary of the inline-view Take fix).
+module Main;
+func Fill(take s: MutableSpan[u8]): usize { return s.Count(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let n = Fill(a.AsMutableSpan());
+    if v.Count() + n == 8 { return 42; }
+    return 1;
+}

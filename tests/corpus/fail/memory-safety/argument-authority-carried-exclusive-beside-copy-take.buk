@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 13:13
+// Negative twin of argument-authority-carried-view-beside-copy-take: a let-bound
+// closure carries an exclusive (Change capture) loan of `a` (BA2); a non-retiring
+// Copy Take of `a` in the same call conflicts (BORROW-OWNERS-002, SEM125 at the call).
+module Main;
+func Run(change f: scoped func change(), take copy: [u8; 4]): usize { f(); return usize.From(copy[0]); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [38; 4];
+    var f: scoped func change() = || { a[0] = 1; };
+    let n = Run(change f, a);
+    return i32.Truncate(n) + 4;
+}

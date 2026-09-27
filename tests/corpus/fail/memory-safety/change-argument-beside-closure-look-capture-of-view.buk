@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM125 @ 14:5
 // A closure literal passed by Change captures only a span of the array, by Look; the
 // same call changes the array, which meets the loan the captured span carries (BA2).
 module Main;

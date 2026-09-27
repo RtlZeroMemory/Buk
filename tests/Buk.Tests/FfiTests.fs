@@ -305,13 +305,15 @@ type FfiTests() =
         | true, Error message -> Assert.StartsWith("MIR061", message)
         | _ -> failwithf "Expected escape=%b, got %A" escape result
 
+    // Lending the write token to Inspect while the call already holds its exclusive
+    // pointer is the argument rule's conflict (MIR066), found first (BORROW-OWNERS-002).
     [<Theory;
-      InlineData("buffer.Count()", true);
-      InlineData("match buffer.AsSpan().AsPointer().Read() { _ => EmptyCount, }", false);
-      InlineData("Inspect(buffer).Count()", false);
+      InlineData("buffer.Count()", true, "");
+      InlineData("match buffer.AsSpan().AsPointer().Read() { _ => EmptyCount, }", false, "MIR061");
+      InlineData("Inspect(buffer).Count()", false, "MIR066");
       Trait("Category", "MIR")>]
     member _.``native pointer calls distinguish descriptor metadata from backing reads``
-        (count: string, accepted: bool)
+        (count: string, accepted: bool, expected: string)
         =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -332,7 +334,7 @@ type FfiTests() =
 
         match accepted, result with
         | true, Ok _ -> ()
-        | false, Error message -> Assert.StartsWith("MIR061", message)
+        | false, Error message -> Assert.StartsWith(expected, message)
         | _ -> failwithf "Expected accepted=%b, got %A" accepted result
 
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR")>]

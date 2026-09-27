@@ -1,0 +1,21 @@
+// corpus: run
+// expect-exit: 42
+// A dynamically indexed element and another local, both passed by Change, and the
+// mirror order: invoke arguments that change a checked element view verify like call
+// arguments (they were an internal MIR002 error).
+module Main;
+func Swap(change left: i32, change right: i32): i32
+{
+    left = 20;
+    right = 1;
+    return left + right;
+}
+func Run(i: usize): i32
+{
+    var values: [i32; 4] = [0; 4];
+    var other: i32 = 0;
+    let first = Swap(change values[i], change other);
+    let second = Swap(change other, change values[i + 1]);
+    return first + second + values[i] - other;
+}
+export func Main(): i32 { return Run(1); }

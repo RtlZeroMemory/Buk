@@ -473,114 +473,116 @@ module internal HirOwnershipVerification =
                     |> Option.map (fun _ -> owner))
             | _ -> None
 
+        // HIR027's argument rule runs only on imported executable-capsule HIR, which this
+        // package's binder did not produce: a partial firewall over the lent facts (write
+        // tokens by Look exclusive, OD2b; a Copy Look a Copy read, since HIR does not know
+        // whether the callee lends it). A conflict is an invalid imported fact and fails
+        // closed (owner decision 9). Source HIR is left to MIR, whose BorrowArguments
+        // reports the same rule, ArgumentAuthority, with every fact as a located SEM125.
+        let capsuleBody =
+            HirExpressionVerification.importedGenericBodyWithFacts context verifyingBody
+
+        let writeToken =
+            (HirTypeDefinition.borrowClassifier
+                context.Builtins.StringView
+                context.TypeParameters
+                context.TypeDefinitions
+                context.FixedArrays)
+                .WriteToken
+
+        let rec rootPlace (value: HirExpression) : (LocalId * ArgumentProjection list) option =
+            match value.Kind with
+            | HirLocal local -> Some(local, [])
+            | HirField(receiver, field) ->
+                rootPlace receiver
+                |> Option.map (fun (local, projected) -> local, projected @ [ ArgumentField field ])
+            | HirBinary(receiver, HirFixedArrayIndex, index) ->
+                let known =
+                    match index.Kind with
+                    | HirUnsignedConstant value -> Some value
+                    | _ -> None
+
+                rootPlace receiver
+                |> Option.map (fun (local, projected) -> local, projected @ [ ArgumentIndex known ])
+            | HirUnary(HirViewRead, receiver) -> rootPlace receiver
+            | HirErasedPack(_, _, packed) -> rootPlace packed
+            | _ -> None
+
+        // Unknown indices overlap conservatively; unequal known indices are disjoint.
+        let overlaps
+            ((left: LocalId), (leftPath: ArgumentProjection list))
+            ((right: LocalId), (rightPath: ArgumentProjection list))
+            =
+            let shared = min leftPath.Length rightPath.Length
+
+            left = right
+            && List.zip (List.take shared leftPath) (List.take shared rightPath)
+               |> List.forall (function
+                   | ArgumentIndex left, ArgumentIndex right -> left.IsNone || right.IsNone || left = right
+                   | left, right -> left = right)
+
+        let authorityConflict (values: HirExpression list) =
+            if not capsuleBody then
+                None
+            else
+                values
+                |> List.indexed
+                |> List.choose (fun (index, argument) ->
+                    match argument.Kind with
+                    | HirPass(_, mode, retires, _, passed) ->
+                        rootPlace passed
+                        |> Option.map (fun place ->
+                            ({ Place = place
+                               Authority =
+                                 match mode with
+                                 | Change -> ExclusiveAuthority
+                                 | Look when writeToken passed.Type -> ExclusiveAuthority
+                                 | Look when not (isCopy passed.Type) -> SharedAuthority
+                                 | Look -> SharedCopyReadAuthority
+                                 | Take when not retires && isCopy passed.Type -> SharedCopyReadAuthority
+                                 | Take -> MovedAuthority
+                               Created = false
+                               Carried = false
+                               Transient = false
+                               Argument = index }
+                            : ArgumentAuthorityFact<LocalId * ArgumentProjection list>))
+                    | _ -> None)
+                |> ArgumentAuthority.firstConflict overlaps
+                |> Option.map (fun _ -> "HIR027 conflicting call authority")
+
         // Argument checking starts after any separately evaluated receiver/index.
         // Capturing the enclosing state here would resurrect owners consumed by
         // those expressions before the payload is checked.
         let arguments available (values: HirExpression list) =
-            values
-            |> List.fold
-                (fun state (argument: HirExpression) ->
-                    state
-                    |> Result.bind (fun (available, seen) ->
-                        match argument.Kind with
-                        | HirPass(_, mode, retires, _, passed) ->
-                            let directLocal =
-                                match passed.Kind with
-                                | HirLocal local -> Some local
-                                | _ -> None
+            match authorityConflict values with
+            | Some problem -> Error problem
+            | None ->
+                values
+                |> List.fold
+                    (fun state (argument: HirExpression) ->
+                        state
+                        |> Result.bind (fun available ->
+                            match argument.Kind with
+                            | HirPass(_, mode, retires, _, passed) ->
+                                let retiringOwner =
+                                    match passed.Kind with
+                                    | HirLocal local -> Some local
+                                    | _ -> singleFieldRoot passed
 
-                            let rec rootPlace (value: HirExpression) : (LocalId * ArgumentProjection list) option =
-                                match value.Kind with
-                                | HirLocal local -> Some(local, [])
-                                | HirField(receiver, field) ->
-                                    rootPlace receiver
-                                    |> Option.map (fun (local, projected) ->
-                                        local, projected @ [ ArgumentField field ])
-                                | HirBinary(receiver, HirFixedArrayIndex, index) ->
-                                    let known =
-                                        match index.Kind with
-                                        | HirUnsignedConstant value -> Some value
-                                        | _ -> None
-
-                                    rootPlace receiver
-                                    |> Option.map (fun (local, projected) ->
-                                        local, projected @ [ ArgumentIndex known ])
-                                | HirUnary(HirViewRead, receiver) -> rootPlace receiver
-                                | HirErasedPack(_, _, packed) -> rootPlace packed
-                                | _ -> None
-
-                            let root = rootPlace passed
-
-                            let retiringOwner =
-                                directLocal |> Option.orElseWith (fun () -> singleFieldRoot passed)
-
-                            // A later shared Copy read is compatible with an earlier Change
-                            // reservation (ArgumentBinding.conflict, two-phase reservation).
-                            let sharedCopyRead = mode = Look && not retires && isCopy passed.Type
-
-                            let conflict =
-                                root
-                                |> Option.bind (fun (local: LocalId, field: ArgumentProjection list) ->
-                                    seen
-                                    |> Map.toSeq
-                                    |> Seq.tryPick
-                                        (fun
-                                            ((previousLocal: LocalId, previousField: ArgumentProjection list),
-                                             (previousMode, previousRetires, previousCopy)) ->
-                                            let overlaps =
-                                                let shared = min field.Length previousField.Length
-
-                                                List.zip (List.take shared field) (List.take shared previousField)
-                                                |> List.forall (function
-                                                    | ArgumentIndex left, ArgumentIndex right ->
-                                                        left.IsNone || right.IsNone || left = right
-                                                    | left, right -> left = right)
-
-                                            if
-                                                previousLocal = local
-                                                && overlaps
-                                                && ((previousMode = Change && not sharedCopyRead)
-                                                    || previousRetires
-                                                    || ((mode = Change || retires) && not previousCopy))
-                                            then
-                                                Some "HIR027 conflicting call authority"
-                                            else
-                                                None))
-
-                            match conflict with
-                            | Some problem -> Error problem
-                            | None ->
                                 ownershipExpression deferred required locals available passed
                                 |> Result.bind (fun available ->
                                     match mode, retires, passed.Kind, retiringOwner with
-                                    | Take, true, _, Some local ->
-                                        retireOwnedLocal available local
-                                        |> Result.map (fun after ->
-                                            after, Map.add (local, []) (mode, retires, false) seen)
-                                    | Take, false, HirLocal _, _ when not (isCopy passed.Type) ->
-                                        Error "HIR027 implicit Take requires Copy"
+                                    | Take, true, _, Some local -> retireOwnedLocal available local
+                                    // A non-retiring Take of a Copy value copies it: a read.
+                                    | Take, false, _, _ when isCopy passed.Type -> Ok available
+                                    | Take, false, HirLocal _, _ -> Error "HIR027 implicit Take requires Copy"
                                     | Take, _, HirField _, _ -> Error "HIR027 field Take requires place analysis"
                                     | Take, true, _, _ -> Error "HIR027 retiring Take requires a local"
                                     | Look, true, _, _
                                     | Change, true, _, _ -> Error "HIR027 non-Take argument retires"
-                                    | _ ->
-                                        let add place =
-                                            let copy = isCopy passed.Type
-
-                                            match Map.tryFind place seen with
-                                            | Some(previousMode, previousRetires, previousCopy) ->
-                                                Map.add
-                                                    place
-                                                    ((if mode = Change then Change else previousMode),
-                                                     previousRetires || retires,
-                                                     previousCopy && copy)
-                                                    seen
-                                            | None -> Map.add place (mode, retires, copy) seen
-
-                                        Ok(available, root |> Option.map add |> Option.defaultValue seen))
-                        | _ -> Error "HIR027 call argument has no passing form"))
-                (Ok(available, Map.empty<LocalId * ArgumentProjection list, PassingMode * bool * bool>))
-            |> Result.map fst
+                                    | _ -> Ok available)
+                            | _ -> Error "HIR027 call argument has no passing form"))
+                    (Ok available)
 
         match expression.Kind with
         | HirLocal local when available.Contains local -> Ok available

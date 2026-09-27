@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 15:5
+// expect-error: SEM125 @ 15:5
 // A closure literal passed by Take captures the array by Change beside a span of it:
 // its captures are arguments of the call (BA2), so the Change capture meets the loan
 // the span carries.

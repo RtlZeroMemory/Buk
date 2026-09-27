@@ -1,0 +1,21 @@
+// corpus: fail
+// expect-error: SEM125 @ 20:12
+// An erased-interface Look of h, then a nested retiring Take of h in a later argument,
+// so the callee would read h after it was moved and closed (review (a) e11).
+module Main;
+interface Reader
+{
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap];
+}
+@must_drop struct Holder { First: i32; @cleanup func Close(take self) { return; } }
+conform Holder to Reader
+{
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap] { return self.First; }
+}
+func Eat(take h: Holder): i32 { h.Close(); return 0; }
+func Mix(reader: erased Reader, n: i32): i32 { return reader.Get() + n; }
+export func Main(): i32
+{
+    use h = Holder { First: 2 };
+    return Mix(h, Eat(take h));
+}

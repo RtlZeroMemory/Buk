@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 13:13
+// expect-error: SEM125 @ 13:13
 // A closure literal capturing a view local carries that view's loan into the call,
 // where `change a` meets it.
 module Main;

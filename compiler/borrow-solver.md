@@ -150,7 +150,7 @@ stages pass the typed records of `BorrowModel` to each other.
 | `BorrowAffine` | affine index facts and the changed-roots walk |
 | `BorrowRecovery` | indexing, points, store graphs, reaching stores, stable owners, loan-origin recovery |
 | `BorrowIssue` | loan issue per source form, capture dependencies, call retentions |
-| `BorrowArguments` | the argument rules of one call (MIR066) |
+| `BorrowArguments` | the argument-authority facts of one call and its SEM125 (MIR066); the rule itself is `ArgumentAuthority` in `Buk.Base` |
 | `BorrowForwarding` | forwarding along reaching stores and closure environments |
 | `BorrowExports` | boundary export verification (relation re-inference, returned loans, events) |
 | `BorrowSolve` | the `Relations` solve adapter and shared claims |
@@ -166,9 +166,8 @@ story 2 splits them. Two orders differ from D3 until then:
 `BorrowSolve` compiles before `BorrowAccesses` because `solveAccesses` still
 ends in the solve. Other placements not named by D3: `freshenAffineIndices` in
 `BorrowAffine`, `values` and `valuePlaces` in `BorrowPlaces`,
-`captureAuthority` and `carriesImportedLoan` in `BorrowIssue`. The argument
-checker (`BorrowArguments.checker`), `verifyBoundaryLoans` and
-`expandLoanSources` also exceed 150 lines until story 2. Deferred to story 2:
+`captureAuthority` and `carriesImportedLoan` in `BorrowIssue`.
+`verifyBoundaryLoans` and `expandLoanSources` also exceed 150 lines until story 2. Deferred to story 2:
 the size-ceiling architecture test, and `MirRelationInference` and
 `MirFlowVerification` using `BorrowPlaces` instead of their own place walks
 (which needs `BorrowPlaces` moved above `MirRelationInference` in the fsproj).
@@ -870,8 +869,9 @@ transformation widened a body beyond its contract.
 
 ## Argument authority below HIR and MIR (BORROW-OWNERS-002 placement)
 
-Status: **design, not implemented.** It settles where the one definition of
-SEM125 lives for [BORROW-OWNERS-002](../roadmap/slices/BORROW-OWNERS-002.md).
+Status: **implemented** by [BORROW-OWNERS-002](../roadmap/slices/BORROW-OWNERS-002.md)
+(`src/Buk.Base/ArgumentAuthority.fs`); "Today" below is the state it replaced, and
+"As implemented" records where the implementation settles details the design left open.
 
 ### Today
 
@@ -983,6 +983,57 @@ MIR locates SEM125 at the call's source point, as MIR066 does today
 (`BorrowArguments.checker`). Binder-located cases whose diagnostic sat on an
 argument token move to the call; BORROW-OWNERS-002's acceptance lists them
 (owner decision 7).
+
+### As implemented
+
+- **Rule.** `ArgumentAuthority.firstConflict` takes the facts in evaluation order
+  and the layer's overlap predicate and returns the first conflicting pair; the
+  rule table above is `ArgumentAuthority.conflicts`, total over the four
+  authorities.
+- **MIR facts** (`BorrowArguments`): per argument, the transient facts of the
+  passes nested in its evaluation (through children, sequencing and argument
+  temporaries, and invoke predecessors), its created facts (compiler-known views,
+  borrowing-call results by their lending relations, closure captures with BA2's
+  modes whatever mode passes the closure), its carried facts, then its lent fact.
+  A Look argument is Shared when its value is non-Copy or the callee receives it by
+  address (`MirParameterPassing.ofSignature`), otherwise a Copy read. Places are
+  `BorrowAffine.argumentPlace` (fields and fixed-array elements, which the binder's
+  check also distinguished); overlap is `Relations.placeOverlaps`, without affine
+  facts, as strict as the deleted binder check. A view consumed by a nested call
+  that returns no borrow has ended and gives no fact (no transient created facts).
+- **Carried facts** (D-1) are every loan whose carrier the argument's value names,
+  carrier guards included, raw-pointer loans excluded, so a loan held in a local or
+  captured by a let-bound closure meets the rule and is SEM125 at the call, as a
+  closure literal's capture is. A closure literal also carries the loans of the
+  places it captures, whatever mode passes it (BA2, R2), so a view captured beside
+  a Change capture of its source is SEM125. Like the rule they replace, they are
+  flow-insensitive.
+- **Refinements of the rule table** (`ArgumentAuthority.conflicts`): rule 2 does not
+  apply when the earlier fact is a Copy read (its copy was taken before the later
+  borrow existed; lowering snapshots a Copy argument whenever a later argument may
+  write its root); one argument's lent place never meets the borrows its own value
+  creates or carries (two borrows it creates still meet); two carried facts never
+  meet, since the solver already admitted them live together. An erased-interface
+  pack lends the packed place, and a read through a checked element view (a
+  dynamically indexed `change v[i]`) lends that element, so elements of one array
+  whose indices are not proven distinct overlap (SEM125 at the call); constant or
+  affine-distinct indices (`i` and `i + 1`) do not.
+- **MIR033** reads the same lent authority (`BorrowArguments.lentAuthority`) over
+  its own place walk without passing facts, so a Copy Look is a Copy read there;
+  MIR066 runs first in each function's verification and its located SEM125 wins.
+- **HIR027** checks lent facts only, on imported capsule bodies
+  (`importedGenericBodyWithFacts`); created facts are left to MIR, which repeats
+  the rule with every fact.
+- **Take accesses** (D-2, `BorrowAccesses.takeAccess`): a retiring Take of a named
+  place moves it, a non-retiring one reads it, and a Take of a computed value
+  transfers the value and what it carries (BA1) with the authority
+  `BorrowClassifier.authority` gives it, never a move of the place a view of it
+  names; a value whose borrow shape substitution decides still moves the place.
+- **Materialized generics** (D-5): an application's body is checked like any other
+  function, so a token passed twice in `Forward[MutableSpan[u8]]` is SEM125 located
+  at the conflicting call inside the template in the same package; for an imported
+  executable capsule it is the consumer's own diagnostic (the capsule is valid; the
+  conflict comes from the consumer's type argument).
 
 ## Owner decisions for BA6 and story 2
 

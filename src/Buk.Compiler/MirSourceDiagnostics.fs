@@ -272,8 +272,8 @@ module internal MirSourceDiagnostics =
                     $"pin the invalidation with `invalidated_by(...)` on {functionName}"
                 | ArgumentBorrowConflict ->
                     "SEM125",
-                    $"conflicting call authority in {functionName}: two arguments of this call borrow {lentArgument}, and one of them writes it",
-                    "create the borrows in separate statements, or borrow disjoint places"
+                    $"conflicting call authority in {functionName}: the arguments of this call use {lentArgument} at the same time, and one of them changes, moves or exclusively borrows it",
+                    "pass disjoint places, or evaluate one of the arguments in a separate statement"
                 | SharedTokenWrite ->
                     "SEM202",
                     $"shared access cannot lend a mutable view or span: {functionName} reaches the write token through a Look parameter",
@@ -294,10 +294,6 @@ module internal MirSourceDiagnostics =
                     "SEM201",
                     $"this access in {functionName} is outside the function's stated access summary",
                     "list the accessed place in the function's `[access ...]` summary, or remove the access"
-                | LentArgumentChanged ->
-                    "SEM125",
-                    $"conflicting call authority in {functionName}: the call's result borrows {lentArgument}, which the same call also changes",
-                    "pass a separate value to one of the two parameters, or call a function whose result does not borrow the looked-at argument"
 
             { Id = id
               Category =

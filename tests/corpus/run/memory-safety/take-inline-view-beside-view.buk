@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Taking an inline view transfers the view, not the array it views: a Take of
+// `a.AsSpan()` only reads `a`, so a live shared view of `a` stays valid
+// (BORROW-OWNERS-002; the Take was a move of `a` and gave a false SEM202).
+module Main;
+func Eat(take s: Span[u8]): usize { return s.Count(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let n = Eat(a.AsSpan());
+    if v.Count() + n == 8 { return 42; }
+    return 1;
+}

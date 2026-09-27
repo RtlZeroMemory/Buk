@@ -1,9 +1,15 @@
 // What this file is:
-// BorrowArguments owns the borrow rules of one call's arguments (MIR066).
+// BorrowArguments builds the argument-authority facts of one call (MIR066) and reports
+// the one argument rule's conflict as SEM125.
 // What it does:
-// Rejects a Change or Take argument (a closure literal's captures included) that meets a loan another argument carries, a lent Look argument that the same call also changes, and two arguments whose created borrows overlap where one writes.
+// For each argument, in evaluation order, it builds the transient facts of the passes
+// nested in its evaluation, the borrows its value creates (views, borrowing-call results,
+// closure captures), the loans its value already carries, and the place the call lends;
+// ArgumentAuthority decides whether two of them conflict.
 // Why and how:
-// The argument rules read the same collected loans and call facts as the boundary exports but judge one call's authority, so they are one module (D3 module 7) that later owns the argument-authority rule (BORROW-OWNERS-002).
+// SEM125 has one definition, ArgumentAuthority in Buk.Base (BORROW-OWNERS-002). This
+// module is its one user-diagnostic caller, located at the call's source point; MIR033
+// (MirFlowVerification) reads the same lent authority through `lentAuthority`.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -18,265 +24,343 @@ module internal BorrowArguments =
     open BorrowAffine
     open BorrowIssue
 
-    // The argument rules of one function's calls, built once from its facts; the
-    // result checks one call. A created-borrow conflict (SEM125) is recorded after a
-    // carried one and wins, so the order below is part of the rule.
+    /// The authority with which a call holds a place an argument lends. A Change, or a
+    /// write token lent by Look (OD2b), is exclusive; a Look of a non-Copy value, or of a
+    /// Copy value the callee receives by address (and may lend), is shared; a Copy value
+    /// passed by value, or taken without retiring, is read into a copy; a retiring Take
+    /// moves. MIR033 reads the same authority with its own place walk.
+    let internal lentAuthority writeToken isCopy byAddress mode retires (passed: MirValue) =
+        match mode with
+        | Change -> ExclusiveAuthority
+        | Look when writeToken passed.Type -> ExclusiveAuthority
+        | Look when byAddress || not (isCopy passed.Type) -> SharedAuthority
+        | Look -> SharedCopyReadAuthority
+        | Take when not retires && isCopy passed.Type -> SharedCopyReadAuthority
+        | Take -> MovedAuthority
+
+    // A carried loan holds its place with the authority of its kind: an exclusive loan
+    // exclusively, every other loan (shared, backing, event and retention loans) at least
+    // as a shared borrow of the place.
+    let private carriedAuthority kind =
+        match kind with
+        | ExclusiveLoan -> ExclusiveAuthority
+        | SharedLoan
+        | BackingLoan
+        | InvalidationLoan
+        | NextChangeRetentionLoan
+        | ResetInvalidationLoan
+        | ResetRetentionLoan
+        | GenerationBoundLoan
+        | RewindInvalidationLoan
+        | RewindRetentionLoan
+        | ReleaseInvalidationLoan
+        | ReleaseRetentionLoan -> SharedAuthority
+
+    // BA2: a closure borrows each Look capture shared, each Change capture exclusively
+    // and each Take capture by move, whatever mode passes the closure.
+    let private captureAuthority mode =
+        match mode with
+        | Look -> SharedAuthority
+        | Change -> ExclusiveAuthority
+        | Take -> MovedAuthority
+
+    let private fact index created transient (place, authority) : ArgumentAuthorityFact<Place> =
+        { Place = place
+          Authority = authority
+          Created = created
+          Carried = false
+          Transient = transient
+          Argument = index }
+
+    // The facts one function's argument rule reads, built once per function.
+    type private ArgumentFactContext =
+        { Origins: BorrowOriginFacts
+          Recovery: BorrowRecoveryFacts
+          State: BorrowCollectedLoans
+          Place: PlaceProjection list -> MirValue -> Place option
+          ArgumentPlace: PlaceProjection list -> MirValue -> Place option
+          NamesArgumentPlace: MirValue -> bool
+          WriteToken: TypeId -> bool
+          IsCopy: TypeId -> bool }
+
+    // An argument sequenced into a temporary, or lent from a compiler temporary, is the
+    // value evaluated there (a kept place acts as a snapshot). Each temporary is followed
+    // once per walk: a cyclic chain is malformed MIR and fails closed.
+    let private temporaryValue (context: ArgumentFactContext) (followed: HashSet<LocalId>) local =
+        match Map.tryFind local context.Origins.Snapshots with
+        | Some value -> Some value
+        | None -> Map.tryFind local context.Origins.ArgumentTemporaries
+        |> Option.bind (fun value ->
+            if followed.Add local then
+                Some value
+            else
+                RecoveryProblem.set context.Recovery.Problem
+                <| Some "MIR061 cyclic argument sequencing temporary"
+
+                None)
+
+    let private isTemporary (context: ArgumentFactContext) local =
+        Map.containsKey local context.Origins.Snapshots
+        || Map.containsKey local context.Origins.ArgumentTemporaries
+
+    // The checked element index a view local was initialized with: lowering keeps a
+    // dynamically indexed element (`change v[i]`) as a view of it.
+    let private checkedElement (context: ArgumentFactContext) local =
+        Map.tryFind local context.Origins.Initializers
+        |> Option.filter (fun initializer ->
+            match checkedPredecessorValue context.Origins.Blocks initializer with
+            | Some { Kind = MirBinary(_, MirFixedArrayIndex, _) } -> true
+            | _ -> false)
+
+    // The place an argument lends, when its value (through any temporary) names one. A
+    // read through a checked element view lends that element, so unproven-distinct
+    // indices of one array overlap (the argument rule, not the solver, reports them).
+    let private lentPlace (context: ArgumentFactContext) (passed: MirValue) =
+        let followed = HashSet()
+
+        let rec evaluated (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal local when isTemporary context local ->
+                temporaryValue context followed local
+                |> Option.map evaluated
+                |> Option.defaultValue value
+            // An erased pack lends the packed place by address (never snapshotted).
+            | MirErasedPack(_, _, packed) -> evaluated packed
+            | MirUnary(MirViewRead, { Kind = MirLoadLocal local }) ->
+                match checkedElement context local with
+                | Some element ->
+                    { value with
+                        Kind = MirUnary(MirViewRead, element) }
+                | None -> value
+            | _ -> value
+
+        let value = evaluated passed
+
+        if context.NamesArgumentPlace value then
+            context.ArgumentPlace [] value
+        else
+            None
+
+    // The passes nested inside an argument's evaluation, reached through every child,
+    // sequencing temporaries and the calls an invoke terminator made. A nested Look is
+    // read by value here: its sharing matters only against an earlier move.
+    let private transientFacts (context: ArgumentFactContext) index (passed: MirValue) =
+        let visited = HashSet<MirValue>(HashIdentity.Reference)
+
+        let rec nested (value: MirValue) =
+            if not (visited.Add value) then
+                []
+            else
+                let direct =
+                    match value.Kind with
+                    | MirPass(_, mode, retires, _, inner) ->
+                        lentPlace context inner
+                        |> Option.map (fun place ->
+                            place, lentAuthority context.WriteToken context.IsCopy false mode retires inner)
+                        |> Option.toList
+                    | _ -> []
+
+                let children =
+                    match value.Kind with
+                    | MirLoadLocal local ->
+                        match Map.tryFind local context.Origins.Snapshots with
+                        | Some value -> [ value ]
+                        | None -> Map.tryFind local context.Origins.ArgumentTemporaries |> Option.toList
+                    | MirInvokeSuccess predecessor
+                    | MirInvokeFailure predecessor ->
+                        Map.tryFind predecessor context.Origins.Blocks
+                        |> Option.toList
+                        |> List.collect (fun block -> terminatorValues block.Terminator)
+                    | _ -> MirValue.children value
+
+                direct @ (children |> List.collect nested)
+
+        nested passed |> List.map (fact index false true)
+
+    // The borrows a borrowing call's result holds: the places its lending relation names,
+    // exclusively for an ExclusiveBorrow (one result: several facts about one source are
+    // one borrow).
+    let private resultBorrows
+        (context: ArgumentFactContext)
+        ((signature: BoundarySignature), _, relations, _, arguments: MirValue list)
+        =
+        RelationDescriptor.lending signature relations
+        |> RelationDescriptor.relations
+        |> List.collect (function
+            | ExclusiveBorrow({ Root = ResultRoot }, sources) -> sources |> List.map (fun source -> source, true)
+            | SharedBorrow({ Root = ResultRoot }, sources)
+            | BackedBy({ Root = ResultRoot }, sources) -> sources |> List.map (fun source -> source, false)
+            | _ -> [])
+        |> List.choose (fun (source, exclusive) ->
+            boundaryPlace context.Origins signature arguments source
+            |> Option.map (fun place -> place, exclusive))
+        |> List.groupBy fst
+        |> List.map (fun (place, facts) ->
+            place,
+            if facts |> List.exists snd then
+                ExclusiveAuthority
+            else
+                SharedAuthority)
+
+    // The borrows an argument's value creates while it is evaluated: a compiler-known
+    // view, a borrowing call's result (and what its transfer arguments created, BA1) and
+    // closure captures (BA2). They reach the argument through aggregates, wrappers,
+    // temporaries and further borrowing calls; one consumed by a nested call that returns
+    // no borrow has ended.
+    let private createdFacts (context: ArgumentFactContext) index (argument: MirValue) =
+        let followed = HashSet()
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let affineValue = affineValueFor context.Origins.Blocks context.Origins.Affine
+
+        let captured value =
+            captureDependencies context.Recovery context.Origins value
+            |> List.choose (function
+                | CapturedPlace(source, mode) -> Some(source, captureAuthority mode)
+                | CopiedCallablePlace _ -> None)
+
+        let rec created (value: MirValue) =
+            match compilerKnownLoan typeDefinitions value with
+            | Some(operand, kinds, _) ->
+                match context.Place [] operand with
+                | Some source ->
+                    [ compilerKnownLoanSource affineValue value source,
+                      if List.contains ExclusiveLoan kinds then
+                          ExclusiveAuthority
+                      else
+                          SharedAuthority ]
+                | None -> created operand
+            | None ->
+                match value.Kind with
+                | MirPass(_, _, _, _, nested)
+                | MirTransfer(_, _, nested)
+                | MirOpaquePack(_, nested)
+                | MirErasedPack(_, _, nested)
+                | MirFixedArrayRepeat(nested, _) -> created nested
+                | MirProduct(_, fields) -> fields |> List.collect (snd >> created)
+                | MirFixedArrayValue items
+                | MirSumCase(_, _, items) -> items |> List.collect created
+                | MirLoadLocal local when isTemporary context local ->
+                    temporaryValue context followed local
+                    |> Option.map created
+                    |> Option.defaultValue []
+                | MirClosedThunk _ -> captured value
+                | _ ->
+                    match resolvedCall context.Origins value with
+                    | Some((_, _, _, _, nestedArguments) as call) when
+                        borrowsResult call || not (resultTransfers call).IsEmpty
+                        ->
+                        resultBorrows context call @ (nestedArguments |> List.collect created)
+                    | _ -> captured value
+
+        created argument |> List.map (fact index true false)
+
+    // The loans an argument's value already carries from before the call (a view or a
+    // borrowing result held in a local, a closure's capture loans, a container's retained
+    // loans), marked created: BA2 treats them like the argument's own (decision D-1). A
+    // closure literal carries the loans of the places it captures, whatever mode passes
+    // it (BA2, R2 SCOPE-SPAWN-CAPTURE-001): a view captured beside a Change capture of
+    // its source meets it. A raw pointer's loans are the unsafe code's obligation
+    // (RawPointerLoans).
+    let private carriedFacts (context: ArgumentFactContext) index (argument: MirValue) =
+        let captured =
+            captureDependencies context.Recovery context.Origins argument
+            |> List.choose (function
+                | CapturedPlace(source, _) -> Some source
+                | CopiedCallablePlace _ -> None)
+
+        if
+            not captured.IsEmpty
+            || carriesImportedLoan context.Recovery context.State.Issues argument
+        then
+            let observed =
+                valuePlaces context.Origins.Boundary.Calls.Definitions argument @ captured
+
+            context.State.Issues
+            |> Seq.filter (fun (issue, carriers) ->
+                not (context.State.RawPointerLoans.Contains issue.Loan)
+                && carriers
+                   |> Seq.exists (fun carrier -> observed |> List.exists (carries carrier)))
+            |> Seq.map (fun (issue, _) ->
+                { fact index true false (issue.Place, carriedAuthority issue.Kind) with
+                    Carried = true })
+            |> Seq.toList
+        else
+            []
+
+    // The place the call lends for one argument; a Look argument the callee receives by
+    // address is shared even when its value is Copy, since the result may borrow it.
+    let private lentFacts (context: ArgumentFactContext) index passing (argument: MirValue) =
+        match argument.Kind with
+        | MirPass(_, mode, retires, _, passed) ->
+            lentPlace context passed
+            |> Option.map (fun place ->
+                let authority =
+                    lentAuthority context.WriteToken context.IsCopy (passing = PassByAddress) mode retires passed
+
+                fact index false false (place, authority))
+            |> Option.toList
+        | _ -> []
+
+    // One call's facts in evaluation order: per argument, the passes nested in its
+    // evaluation, the borrows it creates and carries, then the place the call lends.
+    let private callFacts
+        (context: ArgumentFactContext)
+        ((signature: BoundarySignature), _, relations, _, arguments: MirValue list)
+        =
+        let modes =
+            arguments
+            |> List.map (fun argument ->
+                match argument.Kind with
+                | MirPass(_, mode, _, _, _) -> mode
+                | _ -> Look)
+
+        let passing =
+            MirParameterPassing.ofSignature
+                (MirParameterPassing.borrowCapable
+                    context.Origins.Boundary.Calls.Definitions
+                    context.Origins.Boundary.FixedArrays)
+                signature.HasReceiver
+                modes
+                (arguments |> List.map _.Type)
+                relations
+
+        List.zip arguments passing
+        |> List.indexed
+        |> List.collect (fun (index, (argument, passing)) ->
+            let passed =
+                match argument.Kind with
+                | MirPass(_, _, _, _, passed) -> passed
+                | _ -> argument
+
+            transientFacts context index passed
+            @ createdFacts context index argument
+            @ carriedFacts context index argument
+            @ lentFacts context index passing argument)
+
+    // The argument rule of one function's calls (MIR066), built once from its facts; the
+    // result checks one call and records its SEM125 at the call's point.
     let internal checker (origins: BorrowOriginFacts) (recovery: BorrowRecoveryFacts) (state: BorrowCollectedLoans) =
         let typeDefinitions = origins.Boundary.Calls.Definitions
         let fixedArrays = origins.Boundary.FixedArrays
-        let blocks = origins.Blocks
-        let issues = state.Issues
-        let recoveryProblem = recovery.Problem
-        let place = place typeDefinitions
-        let violation = BorrowRecoveryFacts.violation recovery
-        let locationOf = BorrowRecoveryFacts.locationOf recovery
-        let boundaryPlace = boundaryPlace origins
-        let carriesImportedLoan = carriesImportedLoan recovery issues
-        let resolvedCall = resolvedCall origins
-        let valuePlaces = valuePlaces typeDefinitions
 
-        // A result that borrows a lent Look argument keeps that argument's place borrowed, so
-        // the same call cannot also receive any part of the place as Change. A Copy
-        // argument is snapshotted before a later Change operand, and the result would then
-        // borrow a hidden temporary; the call is rejected instead (VS5). A handle argument
-        // (view, span) is a copy that lends what it points to, so it is not lent here.
-        let lentBorrowCapable =
-            MirParameterPassing.borrowCapable typeDefinitions fixedArrays
-
-        let rec lendsLocalStorage (value: MirValue) =
-            match value.Kind with
-            | MirErasedPack(_, _, nested)
-            | MirPass(_, _, _, _, nested) -> lendsLocalStorage nested
-            | _ -> lentBorrowCapable value.Type
-
-        let rejectLentChange pointId ((signature: BoundarySignature), _, relations, _, arguments: MirValue list) =
-            let rec changedPlaces visited (value: MirValue) =
-                if Set.contains value visited then
-                    []
-                else
-                    let visited = Set.add value visited
-
-                    let direct =
-                        match value.Kind with
-                        | MirPass(_, (Change | Take), _, _, passed) -> place [] passed |> Option.toList
-                        | _ -> []
-
-                    let nested =
-                        match value.Kind with
-                        | MirLoadLocal local -> Map.tryFind local origins.Snapshots |> Option.toList
-                        | MirInvokeSuccess predecessor
-                        | MirInvokeFailure predecessor ->
-                            Map.tryFind predecessor blocks
-                            |> Option.toList
-                            |> List.collect (fun block -> terminatorValues block.Terminator)
-                        | _ -> MirValue.children value
-
-                    direct @ (nested |> List.collect (changedPlaces visited))
-
-            let changed = arguments |> List.collect (changedPlaces Set.empty) |> List.distinct
-
-            if not changed.IsEmpty then
-                RelationDescriptor.relations relations
-                |> List.collect (function
-                    | SharedBorrow({ Root = ResultRoot }, sources)
-                    | BackedBy({ Root = ResultRoot }, sources) -> sources
-                    | _ -> [])
-                |> List.map (fun source -> { source with Path = [] })
-                |> List.distinct
-                |> List.iter (fun root ->
-                    match BoundarySignature.item signature.HasReceiver root arguments with
-                    | Some({ Kind = MirPass(_, Look, _, _, passed) }) when lendsLocalStorage passed ->
-                        // The whole argument place, through any sequencing snapshot.
-                        boundaryPlace signature arguments root
-                        |> Option.filter (fun lent -> changed |> List.exists (Relations.placeOverlaps lent))
-                        |> Option.iter (fun lent ->
-                            RecoveryProblem.setRule
-                                recoveryProblem
-                                { violation LentArgumentChanged (locationOf pointId) with
-                                    SourceLocal = Some lent.Root }
-                                "MIR066 a lent argument is also changed by the same call")
-                    | _ -> ())
-
-        // Every borrow created while one call's arguments are evaluated is live at the
-        // call, as is every place the call lends. Inside one call they never meet as
-        // loans, so two that overlap, where either is exclusive and at least one is a
-        // borrow created in the arguments, are conflicting call authority. A created
-        // borrow is a compiler-known view or a borrowing call's result (a borrow of the
-        // places its result relation names); it reaches the argument through
-        // aggregates, wrappers, sequencing temporaries and further borrowing calls.
-        // One consumed by a nested call that returns no borrow has ended.
-        let argumentAffineValue = affineValueFor blocks origins.Affine
-
-        let rejectArgumentBorrows pointId (_, _, _, _, arguments: MirValue list) =
-            // Sequencing temporaries are followed once each: a cyclic chain is malformed
-            // MIR and fails closed instead of looping.
-            let followed = HashSet<LocalId>()
-
-            let capturedBorrows value =
-                captureDependencies recovery origins value
-                |> List.choose (function
-                    | CapturedPlace(source, mode) -> Some(source, mode <> Look)
-                    | CopiedCallablePlace _ -> None)
-
-            let rec created (value: MirValue) =
-                match compilerKnownLoan typeDefinitions value with
-                | Some(operand, kinds, _) ->
-                    match place [] operand with
-                    | Some source ->
-                        [ compilerKnownLoanSource argumentAffineValue value source, List.contains ExclusiveLoan kinds ]
-                    | None -> created operand
-                | None ->
-                    match value.Kind with
-                    | MirPass(_, _, _, _, nested)
-                    | MirTransfer(_, _, nested)
-                    | MirOpaquePack(_, nested)
-                    | MirErasedPack(_, _, nested)
-                    | MirFixedArrayRepeat(nested, _) -> created nested
-                    | MirProduct(_, fields) -> fields |> List.collect (snd >> created)
-                    | MirFixedArrayValue items
-                    | MirSumCase(_, _, items) -> items |> List.collect created
-                    // An argument sequenced into a temporary, or lent from a compiler
-                    // temporary, is the value evaluated there.
-                    | MirLoadLocal local when
-                        Map.containsKey local origins.Snapshots
-                        || Map.containsKey local origins.ArgumentTemporaries
-                        ->
-                        if followed.Add local then
-                            Map.tryFind local origins.Snapshots
-                            |> Option.defaultWith (fun () -> origins.ArgumentTemporaries[local])
-                            |> created
-                        else
-                            RecoveryProblem.set recoveryProblem
-                            <| Some "MIR061 cyclic argument sequencing temporary"
-
-                            []
-                    // A closure borrows each Look capture shared and each Change or
-                    // Take capture exclusively for the call (BA2); one inside a call
-                    // result that can hold a callable still does.
-                    | MirClosedThunk _ -> capturedBorrows value
-                    | _ ->
-                        match resolvedCall value with
-                        | Some((signature, _, relations, _, nestedArguments) as call) when
-                            borrowsResult call || not (resultTransfers call).IsEmpty
-                            ->
-                            // The call's result borrows the argument places its lending
-                            // relation names, exclusively for an ExclusiveBorrow, and
-                            // carries what its transfer arguments created (BA1).
-                            let results =
-                                RelationDescriptor.lending signature relations
-                                |> RelationDescriptor.relations
-                                |> List.collect (function
-                                    | ExclusiveBorrow({ Root = ResultRoot }, sources) ->
-                                        sources |> List.map (fun source -> source, true)
-                                    | SharedBorrow({ Root = ResultRoot }, sources)
-                                    | BackedBy({ Root = ResultRoot }, sources) ->
-                                        sources |> List.map (fun source -> source, false)
-                                    | _ -> [])
-                                |> List.choose (fun (source, exclusive) ->
-                                    boundaryPlace signature nestedArguments source
-                                    |> Option.map (fun place -> place, exclusive))
-                                // One result: several facts about one source are one borrow.
-                                |> List.groupBy fst
-                                |> List.map (fun (place, facts) -> place, facts |> List.exists snd)
-
-                            results @ (nestedArguments |> List.collect created)
-                        | _ -> capturedBorrows value
-
-            // A pass of a named place; a pass of a created borrow is counted above.
-            let rec named (value: MirValue) =
-                match value.Kind with
-                | MirLoadLocal _ -> true
-                | MirField(receiver, _) -> named receiver
-                | _ -> false
-
-            let lent (value: MirValue) =
-                match value.Kind with
-                | MirPass(_, mode, _, _, nested) when named nested ->
-                    match place [] nested with
-                    | Some source when mode = Change || MirParameterPassing.writeToken typeDefinitions nested.Type ->
-                        [ source, true ]
-                    | Some source when mode = Look && lendsLocalStorage nested -> [ source, false ]
-                    | _ -> []
-                | _ -> []
-
-            let borrows = arguments |> List.collect created
-            let places = arguments |> List.collect lent
-
-            let conflict =
-                borrows
-                |> List.indexed
-                |> List.tryPick (fun (index, (left, leftExclusive)) ->
-                    (borrows |> List.skip (index + 1)) @ places
-                    |> List.tryFind (fun (right, rightExclusive) ->
-                        (leftExclusive || rightExclusive) && Relations.placeOverlaps left right)
-                    |> Option.map (fun _ -> left))
-
-            conflict
-            |> Option.iter (fun source ->
-                RecoveryProblem.setRule
-                    recoveryProblem
-                    { violation ArgumentBorrowConflict (locationOf pointId) with
-                        SourceLocal = Some source.Root }
-                    "MIR066 two arguments of one call borrow overlapping places and one of them writes")
-
-        // A Look argument that carries a loan from before the call (a view or a
-        // borrowing result held in a local, possibly captured by a closure literal)
-        // meets a Change or Take argument of the loaned place: the callee would hold
-        // the place exclusively while the carried borrow is live. The callee's access
-        // summary does not matter, since the conflict is one of call authority. It is
-        // the located SEM202 of a carried loan. The capture loans a stored closure
-        // carries are carrier guards, which the solver reports itself, so they are
-        // not carried loans here.
-        // A closure literal's captured places are arguments of the call (BA2), whatever
-        // mode passes the closure: a Look capture is a Look argument of the captured
-        // place and a Change or Take capture a Change or Take argument of it. So one
-        // closure that captures a place by Change beside a view of that place (the body
-        // of Thread Scope, a `take` callable) meets its own carried loan here.
-        let rejectCarriedArgumentLoans pointId (_, _, _, _, arguments: MirValue list) =
-            let captures =
-                arguments
-                |> List.collect (captureDependencies recovery origins)
-                |> List.choose (function
-                    | CapturedPlace(source, mode) -> Some(source, mode)
-                    | CopiedCallablePlace _ -> None)
-
-            let changed =
-                (arguments
-                 |> List.collect (fun argument ->
-                     match argument.Kind with
-                     | MirPass(_, (Change | Take), _, _, nested) -> valuePlaces nested
-                     | _ -> []))
-                @ (captures |> List.filter (fun (_, mode) -> mode <> Look) |> List.map fst)
-
-            let observed =
-                (arguments
-                 |> List.filter (fun argument ->
-                     match argument.Kind with
-                     | MirPass(_, Look, _, _, _) -> carriesImportedLoan argument
-                     | _ -> false)
-                 |> List.map valuePlaces)
-                @ (captures
-                   |> List.filter (fun (_, mode) -> mode = Look)
-                   |> List.map (fun (source, _) -> [ source ]))
-
-            if not changed.IsEmpty then
-                observed
-                |> List.tryPick (fun observed ->
-                    issues
-                    |> Seq.tryFind (fun (issue, carriers) ->
-                        not (state.CarrierGuardIds.Contains issue.Loan)
-                        && (carriers
-                            |> Seq.exists (fun carrier -> observed |> List.exists (carries carrier)))
-                        && (changed |> List.exists (Relations.placeOverlaps issue.Place)))
-                    |> Option.map fst)
-                |> Option.iter (fun issue ->
-                    RecoveryProblem.setRule
-                        recoveryProblem
-                        { violation UnwitnessedBorrowConflict (locationOf pointId) with
-                            SourceLocal = Some issue.Place.Root }
-                        "MIR066 a Change or Take argument meets a loan another argument carries")
+        let context =
+            { Origins = origins
+              Recovery = recovery
+              State = state
+              Place = place typeDefinitions
+              ArgumentPlace = argumentPlace typeDefinitions origins.Blocks origins.Affine
+              NamesArgumentPlace = namesArgumentPlace origins.Blocks
+              WriteToken = MirParameterPassing.writeToken typeDefinitions
+              IsCopy = isDispositionCopyTypeUnder recovery.Builtins typeDefinitions fixedArrays recovery.CopyBound }
 
         fun pointId call ->
-            rejectCarriedArgumentLoans pointId call
-            rejectLentChange pointId call
-            rejectArgumentBorrows pointId call
+            ArgumentAuthority.firstConflict Relations.placeOverlaps (callFacts context call)
+            |> Option.iter (fun (_, later) ->
+                RecoveryProblem.setRule
+                    recovery.Problem
+                    { BorrowRecoveryFacts.violation
+                          recovery
+                          ArgumentBorrowConflict
+                          (BorrowRecoveryFacts.locationOf recovery pointId) with
+                        SourceLocal = Some later.Place.Root }
+                    "MIR066 conflicting call authority")

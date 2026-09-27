@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM202 @ 16:18
+// expect-error: SEM125 @ 16:18
 // The Scope body closure captures `values` by Change while `span`, which it also
 // captures, borrows `values`: the body writes through one and reads through the other.
 module Main;

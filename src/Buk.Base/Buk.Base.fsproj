@@ -3,5 +3,6 @@
     <Compile Include="Primitives.fs" />
     <Compile Include="StructuralFingerprint.fs" />
     <Compile Include="BoundaryRelations.fs" />
+    <Compile Include="ArgumentAuthority.fs" />
   </ItemGroup>
 </Project>

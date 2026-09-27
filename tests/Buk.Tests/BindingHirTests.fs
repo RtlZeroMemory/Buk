@@ -71,9 +71,10 @@ type BindingHirTests() =
             |> Helpers.parse
             |> Binding.bindModule (Helpers.semanticContext ())
 
-        match rejected with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM125")
-        | Ok _ -> failwith "overlapping Change reservations were admitted"
+        // Conflicting call authority is MIR's alone (BORROW-OWNERS-002, owner decision 4):
+        // the binder admits the call, and MIR's BorrowArguments reports SEM125 at it
+        // (SemanticFoundationOwnershipTests "invalid ownership authority fails closed").
+        Assert.True(Result.isOk rejected)
 
     [<Fact;
       Trait("Category", "Semantics");

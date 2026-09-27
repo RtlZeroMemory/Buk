@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A lent Look argument beside a non-retiring Take of the same Copy value: the Take
+// is a snapshotted read, so the lent place stays unchanged (BORROW-OWNERS-002, owner
+// decision 8; MIR066 rejected it before).
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; }
+func Pick(source: Buffer, take consumed: Buffer): Span[u8]
+{
+    if consumed.Bytes[0] == 0 { panic; }
+    return source.Bytes.AsSpan();
+}
+
+export func Main(): i32
+{
+    let buffer = Buffer { Bytes: [7; 4] };
+    let seen = Pick(buffer, buffer);
+    if seen.Count() == 4 { return 42; }
+    return 1;
+}

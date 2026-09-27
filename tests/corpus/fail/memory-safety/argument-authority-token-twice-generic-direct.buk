@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 9:30
+// A generic body passing one value to two Look parameters of a generic callee:
+// with T a write token, Twice[MutableSpan[u8]](w, w) lends it exclusively twice
+// (OD2b; BORROW-OWNERS-002).
+module Main;
+func Twice[T](first: T, second: T): i32 { return 42; }
+func Forward[T](w: T): i32 { return Twice[T](w, w); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [0; 4];
+    let w = a.AsMutableSpan();
+    return Forward[MutableSpan[u8]](w);
+}

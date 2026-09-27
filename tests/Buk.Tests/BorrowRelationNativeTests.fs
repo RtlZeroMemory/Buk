@@ -2951,8 +2951,10 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let consumer =
             "module Main; import Readings.Api.{Buffer, Explicit, Generic, Holder, Implied, Make, Splitter, Tail, Tailed, UseExplicit, UseImplied}; export func Main(): i32 { var holder = Holder { Bytes: [1; 4] }; var other = Make(2); let pair = holder.Split(other); let read = i32.Truncate(pair.R.Count()); other.Set(3); let tail = holder.Tail(); let tailCount = i32.Truncate(tail.Count()); let implied: Implied = Tail; let explicit: Explicit = Tail; let coerced = UseExplicit(implied, other) + UseImplied(explicit, other) + Generic[Buffer](explicit, other); return read + tailCount + i32.Truncate(coerced) + i32.From(other.First()) + 19; }"
 
+        // The Take retires `other`: an implicit Take of the Copy Buffer only reads it
+        // (BORROW-OWNERS-002 D-2).
         let conflict =
-            "module Main; import Readings.Api.{Consume, Holder, Make, Splitter}; export func Main(): i32 { var holder = Holder { Bytes: [1; 4] }; let other = Make(2); let pair = holder.Split(other); let consumed = Consume(other); if pair.R.Count() == 4 { return 42; } return i32.From(consumed); }"
+            "module Main; import Readings.Api.{Consume, Holder, Make, Splitter}; export func Main(): i32 { var holder = Holder { Bytes: [1; 4] }; let other = Make(2); let pair = holder.Split(other); let consumed = Consume(take other); if pair.R.Count() == 4 { return 42; } return i32.From(consumed); }"
 
         let root = Helpers.tempSourcePackage consumer
         let library = Path.Combine(root, "readings")

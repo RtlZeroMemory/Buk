@@ -1,0 +1,33 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Two-phase reservation (language/borrowing.md): a nested call in a later argument
+// may read the place an earlier Change argument reserves, here the receiver
+// itself (`x.Grow(Len(x))`); the read ends before the reservation activates.
+module Main;
+
+struct Buffer
+{
+    Bytes: [u8; 64];
+    Used: usize;
+
+    func Grow(change self, extra: usize): MutableSpan[u8]
+    {
+        self.Used = self.Used + extra;
+        var all = self.Bytes.AsMutableSpan();
+        let (head, rest) = all.SplitAtMut(extra);
+        return rest;
+    }
+}
+
+func Len(buffer: Buffer): usize { return buffer.Used; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 64], Used: 20 };
+    let span = buffer.Grow(Len(buffer));
+    if span.Count() != 44 { return 2; }
+    unsafe "index 0 is within the span" { span.AsPointer().Offset(0).Write(42); }
+    if buffer.Used != 40 { return 3; }
+    return i32.From(buffer.Bytes[20]);
+}

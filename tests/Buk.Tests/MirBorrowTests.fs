@@ -1536,6 +1536,12 @@ type MirBorrowTests() =
 
         Assert.True(changed, "the authentic two-argument Change call must be mutated")
 
-        match Hir.verify builtins forged with
+        // HIR027 checks the argument rule on imported capsule bodies only (BORROW-OWNERS-002);
+        // source HIR is left to MIR.
+        let forgedCapsule =
+            { forged with
+                ImportedFunctionTemplateBodyIds = forged.Bodies |> List.map _.FunctionId |> Set.ofList }
+
+        match Hir.verify builtins forgedCapsule with
         | Error message -> Assert.Contains("HIR027", message)
         | Ok _ -> failwith "forged indexed Change aliases crossed opaque HIR admission"

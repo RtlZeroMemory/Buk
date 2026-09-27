@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 12:13
+// expect-error: SEM125 @ 12:13
 // H-05 respelling: a let-bound closure carries its capture loan into the call, where
 // `change a` meets it; a carried loan is the solver's SEM202, as for a let-bound view.
 module Main;

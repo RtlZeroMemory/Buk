@@ -2855,6 +2855,8 @@ export func Main(): i32 {{
                 Map.empty
                 (Set.ofList body.SourceLocals)
                 (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                (MirFacts.genericParameterTypes body)
+                (MirFacts.copyBoundTypes body)
 
         let shared = program ()
 

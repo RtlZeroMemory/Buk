@@ -981,11 +981,8 @@ type MirSourceRule =
     /// but invalidation events are not inferred yet, so this is an unsupported shape the
     /// user can pin rather than a broken language rule.
     | UninferredBoundaryEvent
-    /// A call's result borrows a Look argument that the same call also receives as
-    /// Change. The lent place would be written while the result borrows it.
-    | LentArgumentChanged
-    /// Two arguments of one call borrow overlapping places, at least one of them a
-    /// borrow created while the arguments are evaluated, and one of them writes.
+    /// Conflicting call authority (SEM125): two facts of one call's arguments over
+    /// overlapping places conflict under the one argument rule (ArgumentAuthority).
     | ArgumentBorrowConflict
     /// A write token lent by Look (to a callee or a closure) that the function reaches
     /// through a Look parameter that is not itself a token: a shared downgrade, which

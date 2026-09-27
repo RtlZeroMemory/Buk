@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 27:5
+// An erased-interface Look of h beside an exclusive view of h.Items created in the
+// same call: the callee would read h while writing through the view (review (a) e5;
+// admitted before BORROW-OWNERS-002).
+module Main;
+interface Reader
+{
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap];
+}
+struct P { X: i32; }
+struct Holder { Items: [P; 4]; }
+conform Holder to Reader
+{
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap] { return match self.Items.GetChecked(0) { .Some(p) => p.X, .None => 0, }; }
+}
+func Mix(reader: erased Reader, writer: MutableSpan[P]): i32
+{
+    let a = match writer.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+    a.X = 40;
+    return reader.Get();
+}
+export func Main(): i32
+{
+    var h = Holder { Items: [P { X: 2 }; 4] };
+    return Mix(h, h.Items.AsMutableSpan());
+}

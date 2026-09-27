@@ -1,0 +1,25 @@
+// corpus: fail
+// expect-error: SEM125 @ 24:5
+// An erased-interface Look argument lends its place by address: a later Change of
+// the same local in the same call conflicts (review (a) e1; it was an internal
+// MIR033 error when MIR066 built no lent fact for the erased pack).
+module Main;
+interface Reader
+{
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap];
+}
+struct Counter { Value: i32; }
+conform Counter to Reader
+{
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; }
+}
+func Mix(reader: erased Reader, change target: Counter): i32
+{
+    target.Value = 7;
+    return reader.Get();
+}
+export func Main(): i32
+{
+    var c = Counter { Value: 42 };
+    return Mix(c, change c);
+}

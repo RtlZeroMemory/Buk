@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 16:5
+// expect-error: SEM125 @ 16:5
 // An exclusive borrow built inside an argument's literal meets a live shared view
 // of the same array.
 module Main;

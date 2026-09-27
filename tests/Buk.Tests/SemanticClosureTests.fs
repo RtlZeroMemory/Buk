@@ -969,9 +969,13 @@ type SemanticClosureTests() =
         let source =
             "module Main; interface Reader { func Read(self): i32 [pure, noalloc, no_panic, no_trap]; } struct File { Value: i32; func Read(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; } } conform File to Reader; func Pair(reader: erased Reader, change other: File): i32 { return reader.Read(); } export func Main(): i32 { var first = File { Value: 42 }; var second = File { Value: 0 }; return Pair(first, change second); }"
 
-        match Helpers.bind (source.Replace("change second", "change first")) with
-        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM125")
-        | Ok _ -> failwith "conflicting erased borrow reached accepted semantics"
+        // MIR's argument rule reports the conflict (SEM125); the binder no longer does.
+        let conflicting =
+            Helpers.tempSourcePackage (source.Replace("change second", "change first"))
+
+        match Service.build (Path.Combine(conflicting, "buk.toml")) (Path.Combine(conflicting, "out")) with
+        | Error(UserDiagnostics diagnostics) -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM125")
+        | result -> failwithf "conflicting erased borrow reached accepted semantics: %A" result
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
@@ -1024,7 +1028,15 @@ type SemanticClosureTests() =
                                         )
                                     | statement -> statement) }) }
 
-        match Hir.verify builtins forgedHir with
+        // HIR027's argument rule checks imported capsule bodies only (a partial firewall);
+        // source HIR is left to MIR, which reports it as SEM125 or, forged, as MIR066.
+        Assert.True(Result.isOk (Hir.verify builtins forgedHir))
+
+        let forgedCapsule =
+            { forgedHir with
+                ImportedFunctionTemplateBodyIds = forgedHir.Bodies |> List.map _.FunctionId |> Set.ofList }
+
+        match Hir.verify builtins forgedCapsule with
         | Error problem -> Assert.Equal("HIR027 conflicting call authority", problem)
         | Ok verified -> failwith (Hir.dump verified)
 
@@ -1086,7 +1098,7 @@ type SemanticClosureTests() =
                                                 Terminator = forgeTerminator block.Terminator }) }) })
                 generic
         with
-        | Error problem -> Assert.Equal("MIR033 conflicting call authority", problem)
+        | Error problem -> Assert.Equal("MIR066 conflicting call authority", problem)
         | Ok() -> failwith "forged MIR erased borrow reached accepted semantics"
 
     [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "Architecture")>]

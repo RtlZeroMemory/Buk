@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// An earlier argument's nested Change ends before a later argument lends the
+// same place, `f(g(change x), x)` (BORROW-OWNERS-002, owner decision 8; MIR066 rejected
+// it before, ignoring evaluation order).
+module Main;
+
+import Std.Kernel.{Range};
+
+struct Buffer { Bytes: [u8; 4]; Start: usize; }
+
+func Bump(change value: usize): usize { value += 1; return value; }
+func Tail(skip: usize, source: Buffer): Span[u8] { return source.Bytes.AsSpan()[skip..]; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 4], Start: 0 };
+    let seen = Tail(Bump(change buffer.Start), buffer);
+    if seen.Count() == 3 and buffer.Start == 1 { return 42; }
+    return 1;
+}

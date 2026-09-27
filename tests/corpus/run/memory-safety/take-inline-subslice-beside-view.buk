@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Respelling: a Take of an inline subslice `a.AsSpan()[1..]` transfers the slice;
+// the array is only read, so a live shared view stays valid (BORROW-OWNERS-002).
+module Main;
+import Std.Kernel.{Range};
+func Eat(take s: Span[u8]): usize { return s.Count(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let n = Eat(a.AsSpan()[1..]);
+    if v.Count() + n == 7 { return 42; }
+    return 1;
+}

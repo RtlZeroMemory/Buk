@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A non-retiring Take of a Copy place copies it: the place is read, not moved, so
+// a live shared view of it stays valid (BORROW-OWNERS-002, the same Take access
+// rule as for an inline view).
+module Main;
+func Sum(take copy: [u8; 4]): usize { return usize.From(copy[0]); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [38; 4];
+    let v = a.AsSpan();
+    let n = Sum(a);
+    return i32.Truncate(n + v.Count());
+}

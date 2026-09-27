@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
+// expect-error: SEM125
 // H-20: `change list` and a live view of `list` passed to one call conflict, through a
 // generic callee whose callable parameter changes its argument.
 module Main;

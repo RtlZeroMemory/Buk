@@ -1867,3 +1867,23 @@ module internal MirFacts =
 
     let functionExecutableTargets checkWork definitions cleanups function' =
         functionFunctionTargetsWithCarrierIdentities false checkWork definitions cleanups function'
+
+    /// The type parameters of a body's function and type templates: a value of one has
+    /// the Copy disposition and borrow shape its substitution decides.
+    let genericParameterTypes (body: UncheckedMir) =
+        (body.FunctionTemplates
+         |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+        @ (body.TypeTemplates
+           |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
+        |> Set.ofList
+
+    /// The Copy bounds a body's templates and conformances state (`requires T: Copy`).
+    let copyBoundTypes (body: UncheckedMir) =
+        Seq.append
+            (body.FunctionTemplates
+             |> Seq.collect _.Constraints
+             |> Seq.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
+            (body.Conformances
+             |> Seq.collect _.Constraints
+             |> Seq.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
+        |> GenericBounds.copyBoundsOf

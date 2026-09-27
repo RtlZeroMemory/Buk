@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Take parameter the callee never reads still receives only the view: the array
+// behind an inline `a.AsSpan()` is read, not moved (BORROW-OWNERS-002).
+module Main;
+func Ignore(take s: Span[u8]): usize { return 4; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let n = Ignore(a.AsSpan());
+    if v.Count() + n == 8 { return 42; }
+    return 1;
+}

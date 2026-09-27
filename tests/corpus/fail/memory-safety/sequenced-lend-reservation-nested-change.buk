@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM125 @ 20:26
+// expect-error: SEM125 @ 19:5
 // A place reserved by an earlier Change argument cannot be changed by a call nested
 // in a later argument (two-phase reservation admits only shared Copy reads).
 module Main;
@@ -18,6 +18,6 @@ export func Main(): i32
     var buffer = Buffer { Bytes: [0; 64], Start: 0 };
     let span =
         buffer.Grow(Bump(change buffer.Start));
-    span[0] = 42;
-    return i32.From(buffer.Bytes[0]);
+    let count = span.Count();
+    return i32.Truncate(count);
 }

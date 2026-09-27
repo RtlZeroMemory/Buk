@@ -66,6 +66,10 @@ type internal BoundaryLoanProgram =
       // The SemanticGeneric templates: one may leave its result undescribed for its
       // applications to complete (P3c).
       Templates: Set<FunctionId>
+      // The templates' type parameters, whose borrow shape substitution decides, and the
+      // Copy bounds they state: argument authority reads both (BORROW-OWNERS-002).
+      TypeParameters: Set<TypeId>
+      CopyBound: CopyBounds<TypeId>
       CallableRelations: CallableContract -> RelationDescriptor
       ViewTypes: Set<TypeId>
       BorrowTypes: Set<TypeId>
@@ -135,6 +139,9 @@ module internal BorrowModel =
 
     type BorrowRecoveryFacts =
         { Builtins: BuiltinTypes
+          // The body's type parameters and Copy bounds (BoundaryLoanProgram).
+          TypeParameters: Set<TypeId>
+          CopyBound: CopyBounds<TypeId>
           CanonicalDisjointFunctionId: FunctionId option
           Boundary: BorrowBoundaryFacts
           Function: MirFunction
@@ -270,6 +277,8 @@ module internal BorrowModel =
         (contractStates: Map<FunctionId, MirContractStates>)
         (sourceLocals: Set<FunctionId * LocalId>)
         (templates: Set<FunctionId>)
+        (typeParameters: Set<TypeId>)
+        (copyBound: CopyBounds<TypeId>)
         : BoundaryLoanProgram =
         let relationCatalog =
             MirRelationInference.catalogWithWork ignore builtins typeDefinitions fixedArrays
@@ -288,6 +297,8 @@ module internal BorrowModel =
           ContractStates = contractStates
           SourceLocals = sourceLocals
           Templates = templates
+          TypeParameters = typeParameters
+          CopyBound = copyBound
           CallableRelations = MirFacts.callableCallRelationsFor builtins typeDefinitions fixedArrays
           ViewTypes = relationCatalog.ViewTypes
           BorrowTypes = relationCatalog.RelationTypes

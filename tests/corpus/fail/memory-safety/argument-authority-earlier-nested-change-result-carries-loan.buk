@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 17:13
+// Negative twin of argument-authority-earlier-nested-change-later-lent: when the
+// earlier nested call's result carries an exclusive loan of `buffer` (a view of
+// it), a later lent Look of `buffer` in the same call conflicts (BORROW-OWNERS-002).
+module Main;
+
+struct Buffer { Bytes: [u8; 4]; Start: usize; }
+
+func Head(change source: Buffer): MutableSpan[u8] { return source.Bytes.AsMutableSpan(); }
+func Both(head: MutableSpan[u8], source: Buffer): usize { return head.Count() + source.Start; }
+
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [7; 4], Start: 38 };
+    let n = Both(Head(change buffer), buffer);
+    return i32.Truncate(n);
+}

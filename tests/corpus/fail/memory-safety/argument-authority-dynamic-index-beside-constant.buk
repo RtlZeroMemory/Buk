@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM125 @ 15:12
+// A dynamic index is not proven distinct from a constant one: `values[i]` and
+// `values[0]` passed by Change in one call overlap.
+module Main;
+func Swap(change left: i32, change right: i32): i32
+{
+    left = 40;
+    right = 2;
+    return left + right;
+}
+func Run(i: usize): i32
+{
+    var values: [i32; 4] = [0; 4];
+    return Swap(change values[i], change values[0]);
+}
+export func Main(): i32 { return Run(1); }

@@ -211,7 +211,7 @@ module internal BorrowExports =
         // The argument rules of each call (MIR066, BorrowArguments), built once for this function.
         let checkArguments = BorrowArguments.checker origins recovery state
 
-        // A created-borrow conflict (SEM125) is recorded after a carried one and wins.
+        // The one argument rule (SEM125) is checked after the call's boundary events.
         let checkCall pointId call =
             authenticateCallEvents pointId call
             checkArguments pointId call

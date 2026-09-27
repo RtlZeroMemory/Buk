@@ -454,9 +454,12 @@ type SemanticFoundationOwnershipTests() =
     // a Change nested in a later argument is not.
     [<InlineData("module Main; func Bump(change value: i32): i32 { value += 1; return value; } func Ordered(change left: i32, right: i32): i32 { return left + right; } export func Main(): i32 { var value = 21; return Ordered(change value, Bump(change value)); }",
                  "SEM125")>]
-    [<InlineData("module Main; struct Owner[T] { Value: T; } func Both[T](change owner: Owner[T], value: T): T { return value; } func Forward[T](change owner: Owner[T]): T { return Both[T](change owner, owner.Value); } export func Main(): i32 { return 42; }",
+    // Generic bodies: the template (a Change before a type-parameter Look) and, for an
+    // earlier type-parameter Look before a Change, the write-token instance
+    // (BORROW-OWNERS-002: SEM125 comes from MIR, per materialized instance).
+    [<InlineData("module Main; struct Owner[T] { Value: T; } func Both[T](change owner: Owner[T], value: T): i32 { return 42; } func Forward[T](change owner: Owner[T]): i32 { return Both[T](change owner, owner.Value); } export func Main(): i32 { return 42; }",
                  "SEM125")>]
-    [<InlineData("module Main; struct Owner[T] { Value: T; Count: i32; } func Use[T](first: T, second: i32, change third: Owner[T]): i32 { return second; } func Forward[T](change owner: Owner[T]): i32 { return Use[T](owner.Value, owner.Count, change owner); } export func Main(): i32 { return 42; }",
+    [<InlineData("module Main; struct Owner[T] { Value: T; Count: i32; } func Use[T](first: T, second: i32, change third: Owner[T]): i32 { return second; } func Forward[T](change owner: Owner[T]): i32 { return Use[T](owner.Value, owner.Count, change owner); } export func Main(): i32 { var bytes: [u8; 4] = [0; 4]; var owner = Owner[MutableSpan[u8]] { Value: bytes.AsMutableSpan(), Count: 42 }; return Forward[MutableSpan[u8]](change owner); }",
                  "SEM125")>]
     member _.``invalid ownership authority fails closed``(source: string, expected: string) =
         let root = Helpers.tempSourcePackage source

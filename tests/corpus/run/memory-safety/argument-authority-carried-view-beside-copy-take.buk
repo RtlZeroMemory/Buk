@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A let-bound view of an array beside a non-retiring Take of the same Copy array:
+// the Take is a snapshotted read, so the carried shared loan is not violated
+// (BORROW-OWNERS-002: one argument rule; the carried-loan check rejected it before).
+module Main;
+func Sum(s: Span[u8], take copy: [u8; 4]): usize { return s.Count() + usize.From(copy[0]); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [38; 4];
+    let v = a.AsSpan();
+    let n = Sum(v, a);
+    return i32.Truncate(n);
+}

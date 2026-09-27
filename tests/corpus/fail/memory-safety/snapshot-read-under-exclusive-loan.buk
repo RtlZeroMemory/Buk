@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:13
+// Negative twin: a by-value Look read (a snapshot) of a Copy place conflicts with a
+// live exclusive loan of it (BORROW-OWNERS-002; M6 by-value Look reads).
+module Main;
+struct P { X: u8; }
+func First(copy: [P; 4]): usize { let x = copy[0].X; return usize.From(x); }
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 38 }; 4];
+    let m = a.AsMutableSpan();
+    let n = First(a);
+    let slot = match m.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+    slot.X = 7;
+    return i32.Truncate(n) + 4;
+}

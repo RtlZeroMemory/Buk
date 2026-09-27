@@ -198,6 +198,8 @@ module internal MirBorrow =
 
         let recoveryFacts: BorrowRecoveryFacts =
             { Builtins = builtins
+              TypeParameters = program.TypeParameters
+              CopyBound = program.CopyBound
               CanonicalDisjointFunctionId = canonicalDisjointFunctionId
               Boundary = boundaryFacts
               Function = function'
@@ -318,7 +320,9 @@ module internal MirBorrow =
                     body.Conformances
                     contractStates
                     (Set.ofList body.SourceLocals)
-                    (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList))
+                    (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                    (MirFacts.genericParameterTypes body)
+                    (MirFacts.copyBoundTypes body))
 
         functions
         |> List.collect (fun function' ->

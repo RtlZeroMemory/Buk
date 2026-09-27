@@ -105,12 +105,7 @@ module internal MirVerification =
                       |> List.filter (fun application -> not application.Concrete)
                       |> List.map _.TypeId ]
 
-        let genericParameterTypes =
-            (body.FunctionTemplates
-             |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
-            @ (body.TypeTemplates
-               |> List.collect (fun template -> template.Parameters |> List.map _.TypeId))
-            |> Set.ofList
+        let genericParameterTypes = MirFacts.genericParameterTypes body
 
         // A type whose write authority only substitution decides: a type parameter, or an
         // application of an associated type or a constructor parameter (`T.Item`). A
@@ -130,15 +125,7 @@ module internal MirVerification =
             body.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
 
         // Type parameters a `requires T: Copy` bound proves Copy (decision GC4).
-        let copyBoundTypes =
-            Seq.append
-                (body.FunctionTemplates
-                 |> Seq.collect _.Constraints
-                 |> Seq.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
-                (body.Conformances
-                 |> Seq.collect _.Constraints
-                 |> Seq.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
-            |> GenericBounds.copyBoundsOf
+        let copyBoundTypes = MirFacts.copyBoundTypes body
 
         let verifyCleanupFlow =
             MirCleanupVerification.verifyCleanupFlow expectedPhase builtins body typeDefinitions
@@ -1071,7 +1058,9 @@ module internal MirVerification =
                                 body.Conformances
                                 contractStates
                                 (Set.ofList body.SourceLocals)
-                                (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)) }
+                                (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                                genericParameterTypes
+                                copyBoundTypes) }
 
                 let verifyFunction = MirFlowVerification.verifyFunction checkWork functionFacts
 
