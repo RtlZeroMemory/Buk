@@ -214,6 +214,17 @@ test outputs are checked again after execution; drift refuses the evidence.
 Compile-only acceptance cannot replace execution, and an exit code alone never
 relabels a failure as success.
 
+**The borrow-matrix sample.** Every full suite, and so the `tests` step of every
+building profile, runs `BorrowMatrixSampleTests`, a bounded, deterministic
+sample of the borrow matrix
+([BORROW-MATRIX-001](../roadmap/slices/BORROW-MATRIX-001.md) part 2): the
+pairwise set of a fixed seed, 100 programs of the full product seeded by the
+base commit, and every stored known-hole program. It fails on an internal
+error, wrong code or a case it could not judge. `validate` and the train set
+`BUK_BORROW_MATRIX_BASE` to the candidate's base identity, so the receipt's
+base reproduces the sample ([format and commands](../tests/borrow-matrix/README.md#the-s3-sample)).
+The rest of the matrix runs on demand only; there is no scheduled run.
+
 ## Receipts
 
 The ignored `buk.validation-receipt.v3` JSON under `.buk/receipts/<profile>/`

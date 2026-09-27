@@ -714,7 +714,9 @@ function Invoke-LinuxLane([string] $Image, [string] $TestFilter) {
     try {
         New-LinuxLaneCopy $lane
         $packages = @('Buk.Std.Kernel', 'Buk.Std.Runtime', 'Buk.Std.Sync', 'Buk.Std.Sys.Scheduling', 'Buk.Std.Sys.Sync.Mutex', 'Buk.Std.Sys.Sync.RwLock', 'Buk.Std.Sys.Threading', 'Buk.Std.Sys.Time')
-        $run = @('run', '--rm', '--env', 'DOTNET_CLI_HOME=/tmp/dotnet', '--env', 'BUK_AUTHORITY_SIGNING_KEY=buk-linux-test-authority-v1', '--volume', 'buk-nuget:/tmp/dotnet/.nuget/packages', '--volume', "${lane}:$($script:LinuxLaneRoot)", '--workdir', $script:LinuxLaneRoot, $Image)
+        # The borrow-matrix sample in the lane's full suite draws from the candidate's base, not the lane copy's commit.
+        $base = if ($env:BUK_BORROW_MATRIX_BASE) { @('--env', "BUK_BORROW_MATRIX_BASE=$env:BUK_BORROW_MATRIX_BASE") } else { @() }
+        $run = @('run', '--rm', '--env', 'DOTNET_CLI_HOME=/tmp/dotnet', '--env', 'BUK_AUTHORITY_SIGNING_KEY=buk-linux-test-authority-v1') + $base + @('--volume', 'buk-nuget:/tmp/dotnet/.nuget/packages', '--volume', "${lane}:$($script:LinuxLaneRoot)", '--workdir', $script:LinuxLaneRoot, $Image)
         $harness = $run + @('pwsh', './tools/buk.ps1')
         $evidence = '.buk/test-results/linux-' + [guid]::NewGuid().ToString('N') + '.json'
         Invoke-Docker ($harness + @('restore')) 'linux restore'
@@ -1505,6 +1507,32 @@ function Complete-ConcurrentProfileStep($Handle) {
 
 function Stop-ConcurrentProfileStep($Handle) { try { if (-not $Handle.process.HasExited) { $Handle.process.Kill($true) } } catch { } }
 
+# Runs $Body with BUK_BORROW_MATRIX_BASE set to $BaseIdentity and restores the
+# previous value. The S3 sample of the borrow matrix (BorrowMatrixSampleTests in
+# the full suite) draws its rotating programs from this base commit, so the
+# receipt's base identity reproduces the sample.
+function Use-BorrowMatrixBase([string] $BaseIdentity, [scriptblock] $Body) {
+    if ($BaseIdentity -cnotmatch '\A[0-9a-f]{40}\z') { throw "the borrow-matrix base must be a full commit ID, not '$BaseIdentity'" }
+    $previous = $env:BUK_BORROW_MATRIX_BASE
+    $env:BUK_BORROW_MATRIX_BASE = $BaseIdentity
+    try { return & $Body }
+    finally { $env:BUK_BORROW_MATRIX_BASE = $previous }
+}
+
+function Test-BorrowMatrixBase {
+    $previous = $env:BUK_BORROW_MATRIX_BASE
+    $base = 'fdcaee455076a0fe4552e3fd7e6bde65ca550db9'
+    $env:BUK_BORROW_MATRIX_BASE = 'outer'
+    try {
+        if ((Use-BorrowMatrixBase $base { $env:BUK_BORROW_MATRIX_BASE }) -cne $base) { throw 'the borrow-matrix base is not set for the profile run' }
+        if ($env:BUK_BORROW_MATRIX_BASE -cne 'outer') { throw 'the borrow-matrix base is not restored after the profile run' }
+        try { Use-BorrowMatrixBase $base { throw 'fixture step failure' } } catch { if ($_.Exception.Message -cne 'fixture step failure') { throw } }
+        if ($env:BUK_BORROW_MATRIX_BASE -cne 'outer') { throw 'the borrow-matrix base is not restored after a failed profile run' }
+        Assert-HarnessRejects 'short borrow-matrix base' 'full commit ID' { Use-BorrowMatrixBase 'fdcaee45' { } }
+    }
+    finally { $env:BUK_BORROW_MATRIX_BASE = $previous }
+}
+
 # The executed part of an S3 shared by validate and the train: runs the profile's
 # steps on the settled candidate $Identity, re-verifies that the candidate and the
 # toolchain did not change, and verifies the test and numeric-policy evidence.
@@ -1513,7 +1541,7 @@ function Invoke-ProfileRun([string] $Name, $ProfileData, $Identity) {
     $startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
     $toolchain = Get-ToolchainReceipt
     $toolchainIdentity = Get-JsonIdentity $toolchain
-    try { $results = @(Invoke-ProfileSteps @($ProfileData.rootSteps) $Name $ProfileData.numericPolicyMode) }
+    try { $results = @(Use-BorrowMatrixBase $Identity.baseIdentity { Invoke-ProfileSteps @($ProfileData.rootSteps) $Name $ProfileData.numericPolicyMode }) }
     finally {
         $script:RequireVerifiedBuild = $false
         Assert-SameIdentity $Identity (Get-CandidateIdentity)
@@ -2674,6 +2702,7 @@ function Test-Harness([switch] $WithCompiler) {
     Test-TestAffinity
     Test-InvocationRoot
     Test-ProfileSchedule
+    Test-BorrowMatrixBase
     Test-LinuxLane
     Test-Grants
     Test-LockCheck

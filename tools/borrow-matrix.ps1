@@ -1,5 +1,7 @@
-# What this file is: the borrow-matrix runner of BORROW-MATRIX-001 part 1, a
-# measurement tool (not a gate): `pwsh ./tools/borrow-matrix.ps1 <action>`.
+# What this file is: the borrow-matrix runner of BORROW-MATRIX-001:
+# `pwsh ./tools/borrow-matrix.ps1 <action>`. Part 1 made it a measurement tool,
+# run on demand; part 2 adds the plan of the S3 sample, whose verdicts the test
+# suite checks in-process (BorrowMatrixSampleTests).
 # What it does:
 #   run       builds (and, when accepted, runs) every case under -Path (default
 #             the audit's program store, tests/borrow-matrix/audit), or the cases
@@ -13,8 +15,17 @@
 #             related spans, plus `bukc explain borrow` for accepted cases under
 #             a memory-safety directory (BORROW-SPLIT-001 step S0);
 #   compare   compares two snapshots and lists every case whose record differs;
-#   selftest  checks the header grammar, the verdict classes and the twin
-#             comparison on synthetic outcomes, without a compiler.
+#   plan      writes the cases of the S3 sample into a new run directory, one
+#             package per case, and plan.json: the pairwise set of a fixed
+#             seed, a 100-case sample of the full product seeded by the base
+#             commit, and the fixed core of the store's known-hole programs;
+#   classify  reads the outcome.json that an engine wrote for each case of a
+#             planned run, classifies them like `run`, writes results.json and
+#             report.md, and exits 1 when a class of the plan's failOn occurs
+#             (a case without an outcome is a tool error);
+#   selftest  checks the header grammar, the verdict classes, the twin
+#             comparison, the base seed and classify on synthetic outcomes,
+#             without a compiler.
 # Why and how: tests/borrow-matrix/README.md is the format reference. A case is
 # one .buk file (package `probe`, entry src/main.buk), a directory holding
 # main.buk and lib.buk (a source-free case: lib.buk is module Lib of a separate
@@ -27,21 +38,28 @@
 # written. Every internal error (bukc exit 2, 3, 4, 5 or 64, `internal compiler
 # error` or `infrastructure:` text) is its own class whatever the expectation,
 # and `run` exits 1 when any case has one (oracle 5 of the audit's section 6.3).
+# `run` and `snapshot` build through the bukc command line; a plan's cases are
+# built by the in-process engine of the test suite, which writes the outcome
+# format of this file's worker, so this file stays the one owner of the case
+# format, the oracle and the classes.
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('run', 'snapshot', 'compare', 'selftest', 'worker')]
+    [ValidateSet('run', 'snapshot', 'compare', 'plan', 'classify', 'selftest', 'worker')]
     [string] $Action = 'run',
+    # plan: the base commit whose seed rotates the sample (default $env:BUK_BORROW_MATRIX_BASE, else the
+    # merge base of HEAD and origin/main, else HEAD).
+    [string] $Base,
     # run/snapshot: case files or directories (default tests/borrow-matrix/audit).
     [string[]] $Path,
-    # run/snapshot: generate this selection first (pairs, triples, nightly, full, slice:<dim>=<value>).
+    # run/snapshot: generate this selection first (pairs, triples, full, sample:<n>, slice:<dim>=<value>).
     [string] $Selection,
     [ValidateRange(0, 2147483647)] [int] $Seed = 1,
     # run/snapshot with -Selection: also generate the metamorphic and source-free twins.
     [switch] $Twins,
     # run/snapshot: keep only cases whose relative path, hole or story slice matches (case-insensitive regex).
     [string] $Filter,
-    # run/snapshot: the run directory; compare: the candidate snapshot.
+    # run/snapshot/plan/classify: the run directory; compare: the candidate snapshot.
     [string] $Output,
     # compare: the baseline snapshot.
     [string] $Baseline,
@@ -432,11 +450,21 @@ function Resolve-Compiler {
     $script:Bukc = [IO.Path]::GetFullPath($script:Bukc)
 }
 
-function Get-CompilerIdentity {
-    $hash = (Get-FileHash -LiteralPath $Bukc -Algorithm SHA256).Hash.ToLowerInvariant()
+# The compiler a run used: the directory of its assemblies (bukc's for the
+# command-line route, the test assembly's for the in-process engine) and one
+# digest over the assembly of every src/ project (Buk.Compiler is bukc.dll), so
+# a change in any compiler project changes the identity.
+function Get-CompilerIdentity([string] $Engine, [string] $Directory) {
+    $lines = foreach ($project in Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src') -Directory | Sort-Object Name -CaseSensitive) {
+        $assembly = if ($project.Name -ceq 'Buk.Compiler') { 'bukc.dll' } else { "$($project.Name).dll" }
+        $path = Join-Path $Directory $assembly
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "the compiler directory $Directory has no $assembly" }
+        "$assembly $((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant())"
+    }
+    $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($lines -join "`n") + "`n"))).ToLowerInvariant()
     $commit = (& git -C $RepositoryRoot rev-parse HEAD 2>$null)
     $dirty = [bool] (& git -C $RepositoryRoot status --porcelain --untracked-files=no -- src 2>$null)
-    return [ordered]@{ bukc = $Bukc; bukcSha256 = $hash; commit = "$commit".Trim(); sourceChanges = $dirty }
+    return [ordered]@{ engine = $Engine; compiler = $Directory; compilerSha256 = $digest; assemblies = @($lines); commit = "$commit".Trim(); sourceChanges = $dirty }
 }
 
 function Get-RunDirectory {
@@ -465,11 +493,27 @@ function Invoke-MatrixRun($Cases, [string] $RunDirectory, [switch] $Explain) {
             $arguments = @('-NoProfile', '-NonInteractive', '-File', $PSCommandPath, 'worker', '-Chunk', $chunkPath, '-RepositoryRoot', $RepositoryRoot)
             Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -NoNewWindow -PassThru -RedirectStandardError (Join-Path $RunDirectory "worker-$worker.stderr.txt") -RedirectStandardOutput (Join-Path $RunDirectory "worker-$worker.stdout.txt")
         })
-    $done = 0
-    foreach ($process in $processes) { $process.WaitForExit(); $done++ }
+    foreach ($process in $processes) { $process.WaitForExit() }
+    return @(Read-MatrixRecords $Cases $caseRoot)
+}
+
+$OutcomeKinds = @('accepted', 'rejected', 'internal', 'tool-error')
+
+# The outcome an engine wrote for one case: a missing, unreadable or malformed
+# outcome is a tool error, never a verdict.
+function Read-CaseOutcome([string] $Path) {
+    $failure = { param([string] $Text) [pscustomobject]@{ kind = 'tool-error'; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $Text; stdout = $null; explain = $null } }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return & $failure 'the engine wrote no outcome for this case (see worker-*.stderr.txt or the test output)' }
+    try { $outcome = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -Depth 20 } catch { return & $failure "unreadable outcome: $($_.Exception.Message)" }
+    if ($null -eq $outcome -or $outcome -isnot [pscustomobject] -or $outcome.PSObject.Properties.Name -notcontains 'kind' -or $OutcomeKinds -cnotcontains $outcome.kind) { return & $failure 'the outcome names no known kind' }
+    foreach ($name in @('bukcExit', 'runExit', 'diagnostics', 'failure', 'stdout', 'explain')) { if ($outcome.PSObject.Properties.Name -notcontains $name) { return & $failure "the outcome has no '$name'" } }
+    return $outcome
+}
+
+# One record per case from the outcomes under $CaseRoot, classified, with every twin compared.
+function Read-MatrixRecords($Cases, [string] $CaseRoot) {
     $records = foreach ($case in $Cases) {
-        $resultPath = Join-Path (Join-Path $caseRoot (Get-SafeName $case.id)) 'outcome.json'
-        $outcome = if (Test-Path -LiteralPath $resultPath) { Get-Content -LiteralPath $resultPath -Raw | ConvertFrom-Json -Depth 20 } else { [pscustomobject]@{ kind = 'tool-error'; bukcExit = $null; runExit = $null; diagnostics = @(); failure = 'the worker wrote no outcome (see worker-*.stderr.txt)'; stdout = $null; explain = $null } }
+        $outcome = Read-CaseOutcome (Join-Path (Join-Path $CaseRoot (Get-SafeName $case.id)) 'outcome.json')
         [pscustomobject][ordered]@{
             id = $case.id; kind = $case.kind; holes = @($case.header.holes); matrix = $case.header.matrix
             expected = $(if ($case.header.verdict) { $case.header.verdict } else { $null })
@@ -500,12 +544,18 @@ function Invoke-Worker {
     }
 }
 
+# Runs the generator for one selection into $Directory and returns its matrix.json.
+function Invoke-Generator([string] $Name, [int] $GeneratorSeed, [bool] $WithTwins, [string] $Directory) {
+    $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'generate-borrow-matrix.ps1'), '-Seed', $GeneratorSeed, '-Selection', $Name, '-OutputDirectory', $Directory)
+    if ($WithTwins) { $arguments += '-Twins' }
+    & (Get-Process -Id $PID).Path @arguments | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "generate-borrow-matrix.ps1 -Selection $Name failed with exit $LASTEXITCODE" }
+    return Get-Content -LiteralPath (Join-Path $Directory 'matrix.json') -Raw | ConvertFrom-Json -Depth 8
+}
+
 function Get-GeneratedCases([string] $RunDirectory) {
     $directory = Join-Path $RunDirectory 'programs'
-    $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'generate-borrow-matrix.ps1'), '-Seed', $Seed, '-Selection', $Selection, '-OutputDirectory', $directory)
-    if ($Twins) { $arguments += '-Twins' }
-    & (Get-Process -Id $PID).Path @arguments | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "generate-borrow-matrix.ps1 failed with exit $LASTEXITCODE" }
+    $null = Invoke-Generator $Selection $Seed ([bool] $Twins) $directory
     return $directory
 }
 
@@ -528,16 +578,27 @@ function Format-Expected($Record) {
     return $parts -join ' or '
 }
 
-function Write-MatrixReport($Records, [string] $RunDirectory, $Identity, $Holes, [string[]] $Sources) {
+# The run facts of `run` and `snapshot`: the selection, seed, twins and filter.
+function Get-RunFacts {
+    return [ordered]@{ selection = $Selection; seed = $(if ($Selection) { $Seed } else { $null }); twins = [bool] $Twins; filter = $Filter; description = $(if ($Selection) { "selection $Selection, seed $Seed$(if ($Twins) { ', with twins' })" } else { $null }) }
+}
+
+# Writes results.json (the compiler, the sources, $Facts, the counts and every
+# case) and report.md, and returns the counts by class.
+function Write-MatrixReport($Records, [string] $RunDirectory, $Identity, $Holes, [string[]] $Sources, $Facts) {
     $counts = [ordered]@{}
     foreach ($name in $ClassNames) { $counts[$name] = @($Records | Where-Object { $_.class -ceq $name }).Count }
     $twinDifferences = @($Records | Where-Object { $_.twin -and $_.twin.equal -eq $false }).Count
-    $document = [ordered]@{ schemaVersion = 'buk.borrow-matrix-run.v1'; compiler = $Identity; sources = $Sources; selection = $Selection; seed = $(if ($Selection) { $Seed } else { $null }); twins = [bool] $Twins; filter = $Filter; counts = $counts; twinDifferences = $twinDifferences; cases = $Records }
+    $document = [ordered]@{ schemaVersion = 'buk.borrow-matrix-run.v1'; compiler = $Identity; sources = $Sources }
+    foreach ($fact in $Facts.GetEnumerator()) { if ($fact.Key -cne 'description') { $document[$fact.Key] = $fact.Value } }
+    $document.counts = $counts
+    $document.twinDifferences = $twinDifferences
+    $document.cases = $Records
     [IO.File]::WriteAllText((Join-Path $RunDirectory 'results.json'), ($document | ConvertTo-Json -Depth 24), $utf8)
     $lines = [Collections.Generic.List[string]]::new()
     $lines.Add('# Borrow matrix run')
     $lines.Add('')
-    $lines.Add("Compiler: ``$($Identity.bukcSha256.Substring(0, 16))`` at commit ``$($Identity.commit)``$(if ($Identity.sourceChanges) { ' (uncommitted compiler source changes)' }). Cases: $($Records.Count) from $($Sources -join ', ')$(if ($Selection) { " (selection $Selection, seed $Seed$(if ($Twins) { ', with twins' }))" }).")
+    $lines.Add("Compiler ($($Identity.engine)): ``$($Identity.compilerSha256.Substring(0, 16))`` at commit ``$($Identity.commit)``$(if ($Identity.sourceChanges) { ' (uncommitted compiler source changes)' }). Cases: $($Records.Count) from $($Sources -join ', ')$(if ($Facts.description) { " ($($Facts.description))" }).")
     $lines.Add('')
     $lines.Add('| Class | Cases |')
     $lines.Add('| --- | --- |')
@@ -602,16 +663,150 @@ function Invoke-RunAction {
     $runDirectory = Get-RunDirectory
     New-Item -ItemType Directory -Force -Path $runDirectory | Out-Null
     $selected = Get-RunCases $runDirectory
-    $identity = Get-CompilerIdentity
+    $identity = Get-CompilerIdentity 'bukc' (Split-Path -Parent $Bukc)
     Write-Host "borrow-matrix: $($selected.cases.Count) case(s), $Jobs worker(s), run directory $runDirectory"
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $records = Invoke-MatrixRun $selected.cases $runDirectory
-    $counts = Write-MatrixReport $records $runDirectory $identity $selected.holes $selected.sources
+    $counts = Write-MatrixReport $records $runDirectory $identity $selected.holes $selected.sources (Get-RunFacts)
     $summary = ($counts.GetEnumerator() | Where-Object { $_.Value } | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', '
     Write-Host "borrow-matrix: $summary ($([Math]::Round($timer.Elapsed.TotalMinutes, 1)) min)"
     Write-Host "report: $(Join-Path $runDirectory 'report.md')"
     $failing = @($failOn | Where-Object { $counts[$_] })
     if ($failing.Count) { Write-Host "FAIL borrow-matrix: $(($failing | ForEach-Object { "$_ $($counts[$_])" }) -join ', ')"; exit 1 }
+}
+
+# ---- The plan of the S3 sample ----
+
+# The classes that fail a planned run: an internal error (P2), wrong code (P1)
+# and a tool error (a case that could not be judged, such as one without an
+# outcome). A false rejection, a wrong diagnostic or a twin mismatch is
+# measured and reported, not gated: the holes the story has not fixed yet
+# produce them on purpose.
+$PlanFailOn = @('internal-error', 'wrong-code', 'tool-error')
+# The S3 sample: the pairwise set of one fixed seed, so every six-dimension pair
+# is checked on every landing, and a sample of the full product whose seed the
+# base commit gives, so successive landings check different programs.
+$S3PairsSeed = 1
+$S3SampleSize = 100
+$PlanSchema = 'buk.borrow-matrix-plan.v1'
+
+# The base commit that seeds a plan: -Base, else BUK_BORROW_MATRIX_BASE (S3 sets
+# it to the candidate's base identity), else the merge base of HEAD and
+# origin/main, else HEAD.
+function Resolve-BaseCommit {
+    $text = if ($Base) { $Base } elseif ($env:BUK_BORROW_MATRIX_BASE) { $env:BUK_BORROW_MATRIX_BASE } else { $null }
+    if (-not $text) {
+        $remote = "$(& git -C $RepositoryRoot rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' 2>$null)".Trim()
+        $text = if ($remote) { "$(& git -C $RepositoryRoot merge-base HEAD $remote 2>$null)".Trim() } else { "$(& git -C $RepositoryRoot rev-parse HEAD 2>$null)".Trim() }
+    }
+    if ($text -cnotmatch '\A[0-9a-f]{40}\z') { throw "the base commit must be a full lowercase commit ID, not '$text'" }
+    return $text
+}
+
+# The seed of a base commit: its first eight hexadecimal digits, without the sign bit.
+function Get-BaseSeed([string] $Commit) {
+    if ($Commit -cnotmatch '\A[0-9a-f]{40}\z') { throw "the base commit must be a full lowercase commit ID, not '$Commit'" }
+    return [int] ([Convert]::ToInt64($Commit.Substring(0, 8), 16) -band 0x7FFFFFFF)
+}
+
+# The generated selections of the S3 sample.
+function Get-PlanSelections([int] $RotatingSeed) {
+    return @(
+        [ordered]@{ name = 'pairs'; selection = 'pairs'; seed = $S3PairsSeed; twins = $false }
+        [ordered]@{ name = 'sample'; selection = "sample:$S3SampleSize"; seed = $RotatingSeed; twins = $false }
+    )
+}
+
+# Writes the S3 sample's programs, one package per case (or its tool-error
+# outcome when the case cannot be built), and plan.json into a new run directory.
+function Invoke-PlanAction {
+    if (-not $Output) { throw 'plan needs -Output <new run directory>' }
+    $runDirectory = Get-RunDirectory
+    if (Test-Path -LiteralPath $runDirectory) { throw "plan writes a new run directory, and $runDirectory exists" }
+    $commit = Resolve-BaseCommit
+    $rotating = Get-BaseSeed $commit
+    $programs = Join-Path $runDirectory 'programs'
+    New-Item -ItemType Directory -Force -Path $programs | Out-Null
+    $script:GeneratedRoot = [IO.Path]::GetFullPath($programs)
+    $selections = @(foreach ($selection in Get-PlanSelections $rotating) {
+            $matrix = Invoke-Generator $selection.selection $selection.seed $selection.twins (Join-Path $programs $selection.name)
+            $selection.cases = [int] $matrix.counts.cases
+            $selection.skipped = [int] $matrix.counts.skipped
+            $selection.generatorRevision = $matrix.generatorRevision
+            if ($selection.cases -eq 0) { throw "the $($selection.name) selection generated no case" }
+            $selection
+        })
+    $generated = @(Get-MatrixCases @($programs))
+    if ($generated.Count -ne ($selections | ForEach-Object { $_.cases } | Measure-Object -Sum).Sum) { throw 'the generated programs differ from the cases the generator listed' }
+    if ($selections[1].cases -ne $S3SampleSize) { throw "the rotating sample holds $($selections[1].cases) cases, not $S3SampleSize" }
+    $store = @(Get-MatrixCases @(Join-Path $RepositoryRoot 'tests/borrow-matrix'))
+    # The S3 core: every stored program of a known hole, so a fixed hole cannot silently reopen.
+    $core = @($store | Where-Object { @($_.header.holes).Count })
+    if (-not $core.Count) { throw 'the plan has no stored case' }
+    $caseRoot = Join-Path $runDirectory 'cases'
+    $entries = @(foreach ($case in @($generated) + @($core)) {
+            $directory = Join-Path $caseRoot (Get-SafeName $case.id)
+            if (Test-Path -LiteralPath $directory) { throw "two cases share the case directory $directory" }
+            New-Item -ItemType Directory -Force -Path $directory | Out-Null
+            $manifest = $null
+            $failure = if ($case.header.problems.Count) { 'invalid header: ' + ($case.header.problems -join '; ') } else { $null }
+            if (-not $failure) { try { $manifest = New-CasePackage $case $directory } catch { $failure = $_.Exception.Message } }
+            if ($failure) {
+                $outcome = [ordered]@{ kind = 'tool-error'; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $failure; stdout = $null; explain = $null }
+                [IO.File]::WriteAllText((Join-Path $directory 'outcome.json'), ($outcome | ConvertTo-Json -Depth 4), $utf8)
+            }
+            [ordered]@{ id = $case.id; kind = $case.kind; path = $case.path; directory = $directory; manifest = $manifest; deps = @($case.header.deps) }
+        })
+    $document = [ordered]@{
+        schemaVersion = $PlanSchema; plan = 's3'; base = $commit; seed = $rotating
+        generatorRevision = $selections[0].generatorRevision
+        runnerRevision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        failOn = $PlanFailOn; generatedRoot = $script:GeneratedRoot; selections = $selections; storeCases = $core.Count
+        sources = @(@($selections | ForEach-Object { "generated/$($_.name) ($($_.selection), seed $($_.seed))" }) + @('tests/borrow-matrix (programs with a hole)'))
+        cases = $entries
+    }
+    [IO.File]::WriteAllText((Join-Path $runDirectory 'plan.json'), ($document | ConvertTo-Json -Depth 8), $utf8)
+    Write-Host "borrow-matrix plan s3: $($entries.Count) case(s) ($(($selections | ForEach-Object { "$($_.name) $($_.cases)" }) -join ', '), store $($core.Count)), base $commit, seed $rotating, generator $($document.generatorRevision.Substring(0, 16)) -> $runDirectory"
+}
+
+# Classifies the outcomes of a planned run and writes its results.json and
+# report.md. The engine that built the cases names itself in engine.json.
+function Invoke-Classify([string] $RunDirectory) {
+    $planPath = Join-Path $RunDirectory 'plan.json'
+    if (-not (Test-Path -LiteralPath $planPath -PathType Leaf)) { throw "$RunDirectory holds no plan.json" }
+    $plan = Get-Content -LiteralPath $planPath -Raw | ConvertFrom-Json -Depth 10
+    if ($plan.schemaVersion -cne $PlanSchema) { throw "$planPath is not a $PlanSchema document" }
+    $enginePath = Join-Path $RunDirectory 'engine.json'
+    if (-not (Test-Path -LiteralPath $enginePath -PathType Leaf)) { throw "$RunDirectory holds no engine.json: no engine built this plan" }
+    $engine = Get-Content -LiteralPath $enginePath -Raw | ConvertFrom-Json -Depth 4
+    $script:GeneratedRoot = $plan.generatedRoot
+    $cases = @(foreach ($entry in @($plan.cases)) {
+            $case = New-MatrixCase $entry.kind $entry.path
+            if ($case.id -cne $entry.id) { throw "the plan's case $($entry.id) now reads as $($case.id)" }
+            $case
+        })
+    if (-not $cases.Count) { throw "$planPath lists no case" }
+    $failOn = @($plan.failOn)
+    foreach ($name in $failOn) { if ($ClassNames -cnotcontains $name) { throw "the plan's failOn names the unknown class '$name'" } }
+    $records = @(Read-MatrixRecords $cases (Join-Path $RunDirectory 'cases'))
+    $facts = [ordered]@{
+        plan = $plan.plan; base = $plan.base; seed = $plan.seed; generatorRevision = $plan.generatorRevision; runnerRevision = $plan.runnerRevision
+        selections = $plan.selections; failOn = $failOn; description = "plan $($plan.plan), base $($plan.base), seed $($plan.seed), generator $("$($plan.generatorRevision)".Substring(0, 16))"
+    }
+    $identity = Get-CompilerIdentity $engine.engine $engine.compiler
+    $counts = Write-MatrixReport $records $RunDirectory $identity (Read-Holes) @($plan.sources) $facts
+    return [pscustomobject]@{ counts = $counts; failing = @($failOn | Where-Object { $counts[$_] }); description = "$($facts.description), runner $("$($plan.runnerRevision)".Substring(0, 16)), compiler $($identity.engine) $($identity.compilerSha256)"; cases = $records.Count }
+}
+
+function Invoke-ClassifyAction {
+    if (-not $Output) { throw 'classify needs -Output <run directory>' }
+    $runDirectory = Get-RunDirectory
+    $result = Invoke-Classify $runDirectory
+    $summary = ($result.counts.GetEnumerator() | Where-Object { $_.Value } | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', '
+    Write-Host "borrow-matrix classify: $($result.cases) case(s), $summary ($($result.description))"
+    Write-Host "report: $(Join-Path $runDirectory 'report.md')"
+    if ($result.failing.Count) { Write-Host "FAIL borrow-matrix: $(($result.failing | ForEach-Object { "$_ $($result.counts[$_])" }) -join ', ')"; exit 1 }
+    Write-Host 'PASS borrow-matrix classify'
 }
 
 # ---- Snapshots ----
@@ -633,7 +828,7 @@ function Invoke-SnapshotAction {
     $runDirectory = Get-RunDirectory
     New-Item -ItemType Directory -Force -Path $runDirectory | Out-Null
     $selected = Get-RunCases $runDirectory
-    $identity = Get-CompilerIdentity
+    $identity = Get-CompilerIdentity 'bukc' (Split-Path -Parent $Bukc)
     Write-Host "borrow-matrix snapshot: $($selected.cases.Count) case(s), $Jobs worker(s), run directory $runDirectory"
     $records = Invoke-MatrixRun $selected.cases $runDirectory -Explain
     $snapshot = [ordered]@{ schemaVersion = 'buk.borrow-verdict-snapshot.v1'; compiler = $identity; sources = $selected.sources; selection = $Selection; seed = $(if ($Selection) { $Seed } else { $null }); cases = @($records | ForEach-Object { ConvertTo-SnapshotCase $_ }) }
@@ -667,6 +862,66 @@ function Invoke-CompareAction {
 }
 
 # ---- Self-test ----
+
+# classify on a synthetic planned run: outcomes of every class, a missing and a
+# malformed outcome, and the plan's failOn. The run lives in the system temporary
+# directory and is removed afterwards.
+function Test-ClassifySelf([scriptblock] $Check) {
+    $run = Join-Path ([IO.Path]::GetTempPath()) ('buk-borrow-matrix-selftest-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $programs = Join-Path $run 'programs'
+        New-Item -ItemType Directory -Force -Path $programs | Out-Null
+        $script:GeneratedRoot = $programs
+        $specs = [ordered]@{
+            'ok-accept' = @('accept 42', [ordered]@{ kind = 'accepted'; runExit = 42 })
+            'ok-reject' = @('reject SEM202', [ordered]@{ kind = 'rejected'; diagnostics = @([ordered]@{ id = 'SEM202' }) })
+            'false-rejection' = @('accept 42', [ordered]@{ kind = 'rejected'; diagnostics = @([ordered]@{ id = 'SEM202' }) })
+            'wrong-code' = @('reject SEM202', [ordered]@{ kind = 'accepted'; runExit = 42 })
+            'internal' = @('accept 42', [ordered]@{ kind = 'internal'; failure = 'bukc exit 5' })
+            'missing' = @('accept 42', $null)
+            'malformed' = @('accept 42', 'not json')
+            'unknown-kind' = @('accept 42', [ordered]@{ kind = 'built' })
+        }
+        $entries = foreach ($name in $specs.Keys) {
+            $file = Join-Path $programs "$name.buk"
+            [IO.File]::WriteAllText($file, "// expect-verdict: $($specs[$name][0])`nmodule Main;`n", $utf8)
+            $case = New-MatrixCase 'file' $file
+            $directory = Join-Path $run "cases/$(Get-SafeName $case.id)"
+            New-Item -ItemType Directory -Force -Path $directory | Out-Null
+            $outcome = $specs[$name][1]
+            if ($outcome -is [string]) { [IO.File]::WriteAllText((Join-Path $directory 'outcome.json'), $outcome, $utf8) }
+            elseif ($null -ne $outcome) {
+                $full = [ordered]@{ kind = $null; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $null; stdout = $null; explain = $null }
+                foreach ($key in $outcome.Keys) { $full[$key] = $outcome[$key] }
+                [IO.File]::WriteAllText((Join-Path $directory 'outcome.json'), ($full | ConvertTo-Json -Depth 4), $utf8)
+            }
+            [ordered]@{ id = $case.id; kind = 'file'; path = $file; directory = $directory; manifest = $null; deps = @() }
+        }
+        $plan = [ordered]@{ schemaVersion = $PlanSchema; plan = 's3'; base = ('0' * 40); seed = 0; generatorRevision = ('0' * 64); runnerRevision = ('0' * 64); failOn = $PlanFailOn; generatedRoot = $programs; selections = @(); storeCases = 0; sources = @('selftest'); cases = @($entries) }
+        [IO.File]::WriteAllText((Join-Path $run 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
+        $threw = $false
+        try { Invoke-Classify $run | Out-Null } catch { $threw = $threw -or $_.Exception.Message -match 'engine\.json' }
+        & $Check 'classify: a run without engine.json is refused' $threw
+        $compiler = Join-Path $run 'compiler'
+        New-Item -ItemType Directory -Force -Path $compiler | Out-Null
+        foreach ($project in Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src') -Directory) { [IO.File]::WriteAllText((Join-Path $compiler $(if ($project.Name -ceq 'Buk.Compiler') { 'bukc.dll' } else { "$($project.Name).dll" })), $project.Name, $utf8) }
+        [IO.File]::WriteAllText((Join-Path $run 'engine.json'), ([ordered]@{ engine = 'selftest'; compiler = $compiler } | ConvertTo-Json), $utf8)
+        $result = Invoke-Classify $run
+        $classes = @{}
+        foreach ($record in (Get-Content -LiteralPath (Join-Path $run 'results.json') -Raw | ConvertFrom-Json -Depth 24).cases) { $classes[(Split-Path -Leaf $record.id)] = $record.class }
+        & $Check 'classify: outcomes take their classes' ($classes['ok-accept.buk'] -ceq 'ok' -and $classes['ok-reject.buk'] -ceq 'ok' -and $classes['false-rejection.buk'] -ceq 'false-rejection' -and $classes['wrong-code.buk'] -ceq 'wrong-code' -and $classes['internal.buk'] -ceq 'internal-error')
+        & $Check 'classify: a missing, malformed or unknown outcome is a tool error' ($classes['missing.buk'] -ceq 'tool-error' -and $classes['malformed.buk'] -ceq 'tool-error' -and $classes['unknown-kind.buk'] -ceq 'tool-error')
+        & $Check 'classify: internal errors, wrong code and tool errors fail; a false rejection does not' (($result.failing -join ',') -ceq 'internal-error,wrong-code,tool-error')
+        & $Check 'classify: the report names the plan' ((Get-Content -LiteralPath (Join-Path $run 'report.md') -Raw).Contains('plan s3, base 0000000000000000000000000000000000000000, seed 0'))
+        $identity = Get-CompilerIdentity 'selftest' $compiler
+        [IO.File]::WriteAllText((Join-Path $compiler 'Buk.Mir.dll'), 'changed', $utf8)
+        & $Check 'identity: a change in any compiler assembly changes the compiler identity' ($identity.compilerSha256 -cne (Get-CompilerIdentity 'selftest' $compiler).compilerSha256)
+    }
+    finally {
+        $script:GeneratedRoot = $null
+        if (Test-Path -LiteralPath $run) { Remove-Item -LiteralPath $run -Recurse -Force }
+    }
+}
 
 function Invoke-SelfTest {
     $failures = [Collections.Generic.List[string]]::new()
@@ -730,6 +985,14 @@ function Invoke-SelfTest {
     & $check 'store: every hole is in holes.json' (@($store | ForEach-Object { $_.header.holes } | Where-Object { -not $holes.ContainsKey($_) }).Count -eq 0)
     # A prototype matrix program never escapes, so SEM351 is never its right diagnostic (it would hide H-26).
     & $check 'store: no matrix-prototype cell accepts SEM351' (@($store | Where-Object { $_.id -match '/mall/' -and $_.header.verdict.reject -ccontains 'SEM351' }).Count -eq 0)
+    & $check 'store: the S3 core (programs with a hole) is not empty' (@(Get-MatrixCases @(Join-Path $RepositoryRoot 'tests/borrow-matrix') | Where-Object { @($_.header.holes).Count }).Count -gt 0)
+    & $check 'seed: a base commit gives its first eight digits without the sign bit' ((Get-BaseSeed 'fdcaee455076a0fe4552e3fd7e6bde65ca550db9') -eq 0x7dcaee45 -and (Get-BaseSeed '0000000100000000000000000000000000000000') -eq 1)
+    foreach ($bad in @('fdcaee45', 'FDCAEE455076A0FE4552E3FD7E6BDE65CA550DB9', '')) {
+        $threw = $false
+        try { Get-BaseSeed $bad | Out-Null } catch { $threw = $true }
+        & $check "seed: '$bad' is refused" $threw
+    }
+    Test-ClassifySelf $check
     if ($failures.Count) { $failures | ForEach-Object { Write-Host "FAIL $_" }; exit 1 }
     Write-Host 'PASS borrow-matrix selftest'
 }
@@ -738,6 +1001,8 @@ switch ($Action) {
     'run' { Invoke-RunAction }
     'snapshot' { Invoke-SnapshotAction }
     'compare' { Invoke-CompareAction }
+    'plan' { Invoke-PlanAction }
+    'classify' { Invoke-ClassifyAction }
     'selftest' { Invoke-SelfTest }
     'worker' { Invoke-Worker }
 }

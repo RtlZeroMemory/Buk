@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | H (with C) |
 | Minimum review tier | C (part 2 changes the S3 gate); part 1 is tests and measurement tooling |
-| Depends on | BORROW-AUDIT-001; part 2 after REVIEW-TIERS-001 |
+| Depends on | BORROW-AUDIT-001; part 2 after REVIEW-TIERS-001 (waived: part 2 ran under BA7's sprint process, which suspends the tier floor) |
 | Unblocks | BORROW-SPLIT-001 (its verdict snapshot), every later borrow slice (`slice:` runs) |
 | Decisions | BM1, BA3, P1, DG1 |
 | Profile | stdlib-core (part 1); the harness profile checks for part 2 |
@@ -14,8 +14,8 @@
 
 Buk's borrow rules are tested by a generated matrix, not only by hand-written
 cases: a seeded generator, an expected verdict and exit code for every program,
-metamorphic and source-free twins, a verdict snapshot for refactors, a nightly
-run and a deterministic sample in S3.
+metamorphic and source-free twins, a verdict snapshot for refactors, broad
+runs on demand and a deterministic sample in S3.
 
 ## Why now
 
@@ -41,11 +41,12 @@ their straight-line shape only ([audit](../assessments/borrow-audit-2026-09.md),
   the corpus and a matrix selection, plus `bukc explain borrow` on the
   memory-safety corpus, written to a file and compared (BORROW-SPLIT-001 step
   S0).
-- A nightly selection (the C × K × W product with the other dimensions
-  pairwise, the metamorphic rewrites and the source-free twins).
+- A broad selection, run on demand (the C × K × W product with the other
+  dimensions pairwise, the metamorphic rewrites and the source-free twins).
 - **Part 2.** The S3 profile runs the pairwise set plus a 100-case slice chosen
   by the base commit (deterministic and reproducible), about 40 s wall at 12
-  threads. The full product runs weekly or on demand.
+  threads. The broad selection and the full product run on demand only: Buk has
+  no scheduled or CI run (owner direction, 27 September 2026).
 
 ## Out of scope
 
@@ -62,8 +63,10 @@ any hole the matrix finds (each goes to its owning spec).
   verdict) and the source-free runner flags H-07.
 - A new generated case needs no F# change; `test-affinity.json` has a narrowing
   rule for the runner.
-- Part 2: S3 time grows by at most 60 s; the slice is reproducible from the
-  base commit alone.
+- Part 2: the sample takes about 2 to 3 minutes on the owner's machine (the
+  coordinator's budget for slice T2, 27 September 2026, replacing the audit's
+  estimate of 60 s of S3 growth; measured: about two minutes alone); the slice
+  is reproducible from the base commit alone.
 
 ## Documents and ledgers to update
 
@@ -99,3 +102,31 @@ From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
 - The S3 sample keeps a fixed core of all known-hole regressions beside the
   rotating slice and records seed, generator revision, cases, compiler
   identity and results.
+
+## Part 2 as built
+
+Built as slice T2 (BORROW-MATRIX-002) of story 2, under BA7.
+- The S3 sample is `BorrowMatrixSampleTests` in the full suite, so it runs in
+  the `tests` step of every building profile, `stdlib-core` among them; no
+  profile step was added. It holds the pairwise set of seed 1, `sample:100`
+  (100 distinct programs of the full product, seeded by the base commit's first
+  eight hexadecimal digits) and the fixed core of the store's programs with a
+  `hole:` directive. `validate` and the train set `BUK_BORROW_MATRIX_BASE` to
+  the candidate's base identity.
+- The verdict check moved in-process for the gate: `borrow-matrix.ps1 plan`
+  writes the cases, the test builds and runs them in-process, and
+  `borrow-matrix.ps1 classify` classifies them and fails on an internal error,
+  wrong code or a tool error. The runner stays the one owner of the case
+  format, the oracle and the classes; the command-line route stays for `run`
+  and `snapshot`.
+- Measured: 417 cases in about 100 s with 8 in-process workers, about two
+  minutes for the test alone (16 hardware threads). From the command line the
+  pairwise set alone took two minutes, so the budget needs the in-process
+  route; the growth inside a full suite was not measured separately (the
+  sample adds about 14 minutes of thread time to the suite).
+- The broad selection is `run -Selection triples -Twins`, on demand; there is
+  no nightly or weekly run. The `nightly` selection name was removed. Part 1's
+  `triples` selection placed no row (its cover over X, U and B tested each tail
+  as a whole program); it now places 1,464.
+- Not done here: the mutation tests of the cross-check (a compiler change that
+  suppresses one access must fail the suite).

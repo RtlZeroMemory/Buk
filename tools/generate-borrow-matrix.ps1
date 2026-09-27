@@ -10,7 +10,9 @@
 # compares their verdicts with the base case's).
 # Why and how: it is a pure function of -Seed and -Selection (no clock, no
 # environment, ordinal order, LF line endings), so a run can be reproduced from
-# the seed and the generator revision. A program creates a borrow of b.Bytes
+# the seed and the generator revision. The selection `sample:<n>` draws n
+# distinct admissible rows of the full product (the rotating part of the S3
+# sample, seeded by the base commit). A program creates a borrow of b.Bytes
 # (creation C), carries it (carrier K), performs an access (W) in a context (X)
 # through a boundary (B), and reads index 0 through the carrier after or before
 # the access (U). The model of the audit's section 6.3 gives the verdict:
@@ -300,9 +302,9 @@ function Test-Row([string[]] $Row) { return $null -eq (New-MatrixProgram $Row $n
 
 function Get-PairKey([int] $I, [string] $A, [int] $J, [string] $V) { return "$I=$A|$J=$V" }
 
-# A greedy all-pairs covering array over the dimensions, admissible rows only.
-# A pair that no admissible row covers is returned as skipped.
-function Get-Pairwise($Dims, [Random] $Random) {
+# A greedy all-pairs covering array over the dimensions, rows that $Admissible
+# admits only. A pair that no admitted row covers is returned as skipped.
+function Get-Pairwise($Dims, [Random] $Random, [scriptblock] $Admissible) {
     $names = @($Dims.Keys)
     $uncovered = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
     for ($i = 0; $i -lt $names.Count; $i++) {
@@ -325,7 +327,7 @@ function Get-Pairwise($Dims, [Random] $Random) {
         for ($attempt = 0; $attempt -lt 60; $attempt++) {
             $row = [string[]] @($names | ForEach-Object { & $pick $_ })
             $value = & $score $row
-            if ($value -gt $bestScore -and (Test-Row $row)) { $best = $row; $bestScore = $value }
+            if ($value -gt $bestScore -and (& $Admissible $row)) { $best = $row; $bestScore = $value }
         }
         if (-not $best) {
             # Cover the first uncovered pair on purpose, filling the other dimensions at random.
@@ -337,7 +339,7 @@ function Get-Pairwise($Dims, [Random] $Random) {
                 $row = [string[]] @($names | ForEach-Object { & $pick $_ })
                 $row[[int] $i] = $a
                 $row[[int] $j] = $v
-                if (Test-Row $row) { $best = $row }
+                if (& $Admissible $row) { $best = $row }
             }
             if (-not $best) {
                 $probe = [string[]] @($names | ForEach-Object { $Dims[$_][0] })
@@ -368,11 +370,12 @@ function Get-Product($Dims) {
 
 function Get-SelectionRows([string] $Name, [Random] $Random) {
     $skipped = [Collections.Generic.List[string]]::new()
-    switch -Regex ($Name) {
-        '\Apairs\z' { return Get-Pairwise $Dimensions $Random }
-        '\A(triples|nightly)\z' {
-            # The full C x K x W product; X, U and B cycle through a pairwise covering array of their own.
-            $cover = (Get-Pairwise ([ordered]@{ X = $Dimensions.X; U = $Dimensions.U; B = $Dimensions.B }) $Random).rows
+    switch -Regex -CaseSensitive ($Name) {
+        '\Apairs\z' { return Get-Pairwise $Dimensions $Random { param($Row) Test-Row $Row } }
+        '\Atriples\z' {
+            # The full C x K x W product; X, U and B cycle through a pairwise covering array of their own. A tail
+            # is not a program, so the cover admits every tail; each placed row is tested whole below.
+            $cover = (Get-Pairwise ([ordered]@{ X = $Dimensions.X; U = $Dimensions.U; B = $Dimensions.B }) $Random { param($Row) $true }).rows
             $rows = [Collections.Generic.List[object]]::new()
             $index = 0
             foreach ($c in $Dimensions.C) {
@@ -384,7 +387,10 @@ function Get-SelectionRows([string] $Name, [Random] $Random) {
                             $row = [string[]] @($c, $k, $w, $tail[0], $tail[1], $tail[2])
                             if (Test-Row $row) { $rows.Add($row); $placed = $true }
                         }
-                        if (-not $placed) { $skipped.Add("C=$c K=$k W=$w`: $((New-MatrixProgram ([string[]] @($c, $k, $w, 'plain', 'after', 'same')) $null $null).skip)") }
+                        if (-not $placed) {
+                            $reason = (New-MatrixProgram ([string[]] @($c, $k, $w, 'plain', 'after', 'same')) $null $null).skip
+                            $skipped.Add("C=$c K=$k W=$w`: $(if ($reason) { $reason } else { 'no X U B row of the cover admits it' })")
+                        }
                         $index++
                     }
                 }
@@ -392,6 +398,20 @@ function Get-SelectionRows([string] $Name, [Random] $Random) {
             return [pscustomobject]@{ rows = $rows; skipped = $skipped }
         }
         '\Afull\z' { return [pscustomobject]@{ rows = (Get-Product $Dimensions); skipped = $skipped } }
+        '\Asample:(?<size>[1-9][0-9]{0,3})\z' {
+            # n distinct admissible rows drawn uniformly from the full product, in draw order. The product holds
+            # far more admissible rows than any n allowed here, so the attempt bound only guards a broken model.
+            $count = [int] $Matches.size
+            $names = @($Dimensions.Keys)
+            $rows = [Collections.Generic.List[object]]::new()
+            $drawn = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            for ($attempt = 0; $rows.Count -lt $count -and $attempt -lt 100 * $count; $attempt++) {
+                $row = [string[]] @(foreach ($name in $names) { $values = $Dimensions[$name]; $values[$Random.Next($values.Count)] })
+                if ($drawn.Add(($row -join ' ')) -and (Test-Row $row)) { $rows.Add($row) }
+            }
+            if ($rows.Count -ne $count) { throw "sample:$count found only $($rows.Count) admissible rows" }
+            return [pscustomobject]@{ rows = $rows; skipped = $skipped }
+        }
         '\Aslice:' {
             $fixed = [ordered]@{}
             foreach ($dimension in $Dimensions.Keys) { $fixed[$dimension] = $Dimensions[$dimension] }
@@ -402,7 +422,7 @@ function Get-SelectionRows([string] $Name, [Random] $Random) {
             return [pscustomobject]@{ rows = (Get-Product $fixed); skipped = $skipped }
         }
     }
-    throw "unknown selection '$Name'; use pairs, triples, nightly, full or slice:<dim>=<value>[,<dim>=<value>...]"
+    throw "unknown selection '$Name'; use pairs, triples, full, sample:<n> (n from 1 to 9999) or slice:<dim>=<value>[,<dim>=<value>...]"
 }
 
 # ---- Output ----
@@ -421,8 +441,7 @@ function Write-Case([string] $Directory, [string] $Name, $Program) {
     return "$Name.buk"
 }
 
-$selectionName = if ($Selection -ceq 'nightly') { 'nightly' } else { $Selection }
-$withTwins = $Twins -or $Selection -ceq 'nightly'
+$withTwins = [bool] $Twins
 $random = [Random]::new($Seed)
 $selected = Get-SelectionRows $Selection $random
 $directory = [IO.Path]::GetFullPath($OutputDirectory)
@@ -453,7 +472,7 @@ $revision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.To
 $manifest = [ordered]@{
     schemaVersion = 'buk.borrow-matrix.v1'
     generatorRevision = $revision
-    selection = $selectionName
+    selection = $Selection
     seed = $Seed
     twins = [bool] $withTwins
     dimensions = $Dimensions
@@ -469,4 +488,4 @@ $manifest = [ordered]@{
     cases = $cases
 }
 [IO.File]::WriteAllText((Join-Path $directory 'matrix.json'), ($manifest | ConvertTo-Json -Depth 8).Replace("`r`n", "`n") + "`n", $utf8)
-Write-Host "generate-borrow-matrix: $($cases.Count) case(s) ($($manifest.counts.twins) twin(s)), $($manifest.counts.skipped) skipped, selection $selectionName, seed $Seed -> $directory"
+Write-Host "generate-borrow-matrix: $($cases.Count) case(s) ($($manifest.counts.twins) twin(s)), $($manifest.counts.skipped) skipped, selection $Selection, seed $Seed -> $directory"

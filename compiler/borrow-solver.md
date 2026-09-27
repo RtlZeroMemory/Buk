@@ -1104,3 +1104,10 @@ complete safe-view reconstruction requirements.
 Relations and diagnostics remain deterministic and stable-sorted by typed
 identity. Local mutable tables/worklists implement the algorithm without
 exposing mutation or compiler-internal proof state.
+
+The generated borrow matrix ([BORROW-MATRIX-001](../roadmap/slices/BORROW-MATRIX-001.md))
+checks the solver against a verdict model over creation, carrier, access,
+context, use and boundary. Its S3 sample (the pairwise set, 100 programs chosen
+by the base commit and every stored known-hole program) runs in every full
+suite and fails on an internal error or wrong code; the broad runs are on
+demand ([tests/borrow-matrix](../tests/borrow-matrix/README.md)).

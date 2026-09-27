@@ -303,7 +303,7 @@ module internal Corpus =
             @ [ "Buk.Std.Memory" ]
         )
 
-    let private grantedPackages dependencies =
+    let grantedPackages dependencies =
         let visited = Collections.Generic.HashSet<string>(StringComparer.Ordinal)
         let pending = Collections.Generic.Stack<string>(List.rev dependencies)
         let names = ResizeArray<string>()
