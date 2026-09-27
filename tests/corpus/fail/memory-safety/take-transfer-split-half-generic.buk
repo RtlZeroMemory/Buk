@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 19:5
+// A SplitAtMut half passed through a generic Take identity keeps its source
+// borrowed (the generic cell of SPLIT-SOURCE-WRITE-001, H-01 with H-04; it exited 7).
+module Main;
+func IdG[T](take x: T): T { return x; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var bytes: [u8; 4] = [42; 4];
+    var whole = bytes.AsMutableSpan();
+    let (h, t) = whole.SplitAtMut(2);
+    let v = IdG(take h);
+    bytes[0] = 7;
+    return i32.From(ReadX(v));
+}

@@ -128,6 +128,59 @@ type RelationDescriptorError =
     | ConflictingBoundaryBorrow of BoundaryPlace
     | ContradictoryBoundaryDisjoint of BoundaryPlace * BoundaryPlace
 
+/// The passing modes of one boundary's inputs, as its callers pass them.
+/// ParameterModes follows the argument order, with a method receiver first; a
+/// callable's invocation environment has its own mode. Every consumer that must know
+/// how a boundary root is passed reads it here, so the transfer-source rule (BA1)
+/// has one definition.
+type BoundarySignature =
+    { HasReceiver: bool
+      EnvironmentMode: PassingMode option
+      ParameterModes: PassingMode list }
+
+[<RequireQualifiedAccess>]
+module BoundarySignature =
+    let create hasReceiver environmentMode parameterModes =
+        { HasReceiver = hasReceiver
+          EnvironmentMode = environmentMode
+          ParameterModes = parameterModes }
+
+    /// The argument index of a receiver or parameter root (the receiver at zero).
+    let argumentIndex signature place =
+        let receiverOffset = if signature.HasReceiver then 1 else 0
+        let parameterCount = signature.ParameterModes.Length - receiverOffset
+
+        match place.Root with
+        | ReceiverRoot when signature.HasReceiver -> Some 0
+        | ParameterRoot index when index >= 0 && index < parameterCount -> Some(index + receiverOffset)
+        | _ -> None
+
+    /// The mode a caller passes a boundary root with; None for the result and for a
+    /// root the signature does not have.
+    let modeOf signature place =
+        match place.Root with
+        | EnvironmentRoot -> signature.EnvironmentMode
+        | _ ->
+            argumentIndex signature place
+            |> Option.bind (fun index -> List.tryItem index signature.ParameterModes)
+
+    /// BA1, the one definition of a transfer source: an input its caller passes by
+    /// Take. Named as a `BackedBy` source, it gives the result path the supplied
+    /// value's transitive borrowing dependencies. (A `func take` environment is
+    /// Take too, but signature validation admits no fact that names it.) It creates no loan of the caller's argument
+    /// storage, adds no exclusive authority and restores no downgraded authority; the
+    /// callee's own storage never backs a result through it (a Take parameter's
+    /// storage dies with the callee). Only `BackedBy` may name one: a shared or
+    /// exclusive borrow lends from a place, which a transfer does not.
+    let isTransferSource signature place = modeOf signature place = Some Take
+
+    /// A callable's signature with its environment as parameter zero, matching
+    /// `RelationDescriptor.environmentAsFirstParameter`.
+    let environmentAsFirstParameter signature =
+        { HasReceiver = false
+          EnvironmentMode = None
+          ParameterModes = (signature.EnvironmentMode |> Option.toList) @ signature.ParameterModes }
+
 // RelationDescriptor owns canonical construction, refinement and boundary substitution; remapping
 // re-enters construction because substitutions can introduce conflicts.
 [<RequireQualifiedAccess>]
@@ -365,27 +418,15 @@ module RelationDescriptor =
         descriptor
         =
         let relations = relations descriptor
-        // Mode lists include a method receiver at zero; ParameterRoot indices exclude
-        // it. Apply the offset at lookup without changing the stored boundary paths.
-        let receiverOffset = if hasReceiver then 1 else 0
-        let parameterCount = List.length parameterModes - receiverOffset
-
-        let modeIndex place =
-            match place.Root with
-            | ReceiverRoot when hasReceiver -> Some 0
-            | ParameterRoot index when index >= 0 && index < parameterCount -> Some(index + receiverOffset)
-            | _ -> None
-
-        let mode place =
-            match place.Root with
-            | EnvironmentRoot -> environmentMode
-            | _ -> modeIndex place |> Option.bind (fun index -> List.tryItem index parameterModes)
+        let signature = BoundarySignature.create hasReceiver environmentMode parameterModes
+        let mode = BoundarySignature.modeOf signature
+        let parameterCount = List.length parameterModes - (if hasReceiver then 1 else 0)
 
         let exclusiveAuthority place =
             match mode place with
             | Some Change -> true
             | Some Look ->
-                modeIndex place
+                BoundarySignature.argumentIndex signature place
                 |> Option.bind (fun index -> List.tryItem index writeTokens)
                 |> Option.defaultValue false
             | _ -> false
@@ -394,6 +435,9 @@ module RelationDescriptor =
             match place.Root with
             | ReceiverRoot when not hasReceiver -> [ InvalidBoundaryReceiver ]
             | EnvironmentRoot when environmentMode.IsNone -> [ InvalidBoundaryReceiver ]
+            // A consumed environment no longer exists after the call. It is not a
+            // transfer source either: callers cannot yet follow a closure's captures
+            // into a result, so no fact may name it.
             | EnvironmentRoot when environmentMode = Some Take -> [ BoundaryAuthorityMismatch place ]
             | ParameterRoot index when index < 0 || index >= parameterCount -> [ InvalidBoundaryParameter index ]
             | _ -> []
@@ -430,6 +474,34 @@ module RelationDescriptor =
               | _ -> () ]
         |> List.distinct
         |> List.sort
+
+    /// BA1: the (result path, transfer source) pairs through which a boundary's result
+    /// carries a supplied value's dependencies. Every consumer reads transfers here.
+    let transfers signature descriptor =
+        relations descriptor
+        |> List.collect (function
+            | BackedBy(target, sources) ->
+                sources
+                |> List.filter (BoundarySignature.isTransferSource signature)
+                |> List.map (fun source -> target, source)
+            | _ -> [])
+
+    /// The descriptor without its transfer sources: what the boundary lends from its
+    /// callers' places. A transfer creates no loan of an argument's storage (BA1), so
+    /// caller loans, argument lending and backing checks read only this part.
+    let lending signature descriptor =
+        match descriptor with
+        | UnspecifiedRelationDescriptor -> descriptor
+        | RelationDescriptor relations ->
+            relations
+            |> List.choose (function
+                | BackedBy(target, sources) ->
+                    match sources |> List.filter (BoundarySignature.isTransferSource signature >> not) with
+                    | [] -> None
+                    | kept -> Some(BackedBy(target, kept))
+                | relation -> Some relation)
+            |> List.sort
+            |> RelationDescriptor
 
     let validateSignature hasReceiver parameterModes writeTokens descriptor =
         validateSignatureWithEnvironment hasReceiver None parameterModes writeTokens descriptor
@@ -965,13 +1037,17 @@ type BorrowShape<'Type> =
 
 /// The authority with which a bodyless boundary's input can back a result path
 /// (decision EL1): shared for Look inputs and a Look invocation's environment,
-/// exclusive for Change parameters and a Change invocation's environment, and
+/// exclusive for Change parameters and a Change invocation's environment,
 /// exclusive referent authority for a directly held write token passed by Look
-/// (OD2b).
+/// (OD2b), and a transfer for a Take input whose value carries borrows or a Take
+/// invocation's environment (BA1). A transfer lends nothing itself; it is a
+/// potential exclusive source only when the supplied value can carry a writable
+/// borrow.
 type BodylessSourceAuthority =
     | SharedSource
     | ExclusiveSource
     | WriteTokenSource
+    | TransferSource of writable: bool
 
 type BodylessSource =
     { Place: BoundaryPlace
@@ -1053,13 +1129,51 @@ module BodylessReading =
                     Some target
                 | _ -> None))
 
-    let private stated (relations: BoundaryRelation list) target =
+    // A path is stated by a borrow or ownership fact, or by `backed_by` naming only
+    // transfer sources (BA1: the one spelling of a transfer states the path).
+    let private stated (sources: BodylessSource list) (relations: BoundaryRelation list) target =
+        let transfer place =
+            sources
+            |> List.exists (fun source ->
+                source.Place = place
+                && (match source.Authority with
+                    | TransferSource _ -> true
+                    | SharedSource
+                    | ExclusiveSource
+                    | WriteTokenSource -> false))
+
         relations
         |> List.exists (function
             | SharedBorrow(borrowed, _)
             | ExclusiveBorrow(borrowed, _) -> covers borrowed target || covers target borrowed
+            | BackedBy(borrowed, backing) when not backing.IsEmpty && List.forall transfer backing ->
+                covers borrowed target || covers target borrowed
             | Owned owned -> covers owned target
             | _ -> false)
+
+    let private lends (source: BodylessSource) =
+        match source.Authority with
+        | TransferSource _ -> false
+        | SharedSource
+        | ExclusiveSource
+        | WriteTokenSource -> true
+
+    let private exclusiveCapable (source: BodylessSource) =
+        match source.Authority with
+        | ExclusiveSource
+        | WriteTokenSource
+        | TransferSource true -> true
+        | SharedSource
+        | TransferSource false -> false
+
+    /// A read of `target` from `sources`: a shared borrow of the lending ones and the
+    /// backing of all, so a transfer source never becomes a borrowed place (BA1).
+    let private sharedFrom target (sources: BodylessSource list) =
+        let lending = sources |> List.filter lends |> List.map _.Place |> List.distinct
+
+        [ if not lending.IsEmpty then
+              SharedBorrow(target, lending)
+          BackedBy(target, sources |> List.map _.Place |> List.distinct) ]
 
     let private readPath (sources: BodylessSource list) (path, writable) =
         let target = { Root = ResultRoot; Path = path }
@@ -1068,14 +1182,18 @@ module BodylessReading =
             // A directly held write token passed by Look lends exclusive referent
             // authority (OD2b), so it backs a writable path exclusively, as body
             // inference records it: no access through the token until the last use.
-            match sources |> List.filter (fun source -> source.Authority <> SharedSource) with
+            // A single transfer source carries its own authority into the path and
+            // adds none (BA1); several candidates, transfers included, keep rule 3.
+            match sources |> List.filter exclusiveCapable with
+            | [ { Place = source
+                  Authority = TransferSource _ } ] -> Ok [ BackedBy(target, [ source ]) ]
             | [ { Place = source } ] -> Ok [ ExclusiveBorrow(target, [ source ]); BackedBy(target, [ source ]) ]
             | [] -> Error(NoBackingSource(target, true))
             | several -> Error(AmbiguousExclusiveSources(target, several |> List.map _.Place))
+        elif sources.IsEmpty then
+            Error(NoBackingSource(target, false))
         else
-            match sources |> List.map _.Place |> List.distinct with
-            | [] -> Error(NoBackingSource(target, false))
-            | places -> Ok [ SharedBorrow(target, places); BackedBy(target, places) ]
+            Ok(sharedFrom target sources)
 
     /// The default reading of the result paths that stated facts leave undescribed.
     /// `sources` is None when an input's source authority is not known yet.
@@ -1088,7 +1206,8 @@ module BodylessReading =
         match borrowedPaths shape resultType, sources with
         | Some paths, _ when
             paths
-            |> List.forall (fun (path, _) -> stated statedRelations { Root = ResultRoot; Path = path })
+            |> List.forall (fun (path, _) ->
+                stated (sources |> Option.defaultValue []) statedRelations { Root = ResultRoot; Path = path })
             ->
             ReadingAdds []
         | None, _
@@ -1096,7 +1215,8 @@ module BodylessReading =
         | Some paths, Some sources ->
             let readings =
                 paths
-                |> List.filter (fun (path, _) -> not (stated statedRelations { Root = ResultRoot; Path = path }))
+                |> List.filter (fun (path, _) ->
+                    not (stated sources statedRelations { Root = ResultRoot; Path = path }))
                 |> List.map (readPath sources)
 
             let added =
@@ -1121,12 +1241,17 @@ module BodylessReading =
     let conservative (sources: BodylessSource list) problem =
         match problem with
         | AmbiguousExclusiveSources(target, candidates) ->
-            [ ExclusiveBorrow(target, candidates)
+            let lending =
+                sources
+                |> List.filter (fun source -> lends source && List.contains source.Place candidates)
+                |> List.map _.Place
+                |> List.distinct
+
+            [ if not lending.IsEmpty then
+                  ExclusiveBorrow(target, lending)
               BackedBy(target, sources |> List.map _.Place |> List.distinct) ]
-        | NoBackingSource(target, _) ->
-            match sources |> List.map _.Place |> List.distinct with
-            | [] -> []
-            | places -> [ SharedBorrow(target, places); BackedBy(target, places) ]
+        | NoBackingSource _ when sources.IsEmpty -> []
+        | NoBackingSource(target, _) -> sharedFrom target sources
 
     /// A read-only contract widened to the whole result: every shared borrow and backing
     /// named on the result root with the union of their sources. A body's inferred summary
@@ -1146,18 +1271,20 @@ module BodylessReading =
                 | BackedBy({ Root = ResultRoot }, _) -> true
                 | _ -> false)
         then
-            [ SharedBorrow(
-                  whole,
-                  places (function
-                      | SharedBorrow(_, sources) -> sources
-                      | _ -> [])
-              )
-              BackedBy(
-                  whole,
-                  places (function
-                      | BackedBy(_, sources) -> sources
-                      | _ -> [])
-              ) ]
+            let shared =
+                places (function
+                    | SharedBorrow(_, sources) -> sources
+                    | _ -> [])
+
+            let backing =
+                places (function
+                    | BackedBy(_, sources) -> sources
+                    | _ -> [])
+
+            [ if not shared.IsEmpty then
+                  SharedBorrow(whole, shared)
+              if not backing.IsEmpty then
+                  BackedBy(whole, backing) ]
         else
             relations
 
@@ -1169,7 +1296,12 @@ module BodylessReading =
     let bodyBound (sources: BodylessSource list) (relations: BoundaryRelation list) =
         let exclusive =
             sources
-            |> List.filter (fun source -> source.Authority <> SharedSource)
+            |> List.filter (fun source ->
+                match source.Authority with
+                | ExclusiveSource
+                | WriteTokenSource -> true
+                | SharedSource
+                | TransferSource _ -> false)
             |> List.map _.Place
             |> Set.ofList
 

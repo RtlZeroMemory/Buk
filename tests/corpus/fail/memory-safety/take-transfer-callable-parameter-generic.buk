@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 16:5
+// The generic form of the take route of H-10: a generic apply over a callable with a
+// Take parameter keeps the transferred view's loan (it exited 7).
+module Main;
+func IdX(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func ApplyT[T](f: func(take s: T): T, take s: T): T { return f(take s); }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = ApplyT(IdX, take a.AsMutableSpan());
+    a[0] = 7;
+    return i32.From(ReadX(v));
+}

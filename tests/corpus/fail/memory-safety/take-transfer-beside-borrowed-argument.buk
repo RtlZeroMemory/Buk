@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 16:5
+// The transferred view beside an unrelated borrowed argument keeps its loan: a write
+// to its array while the result lives conflicts.
+module Main;
+func Second(x: Span[u8], take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let v = Second(b.AsSpan(), take a.AsMutableSpan());
+    a[0] = 7;
+    return i32.From(ReadX(v));
+}

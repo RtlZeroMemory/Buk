@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// The statement form: a view bound first and then taken keeps its loan in the
+// result (BA1, H-04; it exited 7).
+module Main;
+func Pass(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let p = Pass(take m);
+    a[0] = 7;
+    let item: u8 = match p.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

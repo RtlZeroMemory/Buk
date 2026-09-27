@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:5
+// A generic Take identity of a shared view keeps its loan (BA1, H-14; it stopped
+// with MIR027).
+module Main;
+func IdG[T](take x: T): T { return x; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = IdG(take a.AsSpan());
+    a[0] = 7;
+    return i32.From(ReadS(v));
+}

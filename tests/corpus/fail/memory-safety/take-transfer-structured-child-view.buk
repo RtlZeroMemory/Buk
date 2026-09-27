@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM202 @ 23:9
+// A Thread Scope child that takes a view holds its loan until the scope joins it, so
+// the scope body cannot write the array meanwhile (BA1; it built and ran).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Ignore() { return; }
+func Sink(take s: MutableSpan[u8]) { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var a: [u8; 4] = [41; 4];
+    Consume(take Scope[i32](1, |scope| {
+        let m = a.AsMutableSpan();
+        match scope.Spawn([take m] || Sink(take m)) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        a[0] = 5;
+    }, in: storage));
+    return i32.From(a[0]) + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

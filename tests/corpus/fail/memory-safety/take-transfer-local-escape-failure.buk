@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 7:65
+// A view of a local passed through a Take identity escapes in a failure payload.
+module Main;
+func Pass(take s: Span[u8]): Span[u8] { return s; }
+func Make(): i32 fails Span[u8] { let local: [u8; 4] = [42; 4]; fail Pass(take local.AsSpan()); }
+export func Main(): i32 { return Make() catch { v => i32.Truncate(v.Count()) + 38, }; }

@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// A Thread Scope child that takes a borrowing closure is valid when the scope body
+// leaves the captured place alone until the scope joins the child (BA1).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Set(change value: i32) { value = 41; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var value = 0;
+    Consume(take Scope[i32](1, |scope| {
+        let inner: scoped func take() = || Set(change value);
+        match scope.Spawn([take inner] || inner()) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+    }, in: storage));
+    return value + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

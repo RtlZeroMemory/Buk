@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 19:5
+// A callable type with a Take parameter reads it as a transfer source (EL1 with
+// BA1): the result of calling it keeps the argument's loan (the take route of H-10).
+module Main;
+func IdX(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func ApplyC(f: func(take s: MutableSpan[u8]): MutableSpan[u8], take s: MutableSpan[u8]): MutableSpan[u8]
+{
+    return f(take s);
+}
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = ApplyC(IdX, take a.AsMutableSpan());
+    a[0] = 7;
+    return i32.From(ReadX(v));
+}

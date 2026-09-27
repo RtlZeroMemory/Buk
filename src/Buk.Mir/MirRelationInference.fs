@@ -219,8 +219,11 @@ module internal MirRelationInference =
 
         let snapshots = snapshotSources checkWork function'
 
+        // A Take parameter's origin stays Take through views and fields: whether its
+        // storage or its supplied value backs a result is the loan check's question (BA1).
         let originMode (value: MirValue) mode =
             match value.Kind, Map.tryFind value.Type typeDefinitions with
+            | _ when mode = AccessOrigin Take -> mode
             | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirSpanUtf8View | MirFixedArrayAsSpan | MirListAsSpan | MirSmallListAsSpan),
                        _),
               _
@@ -261,11 +264,12 @@ module internal MirRelationInference =
                             resolveCall value |> Option.bind callOrigin
                         | _ -> None
 
-        and callOrigin (hasReceiver, _, relations, arguments, _) =
+        and callOrigin ((signature: BoundarySignature), _, relations, arguments, _) =
             checkWork ()
+            let hasReceiver = signature.HasReceiver
 
             let source =
-                InferredBorrowOrigin.resultOrigins relations
+                InferredBorrowOrigin.resultOrigins signature relations
                 |> List.choose (function
                     | { Path = [] }, Some([ source ], kind) -> Some(source, kind)
                     | _ -> None)
@@ -383,6 +387,7 @@ module internal MirRelationInference =
 
             let joinedMode mode =
                 match Map.tryFind value.Type typeDefinitions with
+                | _ when mode = AccessOrigin Take -> mode
                 | Some { Kind = MirView _ }
                 | Some { Kind = MirSpan _ } -> AccessOrigin Look
                 | _ when mode <> AccessOrigin Take && copiedRawDescriptor value -> BackingOrigin
@@ -418,8 +423,9 @@ module internal MirRelationInference =
                             |> Option.map (List.map (fun (boundary, mode) -> boundary, joinedMode mode))
                         | _ -> resolveCall value |> Option.bind joinedCallOrigins
 
-        and joinedCallOrigins (hasReceiver, _, relations, arguments, _) =
+        and joinedCallOrigins ((signature: BoundarySignature), _, relations, arguments, _) =
             checkWork ()
+            let hasReceiver = signature.HasReceiver
 
             let boundaryOrigins boundary =
                 let index =
@@ -446,7 +452,7 @@ module internal MirRelationInference =
                         mode))
 
             let exact =
-                InferredBorrowOrigin.resultOrigins relations
+                InferredBorrowOrigin.resultOrigins signature relations
                 |> List.filter (fun (target, _) -> target.Path.IsEmpty)
 
             if exact.IsEmpty then
@@ -666,8 +672,9 @@ module internal MirRelationInference =
                         origin))
             | _ -> None
 
-        and callFacts target (hasReceiver, _, relations, arguments, isForeign) =
+        and callFacts target ((signature: BoundarySignature), _, relations, arguments, isForeign) =
             checkWork ()
+            let hasReceiver = signature.HasReceiver
 
             let boundaryOrigins boundary =
                 let index =
@@ -691,7 +698,7 @@ module internal MirRelationInference =
                         projectFacts { Root = ResultRoot; Path = [] } boundary.Path values
                         |> List.map snd))
 
-            let resultRelations = InferredBorrowOrigin.resultOrigins relations
+            let resultRelations = InferredBorrowOrigin.resultOrigins signature relations
 
             if resultRelations.IsEmpty then
                 if isForeign then Some [] else None
@@ -1149,6 +1156,28 @@ module internal MirRelationInference =
                     && (boundaryType function'.ResultType target.Path
                         |> Option.exists (addressBacked Set.empty))
 
+                // A Take origin on a path that can carry a borrow is the supplied value's
+                // transfer (BA1); on any other path the result is owned.
+                let transferred target (source, mode) =
+                    if
+                        mode = AccessOrigin Take
+                        && boundaryType function'.ResultType target.Path
+                           |> Option.exists (mayCarryRelation Set.empty)
+                    then
+                        source, TransferOrigin
+                    else
+                        source, mode
+
+                // Change sources give an exclusive result (one upper-bound list when
+                // return paths borrow different ones, RE1) unless the body may store a
+                // borrow into a place or pass a place by Change, which could replace the
+                // source of what it returns (HirRelations reads the same rule).
+                let exclusiveAdmitted =
+                    not changes
+                    || (function'.ConcurrencyPrimitive
+                        |> Option.exists Concurrency.permitsChangedExclusiveReturn)
+                    || (hasCanonicalDisjointOperation && hasCanonicalDisjointRelation)
+
                 let inferred =
                     if inferredFacts.IsEmpty then
                         Some [ Owned result ]
@@ -1159,46 +1188,13 @@ module internal MirRelationInference =
                             (fun relations (target, sources) ->
                                 relations
                                 |> Option.bind (fun accumulated ->
-                                    let sources = sources |> List.map snd |> List.distinct
-
-                                    if sources |> List.forall (snd >> (=) BackingOrigin) then
-                                        Some(BackedBy(target, sources |> List.map fst) :: accumulated)
-                                    elif sources |> List.forall (snd >> (=) (AccessOrigin Look)) then
-                                        let places = sources |> List.map fst
-                                        let borrow = SharedBorrow(target, places) :: accumulated
-
-                                        Some(
-                                            if targetIsAddressBacked target then
-                                                BackedBy(target, places) :: borrow
-                                            else
-                                                borrow
-                                        )
-                                    // Change sources give an exclusive result (one upper-bound list when
-                                    // return paths borrow different ones, RE1) unless the body
-                                    // may store a borrow into a place or pass a place by Change,
-                                    // which could replace the source of what it returns
-                                    // (HirRelations reads the same rule).
-                                    elif
-                                        not sources.IsEmpty
-                                        && sources |> List.forall (snd >> (=) (AccessOrigin Change))
-                                        && (not changes
-                                            || (function'.ConcurrencyPrimitive
-                                                |> Option.exists Concurrency.permitsChangedExclusiveReturn)
-                                            || (hasCanonicalDisjointOperation && hasCanonicalDisjointRelation))
-                                    then
-                                        let places = sources |> List.map fst
-                                        let borrow = ExclusiveBorrow(target, places) :: accumulated
-
-                                        Some(
-                                            if targetIsAddressBacked target then
-                                                BackedBy(target, places) :: borrow
-                                            else
-                                                borrow
-                                        )
-                                    elif sources |> List.forall (snd >> (=) (AccessOrigin Take)) then
-                                        Some(Owned target :: accumulated)
-                                    else
-                                        None))
+                                    sources
+                                    |> List.map (snd >> transferred target)
+                                    |> InferredBorrowOrigin.relationsOf
+                                        exclusiveAdmitted
+                                        (targetIsAddressBacked target)
+                                        target
+                                    |> Option.map (fun added -> added @ accumulated)))
                             (Some [])
 
                 inferred
@@ -1387,15 +1383,15 @@ module internal MirRelationInference =
                     let call target arguments =
                         match current.TryGetValue target with
                         | true, callee ->
-                            Some(callee.HasReceiver, callee.ResultType, callee.Relations, arguments, false)
+                            Some(functionSignature callee, callee.ResultType, callee.Relations, arguments, false)
                         | _ ->
                             Map.tryFind target bodyFunctions
                             |> Option.map (fun callee ->
-                                callee.HasReceiver, callee.ResultType, callee.Relations, arguments, false)
+                                functionSignature callee, callee.ResultType, callee.Relations, arguments, false)
                             |> Option.orElseWith (fun () ->
                                 Map.tryFind target importedFunctions
                                 |> Option.map (fun callee ->
-                                    callee.HasReceiver,
+                                    importedSignature callee,
                                     callee.ResultType,
                                     callee.Relations,
                                     arguments,
@@ -1404,7 +1400,13 @@ module internal MirRelationInference =
                     let interfaceCall interfaceId target arguments =
                         match Map.tryFind target interfaceMethods with
                         | Some(owner, method') when owner = interfaceId ->
-                            Some(method'.HasReceiver, method'.ResultType, method'.Relations, arguments, false)
+                            Some(
+                                interfaceMethodSignature method',
+                                method'.ResultType,
+                                method'.Relations,
+                                arguments,
+                                false
+                            )
                         | _ -> None
 
                     // A call through a callable value reads its contract at the use (EL1);
@@ -1415,7 +1417,7 @@ module internal MirRelationInference =
                             match definition.Kind with
                             | MirCallable contract ->
                                 Some(
-                                    true,
+                                    callableReceiverSignature contract,
                                     contract.ResultType,
                                     callableRelations contract,
                                     callable :: arguments,

@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM357 @ 15:13
+// A consuming callable whose environment took a view returns it. Callers cannot
+// follow a closure's captures into a result yet, so a consumed environment is not
+// read as a transfer source and the result needs stated facts (SEM357). It is
+// rejected, never built without the view's loan.
+module Main;
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let f: scoped func take(): MutableSpan[u8] = [take m] || m;
+    let p = f();
+    a[0] = 7;
+    return i32.From(ReadX(p));
+}

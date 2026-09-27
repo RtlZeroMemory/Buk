@@ -2564,6 +2564,101 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id)
             | result -> failwithf "source-free %s lost its conflict: %A" name result
 
+    // TAKE-VIEW-RETURN-LOAN-001 (BA1; H-04, H-14) through a .bki: a Take parameter
+    // published as a transfer source keeps the supplied view's loans in the result,
+    // for a concrete, a shared, a generic (capsule) and a struct-wrapping callee, and
+    // a local's view passed through the imported identity still cannot escape. Each
+    // verdict equals the in-source corpus case (tests/corpus/*/memory-safety/take-transfer-*.buk).
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free take transfer keeps the supplied view's loans``() =
+        let prelude =
+            "module Main; import Take.Api.{Pass, PassG, PassS, Wrap}; func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; } func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }"
+
+        let consumer =
+            prelude
+            + " export func Main(): i32 { var a: [u8; 4] = [10; 4]; let p = Pass(take a.AsMutableSpan()); let x = ReadX(p); let q = PassG(take a.AsMutableSpan()); let y = ReadX(q); let s = PassS(take a.AsSpan()); let z = ReadS(s); let g = PassG(take a.AsSpan()); let u = ReadS(g); let w = Wrap(take a.AsMutableSpan()); let v: u8 = match w.S.GetChecked(0) { .None => 9, .Some(e) => e, }; a[0] = 2; return i32.From(x) + i32.From(y) + i32.From(z) + i32.From(u) + i32.From(v) + i32.From(a[0]) - 10; }"
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "take")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Take.Api; export struct W { S: MutableSpan[u8]; } export func Pass(take s: MutableSpan[u8]): MutableSpan[u8] { return s; } export func PassS(take s: Span[u8]): Span[u8] { return s; } export func PassG[T](take x: T): T { return x; } export func Wrap(take s: MutableSpan[u8]): W { return W { S: s }; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"takeapi\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        File.AppendAllText(Path.Combine(root, "buk.toml"), "take = { path = \"take\" }\n")
+
+        Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build (Path.Combine(root, "buk.toml")) output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "takeapi" |> Helpers.get, Path.Combine(output, "takeapi.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer) bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let rejected =
+            [ "an exclusive view through a concrete Take identity",
+              "SEM202",
+              " export func Main(): i32 { var a: [u8; 4] = [42; 4]; let p = Pass(take a.AsMutableSpan()); a[0] = 7; return i32.From(ReadX(p)); }"
+              "a shared view through a concrete Take identity",
+              "SEM202",
+              " export func Main(): i32 { var a: [u8; 4] = [42; 4]; let p = PassS(take a.AsSpan()); a[0] = 7; return i32.From(ReadS(p)); }"
+              "an exclusive view through a generic Take identity",
+              "SEM202",
+              " export func Main(): i32 { var a: [u8; 4] = [42; 4]; let p = PassG(take a.AsMutableSpan()); a[0] = 7; return i32.From(ReadX(p)); }"
+              "a shared view through a generic Take identity",
+              "SEM202",
+              " export func Main(): i32 { var a: [u8; 4] = [42; 4]; let p = PassG(take a.AsSpan()); a[0] = 7; return i32.From(ReadS(p)); }"
+              "a view wrapped in a struct by a Take constructor function",
+              "SEM202",
+              " export func Main(): i32 { var a: [u8; 4] = [42; 4]; let w = Wrap(take a.AsMutableSpan()); a[0] = 7; let v: u8 = match w.S.GetChecked(0) { .None => 9, .Some(e) => e, }; return i32.From(v); }"
+              "a local's view returned through the imported identity",
+              "SEM351",
+              " func Make(): MutableSpan[u8] { var local: [u8; 4] = [42; 4]; return Pass(take local.AsMutableSpan()); } export func Main(): i32 { let v = Make(); return i32.Truncate(v.Count()) + 38; }" ]
+
+        for index, (name, expected, body) in rejected |> List.indexed do
+            match
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create (index + 2))
+                    (Encoding.UTF8.GetBytes(prelude + body))
+                    bundle
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                // Every diagnostic is the verdict; each conflicting loan reports, as in source.
+                Assert.NotEmpty diagnostics
+                Assert.All(diagnostics, fun diagnostic -> Assert.Equal(expected, diagnostic.Id))
+            | result -> failwithf "source-free %s lost its verdict: %A" name result
+
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free write token lends exclusive subviews and keeps shared downgrade``() =
         let consumer =

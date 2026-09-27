@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 16:12
+// A transfer result used directly as an argument carries its created borrow into the
+// call, so it conflicts with a view of the same array in the same arguments (BA1 with
+// SEM125; review F1 of BORROW-M4; it exited 7).
+module Main;
+func Pass(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func View(bytes: [u8; 4]): Span[u8] { return bytes.AsSpan(); }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Two(x: MutableSpan[u8], y: Span[u8]): i32 { return i32.From(ReadX(x)) + i32.From(ReadS(y)) - 42; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    return Two(Pass(take a.AsMutableSpan()), View(a));
+}

@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 8:62
+// A view of a local passed through a generic Take identity escapes when returned
+// (H-04; it built a dangling view).
+module Main;
+func PassG[T](take x: T): T { return x; }
+func Make(): MutableSpan[u8] { var local: [u8; 4] = [42; 4]; return PassG(take local.AsMutableSpan()); }
+export func Main(): i32 { let v = Make(); return i32.Truncate(v.Count()) + 38; }

@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// The reproduction's transfer used alone, with no conflicting use while p lives,
+// builds and runs (TAKE-VIEW-RETURN-LOAN-001).
+module Main;
+func Pass(take a: MutableSpan[u8]): MutableSpan[u8] { return a; }
+func View(bytes: OwnedArray[u8]): Span[u8] { return bytes.AsSpan(); }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var list = List[u8].Create(4);
+    list.AddReserved(21); list.AddReserved(7); list.AddReserved(7); list.AddReserved(7);
+    var bytes = OwnedArray[u8].FromList(take list);
+    let p = Pass(take bytes.AsMutableSpan());
+    let first: u8 = match p.GetChecked(0) { .None => 9, .Some(v) => v, };
+    let shared = View(bytes);
+    let second: u8 = match shared.GetChecked(0) { .None => 9, .Some(v) => v, };
+    return i32.From(first) + i32.From(second);
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }

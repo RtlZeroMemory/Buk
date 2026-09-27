@@ -926,14 +926,17 @@ module internal MirBorrow =
 
             relations
             |> Option.map (fun relations ->
-                method'.HasReceiver, method'.ResultType, relations, appliedAccessSummary false method'.AccessSummary)
+                interfaceMethodSignature method',
+                method'.ResultType,
+                relations,
+                appliedAccessSummary false method'.AccessSummary)
         | _ -> None
 
     let private callable (context: BorrowCallFacts) target arguments =
         match Map.tryFind target context.Functions with
         | Some callee ->
             Some(
-                callee.HasReceiver,
+                functionSignature callee,
                 callee.ResultType,
                 callee.Relations,
                 appliedAccessSummary
@@ -944,7 +947,7 @@ module internal MirBorrow =
         | None ->
             Map.tryFind target context.Imports
             |> Option.map (fun callee ->
-                callee.HasReceiver,
+                importedSignature callee,
                 callee.ResultType,
                 callee.Relations,
                 appliedAccessSummary
@@ -966,7 +969,7 @@ module internal MirBorrow =
                 let accessSummary = AccessSummary.environmentAsFirstParameter contract.AccessSummary
 
                 Some(
-                    false,
+                    callableArgumentSignature contract,
                     contract.ResultType,
                     relations,
                     appliedAccessSummary false accessSummary,
@@ -985,8 +988,8 @@ module internal MirBorrow =
         | Some(MirInterfaceInvokePanic(subject, interfaceId, target, arguments, _, _, interfaceArguments))
         | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, target, arguments, _, _, _, interfaceArguments)) ->
             effectiveInterfaceRelations context subject interfaceId interfaceArguments target
-            |> Option.map (fun (hasReceiver, resultType, relations, accessSummary) ->
-                hasReceiver, resultType, relations, accessSummary, arguments)
+            |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
+                signature, resultType, relations, accessSummary, arguments)
         | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callableValue context.Calls callable arguments
         | _ -> None
 
@@ -1375,8 +1378,8 @@ module internal MirBorrow =
         | MirCall(target, arguments) -> callable target arguments
         | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
             effectiveInterfaceRelations subject interfaceId interfaceArguments target
-            |> Option.map (fun (hasReceiver, resultType, relations, accessSummary) ->
-                hasReceiver, resultType, relations, accessSummary, arguments)
+            |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
+                signature, resultType, relations, accessSummary, arguments)
         | MirCallableCall(callable, arguments) -> callableValue boundaryFacts.Calls callable arguments
         | _ -> None
 
@@ -1899,6 +1902,25 @@ module internal MirBorrow =
     // marks call results the caller resolves itself (their relation descriptors);
     // other leaves reached through a local report that local's load. Each result is
     // (origin, carrier prefix, selection, where it was found; see RecoveredOrigin).
+    let private boundaryArgument (signature: BoundarySignature) (arguments: MirValue list) boundary =
+        match boundary.Root with
+        | ReceiverRoot when signature.HasReceiver -> Some 0
+        | ParameterRoot index when index >= 0 -> Some(index + if signature.HasReceiver then 1 else 0)
+        | _ -> None
+        |> Option.bind (fun index -> List.tryItem index arguments)
+
+    /// BA1: the arguments whose supplied values a call's result carries (its transfer
+    /// sources, RelationDescriptor.transfers), each with the result path it backs and
+    /// the source path. A transfer lends nothing: consumers follow the argument value.
+    let private resultTransfers ((signature: BoundarySignature), _, relations, _, arguments: MirValue list) =
+        RelationDescriptor.transfers signature relations
+        |> List.choose (fun (target, source) ->
+            match target.Root with
+            | ResultRoot ->
+                boundaryArgument signature arguments source
+                |> Option.map (fun argument -> target, source, argument)
+            | _ -> None)
+
     let rec private recoverBorrowValues
         (context: BorrowRecoveryFacts)
         (reportsCall: MirValue -> bool)
@@ -2010,7 +2032,7 @@ module internal MirBorrow =
                     | _ -> directCall value
 
                 call
-                |> Option.bind (fun (hasReceiver, _, relations, _, arguments) ->
+                |> Option.bind (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
                     let sources =
                         RelationDescriptor.relations relations
                         |> List.collect (function
@@ -2028,9 +2050,9 @@ module internal MirBorrow =
                             (fun state source ->
                                 let index =
                                     match source.Root, source.Path with
-                                    | ReceiverRoot, [] when hasReceiver -> Some 0
+                                    | ReceiverRoot, [] when signature.HasReceiver -> Some 0
                                     | ParameterRoot index, [] when index >= 0 ->
-                                        Some(index + if hasReceiver then 1 else 0)
+                                        Some(index + if signature.HasReceiver then 1 else 0)
                                     | _ -> None
 
                                 let storage =
@@ -2049,6 +2071,28 @@ module internal MirBorrow =
 
                                 Option.map2 (@) state storage)
                             (Some []))
+
+        // BA1: the argument values whose dependencies a call's result carries, each
+        // with the result path it backs and the path of the argument it transfers
+        // (RelationDescriptor.transfers). No loan of the argument's storage is involved:
+        // recovery continues into the supplied value, as through an alias.
+        let transferredArguments (value: MirValue) =
+            let call =
+                match value.Kind with
+                | MirInvokeSuccess predecessor ->
+                    Map.tryFind predecessor graph.BlocksById
+                    |> Option.bind (fun block -> terminatorCall block.Terminator)
+                | _ -> directCall value
+
+            match call with
+            | Some((_, resultType, _, _, _) as call) ->
+                resultTransfers call
+                |> List.choose (fun (target, source, argument) ->
+                    Option.map2
+                        (fun resultPath argumentPath -> resultPath, argument, argumentPath)
+                        (appendProjections resultType target.Path [])
+                        (appendProjections argument.Type source.Path []))
+            | None -> []
 
         let pending =
             Stack<
@@ -2087,6 +2131,8 @@ module internal MirBorrow =
 
             let push (child, prefix, selection) =
                 pending.Push(child, prefix, selection, at, fallback, visiting)
+
+            let transfers = transferredArguments value
 
             match compilerKnownLoan value, value.Kind with
             | _, MirUnary(MirPointerRead, operand) when canCarryBorrow Set.empty value.Type ->
@@ -2129,6 +2175,16 @@ module internal MirBorrow =
                 | Some path when selectedCarrier prefix selection path |> Option.isNone -> ()
                 | _ -> found.Add(value, prefix, selection, recoveredAt fallback at)
             | _, MirBinary(_, MirMutableSpanSplitAt, _) -> found.Add(value, prefix, selection, recoveredAt fallback at)
+            | _ when not transfers.IsEmpty ->
+                if reportsCall value then
+                    found.Add(value, prefix, selection, recoveredAt fallback at)
+
+                for resultPath, argument, argumentPath in transfers do
+                    if startsWith resultPath selection then
+                        push (argument, prefix, argumentPath @ List.skip resultPath.Length selection)
+                    else
+                        selectedCarrier prefix selection resultPath
+                        |> Option.iter (fun prefix -> push (argument, prefix, argumentPath))
             | _ when reportsCall value -> found.Add(value, prefix, selection, recoveredAt fallback at)
             | _, MirLoadLocal local when canCarryBorrow Set.empty value.Type ->
                 let paths =
@@ -2390,23 +2446,25 @@ module internal MirBorrow =
                         match passed.Kind with
                         | MirCall(target, arguments) ->
                             callable target arguments
-                            |> Option.map (fun (hasReceiver, _, relations, _, arguments) ->
-                                hasReceiver, relations, arguments)
+                            |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
+                                signature, relations, arguments)
                         | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
                             effectiveInterfaceRelations subject interfaceId interfaceArguments target
-                            |> Option.map (fun (hasReceiver, _, relations, _) -> hasReceiver, relations, arguments)
+                            |> Option.map (fun ((signature: BoundarySignature), _, relations, _) ->
+                                signature, relations, arguments)
                         | MirCallableCall(callable, arguments) ->
                             callableValue context.Boundary.Calls callable arguments
-                            |> Option.map (fun (_, _, relations, _, arguments) -> false, relations, arguments)
+                            |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
+                                signature, relations, arguments)
                         | MirInvokeSuccess predecessor ->
                             Map.tryFind predecessor blocks
                             |> Option.bind (fun block -> terminatorCall block.Terminator)
-                            |> Option.map (fun (hasReceiver, _, relations, _, arguments) ->
-                                hasReceiver, relations, arguments)
+                            |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
+                                signature, relations, arguments)
                         | _ -> None
 
                     call
-                    |> Option.bind (fun (hasReceiver, relations, arguments) ->
+                    |> Option.bind (fun ((signature: BoundarySignature), relations, arguments) ->
                         RelationDescriptor.relations relations
                         |> List.choose (function
                             | SharedBorrow(({ Root = ResultRoot } as result), [ source ])
@@ -2420,8 +2478,9 @@ module internal MirBorrow =
                             | [ (source, suffix) ] ->
                                 let index =
                                     match source.Root with
-                                    | ReceiverRoot when hasReceiver -> Some 0
-                                    | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+                                    | ReceiverRoot when signature.HasReceiver -> Some 0
+                                    | ParameterRoot index when index >= 0 ->
+                                        Some(index + if signature.HasReceiver then 1 else 0)
                                     | _ -> None
 
                                 index
@@ -2441,23 +2500,16 @@ module internal MirBorrow =
 
 
     // The argument a boundary place's root names.
-    let private boundaryArgument hasReceiver (arguments: MirValue list) boundary =
-        match boundary.Root with
-        | ReceiverRoot when hasReceiver -> Some 0
-        | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
-        | _ -> None
-        |> Option.bind (fun index -> List.tryItem index arguments)
-
-    let private boundaryPlace (context: BorrowOriginFacts) hasReceiver arguments boundary =
+    let private boundaryPlace (context: BorrowOriginFacts) signature arguments boundary =
         let valueBoundary = valueBoundaryAt context Set.empty
 
-        boundaryArgument hasReceiver arguments boundary
+        boundaryArgument signature arguments boundary
         |> Option.bind (fun argument -> valueBoundary argument boundary.Path)
 
 
     // A string literal's bytes are static data: a result that borrows such an argument
     // is backed by storage that outlives every local, so the call issues no loan for it.
-    let private staticBoundary (context: BorrowOriginFacts) hasReceiver (arguments: MirValue list) boundary =
+    let private staticBoundary (context: BorrowOriginFacts) signature (arguments: MirValue list) boundary =
         let rec literal (value: MirValue) =
             match value.Kind with
             | _ when MirValue.isStaticConstant value -> true
@@ -2467,14 +2519,14 @@ module internal MirBorrow =
                 let source = snapshotSource ignore context.Snapshots Set.empty value
                 source <> value && literal source
 
-        boundaryArgument hasReceiver arguments boundary |> Option.exists literal
+        boundaryArgument signature arguments boundary |> Option.exists literal
 
     // BA2: a result that borrows a closure argument's environment, which is a temporary
     // of the call, borrows the places the closure captures by Look or Change. None,
     // so the call still refuses the borrowed temporary (SEM354), when the argument is
     // not a closure literal or the closure owns a captured value (a Take or copy
     // capture), whose storage ends with the environment.
-    let private closureEnvironmentPlaces (context: BorrowOriginFacts) hasReceiver arguments boundary =
+    let private closureEnvironmentPlaces (context: BorrowOriginFacts) signature arguments boundary =
         let place = place context.Boundary.Calls.Definitions
 
         let rec environment (value: MirValue) =
@@ -2493,7 +2545,7 @@ module internal MirBorrow =
                 if source <> value then environment source else None
 
         match boundary.Path with
-        | [] -> boundaryArgument hasReceiver arguments boundary |> Option.bind environment
+        | [] -> boundaryArgument signature arguments boundary |> Option.bind environment
         | _ -> None
 
 
@@ -2605,8 +2657,9 @@ module internal MirBorrow =
 
         walk [] root
 
-    let borrowsResult (_, _, relations, _, _) =
-        RelationDescriptor.relations relations
+    let borrowsResult ((signature: BoundarySignature), _, relations, _, _) =
+        RelationDescriptor.lending signature relations
+        |> RelationDescriptor.relations
         |> List.exists (function
             | SharedBorrow({ Root = ResultRoot }, _)
             | ExclusiveBorrow({ Root = ResultRoot }, _)
@@ -2622,6 +2675,11 @@ module internal MirBorrow =
         |> List.exists (function
             | Owned { Root = ResultRoot; Path = [] } -> true
             | _ -> false)
+
+    /// Whether a call's facts describe its result: owned, lending or transferring (BA1).
+    /// A described result carries no argument's loans beyond what the facts name.
+    let describesResult call =
+        ownsResult call || borrowsResult call || not (resultTransfers call).IsEmpty
 
 
     let eventPlace =
@@ -3317,7 +3375,7 @@ module internal MirBorrow =
 
                 for recovered, prefix, selection, origin in recoveredValues do
                     match resolvedCall recovered with
-                    | Some(hasReceiver, resultType, relations, _, arguments) ->
+                    | Some(signature, resultType, relations, _, arguments) ->
                         let returnedExclusiveLoans = Dictionary<BoundaryPlace, LoanId list>()
                         let unselectedTargets = HashSet<BoundaryPlace>()
 
@@ -3386,12 +3444,12 @@ module internal MirBorrow =
 
                                     loanKills.Add(guard, pointId)
 
-                            match boundaryPlace hasReceiver arguments sourceBoundary, carrierFor target with
+                            match boundaryPlace signature arguments sourceBoundary, carrierFor target with
                             | _, Some None -> unselectedTargets.Add target |> ignore
                             | Some source, Some(Some carrier) when afterPoint.IsSome -> issue source carrier
-                            | None, _ when staticBoundary hasReceiver arguments sourceBoundary -> ()
+                            | None, _ when staticBoundary signature arguments sourceBoundary -> ()
                             | None, Some(Some carrier) when afterPoint.IsSome ->
-                                match closureEnvironmentPlaces hasReceiver arguments sourceBoundary with
+                                match closureEnvironmentPlaces signature arguments sourceBoundary with
                                 | Some sources -> sources |> List.iter (fun source -> issue source carrier)
                                 | None -> rejectTemporary pointId
                             | None, Some _ -> rejectTemporary pointId
@@ -3399,7 +3457,10 @@ module internal MirBorrow =
                                 RecoveryProblem.set recoveryProblem
                                 <| Some "MIR061 invalid imported boundary place"
 
-                        let boundaryRelations = RelationDescriptor.relations relations
+                        // A transfer source issues no loan of its argument (BA1): the
+                        // supplied value's own loans reach this store through recovery.
+                        let boundaryRelations =
+                            RelationDescriptor.lending signature relations |> RelationDescriptor.relations
 
                         for relation in boundaryRelations do
                             match relation with
@@ -3653,11 +3714,11 @@ module internal MirBorrow =
             RelationDescriptor.relations function'.Relations
             |> List.contains (InvalidatedBy(boundary, expected))
 
-        let authenticateCallEvents pointId (hasReceiver, _, relations, _, arguments) =
+        let authenticateCallEvents pointId ((signature: BoundarySignature), _, relations, _, arguments) =
             RelationDescriptor.relations relations
             |> List.iter (function
                 | InvalidatedBy(target, event) when target = eventPlace event ->
-                    boundaryPlace hasReceiver arguments target
+                    boundaryPlace signature arguments target
                     |> Option.bind callerBoundary
                     |> Option.iter (fun boundary ->
                         if not (exportsEvent boundary event) then
@@ -3681,7 +3742,7 @@ module internal MirBorrow =
             | MirPass(_, _, _, _, nested) -> lendsLocalStorage nested
             | _ -> lentBorrowCapable value.Type
 
-        let rejectLentChange pointId (hasReceiver, _, relations, _, arguments: MirValue list) =
+        let rejectLentChange pointId ((signature: BoundarySignature), _, relations, _, arguments: MirValue list) =
             let rec changedPlaces visited (value: MirValue) =
                 if Set.contains value visited then
                     []
@@ -3718,14 +3779,14 @@ module internal MirBorrow =
                 |> List.iter (fun root ->
                     let index =
                         match root.Root with
-                        | ReceiverRoot when hasReceiver -> Some 0
-                        | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+                        | ReceiverRoot when signature.HasReceiver -> Some 0
+                        | ParameterRoot index when index >= 0 -> Some(index + if signature.HasReceiver then 1 else 0)
                         | _ -> None
 
                     match index |> Option.bind (fun index -> List.tryItem index arguments) with
                     | Some({ Kind = MirPass(_, Look, _, _, passed) }) when lendsLocalStorage passed ->
                         // The whole argument place, through any sequencing snapshot.
-                        boundaryPlace hasReceiver arguments root
+                        boundaryPlace signature arguments root
                         |> Option.filter (fun lent -> changed |> List.exists (Relations.placeOverlaps lent))
                         |> Option.iter (fun lent ->
                             RecoveryProblem.setRule
@@ -3788,11 +3849,15 @@ module internal MirBorrow =
                     | MirClosedThunk _ -> capturedBorrows value
                     | _ ->
                         match resolvedCall value with
-                        | Some((hasReceiver, _, relations, _, nestedArguments) as call) when borrowsResult call ->
-                            // The call's result borrows the argument places its result
-                            // relation names, exclusively for an ExclusiveBorrow.
+                        | Some((signature, _, relations, _, nestedArguments) as call) when
+                            borrowsResult call || not (resultTransfers call).IsEmpty
+                            ->
+                            // The call's result borrows the argument places its lending
+                            // relation names, exclusively for an ExclusiveBorrow, and
+                            // carries what its transfer arguments created (BA1).
                             let results =
-                                RelationDescriptor.relations relations
+                                RelationDescriptor.lending signature relations
+                                |> RelationDescriptor.relations
                                 |> List.collect (function
                                     | ExclusiveBorrow({ Root = ResultRoot }, sources) ->
                                         sources |> List.map (fun source -> source, true)
@@ -3801,7 +3866,7 @@ module internal MirBorrow =
                                         sources |> List.map (fun source -> source, false)
                                     | _ -> [])
                                 |> List.choose (fun (source, exclusive) ->
-                                    boundaryPlace hasReceiver nestedArguments source
+                                    boundaryPlace signature nestedArguments source
                                     |> Option.map (fun place -> place, exclusive))
                                 // One result: several facts about one source are one borrow.
                                 |> List.groupBy fst
@@ -3937,8 +4002,8 @@ module internal MirBorrow =
                     mutableLocals
                     (fun value ->
                         resolvedCall value
-                        |> Option.map (fun (hasReceiver, resultType, relations, _, arguments) ->
-                            hasReceiver, resultType, relations, arguments, isForeignCall value))
+                        |> Option.map (fun ((signature: BoundarySignature), resultType, relations, _, arguments) ->
+                            signature, resultType, relations, arguments, isForeignCall value))
                     false
                     function'
             with
@@ -4158,7 +4223,8 @@ module internal MirBorrow =
                     && (resolvedCall returnedValue |> Option.exists borrowsResult)
                     && (valuePlaces returnedValue |> List.exists (carries carrier)))
 
-            (RelationDescriptor.relations function'.Relations
+            (RelationDescriptor.lending (functionSignature function') function'.Relations
+             |> RelationDescriptor.relations
              |> List.exists (function
                  | SharedBorrow(({ Root = ResultRoot } as target), sources) when
                      issue.Kind = SharedLoan || issue.Kind = ExclusiveLoan
@@ -4187,9 +4253,11 @@ module internal MirBorrow =
         let graph =
             graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs function'
 
+        // A Take parameter's storage dies with the callee: a result backed by it
+        // escapes, although its supplied value's dependencies may transfer (BA1).
         let isLocalSource (source: Place) =
             function'.Parameters
-            |> List.exists (fun parameter -> parameter.LocalId = source.Root)
+            |> List.exists (fun parameter -> parameter.LocalId = source.Root && parameter.Mode <> Take)
             |> not
 
         // Whether a returned or failed value is backed by one of this function's own
@@ -4237,7 +4305,7 @@ module internal MirBorrow =
                         | Some(operand, _, _) -> scan visited operand
                         | None ->
                             match resolvedCall origin with
-                            | Some(hasReceiver, _, relations, _, arguments) ->
+                            | Some(signature, _, relations, _, arguments) ->
                                 let sources =
                                     RelationDescriptor.relations relations
                                     |> List.collect (function
@@ -4254,14 +4322,14 @@ module internal MirBorrow =
                                 else
                                     sources
                                     |> List.tryPick (fun boundary ->
-                                        if staticBoundary hasReceiver arguments boundary then
+                                        if staticBoundary signature arguments boundary then
                                             None
                                         else
                                             let index =
                                                 match boundary.Root with
-                                                | ReceiverRoot when hasReceiver -> Some 0
+                                                | ReceiverRoot when signature.HasReceiver -> Some 0
                                                 | ParameterRoot index when index >= 0 ->
-                                                    Some(index + if hasReceiver then 1 else 0)
+                                                    Some(index + if signature.HasReceiver then 1 else 0)
                                                 | _ -> None
 
                                             match
@@ -4905,6 +4973,40 @@ module internal MirBorrow =
             |> List.iter (fun declaration -> loanKills.Add(issue.Loan, declaration))
 
         for pointId, afterPoint, _, roots in entries do
+            // The child's reservation of one place: exclusive (a Change) or shared.
+            let reserve exclusive source =
+                let loan = LoanId.create state.NextLoan
+                state.NextLoan <- state.NextLoan + 1
+
+                if exclusive then
+                    structuredReservations.Add
+                        { Loan = loan
+                          Place = source
+                          ReservedAt = pointId
+                          ActivatedAt = afterPoint |> Option.orElse (Some pointId)
+                          CompletedAt = None }
+                else
+                    structuredSharedLoans.Add loan |> ignore
+
+                    issues.Add(
+                        { Loan = loan
+                          Origin = OriginId.create (LoanId.value loan)
+                          Place = source
+                          Kind = SharedLoan
+                          Point = pointId },
+                        ResizeArray [ source ]
+                    )
+
+                loan
+
+            let carrying (captured: Place) =
+                issues
+                |> Seq.filter (fun (_, carriers) ->
+                    carriers
+                    |> Seq.exists (fun carrier -> carries carrier captured || carries captured carrier))
+                |> Seq.map fst
+                |> Seq.toList
+
             for value in roots |> List.collect values do
                 match value.Kind with
                 | MirBinary(_, MirStructuredChildStart _, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
@@ -4913,41 +5015,39 @@ module internal MirBorrow =
                         | MirPass(_, (Look | Change as mode), _, _, passed) ->
                             place [] passed
                             |> Option.iter (fun captured ->
-                                let source =
-                                    issues
-                                    |> Seq.tryPick (fun (issue, carriers) ->
-                                        if
-                                            (mode <> Change || issue.Kind = ExclusiveLoan)
-                                            && (carriers
-                                                |> Seq.exists (fun carrier ->
-                                                    carries carrier captured || carries captured carrier))
-                                        then
-                                            Some issue.Place
-                                        else
-                                            None)
-                                    |> Option.defaultValue captured
+                                carrying captured
+                                |> List.tryFind (fun issue -> mode <> Change || issue.Kind = ExclusiveLoan)
+                                |> Option.map _.Place
+                                |> Option.defaultValue captured
+                                |> reserve (mode = Change)
+                                |> ignore)
+                        // A Take capture transfers the taken value into the child (BA1):
+                        // the child holds every dependency the value carries, so each
+                        // lending loan it carries is reserved for the child, exclusively
+                        // when it is exclusive, as one authority with that loan. Another
+                        // dependency (backing, an event) rides with a lending loan of the
+                        // same place, or else is held shared. A value that carries no
+                        // loan borrows nothing.
+                        | MirPass(_, Take, _, _, passed) ->
+                            place [] passed
+                            |> Option.iter (fun captured ->
+                                let carried = carrying captured
 
-                                let loan = LoanId.create state.NextLoan
-                                state.NextLoan <- state.NextLoan + 1
+                                let lent (issue: LoanIssue) =
+                                    issue.Kind = ExclusiveLoan || issue.Kind = SharedLoan
 
-                                if mode = Change then
-                                    structuredReservations.Add
-                                        { Loan = loan
-                                          Place = source
-                                          ReservedAt = pointId
-                                          ActivatedAt = afterPoint |> Option.orElse (Some pointId)
-                                          CompletedAt = None }
-                                else
-                                    structuredSharedLoans.Add loan |> ignore
-
-                                    issues.Add(
-                                        { Loan = loan
-                                          Origin = OriginId.create (LoanId.value loan)
-                                          Place = source
-                                          Kind = SharedLoan
-                                          Point = pointId },
-                                        ResizeArray [ source ]
-                                    ))
+                                for issue in carried do
+                                    if lent issue then
+                                        let loan = reserve (issue.Kind = ExclusiveLoan) issue.Place
+                                        state.SameAuthorityLoans.Add(issue.Loan, loan)
+                                    elif
+                                        not (
+                                            carried
+                                            |> List.exists (fun other ->
+                                                lent other && Relations.placeOverlaps other.Place issue.Place)
+                                        )
+                                    then
+                                        reserve false issue.Place |> ignore)
                         | _ -> ()
                 | _ -> ()
 
@@ -5023,11 +5123,11 @@ module internal MirBorrow =
         // initializer borrows: the argument's loans already cover that backing, and
         // an access resolved there would conflict with the very loan the call uses.
         // An argument with no place (a computed value) keeps the relation boundary.
-        let argumentAccessPlace hasReceiver (arguments: MirValue list) (target: BoundaryPlace) =
+        let argumentAccessPlace (signature: BoundarySignature) (arguments: MirValue list) (target: BoundaryPlace) =
             let index =
                 match target.Root with
-                | ReceiverRoot when hasReceiver -> Some 0
-                | ParameterRoot index when index >= 0 -> Some(index + if hasReceiver then 1 else 0)
+                | ReceiverRoot when signature.HasReceiver -> Some 0
+                | ParameterRoot index when index >= 0 -> Some(index + if signature.HasReceiver then 1 else 0)
                 | _ -> None
 
             let passed =
@@ -5046,14 +5146,14 @@ module internal MirBorrow =
                     |> Option.map (fun projections ->
                         { argumentPlace with
                             Projections = projections }))
-                |> Option.orElseWith (fun () -> boundaryPlace hasReceiver arguments target)
-            | _ -> boundaryPlace hasReceiver arguments target
+                |> Option.orElseWith (fun () -> boundaryPlace signature arguments target)
+            | _ -> boundaryPlace signature arguments target
 
         let addArgumentAccesses pointId call (arguments: MirValue list) =
             let stableReceiver =
                 call
-                |> Option.exists (fun (hasReceiver, _, relations, _, _) ->
-                    if not hasReceiver then
+                |> Option.exists (fun ((signature: BoundarySignature), _, relations, _, _) ->
+                    if not signature.HasReceiver then
                         false
                     else
                         let relations = RelationDescriptor.relations relations
@@ -5079,12 +5179,12 @@ module internal MirBorrow =
 
             match
                 call
-                |> Option.bind (fun (hasReceiver, _, _, summary, _) ->
-                    summary |> Option.map (fun value -> hasReceiver, value))
+                |> Option.bind (fun ((signature: BoundarySignature), _, _, summary, _) ->
+                    summary |> Option.map (fun value -> signature, value))
             with
-            | Some(hasReceiver, summary) ->
+            | Some(signature, summary) ->
                 for access in AccessSummary.accesses summary do
-                    match argumentAccessPlace hasReceiver arguments access.Target with
+                    match argumentAccessPlace signature arguments access.Target with
                     | Some place ->
                         let kind =
                             match access.AccessKind with
@@ -5128,11 +5228,11 @@ module internal MirBorrow =
                                   Kind = MoveAccess })
                     | _ -> ()
 
-        let addBoundaryEventAccesses pointId (hasReceiver, _, relations, _, arguments) =
+        let addBoundaryEventAccesses pointId ((signature: BoundarySignature), _, relations, _, arguments) =
             RelationDescriptor.relations relations
             |> List.iter (function
                 | InvalidatedBy(target, event) when target = eventPlace event ->
-                    boundaryPlace hasReceiver arguments target
+                    boundaryPlace signature arguments target
                     |> Option.iter (fun place ->
                         accesses.Add
                             { Point = pointId
@@ -5140,11 +5240,11 @@ module internal MirBorrow =
                               Kind = eventAccessKind event })
                 | _ -> ())
 
-        let addBoundaryCrossingDemands pointId (hasReceiver, _, relations, _, arguments) =
+        let addBoundaryCrossingDemands pointId ((signature: BoundarySignature), _, relations, _, arguments) =
             RelationDescriptor.relations relations
             |> List.iter (function
                 | CrossingRequirement(target, fact) ->
-                    boundaryPlace hasReceiver arguments target
+                    boundaryPlace signature arguments target
                     |> Option.iter (fun place ->
                         crossingDemands.Add
                             { Point = pointId
@@ -5187,7 +5287,9 @@ module internal MirBorrow =
         // so evaluating it reads nothing more (BR-54). Every other argument is read where
         // the caller evaluates it: a Look argument passed by value is copied at the call,
         // whatever the summary says. Without a summary every argument is read.
-        let readArguments (hasReceiver, _, relations, summary: AccessSummary option, arguments: MirValue list) =
+        let readArguments
+            ((signature: BoundarySignature), _, relations, summary: AccessSummary option, arguments: MirValue list)
+            =
             match summary with
             | None -> arguments
             | Some _ ->
@@ -5201,7 +5303,7 @@ module internal MirBorrow =
                 let passing =
                     MirParameterPassing.ofSignature
                         borrowCapable
-                        hasReceiver
+                        signature.HasReceiver
                         modes
                         (arguments |> List.map _.Type)
                         relations
@@ -5562,8 +5664,20 @@ module internal MirBorrow =
                         loanUses
                         @ [ for issue, _ in issues do
                                 if structuredSharedLoans.Contains issue.Loan then
+                                    // A child's shared loan is used by the later accesses of
+                                    // its place, never by those before the child starts.
+                                    let after =
+                                        reachableIn
+                                            "structured shared loan uses"
+                                            successorsByPoint
+                                            (fun _ -> false)
+                                            issue.Point
+
                                     for access in accesses do
-                                        if Relations.placeOverlaps issue.Place access.Place then
+                                        if
+                                            Relations.placeOverlaps issue.Place access.Place
+                                            && after.Contains access.Point
+                                        then
                                             yield issue.Loan, access.Point ]
                       LoanKills = loanKills |> Seq.toList
                       ChangeReservations = structuredReservations |> Seq.toList
@@ -5955,8 +6069,7 @@ module internal MirBorrow =
             let borrowedArguments = arguments |> List.filter carriesImportedLoan
 
             not borrowedArguments.IsEmpty
-            && (not (ownsResult call)
-                && not (borrowsResult call)
+            && (not (describesResult call)
                 && (canCarryBorrow Set.empty resultType
                     // Ordinary safe bodies and nominal implementations independently
                     // reject incoming backing stored into Change state below. A
@@ -6035,6 +6148,8 @@ module internal MirBorrow =
                         && (nested = borrowed || scalarProjectionOf borrowed nested)
                     | _ -> false
 
+            // A call's transfer argument is carried by its result (BA1), as a field
+            // of a product is.
             let rec directlyCarries (borrowed: MirValue) (value: MirValue) =
                 value = borrowed
                 || (match value.Kind with
@@ -6046,7 +6161,15 @@ module internal MirBorrow =
                     | MirSumCase(_, _, values)
                     | MirFixedArrayValue values -> values |> List.exists (directlyCarries borrowed)
                     | MirFixedArrayRepeat(value, _) -> directlyCarries borrowed value
-                    | _ -> false)
+                    | _ ->
+                        resolvedCall value
+                        |> Option.exists (
+                            resultTransfers
+                            >> List.exists (fun (_, _, argument) ->
+                                match argument.Kind with
+                                | MirPass(_, Take, _, _, nested) -> directlyCarries borrowed nested
+                                | _ -> directlyCarries borrowed argument)
+                        ))
 
             let returnedDirectly borrowed =
                 blocks

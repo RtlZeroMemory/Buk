@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// Transfer composes through nested wrappers: a generic identity of a struct built
+// by a Take wrapper of a Take identity still carries the view's loan (BA1).
+module Main;
+struct W { S: MutableSpan[u8]; }
+func Pass(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func Wrap(take s: MutableSpan[u8]): W { return W { S: s }; }
+func PassG[T](take x: T): T { return x; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let w = PassG(take Wrap(take Pass(take a.AsMutableSpan())));
+    a[0] = 7;
+    let item: u8 = match w.S.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

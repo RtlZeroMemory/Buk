@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 16:5
+// A Copy view passed to a Take parameter without take stays usable, and both copies
+// keep the view's loan: the result conflicts with a later write (BA1).
+module Main;
+func PassS(take s: Span[u8]): Span[u8] { return s; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let s = a.AsSpan();
+    let p = PassS(s);
+    let first = ReadS(s);
+    a[0] = 7;
+    return i32.From(ReadS(p)) + i32.From(first) - 42;
+}

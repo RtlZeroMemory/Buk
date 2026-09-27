@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Take source whose type carries no borrow drops out of the generic identity's
+// application. The scalar result is independent of the array it was read from, and
+// an owned struct moved through the identity borrows nothing (BA1 substitution).
+module Main;
+struct B { Bytes: [u8; 4]; }
+func IdG[T](take x: T): T { return x; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [40; 4];
+    let k = IdG(a[0]);
+    a[0] = 0;
+    var b = IdG(take B { Bytes: [1; 4] });
+    b.Bytes[1] = 2;
+    return i32.From(k) + i32.From(a[0]) + i32.From(b.Bytes[1]);
+}

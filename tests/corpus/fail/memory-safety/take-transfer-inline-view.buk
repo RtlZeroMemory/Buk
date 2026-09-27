@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:5
+// A view created inline in a Take argument and returned by a relation-less callee
+// keeps its loan (BA1 transfer source, H-04; it exited 7).
+module Main;
+func Pass(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let p = Pass(take a.AsMutableSpan());
+    a[0] = 7;
+    let item: u8 = match p.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

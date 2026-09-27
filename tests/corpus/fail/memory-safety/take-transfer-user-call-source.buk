@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// An exclusive borrowing-call result passed by take keeps its loan: the write
+// conflicts (SEM202), and the transfer is not an escape (H-26; it reported SEM351).
+module Main;
+struct B { Bytes: [u8; 4]; }
+func ExclOf(change x: B): MutableSpan[u8] { return x.Bytes.AsMutableSpan(); }
+func IdX(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4] };
+    let v = IdX(take ExclOf(change b));
+    b.Bytes[0] = 7;
+    return i32.From(ReadX(v));
+}

@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Copy view passed to a Take parameter without take survives: both copies read
+// the array while nothing writes it (BA1).
+module Main;
+func PassS(take s: Span[u8]): Span[u8] { return s; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [21; 4];
+    let s = a.AsSpan();
+    let p = PassS(s);
+    let total = ReadS(s) + ReadS(p);
+    a[0] = 0;
+    return i32.From(total) + i32.From(a[0]);
+}

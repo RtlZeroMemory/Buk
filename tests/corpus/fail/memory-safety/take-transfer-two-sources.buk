@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 20:5
+// expect-error: SEM202 @ 20:5
+// expect-error: SEM202 @ 20:5
+// A result that may come from either of two Take sources carries the loans of both
+// views, so a write to the second array while the result lives conflicts (BA1).
+module Main;
+func Pick(take left: MutableSpan[u8], take right: MutableSpan[u8], first: bool): MutableSpan[u8]
+{
+    if first { return left; }
+    return right;
+}
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    let p = Pick(take a.AsMutableSpan(), take b.AsMutableSpan(), false);
+    b[0] = 7;
+    return i32.From(ReadX(p));
+}

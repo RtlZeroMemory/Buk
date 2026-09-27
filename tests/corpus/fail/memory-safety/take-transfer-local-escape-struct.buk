@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 9:48
+// A view of a local wrapped by a Take constructor function escapes in the returned
+// struct's field (H-14; it stopped with MIR062).
+module Main;
+struct W { S: Span[u8]; }
+func Wrap(take s: Span[u8]): W { return W { S: s }; }
+func Make(): W { let local: [u8; 4] = [42; 4]; return Wrap(take local.AsSpan()); }
+export func Main(): i32 { let w = Make(); return i32.Truncate(w.S.Count()) + 38; }

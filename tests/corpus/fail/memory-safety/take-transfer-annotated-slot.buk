@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// The annotated slot's result carries the transferred view's loan: a write to that
+// array while the result lives conflicts (BA1).
+module Main;
+interface Chooser { func Pick(change self, take s: MutableSpan[u8]): MutableSpan[u8] [backed_by(result, s)]; }
+struct B { Bytes: [u8; 4]; }
+conform B to Chooser { func Pick(change self, take s: MutableSpan[u8]): MutableSpan[u8] { return s; } }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var b = B { Bytes: [1; 4] };
+    var other: [u8; 4] = [42; 4];
+    let p = b.Pick(take other.AsMutableSpan());
+    other[0] = 7;
+    return i32.From(ReadX(p));
+}

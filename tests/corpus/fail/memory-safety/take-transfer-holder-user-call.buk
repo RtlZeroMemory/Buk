@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 22:12
+// The user-call source form of the reproduction gets the inline form's verdict: an
+// exclusive call result passed by take keeps its loan of the owned array.
+module Main;
+func Pass(take a: MutableSpan[u8]): MutableSpan[u8] { return a; }
+func Tail(change bytes: OwnedArray[u8]): MutableSpan[u8] { return bytes.AsMutableSpan(); }
+func View(bytes: OwnedArray[u8]): Span[u8] { return bytes.AsSpan(); }
+func Two(a: MutableSpan[u8], b: Span[u8]): i32
+{
+    let left: u8 = match a.GetChecked(0) { .None => 9, .Some(v) => v, };
+    let right: u8 = match b.GetChecked(0) { .None => 9, .Some(v) => v, };
+    return i32.From(left) + i32.From(right) + 28;
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var list = List[u8].Create(4);
+    list.AddReserved(7); list.AddReserved(7); list.AddReserved(7); list.AddReserved(7);
+    var bytes = OwnedArray[u8].FromList(take list);
+    let p = Pass(take Tail(change bytes));
+    return Two(p, View(bytes));
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }

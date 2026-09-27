@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 8:55
+// A shared view of a local passed through a Take identity escapes when returned
+// (H-14; it stopped with MIR062).
+module Main;
+func Pass(take s: Span[u8]): Span[u8] { return s; }
+func Make(): Span[u8] { let local: [u8; 4] = [42; 4]; return Pass(take local.AsSpan()); }
+export func Main(): i32 { let v = Make(); return i32.Truncate(v.Count()) + 38; }

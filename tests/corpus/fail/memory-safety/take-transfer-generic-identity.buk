@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:5
+// A generic Take identity keeps the transferred view's loan: a value of parameter
+// type keeps symbolic dependencies (BA1, H-04; it exited 7).
+module Main;
+func PassG[T](take x: T): T { return x; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let p = PassG(take a.AsMutableSpan());
+    a[0] = 7;
+    let item: u8 = match p.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

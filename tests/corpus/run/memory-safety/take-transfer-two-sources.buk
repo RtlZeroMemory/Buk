@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A result from either of two Take sources is usable while neither array is
+// touched; both arrays are writable after its last use (BA1).
+module Main;
+func Pick(take left: MutableSpan[u8], take right: MutableSpan[u8], first: bool): MutableSpan[u8]
+{
+    if first { return left; }
+    return right;
+}
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [40; 4];
+    var b: [u8; 4] = [42; 4];
+    let p = Pick(take a.AsMutableSpan(), take b.AsMutableSpan(), false);
+    let seen = ReadX(p);
+    a[0] = 0;
+    b[0] = 0;
+    return i32.From(seen) + i32.From(a[0]) + i32.From(b[0]);
+}

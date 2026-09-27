@@ -36,26 +36,37 @@ module ConstantExtent =
 type InferredBorrowOrigin =
     | AccessOrigin of PassingMode
     | BackingOrigin
+    /// The value supplied for a Take input (BA1): the result carries what it depends
+    /// on, never a borrow of the input's storage.
+    | TransferOrigin
 
 // InferredBorrowOrigin composes access and backing provenance from boundary facts.
 // Backing stays backing through access adaptation, so composing an access promise
-// does not turn a backing-only dependency into access.
+// does not turn a backing-only dependency into access; a transfer composes as the
+// identity, and a transferred value stays a transfer through a lending call.
 [<RequireQualifiedAccess>]
 module InferredBorrowOrigin =
     let withAccess mode origin =
         match origin with
+        // A Take input's own storage never becomes a lending source: a result reached
+        // from it is its supplied value's transfer or a callee-local escape, which the
+        // MIR loan check tells apart (BA1).
+        | AccessOrigin Take -> AccessOrigin Take
         | AccessOrigin _ -> AccessOrigin mode
         | BackingOrigin -> BackingOrigin
+        | TransferOrigin -> TransferOrigin
 
     let through promised origin =
         match promised with
         | BackingOrigin -> BackingOrigin
+        | TransferOrigin -> origin
         | AccessOrigin mode -> withAccess mode origin
 
     // BackedBy sources already represented by an access relation are not emitted
     // twice. Owned results use None; pure backing dependencies retain BackingOrigin
-    // rather than being strengthened into Look or Change access.
-    let resultOrigins descriptor =
+    // rather than being strengthened into Look or Change access, and transfer
+    // sources (BoundarySignature.isTransferSource) give TransferOrigin.
+    let resultOrigins signature descriptor =
         let relations = RelationDescriptor.relations descriptor
 
         let hasAccess target source =
@@ -66,19 +77,55 @@ module InferredBorrowOrigin =
                 | _ -> false)
 
         relations
-        |> List.choose (function
-            | Owned({ Root = ResultRoot } as target) -> Some(target, None)
-            | SharedBorrow(({ Root = ResultRoot } as target), sources) -> Some(target, Some(sources, AccessOrigin Look))
+        |> List.collect (function
+            | Owned({ Root = ResultRoot } as target) -> [ target, None ]
+            | SharedBorrow(({ Root = ResultRoot } as target), sources) -> [ target, Some(sources, AccessOrigin Look) ]
             | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) ->
-                Some(target, Some(sources, AccessOrigin Change))
+                [ target, Some(sources, AccessOrigin Change) ]
             | BackedBy(({ Root = ResultRoot } as target), sources) ->
-                let sources = sources |> List.filter (hasAccess target >> not)
+                let transfers, backing =
+                    sources
+                    |> List.filter (hasAccess target >> not)
+                    |> List.partition (BoundarySignature.isTransferSource signature)
 
-                if sources.IsEmpty then
-                    None
-                else
-                    Some(target, Some(sources, BackingOrigin))
-            | _ -> None)
+                [ if not backing.IsEmpty then
+                      target, Some(backing, BackingOrigin)
+                  if not transfers.IsEmpty then
+                      target, Some(transfers, TransferOrigin) ]
+            | _ -> [])
+
+    /// The relations one result path's inferred origins give, shared by HIR and MIR
+    /// inference: backing alone is backing; Look alone a shared borrow; Change alone
+    /// an exclusive borrow when `exclusiveAdmitted`; Take of a borrow-free value
+    /// alone is owned; transfer sources add a backing fact beside any of these (BA1).
+    /// `addressBacked` says whether the path's type holds an address, which then
+    /// backs a borrow too. None for an incompatible mix.
+    let relationsOf exclusiveAdmitted addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
+        let transferred, others =
+            sources |> List.distinct |> List.partition (snd >> (=) TransferOrigin)
+
+        let transfer =
+            match transferred |> List.map fst with
+            | [] -> []
+            | places -> [ BackedBy(target, places) ]
+
+        let places = others |> List.map fst
+
+        let borrowed borrow =
+            borrow :: (if addressBacked then [ BackedBy(target, places) ] else [])
+
+        if others.IsEmpty then
+            if transfer.IsEmpty then None else Some transfer
+        elif others |> List.forall (snd >> (=) BackingOrigin) then
+            Some(BackedBy(target, places) :: transfer)
+        elif others |> List.forall (snd >> (=) (AccessOrigin Look)) then
+            Some(borrowed (SharedBorrow(target, places)) @ transfer)
+        elif exclusiveAdmitted && others |> List.forall (snd >> (=) (AccessOrigin Change)) then
+            Some(borrowed (ExclusiveBorrow(target, places)) @ transfer)
+        elif others |> List.forall (snd >> (=) (AccessOrigin Take)) then
+            Some(if transfer.IsEmpty then [ Owned target ] else transfer)
+        else
+            None
 
 type BoundUnaryOperator =
     | BoundNegate
@@ -1093,10 +1140,16 @@ module BorrowClassifier =
           WriteToken = writeToken }
 
     /// The authority with which an input of this mode and type backs a result path:
-    /// Some None when it cannot back one, None while its type is not known yet.
+    /// Some None when it cannot back one, None while its type is not known yet. A Take
+    /// input is a transfer source when its value can carry a borrow (BA1): its
+    /// storage dies with the callee, so only the dependencies it carries count.
     let authority (classifier: BorrowClassifier) mode typeId =
         match mode with
-        | Take -> Some None
+        | Take ->
+            BodylessReading.borrowedPaths classifier.BorrowShape typeId
+            |> Option.map (function
+                | [] -> None
+                | paths -> Some(TransferSource(paths |> List.exists snd)))
         | Look when classifier.WriteToken typeId -> Some(Some WriteTokenSource)
         | Look ->
             classifier.Lends typeId
@@ -1162,6 +1215,9 @@ module CallableContract =
     /// The EL1 sources of a callable boundary: the environment by invocation mode
     /// (shared for Look, exclusive for Change, none for take, which destroys it) and
     /// every parameter the classifier admits. None while an input is not known yet.
+    /// A consumed environment is not read as a transfer source by default: a caller
+    /// cannot yet follow a closure's Take captures into the result, so such a result
+    /// needs stated facts (SEM357), which stays sound.
     let sources (classifier: BorrowClassifier) (contract: CallableContract) =
         let environment =
             match contract.Invocation with

@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 7:39
+// A Take parameter's own storage dies with the callee: a view of it is not a
+// transfer and cannot be returned (BA1: no escape from storage the callee destroys).
+module Main;
+func Own(take a: [u8; 4]): Span[u8] { return a.AsSpan(); }
+export func Main(): i32 { let v = Own(take [42; 4]); return i32.Truncate(v.Count()) + 38; }

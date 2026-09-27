@@ -416,6 +416,27 @@ module internal MirFacts =
             MirParameterPassing.borrowClassifier builtins.StringView definitions fixedArrays
         )
 
+    // How callers pass one MIR boundary's inputs, in argument order; BA1's transfer
+    // sources (BoundarySignature.isTransferSource) are read from these.
+    let functionSignature (function': MirFunction) =
+        BoundarySignature.create function'.HasReceiver None (function'.Parameters |> List.map _.Mode)
+
+    let importedSignature (function': MirImportedFunction) =
+        BoundarySignature.create function'.HasReceiver None function'.ParameterModes
+
+    let interfaceMethodSignature (method': MirInterfaceMethod) =
+        BoundarySignature.create method'.HasReceiver None method'.ParameterModes
+
+    /// A callable call whose callable value is argument zero, in the callable's own
+    /// coordinates: the environment is that argument.
+    let callableReceiverSignature (contract: CallableContract) =
+        BoundarySignature.create true (Some contract.Invocation) (contract.Invocation :: contract.ParameterModes)
+
+    /// A callable call in the coordinates of RelationDescriptor.environmentAsFirstParameter.
+    let callableArgumentSignature (contract: CallableContract) =
+        BoundarySignature.create false (Some contract.Invocation) contract.ParameterModes
+        |> BoundarySignature.environmentAsFirstParameter
+
     type ExactConformanceSelection =
         | NoExactConformance
         | AmbiguousExactConformance

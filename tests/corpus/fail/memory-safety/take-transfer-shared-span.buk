@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// expect-error: SEM202 @ 13:5
+// A shared view passed by take keeps its shared loan: a write while the result
+// lives conflicts (BA1, H-14; it stopped with MIR062).
+module Main;
+func Pass(take s: Span[u8]): Span[u8] { return s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let p = Pass(take a.AsSpan());
+    a[0] = 7;
+    let item: u8 = match p.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

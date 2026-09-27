@@ -173,30 +173,36 @@ module internal HirRelations =
 
                 // A body may return a borrowed field of a source as well as the whole source;
                 // a view-struct field is its own precise source, so each borrowed field path
-                // of a source is named beside it.
+                // of a source is named beside it. A transfer source already carries every
+                // dependency of its whole value (BA1), so its fields are not named again.
                 let withFieldPaths (sources: BodylessSource list) =
                     sources
                     |> List.collect (fun source ->
-                        let index =
-                            match source.Place.Root with
-                            | ReceiverRoot -> Some 0
-                            | ParameterRoot index -> Some(index + if body.HasReceiver then 1 else 0)
-                            | _ -> None
+                        match source.Authority with
+                        | TransferSource _ -> [ source ]
+                        | SharedSource
+                        | ExclusiveSource
+                        | WriteTokenSource ->
+                            let index =
+                                match source.Place.Root with
+                                | ReceiverRoot -> Some 0
+                                | ParameterRoot index -> Some(index + if body.HasReceiver then 1 else 0)
+                                | _ -> None
 
-                        let fields =
-                            index
-                            |> Option.bind (fun index -> List.tryItem index parameterTypes)
-                            |> Option.bind (BodylessReading.borrowedPaths borrowClassifier.BorrowShape)
-                            |> Option.defaultValue []
-                            |> List.choose (fun (path, _) ->
-                                if path.IsEmpty then
-                                    None
-                                else
-                                    Some
-                                        { source with
-                                            Place = { source.Place with Path = path } })
+                            let fields =
+                                index
+                                |> Option.bind (fun index -> List.tryItem index parameterTypes)
+                                |> Option.bind (BodylessReading.borrowedPaths borrowClassifier.BorrowShape)
+                                |> Option.defaultValue []
+                                |> List.choose (fun (path, _) ->
+                                    if path.IsEmpty then
+                                        None
+                                    else
+                                        Some
+                                            { source with
+                                                Place = { source.Place with Path = path } })
 
-                        source :: fields)
+                            source :: fields)
 
                 let sources =
                     BorrowClassifier.parameterSources
@@ -218,15 +224,22 @@ module internal HirRelations =
                     | Ok relations -> relations
                     | Error _ -> invalid "reading is not canonical"
 
+        // How a body's callers pass its inputs; BA1 reads transfer sources from it.
+        let bodySignature (body: HirBody) =
+            BoundarySignature.create body.HasReceiver None (body.Parameters |> List.map _.Mode)
+
+        let callableSignature (contract: CallableContract) =
+            BoundarySignature.create false (Some contract.Invocation) contract.ParameterModes
+
         let callableRelations (current: HirProgram) =
             let templates = templatesOf current
 
             let declared =
                 (current.Bodies
-                 |> List.map (fun body -> body.FunctionId, (body.HasReceiver, body.Relations)))
+                 |> List.map (fun body -> body.FunctionId, (bodySignature body, body.Relations)))
                 @ (current.FunctionTemplates
                    |> List.map (fun template ->
-                       template.Body.FunctionId, (template.Body.HasReceiver, template.Body.Relations)))
+                       template.Body.FunctionId, (bodySignature template.Body, template.Body.Relations)))
                 |> Map.ofList
 
             current.FunctionApplications
@@ -236,7 +249,7 @@ module internal HirRelations =
                     | Some template ->
                         Map.add
                             application.FunctionId
-                            (template.Body.HasReceiver, applicationRelations template application)
+                            (bodySignature template.Body, applicationRelations template application)
                             relations
                     | None ->
                         Map.tryFind application.TemplateFunctionId declared
@@ -429,7 +442,14 @@ module internal HirRelations =
                     | HirErasedPack(_, _, value)
                     | HirUnary((HirPointerReinterpret | HirPointerNullable | HirAssumeNonNull), value) -> origin value
                     | HirUnary((HirStringAsBytes | HirMutableSpanAsSpan | HirSpanAsPointer | HirSpanUtf8View | HirListAsSpan | HirFixedArrayAsSpan | HirSmallListAsSpan),
-                               value) -> origin value |> Option.map (fun (place, _) -> place, AccessOrigin Look)
+                               value) ->
+                        origin value
+                        |> Option.map (fun (place, mode) ->
+                            place,
+                            (if mode = AccessOrigin Take then
+                                 AccessOrigin Take
+                             else
+                                 AccessOrigin Look))
                     | HirUnary((HirMutableSpanAsPointer | HirOwnedArrayAsPointer | HirListAsMutableSpan | HirListIntoIter | HirSmallListIntoIter | HirFixedArrayAsMutableSpan | HirSmallListAsMutableSpan),
                                value) -> origin value
                     | HirBinary(value,
@@ -456,6 +476,7 @@ module internal HirRelations =
 
                                 let mode =
                                     match Map.tryFind expression.Type typeDefinitions with
+                                    | _ when mode = AccessOrigin Take -> mode
                                     | Some { Kind = HirView _ }
                                     | Some { Kind = HirSpan _ } -> AccessOrigin Look
                                     | Some { Kind = HirMutView _ }
@@ -472,15 +493,13 @@ module internal HirRelations =
                     | HirCall(targetFunction, _, _, arguments) ->
                         if mayCarryRelation Set.empty expression.Type then
                             Map.tryFind targetFunction directMethods
-                            |> Option.bind (fun (hasReceiver, relations) ->
-                                callOrigin None hasReceiver relations arguments)
+                            |> Option.bind (fun (signature, relations) -> callOrigin None signature relations arguments)
                         else
                             None
                     | HirInterfaceCall(subject, interfaceId, targetFunction, _, _, arguments, interfaceArguments) ->
                         if mayCarryRelation Set.empty expression.Type then
                             effectiveInterfaceMethod subject interfaceId interfaceArguments targetFunction
-                            |> Option.bind (fun (hasReceiver, relations) ->
-                                callOrigin None hasReceiver relations arguments)
+                            |> Option.bind (fun (signature, relations) -> callOrigin None signature relations arguments)
                         else
                             None
                     | HirCallableCall(callable, _, _, arguments) ->
@@ -491,15 +510,17 @@ module internal HirRelations =
                                 | HirCallable contract ->
                                     callableCallRelations contract
                                     |> Option.bind (fun relations ->
-                                        callOrigin (Some callable) false relations arguments)
+                                        callOrigin (Some callable) (callableSignature contract) relations arguments)
                                 | _ -> None)
                         else
                             None
                     | _ -> None
 
-                and callOrigin callable hasReceiver relations arguments =
+                and callOrigin callable (signature: BoundarySignature) relations arguments =
+                    let hasReceiver = signature.HasReceiver
+
                     let source =
-                        InferredBorrowOrigin.resultOrigins relations
+                        InferredBorrowOrigin.resultOrigins signature relations
                         |> List.choose (function
                             | { Path = [] }, Some([ source ], kind) -> Some(source, kind)
                             | _ -> None)
@@ -525,9 +546,7 @@ module internal HirRelations =
                         |> Option.map (fun (place, kind) ->
                             { place with
                                 Path = place.Path @ boundary.Path },
-                            (match kind, borrowMode with
-                             | BackingOrigin, _ -> BackingOrigin
-                             | _, mode -> mode))
+                            InferredBorrowOrigin.through borrowMode kind)
                     | _ -> None
 
                 let mutable ownedLocals = Set.empty
@@ -893,8 +912,8 @@ module internal HirRelations =
                     | HirCall(targetFunction, _, _, arguments) ->
                         match
                             Map.tryFind targetFunction directMethods
-                            |> Option.bind (fun (hasReceiver, relations) ->
-                                callFacts None target hasReceiver relations arguments)
+                            |> Option.bind (fun (signature, relations) ->
+                                callFacts None target signature relations arguments)
                         with
                         | Some facts -> Some facts
                         | None when Set.contains targetFunction ffiFunctions -> Some []
@@ -902,8 +921,8 @@ module internal HirRelations =
                         | None -> None
                     | HirInterfaceCall(subject, interfaceId, targetFunction, _, _, arguments, interfaceArguments) ->
                         effectiveInterfaceMethod subject interfaceId interfaceArguments targetFunction
-                        |> Option.bind (fun (hasReceiver, relations) ->
-                            callFacts None target hasReceiver relations arguments)
+                        |> Option.bind (fun (signature, relations) ->
+                            callFacts None target signature relations arguments)
                     | HirCallableCall(callable, _, _, arguments) ->
                         Map.tryFind callable.Type typeDefinitions
                         |> Option.bind (fun definition ->
@@ -911,7 +930,14 @@ module internal HirRelations =
                             | HirCallable contract ->
                                 callableCallRelations contract
                                 |> Option.bind (fun relations ->
-                                    match callFacts (Some callable) target false relations arguments with
+                                    match
+                                        callFacts
+                                            (Some callable)
+                                            target
+                                            (callableSignature contract)
+                                            relations
+                                            arguments
+                                    with
                                     | Some facts -> Some facts
                                     | None when RelationDescriptor.relations relations |> List.isEmpty -> Some []
                                     | None -> None)
@@ -1018,7 +1044,9 @@ module internal HirRelations =
                               origin ])
                     | _ -> None
 
-                and callFacts callable target hasReceiver relations arguments =
+                and callFacts callable target (signature: BoundarySignature) relations arguments =
+                    let hasReceiver = signature.HasReceiver
+
                     let boundaryOrigins boundary =
                         let index =
                             match boundary.Root with
@@ -1071,7 +1099,7 @@ module internal HirRelations =
                                         else
                                             None)))
 
-                    let resultRelations = InferredBorrowOrigin.resultOrigins relations
+                    let resultRelations = InferredBorrowOrigin.resultOrigins signature relations
 
                     if resultRelations.IsEmpty then
                         None
@@ -1386,6 +1414,30 @@ module internal HirRelations =
                                 backed Set.empty typeId)
                         | _ -> false
 
+                    // A Take origin on a path that can carry a borrow is the supplied
+                    // value's transfer (BA1); on any other path the result is owned.
+                    let transferred target (source, mode) =
+                        if
+                            mode = AccessOrigin Take
+                            && boundaryType body.ResultType target.Path
+                               |> Option.exists (mayCarryRelation Set.empty)
+                        then
+                            source, TransferOrigin
+                        else
+                            source, mode
+
+                    // Change sources give an exclusive result (one upper-bound list when
+                    // return paths borrow different ones, RE1) unless the body may store a
+                    // borrow into a place or pass a place by Change, which could replace
+                    // the source of what it returns. A scalar write does not (OD1: a
+                    // single-Change operation may change its argument and then return a
+                    // borrow of it).
+                    let exclusiveAdmitted =
+                        not (changes body.Statements)
+                        || (body.ConcurrencyPrimitive
+                            |> Option.exists Concurrency.permitsChangedExclusiveReturn)
+                        || program.CanonicalDisjointFunctionId = Some body.FunctionId
+
                     let inferred =
                         if inferredFacts.IsEmpty then
                             Some [ Owned result ]
@@ -1396,47 +1448,13 @@ module internal HirRelations =
                                 (fun relations (target, values) ->
                                     relations
                                     |> Option.bind (fun accumulated ->
-                                        let sources = values |> List.map snd |> List.distinct
-
-                                        if sources |> List.forall (snd >> (=) BackingOrigin) then
-                                            Some(BackedBy(target, sources |> List.map fst) :: accumulated)
-                                        elif sources |> List.forall (snd >> (=) (AccessOrigin Look)) then
-                                            let places = sources |> List.map fst
-                                            let borrow = SharedBorrow(target, places) :: accumulated
-
-                                            Some(
-                                                if addressBacked target then
-                                                    BackedBy(target, places) :: borrow
-                                                else
-                                                    borrow
-                                            )
-                                        // Change sources give an exclusive result (one upper-bound list when
-                                        // return paths borrow different ones, RE1) unless the body
-                                        // may store a borrow into a place or pass a place by Change,
-                                        // which could replace the source of what it returns. A scalar
-                                        // write does not (OD1: a single-Change operation may change its
-                                        // argument and then return a borrow of it).
-                                        elif
-                                            not sources.IsEmpty
-                                            && sources |> List.forall (snd >> (=) (AccessOrigin Change))
-                                            && (not (changes body.Statements)
-                                                || (body.ConcurrencyPrimitive
-                                                    |> Option.exists Concurrency.permitsChangedExclusiveReturn)
-                                                || program.CanonicalDisjointFunctionId = Some body.FunctionId)
-                                        then
-                                            let places = sources |> List.map fst
-                                            let borrow = ExclusiveBorrow(target, places) :: accumulated
-
-                                            Some(
-                                                if addressBacked target then
-                                                    BackedBy(target, places) :: borrow
-                                                else
-                                                    borrow
-                                            )
-                                        elif sources |> List.forall (snd >> (=) (AccessOrigin Take)) then
-                                            Some(Owned target :: accumulated)
-                                        else
-                                            None))
+                                        values
+                                        |> List.map (snd >> transferred target)
+                                        |> InferredBorrowOrigin.relationsOf
+                                            exclusiveAdmitted
+                                            (addressBacked target)
+                                            target
+                                        |> Option.map (fun added -> added @ accumulated)))
                                 (Some [])
 
                     match inferred with
@@ -1553,7 +1571,11 @@ module internal HirRelations =
                 current.ImportedFunctions
                 |> List.fold
                     (fun methods function' ->
-                        Map.add function'.FunctionId (function'.HasReceiver, function'.Relations) methods)
+                        Map.add
+                            function'.FunctionId
+                            (BoundarySignature.create function'.HasReceiver None function'.ParameterModes,
+                             function'.Relations)
+                            methods)
                     directMethods
 
             { current with

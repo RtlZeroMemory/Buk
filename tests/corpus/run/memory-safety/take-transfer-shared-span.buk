@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A shared view through a concrete Take identity is readable beside other shared
+// reads, and the array is writable after its last use (H-14; it stopped with MIR062).
+module Main;
+func Pass(take s: Span[u8]): Span[u8] { return s; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let p = Pass(take a.AsSpan());
+    let first = ReadS(p) + a[1] - 42;
+    a[0] = 0;
+    return i32.From(first) + i32.From(a[0]);
+}

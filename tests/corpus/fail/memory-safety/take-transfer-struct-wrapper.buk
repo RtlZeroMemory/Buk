@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// A view taken into a struct field of the result keeps its loan in that field
+// (BA1, H-04; it exited 7).
+module Main;
+struct W { S: MutableSpan[u8]; }
+func Wrap(take s: MutableSpan[u8]): W { return W { S: s }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let w = Wrap(take a.AsMutableSpan());
+    a[0] = 7;
+    let item: u8 = match w.S.GetChecked(0) { .None => 9, .Some(value) => value, };
+    return i32.From(item);
+}

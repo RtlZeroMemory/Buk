@@ -3237,6 +3237,123 @@ export func Main(): i32 {{
             BodylessReading.hints place (AmbiguousExclusiveSources(result [], [ a; b ]))
         )
 
+    // BA1: a Take input is a transfer source. It is read only as backing, lends
+    // nothing, adds no exclusive authority, keeps rule 3 among several exclusive-capable
+    // sources, and is interpreted once (BoundarySignature, RelationDescriptor.transfers
+    // and lending), which every consumer calls.
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``a Take input is a transfer source read only as backing``() =
+        let result path = { Root = ResultRoot; Path = path }
+        let a = { Root = ParameterRoot 0; Path = [] }
+        let b = { Root = ParameterRoot 1; Path = [] }
+        let environment = { Root = EnvironmentRoot; Path = [] }
+
+        let shape name =
+            match name with
+            | "Span" -> ReadOnlyBorrow
+            | "MutableSpan" -> WritableBorrow
+            | "Pair" -> BorrowPaths [ [ "w" ], "MutableSpan"; [ "r" ], "Span" ]
+            | _ -> NoBorrow
+
+        let source place authority =
+            { Place = place; Authority = authority }
+
+        let read sources typeName =
+            BodylessReading.read shape (Some sources) [] typeName
+
+        // A lone transfer backs a writable path without an exclusive borrow of itself.
+        Assert.Equal(
+            ReadingAdds [ BackedBy(result [], [ a ]) ],
+            read [ source a (TransferSource true); source b SharedSource ] "MutableSpan"
+        )
+
+        // A read-only path: shared from the lending sources, backed by every source.
+        Assert.Equal(
+            ReadingAdds [ SharedBorrow(result [], [ b ]); BackedBy(result [], [ a; b ]) ],
+            read [ source a (TransferSource false); source b SharedSource ] "Span"
+        )
+
+        Assert.Equal(ReadingAdds [ BackedBy(result [], [ a ]) ], read [ source a (TransferSource false) ] "Span")
+
+        // A transfer of a read-only value cannot back a writable path.
+        Assert.Equal(
+            ReadingMissing([ NoBackingSource(result [], true) ], []),
+            read [ source a (TransferSource false) ] "MutableSpan"
+        )
+
+        // Several exclusive-capable sources, a transfer among them, keep rule 3; the
+        // conservative reading never lends from the transfer.
+        let ambiguous = AmbiguousExclusiveSources(result [ "w" ], [ a; b ])
+
+        Assert.Equal(
+            ReadingMissing([ ambiguous ], [ SharedBorrow(result [ "r" ], [ b ]); BackedBy(result [ "r" ], [ a; b ]) ]),
+            read [ source a (TransferSource true); source b ExclusiveSource ] "Pair"
+        )
+
+        Assert.Equal<BoundaryRelation list>(
+            [ ExclusiveBorrow(result [ "w" ], [ b ]); BackedBy(result [ "w" ], [ a; b ]) ],
+            BodylessReading.conservative [ source a (TransferSource true); source b ExclusiveSource ] ambiguous
+        )
+
+        // The exact atom `backed_by(result, p)` of a transfer states the path (rule 3 met).
+        Assert.Equal(
+            ReadingAdds [],
+            BodylessReading.read
+                shape
+                (Some [ source a (TransferSource true); source b ExclusiveSource ])
+                [ BackedBy(result [], [ a ]) ]
+                "MutableSpan"
+        )
+
+        // A body bound never turns a transfer into a borrow, and a backing-only reading
+        // widens without an empty shared borrow.
+        Assert.Equal<BoundaryRelation list>(
+            [ BackedBy(result [], [ a ]) ],
+            BodylessReading.bodyBound [ source a (TransferSource true) ] [ BackedBy(result [], [ a ]) ]
+        )
+
+        // One interpretation: the signature decides which sources transfer.
+        let signature = BoundarySignature.create false None [ Take; Look ]
+
+        let descriptor =
+            RelationDescriptor.create [ BackedBy(result [], [ a; b ]) ]
+            |> Result.defaultWith (failwithf "%A")
+
+        Assert.True(BoundarySignature.isTransferSource signature a)
+        Assert.False(BoundarySignature.isTransferSource signature b)
+
+        Assert.Equal<(BoundaryPlace * BoundaryPlace) list>(
+            [ result [], a ],
+            RelationDescriptor.transfers signature descriptor
+        )
+
+        Assert.Equal<BoundaryRelation list>(
+            [ BackedBy(result [], [ b ]) ],
+            RelationDescriptor.lending signature descriptor |> RelationDescriptor.relations
+        )
+
+        // Only backing may name a transfer source; a consumed environment names none.
+        let modes = [ Take; Look ]
+        Assert.Empty(RelationDescriptor.validateSignature false modes [ false; false ] descriptor)
+
+        for borrowed in [ SharedBorrow(result [], [ a ]); ExclusiveBorrow(result [], [ a ]) ] do
+            let invalid =
+                RelationDescriptor.create [ borrowed ] |> Result.defaultWith (failwithf "%A")
+
+            Assert.Contains(
+                BoundaryAuthorityMismatch a,
+                RelationDescriptor.validateSignature false modes [ false; false ] invalid
+            )
+
+        let consumed =
+            RelationDescriptor.create [ BackedBy(result [], [ environment ]) ]
+            |> Result.defaultWith (failwithf "%A")
+
+        Assert.Contains(
+            BoundaryAuthorityMismatch environment,
+            RelationDescriptor.validateSignatureWithEnvironment false (Some Take) [] [] consumed
+        )
+
     // A shared contract lets callers keep reading its sources, so it never describes a
     // writable result path; refinement relies on that when an exclusive supplied borrow
     // meets a shared requirement. The owner reports every such target, on or above a
