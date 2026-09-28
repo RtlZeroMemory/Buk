@@ -32,8 +32,7 @@ executable plan: groups G1 to G11, each with findings, files, probes and
 acceptance, in five waves:
 
 1. G9 (TokenReach), G4a (binder stores), G10 (MIR moves and owner creation);
-2. G11 (argument evaluation), G1a (resumes R2b), G2a (resumes R3), G4b (after
-   ruling BA10);
+2. G11 (argument evaluation), G1a (resumes R2b), G2a (resumes R3), G4b (BA10 ratified);
 3. G1b (Spawn retention), G2b (summary scheduler), G5 (materialization);
 4. G1c (structured-child codegen), G3 (obligations), G6 (binder/HIR surface);
 5. G7 (diagnostics), G8 (scanner, tooling, structure, docs).
@@ -44,7 +43,7 @@ G9 is the smallest and fixes an S3 regression (RR-03).
 
 ## Process and commands
 
-Sprint mode (decisions BA5, BA7; the fix round's guardrail is proposed BA18):
+Sprint mode (decisions BA5, BA7; the fix round's guardrail is BA18):
 one writer per group slice, one parallel review round (three `buk-reviewer`
 surfaces: rules, code, tests), blocking fixes only, a fast-forward push to
 `main`. The exact commands, including the guardrail's before/after
@@ -84,22 +83,20 @@ stdlib-core` with the review JSON, `land -Rebase -Receipt`).
   scratch `BUK_CACHE_DIR` and `BUK_CACHE_KEY_DIR`.
 - Truth: never claim what did not run; designed is not implemented.
 
-## Open owner decisions
+## Owner decisions (all ratified 2026-09-28)
 
-Proposed rows in [decision-log.md](decision-log.md) ("2026-09-28 borrow
-re-review rulings"), each with a recommended default:
+Rows in [decision-log.md](decision-log.md) ("2026-09-28 borrow re-review rulings"). The owner ratified every row with its recommended default:
 
-- BA10 `is`/`match` bindings borrow a non-owned place (PP-15): blocks G4b;
-- BA11 Take inputs of bodyless slots read as BA1 transfers (PP-13): queued;
+- BA10 `is`/`match` bindings borrow a non-owned place (PP-15): G4b implements it (wave 2);
+- BA11 Take inputs of bodyless slots read as BA1 transfers (PP-13): queued until after the round;
 - BA12 templates are checked at the template (the BA9(14) text): G7's hint;
-- BA13 a constant in-bounds index is panic-free (B2): queued;
-- BA14 `take p with {…}` moves all remaining non-Copy fields (FR-27): blocks
-  G3's FR-27 part;
+- BA13 a constant in-bounds index is panic-free (B2): queued until after the round;
+- BA14 `take p with {…}` moves all remaining non-Copy fields (FR-27): G3 implements it;
 - BA15 the async questions (`Abandon` keeps loans; own-local view across
   `await`): G8's pin;
 - BA16 and BA17 Astra's precision proposals (let-move of a token;
-  field-precise capture): recommended keep for now;
-- BA18 the round's process and this handover (auto-ratifies after 48 hours).
+  field-precise capture): keep the current rules (no work);
+- BA18 the round's process and this handover.
 
 Nothing else in the round waits for a ruling.
 

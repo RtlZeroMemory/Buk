@@ -24,7 +24,7 @@ It also dedupes both against the open items of the
 [borrow backlog](borrow-backlog-2026-09.md) (WC, IE, FR, DQ, CS, DOC, PP, TG
 IDs). The executable plan that follows from it is
 [BORROW-FIX-ROUND-001](../slices/BORROW-FIX-ROUND-001.md); the owner decisions
-it needs are the `proposed` rows BA10 to BA18 of the
+it needs are rows BA10 to BA18 (all ratified by the owner on 2026-09-28) of the
 [decision log](../../development/decision-log.md). Written by Claude Opus 5.5
 on 28 September 2026 (BORROW-RE-REVIEW-001, docs only, sprint mode).
 
@@ -196,8 +196,8 @@ Owner lines are at `4a212765` and move with edits; the Claude report's table
 | C04 | FR-03 (DQ-07 location) | moved into the fix round (G2b) because a StringMap of views is ordinary code |
 | harness gap | AX-H1 | new; tooling |
 | decisions 1-4, 7-10 | agree with the rulings | no change |
-| decision 5 | BA16 (proposed) | precision proposal on BA9(6) |
-| decision 6 | BA17 (proposed) | precision proposal (PP-02) |
+| decision 5 | BA16 (ratified: keep) | precision proposal on BA9(6) |
+| decision 6 | BA17 (ratified: keep) | precision proposal (PP-02) |
 
 ## 3. What held
 

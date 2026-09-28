@@ -6,7 +6,7 @@
 | Minimum review tier | C (borrow checker, ownership, codegen); run under sprint mode (BA5, BA7, BA18) until the round ends |
 | Depends on | [BORROW-RE-REVIEW-001](BORROW-RE-REVIEW-001.md) (done: the [consolidated findings](../assessments/borrow-re-review-2026-09-consolidated.md)); main at or after `4a212765` |
 | Unblocks | [BOX-TAKE-PAYLOAD-001](BOX-TAKE-PAYLOAD-001.md); the return of the strict harness (end of BA5/BA7); [BORROW-MATRIX-001](BORROW-MATRIX-001.md)'s S3 sample as a gate |
-| Decisions | BA1 to BA9 (rules), BA5 and BA7 (process), proposed BA10 to BA18 (owner rulings this round needs) |
+| Decisions | BA1 to BA9 (rules), BA5 and BA7 (process), BA10 to BA18 (ratified by the owner on 2026-09-28 with their recommended defaults) |
 | Profile | per group: sprint mode (below); the closing full suite, then `stdlib-core` S3 for the first strict slice |
 | Status | ready: wave 1 can start now; G4b, G3's FR-27 and the queued rulings wait for the owner |
 
@@ -150,14 +150,14 @@ practical limit.
 | Wave | Groups (parallel) | Landing order in the wave | Why this order |
 | --- | --- | --- | --- |
 | 1 (P1) | **G9** TokenReach, **G4a** binder stores, **G10** MIR moves and owner creation | G9, G4a, G10 | disjoint files (G10 leaves the binder's SEM329 arms to its last step, after G4a lands); G10 is large and must land before wave 2, which edits `BorrowAccesses` after it |
-| 2 (P1) | **G11** argument evaluation, **G1a** structured reservations and capture accesses (resumes R2b), **G2a** relation inference (resumes R3); **G4b** binder bindings when BA10 is ratified | G11, G1a, G2a, G4b | G11 and G1a share `BorrowAccesses.fs` and `MirLowering.fs` in different functions; G2a shares `BorrowForwarding.fs` with G10 (landed); G4b shares `MirLowering.transferOwnedLocal` |
+| 2 (P1) | **G11** argument evaluation, **G1a** structured reservations and capture accesses (resumes R2b), **G2a** relation inference (resumes R3); **G4b** binder bindings (BA10 ratified) | G11, G1a, G2a, G4b | G11 and G1a share `BorrowAccesses.fs` and `MirLowering.fs` in different functions; G2a shares `BorrowForwarding.fs` with G10 (landed); G4b shares `MirLowering.transferOwnedLocal` |
 | 3 (P1 rest, P2) | **G1b** the Spawn retention fact, **G2b** summary scheduler, **G5** MIR materialization and backend | G1b, G2b, G5 | G1b after G1a (same reservation code); G2b after G2a (R3 edits a line of `MirSummaryScheduler` and the callers of `BorrowExports`) |
 | 4 (P2) | **G1c** structured-child codegen, **G3** ownership obligations, **G6** binder and HIR surface | G1c, G3, G6 | G6 after G2b if RR-43's fix lands in `DeclarationCompletion.fs`; G3's FR-27 after G4b (binder with-update) and BA14 |
 | after the waves | [BOX-TAKE-PAYLOAD-001](BOX-TAKE-PAYLOAD-001.md) | – | shares G3's files (Box intrinsics, obligations) |
 | 5 | **G7** diagnostics, **G8** structure, tests, tooling and docs | G8's scanner part first | G8's scanner fix (RR-32) must land before the strict gates return; G7 last because every earlier group moves diagnostics |
 
-G4b waits for the owner's ruling BA10. If it is not ratified when wave 2
-starts, G4b moves to wave 3 (its files do not collide with G1b, G2b or G5).
+BA10 and BA14 were ratified on 2026-09-28, so G4b runs in wave 2 and G3's FR-27 part is unblocked.
+BA11 and BA13 (relaxations) are ratified but stay queued until after this round, which fixes soundness first; BA16 and BA17 keep the current rules, so they need no work.
 
 ## Groups
 
@@ -274,7 +274,7 @@ Sizes: small (under a day of one writer), medium (one to two days), large
 ### G3 ownership obligations (wave 4, medium, P1 and P2)
 
 - Findings: WC-09 (P1: generic `Box[T]`/`Shared[T]` with a MustDrop `T`),
-  IE-12, IE-13, IE-35, IE-36, IE-37; FR-27 after BA14 is ratified.
+  IE-12, IE-13, IE-35, IE-36, IE-37; FR-27 (BA14 ratified).
 - Files: `OwnershipObligations`/`cleanupShape`, the obligation checks at
   instantiation, the Box and Shared intrinsics, the binder's with-update
   (after G4b).
@@ -301,7 +301,7 @@ Sizes: small (under a day of one writer), medium (one to two days), large
 - Acceptance: no probe runs wrong; `rr01a` a located SEM124; `rr18*` a
   located diagnostic, no HIR004.
 
-**G4b bindings (wave 2 when BA10 is ratified, else wave 3; medium, P1 and P2).**
+**G4b bindings (wave 2, BA10 ratified; medium, P1 and P2).**
 - Findings: RR-02's binder half (the `is` rule of BA10), WC-13, IE-05,
   IE-06, IE-09, IE-10, IE-14, IE-32.
 - Files: `BodyBinding.fs` (`IsExpression`), `PlaceBinding.fs`,
@@ -501,5 +501,5 @@ Do not push to the old branches.
   suite passes after the last one; `borrow-matrix.ps1 run` over the store
   and the four probe directories shows no wrong code and no internal error.
 - The BA3 scanner catches the RR-32 forms before the strict gates return.
-- Every owner ruling this round needs (BA10, BA14 for their groups) is
-  ratified before its group implements it, and the rest stay queued.
+- The owner rulings this round needs (BA10 for G4b, BA14 for G3) are ratified;
+  BA11 and BA13 stay queued until after the round.
