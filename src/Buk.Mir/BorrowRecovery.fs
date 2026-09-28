@@ -342,7 +342,10 @@ module internal BorrowRecovery =
 
                       yield point block.Id block.Instructions.Length, (None, MirTerminator.blockValues block.Terminator)
 
-                      if block.Terminator.IsSome && (MirTerminator.blockSuccessors block.Terminator).IsEmpty then
+                      if
+                          block.Terminator.IsSome
+                          && (MirTerminator.blockSuccessors block.Terminator).IsEmpty
+                      then
                           yield point block.Id (block.Instructions.Length + 1), (None, []) ]
                 |> Map.ofList
 
@@ -356,7 +359,10 @@ module internal BorrowRecovery =
                       for index = 0 to block.Instructions.Length - 1 do
                           yield point block.Id index, point block.Id (index + 1)
 
-                      if block.Terminator.IsSome && (MirTerminator.blockSuccessors block.Terminator).IsEmpty then
+                      if
+                          block.Terminator.IsSome
+                          && (MirTerminator.blockSuccessors block.Terminator).IsEmpty
+                      then
                           yield point block.Id block.Instructions.Length, point block.Id (block.Instructions.Length + 1)
 
                       for target in MirTerminator.blockSuccessors block.Terminator do
@@ -442,7 +448,10 @@ module internal BorrowRecovery =
                   Exits =
                     body.Blocks
                     |> List.choose (fun block ->
-                        if block.Terminator.IsSome && (MirTerminator.blockSuccessors block.Terminator).IsEmpty then
+                        if
+                            block.Terminator.IsSome
+                            && (MirTerminator.blockSuccessors block.Terminator).IsEmpty
+                        then
                             Some(point block.Id (block.Instructions.Length + 1))
                         else
                             None)

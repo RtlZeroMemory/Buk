@@ -967,8 +967,7 @@ module internal BorrowAccesses =
         (if
              function'.Blocks
              |> List.exists (fun block ->
-                 block.Instructions
-                 |> List.exists (MirInstruction.suspension >> Option.isSome))
+                 block.Instructions |> List.exists (MirInstruction.suspension >> Option.isSome))
          then
              None
          else

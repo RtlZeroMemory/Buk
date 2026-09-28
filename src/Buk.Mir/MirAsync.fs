@@ -319,7 +319,11 @@ module internal MirAsync =
         else
             let successorsByBlock =
                 function'.Blocks
-                |> List.map (fun block -> block.Id, block.Terminator |> Option.map MirTerminator.successors |> Option.defaultValue [])
+                |> List.map (fun block ->
+                    block.Id,
+                    block.Terminator
+                    |> Option.map MirTerminator.successors
+                    |> Option.defaultValue [])
                 |> Map.ofList
 
             let inputs = Dictionary<BlockId, ClosureFlow>()
@@ -752,7 +756,8 @@ module internal MirAsync =
                     |> pendingUses
 
                 let invoke =
-                    block.Terminator |> Option.bind (MirTerminator.values >> List.tryPick invokeBlock)
+                    block.Terminator
+                    |> Option.bind (MirTerminator.values >> List.tryPick invokeBlock)
 
                 let flow = flows[(block.Id, block.Instructions.Length)]
                 let liveLocals = Set.union live siteUses |> expand flow
@@ -1006,7 +1011,11 @@ module internal MirAsync =
 
         let successorsByBlock =
             function'.Blocks
-            |> List.map (fun block -> block.Id, (block.Terminator |> Option.map MirTerminator.successors |> Option.defaultValue []))
+            |> List.map (fun block ->
+                block.Id,
+                (block.Terminator
+                 |> Option.map MirTerminator.successors
+                 |> Option.defaultValue []))
             |> Map.ofList
 
         let retiredLocals value =

@@ -348,7 +348,8 @@ module internal BorrowCalls =
             let call =
                 (match BorrowForms.call passed with
                  | ValueCall.InvokedCall predecessor ->
-                     Map.tryFind predecessor blocks |> Option.bind (fun block -> terminatorCall block.Terminator)
+                     Map.tryFind predecessor blocks
+                     |> Option.bind (fun block -> terminatorCall block.Terminator)
                  | ValueCall.DirectCall _
                  | ValueCall.ScopeCall _
                  | ValueCall.InterfaceCall _

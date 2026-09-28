@@ -201,7 +201,8 @@ module internal MirRelationInference =
                 // A call's result derives from the arguments of the invoke it names.
                 | MirInvokeSuccess predecessor ->
                     Map.tryFind predecessor blocks
-                    |> Option.map (fun block -> MirTerminator.blockValues block.Terminator |> List.map inputs |> Set.unionMany)
+                    |> Option.map (fun block ->
+                        MirTerminator.blockValues block.Terminator |> List.map inputs |> Set.unionMany)
                     |> Option.defaultValue Set.empty
                 | _ -> MirValue.children value |> List.map inputs |> Set.unionMany
 

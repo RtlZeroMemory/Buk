@@ -90,7 +90,9 @@ module internal FactProducerScan =
                     collect (at - 1) found
                 else
                     let level = indentation lines[at]
-                    let names (source: string) = identifier.Matches source |> Seq.map _.Value |> Set.ofSeq
+
+                    let names (source: string) =
+                        identifier.Matches source |> Seq.map _.Value |> Set.ofSeq
 
                     if level < depth || (level = depth && not (text.StartsWith "|")) then
                         Set.union found (names text)
@@ -143,7 +145,10 @@ module internal FactProducerScan =
 
         let spanEnd index depth =
             let closes (text: string) =
-                text.StartsWith "|" || text.StartsWith ")" || text.StartsWith "]" || text.StartsWith "}"
+                text.StartsWith "|"
+                || text.StartsWith ")"
+                || text.StartsWith "]"
+                || text.StartsWith "}"
 
             seq { index + 1 .. lines.Length - 1 }
             |> Seq.filter (fun at ->
@@ -156,14 +161,20 @@ module internal FactProducerScan =
         |> Array.choose (fun (index, depth, name) ->
             let length = spanEnd index depth - index + 1
             let limit = if depth = top then 150 else 60
-            if length > limit then Some(name, index + 1, length, limit) else None)
+
+            if length > limit then
+                Some(name, index + 1, length, limit)
+            else
+                None)
         |> Array.toList
 
 [<Trait("Slice", "semantics")>]
 [<Trait("Category", "ArchitectureGate")>]
 type FactProducerGateTests() =
     static let repository = Helpers.repositoryRoot AppContext.BaseDirectory
-    static let read (relative: string) = File.ReadAllLines(Path.Combine(repository, relative))
+
+    static let read (relative: string) =
+        File.ReadAllLines(Path.Combine(repository, relative))
 
     static let guarded =
         FactProducerScan.guardedTypes
@@ -235,14 +246,23 @@ type FactProducerGateTests() =
 
     // Today's catch-alls outside the core producers, per function, each with the reason its
     // answer is closed or conservative. The follow-up that makes them explicit empties this list.
-    static let catchAllAllowlist: (string * string * int * string) list = FactProducerGateAllowlist.catchAlls
+    static let catchAllAllowlist: (string * string * int * string) list =
+        FactProducerGateAllowlist.catchAlls
 
     // Today's oversized functions outside the core borrow modules.
-    static let sizeAllowlist: (string * string * int * string) list = FactProducerGateAllowlist.sizes
+    static let sizeAllowlist: (string * string * int * string) list =
+        FactProducerGateAllowlist.sizes
 
     [<Fact>]
     member _.``the scanner reads the guarded unions``() =
-        for name in [ "MirStructuredCallbackScope"; "ScopeCall"; "NoPassingForm"; "MirStoreLocal"; "MirReturn"; "BoundCall"; "HirCall" ] do
+        for name in
+            [ "MirStructuredCallbackScope"
+              "ScopeCall"
+              "NoPassingForm"
+              "MirStoreLocal"
+              "MirReturn"
+              "BoundCall"
+              "HirCall" ] do
             Assert.Contains(name, guarded)
 
     [<Fact>]
@@ -273,7 +293,9 @@ type FactProducerGateTests() =
 
     [<Fact>]
     member _.``the size scanner measures nested and top-level spans``() =
-        let body count = List.replicate count "        x ()" |> String.concat "\n"
+        let body count =
+            List.replicate count "        x ()" |> String.concat "\n"
+
         let nested = $"let top () =\n    let inner () =\n{body 61}\n    inner ()"
         let lines = nested.Split '\n'
         Assert.Equal<(string * int * int * int) list>([ "inner", 2, 62, 60 ], FactProducerScan.oversized lines)
@@ -296,12 +318,12 @@ type FactProducerGateTests() =
         let observed files =
             files
             |> List.collect (fun file ->
-                FactProducerScan.oversized (read file) |> List.map (fun (name, _, _, _) -> file, name))
+                FactProducerScan.oversized (read file)
+                |> List.map (fun (name, _, _, _) -> file, name))
             |> List.countBy id
 
         let borrowModules =
-            relativeFiles "src/Buk.Mir" "Borrow*.fs"
-            @ [ "src/Buk.Mir/MirBorrow.fs" ]
+            relativeFiles "src/Buk.Mir" "Borrow*.fs" @ [ "src/Buk.Mir/MirBorrow.fs" ]
 
         ratchet "functions over 150/60 lines in the borrow modules" (observed borrowModules) []
 

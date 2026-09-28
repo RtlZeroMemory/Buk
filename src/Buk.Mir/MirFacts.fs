@@ -1230,7 +1230,10 @@ module internal MirFacts =
 
         for body in functions do
             for block in body.Blocks do
-                block.Instructions |> List.collect MirInstruction.values |> List.iter pending.Push
+                block.Instructions
+                |> List.collect MirInstruction.values
+                |> List.iter pending.Push
+
                 MirTerminator.blockValues block.Terminator |> List.iter pending.Push
 
                 match block.Terminator with

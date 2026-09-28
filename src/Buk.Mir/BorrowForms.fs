@@ -82,7 +82,8 @@ module internal BorrowForms =
 
     let passing (value: MirValue) =
         match value.Kind with
-        | MirPass(index, mode, receiver, cleanup, nested) -> ValuePassing.PassedArgument(index, mode, receiver, cleanup, nested)
+        | MirPass(index, mode, receiver, cleanup, nested) ->
+            ValuePassing.PassedArgument(index, mode, receiver, cleanup, nested)
         // Every other form is an operand without a passing form: lowering wraps ordinary call
         // and capture arguments in MirPass (MIR032), while compiler-owned operations (an owner
         // creation's allocator or capacity, a structured scope's transferred operands, checked

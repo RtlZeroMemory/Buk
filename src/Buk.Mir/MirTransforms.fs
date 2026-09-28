@@ -2026,10 +2026,7 @@ module internal MirTransforms =
                               | MirStoreField(_, _, value)
                               | MirEvaluate value -> [ value ]
                               | _ -> [])
-                      yield!
-                          block.Terminator
-                          |> Option.map MirTerminator.values
-                          |> Option.defaultValue [] ])
+                      yield! block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [] ])
                 |> List.choose MirAsync.invokeBlock
                 |> Set.ofList
 
