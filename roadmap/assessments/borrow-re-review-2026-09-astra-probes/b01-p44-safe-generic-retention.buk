@@ -1,0 +1,6 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+struct H[T] { V: T; }
+func Save[T](change h: H[T], v: T) requires T: Copy { h.V = v; }
+export func Main(): i32 { var a = [42]; var b = [0]; var h = H[Span[i32]] { V: b.AsSpan() }; Save(change h, a.AsSpan()); return match h.V.GetChecked(0) { .Some(p) => p, .None => 99, }; }

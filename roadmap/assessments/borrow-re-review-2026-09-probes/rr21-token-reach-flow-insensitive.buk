@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// Flow-insensitive over-approximation: a var first holds a direct token that is written, later a downgraded one (read only).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+struct P { X: u8; }
+func RP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v.X, }; }
+view struct HV { Slot: MutView[P]; }
+func Inc(change x: u8) { x = 7; }
+func F(h: Holder, change own: [u8; 4]): u8 { var cur = own.AsMutableSpan(); W(cur); cur = h.Span; return ReadS(cur.AsSpan()); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    let r = F(h, change b);
+    return i32.From(r) - 42 + i32.From(b[0]);
+}

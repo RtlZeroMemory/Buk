@@ -1,0 +1,5 @@
+// expect-verdict: accept 42
+module Main;
+struct H[T] { V: T; }
+func Save[T](change h: H[T], v: T) requires T: Copy { h.V = v; }
+export func Main(): i32 { var h = H[i32] { V: 0 }; Save(change h, 42); return h.V; }

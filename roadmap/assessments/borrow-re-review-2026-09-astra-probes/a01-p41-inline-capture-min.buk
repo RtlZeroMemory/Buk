@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM202
+module Main;
+func Run(func change f()) { f(); }
+export func Main(): i32 {
+    var x = 42;
+    let read: func(): i32 = || x;
+    Run(|| { x = 7; });
+    return read();
+}

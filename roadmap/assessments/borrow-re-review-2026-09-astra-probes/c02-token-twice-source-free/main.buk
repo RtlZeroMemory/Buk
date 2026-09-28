@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM125
+// Astra C02: correct verdict; built .bki-only (Service.compilePublishedSourceFree) the SEM125 has Range Start=0, Length=0 and names "a closure".
+// The matrix builds this directory through a source-path dependency (the harness gap in the Astra report), so it reproduces the verdict, not the zero range.
+module Main; import Lib.{Forward};
+func Both(a: MutableSpan[u8], b: MutableSpan[u8]): i32 { return 42; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; let m = a.AsMutableSpan(); return Forward(m, Both); }

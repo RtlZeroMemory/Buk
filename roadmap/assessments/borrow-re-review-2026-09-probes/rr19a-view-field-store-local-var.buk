@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Minimization of a5-62: a plain Span field of a local var holder overwritten with a view, then read.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func ReadL(l: List[Span[u8]]): i32 { return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), }; }
+struct Holder { Last: Span[u8]; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    let z: [u8; 4] = [1; 4];
+    var h = Holder { Last: z.AsSpan() };
+    h.Last = a.AsSpan();
+    return First(h.Last);
+}

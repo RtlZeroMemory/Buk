@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: accept 43
+// Valid use of a generic Copy swap through a Change parameter of span type: must build and run (43 = 42 + 1).
+module Main;
+func Swap[T](change slot: T, v: T): T requires T: Copy
+{
+    let old = slot;
+    slot = v;
+    return old;
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    let b: [u8; 4] = [1; 4];
+    var slot = a.AsSpan();
+    let old = Swap(change slot, b.AsSpan());
+    return i32.From(ReadS(old)) + i32.From(ReadS(slot));
+}

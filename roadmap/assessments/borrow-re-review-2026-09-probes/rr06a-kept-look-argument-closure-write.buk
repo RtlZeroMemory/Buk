@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM125 or accept 42
+// Q1, safe code only: F(a, Call(change c), 0) where c writes a through its change capture;
+// the callee receives x by value, so evaluation order requires 42.
+module Main;
+func Call(change f: scoped func change()): u8 { f(); return 0; }
+func F(x: [u8; 4], n: u8, k: u8): i32 { return i32.From(x[0]) + i32.From(n) + i32.From(k); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c: scoped func change() = || { a[0] = 7; };
+    let r = F(a, Call(change c), 0);
+    return r;
+}

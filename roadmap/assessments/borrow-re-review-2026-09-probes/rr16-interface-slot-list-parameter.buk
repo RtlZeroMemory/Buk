@@ -1,0 +1,8 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// HIR022 minimization: the interface and conformance exist but the method is never called.
+module Main;
+interface Sink { func Put(self, change l: List[u8]); }
+struct Pusher { N: i32; }
+conform Pusher to Sink { func Put(self, change l: List[u8]) { } }
+export func Main(): i32 { return 42; }

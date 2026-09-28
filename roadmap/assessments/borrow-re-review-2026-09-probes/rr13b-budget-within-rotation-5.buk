@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Budget boundary: 5 rotated fields need 6 passes (5 growing + 1 confirming), within the budget of 1 x 4 + 1 (6 passes allowed).
+module Main;
+view struct R { A: Span[u8]; B: Span[u8]; C: Span[u8]; D: Span[u8]; E: Span[u8]; }
+func Rot(x: Span[u8], y: Span[u8], n: i32): R
+{
+    if n == 0 { return R { A: x, B: y, C: y, D: y, E: y }; }
+    let r = Rot(x, y, n - 1);
+    return R { A: r.A, B: r.A, C: r.B, D: r.C, E: r.D };
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    let b: [u8; 4] = [1; 4];
+    let r = Rot(a.AsSpan(), b.AsSpan(), 9);
+    return i32.From(ReadS(r.E));
+}

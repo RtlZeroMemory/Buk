@@ -1,12 +1,11 @@
 # Buk session context
 
-> **Borrow sprint mode (decisions BA5, BA7, temporary).** Story 2 of
-> [BORROW-STORY-001](roadmap/slices/BORROW-STORY-001.md) is done (its rulings:
-> BA9). Pending: [BORROW-RE-REVIEW-001](roadmap/slices/BORROW-RE-REVIEW-001.md),
-> then one fix round ([BORROW-FIX-ROUND-001](roadmap/slices/BORROW-FIX-ROUND-001.md))
-> under the relaxed flow (one review round, build, corpus, fast-forward push).
-> The strict harness below returns after the fix round. Open items: the
-> [borrow backlog](roadmap/assessments/borrow-backlog-2026-09.md).
+> **Borrow sprint mode (decisions BA5, BA7, temporary).** The borrow re-review is
+> done: [consolidated findings](roadmap/assessments/borrow-re-review-2026-09-consolidated.md)
+> (not ready: 12 new wrong-code classes). Next is the fix round, run in waves by
+> [BORROW-FIX-ROUND-001](roadmap/slices/BORROW-FIX-ROUND-001.md) with the guardrail of BA18;
+> the strict harness returns after it. New agents start with the
+> [handover note](development/handover-2026-09-borrow.md).
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.
@@ -62,7 +61,7 @@ Missing today:
 | L2: types and data | [PATTERN-ALTERNATIVE-001](roadmap/slices/PATTERN-ALTERNATIVE-001.md) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [BORROW-FIX-ROUND-001](roadmap/slices/BORROW-FIX-ROUND-001.md) after [BORROW-RE-REVIEW-001](roadmap/slices/BORROW-RE-REVIEW-001.md); then [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (VIEW-WRITE-001 and the fail-closed borrow edge shapes) |
+| C: compiler core | [BORROW-FIX-ROUND-001](roadmap/slices/BORROW-FIX-ROUND-001.md) (waves 1 to 5), then [BOX-TAKE-PAYLOAD-001](roadmap/slices/BOX-TAKE-PAYLOAD-001.md); then [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (VIEW-WRITE-001 and the fail-closed borrow edge shapes) |
 | G: generics and iterator foundation | [INFER-CALL-ANCHOR-001](roadmap/slices/INFER-CALL-ANCHOR-001.md) |
 | H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) (the Delivery order runs [REVIEW-TIERS-001](roadmap/slices/REVIEW-TIERS-001.md), RT1, first) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |

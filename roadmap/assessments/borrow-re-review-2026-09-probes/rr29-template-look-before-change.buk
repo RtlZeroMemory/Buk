@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// S2/BA9(14) locator: the unbounded template of s2-10 is never instantiated. The ruling
+// says such a template is checked per instance, not at the template, so this builds.
+module Main;
+func Step[T](old: T, change next: T) { }
+func Update[T](change state: T) { Step(state, change state); }
+export func Main(): i32 { return 42; }

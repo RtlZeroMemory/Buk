@@ -1,0 +1,7 @@
+module Lib;
+export struct H[T] { V: T; }
+export func Forward[T](x: T, f: func(a: T, b: T): i32): i32 { return f(x, x); }
+export func A(s: Span[i32], n: i32): Span[i32] { if n == 0 { return s; } return B(s, n - 1); }
+func B(s: Span[i32], n: i32): Span[i32] { return A(s, n); }
+export func First(a: [i32; 1], n: i32): i32 { return a[0]; }
+export func Bump(change a: [i32; 1]): i32 { a[0] = 7; return 0; }

@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 99, .Some(v) => v, }; }
+func Head(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var m = a.AsMutableSpan(); let r = m.AsSpan(); let n = m; return Head(r); }

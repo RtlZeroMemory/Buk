@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+interface Lending {
+    func Get(self): Span[i32];
+}
+struct H { A: [i32; 1]; }
+conform H to Lending { func Get(self): Span[i32] { return self.A.AsSpan(); } }
+export func Main(): i32 { let h = H { A: [42] }; let s = h.Get(); return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }

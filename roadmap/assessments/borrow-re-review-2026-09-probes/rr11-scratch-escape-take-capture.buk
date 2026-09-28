@@ -1,0 +1,32 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM329
+// A scratch List escapes the block by a take capture into a callable held outside.
+module Main;
+import Std.Kernel.{Rejected};
+const ScratchBytes: usize = 256;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Reuse(): u32
+{
+    scratch ScratchBytes as other
+    {
+        var sevens = List[u32].Create(4, in: other) catch { _ => panic, };
+        sevens.Add(7) catch { _ => panic, };
+        return Head(sevens.AsSpan());
+    }
+}
+func Make(): func take(): u32
+{
+    scratch ScratchBytes as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        values.Add(42) catch { _ => panic, };
+        let f: func take(): u32 = [take values] || Head(values.AsSpan());
+        return f;
+    }
+}
+export func Main(): i32
+{
+    let f = Make();
+    let c = Reuse();
+    return i32.Truncate(f());
+}

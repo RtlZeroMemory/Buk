@@ -3,67 +3,503 @@
 | Field | Value |
 | --- | --- |
 | Lane | C |
-| Minimum review tier | C (borrow checker, ownership, codegen) |
-| Depends on | [BORROW-RE-REVIEW-001](BORROW-RE-REVIEW-001.md) (its findings are added here); [BORROW-STORY-001](BORROW-STORY-001.md) story 2 (complete at `66aab7b5`) |
-| Unblocks | the return of the strict harness (BA5, BA7); [BORROW-MATRIX-001](BORROW-MATRIX-001.md)'s S3 sample as a gate |
-| Decisions | BA2, BA3, BA4, BA5, BA7, BA9, OD2b |
-| Profile | stdlib-core |
-| Status | queued (after the re-review) |
+| Minimum review tier | C (borrow checker, ownership, codegen); run under sprint mode (BA5, BA7, BA18) until the round ends |
+| Depends on | [BORROW-RE-REVIEW-001](BORROW-RE-REVIEW-001.md) (done: the [consolidated findings](../assessments/borrow-re-review-2026-09-consolidated.md)); main at or after `4a212765` |
+| Unblocks | [BOX-TAKE-PAYLOAD-001](BOX-TAKE-PAYLOAD-001.md); the return of the strict harness (end of BA5/BA7); [BORROW-MATRIX-001](BORROW-MATRIX-001.md)'s S3 sample as a gate |
+| Decisions | BA1 to BA9 (rules), BA5 and BA7 (process), proposed BA10 to BA18 (owner rulings this round needs) |
+| Profile | per group: sprint mode (below); the closing full suite, then `stdlib-core` S3 for the first strict slice |
+| Status | ready: wave 1 can start now; G4b, G3's FR-27 and the queued rulings wait for the owner |
+
+This spec is written for a writer who has **not** seen the re-review
+sessions. Everything needed is in the repository: the findings, the probe
+programs, the owning code, the order and the commands.
 
 ## Goal
 
-Fix every wrong-code and internal-error item the borrow program left open,
-and the P1 and P2 findings of the re-review, in one round of parallel BA5
-slices, one per group below, so that the strict harness can return with a
-clean borrow matrix.
+Fix every open wrong-code (P1) and internal-error (P2) finding of the borrow
+checker, and the P3 findings that sit in code a group already edits, so that
+the strict harness can return with a clean borrow matrix. The findings are
+listed, deduplicated and grouped in
+[borrow-re-review-2026-09-consolidated.md](../assessments/borrow-re-review-2026-09-consolidated.md);
+the line-level detail and fix sketches are in the Claude report's section 2
+([borrow-re-review-2026-09.md](../assessments/borrow-re-review-2026-09.md))
+and the [borrow backlog](../assessments/borrow-backlog-2026-09.md).
 
-## Why now
+## Inputs
 
-BA5 and BA7 end with "one fix round follows under this process; the strict
-harness then returns". Story 2 landed with two fix slices deferred (R3 and
-R2b, stopped under the usage cap on 28 September) and a set of known wrong
-code that no landed slice owns. The items are listed with repros, probes and
-sources in the [borrow backlog](../assessments/borrow-backlog-2026-09.md)
-(section "FIX ROUND"); this spec groups them by owner module so that the
-groups can run in parallel without file collisions.
+| What | Where |
+| --- | --- |
+| Merged findings, verdict, what held, what was not verified | [borrow-re-review-2026-09-consolidated.md](../assessments/borrow-re-review-2026-09-consolidated.md) |
+| Claude re-review (RR-01 to RR-45), 62 probes | [borrow-re-review-2026-09.md](../assessments/borrow-re-review-2026-09.md), `roadmap/assessments/borrow-re-review-2026-09-probes/` (`RR/` below) |
+| Astra re-review (A01, B01, C01 to C04, harness gap), key probes | [borrow-re-review-2026-09-astra.md](../assessments/borrow-re-review-2026-09-astra.md), `roadmap/assessments/borrow-re-review-2026-09-astra-probes/` (`AX/`) |
+| Backlog (WC, IE, FR, DQ, CS, DOC, PP, TG), 103 probes | [borrow-backlog-2026-09.md](../assessments/borrow-backlog-2026-09.md), `roadmap/assessments/borrow-backlog-2026-09-probes/` (`BL/`) |
+| The matrix store and case format | `tests/borrow-matrix/` (`BM/`), [its README](../../tests/borrow-matrix/README.md) |
+| Corpus case format | [tests/corpus/README.md](../../tests/corpus/README.md) |
+| Deferred branch handoffs | [borrow-deferred-handoffs/](../assessments/borrow-deferred-handoffs/) |
+| The rules being implemented | `language/borrowing.md`, `language/ownership.md`, `language/callables.md`, `compiler/borrow-solver.md`, decision rows BA1 to BA9 |
 
-## Scope
+## Hard rules for every group
 
-Each group is one slice (or one writer's sequence of slices) owning the
-listed modules. Wrong code first; each item's probe in
-`roadmap/assessments/borrow-backlog-2026-09-probes/` becomes a corpus case
-with the correct verdict.
+1. **The acceptance guardrail.** A slice that turns any rejection into an
+   acceptance (any program that was rejected before the slice and is accepted
+   after it) lists every such program in its commit message and review
+   brief, from a before/after snapshot compare over the whole store, the
+   backlog probes and both re-reviews' probes (commands below). Its reviewer
+   justifies each newly accepted program against the rules, one line each. A
+   newly accepted program that no reviewer can justify is a blocking finding.
+   This is the check that would have caught all six sprint regressions
+   (RR-01g, RR-03b, RR-05c, RR-06, RR-09, RR-12).
+2. **Every fix adds its probes as tests.** Each probe of a fixed finding
+   becomes a corpus case (`tests/corpus/run/…` or `tests/corpus/fail/…`, with
+   `expect-exit` or `expect-error`) and, for borrow rules, a matrix case under
+   `tests/borrow-matrix/<group-dir>/` with its correct `expect-verdict`, so
+   the S3 sample's fixed core covers it. Include the controls. When a fix
+   makes a `known-failure` case pass (for example
+   `BM/s5/box-create-take-live-span.buk`, WC-19), remove the mark in the same
+   slice; the runner reports a stale mark as a failure.
+3. **Wrong code before everything else** in each group, and the P1 groups
+   before the P2 groups (the waves below).
+4. **Greenfield** ([greenfield rules](../../development/greenfield-rules.md)):
+   one owner per concern, no shim, no duplicated algorithm, no compatibility
+   path; no new fail-open `| _ ->` arm in a fact producer (BA3); no .NET
+   reflection in compiler code (NR1). Where a group creates the one owner
+   (the Take classifier, the exclusive-operator classifier, the element-place
+   function), it deletes the copies it replaces.
+5. **Rulings.** A group that needs an owner ruling (marked below) implements
+   only after the decision-log row is ratified. A finding that reverses a BA9
+   ruling edits that row's text in the same slice (never another row).
+6. **One heavy run at a time on the machine.** Corpus, smoke set, matrix
+   runs and focused test classes are heavy; two at once exhausted memory in
+   the sprint. Parallel writers code and review in parallel but queue their
+   heavy runs.
 
-| Group | Owner modules | Items (backlog IDs) |
-| --- | --- | --- |
-| G1 structured children and closure captures | `BorrowAccesses` (structured reservations, call accesses), `BorrowIssue` (capture loans), `MirLowering` Scope forms, `LlvmConcurrency` | Resume R2b (`slice/scope-spawn-capture-002` at `da4dce9b`): capture access at the call (WC-10; also S5's Scope-body Change capture with an outer span used after the scope, probes fx04 and fx05), the child's reservation of the captured variable and not only the span's carried loan, `MirScopeSpawn` capture access (WC-14), the structured shared reservation until the join (WC-11), duplicate SEM202. Also: WC-08 (P1: a Scope child capturing a body-local reads a dead frame; the rule is that a child's captures outlive the join, so a body-local capture is SEM351 unless the body joins before its scope end), WC-17, WC-18, IE-31, IE-39, IE-40 (MIR062 on a `Scope[Span[u8]]` body that fails), FR-28, DQ-04, DQ-20, CS-24 |
-| G2 relation inference and view sources | `MirRelationInference`, `BorrowRecovery`, `BorrowForwarding`, P6 refinement | Resume R3 (`slice/relation-ice-001` at `156237fc`) and fix its blocking findings first: WC-15 (a Change pass or capture is an in-place write into the whole local; relation sources join per local; else restore the fail-closed guard) and the MIR061 regression on a closure storing an exclusive reborrow of one capture into another. Then IE-17, IE-18, IE-19, IE-20, FR-14; WC-07 and IE-23 (SEM356 for inherent members of generic conformances, MIR027 with `.Forwarded`); FR-25 (the view source through an element index, beside IE-19) |
-| G3 ownership obligations | `OwnershipObligations`/`cleanupShape`, obligation checks at instantiation, the Box and Shared intrinsics | WC-19 (wrong code: `Box.Create(take h)` under a live loan of `h`; separate loans OF `h`, a conflict, from loans `h` CARRIES, a BA1 transfer, because a naive call access falsely rejects Std.Runtime `Shared.Create(take control)`; matrix case `tests/borrow-matrix/s5/box-create-take-live-span.buk`, marked known-failure until then); WC-09 (wrong code: generic `Box[T]`/`Shared[T]` with a MustDrop `T` lose the obligation; move the SEM166/SEM165 checks to the obligation owner at instantiation); [BOX-TAKE-PAYLOAD-001](BOX-TAKE-PAYLOAD-001.md) (FR-26: `Box[MustDrop]` cannot be disposed of); WC-12 (a field moved into an aggregate literal, double reclaim); IE-12, IE-13, IE-35, IE-36, IE-37; FR-27 |
-| G4 let moves, aliases and pattern bindings | binder `BodyState`/`PlaceBinding`, `MirLowering.transferOwnedLocal`, `retireClosureCaptures`, `is` bindings, TokenReach field stores | WC-13 (an owned array moved into an `Option` payload drops a live view's loan), WC-16 (a downgraded token laundered through a field store); IE-05 (SEM117 after a `let` move), IE-06 (match-selected token fields), IE-09, IE-10, IE-14, IE-32, IE-33 |
-| G5 MIR materialization and backend | `MirMaterialization`, MIR value verification, `LlvmValues` | IE-04 (MIR057 on a generic element store through `change x: [T; 4]`), IE-40 (MIR019 on `Box[List[u8]].Create`), IE-34, IE-38, IE-16 |
-| G6 parser and binder surface | `Syntax.splitEffects`, closure-literal ceilings, member resolution | OOS-02 (the parser gap: `[access …]` after a result type does not parse), IE-11, FR-11, FR-12, FR-13 |
-| G7 diagnostics | `MirSourceDiagnostics`, message texts | DQ-01 (duplicate SEM202), DQ-02, DQ-03, DQ-14 to DQ-19 |
-| G8 structure, docs and tests | per item | CS-25 (the total operator-loan classifier, about 112 operators, that empties S5's 182-entry core ratchet allowlist; then the other-producer ratchet: 219 arms, 26 oversized functions), CS-15 (the `canCarryBorrow`/`needsCarrierGuard` copies), CS-26 to CS-28 and the other CS, DOC and TG items of the backlog; none blocks the gates, so this group takes what capacity allows |
+## Process per group (sprint mode, BA5/BA7)
 
-Group collisions: G1 and G2 both touch `BorrowIssue` (capture loans vs view
-sources); G3 and G4 both touch the binder's move tracking (aggregate literal
-fields vs `let` moves). Such pairs land in sequence, or split the file
-ownership in their briefs.
+One writer per group slice, one parallel review round, blocking fixes only,
+fast-forward landing. The strict gates (`check`, `truth`, `validate`, S3,
+receipts, review JSON, `land`) stay suspended until the round ends.
 
-Re-review findings: each P1 or P2 finding of BORROW-RE-REVIEW-001 is added
-to the group that owns its module (a new group if none does), with its
-report reference. A finding that reverses a BA9 ruling changes the decision
-log row in the same slice.
+```powershell
+# 0. start (from the main checkout; prints the worktree to work in)
+pwsh ./tools/buk.ps1 slice-start -SliceId BORROW-FIX-G10        # one ID per group: BORROW-FIX-G1A, -G4A, -G9, ...
+
+# 1. before the first edit: the base snapshot for the guardrail (on the fresh worktree = origin/main)
+pwsh ./tools/buk.ps1 build
+pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix,roadmap/assessments/borrow-backlog-2026-09-probes,roadmap/assessments/borrow-re-review-2026-09-probes,roadmap/assessments/borrow-re-review-2026-09-astra-probes -Output .buk/snap-before
+
+# 2. acceptance first: add the group's probes as corpus and matrix cases; see the P1 ones fail
+pwsh ./tools/borrow-matrix.ps1 run -Path roadmap/assessments/borrow-re-review-2026-09-probes -Filter 'rr04'
+
+# 3. implement, then
+pwsh ./tools/buk.ps1 build
+pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~<TestClass>"     # focused classes for the touched code
+pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix           # the whole store: no new internal error or wrong code
+pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix,roadmap/assessments/borrow-backlog-2026-09-probes,roadmap/assessments/borrow-re-review-2026-09-probes,roadmap/assessments/borrow-re-review-2026-09-astra-probes -Output .buk/snap-after
+pwsh ./tools/borrow-matrix.ps1 compare -Baseline .buk/snap-before/snapshot.json -Output .buk/snap-after/snapshot.json
+#    -> every case that went from rejected to accepted goes into the commit message and the review brief (rule 1)
+
+# 4. once, while the reviewers run: the whole corpus, then the borrow smoke set
+pwsh ./tools/buk.ps1 test -Filter "Category=Corpus"
+pwsh ./tools/buk.ps1 test -Filter "FullyQualifiedName~ThreadScope|FullyQualifiedName~ThreadBoundary|FullyQualifiedName~NativeConcurrency|FullyQualifiedName~NativeIo|FullyQualifiedName~RangeTests|FullyQualifiedName~ProjectionExecution|FullyQualifiedName~CheckedArithmetic|FullyQualifiedName~BorrowRelation|FullyQualifiedName~MirBorrow|FullyQualifiedName~FfiTests|FullyQualifiedName~OwnershipDefinitionGate|FullyQualifiedName~OwnershipAgreement|FullyQualifiedName~NativeWriteFailure|FullyQualifiedName~SemanticExplanation"
+```
+
+5. **Review, one round.** Three `buk-reviewer` agents in parallel, one
+   surface each: (a) rules: soundness against the language owners and the
+   D1 rows; (b) code: one owner, no shim, no new fail-open arm, greenfield,
+   function size; (c) tests: positive, negative, boundary cases, the
+   respellings, and **the guardrail list** (each newly accepted program
+   justified). Give each the findings, the changed paths,
+   `git diff origin/main`, the base commit, and the compare output. Reports
+   and a `backlog-<slice-id>.md` of non-blocking findings go under the
+   worktree's `.buk/reviews/<slice-id>/`.
+6. **Fix blocking findings only** (wrong code, an internal error, a broken
+   build or test, an unjustified newly accepted program); rerun the affected
+   cases and the corpus. No second review round.
+7. **Land.**
+   ```powershell
+   git fetch origin; git rebase origin/main          # squash first into one commit:
+   # "BORROW-FIX-G10 BORROW-FIX-ROUND-001 RR-04 RR-05 …: <summary>" ending with the attribution line
+   pwsh ./tools/buk.ps1 build
+   # origin/main moved since the base? rerun the WHOLE corpus and the smoke set; otherwise only your cases
+   git diff origin/main --stat                       # shared documents must show only your own lines
+   git push origin HEAD:main                         # must be a fast-forward; if rejected, repeat from fetch
+   git push -u origin HEAD                           # the slice branch
+   ```
+   On a rebase conflict in a shared list (`development/test-affinity.json`,
+   `status/*.json`, a `.fsproj` compile list) keep both sides. Never revert
+   another slice's lines, especially in `development/decision-log.md`,
+   `compiler/borrow-solver.md` and the specs.
+8. **Record** in the landing commit: the findings fixed, the probes turned
+   into cases, the guardrail list, any choice the specs did not settle (with
+   the reason: Buk semantics, least authority, fail-closed, greenfield).
+   Update the consolidated findings table's group column only if a finding
+   moves.
+
+A new F# test file needs a `development/test-affinity.json` rule. Never run
+`bukc cache clean` on a real cache; use scratch `BUK_CACHE_DIR` and
+`BUK_CACHE_KEY_DIR` for probes.
+
+## Waves
+
+The groups are split so that parallel groups own different files. Where two
+groups in one wave touch the same file, they edit different functions and
+land one after the other; the later one rebases and reruns the whole corpus.
+Heavy runs stay one at a time (hard rule 6), so three writers at once is the
+practical limit.
+
+| Wave | Groups (parallel) | Landing order in the wave | Why this order |
+| --- | --- | --- | --- |
+| 1 (P1) | **G9** TokenReach, **G4a** binder stores, **G10** MIR moves and owner creation | G9, G4a, G10 | disjoint files (G10 leaves the binder's SEM329 arms to its last step, after G4a lands); G10 is large and must land before wave 2, which edits `BorrowAccesses` after it |
+| 2 (P1) | **G11** argument evaluation, **G1a** structured reservations and capture accesses (resumes R2b), **G2a** relation inference (resumes R3); **G4b** binder bindings when BA10 is ratified | G11, G1a, G2a, G4b | G11 and G1a share `BorrowAccesses.fs` and `MirLowering.fs` in different functions; G2a shares `BorrowForwarding.fs` with G10 (landed); G4b shares `MirLowering.transferOwnedLocal` |
+| 3 (P1 rest, P2) | **G1b** the Spawn retention fact, **G2b** summary scheduler, **G5** MIR materialization and backend | G1b, G2b, G5 | G1b after G1a (same reservation code); G2b after G2a (R3 edits a line of `MirSummaryScheduler` and the callers of `BorrowExports`) |
+| 4 (P2) | **G1c** structured-child codegen, **G3** ownership obligations, **G6** binder and HIR surface | G1c, G3, G6 | G6 after G2b if RR-43's fix lands in `DeclarationCompletion.fs`; G3's FR-27 after G4b (binder with-update) and BA14 |
+| after the waves | [BOX-TAKE-PAYLOAD-001](BOX-TAKE-PAYLOAD-001.md) | – | shares G3's files (Box intrinsics, obligations) |
+| 5 | **G7** diagnostics, **G8** structure, tests, tooling and docs | G8's scanner part first | G8's scanner fix (RR-32) must land before the strict gates return; G7 last because every earlier group moves diagnostics |
+
+G4b waits for the owner's ruling BA10. If it is not ratified when wave 2
+starts, G4b moves to wave 3 (its files do not collide with G1b, G2b or G5).
+
+## Groups
+
+Sizes: small (under a day of one writer), medium (one to two days), large
+(split into the listed parts, each one slice).
+
+### G1 structured children and closure captures (three slices)
+
+**G1a reservations and capture accesses (wave 2, large, P1).**
+- Findings: WC-10 (with Astra's smaller repro A01), WC-11, WC-14, RR-12;
+  FR-28, DQ-04, DQ-20.
+- Start: resume R2b (`slice/scope-spawn-capture-002`, see
+  [Deferred branches](#deferred-branches)): it already makes a closure
+  literal's captures call accesses and keeps a structured child's shared
+  reservation until the join. Finish its open items: reserve the captured
+  place as well as its carried loan (for Look and Change); give
+  `MirScopeSpawn` capture accesses at the spawn (WC-14); dedupe the SEM202
+  flood (one diagnostic per structured shared loan). RR-12: the child's
+  reservation covers the loans its captured closures carry until the join.
+  A01's point: a closure literal's Change capture must conflict with loans
+  that were live before the call, not only with the other arguments.
+- Files: `src/Buk.Mir/BorrowAccesses.fs` (`addCallAccesses`,
+  `addStructuredChildReservations`), `src/Buk.Mir/BorrowIssue.fs` (capture
+  loans), `compiler/borrow-solver.md` (concurrency paragraph). The
+  `MirClosedThunk` Take-capture arm belongs to G10: rebase on it.
+- Collisions: G11 (`BorrowAccesses.readArguments`, `MirLowering`), G10
+  (landed before).
+- Cases: `BL/fx04` to `fx07`, `RR/rr12`, `AX/a01-*` (with the controls
+  `a01-p42`, `a01-p10`), R2b's corpus cases and its reviewers' c03, c05, c08,
+  c16, s03, s04, s18 (in its handoff), a Runtime Scope fail case, a pinned
+  field-granularity case.
+- Acceptance: every listed probe gives its header's verdict; one SEM202 per
+  conflict on the split case; the guardrail list is empty or justified.
+
+**G1b the Spawn retention fact (wave 3, medium, P1).**
+- Findings: RR-09 (the dead frame and the race), WC-08, RR-25.
+- Fix: state the retention of the work in the scope (`[backed_by(self,
+  work)]`, BA8) on `Std.Thread` and `Std.Runtime` `Spawn`, so the child's
+  captures are carried by the scope handle until the join: a helper-local
+  capture then escapes (SEM351) and the body's later write conflicts
+  (SEM202). This is reasoned, not prototyped: prove it on `RR/rr09a`,
+  `rr09b`, `BL/fx01`, `fx02` first; if the fact cannot express it, the
+  fallback is a MIR rule in `addStructuredChildReservations` that a
+  structured child's captures outlive the function that spawns it (SEM351
+  for a local of a function that does not own the scope). RR-25: infer the
+  closure literal's failure type from the expected work type
+  (`ConcurrencyBinding.structuredSpawn`).
+- Files: `lib/Std.Thread/` and `lib/Std.Runtime/` (the `Spawn` signatures),
+  `src/Buk.Mir/BorrowAccesses.fs`, `src/Buk.Semantics/Binding/ConcurrencyBinding.fs`.
+  A Std signature change: compare the Std `.bki` sections and list every
+  changed published relation in the commit.
+- Acceptance: `RR/rr09a` SEM351, `rr09b` SEM202, `fx01`/`fx02` rejected,
+  `rr25` accepted with 42; the `ThreadScope*` and `RuntimeScope*` test
+  classes pass.
+
+**G1c structured-child codegen (wave 4, medium, P1 and P2).**
+- Findings: WC-17 (two `Handle(take scope.Spawn(…))` crash), WC-18 (a
+  generic `Consume[E](take outcome: ThreadScopeOutcome[E])` traps), CS-24
+  (the retained `Thread.Spawn` callback passes captures by value), IE-31,
+  IE-39, IE-40's MIR062.
+- Files: `src/Buk.Backend.Llvm/LlvmConcurrency.fs`, the generic
+  `ThreadScopeOutcome` cleanup, HIR structured captures and callable
+  signatures.
+- Cases: the R2b and R8 reviewer programs named in the backlog rows; write
+  fresh minimal programs where they are local-only.
+
+### G2 relation inference and summaries (two slices)
+
+**G2a relation inference (wave 2, large, P1).**
+- Findings: WC-15, IE-17, IE-18, IE-19, IE-20, FR-14, FR-25, RR-10.
+- Start: resume R3 (`slice/relation-ice-001`, see
+  [Deferred branches](#deferred-branches)). It is based on `3ebacc43`, before
+  S4 split the files it edits: re-apply it by hand on current main rather
+  than rebasing blindly; its 45 corpus cases and the review fixes carry over.
+  Fix its blocking findings first: (1) a Change pass or capture is an
+  in-place write into the whole local (relation sources join per local), or
+  restore the old fail-closed guard for those forms if Std breaks; (2) the
+  MIR061 on a closure storing an exclusive reborrow of one capture into
+  another (`BorrowRecovery` callback-store recovery; fail closed with SEM351
+  otherwise); (3) formatting. RR-10: a returned closure's result relation
+  includes every parameter whose value (or snapshot) its environment carries.
+- Files: `src/Buk.Mir/MirRelationInference.fs`, `BorrowRecovery.fs`,
+  `BorrowForwarding.fs` (recovery side), `CallableContract.admits`,
+  `compiler/borrow-solver.md` ("Local values in inference").
+- Cases: `BL/ri01`, `ri02`, `ri05`, `ri06`, `ri08`, `i10a`, `i10c`, `i22`,
+  `i24`, `vt09*`, `ra02b`, `RR/rr10`, R3's 45 corpus cases and the review
+  twins named in its handoff.
+- Acceptance: the probes' verdicts; the Std `.bki` section compare lists
+  every changed Std relation in the commit.
+
+**G2b summary scheduler (wave 3, medium, P2 then P3).**
+- Findings: RR-13 (budget and ceiling; also TG-12), RR-14, RR-15, RR-43 (=
+  Astra C01), WC-07 (P1), IE-23, RR-37, CS-10; then FR-03 (= Astra C04, the
+  failure-payload relation) and, if capacity allows, FR-15, FR-16.
+- Fix: a ceiling that bounds every inferable fact and a budget from the
+  component's lattice height, with a test that reaches exhaustion; the P3c
+  completion describes the forwarded dependency of a Copy value of parameter
+  type; an application's unspecified contract becomes Unavailable with a
+  named error (never `[]`); a default body is checked against the slot's
+  completed (EL1) contract, not an empty one; the SCC step joins with the
+  iterate; generic conformances in `refinementViolations`; failure payloads
+  keep transferred dependencies.
+- Files: `src/Buk.Mir/MirSummaryScheduler.fs`, `BorrowExports.fs`
+  (`weakensSource`, `verifyResultContract`, `authenticateFailure`),
+  `src/Buk.Semantics/Hir/HirLowering.fs` (about :611), `Projection.fs`
+  (`statedAssociated`), possibly `DeclarationCompletion.fs` for RR-43 (then
+  G6 lands after G2b).
+- Cases: `RR/rr13a` to `rr13d`, `rr14`, `rr15a` to `rr15d`, `rr43a`,
+  `rr43b`, `AX/c01-*` (controls included), `BL/s1a-p18`, `s1a-p19`,
+  `BL/f03`, `AX/c04-p51`.
+- Acceptance: no MIR061/MIR062 on the valid probes; the invalid twins give
+  SEM202/SEM356, never an internal error.
+
+### G3 ownership obligations (wave 4, medium, P1 and P2)
+
+- Findings: WC-09 (P1: generic `Box[T]`/`Shared[T]` with a MustDrop `T`),
+  IE-12, IE-13, IE-35, IE-36, IE-37; FR-27 after BA14 is ratified.
+- Files: `OwnershipObligations`/`cleanupShape`, the obligation checks at
+  instantiation, the Box and Shared intrinsics, the binder's with-update
+  (after G4b).
+- Cases: `BL/fx03`, `gp01`, `gp02`, `md01`, `md02`; the R5 probes named in
+  the backlog rows.
+- Then [BOX-TAKE-PAYLOAD-001](BOX-TAKE-PAYLOAD-001.md) as its own slice (the
+  roadmap's next step after the round).
+
+### G4 stores and bindings in the binder (two slices)
+
+**G4a stores (wave 1, large, P1).**
+- Findings: RR-01's binder half (with WC-16's binder half), WC-12, RR-18,
+  RR-24, IE-33.
+- Fix: route every store's value (local, field, element, aggregate-literal
+  field) through `bindOrdinaryTransfer`, the binder's one transfer rule; a
+  non-Copy field operand either retires its whole-owner field root or is a
+  located SEM124 until place analysis (so `RR/rr01a`, the legal partial move
+  out of a `take` parameter, becomes SEM124, fail-closed). Ignore Copy
+  values in the `use`-escape check (RR-24).
+- Files: `src/Buk.Semantics/Binding/BodyBinding.fs` (`AssignmentStatement`,
+  `FieldAssignmentStatement`, `bindOrdinaryTransfer`, `armedLocals`),
+  `StorageBinding.fs`, `PlaceBinding.fs`.
+- Cases: `RR/rr01a` to `rr01h`, `rr18a`, `rr18b`, `rr24`, `BL/fx08`.
+- Acceptance: no probe runs wrong; `rr01a` a located SEM124; `rr18*` a
+  located diagnostic, no HIR004.
+
+**G4b bindings (wave 2 when BA10 is ratified, else wave 3; medium, P1 and P2).**
+- Findings: RR-02's binder half (the `is` rule of BA10), WC-13, IE-05,
+  IE-06, IE-09, IE-10, IE-14, IE-32.
+- Files: `BodyBinding.fs` (`IsExpression`), `PlaceBinding.fs`,
+  `src/Buk.Mir/MirLowering.fs` (`transferOwnedLocal`, `retireClosureCaptures`).
+- Cases: `RR/rr02a` to `rr02c`, `BL/fx09`, `i03a`, `vt01`, `vt02b`, `vt03`,
+  `i01`, `ce01`, `ib01`, `il01`.
+
+### G5 MIR materialization and backend (wave 3, small, P2)
+
+- Findings: IE-04 widened by Astra's B01 (a Copy-bounded generic field or
+  element overwrite is MIR057: `MirFacts.summaryDispositionCopy` uses
+  `CopyBounds.concrete`, so `MirFlowVerification.retirable` drops the
+  template's `T: Copy` proof; separate the overwrite's contextual Copy proof
+  from the Take-failure summary policy, do not weaken the verifier), IE-16,
+  IE-34, IE-38, IE-40's MIR019.
+- Files: `src/Buk.Mir/MirFacts.fs`, `MirFlowVerification.fs`,
+  `MirMaterialization.fs`, MIR value verification,
+  `src/Buk.Backend.Llvm/LlvmValues.fs` (`addressOf` for `MirCasePayload`).
+- Cases: `BL/i11a`, `AX/b01-*` (the positive stores AND the negative
+  retention twin: Astra showed the negative case alone hides the invariant),
+  `BL/rr01-raw-reconstruction`.
+
+### G6 binder and HIR surface (wave 4, medium, P2 and P3)
+
+- Findings: RR-16 (HIR022 on an interface slot with a List parameter),
+  RR-17 (HIR047), OOS-02, IE-11, FR-11, FR-12, FR-13, RR-20, RR-27, RR-31.
+- Files: `Syntax.splitEffects`, `DeclarationCompletion.fs` (RR-20: add the
+  Take receiver to the slot's sources), `src/Buk.Semantics/Hir/HirCallContracts.fs`,
+  `HirOwnershipVerification.fs`, `ArgumentBinding.fs`, member resolution.
+- Cases: `RR/rr16`, `rr17`, `rr20`, `rr27`, `rr31`, `BL/f18`, `f19a`,
+  `i06a`.
+
+### G7 diagnostics (wave 5, medium, P3)
+
+- Findings: DQ-01 to DQ-03, DQ-14 to DQ-19, RR-30, RR-44, Astra C02 (the
+  zero-range source-free SEM125: carry the template identity and
+  instantiation origin), Astra C03 (offer hoisting only when it ends a
+  transient access), and the hints of the Claude report's section 4: R8's
+  `[copy x]`, M3's whole-variable note, S1b's `[access look p]` note,
+  SEM125's `requires T: Copy` (RR-29), SEM168 naming the operation,
+  SEM356/SEM359 naming the retained input, PP-03's `.AsSpan()`.
+- Files: `src/Buk.Compiler/MirSourceDiagnostics.fs`, message texts,
+  `MirMaterialization` origin propagation.
+- Cases: `RR/rr30a`, `rr30b`, `AX/c02-token-twice-source-free/`,
+  `AX/c03-*`, `BL/dg01`, `d06`, position-pinned corpus cases.
+
+### G8 structure, tests, tooling and docs (wave 5; the scanner part may start any time; medium)
+
+- **Before the strict gates return:** RR-32 (the BA3 scanner in
+  `tests/Buk.Tests/FactProducerGateTests.fs` must match any lower-case or
+  `_`-prefixed binding arm, mid-line arms and partial tuple wildcards, key
+  arms by definition line or full nesting path, with a self-test per form);
+  RR-34 (true reasons in `FactProducerGateAllowlist.fs`); RR-35 (scan the
+  unscanned MIR files with ratchets); RR-38 (the split-source reborrow
+  matrix case, a second spelling for each single-pin audit hole, and a small
+  on-demand mutant script with the Claude report's six mutants plus a Take
+  move, a store transfer, the argument evaluation window and a child's
+  reservation).
+- **Tooling:** Astra's harness gap AX-H1: a `.bki`-only mode for the
+  matrix's `main.buk` + `lib.buk` cases (build the library, hide its source,
+  compile the consumer from the `.bki` only; Astra's driver is sketched in
+  the [astra probes README](../assessments/borrow-re-review-2026-09-astra-probes/README.md));
+  new generator values K `fieldstore`, `elemstore`, `isbind`, `ownertake`,
+  W `midarg`, C `scratch`, and a B value for a helper that receives the
+  scope. `tools/` changes are tier C after the round.
+- **Structure:** RR-39 (a MIR ownership verifier for a storage owner copied
+  into two carriers, after G4a), CS-15, CS-17, CS-18, CS-19, CS-26 to CS-28
+  and the other CS items.
+- **Docs:** RR-40 (`compiler/borrow-solver.md`), DOC items, a latent-case
+  corpus pin for RR-42 after BA15.
+- **Tests:** add every fixed probe of both re-reviews to the S3 sample's fixed
+  core (hard rule 2 does this per group; G8 checks it is complete), TG items.
+
+### G9 downgrade reach, TokenReach (wave 1, medium, P1)
+
+- Findings: RR-03 (the S3 regression first), RR-01's TokenReach half (field
+  and element stores in `stores`; WC-16's MIR half), RR-02's `moves` half (a
+  pattern binding is a move only with the binder's retirement evidence,
+  correct under either BA10 outcome); then RR-22 (SEM122 relaxation for a
+  directly held `MutView`, only after RR-03 is fixed).
+- Files: `src/Buk.Mir/BorrowTokenReach.fs` (`writeUse`, `storeUse`,
+  `stores`, `moves`), `src/Buk.Base/TokenReach.fs`,
+  `src/Buk.Semantics/Hir/HirTokenReach.fs`, `ArgumentBinding.mutableLocal` (RR-22,
+  last).
+- Collisions: RR-01 with G4a (the binder half; different files).
+- Cases: `RR/rr03a`, `rr03b`, `rr01e`, `rr01f`, `rr01h`, `rr22`; the
+  `SharedDowngrade` tests (TG-25 lists the missing write forms).
+- Acceptance: `rr03*` SEM202; the flow-insensitive precision (RR-21) stays
+  as is.
+
+### G10 moves and owner creation in MIR accesses (wave 1, large, P1)
+
+- Findings: RR-04 and WC-19 (one Take classifier), RR-05, RR-08, RR-11, RR-33,
+  RR-36 (with CS-25 if capacity allows).
+- Fix: one operand-passing classifier for Take (arguments, intrinsic
+  operands, terminator operands, captures, structured-child captures) that
+  produces the move access, split into loans OF the value (a conflict) and
+  loans it CARRIES (a BA1 transfer), so Std.Runtime's
+  `Shared.Create(take control)` stays admitted; compose the taken value's
+  carried loans onto the owner result at every owner creation (RR-05); one
+  total exclusive-operator classifier read by `compilerKnownLoan`,
+  `BorrowTokenReach.writeUse`, `MirOperation` and `addValueAccesses`, with
+  `SplitAt` (RR-08); a backing loan of the scratch owner for every value
+  allocated `in:` a scratch allocator (RR-11), then, as the last step after
+  G4a has landed, retire the binder's syntactic SEM329 arms in
+  `BodyBinding.fs` (one owner); one element-place function (RR-33).
+- Files: `src/Buk.Mir/BorrowAccesses.fs` (`addValueAccesses`,
+  `addTerminatorAccesses`, `takeAccess`, `readPlaces`, the `MirClosedThunk`
+  arm), `BorrowCalls.fs` (`compilerKnownLoan`, `ownerCreation`),
+  `BorrowForwarding.fs` (`propagateCarriers`), `BorrowIssue.fs` (scratch
+  backing), `MirOperation` (`src/Buk.Mir/MirModel.fs`), `BodyBinding.fs` SEM329 arms (last).
+- Cases: `RR/rr04a` to `rr04e`, `rr05a` to `rr05c`, `rr08`, `rr11`,
+  `BM/s5/box-create-take-live-span.buk` (remove its `known-failure` mark).
+- Acceptance: every probe rejected as its header says; `Shared.Create(take
+  control)` in Std.Runtime still builds; the `NativeConcurrency` and
+  `ThreadScope` classes pass.
+
+### G11 argument evaluation (wave 2, medium, P1)
+
+- Findings: RR-06 (the S1a regression first), RR-07; RR-40's argument
+  sentences in `compiler/borrow-solver.md`.
+- Fix: either as `compiler/borrow-solver.md` designs it (P2 emits the
+  snapshot and P4 elides it only when the contract names the parameter by
+  address) or keep a lent place only when no later argument can write its
+  root through any alias (a loan-aware check, not the syntactic
+  `mayWriteRoot`); a Change argument and a kept Look place reserve from their
+  evaluation to call entry in the solver (BR-60), while a shared carried
+  loan used up before entry stays admitted (FR-08).
+- Files: `src/Buk.Mir/MirLowering.fs` (`bodyPassing`,
+  `lowerExpressionsWithLending`, `keepLentPlace`, `mayWriteRoot`),
+  `MirParameterPassing.fs` (`undetermined`), `BorrowArguments.fs`
+  (`carriedFacts`, `lentFacts`), `BorrowAccesses.readArguments`,
+  `BorrowSolve.fs`.
+- Cases: `RR/rr06a`, `rr06b`, `rr07a`, `rr07b`; Astra's `p01` to `p03`
+  sequencing controls stay as they are (in the Astra report).
+- Acceptance: `rr06*` and `rr07*` rejected or evaluate to 42 as their headers
+  say; no change to the copy-sequencing controls.
+
+### Queued outside the round
+
+RR-19, RR-21, RR-23, RR-26, RR-45 (precision or wording); RR-28 after BA13;
+PP-02/Astra decision 6 (BA17); Astra decision 5 (BA16); PP-13's default
+reading (BA11; RR-20 itself is in G6); FR-04 to FR-10; FR-29
+([VIEW-WRITE-001](VIEW-WRITE-001.md)); IE-29; the other PP items. Each gets
+its own spec when it is scheduled.
+
+## Deferred branches
+
+Both were stopped under the usage cap on 28 September 2026 and never landed.
+Their handoffs are copied into the repository because the originals are in
+ignored `.buk/reviews/` folders on the original machine.
+
+| Branch | Head | Handoff | Resume in |
+| --- | --- | --- | --- |
+| `slice/relation-ice-001` (R3 RELATION-ICE-001) | `156237fc`, based on `3ebacc43` | [relation-ice-001-HANDOFF.md](../assessments/borrow-deferred-handoffs/relation-ice-001-HANDOFF.md) (original: `F:/Buk-worktrees/relation-ice-001/.buk/reviews/relation-ice-001/HANDOFF.md`, with its three review reports) | G2a |
+| `slice/scope-spawn-capture-002` (R2b SCOPE-SPAWN-CAPTURE-002) | `da4dce9b` (the handoff names its earlier WIP commit `02bdd46a`), based on `596cb0a0` | [scope-spawn-capture-002-HANDOFF.md](../assessments/borrow-deferred-handoffs/scope-spawn-capture-002-HANDOFF.md) (original: `F:/Buk-worktrees/scope-spawn-capture-001/.buk/reviews/scope-spawn-capture-002/HANDOFF.md`, with its three review reports) | G1a |
+
+To resume: `git fetch origin <branch>`, start the group's slice with
+`slice-start`, and bring the branch's changes over (`git cherry-pick` or by
+hand, since both predate S4's file split); keep the branch's corpus cases.
+Do not push to the old branches.
+
+## Closing the round
+
+1. After the last group lands: the full suite once
+   (`pwsh ./tools/buk.ps1 test`, about 8 minutes, alone on the machine), the
+   whole store and all four probe directories with
+   `pwsh ./tools/borrow-matrix.ps1 run -Path …`, and
+   `pwsh ./tools/borrow-matrix.ps1 run -Selection triples -Twins` (several
+   hours; on demand) with no wrong code, no internal error and no twin
+   mismatch.
+2. Close the findings in the consolidated table (group column: "fixed in
+   `<sha>`"), the backlog's covered-by column, and the D1 rows the Claude
+   report regraded.
+3. **The strict harness returns** (end of BA5/BA7): every later slice runs
+   `pwsh ./tools/buk.ps1 check`, reviews by tier
+   ([slice review policy](../../development/slice-review-policy.md): tier C =
+   three reviewers for borrow, projection, ABI, LLVM, unsafe Std and
+   `tools/`), `pwsh ./tools/buk.ps1 validate -Profile stdlib-core
+   -ReviewReport .buk/reviews/<slice>/review.json` (the S3 profile, holding
+   the S3 slot; `docs` profile for docs-only slices), and
+   `pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json>`. The BA3 gate
+   and the S3 matrix sample (`test -Filter "Category=BorrowMatrixSample"`)
+   are part of S3. Update `CONTEXT.md`'s banner and the roadmap in that
+   docs slice.
 
 ## Acceptance
 
-- Every WC and IE item of the groups G1 to G6 gives its correct verdict, or
-  a located diagnostic where the item says so; no `internal compiler error`
-  or `infrastructure:` text.
-- The backlog probes of the fixed items move into `tests/corpus/` with their
-  verdicts; `pwsh ./tools/borrow-matrix.ps1 run` over the whole store and
-  over `roadmap/assessments/borrow-backlog-2026-09-probes` adds no internal
-  error or wrong code, and the probes of fixed items are ok.
+- Every P1 and P2 finding of the consolidated table (groups G1 to G11) gives
+  its correct verdict or a located diagnostic where its group says so; no
+  `internal compiler error` or `infrastructure:` text on any probe.
+- Every fixed probe is a corpus case and a matrix case; no stale
+  `known-failure` mark.
+- Every landing's guardrail list is in its commit message, each entry
+  justified by its reviewer.
 - The corpus and the borrow smoke set pass after every landing; the full
-  suite passes after the last one.
-- Every P1 and P2 finding of the re-review is fixed or has a ruling.
+  suite passes after the last one; `borrow-matrix.ps1 run` over the store
+  and the four probe directories shows no wrong code and no internal error.
+- The BA3 scanner catches the RR-32 forms before the strict gates return.
+- Every owner ruling this round needs (BA10, BA14 for their groups) is
+  ratified before its group implements it, and the rest stay queued.

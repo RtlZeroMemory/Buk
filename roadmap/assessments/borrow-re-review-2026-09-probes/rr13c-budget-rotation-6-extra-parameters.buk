@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// c06 with two extra unused scalar parameters: the budget counts parameters, not lattice height, so the same relation growth now fits (budget 1 x 6 + 1). Shows the budget is not the lattice height.
+module Main;
+view struct R { A: Span[u8]; B: Span[u8]; C: Span[u8]; D: Span[u8]; E: Span[u8]; F: Span[u8]; }
+func Rot(x: Span[u8], y: Span[u8], n: i32, p: i32, q: i32): R
+{
+    if n == 0 { return R { A: x, B: y, C: y, D: y, E: y, F: y }; }
+    let r = Rot(x, y, n - 1, p, q);
+    return R { A: r.A, B: r.A, C: r.B, D: r.C, E: r.D, F: r.E };
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    let b: [u8; 4] = [1; 4];
+    let r = Rot(a.AsSpan(), b.AsSpan(), 9, 0, 0);
+    return i32.From(ReadS(r.F));
+}

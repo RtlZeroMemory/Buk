@@ -1,0 +1,12 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM125
+// DQ-14 confirm: Pick(take buffer, buffer) with a non-Copy buffer (known: SEM117 today).
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Pick(take x: OwnedArray[i32], y: OwnedArray[i32]): i32 { return 42; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    return Pick(take arr, arr);
+}

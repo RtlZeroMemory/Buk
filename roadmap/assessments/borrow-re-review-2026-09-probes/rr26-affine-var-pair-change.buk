@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Q4: change a[i] beside change a[i + 1] (affine-distinct indices).
+module Main;
+func Two(change x: u8, change y: u8): i32 { x = 40; y = 2; return 0; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [0; 4];
+    var i: usize = 1;
+    let r = Two(change a[i], change a[i + 1]);
+    return i32.From(a[1]) + i32.From(a[2]) + r;
+}

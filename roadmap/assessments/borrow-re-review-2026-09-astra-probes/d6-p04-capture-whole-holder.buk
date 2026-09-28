@@ -1,0 +1,5 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+module Main;
+struct H { M: i32; N: i32; }
+export func Main(): i32 { var h = H { M: 42, N: 0 }; let f: func(): i32 = || h.M; h.N = 7; return f(); }

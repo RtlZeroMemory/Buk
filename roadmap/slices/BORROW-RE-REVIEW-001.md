@@ -8,7 +8,7 @@
 | Unblocks | the fix round ([BORROW-FIX-ROUND-001](BORROW-FIX-ROUND-001.md)); then the strict harness returns (BA5, BA7) |
 | Decisions | BA5, BM1 |
 | Profile | docs for the report; the fixes run as BA5 slices |
-| Status | ready (prompts prepared) |
+| Status | done (2026-09-28): [Claude report](../assessments/borrow-re-review-2026-09.md), [Astra report](../assessments/borrow-re-review-2026-09-astra.md), [consolidated findings](../assessments/borrow-re-review-2026-09-consolidated.md); the fixes are [BORROW-FIX-ROUND-001](BORROW-FIX-ROUND-001.md) |
 
 ## Goal
 

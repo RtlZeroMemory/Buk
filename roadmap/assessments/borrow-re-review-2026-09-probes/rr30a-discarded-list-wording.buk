@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM149 or accept 42
+// R6/BA9(9) ordinary: a helper returns a List the caller does not need this time; the
+// call is used as a statement. R6: SEM149 (bind with `let _`). Safe either way (a
+// reclaim at the statement would be the alternative).
+module Main;
+import Std.Kernel.{Rejected};
+func Normalize(text: Span[u8], in storage: Allocator): List[u8]
+{
+    var out = List[u8].Create(4) catch { _ => trap, };
+    out.Add(1) catch { _ => trap, };
+    return take out;
+}
+export func Main(in storage: Allocator): i32
+{
+    let text: [u8; 4] = [42; 4];
+    Normalize(text.AsSpan());
+    return 42;
+}

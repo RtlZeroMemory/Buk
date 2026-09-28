@@ -1,0 +1,27 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 42
+// Minimal form of a6-async-06c (MIR062): only the Operation path, no local view
+// across await: the awaited span is read, then `a` is written.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, BlockingSubmit, Operation};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Unwrap[R,E](take b: BlockingSubmit[R,E]): Operation[R] { return match b { .Submitted(o) => o, .Capacity(w) => trap, }; }
+func Submit[C](runtime: Runtime[C], s: Span[u8]): Operation[Span[u8]]
+{
+    return Unwrap[Span[u8], Never](runtime.Blocking().Run(s));
+}
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var a: [u8; 4] = [42; 4];
+    use op = Submit(runtime, a.AsSpan());
+    let s = await op.Await();
+    let seen = ReadS(s);
+    a[0] = 7;
+    return i32.From(seen);
+}
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Neighbour of a4-80 without a slot call: the unstated default body returns a view of its Look
+// array parameter.
+module Main;
+interface HasView
+{
+    func View(self): Span[u8];
+    func Of(self, a: [u8; 4]): Span[u8] { return a.AsSpan(); }
+}
+export func Main(): i32 { return 42; }

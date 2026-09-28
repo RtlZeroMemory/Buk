@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// The retaining list is moved into a Shared; the array is written while the Shared lives.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func ReadL(l: List[Span[u8]]): i32 { return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    l.AddReserved(a.AsSpan());
+    use s = Shared[List[Span[u8]]].Create(take l) catch { _ => trap, };
+    a[0] = 7;
+    return ReadL(s.Get());
+}

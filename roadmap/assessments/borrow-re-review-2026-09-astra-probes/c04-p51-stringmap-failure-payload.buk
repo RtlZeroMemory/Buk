@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.Collections.{StringMap};
+import Std.Memory.Text.{String};
+func Ignore() { }
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32 {
+    let a: [u8; 1] = [42];
+    var m = StringMap[Span[u8]].Create(1) catch { _ => trap, };
+    m.Add(String.ToOwned("k") catch { _ => trap, }, a.AsSpan()) catch { _ => Ignore(), };
+    let n: u8 = match m.Get("k") { .None => 0, .Some(s) => First(s), };
+    return i32.From(n);
+}

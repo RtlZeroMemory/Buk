@@ -1,0 +1,5 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+func Put[T](change a: [T; 1], v: T) requires T: Copy { a[0] = v; }
+export func Main(): i32 { var a = [7]; Put(change a, 42); return a[0]; }

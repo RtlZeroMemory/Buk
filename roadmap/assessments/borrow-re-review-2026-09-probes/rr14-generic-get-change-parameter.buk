@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Narrowing d05: a generic Copy read of a Change parameter at a span type.
+module Main;
+func Get[T](change slot: T): T requires T: Copy { return slot; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    var slot = a.AsSpan();
+    let r = Get(change slot);
+    return i32.From(ReadS(r));
+}
