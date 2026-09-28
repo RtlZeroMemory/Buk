@@ -164,13 +164,18 @@ BA11 and BA13 (relaxations) are ratified but stay queued until after this round,
 Started on 2026-09-28 from `4e176612`. A group is fixed only after its
 regressions pass on the landed `main` commit. Full-suite checkpoints run
 after every two implementation landings and at each wave boundary; a failure
-holds further landings. No implementation has landed in this round yet.
+holds further landings. G9 is the first implementation landing; its 26
+permanent cases passed on `main` at `c30188a0`. RR-03 and RR-22 are fixed;
+RR-01 still needs G4a and RR-02 still needs G4b. The first full-suite
+checkpoint is due after G4a, the second implementation landing.
+The owner switched implementation workers from Astra HIGH to new GPT-6 Luna
+XHIGH workers during wave 1; the review and verification requirements remain.
 
 | Wave | Group / slice | Status | Landed commit / evidence |
 | --- | --- | --- | --- |
-| 1 | G9 / BORROW-FIX-G9 | in progress: baseline and reproduction | pending |
-| 1 | G4a / BORROW-FIX-G4A | in progress: baseline and reproduction | pending |
-| 1 | G10 / BORROW-FIX-G10 | in progress: baseline and reproduction | pending |
+| 1 | G9 / BORROW-FIX-G9 | landed; three Luna XHIGH reviews clear; corpus 1,465/1,465, smoke/verifier 1,274/1,274, architecture 11/11, group cases 26/26; stored matrix 621 ok, 58 unsupported, 2 marked exceptions; final format unchanged | `c30188a0`; separate clean main checkout: 26/26 G9 cases, compiler `721a89d3`, source changes false; evidence below |
+| 1 | G4a / BORROW-FIX-G4A | fresh-projection and MustDrop smoke repairs pass both focused tests; saved checkpoint awaits G9 rebase and final verification | checkpoint `dc1065bf`; not landed |
+| 1 | G10 / BORROW-FIX-G10 | buildable checkpoint; fact gate and RR33 regression pass 7/7, with the RR33 baseline failure reproduced; RR08 still accepts the invalid inline partition argument; final integration and verification pending | checkpoint `437e50e0`; not landed |
 | 2 | G11 / BORROW-FIX-G11 | queued | — |
 | 2 | G1a / BORROW-FIX-G1A | queued; resume R2b changes | — |
 | 2 | G2a / BORROW-FIX-G2A | queued; resume R3 changes | — |
@@ -184,6 +189,16 @@ holds further landings. No implementation has landed in this round yet.
 | 5 | G8 / BORROW-FIX-G8 | queued; scanner before G7 | — |
 | 5 | G7 / BORROW-FIX-G7 | queued | — |
 | after wave 5 | BOX-TAKE-PAYLOAD-001 | queued | — |
+
+G9 execution evidence is retained locally in
+`F:/Buk-worktrees/borrow-fix-round-001-coord-20260928/g9-main-root-verification.json`
+and `g9-main-cases-20260928/results.json` (26 `ok`, every other class zero).
+The candidate ladder, full comparison, three review reports and non-blocking
+backlog are under `F:/Buk-worktrees/borrow-fix-g9/.buk/reviews/borrow-fix-g9/`.
+The full comparison records 20 accepted-to-rejected corrections, three
+individually justified RR22 representations becoming accepted, and one
+unchanged pre-existing LNK006 failure with generated-path text variation;
+there are no new internal outcomes.
 
 After wave 5 and BOX-TAKE-PAYLOAD-001, the final full suite, triples with
 twins and assessment probes must pass before the closeout ends BA5/BA7/BA18
@@ -321,14 +336,19 @@ Sizes: small (under a day of one writer), medium (one to two days), large
 - Fix: route every store's value (local, field, element, aggregate-literal
   field) through `bindOrdinaryTransfer`, the binder's one transfer rule; a
   non-Copy field operand either retires its whole-owner field root or is a
-  located SEM124 until place analysis (so `RR/rr01a`, the legal partial move
-  out of a `take` parameter, becomes SEM124, fail-closed). Ignore Copy
+  located SEM124 until place analysis. The original `RR/rr01a` has only one
+  non-Copy field: reuse the existing whole-owner proof, retire its root and
+  preserve its expected exit 42. A separate multi-owner partial move remains
+  a located SEM124. This execution decision supersedes the planned blanket
+  SEM124 fallback; the candidate's retirement and cleanup require review.
+  Ignore Copy
   values in the `use`-escape check (RR-24).
 - Files: `src/Buk.Semantics/Binding/BodyBinding.fs` (`AssignmentStatement`,
   `FieldAssignmentStatement`, `bindOrdinaryTransfer`, `armedLocals`),
   `StorageBinding.fs`, `PlaceBinding.fs`.
 - Cases: `RR/rr01a` to `rr01h`, `rr18a`, `rr18b`, `rr24`, `BL/fx08`.
-- Acceptance: no probe runs wrong; `rr01a` a located SEM124; `rr18*` a
+- Acceptance: no probe runs wrong; original `rr01a` exits 42 after whole-owner
+  retirement and its unproven partial-move sibling gets SEM124; `rr18*` a
   located diagnostic, no HIR004.
 
 **G4b bindings (wave 2, BA10 ratified; medium, P1 and P2).**

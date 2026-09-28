@@ -305,7 +305,7 @@ loans (m7 programs, w16), the B2 `m-mspan-generic-write-closure-after` cell
 
 | ID | Repro or item | Repro | Owner | Source |
 | --- | --- | --- | --- | --- |
-| OOS-01 | A closure literal in both a library and its consumer: LNK006 duplicate symbol `buk_callable_1` (each package numbers thunks from 1) | Y (matrix t1/closure-in-both-packages) | LLVM symbol naming of thunks | t1; m5 a F2 |
+| OOS-01 | A closure literal in both a library and its consumer: LNK006 duplicate symbol `buk_callable_1` (each package numbers thunks from 1) | Y (matrix t1/closure-in-both-packages) | LLVM symbol naming of thunks; [CALLABLE-THUNK-LINK-001](../slices/CALLABLE-THUNK-LINK-001.md), scheduled after the round, BOX-TAKE-PAYLOAD-001, strict harness restoration and INFER-CALL-ANCHOR-001 | t1; m5 a F2 |
 | OOS-02 | `func F(change p: [u8; 4]): i32 [access look p] {…}`: SEM010 unknown type `i32` (an access clause after a result type does not parse; `[borrows(…)]` does) | - (seen while writing i11c) | parser (`Syntax.splitEffects` does not list `access`; fix round G6) | S1 backlog |
 | OOS-03 | `OwnedArray[StringView]` in a package without Std: CMP001 `LlvmTypes.sizeOf` KeyNotFound | Y (i18) | LlvmTypes | m8 b |
 | OOS-04 | SEM124 "field transfer requires Phase 3 place analysis" in 12 of the 58 unsupported audit programs | Y (matrix) | place analysis | matrix |
