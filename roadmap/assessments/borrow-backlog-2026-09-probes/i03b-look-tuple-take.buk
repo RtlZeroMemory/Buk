@@ -1,0 +1,6 @@
+// expect-verdict: reject SEM207
+module Main;
+@move_only struct Token { Value: i32; }
+func Eat(take t: Token): i32 { return t.Value; }
+func F(p: (Token, Token)): i32 { let (a, b) = p; return Eat(take a); }
+export func Main(): i32 { return F((Token { Value: 42 }, Token { Value: 1 })); }

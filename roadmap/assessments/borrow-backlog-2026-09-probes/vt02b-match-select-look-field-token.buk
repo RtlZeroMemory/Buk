@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM207|SEM202|SEM117 or accept 42
+module Main;
+view struct H { Span: MutableSpan[u8]; }
+func Pick(holder: H, flag: bool): i32
+{
+    let s = match flag { true => holder.Span, false => holder.Span, };
+    return i32.Truncate(s.Count());
+}
+export func Main(): i32
+{
+    var a: [u8; 42] = [0; 42];
+    return Pick(H { Span: a.AsMutableSpan() }, true);
+}

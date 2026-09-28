@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported RELATION-ANY-SOURCE-002: one identity or a rejection
+module Main;
+struct O { Bytes: [u8; 4]; }
+func Get(other: O): Span[u8] [relation result = .SharedFrom(other, other.Bytes)] { return other.Bytes.AsSpan(); }
+export func Main(): i32
+{
+    let o = O { Bytes: [42; 4] };
+    let item: u8 = match Get(o).GetChecked(0) { .None => 0, .Some(x) => x, };
+    return i32.From(item);
+}

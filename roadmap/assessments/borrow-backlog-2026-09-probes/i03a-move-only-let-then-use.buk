@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM117
+module Main;
+@move_only struct Token { Value: i32; }
+export func Main(): i32
+{
+    let t = Token { Value: 42 };
+    let u = t;
+    return t.Value;
+}

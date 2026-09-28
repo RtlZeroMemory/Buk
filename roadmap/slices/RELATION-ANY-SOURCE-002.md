@@ -8,7 +8,7 @@
 | Unblocks | user diagnostics instead of verifier failures for pinned relation mismatches |
 | Decisions | RE1, RE2, RE4, RE5, OD3, OG1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | queued (partly fixed; remainder in its last section) |
 
 ## Goal
 
@@ -95,3 +95,21 @@ unsound program.
 - The overlapping-source spelling normalizes to one identity or is rejected,
   with a corpus cell and a projection identity test.
 - Corpus and F# regressions for every item; `ProjectionHostileTests` unchanged.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Re-checked on `3ebacc43` and again on `f6db3b2d` (unchanged; IE-20 is SEM019 on the unlanded R3 branch); probes in `roadmap/assessments/borrow-backlog-2026-09-probes/`, items in the [borrow backlog](../assessments/borrow-backlog-2026-09.md).
+
+| Item | Now | Verdict |
+| --- | --- | --- |
+| EL1 reading of opaque results | a represented opaque view wrapper in a slot result is SEM356 (ra01) | open (FR-15) |
+| RE5: closure literal into a shared-on-writable callable type | located SEM359 (ra02) | fixed |
+| RE5: the same coercion in a generic body | MIR006 (ra02b) | open (IE-20) |
+| multi-field union payload through a callable type | SEM359 (ra03) | open (FR-16) |
+| forged any-source set test | not re-checked (test) | open |
+| closure capture of a Look write token returning a `SplitAtMut` half | SEM015 and two SEM357, located; no HIR079 (ra04) | fail-closed and located; the expected SEM202/SEM359 wording is DQ-11 |
+| authority mismatch against a pinned relation | SEM358 at the return (ra05) | fixed (S1a deleted HIR053) |
+| one return walker; one mismatch channel | SEM358 and SEM359 come from MIR's P6 since S1a | superseded by S1a; confirm no HIR copy remains (CS-13) |
+| one source-lending predicate | `sourceLends` has 8 uses in 3 binder files | open (CS-12) |
+| overlapping sources (`.SharedFrom(other, other.Bytes)`) | admitted, runs (ra06) | open (identity not normalized or rejected) |
+| panic edge and source-free negatives | not re-checked (tests) | open |

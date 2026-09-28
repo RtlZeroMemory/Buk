@@ -8,7 +8,7 @@
 | Unblocks | generic span and view algorithms over `requires T: Copy` (a `Largest[T]` over `Span[T]`) |
 | Decisions | GC4, P1 (an internal error on a valid program comes first), OG1 |
 | Profile | stdlib-core |
-| Status | queued (found by COMPILE-SCALE-001, 2026-09-26) |
+| Status | landed (BORROW-STORY-001 slice B3) |
 
 ## Goal
 
@@ -93,3 +93,7 @@ lists the 62 verifier sites that evaluate Copy under an empty bound; the ones
 this slice does not reach go to BORROW-OWNERS-005.
 
 Runs as [BORROW-STORY-001](BORROW-STORY-001.md) slice B3.
+
+## Closed by
+
+BORROW-STORY-001 slice B3 (`3d690cd4`, hole H-21). The follow-up MIR018 (a Copy-bounded field read through a view of a generic struct) no longer reproduces on `9d2d934c` (probe in the [borrow backlog](../assessments/borrow-backlog-2026-09.md)).

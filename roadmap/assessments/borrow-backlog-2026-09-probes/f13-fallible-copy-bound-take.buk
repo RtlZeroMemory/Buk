@@ -1,0 +1,5 @@
+// expect-verdict: accept 42
+module Main;
+union Oops { Bad }
+func Keep[T](take x: T, flag: bool): T fails Oops requires T: Copy { if flag { fail Oops.Bad; } return x; }
+export func Main(): i32 { return Keep(42, false) catch { _ => 0, }; }

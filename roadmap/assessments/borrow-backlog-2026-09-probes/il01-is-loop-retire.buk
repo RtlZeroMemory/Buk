@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM123
+module Main;
+union Holder { Full(List[u32]), Empty }
+func Count(take values: List[u32]): i32 { return 42; }
+func Loop(take held: Holder): i32
+{
+    var n = 0;
+    var t = 0;
+    while n < 3 { n = n + 1; if held is .Full(take values) { t = Count(take values); } }
+    return t;
+}
+export func Main(in storage: Allocator): i32
+{
+    return Loop(take Holder.Full(List[u32].Create(4) catch { _ => panic, }));
+}

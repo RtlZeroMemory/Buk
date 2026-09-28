@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var f: scoped func(): u8 = || a[0];
+    f = || 7;
+    a[0] = 35;
+    return i32.From(f()) + 35;
+}

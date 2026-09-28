@@ -8,7 +8,7 @@
 | Unblocks | the BM1 exit criteria |
 | Decisions | P1, DG1, OG1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (BORROW-STORY-001 slice M2) |
 
 ## Goal
 
@@ -60,3 +60,7 @@ From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
 - H-07 is fixed by keeping an unavailable summary distinct from a verified
   empty one everywhere a summary is read, not by special-casing imports: an
   unavailable summary falls back to the parameter modes.
+
+## Closed by
+
+BORROW-STORY-001 slice M2 (`559c4edb`, holes H-06, H-07, H-08, H-25), with the caller-read ruling implemented by CALL-ACCESS-002 (slice M6, `eb4881d7`). The MIR002, HIR027 and HIR058 edge shapes its writers found are in the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

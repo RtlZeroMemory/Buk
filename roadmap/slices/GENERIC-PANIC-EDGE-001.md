@@ -66,3 +66,7 @@ obligation-bearing negative instance) moves with it.
 - Under the chosen option, a generic `Set`, span element write and place
   assignment of `T` either run with exactly one retirement of the old value, or
   keep the located diagnostic for every instantiation; the choice is recorded.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Still open on `3ebacc43` and on `f6db3b2d` (after story 2): the `Pass[T]` repro and `func Drop[T](take x: T) { }` with a MustDrop argument are MIR055 (probes gp01, gp02; backlog IE-12). The related `Box` obligation loss (backlog WC-04) is fixed by OWNERSHIP-ICE-001 (R5): `Box[T]` is MustDrop when `T` is. Its generic form, a `Box[T]` or `Shared[T]` with a MustDrop `T` that loses the obligation, is wrong code on main (WC-09, fix round G3), and a generic `let x = v` of a MustDrop `T` is MIR055 (IE-36). See the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

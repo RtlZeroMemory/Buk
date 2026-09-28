@@ -8,7 +8,7 @@
 | Unblocks | the program exit criteria of BM1; see the audit section 10.5 |
 | Decisions | BM1, BA3, BA4, greenfield one-owner rule |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | done (story 2 slice S2) |
 
 ## Goal
 
@@ -71,3 +71,7 @@ From [borrow solver](../../compiler/borrow-solver.md#argument-authority-below-hi
   binder check is gone; a `run` case `x.Grow(Len(x))`; corpus cases for the
   three differences from today's checks listed as owner decision 8 in the
   design.
+
+## Closed by
+
+Story 2 slice S2 (`bc64d331`): one ArgumentAuthority rule in Buk.Base; MIR `BorrowArguments` is the only producer of SEM125; MIR033 and HIR027 (capsules only) read the same rule; the binder's `conflictAt` deleted; D-1 to D-5 and the dynamic-index SEM125 (decision BA9). Residue in the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+func Keep(v: Span[u8], take s: Span[u8]): i32 { return i32.Truncate(v.Count() + s.Count()); }
+export func Main(): i32
+{
+    var a: [u8; 21] = [1; 21];
+    return Keep(a.AsSpan(), take a.AsSpan());
+}

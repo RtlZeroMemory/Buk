@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+func Make(in storage: Allocator): List[func(): i32] fails AllocError { return List[func(): i32].Create(1); }
+func Count(take l: List[func(): i32]): i32 { return 42; }
+export func Main(in storage: Allocator): i32
+{
+    return Count(take (Make() catch { _ => panic, }));
+}

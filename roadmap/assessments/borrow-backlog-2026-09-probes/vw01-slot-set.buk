@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+func Store(slot: MutView[u8], value: u8) { slot.Set(value); }
+func Fill(bytes: MutableSpan[u8], value: u8)
+{
+    var index: usize = 0;
+    while index < bytes.Count()
+    {
+        match bytes.GetMutChecked(index) { .None => panic, .Some(slot) => Store(slot, value), };
+        index += 1;
+    }
+}
+export func Main(): i32
+{
+    var bytes: [u8; 3] = [0; 3];
+    var span = bytes.AsMutableSpan();
+    Fill(span, 14);
+    return i32.From(bytes[0]) + i32.From(bytes[1]) + i32.From(bytes[2]);
+}

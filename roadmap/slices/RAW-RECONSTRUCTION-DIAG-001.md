@@ -78,3 +78,7 @@ missing proof, with exit 1.
 `compiler/diagnostics.md` or the owning diagnostics catalogue if MIR-sourced
 codes are listed there; `status/language-capabilities.json` evidence for the
 unsafe-FFI capability.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Still open on `3ebacc43` and on `f6db3b2d` (after story 2): the repro is MIR083 (probe rr01; backlog IE-16). See the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

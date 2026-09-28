@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM207|SEM357|SEM351|SEM202 or accept 42
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 42] = [1; 42];
+    var m = a.AsMutableSpan();
+    var f: scoped func change(): MutableSpan[u8] = || m;
+    let r = f();
+    return i32.Truncate(r.Count());
+}

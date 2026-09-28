@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+func Keep(change l: List[Span[u8]], take opt: Option[Span[u8]]) { if opt is .Some(v) { l.AddReserved(v); } }
+export func Main(in storage: Allocator): i32
+{
+    let a: [u8; 4] = [42; 4];
+    var l = List[Span[u8]].Create(2) catch { _ => panic, };
+    Keep(change l, .Some(a.AsSpan()));
+    return i32.Truncate(l.Count()) + 41;
+}

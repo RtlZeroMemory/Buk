@@ -48,10 +48,11 @@ If a requirement is ambiguous:
 
 ## Execute and publish through the harness
 
-> **Temporary exception (BA5):** during the borrow sprint, borrow-program slices
-> land by a direct fast-forward push after one review round, the build and the
-> corpus run ([BORROW-STORY-001](roadmap/slices/BORROW-STORY-001.md)). The rest
-> of this section applies again when BA5 ends.
+> **Temporary exception (BA5, BA7):** borrow story 2 is done; until the fix
+> round after [BORROW-RE-REVIEW-001](roadmap/slices/BORROW-RE-REVIEW-001.md)
+> lands, borrow-program slices land by a direct fast-forward push after one
+> review round, the build and the corpus run. The rest of this section applies
+> again after the fix round.
 
 - `pwsh ./tools/buk.ps1 <command>` is the only repository entry point
   (`pwsh ./tools/buk.ps1 help` lists commands).

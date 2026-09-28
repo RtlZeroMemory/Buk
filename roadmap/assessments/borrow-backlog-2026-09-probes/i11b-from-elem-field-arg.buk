@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+struct P { X: u8; }
+func F(change a: [P; 2]) { a[0].X = 42; }
+func Id(n: i32): i32 { return n; }
+export func Main(): i32
+{
+    var a: [P; 2] = [P { X: 1 }; 2];
+    F(change a);
+    return Id(i32.From(a[0].X));
+}

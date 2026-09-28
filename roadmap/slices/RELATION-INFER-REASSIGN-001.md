@@ -8,7 +8,7 @@
 | Unblocks | in-place narrowing of view variables (`tail = tail[1..]`) in functions that return them |
 | Decisions | DG1, P1, OG1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | queued (partly fixed; remainder in its last section) |
 
 ## Goal
 
@@ -71,3 +71,25 @@ span). `MirRelationInference` 1047-1048 poisons every local stored twice, while
 HIR counts only relation-carrying ones.
 
 The H-18 item runs as [BORROW-STORY-001](BORROW-STORY-001.md) slice B3; the rest stays in MEMORY-SAFETY-003.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Re-checked on `3ebacc43` and again on `f6db3b2d` (unchanged); probes in `roadmap/assessments/borrow-backlog-2026-09-probes/`, items in the [borrow backlog](../assessments/borrow-backlog-2026-09.md).
+
+| Shape | Now | Verdict |
+| --- | --- | --- |
+| `Narrow` (`var tail = param; tail = tail[1..]; return tail;`) | MIR062 relation contract not produced (ri01) | open (IE-17) |
+| the loop form | SEM351, a false rejection (ri02) | open (FR-14) |
+| through a field of a view struct | runs, exit 42 (ri03) | fixed (BORROW-OWNERS-001 S1a) |
+| narrowing a view of a local and returning it | SEM351 (ri04) | fixed |
+| two-parameter selection (`var chosen = left; if pick { chosen = right; }`) | MIR062 (ri05) | open (IE-17) |
+| `Direct(owner: Shared[Cell])` with a stated `.SharedFrom(owner)` | MIR062 inference failed (ri06) | open (IE-17) |
+| a returned `var` carrier a closure mutates | runs, exit 42 (ri07) | fixed (S1a) |
+| H-18 (a counted scalar `var`) | runs | fixed (BORROW-STORY-001 B3) |
+| `var s = a; …; s = b; return s;` | MIR062 (ri08) | open (IE-17) |
+
+MIR is the sole relation producer since S1a, so the owner of the remainder is
+`MirRelationInference` alone. RELATION-ICE-001 (R3, branch
+`slice/relation-ice-001`, not landed) fixes the IE-17 shapes, but its review
+was blocked on a wrong-code regression (backlog WC-15); it continues in
+[BORROW-FIX-ROUND-001](BORROW-FIX-ROUND-001.md) group G2.

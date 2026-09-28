@@ -1,0 +1,4 @@
+// expect-verdict: reject SEM207
+module Main;
+func Apply[T](f: scoped func take(): T): T { return f(); }
+export func Main(): i32 { return Apply(|| 42); }

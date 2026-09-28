@@ -67,3 +67,7 @@ result paths are borrowed, so it needs the parameter and result definitions.
   `fail/relations/el1-callable-mutable-local-not-adopted` changes deliberately.
 - A contract whose reading is missing (EL1 rule 3) keeps its spelling-based
   identity, and SEM357 still applies at its use.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Still open on `3ebacc43` and on `f6db3b2d` (after story 2): `fail/relations/el1-callable-identity-invariant-position` and `el1-callable-mutable-local-not-adopted` still pin spelling-based identity. BORROW-OWNERS-001 (S1a) moved relation production to MIR but did not change callable identity. See the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

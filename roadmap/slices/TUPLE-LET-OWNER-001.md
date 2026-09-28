@@ -8,7 +8,7 @@
 | Unblocks | tuple results and tuple bindings over `@move_only` and MustDrop values |
 | Decisions | P1 (correctness bugs first), DG1 |
 | Profile | stdlib-core |
-| Status | queued (correctness first, P1) |
+| Status | done (fixed by OWNERSHIP-ICE-001, R5 of BORROW-STORY-001) |
 
 ## Goal
 
@@ -59,3 +59,11 @@ export func Main(): i32
 ## Flagship use
 
 Compiler-only.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Fixed by OWNERSHIP-ICE-001 (R5 of BORROW-STORY-001, `e12d1d92`): on `f6db3b2d` the repro, the partial `take … with`, the generic `let (v, n) = t` and the owned tuple holding a `MutableSpan` run (probes tl01, i03c, i16, i23b), and a Look tuple then `take` is SEM207 (i03b). A tuple `let` of a Look source lends, of an owned source moves, and a MustDrop tuple is SEM166 (decision BA9). Residue in the [borrow backlog](../assessments/borrow-backlog-2026-09.md): MIR032 on a generic Look tuple with a non-Copy `T` (IE-32), MIR056 on `let t = s.P` (IE-33), the with-update limits (FR-27, IE-35).
+
+## Closed by
+
+OWNERSHIP-ICE-001 (R5, `e12d1d92`).

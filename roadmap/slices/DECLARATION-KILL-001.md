@@ -8,7 +8,7 @@
 | Unblocks | the BM1 exit criteria |
 | Decisions | P1, DG1, OG1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (BORROW-STORY-001 slice M1) |
 
 ## Goal
 
@@ -66,3 +66,7 @@ export func Main(): i32
 - Each case is a corpus case with its exact outcome, from source and, where the
   audit ran one, source-free; no case produces `internal compiler error` or
   `infrastructure:` text.
+
+## Closed by
+
+BORROW-STORY-001 slice M1 (`903f7d29`, hole H-03): the declaration kill needs every carrier root redeclared.

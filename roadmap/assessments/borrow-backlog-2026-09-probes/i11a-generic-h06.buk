@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+func Inner[T](change x: [T; 4], y: T) requires T: Copy { x[0] = y; }
+export func Main(): i32
+{
+    var a: [i32; 4] = [0; 4];
+    Inner(change a, 42);
+    return a[0];
+}

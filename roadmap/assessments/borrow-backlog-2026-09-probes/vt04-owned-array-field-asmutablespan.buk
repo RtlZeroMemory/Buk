@@ -1,0 +1,14 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+struct State { Bytes: OwnedArray[u8]; }
+func Touch(change state: State): i32
+{
+    let m = state.Bytes.AsMutableSpan();
+    return i32.From(m.Count());
+}
+export func Main(in storage: Allocator): i32
+{
+    var state = State { Bytes: OwnedArray[u8].Create(42, 0) catch { _ => panic, } };
+    return Touch(change state);
+}

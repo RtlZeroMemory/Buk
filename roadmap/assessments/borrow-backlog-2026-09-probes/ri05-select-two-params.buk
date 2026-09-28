@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+func Choose(left: Span[u8], right: Span[u8], pick: bool): Span[u8]
+{
+    var chosen = left;
+    if pick { chosen = right; }
+    return chosen;
+}
+export func Main(): i32
+{
+    let a: [u8; 2] = [1; 2];
+    let b: [u8; 42] = [1; 42];
+    return i32.Truncate(Choose(a.AsSpan(), b.AsSpan(), true).Count());
+}

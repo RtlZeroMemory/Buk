@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM309|SEM168|SEM015
+module Main;
+export func Main(): i32
+{
+    var count = 0;
+    var f: scoped no_panic func change() = || { count = count + 1; };
+    f();
+    return 42;
+}

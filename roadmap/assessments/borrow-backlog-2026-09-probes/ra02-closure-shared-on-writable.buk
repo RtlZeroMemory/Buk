@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM359
+module Main;
+struct Buffer { Bytes: [u8; 4]; }
+type SharedMut = func(change left: Buffer): MutableSpan[u8] [relation result = .SharedFrom(left)];
+export func Main(): i32
+{
+    let pick: SharedMut = |change first: Buffer| first.Bytes.AsMutableSpan();
+    return 42;
+}

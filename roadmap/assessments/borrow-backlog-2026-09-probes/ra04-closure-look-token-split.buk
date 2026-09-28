@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM015|SEM357|SEM202|SEM359
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let f: scoped func(): MutableSpan[u8] = || { let (l, r) = m.SplitAtMut(2); return l; };
+    let x = f();
+    let y = f();
+    return 42;
+}

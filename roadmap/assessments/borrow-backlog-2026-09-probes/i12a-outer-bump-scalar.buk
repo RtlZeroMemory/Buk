@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+struct P { X: u8; }
+func Bump(change x: u8): i32 { x = x + 1; return 1; }
+func Outer(n: i32): i32 { return n + 39; }
+export func Main(): i32
+{
+    var a: [P; 2] = [P { X: 1 }; 2];
+    let r = Outer(Bump(change a[0].X));
+    return r + i32.From(a[0].X);
+}

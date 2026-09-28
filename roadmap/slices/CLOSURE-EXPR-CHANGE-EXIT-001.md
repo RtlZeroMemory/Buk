@@ -75,3 +75,7 @@ Retire every note that marks this gap:
   blocker on `lang.ownership-modes` and add this slice's evidence.
 - The GENERIC-COPY-BOUND-001 spec's Landed section is historical and stays as
   it is.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Still open on `3ebacc43` and on `f6db3b2d` (after story 2): the repro gives infrastructure HIR027 "borrowed non-Copy parameter requires restoration before return" (probe ce01; backlog IE-10). See the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

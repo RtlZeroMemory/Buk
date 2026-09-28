@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+func Eat(take s: Span[u8]): i32 { return i32.Truncate(s.Count()); }
+export func Main(): i32
+{
+    let a: [u8; 4] = [1; 4];
+    return Eat(take a.AsSpan()[0..2]) + 40;
+}

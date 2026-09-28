@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+view struct H { Span: Span[u8]; }
+func Pick(holder: H, flag: bool): i32
+{
+    let s = match flag { true => holder.Span, false => holder.Span, };
+    let item: u8 = match s.GetChecked(0) { .None => 0, .Some(x) => x, };
+    return i32.From(item);
+}
+export func Main(): i32
+{
+    let a: [u8; 2] = [42; 2];
+    return Pick(H { Span: a.AsSpan() }, true);
+}

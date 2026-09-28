@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+interface Picker { func Pick(change self, take s: MutableSpan[u8]): MutableSpan[u8] [backed_by(result, s)]; }
+struct Impl { N: i32; }
+conform Impl to Picker { func Pick(change self, take s: MutableSpan[u8]): MutableSpan[u8] { return s; } }
+export func Main(): i32
+{
+    var a: [u8; 42] = [1; 42];
+    var i = Impl { N: 1 };
+    let m = i.Pick(take a.AsMutableSpan());
+    return i32.Truncate(m.Count());
+}

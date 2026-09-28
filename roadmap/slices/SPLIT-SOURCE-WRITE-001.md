@@ -8,7 +8,7 @@
 | Unblocks | sound span partition algorithms |
 | Decisions | P1, OG1, DG1 |
 | Profile | stdlib-core |
-| Status | queued (P1: wrong code) |
+| Status | landed (BORROW-STORY-001 slices M1 and M4) |
 
 Lands standalone together with [TAKE-VIEW-RETURN-LOAN-001](TAKE-VIEW-RETURN-LOAN-001.md), ahead of [MEMORY-SAFETY-003](MEMORY-SAFETY-003.md), because P1 wrong-code fixes do not wait for the borrow-checker program (decision BM1; moved by WAVE3-CLOSE-001).
 
@@ -61,3 +61,7 @@ acceptance case of this slice:
   `MirMutableSpanSlice` issues no reborrow and no creation write).
 
 Runs as [BORROW-STORY-001](BORROW-STORY-001.md) slice M1.
+
+## Closed by
+
+BORROW-STORY-001 slice M1 (`903f7d29`, holes H-01, H-02, H-11) and slice M4 (`f7486de0`, the identity and generic cells that needed H-04). Remainders (an exclusive subslice kept past its span's scope, source-free variants, affine cells for defer and suspension captures) are in the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

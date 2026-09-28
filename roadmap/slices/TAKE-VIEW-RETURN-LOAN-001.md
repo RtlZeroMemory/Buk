@@ -8,7 +8,7 @@
 | Unblocks | nothing; P1 wrong code |
 | Decisions | P1, OD2b, RE1, BM1 (P1 fixes do not wait for the borrow program) |
 | Profile | stdlib-core |
-| Status | queued (found in MEMORY-SAFETY-002's delta confirmation, 2026-09-26; pre-existing) |
+| Status | landed (BORROW-STORY-001 slice M4) |
 
 ## Goal
 
@@ -91,3 +91,7 @@ From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
   two possible sources, consumed callable environments, failure payloads and
   local-backing escape.
 - Runs as [BORROW-STORY-001](BORROW-STORY-001.md) slice M4.
+
+## Closed by
+
+BORROW-STORY-001 slice M4 (`f7486de0`, holes H-04, H-14, H-26) under BA1. Held back: a consumed `func take` environment as a transfer source (still SEM357, sound; needs capture-aware recovery), in the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

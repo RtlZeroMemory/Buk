@@ -8,7 +8,7 @@
 | Unblocks | the program exit criteria of BM1; see the audit section 10.5 |
 | Decisions | BM1, BA3, BA4, greenfield one-owner rule |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (BORROW-STORY-001 slice B4) |
 
 ## Goal
 
@@ -35,3 +35,7 @@ Stage 4 of BM1. Seven may-panic lists and three cleanup-safety lists disagree (B
 ## Closes
 
 BR-87; H-24; the D7 rows of section 9.4.
+
+## Closed by
+
+BORROW-STORY-001 slice B4 (`4dd681fc`): one effect table and one cleanup-action check for `@cleanup` and defers.

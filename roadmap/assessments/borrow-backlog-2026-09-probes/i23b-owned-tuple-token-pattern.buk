@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let p = (a.AsMutableSpan(), 1);
+    let (s, n) = p;
+    return i32.Truncate(s.Count()) + 38;
+}

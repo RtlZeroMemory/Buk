@@ -8,7 +8,7 @@
 | Unblocks | the program exit criteria of BM1; see the audit section 10.5 |
 | Decisions | BM1, BA3, BA4, greenfield one-owner rule |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (BORROW-STORY-001 slice B4) |
 
 ## Goal
 
@@ -53,3 +53,7 @@ From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
 - MustDrop, StorageReclaim and cleanup eligibility stay distinct predicates.
 - H-13 is a confirmed invalid declaration admission; its P1 consequence is not
   demonstrated. Slice B1 fixes it first; this spec keeps the structural fix.
+
+## Closed by
+
+BORROW-STORY-001 slice B4 (`4dd681fc`): one builtin ownership table and typed CopyBounds. Remaining CopyBounds.concrete sites and the take-failure summaries are in the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+struct P { X: u8; }
+export func Main(): i32
+{
+    var arr: [P; 2] = [P { X: 1 }; 2];
+    arr[0] = P { X: 2 };
+    return i32.From(arr[0].X) + 40;
+}

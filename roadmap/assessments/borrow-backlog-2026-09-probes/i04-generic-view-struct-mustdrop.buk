@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM158|SEM095|SEM166
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+view struct V[T] { Item: T; }
+export func Main(): i32
+{
+    let v = V[Handle] { Item: Handle { Value: 42 } };
+    return 42;
+}

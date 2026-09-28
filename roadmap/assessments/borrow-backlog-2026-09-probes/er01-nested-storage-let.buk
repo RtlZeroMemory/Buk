@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var total = 0;
+    if total == 0
+    {
+        let values = List[u32].Create(4) catch { _ => panic, };
+        total = 42;
+    }
+    return total;
+}

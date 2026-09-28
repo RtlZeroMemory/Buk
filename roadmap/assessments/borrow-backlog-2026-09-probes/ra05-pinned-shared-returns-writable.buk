@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM358
+module Main;
+func Pick(change left: [u8; 4]): MutableSpan[u8] [relation result = .SharedFrom(left)] { return left.AsMutableSpan(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = Pick(change a);
+    return 42;
+}

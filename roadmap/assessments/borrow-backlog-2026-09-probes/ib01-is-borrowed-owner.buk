@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM207
+module Main;
+union Holder { Full(List[u32]), Empty }
+func Size(values: List[u32]): i32 { return 42; }
+func Returned(held: Holder): i32 { if held is .Full(values) { return Size(values); } return 0; }
+export func Main(in storage: Allocator): i32
+{
+    let h = Holder.Full(List[u32].Create(4) catch { _ => panic, });
+    return Returned(h);
+}

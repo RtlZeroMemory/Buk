@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+func Sum(take values: List[u32]): i32
+{
+    var n = 0;
+    for v in take (values) { n = n + 1; }
+    return n + 42;
+}
+export func Main(in storage: Allocator): i32 { return Sum(take (List[u32].Create(2) catch { _ => panic, })); }

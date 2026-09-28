@@ -286,3 +286,7 @@ downgrade), `std/foundation-api.md` (the MutView declaration block: `Get`,
 ## Flagship use
 
 None directly.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Still open on `3ebacc43` and on `f6db3b2d` (after story 2): `slot.Set(v)` is SEM039, `span[i] = v` through a Look or `let` token is SEM202 "indexed mutation requires mutable backing", `values[i]` on a `Span` is SEM079 and `slot.Get()` is SEM105 (probes vw01 to vw05); a field write through a Look `MutView` runs (vw06). Backlog FR-17 and DOC-10. See the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

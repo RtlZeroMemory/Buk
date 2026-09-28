@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+struct P { X: i32; }
+func Put(slot: MutView[P]) { slot.X = 42; }
+export func Main(): i32
+{
+    var a: [P; 2] = [P { X: 1 }, P { X: 2 }];
+    var m = a.AsMutableSpan();
+    match m.GetMutChecked(0) { .None => panic, .Some(slot) => Put(slot), };
+    return a[0].X;
+}

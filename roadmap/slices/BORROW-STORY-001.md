@@ -8,7 +8,7 @@
 | Unblocks | [BORROW-RE-REVIEW-001](BORROW-RE-REVIEW-001.md), story 2 ([BORROW-OWNERS-001](BORROW-OWNERS-001.md), [BORROW-OWNERS-002](BORROW-OWNERS-002.md), [BORROW-OWNERS-003](BORROW-OWNERS-003.md), [BORROW-OWNERS-007](BORROW-OWNERS-007.md)), then MEMORY-SAFETY-003, CALLABLE-IDENTITY-EL1-001 and RELATION-ANY-SOURCE-002 |
 | Decisions | BM1, BA1-BA5 (BA5 ratified by the owner), P1, greenfield one-owner rule |
 | Profile | none (BA5): per slice the build, its corpus cases and the corpus run; the full test suite once after the last slice |
-| Status | queued |
+| Status | done (story 1 at `9d2d934c`; story 2 complete at `66aab7b5`) |
 
 ## Goal
 
@@ -126,3 +126,7 @@ CALLABLE-IDENTITY-EL1-001, RELATION-ANY-SOURCE-002 and VERIFY-CONSOLIDATE-001.
 - T1's runner shows no internal error across the audit's 518 programs on the
   landed branch.
 - The review backlog is handed to BORROW-RE-REVIEW-001.
+
+## Closed by
+
+Story 1: slices M1 to M8, B1 to B4, T1, T2, D1 and R1 (complete at `9d2d934c`). Story 2: S1a `3ebacc43`, S1b `ad9d8df5`, S2 `bc64d331`, S3 `4c585e24`, S4 `f6db3b2d`, S5 `66aab7b5` (BORROW-OWNERS-007), S5a `1b855497`, plus the parallel fix slices R2 `596cb0a0`, R5 `e12d1d92`, R5b `a3a3d593`, R6 `0928f2f7` and R8 `1ff059e9`. Deferred to the fix round: R3 (`slice/relation-ice-001`) and R2b (`slice/scope-spawn-capture-002`). The public-semantics rulings are decision BA9; the open work is the [borrow backlog](../assessments/borrow-backlog-2026-09.md) and [BORROW-FIX-ROUND-001](BORROW-FIX-ROUND-001.md).

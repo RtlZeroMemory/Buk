@@ -8,7 +8,7 @@
 | Unblocks | writes through `MutView` and `MutableSpan` elements; `Std.IO.Buffered` span compaction; BYTES-001 |
 | Decisions | MS1 (umbrella, drop rule and round cap), MS3, BM1, SX1, W4, OD2, OD2a (B) with OD2b, MS-VW1, SE1, P1, DG1, OG1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | queued (members partly fixed by BORROW-STORY-001 and BORROW-OWNERS-001; trimmed by BORROW-CLOSEOUT-001) |
 
 ## Goal
 
@@ -56,3 +56,17 @@ clear after round two stays queued as its own spec at the head of lane C.
 ## Acceptance
 
 Each member's acceptance, as its spec states it.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Re-checked on `3ebacc43` (story 1 and S1a landed) and again on `f6db3b2d` (story 2 through S4; no member verdict changed apart from VIEW-TOKEN-EDGE-001's hostile-HIR item, fixed by S3); probes in `roadmap/assessments/borrow-backlog-2026-09-probes/`, items in the [borrow backlog](../assessments/borrow-backlog-2026-09.md).
+
+| Member | Verdict | What remains |
+| --- | --- | --- |
+| VIEW-WRITE-001 | open | the whole feature: `Set`, `Get`, `Replace`, span element writes and `Span` reads (backlog FR-17, DOC-10). The OD2b token lending it relies on landed with CALL-ACCESS-002 (M6) and WRITE-TOKEN-FORWARD-001 (M8); BORROW-OWNERS-003 (S3) made the downgrade a MIR place fact (TokenReach) |
+| VIEW-TOKEN-EDGE-001 | partly fixed | rows 1 to 4 and 6, the MIR062 forwarding shape and the `let` use-after-move (see the table at the end of its spec) |
+| RELATION-INFER-REASSIGN-001 | partly fixed | in-place narrowing, two-parameter selection, `var` reassignment and `Direct` still stop with MIR062; the loop form is a false SEM351 |
+
+The P3 remainders from MEMORY-SAFETY-001 and MEMORY-SAFETY-002 listed above
+were not re-checked item by item; the diagnostic ones are in DIAG-003 and the
+backlog (DQ-01, DQ-02).

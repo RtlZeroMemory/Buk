@@ -8,7 +8,7 @@
 | Unblocks | the program exit criteria of BM1; see the audit section 10.5 |
 | Decisions | BM1, BA3, BA4, greenfield one-owner rule |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | done (story 2 slice S3) |
 
 ## Goal
 
@@ -35,3 +35,7 @@ Stage 4 of BM1. Only the binder enforces the downgrade (`BodyBinding.sharedDowng
 ## Closes
 
 BR-81.
+
+## Closed by
+
+Story 2 slice S3 (`4c585e24`): TokenReach in Buk.Base with the MIR adapter `BorrowTokenReach` (SEM202) and the HIR adapter `HirTokenReach` (HIR086, capsules only); the binder downgrade checks deleted; D-1 to D-6 (decision BA9). Residue in the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+struct Holder { Last: Span[u8]; }
+func Keep(change h: Holder, take s: Span[u8]) { h.Last = s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let z: [u8; 4] = [1; 4];
+    var hs: [Holder; 2] = [Holder { Last: z.AsSpan() }; 2];
+    Keep(change hs[1], a.AsSpan());
+    let r = hs[1].Last.Count();
+    a[0] = 7;
+    if r == 4 { return 42; }
+    return 1;
+}

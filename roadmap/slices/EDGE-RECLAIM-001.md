@@ -76,3 +76,7 @@ Part 1 fixed the two bugs below; the remaining scope is the SEM151 feature.
   drop through a local, a temporary, a tuple field and a union payload; the
   `catch` subject repro runs on both paths for a parameter, a `let` and a
   pattern binding.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Part 1 (R6, `0928f2f7`) fixed the `Box2` repro (WC-05) and the `catch` subject repro (IE-15). Still open: a nested storage `let` is SEM151 (er01). See the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

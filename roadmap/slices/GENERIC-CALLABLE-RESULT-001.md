@@ -8,7 +8,7 @@
 | Unblocks | the BM1 exit criteria |
 | Decisions | P1, DG1, OG1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (BORROW-STORY-001 slice B3) |
 
 ## Goal
 
@@ -50,3 +50,7 @@ export func Main(): i32
 - Each case is a corpus case with its exact outcome, from source and, where the
   audit ran one, source-free; no case produces `internal compiler error` or
   `infrastructure:` text.
+
+## Closed by
+
+BORROW-STORY-001 slice B3 (`3d690cd4`, holes H-10, H-20); the take route of H-10 by slice M4 (`f7486de0`); the template contract reading moves to MIR with BORROW-OWNERS-001 (S1a, `3ebacc43`).

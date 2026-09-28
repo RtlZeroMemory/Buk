@@ -48,3 +48,7 @@ The `match` form of the same loop is SEM123.
 - The repro, with and without `continue`, is one located SEM123 (corpus `fail`).
 - An `is` with `take` outside a loop, and one inside a loop whose subject is
   declared in the loop body, keep building and running.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Still open on `3ebacc43` and on `f6db3b2d` (after story 2): the repro is MIR032 use of retired local (probe il01; backlog IE-14). See the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

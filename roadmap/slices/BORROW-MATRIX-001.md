@@ -8,7 +8,7 @@
 | Unblocks | BORROW-SPLIT-001 (its verdict snapshot), every later borrow slice (`slice:` runs) |
 | Decisions | BM1, BA3, P1, DG1 |
 | Profile | stdlib-core (part 1); the harness profile checks for part 2 |
-| Status | queued |
+| Status | done (parts 1 and 2, BORROW-STORY-001 slices T1 and T2; follow-ups BORROW-MATRIX-003, story 2 slice S5a) |
 
 ## Goal
 
@@ -154,3 +154,7 @@ Built as slice S5a (BORROW-MATRIX-003) of story 2, under BA7.
   machine loaded by other lanes): the regressions add 131 cases (548 in all)
   and 561 s of the sample's 2,716 s of compile thread time (21 %), about 80 s
   of the 378 s the in-process build took.
+
+## Closed by
+
+BORROW-STORY-001 slice T1 (`49c1e8b0`, the tool and the 518 audit programs) and slice T2 (`2d4edd82`, BORROW-MATRIX-002: the S3 sample, no nightly run). The per-case time limit and the regressions in the S3 sample landed as BORROW-MATRIX-003 (S5a, `1b855497`).

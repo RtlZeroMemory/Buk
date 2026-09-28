@@ -8,7 +8,7 @@
 | Unblocks | ordinary code over view structs and write tokens without workarounds |
 | Decisions | DG1, P1, OD2b |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | queued (partly fixed; remainder in its last section) |
 
 ## Goal
 
@@ -62,3 +62,22 @@ stops with MIR032; without the parentheses it is SEM207. `PlaceBinding` 27-40
 does not look through a grouped expression. Expected: SEM207.
 
 The H-19 item runs as [BORROW-STORY-001](BORROW-STORY-001.md) slice B1; the rest stays in MEMORY-SAFETY-003.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Re-checked on `3ebacc43` and again on `f6db3b2d` (after story 2); probes in `roadmap/assessments/borrow-backlog-2026-09-probes/`, items in the [borrow backlog](../assessments/borrow-backlog-2026-09.md).
+
+| Shape | Now | Verdict |
+| --- | --- | --- |
+| `let s = span; span…` (MutableSpan local) | MIR032 use of retired local (vt01) | open (IE-05: the binder misses SEM117 for `let` moves of MoveOnly values; a `@move_only` struct does the same) |
+| `match` selecting `holder.Span` of a Look holder | a `Span` field runs (vt02); a `MutableSpan` field is MIR032 (vt02b) | partly fixed; the token form is still MIR032 after BORROW-OWNERS-003 (D-4 fixed the `let` alias, not this shape): IE-06, fix round G4 |
+| a `MutView` field of a `View[Holder]` selected in a `match` | MIR032 (was MIR018) (vt03) | open (IE-06, fix round G4) |
+| member call on a field receiver (`state.Bytes.AsMutableSpan()`) | SEM105 (vt04) | open (FR-13) |
+| an array of view structs passed to an empty callee | runs, exit 42 (vt05) | fixed (story 1) |
+| SEM351 naming the escaping local | the message names only the function (vt06) | open (DQ-05, DIAG-003) |
+| hostile HIR write through a downgraded token | - | fixed by BORROW-OWNERS-003 (S3: HIR capsule adapter of TokenReach, HIR086) |
+| MS3: conditionally moved `SplitAtMut` half | SEM117 (vt08) | fixed |
+| MS3: forwarding an exclusive result through a Change pass | MIR062 relation contract not produced (was HIR053) (vt09) | open (IE-17; fixed on the unlanded R3 branch; fix round G2) |
+| MS3: a live view beside a Change of its place | SEM125 at the call since BORROW-OWNERS-002 (vt10) | fixed (M3, S2) |
+| MS3: use after a moved or pattern-retired owned local | pattern-retired: SEM117 (vt11); `let` move: MIR032 (i03a) | partly fixed (IE-05) |
+| H-19 `return (s)` | SEM207 | fixed (B1) |

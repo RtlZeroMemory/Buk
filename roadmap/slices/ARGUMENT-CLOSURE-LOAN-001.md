@@ -8,7 +8,7 @@
 | Unblocks | the BM1 exit criteria |
 | Decisions | BA2 (proposed), P1, DG1, OG1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (BORROW-STORY-001 slice M3) |
 
 ## Goal
 
@@ -63,3 +63,7 @@ From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
 - Tests: immediate literals and typed `let`-bound equivalents, closures in
   structs and `Option`s, nested carriers, captures consumed by inner calls,
   Take captures.
+
+## Closed by
+
+BORROW-STORY-001 slice M3 (`c963d9f4`, hole H-05) under BA2: a closure created in the arguments is SEM125 at the call; a carried closure is SEM202 until BORROW-OWNERS-002 folds carried loans into SEM125 (story 2). The acceptance row "the same verdict in all three spellings" reads as that diagnostic split.

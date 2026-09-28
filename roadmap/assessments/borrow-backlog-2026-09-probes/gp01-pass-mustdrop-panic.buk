@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported design gate of GENERIC-PANIC-EDGE-001 (a located diagnostic, never MIR055)
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Pass[T](flag: bool, take value: T): T { if flag { panic; } return value; }
+export func Main(): i32
+{
+    use c = Pass(false, Cell { Value: 42 });
+    return c.Value;
+}

@@ -8,7 +8,7 @@
 | Unblocks | the program exit criteria of BM1; see the audit section 10.5 |
 | Decisions | BM1, BA3, BA4, greenfield one-owner rule |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (BORROW-STORY-001 slices B2 and M3) |
 
 ## Goal
 
@@ -43,3 +43,7 @@ Stage 4 of BM1. Two walkers (`ClosureBinding.captureDemands` and `deferCaptureMo
 ## Closes
 
 BR-17, BR-18, BR-93; H-15, H-16.
+
+## Closed by
+
+BORROW-STORY-001 slice B2 (`bdc42a65`, holes H-15, H-16) and, for the third scope bullet (MIR capture loans for thunks stored in aggregates), slice M3 (`c963d9f4`).

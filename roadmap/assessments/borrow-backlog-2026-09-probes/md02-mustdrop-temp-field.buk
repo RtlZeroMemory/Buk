@@ -1,0 +1,5 @@
+// expect-verdict: accept 42
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+export func Main(): i32 { return Plain().Value; }

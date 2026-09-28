@@ -8,7 +8,7 @@
 | Unblocks | the program exit criteria of BM1; see the audit section 10.5 |
 | Decisions | BM1, BA3, BA4, greenfield one-owner rule |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | done (story 2 slices S1a, relations, and S1b, access) |
 
 ## Goal
 
@@ -92,3 +92,7 @@ Other corrections:
   transformations); only competing production algorithms are deleted.
 - "Projection identities unchanged" applies to contracts the change does not
   correct; corrected contracts may change identity, and each change is listed.
+
+## Closed by
+
+Story 2 slice S1a (`3ebacc43`): MIR is the sole producer of relation contracts (the summary scheduler, the ContractStates side table, P3b/P3c, P6 MIR062/SEM358/SEM356/SEM359, P8 projection from the admitted table with BKI225, undetermined passing; HIR inference deleted). Slice S1b (`ad9d8df5`): MIR is the sole producer of access summaries (mode-based, with the widened alias rule; `prepareAccess` and `HirSourceDiagnostics.fs` deleted). BA6 is complete. Deviation from D1: P5 ports the binder's mode-based access rule rather than transitive narrowing (decision BA9; PP-05). Residue in the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

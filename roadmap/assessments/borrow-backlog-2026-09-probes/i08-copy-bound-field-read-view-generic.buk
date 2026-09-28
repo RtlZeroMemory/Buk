@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+struct Pair[T] { A: T; B: T; }
+func FirstA[T](s: Span[Pair[T]], d: T): T requires T: Copy { return match s.GetChecked(0) { .None => d, .Some(p) => p.A, }; }
+export func Main(): i32
+{
+    let a: [Pair[i32]; 1] = [Pair[i32] { A: 42, B: 1 }];
+    return FirstA(a.AsSpan(), 0);
+}

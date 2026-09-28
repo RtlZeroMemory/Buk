@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+struct Box2 { V: List[u32]; }
+func Keep(take b: Box2): i32 { return 42; }
+export func Main(in storage: Allocator): i32
+{
+    let list = List[u32].Create(4) catch { _ => panic, };
+    return Keep(Box2 { V: list });
+}

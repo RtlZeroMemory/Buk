@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+view struct V { S: Span[u8]; }
+func Empty(vs: [V; 2]) { return; }
+export func Main(): i32
+{
+    let a: [u8; 2] = [42; 2];
+    let vs: [V; 2] = [V { S: a.AsSpan() }, V { S: a.AsSpan() }];
+    Empty(vs);
+    return i32.From(a[0]);
+}

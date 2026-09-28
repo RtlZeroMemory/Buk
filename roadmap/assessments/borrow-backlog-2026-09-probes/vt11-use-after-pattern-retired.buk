@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM117
+module Main;
+@move_only struct Token { V: i32; }
+union U { A(Token), B }
+func Eat(take t: Token): i32 { return t.V; }
+export func Main(): i32
+{
+    let u = U.A(Token { V: 42 });
+    let n = match u { .A(take t) => Eat(take t), .B => 0, };
+    let m = match u { .A(take t) => Eat(take t), .B => 0, };
+    return n;
+}

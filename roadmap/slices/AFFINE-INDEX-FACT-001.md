@@ -8,7 +8,7 @@
 | Unblocks | the BM1 exit criteria |
 | Decisions | P1, DG1, OG1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | landed (BORROW-STORY-001 slice M1) |
 
 ## Goal
 
@@ -60,3 +60,7 @@ From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
 - Temporal identity: a proof uses facts about the values actually used when
   each borrow is created. Test index reassignment, loop iterations, closure
   mutations, backing replacement and partition reuse.
+
+## Closed by
+
+BORROW-STORY-001 slice M1 (`903f7d29`, hole H-09): one affine-index owner; a loan's affine index is dropped when a store of its index can happen between creation and use. The per-pair creation-epoch rule (stricter today than this spec's creation-time rule) is a precision proposal in the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

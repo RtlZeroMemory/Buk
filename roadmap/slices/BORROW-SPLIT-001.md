@@ -8,7 +8,7 @@
 | Unblocks | BORROW-OWNERS-001…007, VERIFY-CONSOLIDATE-001, the performance slice ranks 3 and 8 |
 | Decisions | BM1, BA3, greenfield one-owner rule |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | done (coarse split, slice M5; fine split, story 2 slice S4 as [BORROW-SPLIT-002](BORROW-SPLIT-002.md)) |
 
 ## Goal
 
@@ -77,3 +77,7 @@ From the [audit](../assessments/borrow-audit-2026-09.md), section 12.
 - The verdict comparison records behaviour; it does not claim the behaviour is
   correct, so known holes may remain listed as known.
 - The three-part landing above is replaced by BA5's slice process.
+
+## Closed by
+
+BORROW-STORY-001 slice M5 (`9827ef7a` coarse split into thirteen modules with identical verdicts, `67ce8b5c` rank-1 catalogs, `9d2d934c` the BA4 allowlist) and story 2 slice S4, [BORROW-SPLIT-002](BORROW-SPLIT-002.md) (`f6db3b2d`, the fine split: no borrow function over 150 lines, nested over 60).

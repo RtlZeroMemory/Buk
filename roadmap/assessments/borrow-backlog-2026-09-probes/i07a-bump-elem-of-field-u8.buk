@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+struct H { A: [u8; 4]; }
+func Bump(change x: u8) { x = x + 1; }
+export func Main(): i32
+{
+    var h = H { A: [41; 4] };
+    Bump(change h.A[1]);
+    return i32.From(h.A[1]);
+}

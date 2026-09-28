@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported RAW-RECONSTRUCTION-DIAG-001 names the located diagnostic (never MIR083)
+module Main;
+func First(values: Span[i32]): i32
+{
+    unsafe "the span names its first initialized aligned element"
+    {
+        let value = View.FromRaw(values.AsPointer());
+        return value;
+    }
+}
+export func Main(): i32 { let a: [i32; 1] = [42]; return First(a.AsSpan()); }

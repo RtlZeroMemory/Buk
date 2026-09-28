@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM207
+module Main;
+@move_only struct Token { Value: i32; }
+func F(t: Token): i32
+{
+    let f: scoped func take(): i32 = [take t] || t.Value;
+    return f();
+}
+export func Main(): i32 { return F(Token { Value: 42 }); }

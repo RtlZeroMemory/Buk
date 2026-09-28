@@ -1,0 +1,4 @@
+// expect-verdict: reject SEM207
+module Main; @move_only struct Token { V: i32; } func Drop[T](take value: T) { return; }
+func Run(take value: Token): i32 { var held = value; var action: scoped func change() = [change held] || Drop(take held); action(); return 0; }
+export func Main(): i32 { return Run(Token { V: 1 }); }

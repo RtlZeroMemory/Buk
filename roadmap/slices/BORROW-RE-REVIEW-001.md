@@ -5,10 +5,10 @@
 | Lane | C |
 | Minimum review tier | five reviewers on distinct surfaces |
 | Depends on | the last slice of [BORROW-STORY-001](BORROW-STORY-001.md) landed and the full test suite run |
-| Unblocks | story 2 (BORROW-OWNERS-001, 002, 003, 007; BORROW-MATRIX-001 part 2) |
+| Unblocks | the fix round ([BORROW-FIX-ROUND-001](BORROW-FIX-ROUND-001.md)); then the strict harness returns (BA5, BA7) |
 | Decisions | BA5, BM1 |
 | Profile | docs for the report; the fixes run as BA5 slices |
-| Status | queued |
+| Status | ready (prompts prepared) |
 
 ## Goal
 

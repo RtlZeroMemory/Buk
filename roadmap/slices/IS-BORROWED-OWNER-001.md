@@ -42,3 +42,7 @@ SEM207; the `is` form reaches MIR032.
 
 - The repro is one located diagnostic (or builds with a view binding), and the
   `take` parameter form keeps building.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Still open on `3ebacc43` and on `f6db3b2d` (after story 2): the repro is MIR032 (probe ib01; backlog IE-14). See the [borrow backlog](../assessments/borrow-backlog-2026-09.md).

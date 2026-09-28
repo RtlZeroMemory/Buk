@@ -54,3 +54,7 @@ error, with or without a diverging catch:
 owns it: the program either builds (the temporary's cleanup runs after the
 read) or gets a located diagnostic asking for a `use` binding. Add the three
 shapes to the corpus with this slice.
+
+## After the borrow story (BORROW-CLOSEOUT-001)
+
+Still open on `3ebacc43` and `f6db3b2d`: the repro and `Plain().Value` are MIR046 (probes md01, md02; backlog IE-13). The storage shape `Keep(MakeL()) + 22` and the aggregate temporaries of backlog IE-37 belong here too (fix round G3). See the [borrow backlog](../assessments/borrow-backlog-2026-09.md).
