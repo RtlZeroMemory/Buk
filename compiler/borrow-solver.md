@@ -159,7 +159,13 @@ stages pass the typed records of `BorrowModel` to each other.
 | `MirBorrow` | the facade: `verifyBoundaryLoans` and `boundaryConflicts` |
 
 The fine split (story 2, BORROW-SPLIT-002) keeps every top-level function of
-these modules at or under BA3's 150 lines. Each large stage reads one per-function
+these modules at or under BA3's 150 lines. `FactProducerGateTests` (BORROW-OWNERS-007,
+`Category=ArchitectureGate`, run by `check`) enforces it: no function of a `Borrow*`
+module or `MirBorrow` over 150 lines (60 when nested), and exact ratchet allowlists
+for the other fact producers' oversized functions and for every remaining catch-all
+arm over an IR form (`FactProducerGateAllowlist.fs`). Producers classify calls and
+passing forms through `BorrowForms` and select instructions through the total
+selectors and traversals of `MirInstruction` and `MirTerminator` (`MirModel.fs`). Each large stage reads one per-function
 context record (`AccessPass`, `LoanIssueContext`, `ForwardingContext`,
 `ExportContext`, `BorrowValueRecovery`, `SourceExpansion`) and runs one function
 per access family, source form or check, in the original order. `BorrowAccesses`

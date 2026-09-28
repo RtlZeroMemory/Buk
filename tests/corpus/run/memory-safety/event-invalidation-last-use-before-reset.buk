@@ -1,0 +1,34 @@
+// corpus: run
+// expect-exit: 42
+// The boundary: the invalidated view's last use is before the resetting call.
+module Main;
+
+view struct TestView
+{
+    Value: i32;
+}
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))]
+{
+    return TestView { Value: source.Value };
+}
+
+func Reset(change source: Cell): i32 [invalidated_by(source, reset(source))]
+{
+    source.Value = 42;
+    return 0;
+}
+
+export func Main(): i32
+{
+    var cell = Cell { Value: 0 };
+    let borrowed = Borrow(cell);
+    let before = borrowed.Value;
+    let zero = Reset(change cell);
+    return before + zero + cell.Value;
+}

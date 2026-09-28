@@ -4128,39 +4128,6 @@ module internal MirLowering =
 
             evidence |> Seq.toList
 
-        let instructionValues =
-            function
-            | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
-            | MirStoreField(_, _, value)
-            | MirEvaluate value -> [ value ]
-            | _ -> []
-
-        let terminatorValues =
-            function
-            | Some(MirReturn value)
-            | Some(MirFail value)
-            | Some(MirBranch(value, _, _))
-            | Some(MirTryResult(value, _, _, _, _)) -> [ value ]
-            | Some(MirInvoke(_, values, _, _))
-            | Some(MirInvokeNoPanic(_, values, _))
-            | Some(MirInvokePanic(_, values, _, _))
-            | Some(MirInvokeFailurePanic(_, values, _, _, _))
-            | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
-            | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
-            | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
-            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-            | Some(MirBoxCreate(_, _, values, _, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
-            | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
-            | Some(MirListReserve(left, right, _, _))
-            | Some(MirSystemListReserve(left, right, _, _))
-            | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
-            | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
-            | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
-            | _ -> []
-
         let expectedUnsafeOrigins =
             unsafeCalls
             |> List.groupBy (fun (functionId, site) -> functionId, site.Target)
@@ -4208,7 +4175,7 @@ module internal MirLowering =
               | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> yield HirUnsafeFunction target
               | Some(MirCallableInvoke(callable, _, _, _, _)) -> yield HirUnsafeCallable callable.Type
               | _ -> ()
-              yield! terminatorValues terminator |> List.collect unsafeTargetsInValue ]
+              yield! MirTerminator.blockValues terminator |> List.collect unsafeTargetsInValue ]
 
         let authenticatedSourcePoints = ResizeArray<MirSourcePoint>(rawSourcePoints)
 
@@ -4250,7 +4217,7 @@ module internal MirLowering =
             for block in function'.Blocks do
                 block.Instructions
                 |> List.iteri (fun index instruction ->
-                    instructionValues instruction
+                    MirInstruction.values instruction
                     |> List.collect unsafeTargetsInValue
                     |> List.iter (authenticateLocation function'.FunctionId block.Id index))
 
@@ -4267,11 +4234,11 @@ module internal MirLowering =
                           block.Instructions
                           |> List.indexed
                           |> List.collect (fun (index, instruction) ->
-                              instructionValues instruction
+                              MirInstruction.values instruction
                               |> List.collect unsafeEvidenceInValue
                               |> List.map (fun evidence -> function'.FunctionId, block.Id, index, evidence))
                       yield!
-                          terminatorValues block.Terminator
+                          MirTerminator.blockValues block.Terminator
                           |> List.collect unsafeEvidenceInValue
                           |> List.map (fun evidence ->
                               function'.FunctionId, block.Id, block.Instructions.Length, evidence) ]))

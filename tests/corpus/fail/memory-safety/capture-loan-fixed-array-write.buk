@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// expect-error: SEM202 @ 13:5
+// A closure stored in a fixed-array literal keeps its Look capture borrowed until
+// the array's last use (BA2: capture loans follow the closure through aggregates).
+module Main;
+func Call(f: func(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let fs: [func(): u8; 1] = [|| match a.GetChecked(0) { .None => 9, .Some(v) => v, }];
+    a[0] = 7;
+    return i32.From(Call(fs[0]));
+}

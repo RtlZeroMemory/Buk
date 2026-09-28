@@ -307,9 +307,9 @@ module internal BorrowTokenReach =
             |> List.indexed
             |> List.tryPick (fun (index, instruction) ->
                 storeUse instruction
-                |> Option.orElseWith (fun () -> valueUse (instructionValues instruction))
+                |> Option.orElseWith (fun () -> valueUse (MirInstruction.values instruction))
                 |> Option.map (fun (local, source) -> (block.Id, index), local, source))
             |> Option.orElseWith (fun () ->
                 terminatorUse block.Terminator
-                |> Option.orElseWith (fun () -> valueUse (terminatorValues block.Terminator))
+                |> Option.orElseWith (fun () -> valueUse (MirTerminator.blockValues block.Terminator))
                 |> Option.map (fun (local, source) -> (block.Id, block.Instructions.Length), local, source)))

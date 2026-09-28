@@ -168,9 +168,9 @@ module internal BorrowAccesses =
                 accessPass.Entries
                 |> List.choose (fun (at, _, instruction, roots) ->
                     let stored =
-                        match instruction with
-                        | Some(MirStoreField(local, _, _)) -> local = carrier
-                        | _ -> false
+                        instruction
+                        |> Option.bind MirInstruction.fieldStore
+                        |> Option.exists (fun (local, _, _) -> local = carrier)
 
                     if stored || List.exists contains roots then
                         let allowed =
@@ -339,10 +339,9 @@ module internal BorrowAccesses =
         let wholeStores =
             entries
             |> List.choose (fun (pointId, _, instruction, _) ->
-                match instruction with
-                | Some(MirStoreLocal(local, _))
-                | Some(MirSnapshotLocal(local, _)) -> Some(local, pointId)
-                | _ -> None)
+                instruction
+                |> Option.bind MirInstruction.wholeDefinition
+                |> Option.map (fun (local, _) -> local, pointId))
             |> List.groupBy fst
             |> Map.ofList
             |> Map.map (fun _ -> List.map snd >> Set.ofList)
@@ -353,9 +352,9 @@ module internal BorrowAccesses =
         let scopeEnds =
             entries
             |> List.choose (fun (pointId, _, instruction, _) ->
-                match instruction with
-                | Some(MirStorageDead local) -> Some(local, pointId)
-                | _ -> None)
+                instruction
+                |> Option.bind MirInstruction.storageEnd
+                |> Option.map (fun local -> local, pointId))
             |> List.groupBy fst
             |> Map.ofList
             |> Map.map (fun _ -> List.map snd >> Set.ofList)
@@ -413,9 +412,10 @@ module internal BorrowAccesses =
               for pointId, _, instruction, roots in accessPass.Entries do
                   let used =
                       (roots |> List.collect valuePlaces)
-                      @ (match instruction with
-                         | Some(MirStoreField(local, _, _)) -> [ { Root = local; Projections = [] } ]
-                         | _ -> [])
+                      @ (instruction
+                         |> Option.bind MirInstruction.fieldStore
+                         |> Option.map (fun (local, _, _) -> { Root = local; Projections = [] })
+                         |> Option.toList)
 
                   if
                       reachableUses.Contains pointId
@@ -443,9 +443,9 @@ module internal BorrowAccesses =
         let declarations =
             accessPass.Entries
             |> List.choose (fun (pointId, _, instruction, _) ->
-                match instruction with
-                | Some(MirDeclareLocal(local, _, _)) -> Some(local, pointId)
-                | _ -> None)
+                instruction
+                |> Option.bind MirInstruction.declaration
+                |> Option.map (fun (local, _, _) -> local, pointId))
 
         let declarationPoints =
             declarations
@@ -602,9 +602,7 @@ module internal BorrowAccesses =
         let scoped =
             function'.Blocks
             |> Seq.collect _.Instructions
-            |> Seq.choose (function
-                | MirStorageDead local -> Some local
-                | _ -> None)
+            |> Seq.choose MirInstruction.storageEnd
             |> Set.ofSeq
 
         function'.Blocks
@@ -612,10 +610,11 @@ module internal BorrowAccesses =
             block.Instructions
             |> List.pairwise
             |> List.indexed
-            |> List.choose (fun (index, pair) ->
-                match pair with
-                | MirDeclareLocal(declared, _, _), MirStoreLocal(stored, _) when
-                    declared = stored && scoped.Contains stored
+            |> List.choose (fun (index, (declaration, store)) ->
+                // A store (not a snapshot) right after the declaration of a scoped local.
+                match MirInstruction.declaration declaration, MirInstruction.wholeDefinition store with
+                | Some(declared, _, _), Some(stored, _) when
+                    declared = stored && store.IsMirStoreLocal && scoped.Contains stored
                     ->
                     Some(point block.Id (index + 1))
                 | _ -> None))
@@ -969,9 +968,7 @@ module internal BorrowAccesses =
              function'.Blocks
              |> List.exists (fun block ->
                  block.Instructions
-                 |> List.exists (function
-                     | MirSuspendPoint _ -> true
-                     | _ -> false))
+                 |> List.exists (MirInstruction.suspension >> Option.isSome))
          then
              None
          else
@@ -998,9 +995,9 @@ module internal BorrowAccesses =
             |> Option.exists (fun definition -> MirFacts.isViewDescriptor definition.Kind)
 
         let suspensionLocals =
-            match instruction with
-            | Some(MirSuspendPoint(_, _, liveLocals, pendingLiveLocals, _, _)) -> liveLocals @ pendingLiveLocals
-            | _ -> Map.tryFind pointId plannedSuspensions |> Option.defaultValue []
+            match instruction |> Option.bind MirInstruction.suspension with
+            | Some(liveLocals, pendingLiveLocals) -> liveLocals @ pendingLiveLocals
+            | None -> Map.tryFind pointId plannedSuspensions |> Option.defaultValue []
 
         suspensionLocals
         |> List.distinct
@@ -1218,7 +1215,29 @@ module internal BorrowAccesses =
         | Some(MirListReserve(receiver, _, _, _))
         | Some(MirSystemListReserve(receiver, _, _, _))
         | Some(MirSmallListSet(receiver, _, _, _, _)) -> receiverWrite receiver
-        | _ -> ()
+        // Open question (S5 backlog): a storage owner's creation takes its payload by Take
+        // under the owner-creation contract (BorrowCalls.terminatorCall), but records no call
+        // access here, so `Box.Create(take h)` under a live loan of `h` is accepted
+        // (tests/borrow-matrix/s5/box-create-take-live-span.buk). Adding the call accesses
+        // false-rejects a payload that carries its own loans (Std.Runtime's ChannelControl);
+        // the fix needs the carried-loan rule (BA1) for the creation's Take.
+        | Some(MirBoxCreate _)
+        | Some(MirSystemBoxAllocate _)
+        // The other terminators pass no argument under a call contract and write no receiver:
+        // their operands' reads and moves come from addReadAccesses and addValueAccesses over
+        // the entry's values (MirTerminator.values).
+        | Some(MirCheckedBinary _)
+        | Some(MirCheckedBinaryFailure _)
+        | Some(MirCheckedRefCount _)
+        | Some(MirTryResult _)
+        | Some(MirReturn _)
+        | Some(MirFail _)
+        | Some MirPanic
+        | Some MirTrap
+        | Some(MirGoto _)
+        | Some(MirBranch _)
+        | Some MirUnreachable
+        | None -> ()
 
     let private addInstructionAccesses
         (accessPass: AccessPass)
@@ -1254,7 +1273,22 @@ module internal BorrowAccesses =
                 { Point = pointId
                   Place = { Root = local; Projections = [] }
                   Kind = WriteAccess }
-        | _ -> ()
+        // A scoped initializer's store initializes fresh storage (scopedInitializers): no write
+        // of an earlier value. Declarations, evaluations (their values' accesses come from
+        // addValueAccesses), cleanup registration and runs, cancellation snapshots and
+        // suspension points (demands come from addSuspensionDemands) access no place
+        // themselves. Retirement of a transferred local records no MoveAccess here: the
+        // binder's and HIR's move checks own it (open question for MIR, S5 backlog).
+        | Some(MirSnapshotLocal _)
+        | Some(MirStoreLocal _)
+        | Some(MirDeclareLocal _)
+        | Some(MirEvaluate _)
+        | Some(MirRegisterCleanup _)
+        | Some(MirRunCleanups _)
+        | Some(MirRetireLocal _)
+        | Some(MirCancellationSnapshot _)
+        | Some(MirSuspendPoint _)
+        | None -> ()
 
     // Every entry's suspension demands, reads, value, terminator and instruction
     // accesses, in entry order.

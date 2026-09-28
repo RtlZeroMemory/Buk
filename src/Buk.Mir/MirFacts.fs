@@ -950,41 +950,6 @@ module internal MirFacts =
             | _ -> None
         | _ -> None
 
-    let instructionValues =
-        function
-        | MirSnapshotLocal(_, value)
-        | MirStoreLocal(_, value)
-        | MirStoreField(_, _, value)
-        | MirEvaluate value -> [ value ]
-        | _ -> []
-
-    let terminatorValues =
-        function
-        | Some(MirReturn value)
-        | Some(MirFail value)
-        | Some(MirBranch(value, _, _))
-        | Some(MirTryResult(value, _, _, _, _)) -> [ value ]
-        | Some(MirInvoke(_, values, _, _))
-        | Some(MirInvokeNoPanic(_, values, _))
-        | Some(MirInvokePanic(_, values, _, _))
-        | Some(MirInvokeFailurePanic(_, values, _, _, _))
-        | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
-        | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
-        | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
-        | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-        | Some(MirBoxCreate(_, _, values, _, _, _))
-        | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
-        | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
-        | Some(MirListReserve(receiver, additional, _, _))
-        | Some(MirSystemListReserve(receiver, additional, _, _))
-        | Some(MirSmallListAdd(receiver, additional, _, _)) -> [ receiver; additional ]
-        | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
-        | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
-        | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
-            [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
-        | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
-        | _ -> []
-
     let selectInterfaceMethod
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
         (functionApplications: Map<FunctionId, MirFunctionApplication>)
@@ -1265,8 +1230,8 @@ module internal MirFacts =
 
         for body in functions do
             for block in body.Blocks do
-                block.Instructions |> List.collect instructionValues |> List.iter pending.Push
-                terminatorValues block.Terminator |> List.iter pending.Push
+                block.Instructions |> List.collect MirInstruction.values |> List.iter pending.Push
+                MirTerminator.blockValues block.Terminator |> List.iter pending.Push
 
                 match block.Terminator with
                 | Some(MirInvoke(target, _, _, _))
@@ -1766,7 +1731,7 @@ module internal MirFacts =
             | _ -> []
 
         direct
-        @ (instructionValues instruction
+        @ (MirInstruction.values instruction
            |> List.collect (
                valueFunctionTargetsWithCarrierIdentities includeThreadCarrierIdentities checkWork definitions cleanups
            ))
@@ -1801,7 +1766,7 @@ module internal MirFacts =
             | _ -> []
 
         direct
-        @ (terminatorValues terminator
+        @ (MirTerminator.blockValues terminator
            |> List.collect (
                valueFunctionTargetsWithCarrierIdentities includeThreadCarrierIdentities checkWork definitions cleanups
            ))

@@ -1628,8 +1628,8 @@ module internal MirMaterialization =
 
             function'.Blocks
             |> List.collect (fun block ->
-                (block.Instructions |> List.collect instructionValues |> List.collect collect)
-                @ (terminatorValues block.Terminator |> List.collect collect)
+                (block.Instructions |> List.collect MirInstruction.values |> List.collect collect)
+                @ (MirTerminator.blockValues block.Terminator |> List.collect collect)
                 @ (match terminatorCall block.Terminator with
                    | Some(receiver, interfaceId, slot) -> [ substitute subst receiver, interfaceId, slot ]
                    | None -> []))

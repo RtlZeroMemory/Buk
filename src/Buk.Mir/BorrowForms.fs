@@ -1,0 +1,129 @@
+// What this file is:
+// BorrowForms owns the total classifiers of MIR value forms that the borrow fact producers share.
+// What it does:
+// Classifies a value as a call (direct, interface, callable, structured callback scope, or the
+// success result of an invoke terminator) or no call, and as an argument with its passing form or a value without one.
+// Why and how:
+// BA3: every IR form has an explicit treatment at the classifier that owns its fact, and producers
+// reuse the classification instead of repeating a match with a catch-all. Each classifier names
+// every MirValueKind case once, so a new form fails to compile here until it is classified.
+namespace Buk.Mir
+
+open Buk.Base
+open Buk.Semantics
+
+/// The call a value makes, if it is one.
+[<RequireQualifiedAccess>]
+type ValueCall =
+    | DirectCall of FunctionId * MirValue list
+    | InterfaceCall of TypeId * InterfaceId * FunctionId * MirValue list * TypeId list
+    | CallableCall of MirValue * MirValue list
+    /// A structured callback scope (Std.Thread Scope): a call of its trusted scope function with
+    /// the scope's arguments, the body closure among them.
+    | ScopeCall of FunctionId * MirValue list
+    /// The success result of the call in the predecessor block's invoke terminator.
+    | InvokedCall of BlockId
+    | NotACall
+
+/// An argument's passing form: `MirPass` with its index, mode, receiver flag and cleanup, or a
+/// value without one.
+[<RequireQualifiedAccess>]
+type ValuePassing =
+    | PassedArgument of index: int * mode: PassingMode * receiver: bool * cleanup: CleanupId option * value: MirValue
+    | NoPassingForm
+
+[<RequireQualifiedAccess>]
+module internal BorrowForms =
+    let call (value: MirValue) =
+        match value.Kind with
+        | MirCall(target, arguments) -> ValueCall.DirectCall(target, arguments)
+        | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
+            ValueCall.InterfaceCall(subject, interfaceId, target, arguments, interfaceArguments)
+        | MirCallableCall(callable, arguments) -> ValueCall.CallableCall(callable, arguments)
+        | MirStructuredCallbackScope(target, arguments) -> ValueCall.ScopeCall(target, arguments)
+        // Constants and code addresses call nothing.
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        // Place reads, wrappers and aggregates call nothing themselves; a call nested in them
+        // is a child that producers reach through MirValue.children.
+        | MirLoadLocal _
+        | MirTransfer _
+        | MirPass _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirField _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirProduct _
+        | MirSumCase _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirClosedThunk _
+        // Primitive operations have compiler-owned contracts (the operator loan and effect
+        // tables), not call boundaries.
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirScratchAllocator _ -> ValueCall.NotACall
+        | MirInvokeSuccess predecessor -> ValueCall.InvokedCall predecessor
+        // An invoke's failure payload is the callee's error value, no call result; an awaited
+        // value's call is the awaited value's own form.
+        | MirInvokeFailure _
+        | MirAwait _ -> ValueCall.NotACall
+
+    let passing (value: MirValue) =
+        match value.Kind with
+        | MirPass(index, mode, receiver, cleanup, nested) -> ValuePassing.PassedArgument(index, mode, receiver, cleanup, nested)
+        // Every other form is an operand without a passing form: lowering wraps ordinary call
+        // and capture arguments in MirPass (MIR032), while compiler-owned operations (an owner
+        // creation's allocator or capacity, a structured scope's transferred operands, checked
+        // operands) pass bare values.
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> ValuePassing.NoPassingForm
+
+    /// The passing mode of an argument; a value without a passing form is read (Look).
+    let passingMode (value: MirValue) =
+        match passing value with
+        | ValuePassing.PassedArgument(_, mode, _, _, _) -> mode
+        | ValuePassing.NoPassingForm -> Look

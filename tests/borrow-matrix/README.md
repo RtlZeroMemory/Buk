@@ -186,7 +186,8 @@ line:
 // expect-verdict: reject SEM202 or accept 42 either (only for a program that is safe either way)
 // expect-verdict: unsupported <reason>       outside the oracle: only "no internal error" applies
 // hole: H-01, H-04                           the audit holes the case belongs to
-// known-failure: internal-error LNK006 <reason>   a known failure (internal-error, false-rejection or wrong-diagnostic, with its diagnostic ID)
+// known-failure: internal-error LNK006 <reason>   a known failure (internal-error, false-rejection or wrong-diagnostic, with its diagnostic ID;
+//                                                 wrong-code, with <none> as the ID: `known-failure: wrong-code <none> <reason>`)
 // matrix: C=split K=direct W=write X=plain U=after B=same   generated coordinates
 // twin: m-split-direct-write-plain-after-same.buk block      a rewrite of that case
 ```

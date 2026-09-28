@@ -170,7 +170,7 @@ module internal BorrowArguments =
                     | MirInvokeFailure predecessor ->
                         Map.tryFind predecessor context.Origins.Blocks
                         |> Option.toList
-                        |> List.collect (fun block -> terminatorValues block.Terminator)
+                        |> List.collect (fun block -> MirTerminator.blockValues block.Terminator)
                     | _ -> MirValue.children value
 
                 direct @ (children |> List.collect nested)

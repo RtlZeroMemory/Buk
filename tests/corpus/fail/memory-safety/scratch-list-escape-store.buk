@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM329 @ 13:9
+// A List created in a scratch allocator cannot be stored into a local declared
+// outside the scratch block.
+module Main;
+const ScratchBytes: usize = 128;
+func Measure(in storage: Allocator): i32
+{
+    var outside = List[u32].Create(1) catch { _ => panic, };
+    scratch ScratchBytes as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        outside = values;
+    }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

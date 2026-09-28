@@ -32,7 +32,7 @@ module internal MirBorrow =
               for index = 0 to block.Instructions.Length - 1 do
                   yield point block.Id index, point block.Id (index + 1)
 
-              for target in successors block.Terminator do
+              for target in MirTerminator.blockSuccessors block.Terminator do
                   match pointIds.TryGetValue((target, 0)) with
                   | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint
                   | _ -> () ]
@@ -70,9 +70,9 @@ module internal MirBorrow =
                       point block.Id index,
                       Some(point block.Id (index + 1)),
                       Some instruction,
-                      instructionValues instruction
+                      MirInstruction.values instruction
 
-              yield point block.Id block.Instructions.Length, None, None, terminatorValues block.Terminator ]
+              yield point block.Id block.Instructions.Length, None, None, MirTerminator.blockValues block.Terminator ]
 
     // A borrowing initializer's result must be stored immediately into immutable
     // storage at the start of its success block.

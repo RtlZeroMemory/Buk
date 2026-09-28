@@ -38,33 +38,6 @@ module internal BorrowAffine =
         | _ -> None
 
 
-    let internal successors =
-        function
-        | Some(MirInvoke(_, _, success, failure)) -> [ success; failure ]
-        | Some(MirBoxCreate(_, _, _, success, failure, initialization))
-        | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
-            MirInitializationPlan.successors success failure initialization
-        | Some(MirListReserve(_, _, success, failure))
-        | Some(MirSystemListReserve(_, _, success, failure))
-        | Some(MirSmallListAdd(_, _, success, failure))
-        | Some(MirSmallListSet(_, _, _, success, failure))
-        | Some(MirCheckedBinary(_, _, _, _, success, failure))
-        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure, _, _))
-        | Some(MirCheckedRefCount(_, _, _, success, failure))
-        | Some(MirTryResult(_, _, success, _, failure))
-        | Some(MirBranch(_, success, failure)) -> [ success; failure ]
-        | Some(MirInvokeNoPanic(_, _, success))
-        | Some(MirGoto success) -> [ success ]
-        | Some(MirInvokePanic(_, _, success, panic)) -> [ success; panic ]
-        | Some(MirInvokeFailurePanic(_, _, success, failure, panic)) -> [ success; failure; panic ]
-        | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _)) -> [ success; failure ]
-        | Some(MirInterfaceInvokeNoPanic(_, _, _, _, success, _)) -> [ success ]
-        | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic, _)) -> [ success; panic ]
-        | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic, _)) -> [ success; failure; panic ]
-        | Some(MirCallableInvoke(_, _, success, failure, panic)) ->
-            success :: (failure |> Option.toList) @ (panic |> Option.toList)
-        | _ -> []
-
     let rec private passedLocalRoot (value: MirValue) =
         match value.Kind with
         | MirLoadLocal local -> Some local
@@ -195,7 +168,7 @@ module internal BorrowAffine =
         changedCallRootsInValue facts root @ List.ofSeq passed
 
     let private instructionChangedRoots facts instruction =
-        (instructionValues instruction |> List.collect (changedRootsInValue facts))
+        (MirInstruction.values instruction |> List.collect (changedRootsInValue facts))
         @ (match instruction with
            | MirRegisterCleanup(_, action) -> cleanupChangedRoots action
            | MirCancellationSnapshot(_, origins, actions, _, _) ->
@@ -254,7 +227,7 @@ module internal BorrowAffine =
                 instructionChangedRoots facts instruction
                 |> List.iter (ineligible.Add >> ignore)
 
-                addLoads point (instructionValues instruction)
+                addLoads point (MirInstruction.values instruction)
 
                 match instruction with
                 | MirStoreLocal(local, value)
@@ -273,7 +246,7 @@ module internal BorrowAffine =
             let terminatorPoint = pointIds[(block.Id, block.Instructions.Length)]
 
             successorPoints[terminatorPoint] <-
-                successors block.Terminator
+                MirTerminator.blockSuccessors block.Terminator
                 |> List.choose (fun target ->
                     match pointIds.TryGetValue((target, 0)) with
                     | true, point -> Some point
@@ -282,11 +255,11 @@ module internal BorrowAffine =
             changedRootsAfterTerminator facts block.Terminator
             |> List.iter (ineligible.Add >> ignore)
 
-            terminatorValues block.Terminator
+            MirTerminator.blockValues block.Terminator
             |> List.collect (changedRootsInValue facts)
             |> List.iter (ineligible.Add >> ignore)
 
-            addLoads terminatorPoint (terminatorValues block.Terminator)
+            addLoads terminatorPoint (MirTerminator.blockValues block.Terminator)
 
         let ineligible = Set.ofSeq ineligible
 
@@ -417,7 +390,7 @@ module internal BorrowAffine =
         let incomingBlocks = Dictionary<BlockId, ResizeArray<BlockId>>()
 
         for block in function'.Blocks do
-            for target in successors block.Terminator do
+            for target in MirTerminator.blockSuccessors block.Terminator do
                 match incomingBlocks.TryGetValue target with
                 | true, values -> values.Add block.Id
                 | _ -> incomingBlocks.Add(target, ResizeArray [ block.Id ])
@@ -443,7 +416,7 @@ module internal BorrowAffine =
             | Some sourceBlock ->
                 let sourceFacts = factsAfterInstructions sourceFacts sourceBlock.Instructions
 
-                for target in successors sourceBlock.Terminator do
+                for target in MirTerminator.blockSuccessors sourceBlock.Terminator do
                     if blockById.ContainsKey target then
                         let candidate = Set.union sourceFacts (branchFacts sourceBlock target |> Set.ofList)
 

@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// A view returned by a fallible call through `catch` still borrows the argument.
+module Main;
+struct Buffer { Bytes: [u8; 8]; }
+func Head(buffer: Buffer): Span[u8] fails i32
+{
+    if buffer.Bytes[1] == 0 { fail 1; }
+    return buffer.Bytes.AsSpan();
+}
+func Serve(): i32
+{
+    var buffer = Buffer { Bytes: [7; 8] };
+    let other: [u8; 8] = [1; 8];
+    let head = Head(buffer) catch { _ => other.AsSpan(), };
+    buffer.Bytes[0] = 9;
+    let item: u8 = match head.GetChecked(0) { .None => 0, .Some(value) => value, };
+    if item == 9 { return 13; }
+    return 42;
+}
+export func Main(): i32 { return Serve(); }

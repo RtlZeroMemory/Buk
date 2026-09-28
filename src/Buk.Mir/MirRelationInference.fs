@@ -122,7 +122,7 @@ module internal MirRelationInference =
                   | MirStoreField(local, _, value) -> yield elementRoot Set.empty local, value
                   | _ -> ()
 
-                  for value in instructionValues instruction |> List.collect callValues do
+                  for value in MirInstruction.values instruction |> List.collect callValues do
                       match resolveCall value with
                       | Some(signature, _, relations, arguments, _) ->
                           yield! callFlows (signature, relations, arguments)
@@ -201,7 +201,7 @@ module internal MirRelationInference =
                 // A call's result derives from the arguments of the invoke it names.
                 | MirInvokeSuccess predecessor ->
                     Map.tryFind predecessor blocks
-                    |> Option.map (fun block -> terminatorValues block.Terminator |> List.map inputs |> Set.unionMany)
+                    |> Option.map (fun block -> MirTerminator.blockValues block.Terminator |> List.map inputs |> Set.unionMany)
                     |> Option.defaultValue Set.empty
                 | _ -> MirValue.children value |> List.map inputs |> Set.unionMany
 
@@ -592,9 +592,9 @@ module internal MirRelationInference =
                                   yield local
                       | _ -> ()
 
-                      yield! instructionValues instruction |> List.collect changed
+                      yield! MirInstruction.values instruction |> List.collect changed
 
-                  yield! terminatorValues block.Terminator |> List.collect changed ]
+                  yield! MirTerminator.blockValues block.Terminator |> List.collect changed ]
             @ (partialRetentionFlows builtins typeDefinitions resolveCall function'
                |> List.map fst)
             |> Set.ofList

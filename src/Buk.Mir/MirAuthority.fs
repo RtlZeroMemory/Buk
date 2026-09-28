@@ -687,41 +687,6 @@ module internal MirAuthority =
 
             evidence |> Seq.toList
 
-        let instructionValues =
-            function
-            | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
-            | MirStoreField(_, _, value)
-            | MirEvaluate value -> [ value ]
-            | _ -> []
-
-        let terminatorValues =
-            function
-            | Some(MirReturn value)
-            | Some(MirFail value)
-            | Some(MirBranch(value, _, _))
-            | Some(MirTryResult(value, _, _, _, _)) -> [ value ]
-            | Some(MirInvoke(_, values, _, _))
-            | Some(MirInvokeNoPanic(_, values, _))
-            | Some(MirInvokePanic(_, values, _, _))
-            | Some(MirInvokeFailurePanic(_, values, _, _, _))
-            | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
-            | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
-            | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
-            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-            | Some(MirBoxCreate(_, _, values, _, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
-            | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
-            | Some(MirListReserve(left, right, _, _))
-            | Some(MirSystemListReserve(left, right, _, _))
-            | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
-            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
-                [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
-            | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
-            | Some(MirCheckedRefCount(_, operand, _, _, _)) -> [ operand ]
-            | _ -> []
-
         let evidence =
             (body.FunctionTemplates |> List.map _.Function) @ body.Functions
             |> List.collect (fun function' ->
@@ -731,11 +696,11 @@ module internal MirAuthority =
                           block.Instructions
                           |> List.indexed
                           |> List.collect (fun (index, instruction) ->
-                              instructionValues instruction
+                              MirInstruction.values instruction
                               |> List.collect inValue
                               |> List.map (fun item -> function'.FunctionId, block.Id, index, item))
                       yield!
-                          terminatorValues block.Terminator
+                          MirTerminator.blockValues block.Terminator
                           |> List.collect inValue
                           |> List.map (fun item -> function'.FunctionId, block.Id, block.Instructions.Length, item) ]))
 
@@ -1354,41 +1319,6 @@ module internal MirAuthority =
 
             targets |> Seq.toList
 
-        let instructionValues =
-            function
-            | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
-            | MirStoreField(_, _, value)
-            | MirEvaluate value -> [ value ]
-            | _ -> []
-
-        let terminatorValues =
-            function
-            | Some(MirReturn value)
-            | Some(MirFail value)
-            | Some(MirBranch(value, _, _))
-            | Some(MirTryResult(value, _, _, _, _)) -> [ value ]
-            | Some(MirInvoke(_, values, _, _))
-            | Some(MirInvokeNoPanic(_, values, _))
-            | Some(MirInvokePanic(_, values, _, _))
-            | Some(MirInvokeFailurePanic(_, values, _, _, _))
-            | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
-            | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
-            | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
-            | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-            | Some(MirBoxCreate(_, _, values, _, _, _))
-            | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
-            | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
-            | Some(MirListReserve(left, right, _, _))
-            | Some(MirSystemListReserve(left, right, _, _))
-            | Some(MirSmallListAdd(left, right, _, _))
-            | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
-            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
-                [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
-            | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
-            | Some(MirCheckedRefCount(_, value, _, _, _)) -> [ value ]
-            | _ -> []
-
         let directTerminatorTarget =
             function
             | Some(MirInvoke(target, _, _, _))
@@ -1408,11 +1338,11 @@ module internal MirAuthority =
                       block.Instructions
                       |> List.indexed
                       |> List.collect (fun (index, instruction) ->
-                          instructionValues instruction
+                          MirInstruction.values instruction
                           |> List.collect valueTargets
                           |> List.map (fun target -> function'.FunctionId, block.Id, index, target))
                   yield!
-                      [ yield! terminatorValues block.Terminator |> List.collect valueTargets
+                      [ yield! MirTerminator.blockValues block.Terminator |> List.collect valueTargets
                         yield! directTerminatorTarget block.Terminator ]
                       |> List.map (fun target -> function'.FunctionId, block.Id, block.Instructions.Length, target) ])
 

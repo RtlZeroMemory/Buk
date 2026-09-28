@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// A closure bound to a local and then moved into a struct keeps its Look capture
+// borrowed through the struct.
+module Main;
+struct Holder { F: func(): u8; }
+func Call(f: func(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let f: func(): u8 = || match a.GetChecked(0) { .None => 9, .Some(v) => v, };
+    let h = Holder { F: f };
+    a[0] = 7;
+    return i32.From(Call(h.F));
+}

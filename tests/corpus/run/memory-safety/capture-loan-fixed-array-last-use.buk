@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The boundary: after the array of closures is last used, the captured array may be written.
+module Main;
+func Call(f: func(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let fs: [func(): u8; 1] = [|| match a.GetChecked(0) { .None => 9, .Some(v) => v, }];
+    let n = Call(fs[0]);
+    a[0] = 7;
+    return i32.From(n);
+}

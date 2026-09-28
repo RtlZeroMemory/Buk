@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM202
+// The scope body writes a place a started child reads through a Look capture,
+// before Scope joins the child.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Read(value: i32): i32 { return value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var value = 41;
+    Consume(take Scope[i32](1, |scope| {
+        match scope.Spawn(|| { let seen = Read(value); return; }) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        value = 5;
+    }, in: storage));
+    return value + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

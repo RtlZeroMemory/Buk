@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// A closure two struct levels deep keeps its Look capture borrowed until the outer
+// struct's last use.
+module Main;
+struct Holder { F: func(): u8; }
+struct Outer { Inner: Holder; Tag: i32; }
+func Call(f: func(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let o = Outer { Inner: Holder { F: || match a.GetChecked(0) { .None => 9, .Some(v) => v, } }, Tag: 1 };
+    a[0] = 7;
+    return i32.From(Call(o.Inner.F));
+}

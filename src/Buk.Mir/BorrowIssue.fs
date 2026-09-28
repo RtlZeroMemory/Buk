@@ -110,7 +110,7 @@ module internal BorrowIssue =
                 // The call's operands, whatever its terminator form.
                 Map.tryFind predecessor origins.Blocks
                 |> Option.toList
-                |> List.collect (fun block -> terminatorValues block.Terminator)
+                |> List.collect (fun block -> MirTerminator.blockValues block.Terminator)
                 |> List.collect (walk (value.Type :: results))
             | MirCall _
             | MirCallableCall _
@@ -184,7 +184,7 @@ module internal BorrowIssue =
             |> Map.ofSeq
 
         let continuations terminator =
-            successors terminator
+            MirTerminator.blockSuccessors terminator
             |> List.choose (fun target ->
                 match recovery.PointIds.TryGetValue((target, 0)) with
                 | true, point -> Some point

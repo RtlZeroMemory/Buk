@@ -1,0 +1,33 @@
+// corpus: fail
+// expect-error: SEM125 @ 32:5
+// A result that carries only an invalidation event of `cell` is passed to a call
+// that resets `cell` in the same call: the event happens while the callee still
+// holds the invalidated view.
+module Main;
+
+view struct TestView
+{
+    Value: i32;
+}
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))]
+{
+    return TestView { Value: source.Value };
+}
+
+func Use(v: TestView, change source: Cell): i32 [invalidated_by(source, reset(source))]
+{
+    source.Value = 42;
+    return v.Value;
+}
+
+export func Main(): i32
+{
+    var cell = Cell { Value: 0 };
+    return Use(Borrow(cell), change cell);
+}

@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM329 @ 12:9
+// A Box created in a scratch allocator cannot leave the scratch block: scratch has a
+// lexical lifetime and no escape.
+module Main;
+const ScratchBytes: usize = 64;
+func Make(): Box[u32]
+{
+    scratch ScratchBytes as temp
+    {
+        let boxed = Box[u32].Create(2, in: temp) catch { _ => panic, };
+        return boxed;
+    }
+}
+export func Main(): i32 { let kept = Make(); return 42; }

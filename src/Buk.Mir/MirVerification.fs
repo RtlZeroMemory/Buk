@@ -701,8 +701,8 @@ module internal MirVerification =
                 let pending = Stack<MirValue>()
 
                 for block in function'.Blocks do
-                    block.Instructions |> List.collect instructionValues |> List.iter pending.Push
-                    terminatorValues block.Terminator |> List.iter pending.Push
+                    block.Instructions |> List.collect MirInstruction.values |> List.iter pending.Push
+                    MirTerminator.blockValues block.Terminator |> List.iter pending.Push
 
                 while pending.Count > 0 do
                     checkWork ()

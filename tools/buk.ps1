@@ -407,10 +407,13 @@ function Invoke-Check {
     Invoke-Format -Check
     Ensure-ReleaseBuild
     Test-Architecture
+    # The BA3/BA4 source gates (exhaustive fact producers, size ceiling, one definition) are
+    # xUnit tests; check runs them through the one test entry point.
+    Invoke-Tests 'Category=ArchitectureGate'
     Invoke-LockCheck
     Invoke-ScalarsCheck
     Invoke-DiffCheck
-    Write-Host 'PASS check (tests are not included; run test -Affected)'
+    Write-Host 'PASS check (only the architecture-gate tests are included; run test -Affected)'
 }
 
 function Invoke-Truth {

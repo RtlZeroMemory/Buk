@@ -639,6 +639,200 @@ type MirTerminator =
     | MirBranch of MirValue * BlockId * BlockId
     | MirUnreachable
 
+[<RequireQualifiedAccess>]
+module MirInstruction =
+    // The canonical value traversal of an instruction, exhaustive over MirInstruction (BA3):
+    // the values it evaluates, in evaluation order.
+    let values =
+        function
+        | MirSnapshotLocal(_, value)
+        | MirStoreLocal(_, value)
+        | MirStoreField(_, _, value)
+        | MirEvaluate value -> [ value ]
+        // Declarations, cleanup registration and runs, retirement, storage ends and reclaims,
+        // cancellation snapshots and suspension points name locals and plans, not values.
+        | MirDeclareLocal _
+        | MirRegisterCleanup _
+        | MirRunCleanups _
+        | MirRetireLocal _
+        | MirStorageDead _
+        | MirStorageReclaim _
+        | MirCancellationSnapshot _
+        | MirSuspendPoint _ -> []
+
+    // The total instruction selectors (BA3): each names every instruction form once, so a new
+    // form must say whether it declares, defines or writes a local, ends storage or suspends.
+    // Producers select through them instead of repeating `| _ -> None` over MirInstruction.
+
+    /// A whole-local definition: the local and the value stored or snapshotted into it.
+    let wholeDefinition =
+        function
+        | MirStoreLocal(local, value)
+        | MirSnapshotLocal(local, value) -> Some(local, value)
+        // A field store keeps the rest of the local; the others define no local.
+        | MirStoreField _
+        | MirDeclareLocal _
+        | MirEvaluate _
+        | MirRegisterCleanup _
+        | MirRunCleanups _
+        | MirRetireLocal _
+        | MirStorageDead _
+        | MirStorageReclaim _
+        | MirCancellationSnapshot _
+        | MirSuspendPoint _ -> None
+
+    /// A field store: the local, its field path and the stored value.
+    let fieldStore =
+        function
+        | MirStoreField(local, path, value) -> Some(local, path, value)
+        // Whole-local definitions and the non-writing instructions store no field.
+        | MirStoreLocal _
+        | MirSnapshotLocal _
+        | MirDeclareLocal _
+        | MirEvaluate _
+        | MirRegisterCleanup _
+        | MirRunCleanups _
+        | MirRetireLocal _
+        | MirStorageDead _
+        | MirStorageReclaim _
+        | MirCancellationSnapshot _
+        | MirSuspendPoint _ -> None
+
+    /// The local an instruction writes by a store (whole or field), if any.
+    let writtenLocal instruction =
+        match wholeDefinition instruction, fieldStore instruction with
+        | Some(local, _), _
+        | None, Some(local, _, _) -> Some local
+        | None, None -> None
+
+    /// A local declaration: the local, whether it is mutable, and its type.
+    let declaration =
+        function
+        | MirDeclareLocal(local, mutable', typeId) -> Some(local, mutable', typeId)
+        // Only a declaration introduces a local.
+        | MirStoreLocal _
+        | MirSnapshotLocal _
+        | MirStoreField _
+        | MirEvaluate _
+        | MirRegisterCleanup _
+        | MirRunCleanups _
+        | MirRetireLocal _
+        | MirStorageDead _
+        | MirStorageReclaim _
+        | MirCancellationSnapshot _
+        | MirSuspendPoint _ -> None
+
+    /// The local whose storage the instruction ends.
+    let storageEnd =
+        function
+        | MirStorageDead local -> Some local
+        // Retirement ends ownership, a reclaim frees backing, not the local's scope; the
+        // others end no storage.
+        | MirRetireLocal _
+        | MirStorageReclaim _
+        | MirDeclareLocal _
+        | MirStoreLocal _
+        | MirSnapshotLocal _
+        | MirStoreField _
+        | MirEvaluate _
+        | MirRegisterCleanup _
+        | MirRunCleanups _
+        | MirCancellationSnapshot _
+        | MirSuspendPoint _ -> None
+
+    /// A suspension point's live and pending-live locals.
+    let suspension =
+        function
+        | MirSuspendPoint(_, _, liveLocals, pendingLiveLocals, _, _) -> Some(liveLocals, pendingLiveLocals)
+        // Only a suspension point suspends; a cancellation snapshot records plans for one.
+        | MirCancellationSnapshot _
+        | MirDeclareLocal _
+        | MirStoreLocal _
+        | MirSnapshotLocal _
+        | MirStoreField _
+        | MirEvaluate _
+        | MirRegisterCleanup _
+        | MirRunCleanups _
+        | MirRetireLocal _
+        | MirStorageDead _
+        | MirStorageReclaim _ -> None
+
+[<RequireQualifiedAccess>]
+module MirTerminator =
+    // The canonical value traversal of a terminator, exhaustive over MirTerminator (BA3): the
+    // values it evaluates (operands, call arguments, a callable before its arguments).
+    let values =
+        function
+        | MirReturn value
+        | MirFail value
+        | MirBranch(value, _, _)
+        | MirTryResult(value, _, _, _, _) -> [ value ]
+        | MirInvoke(_, values, _, _)
+        | MirInvokeNoPanic(_, values, _)
+        | MirInvokePanic(_, values, _, _)
+        | MirInvokeFailurePanic(_, values, _, _, _)
+        | MirInterfaceInvoke(_, _, _, values, _, _, _)
+        | MirInterfaceInvokeNoPanic(_, _, _, values, _, _)
+        | MirInterfaceInvokePanic(_, _, _, values, _, _, _)
+        | MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _)
+        | MirBoxCreate(_, _, values, _, _, _)
+        | MirSystemBoxAllocate(_, _, values, _, _, _) -> values
+        | MirCallableInvoke(callable, values, _, _, _) -> callable :: values
+        | MirListReserve(receiver, additional, _, _)
+        | MirSystemListReserve(receiver, additional, _, _)
+        | MirSmallListAdd(receiver, additional, _, _) -> [ receiver; additional ]
+        | MirSmallListSet(receiver, index, value, _, _) -> [ receiver; index; value ]
+        | MirCheckedBinary(left, _, right, _, _, _) -> [ left; right ]
+        | MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct) ->
+            [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
+        | MirCheckedRefCount(_, operand, _, _, _) -> [ operand ]
+        // Control transfers without operands.
+        | MirPanic
+        | MirTrap
+        | MirGoto _
+        | MirUnreachable -> []
+
+    // The canonical control-flow successors of a terminator, exhaustive over MirTerminator (BA3).
+    let successors =
+        function
+        | MirInvoke(_, _, success, failure)
+        | MirInterfaceInvoke(_, _, _, _, success, failure, _)
+        | MirListReserve(_, _, success, failure)
+        | MirSystemListReserve(_, _, success, failure)
+        | MirSmallListAdd(_, _, success, failure)
+        | MirSmallListSet(_, _, _, success, failure)
+        | MirCheckedBinary(_, _, _, _, success, failure)
+        | MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure, _, _)
+        | MirCheckedRefCount(_, _, _, success, failure)
+        | MirTryResult(_, _, success, _, failure)
+        | MirBranch(_, success, failure) -> [ success; failure ]
+        | MirBoxCreate(_, _, _, success, failure, initialization)
+        | MirSystemBoxAllocate(_, _, _, success, failure, initialization) ->
+            MirInitializationPlan.successors success failure initialization
+        | MirInvokeNoPanic(_, _, success)
+        | MirInterfaceInvokeNoPanic(_, _, _, _, success, _)
+        | MirGoto success -> [ success ]
+        | MirInvokePanic(_, _, success, panic)
+        | MirInterfaceInvokePanic(_, _, _, _, success, panic, _) -> [ success; panic ]
+        | MirInvokeFailurePanic(_, _, success, failure, panic)
+        | MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic, _) -> [ success; failure; panic ]
+        | MirCallableInvoke(_, _, success, failure, panic) ->
+            success :: (failure |> Option.toList) @ (panic |> Option.toList)
+        // Function exits and unreachable ends.
+        | MirReturn _
+        | MirFail _
+        | MirPanic
+        | MirTrap
+        | MirUnreachable -> []
+
+    /// The values of a block's terminator; a block without one evaluates none.
+    let blockValues (terminator: MirTerminator option) =
+        terminator |> Option.map values |> Option.defaultValue []
+
+    /// The successors of a block's terminator; a block without one has none.
+    let blockSuccessors (terminator: MirTerminator option) =
+        terminator |> Option.map successors |> Option.defaultValue []
+
 type MirBlock =
     { Id: BlockId
       Instructions: MirInstruction list

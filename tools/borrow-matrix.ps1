@@ -90,8 +90,9 @@ $RepositoryRoot = [IO.Path]::GetFullPath($RepositoryRoot)
 $MatrixKeys = @('deps', 'expect-verdict', 'hole', 'known-failure', 'matrix', 'twin')
 $CorpusKeys = @('corpus', 'expect-exit', 'expect-stdout', 'expect-error')
 $ClassNames = @('ok', 'wrong-code', 'false-rejection', 'wrong-diagnostic', 'internal-error', 'twin-mismatch', 'unsupported', 'no-verdict', 'tool-error', 'known-failure', 'stale-known-failure')
-# The classes a known-failure mark may name: each one's outcome carries a diagnostic ID.
-$MarkableClasses = @('internal-error', 'false-rejection', 'wrong-diagnostic')
+# The classes a known-failure mark may name: each one's outcome carries a diagnostic ID, except
+# wrong-code (an accepted program), whose mark writes the ID field as `<none>`.
+$MarkableClasses = @('internal-error', 'false-rejection', 'wrong-diagnostic', 'wrong-code')
 
 # Parses one expected verdict: `reject ID|ID`, `accept N`, both joined by ` or `
 # (precision cells that are safe either way), or `unsupported <reason>`.
@@ -137,7 +138,7 @@ function Read-CaseHeader([string] $Text) {
             'hole' { $header.holes += @($value -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
             'known-failure' {
                 if ($null -ne $header.knownFailure) { $problems.Add('duplicate known-failure'); continue }
-                if ($value -cnotmatch '\A(?<class>[a-z-]+)\s+(?<id>[A-Z]+[0-9]{3})\s+(?<reason>\S.*)\z' -or $MarkableClasses -cnotcontains $Matches.class) { $problems.Add("invalid known-failure '$value'; write 'known-failure: <$($MarkableClasses -join '|')> <diagnostic ID> <reason>'"); continue }
+                if ($value -cnotmatch '\A(?<class>[a-z-]+)\s+(?<id>[A-Z]+[0-9]{3}|<none>)\s+(?<reason>\S.*)\z' -or $MarkableClasses -cnotcontains $Matches.class -or (($Matches.class -ceq 'wrong-code') -ne ($Matches.id -ceq '<none>'))) { $problems.Add("invalid known-failure '$value'; write 'known-failure: <$($MarkableClasses -join '|')> <diagnostic ID, or <none> for wrong-code> <reason>'"); continue }
                 $header.knownFailure = [pscustomobject]@{ class = $Matches.class; id = $Matches.id; reason = $Matches.reason }
             }
             'matrix' { $header.matrix = $value }
@@ -470,7 +471,7 @@ function Get-CaseClass($Header, $Outcome) {
     $class = Get-MatrixClass $Header.verdict $Outcome
     $mark = $Header.knownFailure
     if ($null -eq $mark) { return $class }
-    $named = @($Outcome.diagnostics | Where-Object { $_.id -ceq $mark.id }).Count -or "$($Outcome.failure)" -cmatch "(?<![A-Za-z0-9])$($mark.id)(?![0-9])"
+    $named = ($mark.id -ceq '<none>') -or @($Outcome.diagnostics | Where-Object { $_.id -ceq $mark.id }).Count -or "$($Outcome.failure)" -cmatch "(?<![A-Za-z0-9])$($mark.id)(?![0-9])"
     if ($class -ceq $mark.class -and $named) { return 'known-failure' }
     return 'stale-known-failure'
 }

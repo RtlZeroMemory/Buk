@@ -14,6 +14,7 @@ open System.Text.RegularExpressions
 open Xunit
 
 [<Trait("Slice", "semantics")>]
+[<Trait("Category", "ArchitectureGate")>]
 type OwnershipDefinitionGateTests() =
     static let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 

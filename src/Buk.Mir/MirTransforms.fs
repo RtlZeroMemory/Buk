@@ -1496,8 +1496,8 @@ module internal MirTransforms =
                           |> List.collect (fun function' ->
                               function'.Blocks
                               |> List.collect (fun block ->
-                                  (block.Instructions |> List.collect instructionValues |> List.collect collect)
-                                  @ (terminatorValues block.Terminator |> List.collect collect))) ]
+                                  (block.Instructions |> List.collect MirInstruction.values |> List.collect collect)
+                                  @ (MirTerminator.blockValues block.Terminator |> List.collect collect))) ]
                     |> Set.ofList
 
                 let existingTypeIds = types |> List.map _.TypeId |> Set.ofList
@@ -2028,7 +2028,7 @@ module internal MirTransforms =
                               | _ -> [])
                       yield!
                           block.Terminator
-                          |> Option.map MirAsync.terminatorValues
+                          |> Option.map MirTerminator.values
                           |> Option.defaultValue [] ])
                 |> List.choose MirAsync.invokeBlock
                 |> Set.ofList
@@ -2928,7 +2928,7 @@ module internal MirTransforms =
 
                     if
                         terminator
-                        |> Option.map MirAsync.terminatorValues
+                        |> Option.map MirTerminator.values
                         |> Option.defaultValue []
                         |> List.exists (fun value -> containsAwait value && (MirAsync.invokeBlock value).IsNone)
                     then

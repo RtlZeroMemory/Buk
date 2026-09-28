@@ -106,8 +106,8 @@ module internal BorrowForwarding =
             let selected =
                 callee.Blocks
                 |> List.collect (fun block ->
-                    (block.Instructions |> List.collect instructionValues)
-                    @ terminatorValues block.Terminator)
+                    (block.Instructions |> List.collect MirInstruction.values)
+                    @ MirTerminator.blockValues block.Terminator)
                 |> List.collect valuePlaces
                 |> List.choose (fun source ->
                     match Map.tryFind source.Root capturePlaces with

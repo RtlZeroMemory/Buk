@@ -29,6 +29,8 @@
     <Compile Include="CompilerPrimitiveInventoryTests.fs" />
     <Compile Include="OwnershipAgreementTests.fs" />
     <Compile Include="OwnershipDefinitionGateTests.fs" />
+    <Compile Include="FactProducerGateAllowlist.fs" />
+    <Compile Include="FactProducerGateTests.fs" />
     <Compile Include="SourceErgonomicsPolicyTests.fs" />
     <Compile Include="NumericPolicyTests.fs" />
     <Compile Include="SourceSyntaxTests.fs" />

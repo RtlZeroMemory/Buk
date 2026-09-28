@@ -144,41 +144,6 @@ module internal MirAsync =
 
         targets |> Seq.toList
 
-    let private instructionValues =
-        function
-        | MirSnapshotLocal(_, value)
-        | MirStoreLocal(_, value)
-        | MirStoreField(_, _, value)
-        | MirEvaluate value -> [ value ]
-        | _ -> []
-
-    let terminatorValues =
-        function
-        | MirReturn value
-        | MirFail value
-        | MirBranch(value, _, _) -> [ value ]
-        | MirInvoke(_, values, _, _)
-        | MirInvokeNoPanic(_, values, _)
-        | MirInvokePanic(_, values, _, _)
-        | MirInvokeFailurePanic(_, values, _, _, _)
-        | MirInterfaceInvoke(_, _, _, values, _, _, _)
-        | MirInterfaceInvokeNoPanic(_, _, _, values, _, _)
-        | MirInterfaceInvokePanic(_, _, _, values, _, _, _)
-        | MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _)
-        | MirBoxCreate(_, _, values, _, _, _)
-        | MirSystemBoxAllocate(_, _, values, _, _, _) -> values
-        | MirCallableInvoke(callable, values, _, _, _) -> callable :: values
-        | MirListReserve(left, right, _, _)
-        | MirSystemListReserve(left, right, _, _)
-        | MirSmallListAdd(left, right, _, _)
-        | MirCheckedBinary(left, _, right, _, _, _) -> [ left; right ]
-        | MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct) ->
-            [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
-        | MirCheckedRefCount(_, operand, _, _, _) -> [ operand ]
-        | MirSmallListSet(first, second, third, _, _) -> [ first; second; third ]
-        | MirTryResult(value, _, _, _, _) -> [ value ]
-        | _ -> []
-
     // Capture closure cleanup records and point-ordered cancellation plans for
     // the authority comparison. This inventory is an observation of supplied MIR,
     // not an independent proof that the cleanup records are valid.
@@ -199,10 +164,10 @@ module internal MirAsync =
                 |> ignore
 
             for block in function'.Blocks do
-                block.Instructions |> List.collect instructionValues |> List.iter collect
+                block.Instructions |> List.collect MirInstruction.values |> List.iter collect
 
                 block.Terminator
-                |> Option.map terminatorValues
+                |> Option.map MirTerminator.values
                 |> Option.defaultValue []
                 |> List.iter collect
 
@@ -218,38 +183,11 @@ module internal MirAsync =
               Cancellations = cancellations })
         |> Map.ofList
 
-    let private successors =
-        function
-        | MirInvoke(_, _, first, second)
-        | MirInterfaceInvoke(_, _, _, _, first, second, _) -> [ first; second ]
-        | MirBoxCreate(_, _, _, first, second, initialization)
-        | MirSystemBoxAllocate(_, _, _, first, second, initialization) ->
-            MirInitializationPlan.successors first second initialization
-        | MirListReserve(_, _, first, second)
-        | MirSystemListReserve(_, _, first, second)
-        | MirSmallListAdd(_, _, first, second)
-        | MirSmallListSet(_, _, _, first, second)
-        | MirCheckedBinary(_, _, _, _, first, second)
-        | MirCheckedBinaryFailure(_, _, _, _, _, _, _, first, second, _, _)
-        | MirCheckedRefCount(_, _, _, first, second)
-        | MirTryResult(_, _, first, _, second)
-        | MirBranch(_, first, second) -> [ first; second ]
-        | MirInvokeNoPanic(_, _, target)
-        | MirInterfaceInvokeNoPanic(_, _, _, _, target, _)
-        | MirGoto target -> [ target ]
-        | MirInvokePanic(_, _, first, second)
-        | MirInterfaceInvokePanic(_, _, _, _, first, second, _) -> [ first; second ]
-        | MirInvokeFailurePanic(_, _, first, second, third)
-        | MirInterfaceInvokeFailurePanic(_, _, _, _, first, second, third, _) -> [ first; second; third ]
-        | MirCallableInvoke(_, _, success, failure, panic) ->
-            success :: (failure |> Option.toList) @ (panic |> Option.toList)
-        | _ -> []
-
     let private instructionUses instruction =
         match instruction with
         | MirStorageReclaim place -> Set.singleton place.Root
         | _ ->
-            instructionValues instruction
+            MirInstruction.values instruction
             |> List.fold (fun state value -> Set.union state (uses value)) Set.empty
 
     let private instructionDefs =
@@ -359,7 +297,7 @@ module internal MirAsync =
             function'.Blocks
             |> List.collect (fun block ->
                 block.Terminator
-                |> Option.map successors
+                |> Option.map MirTerminator.successors
                 |> Option.defaultValue []
                 |> List.map (fun target -> target, block.Id))
             |> List.groupBy fst
@@ -372,7 +310,7 @@ module internal MirAsync =
             function'.Blocks
             |> List.sumBy (fun block ->
                 block.Terminator
-                |> Option.map successors
+                |> Option.map MirTerminator.successors
                 |> Option.defaultValue []
                 |> List.length)
 
@@ -381,7 +319,7 @@ module internal MirAsync =
         else
             let successorsByBlock =
                 function'.Blocks
-                |> List.map (fun block -> block.Id, block.Terminator |> Option.map successors |> Option.defaultValue [])
+                |> List.map (fun block -> block.Id, block.Terminator |> Option.map MirTerminator.successors |> Option.defaultValue [])
                 |> Map.ofList
 
             let inputs = Dictionary<BlockId, ClosureFlow>()
@@ -530,8 +468,8 @@ module internal MirAsync =
 
         function'.Blocks
         |> List.collect (fun block ->
-            [ yield! block.Instructions |> List.collect instructionValues
-              yield! block.Terminator |> Option.map terminatorValues |> Option.defaultValue [] ])
+            [ yield! block.Instructions |> List.collect MirInstruction.values
+              yield! block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [] ])
         |> List.iter pending.Push
 
         let mutable visits = 0
@@ -601,7 +539,7 @@ module internal MirAsync =
 
                     let predecessorValues =
                         blocks[predecessor].Terminator
-                        |> Option.map terminatorValues
+                        |> Option.map MirTerminator.values
                         |> Option.defaultValue []
 
                     result <-
@@ -633,7 +571,7 @@ module internal MirAsync =
             function'.Blocks
             |> List.collect (fun block ->
                 block.Terminator
-                |> Option.map successors
+                |> Option.map MirTerminator.successors
                 |> Option.defaultValue []
                 |> List.map (fun target -> target, block.Id))
             |> List.groupBy fst
@@ -664,7 +602,7 @@ module internal MirAsync =
 
             let output =
                 block.Terminator
-                |> Option.map successors
+                |> Option.map MirTerminator.successors
                 |> Option.defaultValue []
                 |> function
                     | [] -> Set.empty
@@ -675,7 +613,7 @@ module internal MirAsync =
 
             let terminalUses =
                 block.Terminator
-                |> Option.map terminatorValues
+                |> Option.map MirTerminator.values
                 |> Option.defaultValue []
                 |> List.fold (fun state value -> Set.union state (uses value)) Set.empty
 
@@ -763,7 +701,7 @@ module internal MirAsync =
             | Some block ->
                 let terminatorUses =
                     blocks[block].Terminator
-                    |> Option.map terminatorValues
+                    |> Option.map MirTerminator.values
                     |> Option.defaultValue []
                     |> List.fold (fun state value -> Set.union state (uses value)) Set.empty
 
@@ -797,7 +735,7 @@ module internal MirAsync =
                  []) do
             let terminalUses =
                 block.Terminator
-                |> Option.map terminatorValues
+                |> Option.map MirTerminator.values
                 |> Option.defaultValue []
                 |> List.fold (fun state value -> Set.union state (uses value)) Set.empty
 
@@ -805,16 +743,16 @@ module internal MirAsync =
 
             if
                 block.Terminator
-                |> Option.exists (terminatorValues >> List.exists containsAwait)
+                |> Option.exists (MirTerminator.values >> List.exists containsAwait)
             then
                 let siteUses =
                     block.Terminator
-                    |> Option.map terminatorValues
+                    |> Option.map MirTerminator.values
                     |> Option.defaultValue []
                     |> pendingUses
 
                 let invoke =
-                    block.Terminator |> Option.bind (terminatorValues >> List.tryPick invokeBlock)
+                    block.Terminator |> Option.bind (MirTerminator.values >> List.tryPick invokeBlock)
 
                 let flow = flows[(block.Id, block.Instructions.Length)]
                 let liveLocals = Set.union live siteUses |> expand flow
@@ -843,10 +781,10 @@ module internal MirAsync =
             for index in [ block.Instructions.Length - 1 .. -1 .. 0 ] do
                 let instruction = block.Instructions[index]
 
-                if instructionValues instruction |> List.exists containsAwait then
-                    let invoke = instructionValues instruction |> List.tryPick invokeBlock
+                if MirInstruction.values instruction |> List.exists containsAwait then
+                    let invoke = MirInstruction.values instruction |> List.tryPick invokeBlock
 
-                    let siteUses = instructionValues instruction |> pendingUses
+                    let siteUses = MirInstruction.values instruction |> pendingUses
 
                     let flow = flows[(block.Id, index)]
 
@@ -1068,7 +1006,7 @@ module internal MirAsync =
 
         let successorsByBlock =
             function'.Blocks
-            |> List.map (fun block -> block.Id, (block.Terminator |> Option.map successors |> Option.defaultValue []))
+            |> List.map (fun block -> block.Id, (block.Terminator |> Option.map MirTerminator.successors |> Option.defaultValue []))
             |> Map.ofList
 
         let retiredLocals value =
@@ -1140,14 +1078,14 @@ module internal MirAsync =
                                 valid <- false
                             | instruction ->
                                 let retired =
-                                    instructionValues instruction
+                                    MirInstruction.values instruction
                                     |> List.fold (fun state value -> Set.union state (retiredLocals value)) Set.empty
 
                                 pending.Push(blockId, index + 1, Set.difference aliases retired)
                         else
                             let retired =
                                 block.Terminator
-                                |> Option.map terminatorValues
+                                |> Option.map MirTerminator.values
                                 |> Option.defaultValue []
                                 |> List.fold (fun state value -> Set.union state (retiredLocals value)) Set.empty
 
@@ -1220,7 +1158,7 @@ module internal MirAsync =
                        | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) when not captures.IsEmpty ->
                            captures |> List.forall (snd >> containsRetainedCapturedClosure >> not)
                        | instruction ->
-                           instructionValues instruction
+                           MirInstruction.values instruction
                            |> List.forall (containsRetainedCapturedClosure >> not))
 
                instructionsValid
@@ -1247,7 +1185,7 @@ module internal MirAsync =
                        true
                    | terminator ->
                        terminator
-                       |> Option.map terminatorValues
+                       |> Option.map MirTerminator.values
                        |> Option.defaultValue []
                        |> List.forall (containsRetainedCapturedClosure >> not)))
 
@@ -1328,7 +1266,7 @@ module internal MirAsync =
             |> List.choose (fun block ->
                 block.Terminator
                 |> Option.bind (fun terminator ->
-                    match successors terminator with
+                    match MirTerminator.successors terminator with
                     | targets when not targets.IsEmpty -> Some(block.Id, Set.ofList targets)
                     | _ -> None))
             |> Map.ofList
@@ -1722,8 +1660,8 @@ module internal MirAsync =
                     value
 
                 for block in function'.Blocks do
-                    (block.Instructions |> List.collect instructionValues)
-                    @ (block.Terminator |> Option.map terminatorValues |> Option.defaultValue [])
+                    (block.Instructions |> List.collect MirInstruction.values)
+                    @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
                     |> List.iter (mapValue inspect >> mapValue inspectOccurrence >> ignore)
 
                     match block.Terminator with
@@ -1748,8 +1686,8 @@ module internal MirAsync =
                     value
 
                 for block in function'.Blocks do
-                    (block.Instructions |> List.collect instructionValues)
-                    @ (block.Terminator |> Option.map terminatorValues |> Option.defaultValue [])
+                    (block.Instructions |> List.collect MirInstruction.values)
+                    @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
                     |> List.iter (mapValue countAddressOrClosureUse >> ignore)
 
             for KeyValue(target, uses) in addressAndClosureUses do
@@ -1974,8 +1912,8 @@ module internal MirAsync =
                 function'.Blocks
                 |> List.collect (fun block ->
                     let values =
-                        (block.Instructions |> List.collect instructionValues)
-                        @ (block.Terminator |> Option.map terminatorValues |> Option.defaultValue [])
+                        (block.Instructions |> List.collect MirInstruction.values)
+                        @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
 
                     let terminalTargets =
                         match block.Terminator with
@@ -2008,8 +1946,8 @@ module internal MirAsync =
                 value
 
             for block in function'.Blocks do
-                (block.Instructions |> List.collect instructionValues)
-                @ (block.Terminator |> Option.map terminatorValues |> Option.defaultValue [])
+                (block.Instructions |> List.collect MirInstruction.values)
+                @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
                 |> List.iter (mapValue inspect >> ignore)
 
                 match block.Terminator with
@@ -2084,8 +2022,8 @@ module internal MirAsync =
 
         for function' in functions do
             for block in function'.Blocks do
-                (block.Instructions |> List.collect instructionValues)
-                @ (block.Terminator |> Option.map terminatorValues |> Option.defaultValue [])
+                (block.Instructions |> List.collect MirInstruction.values)
+                @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
                 |> List.iter (fun value ->
                     match value.Kind with
                     | MirCall(target, arguments) -> considerRuntimeHostCall target arguments

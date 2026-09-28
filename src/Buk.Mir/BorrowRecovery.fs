@@ -338,11 +338,11 @@ module internal BorrowRecovery =
             let entries =
                 [ for block in body.Blocks do
                       for index, instruction in List.indexed block.Instructions do
-                          yield point block.Id index, (Some instruction, instructionValues instruction)
+                          yield point block.Id index, (Some instruction, MirInstruction.values instruction)
 
-                      yield point block.Id block.Instructions.Length, (None, terminatorValues block.Terminator)
+                      yield point block.Id block.Instructions.Length, (None, MirTerminator.blockValues block.Terminator)
 
-                      if block.Terminator.IsSome && (successors block.Terminator).IsEmpty then
+                      if block.Terminator.IsSome && (MirTerminator.blockSuccessors block.Terminator).IsEmpty then
                           yield point block.Id (block.Instructions.Length + 1), (None, []) ]
                 |> Map.ofList
 
@@ -356,10 +356,10 @@ module internal BorrowRecovery =
                       for index = 0 to block.Instructions.Length - 1 do
                           yield point block.Id index, point block.Id (index + 1)
 
-                      if block.Terminator.IsSome && (successors block.Terminator).IsEmpty then
+                      if block.Terminator.IsSome && (MirTerminator.blockSuccessors block.Terminator).IsEmpty then
                           yield point block.Id block.Instructions.Length, point block.Id (block.Instructions.Length + 1)
 
-                      for target in successors block.Terminator do
+                      for target in MirTerminator.blockSuccessors block.Terminator do
                           match points.TryGetValue((target, 0)) with
                           | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint
                           | _ -> () ]
@@ -442,7 +442,7 @@ module internal BorrowRecovery =
                   Exits =
                     body.Blocks
                     |> List.choose (fun block ->
-                        if block.Terminator.IsSome && (successors block.Terminator).IsEmpty then
+                        if block.Terminator.IsSome && (MirTerminator.blockSuccessors block.Terminator).IsEmpty then
                             Some(point block.Id (block.Instructions.Length + 1))
                         else
                             None)

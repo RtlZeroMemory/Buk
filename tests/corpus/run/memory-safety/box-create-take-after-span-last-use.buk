@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary of tests/borrow-matrix/s5/box-create-take-live-span: the span's last use precedes Box.Create's Take of `h`.
+module Main;
+@move_only struct Holder { Bytes: [u8; 4]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var h = Holder { Bytes: [42; 4] };
+    let s = h.Bytes.AsSpan();
+    let head = Head(s);
+    let b = Box[Holder].Create(take h) catch { _ => trap, };
+    return i32.From(head);
+}

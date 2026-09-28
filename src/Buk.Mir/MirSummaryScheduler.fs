@@ -635,12 +635,12 @@ module internal MirSummaryScheduler =
         [ for block in function'.Blocks do
               for instruction in block.Instructions do
                   yield!
-                      MirFacts.instructionValues instruction
+                      MirInstruction.values instruction
                       |> List.collect BorrowPlaces.values
                       |> List.choose fromValue
 
               yield!
-                  MirFacts.terminatorValues block.Terminator
+                  MirTerminator.blockValues block.Terminator
                   |> List.collect BorrowPlaces.values
                   |> List.choose fromValue
 
@@ -1567,8 +1567,8 @@ module internal MirSummaryScheduler =
             |> List.collect (fun function' ->
                 function'.Blocks
                 |> List.collect (fun block ->
-                    (block.Instructions |> List.map instructionValues)
-                    @ [ terminatorValues block.Terminator ]
+                    (block.Instructions |> List.map MirInstruction.values)
+                    @ [ MirTerminator.blockValues block.Terminator ]
                     |> List.indexed
                     |> List.collect (fun (index, point) ->
                         point

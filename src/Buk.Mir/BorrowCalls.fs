@@ -119,12 +119,7 @@ module internal BorrowCalls =
     // capacity) owns fresh, empty storage. The other arguments (the allocator, a
     // discharge witness, a capacity) back nothing.
     let private ownerCreation ownerType (arguments: MirValue list) =
-        let modes =
-            arguments
-            |> List.map (fun argument ->
-                match argument.Kind with
-                | MirPass(_, mode, _, _, _) -> mode
-                | _ -> Look)
+        let modes = arguments |> List.map BorrowForms.passingMode
 
         let result = { Root = ResultRoot; Path = [] }
 
@@ -153,20 +148,49 @@ module internal BorrowCalls =
         | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callableValue context.Calls callable arguments
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, None))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, None)) -> ownerCreation ownerType arguments
-        | _ -> None
+        // An owner created by an initializer runs the initializer as its own call: its
+        // element loans come from BorrowIssue's initializer path (initializationDescriptor).
+        | Some(MirBoxCreate(_, _, _, _, _, Some _))
+        | Some(MirSystemBoxAllocate(_, _, _, _, _, Some _))
+        // Container growth and checked operations are compiler-owned primitives: their
+        // receiver and operand accesses come from BorrowAccesses and the primitive effect
+        // table, not from a call boundary.
+        | Some(MirListReserve _)
+        | Some(MirSystemListReserve _)
+        | Some(MirSmallListAdd _)
+        | Some(MirSmallListSet _)
+        | Some(MirCheckedBinary _)
+        | Some(MirCheckedBinaryFailure _)
+        | Some(MirCheckedRefCount _)
+        // A result test forwards its operand; control transfers and exits call nothing.
+        | Some(MirTryResult _)
+        | Some(MirReturn _)
+        | Some(MirFail _)
+        | Some MirPanic
+        | Some MirTrap
+        | Some(MirGoto _)
+        | Some(MirBranch _)
+        | Some MirUnreachable
+        | None -> None
 
     let internal directCall (boundaryFacts: BorrowBoundaryFacts) (value: MirValue) =
         let callable = callable boundaryFacts.Calls
         let effectiveInterfaceRelations = effectiveInterfaceRelations boundaryFacts
 
-        match value.Kind with
-        | MirCall(target, arguments) -> callable target arguments
-        | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
+        match BorrowForms.call value with
+        | ValueCall.DirectCall(target, arguments)
+        // A structured callback scope is a call of its trusted scope function: its body
+        // closure is an argument whose captures are call arguments (BA2).
+        | ValueCall.ScopeCall(target, arguments) -> callable target arguments
+        | ValueCall.InterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
             effectiveInterfaceRelations subject interfaceId interfaceArguments target
             |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
                 signature, resultType, relations, accessSummary, arguments)
-        | MirCallableCall(callable, arguments) -> callableValue boundaryFacts.Calls callable arguments
-        | _ -> None
+        | ValueCall.CallableCall(callable, arguments) -> callableValue boundaryFacts.Calls callable arguments
+        // An invoke result's call is the predecessor's terminator (terminatorCall, resolvedCall);
+        // a value that is no call resolves no call boundary.
+        | ValueCall.InvokedCall _
+        | ValueCall.NotACall -> None
 
 
     let internal compilerKnownLoan (typeDefinitions: Map<TypeId, MirTypeDefinition>) (loanValue: MirValue) =
@@ -308,14 +332,12 @@ module internal BorrowCalls =
                 { place' with
                     Projections = projections })
 
-        let callable = callable context.Boundary.Calls
-        let effectiveInterfaceRelations = effectiveInterfaceRelations context.Boundary
         let terminatorCall = terminatorCall context.Boundary
 
         let passed =
-            match value.Kind with
-            | MirPass(_, _, _, _, nested) -> nested
-            | _ -> value
+            match BorrowForms.passing value with
+            | ValuePassing.PassedArgument(value = nested) -> nested
+            | ValuePassing.NoPassingForm -> value
 
         let passed = checkedPredecessorValue blocks passed |> Option.defaultValue passed
         let passed = snapshotSource ignore snapshots visiting passed
@@ -324,25 +346,16 @@ module internal BorrowCalls =
         // for this path.
         let callBoundary () =
             let call =
-                match passed.Kind with
-                | MirCall(target, arguments) ->
-                    callable target arguments
-                    |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
-                        signature, relations, arguments)
-                | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
-                    effectiveInterfaceRelations subject interfaceId interfaceArguments target
-                    |> Option.map (fun ((signature: BoundarySignature), _, relations, _) ->
-                        signature, relations, arguments)
-                | MirCallableCall(callable, arguments) ->
-                    callableValue context.Boundary.Calls callable arguments
-                    |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
-                        signature, relations, arguments)
-                | MirInvokeSuccess predecessor ->
-                    Map.tryFind predecessor blocks
-                    |> Option.bind (fun block -> terminatorCall block.Terminator)
-                    |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
-                        signature, relations, arguments)
-                | _ -> None
+                (match BorrowForms.call passed with
+                 | ValueCall.InvokedCall predecessor ->
+                     Map.tryFind predecessor blocks |> Option.bind (fun block -> terminatorCall block.Terminator)
+                 | ValueCall.DirectCall _
+                 | ValueCall.ScopeCall _
+                 | ValueCall.InterfaceCall _
+                 | ValueCall.CallableCall _
+                 | ValueCall.NotACall -> directCall context.Boundary passed)
+                |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
+                    signature, relations, arguments)
 
             call
             |> Option.bind (fun ((signature: BoundarySignature), relations, arguments) ->
@@ -483,8 +496,8 @@ module internal BorrowCalls =
         let callable = callable context.Boundary.Calls
         let directCall = directCall context.Boundary
 
-        match value.Kind with
-        | MirInvokeSuccess predecessor ->
+        match BorrowForms.call value with
+        | ValueCall.InvokedCall predecessor ->
             invokedCall predecessor
             |> Option.orElseWith (fun () ->
                 Map.tryFind predecessor blocks
@@ -493,7 +506,11 @@ module internal BorrowCalls =
                     callable target captures
                     |> Option.map (fun (receiver, _, relations, access, arguments) ->
                         receiver, arrayType, relations, access, arguments)))
-        | _ -> directCall value
+        | ValueCall.DirectCall _
+        | ValueCall.ScopeCall _
+        | ValueCall.InterfaceCall _
+        | ValueCall.CallableCall _
+        | ValueCall.NotACall -> directCall value
 
 
     /// A call as relation inference reads it (MirRelationInference's resolveCall): its
@@ -507,10 +524,13 @@ module internal BorrowCalls =
         let foreignTarget target =
             Map.tryFind target imports |> Option.exists (fun callee -> callee.Ffi.IsSome)
 
+        // Only an import's target can be foreign. Interface methods, callables (whose contract
+        // is their type's) and the trusted callback-scope function are Buk contracts: false
+        // keeps their declared relations, the conservative reading.
         let isForeign =
-            match value.Kind with
-            | MirCall(target, _) -> foreignTarget target
-            | MirInvokeSuccess predecessor ->
+            match BorrowForms.call value with
+            | ValueCall.DirectCall(target, _) -> foreignTarget target
+            | ValueCall.InvokedCall predecessor ->
                 Map.tryFind predecessor context.Blocks
                 |> Option.exists (fun block ->
                     match block.Terminator with
@@ -519,7 +539,10 @@ module internal BorrowCalls =
                     | Some(MirInvokePanic(target, _, _, _))
                     | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> foreignTarget target
                     | _ -> false)
-            | _ -> false
+            | ValueCall.ScopeCall _
+            | ValueCall.InterfaceCall _
+            | ValueCall.CallableCall _
+            | ValueCall.NotACall -> false
 
         resolvedCall context value
         |> Option.map (fun ((signature: BoundarySignature), resultType, relations, _, arguments) ->

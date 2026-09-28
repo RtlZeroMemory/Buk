@@ -1,0 +1,32 @@
+// corpus: fail
+// expect-error: SEM125 @ 31:5
+// The same conflict with the invalidated view bound to a local first.
+module Main;
+
+view struct TestView
+{
+    Value: i32;
+}
+
+struct Cell
+{
+    Value: i32;
+}
+
+func Borrow(source: Cell): TestView [invalidated_by(result, reset(source))]
+{
+    return TestView { Value: source.Value };
+}
+
+func Use(v: TestView, change source: Cell): i32 [invalidated_by(source, reset(source))]
+{
+    source.Value = 42;
+    return v.Value;
+}
+
+export func Main(): i32
+{
+    var cell = Cell { Value: 0 };
+    let borrowed = Borrow(cell);
+    return Use(borrowed, change cell);
+}

@@ -1,0 +1,34 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM202 @ 24:5
+// expect-error: SEM202 @ 24:5
+// The result of an awaited call borrows its argument: writing the argument while
+// the awaited view is live conflicts, as it would without `await`.
+module Main;
+
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+struct Buffer { Bytes: [u8; 8]; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+
+func HeadLater[C](runtime: Runtime[C], buffer: Buffer): Span[u8]
+{
+    await runtime.Yield();
+    return buffer.Bytes.AsSpan();
+}
+
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var buffer = Buffer { Bytes: [7; 8] };
+    let head = await HeadLater(runtime, buffer);
+    buffer.Bytes[0] = 9;
+    let item: u8 = match head.GetChecked(0) { .None => 0, .Some(value) => value, };
+    if item == 9 { return 13; }
+    return 42;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}
