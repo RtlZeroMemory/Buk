@@ -1,0 +1,24 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// Two `is` bindings of the same token field of a var holder must not duplicate its write authority.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct OH { O: Option[MutableSpan[u8]]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = OH { O: Option[MutableSpan[u8]].Some(a.AsMutableSpan()) };
+    if h.O is .Some(x) {
+        let r = x.AsSpan();
+        if h.O is .Some(y) { W(y); }
+        return i32.From(ReadS(r));
+    }
+    return 1;
+}

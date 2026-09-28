@@ -263,6 +263,13 @@ module internal MirBorrow =
         // (OD2b); the solve still runs, but reports the rule instead of conflicts.
         BorrowTokenReach.firstSharedWrite
             program.TypeDefinitions
+            (MirFacts.isDispositionCopyTypeUnder
+                program.Builtins
+                program.TypeDefinitions
+                program.FixedArrays
+                program.CopyBound)
+            (Map.tryFind function'.FunctionId program.AggregateProjectionStores
+             |> Option.defaultValue Set.empty)
             (Map.tryFind function'.FunctionId program.DeclaredLocals
              |> Option.defaultValue Set.empty)
             (Map.tryFind function'.FunctionId program.PatternLocals
@@ -287,6 +294,7 @@ module internal MirBorrow =
         (body: UncheckedMir)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (functions: MirFunction list)
+        (aggregateProjectionStores: Map<FunctionId, Set<BlockId * int>>)
         =
         let functionsById =
             functions
@@ -332,7 +340,8 @@ module internal MirBorrow =
                     body.FunctionApplications
                     (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
                     (MirFacts.genericParameterTypes body)
-                    (MirFacts.copyBoundTypes body))
+                    (MirFacts.copyBoundTypes body)
+                    aggregateProjectionStores)
 
         functions
         |> List.collect (fun function' ->

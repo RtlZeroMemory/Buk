@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 7
+// A downgraded token stored into an element of a var array.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func F(change h: Holder) { var b: [u8; 1] = [1]; var arr: [MutableSpan[u8]; 1] = [b.AsMutableSpan()]; arr[0] = h.Span; W(arr[0]); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { Span: a.AsMutableSpan() };
+    F(change h);
+    return i32.From(a[0]);
+}

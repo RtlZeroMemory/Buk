@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// Moving an immutable whole owner into a constructor preserves its write authority.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Wrapped { Value: Holder; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let inner = Holder { Span: a.AsMutableSpan() };
+    var outer = Wrapped { Value: inner };
+    W(outer.Value.Span);
+    return i32.From(a[0]);
+}

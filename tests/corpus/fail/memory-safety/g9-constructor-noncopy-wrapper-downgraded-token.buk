@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// A non-Copy token wrapper stores a downgrade through nested product constructors.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Wrapped { Value: Holder; }
+struct Envelope { Inner: Wrapped; }
+func F(h: Holder) {
+    var local: [u8; 1] = [1; 1];
+    var inner = Holder { Span: local.AsMutableSpan() };
+    inner.Span = h.Span;
+    var wrapped = Wrapped { Value: inner };
+    var outer = Envelope { Inner: wrapped };
+    W(outer.Inner.Value.Span);
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    F(h);
+    return i32.From(a[0]);
+}

@@ -1057,13 +1057,19 @@ none through aliases, generics, callables or `.bki`.
 - **One definition.** `TokenReach` (`src/Buk.Base/TokenReach.fs`) closes a
   body's downgraded locals over its stores and answers any value's reach
   (`Direct` or `Shared` of a `SharedTokenSource`) through a layer's step view
-  (`Local`, `Through`, `Join`, `SharedViewRead`, `Fresh`) and holder view
-  (`LookHolder`, `ImmutableHolder`, `UniqueHolder`). Only a pattern binding
-  moves its value: a token bound out of an owned immutable holder keeps full
-  authority. Every other store, a lowering temporary's included (a
-  MutView field-store carrier, a match result), carries the reach of what it
-  reads. An immutable non-token pattern binding is an immutable holder, as a
-  `let` is (D-5).
+  (`Local`, `Through`, `RetiringTransfer`, `Join`, `SharedViewRead`, `Fresh`)
+  and holder view (`LookHolder`, `ImmutableHolder`, `UniqueHolder`). Field and
+  element stores, non-Copy aggregate-constructor components, and lowering
+  temporaries (including a MutView field-store carrier and a match result) carry
+  the reach they read. Contextual Copy stores are omitted because the copied
+  descriptor has independent storage; reads through a shared View or Span still
+  downgrade through the shared-view step. A store moves only with retirement
+  evidence: MIR's transfer marker, emitted for projected patterns only by
+  authenticated aggregate retirement or explicit `take`, and HIR's explicit
+  whole-local transfer or existing authenticated tuple-binding retirement.
+  Binding a pattern alone or retiring its owner later elsewhere in the body is
+  not move evidence. An immutable non-token pattern binding is an immutable
+  holder, as a `let` is (D-5).
 - **MIR is the producer of the user diagnostic.** `BorrowTokenReach` adapts a
   `MirFunction` (instance types, so a `T := MutableSpan` parameter is a direct
   token and a `Holder[T]` Look parameter a shared holder) and

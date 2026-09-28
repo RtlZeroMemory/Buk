@@ -441,7 +441,7 @@ module internal MirLowering =
                         { subject with
                             Kind = MirCasePayload(receiver, caseId, fieldId, true) }
                     | MirCasePayload _ when
-                        (consuming || take)
+                        (retiringAggregate || take)
                         && not (isBorrowingView transferOwnerType)
                         && not (isCopy transferOwnerType)
                         && (take || not (isCopy subject.Type))
@@ -459,7 +459,9 @@ module internal MirLowering =
                     | _ -> subject
 
                 block.Instructions.Add(MirDeclareLocal(local, false, subject.Type))
+
                 block.Instructions.Add(MirStoreLocal(local, value))
+
                 bindingCollector |> Option.iter (fun collector -> collector.Add local))
 
         let rec consumesWholeOwner subjectType pattern =

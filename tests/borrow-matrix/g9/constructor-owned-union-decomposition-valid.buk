@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// An immutable whole union owner can be decomposed while preserving its token authority.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+union MS { None, Some(MutableSpan[u8]) }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let owner = MS.Some(a.AsMutableSpan());
+    if owner is .Some(token) { W(token); }
+    return i32.From(a[0]);
+}

@@ -1015,6 +1015,16 @@ module internal MirVerification =
                     |> List.map (fun function' -> function'.FunctionId, function'.Execution)
                     |> Map.ofList
 
+                let aggregateProjectionStores =
+                    effectiveFunctions
+                    |> List.map (fun function' ->
+                        function'.FunctionId,
+                        MirCleanupVerification.aggregateProjectionStoreLocations
+                            expectedPhase
+                            retirementFacts
+                            function')
+                    |> Map.ofList
+
                 let functionFacts: MirFunctionVerificationFacts =
                     { Types = typeFacts
                       Calls = callFacts
@@ -1065,7 +1075,8 @@ module internal MirVerification =
                                 body.FunctionApplications
                                 (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
                                 genericParameterTypes
-                                copyBoundTypes) }
+                                copyBoundTypes
+                                aggregateProjectionStores) }
 
                 let verifyFunction = MirFlowVerification.verifyFunction checkWork functionFacts
 

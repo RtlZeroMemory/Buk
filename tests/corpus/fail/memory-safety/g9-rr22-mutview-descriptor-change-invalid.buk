@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM122
+// Change through a MutView referent is allowed, but changing its immutable descriptor is not.
+module Main;
+struct P { X: u8; }
+func Update(change mv: MutView[P]) { }
+func F(mv: MutView[P]) { Update(change mv); }
+export func Main(): i32 { return 42; }

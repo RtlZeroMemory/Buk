@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 7
+// A Copy holder keeps read-only Span backing, while its copied descriptor storage is owned.
+module Main;
+struct Holder { Span: Span[u8]; N: u8; }
+func Inc(change x: u8) { x = 7; }
+func F(h: Holder): i32 {
+    var c = h;
+    Inc(change c.N);
+    var cs: [Holder; 1] = [c];
+    Inc(change cs[0].N);
+    if cs[0].Span.Count() != 1 { return 1; }
+    return i32.From(cs[0].N);
+}
+export func Main(): i32 {
+    var a: [u8; 1] = [42];
+    let h = Holder { Span: a.AsSpan(), N: 2 };
+    let result = F(h);
+    if h.N != 2 { return 1; }
+    return result;
+}

@@ -78,6 +78,9 @@ type internal BoundaryLoanProgram =
       // Copy bounds they state: argument authority reads both (BORROW-OWNERS-002).
       TypeParameters: Set<TypeId>
       CopyBound: CopyBounds<TypeId>
+      // Exact local stores authenticated as adjacent fields of a retired aggregate.
+      // TokenReach uses these occurrence facts only for its Moves bit.
+      AggregateProjectionStores: Map<FunctionId, Set<BlockId * int>>
       CallableRelations: CallableContract -> RelationDescriptor
       ViewTypes: Set<TypeId>
       BorrowTypes: Set<TypeId>
@@ -289,6 +292,7 @@ module internal BorrowModel =
         (templates: Set<FunctionId>)
         (typeParameters: Set<TypeId>)
         (copyBound: CopyBounds<TypeId>)
+        (aggregateProjectionStores: Map<FunctionId, Set<BlockId * int>>)
         : BoundaryLoanProgram =
         // A function's locals, a generic instance's mapped from its template.
         let perFunction (locals: Set<FunctionId * LocalId>) =
@@ -344,6 +348,7 @@ module internal BorrowModel =
           Templates = templates
           TypeParameters = typeParameters
           CopyBound = copyBound
+          AggregateProjectionStores = aggregateProjectionStores
           CallableRelations = MirFacts.callableCallRelationsFor builtins typeDefinitions fixedArrays
           ViewTypes = relationCatalog.ViewTypes
           BorrowTypes = relationCatalog.RelationTypes

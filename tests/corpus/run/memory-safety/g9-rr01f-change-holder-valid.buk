@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 7
+// A downgraded MutView field of a Look holder stored into a var holder field, then written through.
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+func F(change h: HV) { var q = P { X: 1 }; var ps: [P; 1] = [P { X: 1 }; 1]; var m = ps.AsMutableSpan(); var c = HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } }; c.Slot = h.Slot; c.Slot.X = 7; }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    var m = ps.AsMutableSpan();
+    var h = HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } };
+    F(change h);
+    return i32.From(ps[0].X);
+}

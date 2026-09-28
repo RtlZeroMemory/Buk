@@ -258,10 +258,32 @@ module internal MirAdmission =
         let functions =
             body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ materialized
 
+        let retirementFacts: MirRetirementFacts =
+            { Builtins = builtins
+              Definitions = typeDefinitions
+              FixedArrays = body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+              ExactCleanupOwners = MirCleanupVerification.exactCleanupOwners body functions
+              CopyBound = MirFacts.copyBoundTypes body }
+
+        let aggregateProjectionStores =
+            functions
+            |> List.map (fun function' ->
+                function'.FunctionId,
+                MirCleanupVerification.aggregateProjectionStoreLocations body.Phase retirementFacts function')
+            |> Map.ofList
+
         if constantFailures.Count > 0 then
             invalidOp "admitted MIR lost its normalized constant reconstruction facts"
 
-        MirBorrow.boundaryConflicts checkWork select builtins contractStates body typeDefinitions functions
+        MirBorrow.boundaryConflicts
+            checkWork
+            select
+            builtins
+            contractStates
+            body
+            typeDefinitions
+            functions
+            aggregateProjectionStores
 
     let borrowConflictsWithWork checkWork (MirBody(builtins, authority, body): MirBody<SemanticGenericState>) =
         boundaryConflicts checkWork _.Borrows builtins authority.ContractStates body

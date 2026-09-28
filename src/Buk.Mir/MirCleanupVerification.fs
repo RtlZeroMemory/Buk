@@ -999,6 +999,66 @@ module internal MirCleanupVerification =
         else
             None
 
+    let private storageRoot (value: MirValue) =
+        let rec root (value: MirValue) =
+            match value.Kind with
+            | MirLoadLocal local -> Some(local, value.Type)
+            | MirField(receiver, _)
+            | MirCasePayload(receiver, _, _, _) -> root receiver
+            | _ -> None
+
+        root value
+
+    // A projected local is a move only when this exact store is part of the
+    // adjacent projection set that the retirement verifier authenticates.
+    let private validAggregateProjectionStore
+        expectedPhase
+        (context: MirRetirementFacts)
+        (block: MirBlock)
+        index
+        (value: MirValue)
+        =
+        match storageRoot value with
+        | Some(owner, ownerType) when index > 0 ->
+            let pairIndex = index - 1
+
+            match projectionPair context block owner ownerType pairIndex with
+            | Some(_, projected) when projected = value ->
+                let rec afterPairs cursor =
+                    match projectionPair context block owner ownerType cursor with
+                    | Some _ -> afterPairs (cursor + 2)
+                    | None -> cursor
+
+                let markerIndex = afterPairs pairIndex
+
+                match block.Instructions |> List.tryItem markerIndex with
+                | Some(MirRetireLocal(retired, typeId)) when
+                    expectedPhase <> CodegenReady && retired = owner && typeId = ownerType
+                    ->
+                    aggregateRetirementShape context block markerIndex owner ownerType
+                    |> Option.exists (fun (start, _) -> start <= pairIndex)
+                | Some(MirEvaluate { Kind = MirTransfer(true, None, { Kind = MirLoadLocal retired })
+                                     Type = typeId }) when
+                    expectedPhase = CodegenReady && retired = owner && typeId = ownerType
+                    ->
+                    aggregateRetirementShape context block markerIndex owner ownerType
+                    |> Option.exists (fun (start, _) -> start <= pairIndex)
+                | _ -> false
+            | _ -> false
+        | _ -> false
+
+    let aggregateProjectionStoreLocations expectedPhase (context: MirRetirementFacts) (function': MirFunction) =
+        function'.Blocks
+        |> List.collect (fun block ->
+            block.Instructions
+            |> List.indexed
+            |> List.choose (fun (index, instruction) ->
+                match instruction with
+                | MirStoreLocal(_, value) when validAggregateProjectionStore expectedPhase context block index value ->
+                    Some(block.Id, index)
+                | _ -> None))
+        |> Set.ofList
+
     let invalidTransferPlacement
         expectedPhase
         (builtins: BuiltinTypes)
@@ -1154,13 +1214,6 @@ module internal MirCleanupVerification =
                             aggregateRetirementShape block index local value.Type |> Option.isSome
                         | _ -> false
 
-                    let rec storageRoot (value: MirValue) =
-                        match value.Kind with
-                        | MirLoadLocal local -> Some(local, value.Type)
-                        | MirField(receiver, _)
-                        | MirCasePayload(receiver, _, _, _) -> storageRoot receiver
-                        | _ -> None
-
                     let rec hasRawOwnerConstituent (value: MirValue) =
                         let any values =
                             values |> List.exists hasRawOwnerConstituent
@@ -1208,36 +1261,6 @@ module internal MirCleanupVerification =
                         && not (hasRawOwnerConstituent value)
                         && validTransferValue true value
 
-                    let validAggregateProjectionStore index (value: MirValue) =
-                        match storageRoot value with
-                        | Some(owner, ownerType) when index > 0 ->
-                            let pairIndex = index - 1
-
-                            match projectionPair block owner ownerType pairIndex with
-                            | Some(_, projected) when projected = value ->
-                                let rec afterPairs cursor =
-                                    match projectionPair block owner ownerType cursor with
-                                    | Some _ -> afterPairs (cursor + 2)
-                                    | None -> cursor
-
-                                let markerIndex = afterPairs pairIndex
-
-                                match block.Instructions |> List.tryItem markerIndex with
-                                | Some(MirRetireLocal(retired, typeId)) when
-                                    expectedPhase <> CodegenReady && retired = owner && typeId = ownerType
-                                    ->
-                                    aggregateRetirementShape block markerIndex owner ownerType
-                                    |> Option.exists (fun (start, _) -> start <= pairIndex)
-                                | Some(MirEvaluate { Kind = MirTransfer(true, None, { Kind = MirLoadLocal retired })
-                                                     Type = typeId }) when
-                                    expectedPhase = CodegenReady && retired = owner && typeId = ownerType
-                                    ->
-                                    aggregateRetirementShape block markerIndex owner ownerType
-                                    |> Option.exists (fun (start, _) -> start <= pairIndex)
-                                | _ -> false
-                            | _ -> false
-                        | _ -> false
-
                     let invalid =
                         (block.Instructions
                          |> List.indexed
@@ -1257,7 +1280,7 @@ module internal MirCleanupVerification =
                                      (validTransferValue false value && not (hasRawOwnerConstituent value))
                                      || validExplicitLocalTransfer value
                                      || validNestedOwnedTransfer value
-                                     || validAggregateProjectionStore index value
+                                     || validAggregateProjectionStore expectedPhase retirementFacts block index value
                                      || validMatchResultHandoff local value
                                      || validReturnSpill local value
                                      || validPatternTransfer value

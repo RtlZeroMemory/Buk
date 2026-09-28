@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// POSITIVE: a Change pass of a field through a directly held MutView parameter.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+struct P { X: u8; }
+func RP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v.X, }; }
+view struct HV { Slot: MutView[P]; }
+func Inc(change x: u8) { x = 7; }
+func F(mv: MutView[P]) { Inc(change mv.X); }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    var m = ps.AsMutableSpan();
+    F(match m.GetMutChecked(0) { .Some(x) => x, .None => trap, });
+    return i32.From(RP(ps.AsSpan()));
+}

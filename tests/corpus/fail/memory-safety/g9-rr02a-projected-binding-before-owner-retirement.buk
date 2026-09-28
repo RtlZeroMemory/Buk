@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// A later whole-owner take cannot turn an earlier projected is-binding into a move.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct OH { O: Option[MutableSpan[u8]]; }
+func Eat(take h: OH) { }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = OH { O: Option[MutableSpan[u8]].Some(a.AsMutableSpan()) };
+    if h.O is .Some(x) {
+        let r = x.AsSpan();
+        if h.O is .Some(y) { W(y); }
+        let observed = ReadS(r);
+        Eat(take h);
+        return i32.From(observed);
+    }
+    return 1;
+}

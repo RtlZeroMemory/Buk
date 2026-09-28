@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// A nested product constructor preserves a directly held token's write authority.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Wrapped { Value: Holder; }
+struct Envelope { Inner: Wrapped; }
+func F(take token: MutableSpan[u8]) {
+    var inner = Holder { Span: token };
+    var wrapped = Wrapped { Value: inner };
+    var outer = Envelope { Inner: wrapped };
+    W(outer.Inner.Value.Span);
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var token = a.AsMutableSpan();
+    F(take token);
+    return i32.From(a[0]);
+}

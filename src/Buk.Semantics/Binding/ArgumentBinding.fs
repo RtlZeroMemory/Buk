@@ -128,9 +128,10 @@ module internal ArgumentBinding =
         | BracketExpression(receiver, _, _) -> rootLocal receiver
         | _ -> None
 
-    let private mutableLocal (tree: SyntaxTree) (state: BodyBindingState) (token: Token) =
+    let private mutableLocal (tree: SyntaxTree) (state: BodyBindingState) (token: Token) allowImmutableReferent =
         match state.Locals.TryGetValue token.Text with
-        | true, local when local.Available && local.Mutable -> Ok(ArgumentPass(Change, false))
+        | true, local when local.Available && (local.Mutable || allowImmutableReferent) ->
+            Ok(ArgumentPass(Change, false))
         | true, local when not local.Available ->
             Error(diagnostic "SEM117" tree token.Range $"binding '{token.Text}' was retired")
         | true, _ -> Error(diagnostic "SEM122" tree token.Range $"change requires mutable binding '{token.Text}'")
@@ -146,7 +147,15 @@ module internal ArgumentBinding =
         | MemberExpression(receiver, _, _) -> indexedPlace receiver
         | _ -> false
 
-    let authority (tree: SyntaxTree) (state: BodyBindingState) (name: Token) index expectedMode syntax =
+    let authority
+        (tree: SyntaxTree)
+        (state: BodyBindingState)
+        (name: Token)
+        index
+        expectedMode
+        mutableViewBoundary
+        syntax
+        =
         let suppliedMode, operand = passing syntax
 
         match expectedMode, suppliedMode with
@@ -155,13 +164,13 @@ module internal ArgumentBinding =
         | Change, Some Change ->
             match operand with
             | ClosureExpression _ -> Ok(ArgumentScopedChange true)
-            | NameExpression token -> mutableLocal tree state token
+            | NameExpression token -> mutableLocal tree state token false
             // Only the selected indexed-place route defers authority. Its typed
             // binder checks mutable backing, including a returned MutView.
             | _ when indexedPlace operand -> Ok(ArgumentPass(Change, false))
             | MemberExpression _ ->
                 match rootLocal operand with
-                | Some token -> mutableLocal tree state token
+                | Some token -> mutableLocal tree state token (mutableViewBoundary = Some true)
                 | None -> Error(mutableRequired tree operand)
             | _ -> Error(mutableRequired tree operand)
         | Change, None -> Ok(ArgumentScopedChange false)

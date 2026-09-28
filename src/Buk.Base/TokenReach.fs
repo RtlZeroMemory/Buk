@@ -45,20 +45,24 @@ type ReachStep<'Local, 'Value> =
     /// A value read through (or derived from) another value: a field, a case payload, a
     /// fixed-array element, a MutView referent, a wrapper, or a token made from a token.
     | Through of 'Value
+    /// A value explicitly retired from its subject. This preserves per-component move
+    /// authority when an aggregate constructor joins values with different provenance.
+    | RetiringTransfer of 'Value
     /// One of several values (a match's arms): shared when any of them is.
     | Join of 'Value list
     /// A read through a View or a Span: a field, an element or the referent.
     | SharedViewRead
-    /// A value the body makes: a call result, a construction, a constant.
+    /// A value with no source step here, such as a call result or constant. Aggregate
+    /// constructors use Join for their non-Copy components.
     | Fresh
 
 type TokenReachStore<'Local, 'Value> =
     {
         Local: 'Local
         Value: 'Value
-        /// A retiring pattern binding moves the value out of its subject: an owned immutable
+        /// A retiring transfer moves the value out of its subject: an owned immutable
         /// holder gives it away with full authority (the other shared sources still
-        /// downgrade). No other store moves.
+        /// downgrade). Binding a pattern alone is not retirement evidence.
         Moves: bool
     }
 
@@ -89,6 +93,7 @@ module TokenReach =
                 | TokenHolder.ImmutableHolder
                 | TokenHolder.UniqueHolder -> TokenReach.Direct
         | ReachStep.Through inner -> reachWith body downgraded moves inner
+        | ReachStep.RetiringTransfer inner -> reachWith body downgraded true inner
         | ReachStep.Join values ->
             values
             |> List.map (reachWith body downgraded moves)

@@ -172,6 +172,25 @@ type ArgumentAuthorityTests() =
             Assert.All(diagnostics, fun diagnostic -> Assert.Equal("borrow", diagnostic.Stage))
         | result -> failwithf "expected MIR's SEM125, got %A" result
 
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``Change of a MutView referent does not require descriptor mutation``() =
+        let referent =
+            "module Main; struct P { X: u8; } func Inc(change x: u8) { x = 7; } func F(mv: MutView[P]) { Inc(change mv.X); } export func Main(): i32 { return 42; }"
+
+        Assert.Empty(buildDiagnostics (Helpers.tempKernelSourcePackage referent))
+
+        let descriptor =
+            "module Main; struct P { X: u8; } func Update(change mv: MutView[P]) { } func F(mv: MutView[P]) { Update(change mv); } export func Main(): i32 { return 42; }"
+
+        Assert.Equal<string list>([ "SEM122" ], buildDiagnostics (Helpers.tempKernelSourcePackage descriptor))
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``a nested shared View still blocks Change through MutView``() =
+        let source =
+            "module Main; struct P { X: u8; } struct Nested { Slot: View[P]; } func Inc(change x: u8) { x = 7; } func F(mv: MutView[Nested]) { Inc(change mv.Slot.X); } export func Main(): i32 { return 42; }"
+
+        Assert.NotEmpty(buildDiagnostics (Helpers.tempKernelSourcePackage source))
+
     // BA4 adapter agreement on identical inputs: the same bodies, checked as imported
     // capsule HIR by HIR027 and lowered to MIR, give the same verdict when their conflict
     // needs only lent facts.

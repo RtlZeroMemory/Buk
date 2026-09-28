@@ -42,7 +42,7 @@ module HirTokenReach =
         | HirBinary(_, (HirFixedArrayIndex | HirFixedArrayGetChecked | HirFixedArrayGetMutChecked), _) -> true
         | _ -> false
 
-    let private step typeDefinitions (expression: HirExpression) : ReachStep<LocalId, HirExpression> =
+    let private step typeDefinitions isCopy (expression: HirExpression) : ReachStep<LocalId, HirExpression> =
         match expression.Kind with
         | HirLocal local -> ReachStep.Local local
         | HirUnary(HirSharedGet, _) -> ReachStep.SharedViewRead
@@ -53,7 +53,8 @@ module HirTokenReach =
             else
                 ReachStep.Through receiver
         | HirBinary(left, operation, _) -> binaryStep typeDefinitions left operation
-        | HirTransfer(_, _, nested)
+        | HirTransfer(true, _, nested) -> ReachStep.RetiringTransfer nested
+        | HirTransfer(false, _, nested)
         | HirPass(_, _, _, _, nested)
         | HirOpaquePack(_, nested)
         | HirErasedPack(_, _, nested)
@@ -62,6 +63,13 @@ module HirTokenReach =
         | HirAttempt(nested, _, _, _, _) -> ReachStep.Through nested
         | HirMatch(_, _, arms, _) -> ReachStep.Join(arms |> List.map _.Value)
         | HirCatch(value, _, handler, _) -> ReachStep.Join [ value; handler ]
+        | HirProduct _
+        | HirFixedArray _
+        | HirFixedArrayRepeat _
+        | HirSumCase _ ->
+            HirExpression.children expression
+            |> List.filter (fun nested -> not (isCopy nested.Type))
+            |> ReachStep.Join
         | HirConstantParameter _
         | HirAssociatedConstant _
         | HirInt32Constant _
@@ -83,10 +91,6 @@ module HirTokenReach =
         | HirAtomicOperation _
         | HirIntegerNamed _
         | HirStructuredCallbackScope _
-        | HirProduct _
-        | HirFixedArray _
-        | HirFixedArrayRepeat _
-        | HirSumCase _
         | HirIs _
         | HirFail _
         | HirAwait _
@@ -109,6 +113,8 @@ module HirTokenReach =
     /// The TokenReach view of one HIR body.
     let body
         (typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        isCopy
+        consumesPattern
         (hirBody: HirBody)
         : TokenReachBody<LocalId, HirExpression> =
         let writeToken = HirTypeDefinition.writeToken typeDefinitions
@@ -167,50 +173,117 @@ module HirTokenReach =
                 | _ -> None)
             |> Map.ofList
 
-        // A local retired whole (a tuple binding decomposes it) gives its parts away: a
-        // store read out of it is a move.
-        let retired =
-            statements
-            |> List.choose (function
-                | HirExpressionStatement({ Kind = HirTransfer(true, _, { Kind = HirLocal local }) }, _) -> Some local
-                | _ -> None)
-            |> Set.ofList
+        // Tuple bindings project each field into an adjacent declaration, then retire
+        // the hidden tuple local. Reuse the ownership verifier's authentication of that
+        // exact shape; a later transfer elsewhere in the body does not authorize an
+        // earlier projected read.
+        let rec tupleBindingStores statements =
+            let rec scan preceding remaining =
+                match remaining with
+                | [] -> Set.empty
+                | statement :: rest ->
+                    let current =
+                        match statement with
+                        | HirExpressionStatement(value, _) when
+                            HirTypes.tupleBindingRetirement typeDefinitions preceding value
+                            ->
+                            let fieldCount =
+                                Map.tryFind value.Type typeDefinitions
+                                |> Option.map (fun definition -> definition.Fields.Length)
+                                |> Option.defaultValue 0
+
+                            preceding
+                            |> List.truncate fieldCount
+                            |> List.choose (function
+                                | HirLocalDeclaration(local, _, _, _) -> Some local
+                                | _ -> None)
+                            |> Set.ofList
+                        | _ -> Set.empty
+
+                    let nested =
+                        match statement with
+                        | HirIf(_, yes, no, _) -> Set.union (tupleBindingStores yes) (tupleBindingStores no)
+                        | HirWhile(_, body, _)
+                        | HirLoop(body, _)
+                        | HirAwaitFor(body, _)
+                        | HirBlock(body, _) -> tupleBindingStores body
+                        | _ -> Set.empty
+
+                    Set.union current (Set.union nested (scan (statement :: preceding) rest))
+
+            scan [] statements
+
+        let tupleBindingLocals = tupleBindingStores hirBody.Statements
 
         let rec projectionRoot (value: HirExpression) =
+            match step typeDefinitions isCopy value with
+            | ReachStep.Local local -> Some local
+            | ReachStep.Through receiver -> projectionRoot receiver
+            | ReachStep.RetiringTransfer receiver -> projectionRoot receiver
+            | ReachStep.Join _
+            | ReachStep.SharedViewRead
+            | ReachStep.Fresh -> None
+
+        let explicitMove (value: HirExpression) =
             match value.Kind with
-            | HirLocal local -> Some local
-            | HirField(receiver, _)
-            | HirTransfer(_, _, receiver) -> projectionRoot receiver
-            | _ -> None
+            | HirTransfer(true, _, { Kind = HirLocal _ }) -> true
+            | _ -> false
 
         let statementStores =
             statements
             |> List.choose (function
-                | HirLocalDeclaration(local, _, value, _)
+                | HirLocalDeclaration(local, _, value, _) ->
+                    Some
+                        { Local = local
+                          Value = value
+                          Moves = explicitMove value || tupleBindingLocals.Contains local }
                 | HirAssignment(local, value, _)
                 | HirUse(_, local, _, value, _) ->
                     Some
                         { Local = local
                           Value = value
-                          Moves = projectionRoot value |> Option.exists retired.Contains }
+                          Moves = explicitMove value }
+                | HirFieldAssignment(target, value, _) ->
+                    projectionRoot target
+                    |> Option.map (fun local ->
+                        { Local = local
+                          Value = value
+                          Moves = explicitMove value })
                 | _ -> None)
 
-        // A pattern binding moves its value out of the subject.
+        // A complete pattern of a directly held local can transfer its contents. A
+        // projected subject needs its own explicit transfer; a later retirement of its
+        // containing local cannot turn a field observation into ownership.
+        let ownsSubject subject =
+            match step typeDefinitions isCopy subject with
+            | ReachStep.Local _ -> true
+            | ReachStep.RetiringTransfer _ -> true
+            | ReachStep.Through _
+            | ReachStep.Join _
+            | ReachStep.SharedViewRead
+            | ReachStep.Fresh -> explicitMove subject
+
         let patternStores =
             expressions
             |> List.collect (fun expression ->
                 match expression.Kind with
                 | HirIs(subject, _, pattern, _, _) ->
-                    HirFacts.patternLocals pattern |> List.map (fun local -> local, subject)
+                    let moves = ownsSubject subject && consumesPattern subject.Type pattern
+                    HirFacts.patternLocals pattern |> List.map (fun local -> local, subject, moves)
                 | HirMatch(subject, _, arms, _) ->
+                    let moves =
+                        ownsSubject subject
+                        && (arms |> List.forall (fun arm -> consumesPattern subject.Type arm.Pattern))
+
                     arms
                     |> List.collect (fun arm ->
-                        HirFacts.patternLocals arm.Pattern |> List.map (fun local -> local, subject))
+                        HirFacts.patternLocals arm.Pattern
+                        |> List.map (fun local -> local, subject, moves))
                 | _ -> [])
-            |> List.map (fun (local, subject) ->
+            |> List.map (fun (local, subject, moves) ->
                 { Local = local
                   Value = subject
-                  Moves = true })
+                  Moves = moves })
 
         { Holder =
             fun local ->
@@ -220,16 +293,23 @@ module HirTokenReach =
                     Map.tryFind local declared
                     |> Option.orElseWith (fun () -> Map.tryFind local patternHolders)
                     |> Option.defaultValue TokenHolder.UniqueHolder
-          Stores = statementStores @ patternStores
-          Step = step typeDefinitions }
+          Stores =
+            (statementStores @ patternStores)
+            |> List.filter (fun store -> not (isCopy store.Value.Type))
+          Step = step typeDefinitions isCopy }
 
     // A value that needs write authority from the token it reads (BorrowTokenReach's
     // uses, at HIR): any pass of a token, and the exclusive MutableSpan operations.
     let private writeUse typeDefinitions (expression: HirExpression) =
         let writeToken = HirTypeDefinition.writeToken typeDefinitions
 
+        let rec containsToken (value: HirExpression) =
+            mutView typeDefinitions value.Type
+            || (HirExpression.children value |> List.exists containsToken)
+
         match expression.Kind with
         | HirPass(_, _, _, _, passed) when writeToken passed.Type -> Some passed
+        | HirPass(_, Change, _, _, passed) when containsToken passed -> Some passed
         | HirUnary(HirMutableSpanMut, operand)
         | HirBinary(operand, (HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirMutableSpanGetMutChecked), _)
         | HirMutableSpanGetDisjointMutChecked(operand, _, _, _, _, _) -> Some operand
@@ -246,13 +326,16 @@ module HirTokenReach =
                 []
 
         match target.Kind with
-        | HirField(receiver, _) -> own @ storeTokens typeDefinitions receiver
+        | HirField(receiver, _)
+        | HirUnary(HirViewRead, receiver)
+        | HirBinary(receiver, (HirFixedArrayIndex | HirFixedArrayGetChecked | HirFixedArrayGetMutChecked), _) ->
+            own @ storeTokens typeDefinitions receiver
         | _ -> own
 
     /// The first use in a body that needs write authority from a downgraded token: the
     /// use's source range and the shared access the token was reached through.
-    let firstSharedWrite (typeDefinitions: Map<TypeId, HirTypeDefinition>) (hirBody: HirBody) =
-        let view = body typeDefinitions hirBody
+    let firstSharedWrite (typeDefinitions: Map<TypeId, HirTypeDefinition>) isCopy consumesPattern (hirBody: HirBody) =
+        let view = body typeDefinitions isCopy consumesPattern hirBody
         let facts = TokenReach.solve view
 
         let shared (use': HirExpression) (value: HirExpression) =

@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// A token pattern-bound from a mutable Option holder is a reborrow when no competing view lives.
+module Main;
+import Std.Kernel.{Option};
+struct OH { O: Option[MutableSpan[u8]]; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func G(change a: [u8; 1]): u8
+{
+    var owner = OH { O: Option[MutableSpan[u8]].Some(a.AsMutableSpan()) };
+    if owner.O is .Some(token) { W(token); }
+    return a[0];
+}
+export func Main(): i32
+{
+    var a: [u8; 1] = [42; 1];
+    return i32.From(G(change a));
+}

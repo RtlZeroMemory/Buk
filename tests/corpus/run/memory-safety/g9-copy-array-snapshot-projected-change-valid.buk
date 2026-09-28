@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 7
+// A Copy array snapshot has fresh backing; a projected Change writes only its own elements.
+module Main;
+func Inc(change x: u8) { x = 7; }
+func F(a: [u8; 1]): i32 {
+    var b = a;
+    Inc(change b[0]);
+    return i32.From(b[0]);
+}
+export func Main(): i32 {
+    var a: [u8; 1] = [42];
+    let result = F(a);
+    if a[0] != 42 { return 1; }
+    return result;
+}

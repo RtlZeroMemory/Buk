@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// A copied shared descriptor component does not downgrade an unrelated direct token.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct ReadHolder { Slice: Span[u8]; }
+struct Mixed { Slice: Span[u8]; Write: MutableSpan[u8]; }
+func F(h: ReadHolder, take token: MutableSpan[u8]) { var mixed = Mixed { Slice: h.Slice, Write: token }; W(mixed.Write); }
+export func Main(): i32
+{
+    var read: [u8; 4] = [42; 4];
+    var write: [u8; 4] = [1; 4];
+    let readonly = ReadHolder { Slice: read.AsSpan() };
+    var token = write.AsMutableSpan();
+    F(readonly, take token);
+    return i32.From(write[0]);
+}

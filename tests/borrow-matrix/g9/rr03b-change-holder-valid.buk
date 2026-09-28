@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// A var alias of a downgraded MutView[[u8; 4]], then a Change pass of an element.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+struct P { X: u8; }
+func RP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v.X, }; }
+view struct HV { Slot: MutView[P]; }
+func Inc(change x: u8) { x = 7; }
+view struct HA { Slot: MutView[[u8; 4]]; }
+func F(change h: HA) { var s = h.Slot; Inc(change s[0]); }
+export func Main(): i32
+{
+    var arrs: [[u8; 4]; 2] = [[42; 4]; 2];
+    var h = HA { Slot: match arrs.GetMutChecked(0) { .Some(x) => x, .None => trap, } }; F(change h);
+    return i32.From(arrs[0][0]);
+}

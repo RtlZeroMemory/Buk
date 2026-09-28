@@ -870,6 +870,7 @@ module internal MirFacts =
         match value.Kind, Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
         | MirField(receiver, _), Some(MirMutView _ | MirMutableSpan _) ->
             structOwner receiver.Type && heldPlace receiver
+        | MirCasePayload(receiver, _, _, false), Some(MirMutView _ | MirMutableSpan _) -> heldPlace receiver
         | MirLoadLocal _, Some(MirMutView _ | MirMutableSpan _) -> true
         | _ -> false
 

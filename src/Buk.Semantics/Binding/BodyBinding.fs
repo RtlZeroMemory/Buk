@@ -3234,6 +3234,24 @@ module internal BodyBinding =
                                          (adaptExpected expectedArgumentType)
                                          (bindExpected expectedArgumentType bindExpression))
                                 |> Result.bind (fun value ->
+                                    match mode, expectedMode, ArgumentBinding.passing syntax with
+                                    | Change, Change, (Some Change, _) ->
+                                        match operand with
+                                        | (BracketExpression _ | MemberExpression _) when
+                                            PlaceBinding.fieldReceivers value
+                                            |> Seq.exists (fun receiver ->
+                                                tryDefinition receiver.Type |> PlaceBinding.sharedViewBoundary)
+                                            ->
+                                            Error(
+                                                diagnostic
+                                                    "SEM122"
+                                                    bodyTree
+                                                    (expressionRange syntax)
+                                                    "change cannot cross a shared View"
+                                            )
+                                        | _ -> Ok value
+                                    | _ -> Ok value)
+                                |> Result.bind (fun value ->
                                     let value =
                                         match mode, tryDefinition value.Type with
                                         | Look, Some { Kind = ViewType payload } when payload = expectedArgumentType ->
@@ -3281,8 +3299,28 @@ module internal BodyBinding =
                                         else
                                             Ok(ArgumentBinding.pass bodyState index mode retires syntax value))
 
+                            let mutableViewBoundary =
+                                match expectedMode, ArgumentBinding.passing syntax with
+                                | Change, (Some Change, (MemberExpression _ as operand)) ->
+                                    ArgumentBinding.rootLocal operand
+                                    |> Option.bind (fun root ->
+                                        match bodyState.Locals.TryGetValue root.Text with
+                                        | true, local when local.Available ->
+                                            tryDefinition local.Type |> PlaceBinding.mutableViewBoundary
+                                        | _ -> None)
+                                | _ -> None
+
                             let selected =
-                                match ArgumentBinding.authority bodyTree bodyState name index expectedMode syntax with
+                                match
+                                    ArgumentBinding.authority
+                                        bodyTree
+                                        bodyState
+                                        name
+                                        index
+                                        expectedMode
+                                        mutableViewBoundary
+                                        syntax
+                                with
                                 | Error problem -> Error problem
                                 | Ok(ArgumentPass(mode, retires)) -> Ok(mode, retires)
                                 | Ok(ArgumentScopedChange markerSupplied) ->

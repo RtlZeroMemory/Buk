@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 7
+// A scalar field copy does not carry a downgrade into an unrelated token field.
+module Main;
+struct Input { N: u8; }
+struct Holder { Span: MutableSpan[u8]; N: u8; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func F(h: Input): i32 {
+    var a: [u8; 1] = [42];
+    var c = Holder { Span: a.AsMutableSpan(), N: 1 };
+    c.N = h.N;
+    W(c.Span);
+    return i32.From(a[0]);
+}
+export func Main(): i32 { return F(Input { N: 2 }); }

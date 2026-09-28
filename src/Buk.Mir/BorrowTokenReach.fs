@@ -11,7 +11,7 @@
 // substituted types make a `T` a token; the holder rule reads the source's `let` and
 // `use` locals and pattern bindings (BoundaryLoanProgram.DeclaredLocals and
 // PatternLocals), so a lowering temporary is never an immutable holder. A lowering
-// temporary carries the reach of what it stores; only a pattern binding moves.
+// temporary carries the reach of what it stores; a move needs retirement evidence.
 namespace Buk.Mir
 
 open Buk.Base
@@ -90,7 +90,7 @@ module internal BorrowTokenReach =
         elementOperation value
         || (checkedPredecessorValue blocks value |> Option.exists elementOperation)
 
-    let private step typeDefinitions blocks (value: MirValue) : ReachStep<LocalId, MirValue> =
+    let private step typeDefinitions blocks isCopy (value: MirValue) : ReachStep<LocalId, MirValue> =
         match value.Kind with
         | MirLoadLocal local -> ReachStep.Local local
         // A Shared owner gives shared access to its payload.
@@ -103,11 +103,19 @@ module internal BorrowTokenReach =
             else
                 ReachStep.Through receiver
         | MirBinary(left, operation, _) -> binaryStep typeDefinitions left operation
-        | MirTransfer(_, _, nested)
+        | MirTransfer(true, _, nested) -> ReachStep.RetiringTransfer nested
+        | MirTransfer(false, _, nested)
         | MirPass(_, _, _, _, nested)
         | MirOpaquePack(_, nested)
         | MirErasedPack(_, _, nested) -> ReachStep.Through nested
         | MirInvokeSuccess predecessor -> successStep typeDefinitions blocks predecessor
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _ ->
+            MirValue.children value
+            |> List.filter (fun nested -> not (isCopy nested.Type))
+            |> ReachStep.Join
         | MirConstantParameter _
         | MirScalarConstantRecipe _
         | MirInt32Constant _
@@ -125,20 +133,48 @@ module internal BorrowTokenReach =
         | MirAtomicOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
-        | MirProduct _
-        | MirFixedArrayValue _
-        | MirFixedArrayRepeat _
-        | MirSumCase _
         | MirCaseTest _
         | MirInvokeFailure _
         | MirAwait _
         | MirScratchAllocator _ -> ReachStep.Fresh
+
+    // Element stores use a materialized MutView address. Follow that address back
+    // to its storage, stopping at an ordinary local's own storage (a Copy snapshot
+    // has a fresh destination). This uses the same projection steps as reach.
+    let private storageRoots typeDefinitions blocks isCopy instructions =
+        let definitions =
+            instructions
+            |> List.choose MirInstruction.wholeDefinition
+            |> List.groupBy fst
+            |> List.map (fun (local, values) -> local, values |> List.map snd)
+            |> Map.ofList
+
+        let rec roots visited (value: MirValue) =
+            match step typeDefinitions blocks isCopy value with
+            | ReachStep.Local local when Set.contains local visited -> []
+            | ReachStep.Local local ->
+                local
+                :: (if mutView typeDefinitions value.Type then
+                        Map.tryFind local definitions
+                        |> Option.defaultValue []
+                        |> List.collect (roots (Set.add local visited))
+                    else
+                        [])
+            | ReachStep.Through value -> roots visited value
+            | ReachStep.RetiringTransfer value -> roots visited value
+            | ReachStep.Join values -> values |> List.collect (roots visited)
+            | ReachStep.SharedViewRead
+            | ReachStep.Fresh -> []
+
+        roots Set.empty
 
     /// The TokenReach view of one function. `declared` holds the source's `let` and `use`
     /// locals of this function and `patterns` its pattern bindings (a generic instance's
     /// mapped from its template).
     let body
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        isCopy
+        (aggregateProjectionStores: Set<BlockId * int>)
         (declared: Set<LocalId>)
         (patterns: Set<LocalId>)
         (function': MirFunction)
@@ -179,40 +215,27 @@ module internal BorrowTokenReach =
                 | _ -> None)
             |> Map.ofList
 
-        // A local retired whole (a tuple binding or a consuming pattern decomposes it)
-        // gives its parts away: a store read out of it is a move.
-        let retired =
-            instructions
-            |> List.choose (function
-                | MirRetireLocal(local, _)
-                // Codegen-ready MIR spells the retirement as a discarded transfer.
-                | MirEvaluate { Kind = MirTransfer(true, None, { Kind = MirLoadLocal local }) } -> Some local
-                | _ -> None)
-            |> Set.ofList
+        // A store moves only through a retiring transfer recognized by `step`, or this
+        // exact store occurrence's authenticated aggregate-retirement proof. A later
+        // retirement elsewhere in the body cannot authorize an earlier projection read.
+        let transferMoves (value: MirValue) =
+            match step typeDefinitions blocks isCopy value with
+            | ReachStep.RetiringTransfer _ -> true
+            | ReachStep.Local _
+            | ReachStep.Through _
+            | ReachStep.Join _
+            | ReachStep.SharedViewRead
+            | ReachStep.Fresh -> false
 
-        let rec projectionRoot (value: MirValue) =
-            match value.Kind with
-            | MirLoadLocal local -> Some local
-            | MirField(receiver, _)
-            | MirCasePayload(receiver, _, _, _)
-            | MirTransfer(_, _, receiver) -> projectionRoot receiver
-            | _ -> None
+        let localTypes =
+            (function'.Parameters
+             |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
+            @ (instructions
+               |> List.choose MirInstruction.declaration
+               |> List.map (fun (local, _, typeId) -> local, typeId))
+            |> Map.ofList
 
-        // A pattern binding moves its value out of its subject (binder parity, as in
-        // HirTokenReach): out of an owned immutable holder it keeps full authority, while
-        // a Look or downgraded subject stays shared. A retiring transfer of a whole local
-        // (a match subject moved into its temporary) moves it too. Every other store (a
-        // `let`, a lowering temporary such as a field-store carrier or a match result)
-        // keeps the reach of what it reads.
-        let wholeMove (value: MirValue) =
-            match value.Kind with
-            | MirTransfer(true, _, { Kind = MirLoadLocal _ }) -> true
-            | _ -> false
-
-        let moves local value =
-            patterns.Contains local
-            || wholeMove value
-            || (projectionRoot value |> Option.exists retired.Contains)
+        let roots = storageRoots typeDefinitions blocks isCopy instructions
 
         { Holder =
             fun local ->
@@ -220,20 +243,34 @@ module internal BorrowTokenReach =
                 | Some holder -> holder
                 | None -> Map.tryFind local locals |> Option.defaultValue TokenHolder.UniqueHolder
           Stores =
-            instructions
-            |> List.choose (function
-                | MirStoreLocal(local, value) ->
-                    Some
-                        { Local = local
-                          Value = value
-                          Moves = moves local value }
-                | MirSnapshotLocal(local, value) ->
-                    Some
-                        { Local = local
-                          Value = value
-                          Moves = false }
-                | _ -> None)
-          Step = step typeDefinitions blocks }
+            function'.Blocks
+            |> List.collect (fun block ->
+                block.Instructions
+                |> List.indexed
+                |> List.collect (fun (index, instruction) ->
+                    match MirInstruction.store instruction with
+                    | Some(MirInstructionStore.WholeLocal(local, value)) ->
+                        [ { Local = local
+                            Value = value
+                            Moves = transferMoves value || Set.contains (block.Id, index) aggregateProjectionStores } ]
+                    | Some(MirInstructionStore.SnapshotLocal(local, value)) ->
+                        [ { Local = local
+                            Value = value
+                            Moves = false } ]
+                    | Some(MirInstructionStore.Field(local, _, value)) ->
+                        roots
+                            { Kind = MirLoadLocal local
+                              Type = localTypes[local] }
+                        |> List.distinct
+                        |> List.map (fun target ->
+                            { Local = target
+                              Value = value
+                              Moves = transferMoves value })
+                    | None -> []))
+            // A copied value cannot contain a MoveOnly write token. Its destination
+            // storage is independent even when read-only descriptors retain backing.
+            |> List.filter (fun store -> not (isCopy store.Value.Type))
+          Step = step typeDefinitions blocks isCopy }
 
     // A value that needs write authority from the token it reads: any pass (or capture)
     // of a token, since a Look pass lends it exclusively (OD2b, D-2) and a Change or
@@ -244,6 +281,11 @@ module internal BorrowTokenReach =
 
         match value.Kind with
         | MirPass(_, _, _, _, passed) when writeToken passed.Type -> Some passed
+        | MirPass(_, Change, _, _, passed) when
+            BorrowPlaces.values passed
+            |> List.exists (fun nested -> mutView typeDefinitions nested.Type)
+            ->
+            Some passed
         | MirUnary(MirMutableSpanMut, operand)
         | MirBinary(operand, (MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirMutableSpanGetMutChecked), _) ->
             Some operand
@@ -254,11 +296,15 @@ module internal BorrowTokenReach =
     /// its location, the local it reads and the shared access it was reached through.
     let firstSharedWrite
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        isCopy
+        aggregateProjectionStores
         (declared: Set<LocalId>)
         (patterns: Set<LocalId>)
         (function': MirFunction)
         =
-        let view = body typeDefinitions declared patterns function'
+        let view =
+            body typeDefinitions isCopy aggregateProjectionStores declared patterns function'
+
         let facts = TokenReach.solve view
 
         let shared (value: MirValue) =

@@ -413,27 +413,11 @@ module internal FactProducerGateAllowlist =
           1,
           "closed: selects named instruction/statement forms; every other form carries none of this fact"
           "src/Buk.Mir/BorrowTokenReach.fs",
-          "moves",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowTokenReach.fs",
-          "projectionRoot",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowTokenReach.fs",
-          "retired",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowTokenReach.fs",
           "storeUse",
           1,
           "closed: selects named instruction/statement forms; every other form carries none of this fact"
           "src/Buk.Mir/BorrowTokenReach.fs",
           "terminatorUse",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowTokenReach.fs",
-          "wholeMove",
           1,
           "open question: absence answer (no loan/access/place/fact) for unlisted forms"
           "src/Buk.Mir/BorrowTokenReach.fs",

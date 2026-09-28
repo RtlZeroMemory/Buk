@@ -1847,7 +1847,18 @@ module internal HirOwnershipVerification =
         if not (HirExpressionVerification.importedGenericBodyWithFacts context verifyingBody) then
             Ok()
         else
-            match HirTokenReach.firstSharedWrite context.TypeDefinitions body with
+            let consumesPattern =
+                HirTypes.consumesCompleteOwnerWithFacts
+                    (context.Builtins,
+                     context.ExactCleanupOwners,
+                     context.Fields,
+                     context.FixedArrays,
+                     context.TypeDefinitions)
+                    None
+
+            match
+                HirTokenReach.firstSharedWrite context.TypeDefinitions (isCopyWithFacts context) consumesPattern body
+            with
             | Some _ -> Error "HIR086 write authority through a shared downgrade of a write token"
             | None -> Ok()
 

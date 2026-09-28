@@ -640,6 +640,12 @@ type MirTerminator =
     | MirUnreachable
 
 [<RequireQualifiedAccess>]
+type MirInstructionStore =
+    | WholeLocal of LocalId * MirValue
+    | SnapshotLocal of LocalId * MirValue
+    | Field of LocalId * (TypeId * FieldId) list * MirValue
+
+[<RequireQualifiedAccess>]
 module MirInstruction =
     // The canonical value traversal of an instruction, exhaustive over MirInstruction (BA3):
     // the values it evaluates, in evaluation order.
@@ -664,13 +670,12 @@ module MirInstruction =
     // form must say whether it declares, defines or writes a local, ends storage or suspends.
     // Producers select through them instead of repeating `| _ -> None` over MirInstruction.
 
-    /// A whole-local definition: the local and the value stored or snapshotted into it.
-    let wholeDefinition =
+    /// A classified store instruction, including whether its value is a snapshot.
+    let store =
         function
-        | MirStoreLocal(local, value)
-        | MirSnapshotLocal(local, value) -> Some(local, value)
-        // A field store keeps the rest of the local; the others define no local.
-        | MirStoreField _
+        | MirStoreLocal(local, value) -> Some(MirInstructionStore.WholeLocal(local, value))
+        | MirSnapshotLocal(local, value) -> Some(MirInstructionStore.SnapshotLocal(local, value))
+        | MirStoreField(local, path, value) -> Some(MirInstructionStore.Field(local, path, value))
         | MirDeclareLocal _
         | MirEvaluate _
         | MirRegisterCleanup _
@@ -681,22 +686,23 @@ module MirInstruction =
         | MirCancellationSnapshot _
         | MirSuspendPoint _ -> None
 
+    /// A whole-local definition: the local and the value stored or snapshotted into it.
+    let wholeDefinition =
+        fun instruction ->
+            match store instruction with
+            | Some(MirInstructionStore.WholeLocal(local, value))
+            | Some(MirInstructionStore.SnapshotLocal(local, value)) -> Some(local, value)
+            | Some(MirInstructionStore.Field _)
+            | None -> None
+
     /// A field store: the local, its field path and the stored value.
     let fieldStore =
-        function
-        | MirStoreField(local, path, value) -> Some(local, path, value)
-        // Whole-local definitions and the non-writing instructions store no field.
-        | MirStoreLocal _
-        | MirSnapshotLocal _
-        | MirDeclareLocal _
-        | MirEvaluate _
-        | MirRegisterCleanup _
-        | MirRunCleanups _
-        | MirRetireLocal _
-        | MirStorageDead _
-        | MirStorageReclaim _
-        | MirCancellationSnapshot _
-        | MirSuspendPoint _ -> None
+        fun instruction ->
+            match store instruction with
+            | Some(MirInstructionStore.Field(local, path, value)) -> Some(local, path, value)
+            | Some(MirInstructionStore.WholeLocal _)
+            | Some(MirInstructionStore.SnapshotLocal _)
+            | None -> None
 
     /// The local an instruction writes by a store (whole or field), if any.
     let writtenLocal instruction =
