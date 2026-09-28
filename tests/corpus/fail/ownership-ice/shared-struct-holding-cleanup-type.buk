@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM165 @ 11:28
+// A struct that holds a @cleanup type is MustDrop but has no exact @cleanup of its
+// own, so Shared has no cleanup to discharge it through.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+struct Holder { Item: Handle; }
+export func Main(in storage: Allocator): i32
+{
+    use s = Shared[Holder].Create(Holder { Item: Handle { Value: 42 } }) catch { _ => panic, };
+    return 42;
+}

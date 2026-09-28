@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM125 @ 13:18
+// An inferred capture is a Look borrow, never a snapshot (callables.md): the closure
+// borrows `trace` for the call, so a later argument that changes it conflicts. With
+// the Change first, it ends before the closure borrows (the run twin is admitted).
+module Main;
+struct Cell { Value: i32; }
+func Mark(change trace: i32): Cell { trace = trace + 1; return Cell { Value: 41 }; }
+func Use(func action(Cell): i32, value: Cell): i32 { return action(value); }
+export func Main(): i32
+{
+    var trace = 1;
+    let result = Use(|item| item.Value + trace, Mark(change trace));
+    return result;
+}

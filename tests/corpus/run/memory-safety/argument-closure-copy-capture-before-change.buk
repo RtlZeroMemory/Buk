@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+// A `[copy x]` capture is a Copy read when the closure is built, not a borrow, so a
+// later argument of the same call may change the place; the closure sees the value
+// it copied (callables.md). NativeCallableTests pins the named-argument spelling.
+module Main;
+struct Cell { Value: i32; }
+func Mark(change trace: i32): Cell { trace = trace + 1; return Cell { Value: 41 }; }
+func Use(func action(Cell): i32, value: Cell): i32 { return action(value); }
+export func Main(): i32
+{
+    var trace = 1;
+    let result = Use([copy trace] |item| item.Value + trace, Mark(change trace));
+    if trace != 2 { return 1; }
+    return result;
+}

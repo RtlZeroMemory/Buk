@@ -240,7 +240,8 @@ module internal BorrowForwarding =
                     for issue, carriers in issues do
                         let source, carried =
                             match dependency with
-                            | CapturedPlace(source, _) -> source, true
+                            | CapturedPlace(source, _)
+                            | SnapshotPlace source -> source, true
                             | CopiedCallablePlace source -> source, not (carrierGuardIds.Contains issue.Loan)
 
                         if
@@ -603,7 +604,8 @@ module internal BorrowForwarding =
             let storesCapture =
                 captureDependencies recovery origins value
                 |> List.exists (function
-                    | CapturedPlace(_, Take) -> false
+                    | CapturedPlace(_, Take)
+                    | SnapshotPlace _ -> false
                     | CapturedPlace(source, _) -> not (capturedTogether source)
                     | CopiedCallablePlace source ->
                         not (retainedSource target source)

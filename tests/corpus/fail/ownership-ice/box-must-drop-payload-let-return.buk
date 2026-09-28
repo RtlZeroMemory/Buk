@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM166 @ 10:5
+// Source twin of the source-free SharedWeakTests Box case: a Box of a MustDrop
+// payload is MustDrop, so a `let` of it is SEM166 even when it is returned later.
+module Main;
+@must_drop struct Payload { Value: i32; @cleanup func Close(take self) { return; } }
+func Make(in storage: Allocator): Box[Payload] fails AllocError
+{
+    let value = Box[Payload].Create(Payload { Value: 42 });
+    return value;
+}
+export func Main(in storage: Allocator): i32 { return 42; }

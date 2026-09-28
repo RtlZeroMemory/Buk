@@ -212,10 +212,13 @@ module internal BorrowArguments =
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
         let affineValue = affineValueFor context.Origins.Blocks context.Origins.Affine
 
+        // A `[copy x]` capture (SnapshotPlace) creates no borrow: its read is the nested
+        // capture pass, which transientFacts classifies with lentAuthority.
         let captured value =
             captureDependencies context.Recovery context.Origins value
             |> List.choose (function
                 | CapturedPlace(source, mode) -> Some(source, captureAuthority mode)
+                | SnapshotPlace _
                 | CopiedCallablePlace _ -> None)
 
         let rec created (value: MirValue) =
@@ -265,7 +268,8 @@ module internal BorrowArguments =
         let captured =
             captureDependencies context.Recovery context.Origins argument
             |> List.choose (function
-                | CapturedPlace(source, _) -> Some source
+                | CapturedPlace(source, _)
+                | SnapshotPlace source -> Some source
                 | CopiedCallablePlace _ -> None)
 
         if

@@ -28,9 +28,13 @@ module internal BorrowIssue =
     // A structured child start of a closure is not followed: its captures have one
     // owner, the structured reservation collectLoans issues at the start, which lasts
     // until the scope joins; the Work a NotStarted/Capacity result returns is a scoped
-    // value of the scope body, so it cannot outlive that reservation.
+    // value of the scope body, so it cannot outlive that reservation. A `[copy x]`
+    // capture (a non-retiring Take of a Copy value; any other Take capture stays a
+    // move, fail-closed) is a snapshot: the closure holds a copy read when it is built, so it
+    // borrows nothing of the place, but the copy carries the loans the value held.
     type internal CaptureDependency =
         | CapturedPlace of Place * PassingMode
+        | SnapshotPlace of Place
         | CopiedCallablePlace of Place
 
     // The authority a closure holds over one captured place. A directly held write token
@@ -65,6 +69,17 @@ module internal BorrowIssue =
                 captures
                 |> List.collect (fun (_, capture) ->
                     match capture.Kind with
+                    | MirPass(_, Take, false, _, passed) when
+                        isDispositionCopyTypeUnder
+                            context.Builtins
+                            origins.Boundary.Calls.Definitions
+                            origins.Boundary.FixedArrays
+                            context.CopyBound
+                            passed.Type
+                        ->
+                        match place [] passed with
+                        | Some source -> [ SnapshotPlace source ]
+                        | None -> walk results passed
                     | MirPass(_, mode, _, _, passed) ->
                         match place [] passed with
                         | Some source ->
@@ -786,7 +801,8 @@ module internal BorrowIssue =
                 match dependency with
                 | CapturedPlace(source, Look) -> issueCaptureLoan issuePoint target source SharedLoan
                 | CapturedPlace(source, Change) -> issueCaptureLoan issuePoint target source ExclusiveLoan
-                | CapturedPlace(_, Take) -> ()
+                | CapturedPlace(_, Take)
+                | SnapshotPlace _ -> ()
                 | CopiedCallablePlace source -> copiedCallables.Add(issuePoint, target, source)
 
         let issueCopiedCaptureLoans () =

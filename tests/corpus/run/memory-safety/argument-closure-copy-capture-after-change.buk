@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 42
+// A `[copy x]` capture after a direct `change x` argument is a Copy read during the
+// reservation, which the argument rule admits; the copy is taken before the call.
+module Main;
+func Both(change trace: i32, func action(): i32): i32 { trace = trace + 1; return action(); }
+export func Main(): i32
+{
+    var trace = 40;
+    let result = Both(change trace, [copy trace] || trace + 2);
+    if trace != 41 { return 1; }
+    return result;
+}

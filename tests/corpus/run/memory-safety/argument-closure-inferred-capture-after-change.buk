@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 42
+// An argument that changes `trace` and ends before a later closure literal borrows it:
+// the Change is sequenced first, so the inferred Look capture sees the new value.
+module Main;
+struct Cell { Value: i32; }
+func Mark(change trace: i32): Cell { trace = trace + 1; return Cell { Value: 40 }; }
+func Use(value: Cell, func action(Cell): i32): i32 { return action(value); }
+export func Main(): i32
+{
+    var trace = 1;
+    let result = Use(Mark(change trace), |item| item.Value + trace);
+    return result;
+}

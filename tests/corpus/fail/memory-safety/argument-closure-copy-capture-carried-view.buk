@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 13:13
+// A `[copy v]` capture of a view borrows nothing of `v`, but the copy still carries
+// the view's loan of `a` into the call, where `change a` meets it.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(change x: [u8; 4], f: scoped func(): u8): u8 { x[0] = 7; return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let n = Run(change a, [copy v] || ReadS(v));
+    return i32.From(n);
+}

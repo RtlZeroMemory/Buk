@@ -470,7 +470,7 @@ type SharedWeakTests() =
                 [ 93,
                   "module Main; import SharedApi.{Payload}; func Drop(take value: Shared[Payload]) { value.Release(); return; } export func Main(): i32 { return 42; }"
                   94,
-                  "module Main; import SharedApi.{Payload}; func Make(in storage: Allocator): Box[Payload] fails AllocError { let value = Box[Payload].Create(Payload { Value: 42 }); return value; } export func Main(in storage: Allocator): i32 { return 42; }" ] do
+                  "module Main; import SharedApi.{Payload}; func Make(in storage: Allocator): Box[Payload] fails AllocError { return Box[Payload].Create(Payload { Value: 42 }); } export func Main(in storage: Allocator): i32 { return 42; }" ] do
                 let payloadConsumer =
                     Service.compileSourceFreeConsumer
                         target
@@ -486,5 +486,21 @@ type SharedWeakTests() =
                     body.ImportedFunctions,
                     fun function' -> function'.IsCleanup && function'.OwnerTypeId = Some payload.TypeId
                 )
+
+            // The source twin (corpus fail/ownership-ice/box-must-drop-payload-let-return)
+            // is SEM166: the imported payload keeps its MustDrop root, so a Box of it
+            // bound with `let` is rejected across the .bki boundary too.
+            match
+                Service.compileSourceFreeConsumer
+                    target
+                    (SourceFileId.create 95)
+                    (Encoding.UTF8.GetBytes
+                        "module Main; import SharedApi.{Payload}; func Make(in storage: Allocator): Box[Payload] fails AllocError { let value = Box[Payload].Create(Payload { Value: 42 }); return value; } export func Main(in storage: Allocator): i32 { return 42; }")
+                    dependency
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM166")
+            | Error failure -> failwithf "unexpected source-free Box let failure: %A" failure
+            | Ok _ -> failwith "source-free Box of a MustDrop payload was admitted by let"
         finally
             Directory.Delete(root, true)

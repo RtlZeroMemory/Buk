@@ -917,7 +917,8 @@ Each argument contributes facts, in evaluation order:
 | a lent place: Look of a non-Copy value, or of a Copy value the callee lends (kept place) | Shared |
 | a lent place: Look of a Copy value the callee does not lend, or a non-retiring Take of a Copy value | SharedCopyRead (snapshotted) |
 | a lent place: retiring Take | Moved |
-| a created borrow: a compiler-known view, a borrowing call's result (by its callee contract's atoms), a closure capture (BA2: Look shared, Change exclusive, Take moved) | Shared, Exclusive or Moved, marked created |
+| a created borrow: a compiler-known view, a borrowing call's result (by its callee contract's atoms), a closure capture (BA2: Look shared, Change exclusive, retiring Take moved) | Shared, Exclusive or Moved, marked created |
+| a closure's `[copy x]` capture (a non-retiring Take of a Copy value): no created borrow; its read is the capture's nested pass (last row), and the copy still carries its value's loans (next row) | none created |
 | a carried loan: a loan an argument value already carries | its loan kind, marked created (BA2 treats it uniformly) |
 | a nested pass inside the argument's evaluation | its authority, marked transient |
 

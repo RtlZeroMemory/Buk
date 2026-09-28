@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM125 @ 11:13
+// A closure's Change capture of `t` is an exclusive borrow for the whole call, so a
+// later `[copy t]` capture reads a place that borrow holds (BA2); the order with the
+// copy first is admitted, since the copy is taken before the borrow is created.
+module Main;
+func Run(change f: scoped func change(): i32, g: scoped func(): i32): i32 { return f() + g(); }
+export func Main(): i32
+{
+    var t = 20;
+    let n = Run(|| { t = t + 1; return t; }, [copy t] || t);
+    return n;
+}
