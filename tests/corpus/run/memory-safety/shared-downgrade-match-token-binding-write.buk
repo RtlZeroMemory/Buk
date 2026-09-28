@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// Positive neighbour: a token bound in a match arm out of an owned `let` Option keeps its write authority (pattern moves, binder parity).
+module Main;
+import Std.Kernel.{Option};
+func W(s: MutableSpan[u8]): i32 { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } return 0; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let o: Option[MutableSpan[u8]] = .Some(a.AsMutableSpan());
+    let r = match o { .Some(s) => W(s), .None => 1, };
+    return i32.From(a[0]) + r;
+}

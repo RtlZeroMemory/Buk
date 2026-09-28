@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// Positive neighbour of fail/memory-safety/concrete-let-alias-write-under-root-view: the
+// alias is an exclusive reborrow of the root (as `let t = h.Span` is of a field), so it
+// writes first and the root is read after the alias's last use.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func F(w: MutableSpan[u8]): u8 { let t = w; W(t); let r = w.AsSpan(); return ReadS(r); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; return i32.From(F(a.AsMutableSpan())); }

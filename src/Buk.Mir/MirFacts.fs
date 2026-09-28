@@ -846,7 +846,10 @@ module internal MirFacts =
     // from a local lends when it is read in place (OD2b): the holder keeps its token
     // and the local that receives the raw field projection is a reborrow, not a second
     // owner. The token carries no cleanup obligation; the borrow solver owns the
-    // exclusivity of the reborrow. Tuple elements are destructured, not lent.
+    // exclusivity of the reborrow. Tuple elements are destructured, not lent. A token
+    // local read in place (a `let` alias of a borrowed token, D-4: lowering stores the
+    // load without a transfer) is a reborrow of that local the same way, so the alias
+    // and its root never write while the other's views are live.
     let lendsHeldWriteToken (typeDefinitions: Map<TypeId, MirTypeDefinition>) (value: MirValue) =
         let rec heldPlace (value: MirValue) =
             match value.Kind with
@@ -867,6 +870,7 @@ module internal MirFacts =
         match value.Kind, Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
         | MirField(receiver, _), Some(MirMutView _ | MirMutableSpan _) ->
             structOwner receiver.Type && heldPlace receiver
+        | MirLoadLocal _, Some(MirMutView _ | MirMutableSpan _) -> true
         | _ -> false
 
     let snapshotSources checkWork (function': MirFunction) =

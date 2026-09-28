@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:5
+// A `change` pass of a downgraded token is a write-authority use (review fix 2).
+module Main;
+func Wc(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    var v = h.Span;
+    Wc(change v);
+    return i32.From(a[0]);
+}

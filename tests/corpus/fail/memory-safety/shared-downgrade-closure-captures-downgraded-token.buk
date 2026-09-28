@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// OD2b callables (BORROW-OWNERS-003 guard): capturing a downgraded token by Look lends it (M8: the rule
+// does not read the closure body), so even a read-only closure is rejected.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder[T] { V: T; }
+func Count(f: scoped func(): usize): usize { return f(); }
+struct H2 { Span: MutableSpan[u8]; }
+func F(h: H2): usize { let t = h.Span; return Count(|| t.Count()); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; let h = H2 { Span: a.AsMutableSpan() }; let n = F(h); return 42; }

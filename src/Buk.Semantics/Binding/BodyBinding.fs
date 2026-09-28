@@ -1404,65 +1404,6 @@ module internal BodyBinding =
                 | Some(MutViewType _) -> true
                 | _ -> not (isCopy typeId)
 
-            let isSharedView typeId =
-                tryDefinition typeId
-                |> Option.exists (fun definition ->
-                    match definition.Kind with
-                    | ViewType _
-                    | SpanType _ -> true
-                    | _ -> false)
-
-            // OD2b: a write token keeps write authority only when it is reached through
-            // a unique path. Reading it through a place gives no write authority when
-            // the place is shared: a Look parameter, any other immutable holder (only a
-            // `var` or a write token itself is a unique path), a local already marked as
-            // downgraded, or a field read through a View or Span.
-            let rec sharedDowngrade (expression: BoundExpression) =
-                match expression.Kind with
-                | BoundLocal local ->
-                    bodyState.Locals.Values
-                    |> Seq.exists (fun binding ->
-                        binding.Id = local
-                        && (binding.SharedDowngrade
-                            || (not binding.Mutable && not (isWriteToken binding.Type))))
-                | BoundField(receiver, _) -> sharedDowngrade receiver || isSharedView receiver.Type
-                // An element place reads through an element view of its own array;
-                // that view is not shared access.
-                | BoundBinary(receiver, BoundFixedArrayIndex, _)
-                | BoundUnary(_, receiver)
-                | BoundTransfer(_, _, receiver)
-                | BoundPass(_, _, _, _, receiver) -> sharedDowngrade receiver
-                | _ -> false
-
-            // A pattern or tuple binding moves the token out of its container instead of
-            // reading through it, so it owns the token unless the container itself is
-            // reached through shared access: a Look parameter (other than a write token),
-            // a View or Span local, a downgraded local, or a field read through a View or
-            // Span. An owned immutable local gives its payload away with full authority.
-            let rec sharedContainer (expression: BoundExpression) =
-                match expression.Kind with
-                | BoundLocal local ->
-                    bodyState.Locals.Values
-                    |> Seq.exists (fun binding ->
-                        binding.Id = local
-                        && (binding.SharedDowngrade
-                            || isSharedView binding.Type
-                            || (not (isWriteToken binding.Type)
-                                && bodyState.BodyParameters
-                                   |> List.exists (fun parameter -> parameter.LocalId = local && parameter.Mode = Look))))
-                | BoundField(receiver, _) -> sharedContainer receiver || isSharedView receiver.Type
-                | BoundBinary(receiver, BoundFixedArrayIndex, _)
-                | BoundUnary(_, receiver)
-                | BoundTransfer(_, _, receiver)
-                | BoundPass(_, _, _, _, receiver) -> sharedContainer receiver
-                | _ -> false
-
-            let markReachedAuthority (container: BoundExpression) (locals: LocalId list) =
-                if sharedContainer container || isSharedView container.Type then
-                    for binding in bodyState.Locals.Values do
-                        if List.contains binding.Id locals then
-                            binding.SharedDowngrade <- true
-
             let rec borrowedBound (expression: BoundExpression) =
                 match expression.Kind with
                 | BoundLocal local ->
@@ -2102,12 +2043,6 @@ module internal BodyBinding =
                                     outerBinding.Type
                                     (capture.Mode = CaptureChange)
 
-                                // A Look capture shares the outer value, so a token read out of it
-                                // is a shared downgrade; a captured write token itself stays direct.
-                                bodyState.Locals[capture.Name.Text].SharedDowngrade <-
-                                    outerBinding.SharedDowngrade
-                                    || (mode = Look && not (isWriteToken outerBinding.Type))
-
                                 ClosureBinding.appendExplicitCapture
                                     parameters
                                     authorityFacts
@@ -2572,9 +2507,6 @@ module internal BodyBinding =
                                 )
                             else
                                 bindPattern subject.Type true patternSyntax
-                                |> Result.map (fun pattern ->
-                                    markReachedAuthority subject (BoundFlow.patternLocals pattern)
-                                    pattern)
                                 |> Result.bind (fun pattern ->
                                     if
                                         externalSealedPattern subject.Type && patternExtractsNonCopyPayload pattern
@@ -2646,11 +2578,7 @@ module internal BodyBinding =
                                     | _ -> false)
                                 || PlaceBinding.mutableSyntax bodyState receiverSyntax
 
-                            if
-                                crossesShared
-                                || (isWriteToken receiver.Type && sharedDowngrade receiver)
-                                || not mutableReceiver
-                            then
+                            if crossesShared || not mutableReceiver then
                                 Error(diagnostic "SEM202" bodyTree range "indexed mutation requires mutable backing")
                             else
                                 PlaceBinding.indexReceiver bodyTree range (bodyTryFixedArray arrayType)
@@ -3098,11 +3026,6 @@ module internal BodyBinding =
                     bindWithoutExpected bindExpression sourceSyntax
                     |> Result.bind convert
                     |> Result.bind (fun span ->
-                        if exclusive && isWriteToken span.Type && sharedDowngrade span then
-                            Error(diagnostic "SEM202" bodyTree callRange "shared access cannot lend a mutable slice")
-                        else
-                            Ok span)
-                    |> Result.bind (fun span ->
                         match bounds.Start, bounds.End with
                         | None, None -> Ok span
                         | None, Some finishSyntax ->
@@ -3354,14 +3277,6 @@ module internal BodyBinding =
                                                     bodyTree
                                                     range
                                                     $"argument {index + 1} to '{name.Text}' has the wrong type: {TypeDisplay.mismatch describeType expectedArgumentType value.Type}"
-                                            )
-                                        elif mode = Look && isWriteToken value.Type && sharedDowngrade value then
-                                            Error(
-                                                diagnostic
-                                                    "SEM202"
-                                                    bodyTree
-                                                    (expressionRange operand)
-                                                    "shared access cannot lend a mutable view or span"
                                             )
                                         else
                                             Ok(ArgumentBinding.pass bodyState index mode retires syntax value))
@@ -6274,9 +6189,24 @@ module internal BodyBinding =
                             | None ->
                                 Error(diagnostic "SEM014" bodyTree range "GetDisjointMut requires a fixed index array"))
 
+                    // Outside Std.Kernel, GetDisjointMut is the Std function that takes
+                    // `change span`: the span must be a mutable place (a `var`, a Change
+                    // parameter or a field of one), as for every Change pass.
                     let bindDisjoint payloadType indices =
-                        bindWithoutExpected bindExpression receiverSyntax
-                        |> Result.bind (fun receiver -> bindDisjointFrom receiver payloadType indices)
+                        if
+                            not isCanonicalDisjointSource
+                            && not (PlaceBinding.mutableSyntax bodyState receiverSyntax)
+                        then
+                            Error(
+                                diagnostic
+                                    "SEM202"
+                                    bodyTree
+                                    range
+                                    "GetDisjointMut changes its span: the receiver must be a mutable place"
+                            )
+                        else
+                            bindWithoutExpected bindExpression receiverSyntax
+                            |> Result.bind (fun receiver -> bindDisjointFrom receiver payloadType indices)
 
                     let bindDisjointCollection payloadType conversion indices =
                         bindWithoutExpected bindExpression receiverSyntax
@@ -6303,8 +6233,7 @@ module internal BodyBinding =
                              || (definition
                                  |> Option.exists (fun definition ->
                                      match definition.Kind with
-                                     | MutableSpanType _ when not bodyState.Locals[receiverName.Text].SharedDowngrade ->
-                                         true
+                                     | MutableSpanType _ -> true
                                      | _ -> false)))
                             definition
                             methodName.Text
@@ -6327,23 +6256,12 @@ module internal BodyBinding =
                              || (definition
                                  |> Option.exists (fun definition ->
                                      match definition.Kind with
-                                     | MutableSpanType _ when not bodyState.Locals[receiverName.Text].SharedDowngrade ->
-                                         true
+                                     | MutableSpanType _ -> true
                                      | _ -> false)))
                             definition
                             methodName.Text
 
                     match definition, methodName.Text, arguments with
-                    | _, ("GetMutChecked" | "SplitAtMut" | "GetDisjointMut"), _ when
-                        bodyState.Locals[receiverName.Text].SharedDowngrade && isWriteToken receiverType
-                        ->
-                        Error(
-                            diagnostic
-                                "SEM202"
-                                bodyTree
-                                range
-                                "shared access cannot write through a mutable view or span"
-                        )
                     | _, _, _ when mutationProblem.IsSome -> Error mutationProblem.Value
                     | Some { Kind = AtomicType payloadType }, _, _ ->
                         bindWithoutExpected bindExpression receiverSyntax
@@ -7279,8 +7197,7 @@ module internal BodyBinding =
                             StorageBinding.tryGeneralCheckedAccess
                                 bodyTree
                                 range
-                                (PlaceBinding.mutableSyntax bodyState receiverSyntax
-                                 && not (sharedDowngrade receiver))
+                                (PlaceBinding.mutableSyntax bodyState receiverSyntax)
                                 definition
                                 methodName.Text
 
@@ -7331,8 +7248,7 @@ module internal BodyBinding =
                                 bodyTree
                                 range
                                 false
-                                (PlaceBinding.mutableSyntax bodyState receiverSyntax
-                                 && not (sharedDowngrade receiver))
+                                (PlaceBinding.mutableSyntax bodyState receiverSyntax)
                                 definition
                                 methodName.Text
 
@@ -8168,9 +8084,6 @@ module internal BodyBinding =
                              )
                          else
                              bindPattern subject.Type false pattern
-                             |> Result.map (fun bound ->
-                                 markReachedAuthority subject (BoundFlow.patternLocals bound)
-                                 bound)
                              |> Result.bind (fun bound ->
                                  if externalSealedPattern subject.Type && patternExtractsNonCopyPayload bound then
                                      Error(
@@ -8347,9 +8260,6 @@ module internal BodyBinding =
                                     )
                                 else
                                     bindPattern subject.Type true arm.Pattern
-                                    |> Result.map (fun pattern ->
-                                        markReachedAuthority subject (BoundFlow.patternLocals pattern)
-                                        pattern)
                                     |> Result.bind (fun pattern ->
                                         if
                                             externalSealedPattern subject.Type && patternExtractsNonCopyPayload pattern
@@ -9268,7 +9178,8 @@ module internal BodyBinding =
                                 let borrowed = not (isCopy value.Type) && borrowedBound value
 
                                 let place expression =
-                                    (BoundFlow.placeRoot expression).IsSome && not (BoundFlow.throughIndex expression)
+                                    (BoundFlow.placeRoot expression).IsSome
+                                    && not (BoundFlow.throughIndex expression)
 
                                 // An owned non-Copy tuple local moves into the binding: the
                                 // name is retired here, so a later use is SEM117.
@@ -9325,8 +9236,6 @@ module internal BodyBinding =
                                         |> Seq.filter (fun binding ->
                                             List.contains binding.Id elementLocals && not (isCopy binding.Type))
                                         |> Seq.iter (fun binding -> binding.Borrowed <- true)
-
-                                    markReachedAuthority value elementLocals
 
                                     Some(
                                         ConstructionBinding.completeTupleBinding
@@ -9451,8 +9360,6 @@ module internal BodyBinding =
 
                                 bodyState.Locals[name.Text].Borrowed <- not (isCopy value.Type) && borrowedBound value
 
-                                bodyState.Locals[name.Text].SharedDowngrade <- sharedDowngrade value
-
                                 if kind <> Mutable then
                                     bodyState.Locals[name.Text].NoopEvidence <- Some value
 
@@ -9566,7 +9473,6 @@ module internal BodyBinding =
                         local.Available <- true
                         local.NoopEvidence <- None
                         local.Borrowed <- not (isCopy value.Type) && borrowedBound value
-                        local.SharedDowngrade <- sharedDowngrade value
 
                         scratchBacking value
                         |> Option.iter (fun scratch -> bodyState.ScratchBackings[local.Id] <- scratch)

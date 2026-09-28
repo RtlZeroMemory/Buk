@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-OWNERS-003 (internal MIR032 before): a let alias of a Look token parameter may be read.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct GH[T] { V: T; }
+func F(x: MutableSpan[u8]): usize { let y = x; return y.Count(); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; let m = a.AsMutableSpan(); let n = F(m); return 42; }

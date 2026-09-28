@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// OD2b (BORROW-OWNERS-003 guard): an immutable (`let`) non-token holder is shared access;
+// only a `var` holder or the token itself is a unique path (audit section 7.1).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    W(h.Span);
+    return i32.From(a[0]);
+}

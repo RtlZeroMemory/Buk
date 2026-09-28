@@ -18,6 +18,7 @@
     <Compile Include="MirMaterialization.fs" />
     <Compile Include="BorrowModel.fs" />
     <Compile Include="BorrowPlaces.fs" />
+    <Compile Include="BorrowTokenReach.fs" />
     <Compile Include="BorrowCalls.fs" />
     <Compile Include="BorrowAffine.fs" />
     <Compile Include="BorrowRecovery.fs" />

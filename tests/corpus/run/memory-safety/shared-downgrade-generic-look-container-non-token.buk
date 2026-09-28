@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// OD2b D-2 neighbour (BORROW-OWNERS-003): a Look container holding a shared Span (no write token) forwards it.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+struct GH[T] { V: T; }
+func Peek[T](x: T): u8 { return 42; }
+func G[T](b: GH[T]): u8 { return Peek[T](b.V); }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    let b = GH[Span[u8]] { V: a.AsSpan() };
+    return i32.From(G(b));
+}

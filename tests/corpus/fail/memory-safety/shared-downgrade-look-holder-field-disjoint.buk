@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 10:65
+// GetDisjointMut on a field of a Look holder is rejected with a located SEM202.
+module Main;
+struct P { X: u8; }
+struct Holder { Span: MutableSpan[P]; }
+func WS(v: MutView[P]) { v.X = 7; }
+func RP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v.X, }; }
+func F(h: Holder) { let indices: [usize; 2] = [0, 1]; var sel = h.Span.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; WS(sel[0]); }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    let h = Holder { Span: ps.AsMutableSpan() };
+    F(h);
+    return i32.From(RP(ps.AsSpan()));
+}

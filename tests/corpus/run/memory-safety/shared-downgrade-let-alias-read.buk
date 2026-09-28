@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// OD2b neighbour (BORROW-OWNERS-003): a local bound to a downgraded token may be read.
+module Main;
+struct Holder { Span: MutableSpan[u8]; }
+struct GH[T] { V: T; }
+func F(h: Holder): usize { let t = h.Span; return t.Count(); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; let h = Holder { Span: a.AsMutableSpan() }; let n = F(h); return 42; }

@@ -23,7 +23,6 @@ type internal LocalBinding =
       Type: TypeId
       Mutable: bool
       mutable Borrowed: bool
-      mutable SharedDowngrade: bool
       mutable Available: bool
       mutable Retirements: int
       mutable NoopEvidence: BoundExpression option
@@ -191,7 +190,6 @@ module internal BodyState =
                   Type = type'
                   Mutable = mutable'
                   Borrowed = false
-                  SharedDowngrade = false
                   Available = true
                   Retirements = 0
                   NoopEvidence = None
@@ -282,7 +280,6 @@ module internal BodyState =
               Type = failureType
               Mutable = false
               Borrowed = false
-              SharedDowngrade = false
               Available = true
               Retirements = 0
               NoopEvidence = None
@@ -384,7 +381,6 @@ module internal BodyState =
               Type = typeId
               Mutable = mutable'
               Borrowed = false
-              SharedDowngrade = false
               Available = true
               Retirements = 0
               NoopEvidence = None

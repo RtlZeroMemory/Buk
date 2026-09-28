@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// OD2b (BORROW-OWNERS-003 guard): a MutView field of a Look view struct is a shared downgrade
+// and cannot be lent by Look.
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+func WS(slot: MutView[P]) { slot.X = 7; }
+func F(h: HV) { WS(h.Slot); }
+export func Main(): i32 { return 42; }

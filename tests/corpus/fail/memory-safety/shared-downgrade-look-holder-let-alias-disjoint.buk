@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 10:81
+// GetDisjointMut through a `let` alias of a downgraded token: the receiver is not a mutable place, a located SEM202 (was infrastructure HIR026).
+module Main;
+struct P { X: u8; }
+struct Holder { Span: MutableSpan[P]; }
+func WS(v: MutView[P]) { v.X = 7; }
+func RP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v.X, }; }
+func F(h: Holder) { let t = h.Span; let indices: [usize; 2] = [0, 1]; var sel = t.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; WS(sel[0]); }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    let h = Holder { Span: ps.AsMutableSpan() };
+    F(h);
+    return i32.From(RP(ps.AsSpan()));
+}

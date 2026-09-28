@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// BORROW-OWNERS-003 D-2 (accepted, exit 42 before): the instance G[MutableSpan[u8]] lends a downgraded
+// token by Look to a read-only generic callee; concrete twin shared-downgrade-look-holder-read-only-callee.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+struct GH[T] { V: T; }
+func Peek[T](x: T): u8 { return 42; }
+func G[T](b: GH[T]): u8 { return Peek[T](b.V); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = GH[MutableSpan[u8]] { V: a.AsMutableSpan() };
+    return i32.From(G(b));
+}

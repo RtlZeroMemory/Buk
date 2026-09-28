@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// BR-81 negative: a non-generic library body lending a token reached through a Look container (rejected in the library build).
+module Main;
+import Lib.{Holder, Lend};
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    Lend(h, W);
+    return i32.From(a[0]);
+}

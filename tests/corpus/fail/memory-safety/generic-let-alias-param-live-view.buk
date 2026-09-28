@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// BORROW-OWNERS-003 (internal MIR032 before): `let y = x` binds a borrowed alias of the Look T
+// parameter; with T := MutableSpan the call lends m exclusively while r is live.
+// Item 1 with an alias: the generic binds its Look T parameter to a local and forwards the local.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Nop() { }
+func F[T](x: T, g: func(x: T)) { let y = x; g(y); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    F(m, W);
+    return i32.From(ReadS(r));
+}

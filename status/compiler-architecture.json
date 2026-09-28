@@ -610,7 +610,8 @@
         "src/Buk.Base/Primitives.fs",
         "src/Buk.Base/StructuralFingerprint.fs",
         "src/Buk.Base/BoundaryRelations.fs",
-        "src/Buk.Base/ArgumentAuthority.fs"
+        "src/Buk.Base/ArgumentAuthority.fs",
+        "src/Buk.Base/TokenReach.fs"
       ],
       "uses": [],
       "stateLifetime": "Immutable identity and relation vocabulary; no mutable compilation state. StructuralFingerprint caches reflection readers per CLR type for the process lifetime and keeps its encoder state per call.",
@@ -810,6 +811,7 @@
         "src/Buk.Semantics/Hir/HirLowering.fs",
         "src/Buk.Semantics/Hir/HirTypes.fs",
         "src/Buk.Semantics/Hir/HirBorrowedFacts.fs",
+        "src/Buk.Semantics/Hir/HirTokenReach.fs",
         "src/Buk.Semantics/Hir/HirRelations.fs",
         "src/Buk.Semantics/Hir/HirCallContracts.fs",
         "src/Buk.Semantics/Hir/HirExpressionVerification.fs",
@@ -913,6 +915,7 @@
         "src/Buk.Mir/MirMaterialization.fs",
         "src/Buk.Mir/BorrowModel.fs",
         "src/Buk.Mir/BorrowPlaces.fs",
+        "src/Buk.Mir/BorrowTokenReach.fs",
         "src/Buk.Mir/BorrowCalls.fs",
         "src/Buk.Mir/BorrowAffine.fs",
         "src/Buk.Mir/BorrowRecovery.fs",

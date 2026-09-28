@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// BORROW-OWNERS-003 (wrong code: exit 7 before): GetMutChecked through a moved token under a live view.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+struct P { X: u8; }
+struct HV { Slot: MutView[P]; }
+func RP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v.X, }; }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    let m = ps.AsMutableSpan();
+    let r = m.AsSpan();
+    let n = m;
+    let q = match n.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    q.X = 7;
+    return i32.From(RP(r));
+}

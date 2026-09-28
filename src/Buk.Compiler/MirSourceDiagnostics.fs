@@ -274,9 +274,15 @@ module internal MirSourceDiagnostics =
                     "SEM125",
                     $"conflicting call authority in {functionName}: the arguments of this call use {lentArgument} at the same time, and one of them changes, moves or exclusively borrows it",
                     "pass disjoint places, or evaluate one of the arguments in a separate statement"
-                | SharedTokenWrite ->
+                | SharedTokenWrite source ->
+                    let through =
+                        match source with
+                        | SharedTokenSource.LookParameter -> "a Look parameter"
+                        | SharedTokenSource.ImmutableLocal -> "an immutable local"
+                        | SharedTokenSource.SharedView -> "a View or Span"
+
                     "SEM202",
-                    $"shared access cannot lend a mutable view or span: {functionName} reaches the write token through a Look parameter",
+                    $"shared access cannot lend a mutable view or span: {functionName} reaches the write token through {through}",
                     "pass the write token itself, or the container by `change`"
                 | ReturnOutsideStatedRelation ->
                     "SEM358",

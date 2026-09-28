@@ -4,5 +4,6 @@
     <Compile Include="StructuralFingerprint.fs" />
     <Compile Include="BoundaryRelations.fs" />
     <Compile Include="ArgumentAuthority.fs" />
+    <Compile Include="TokenReach.fs" />
   </ItemGroup>
 </Project>

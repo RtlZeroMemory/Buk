@@ -131,7 +131,7 @@ module internal MirLowering =
             || not (requiresCleanup fieldType)
 
         let borrowedPatternLocals =
-            HirBorrowedFacts.borrowedPatternLocals unresolvedTypes builtins fixedArrays typeDefinitions body
+            HirBorrowedFacts.borrowedPatternLocals unresolvedTypes copyBound builtins fixedArrays typeDefinitions body
 
         let directPassing target =
             Map.tryFind target functionPassing |> Option.defaultValue []
@@ -3033,8 +3033,16 @@ module internal MirLowering =
                         if block.Terminator.IsSome then
                             None, nextActive
                         else
+                            // A local bound to a borrowed root is its borrowed alias (D-4,
+                            // GC4): the store reads the root instead of retiring it.
+                            let stored =
+                                if borrowedPatternLocals.Contains local then
+                                    value
+                                else
+                                    transferOwnedLocal value
+
                             addSourceInstruction origin block (MirDeclareLocal(local, mutable', value.Type))
-                            addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal value))
+                            addSourceInstruction origin block (MirStoreLocal(local, stored))
                             declareInScope local
 
                             // A Never initializer never produced a value: the rest is dead.
@@ -3056,28 +3064,46 @@ module internal MirLowering =
                         // Prepare checked addresses before the RHS. Static fields
                         // remain paths; an indexed root is retained as its MutView
                         // local, whose empty store path means the exact payload.
+                        let isMutView typeId =
+                            (Map.tryFind typeId typeDefinitions
+                             |> Option.exists (fun definition ->
+                                 match definition.Kind with
+                                 | HirMutView _ -> true
+                                 | _ -> false))
+                            || (Map.tryFind typeId typeApplications
+                                |> Option.exists (fun application -> application.TemplateTypeId = builtins.MutView))
+
+                        // A MutView the store path reads through is materialized as the
+                        // store's root carrier (an empty store path means its payload).
+                        let carrier (block: BlockDraft) (address: HirExpression) =
+                            let block, address = lowerExpression block address
+
+                            if block.Terminator.IsSome then
+                                block, None
+                            else
+                                let local = allocateLocal ()
+                                addSourceInstruction origin block (MirDeclareLocal(local, false, address.Type))
+                                addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal address))
+                                block, Some local
+
+                        // A store through a MutView writes its referent: a MutView read out
+                        // of any holder (not only a MutView local) is the store's root, so
+                        // the write is a use of that token (OD2b).
                         let rec place (block: BlockDraft) path (target: HirExpression) =
                             match target.Kind with
                             | HirLocal local -> block, Some(local, path)
-                            | HirField(receiver, field) -> place block ((receiver.Type, field) :: path) receiver
-                            | _ when
-                                (Map.tryFind target.Type typeDefinitions
-                                 |> Option.exists (fun definition ->
-                                     match definition.Kind with
-                                     | HirMutView _ -> true
-                                     | _ -> false))
-                                || (Map.tryFind target.Type typeApplications
-                                    |> Option.exists (fun application -> application.TemplateTypeId = builtins.MutView))
+                            | HirField(receiver, field) when
+                                isMutView receiver.Type
+                                && (match receiver.Kind with
+                                    | HirLocal _ -> false
+                                    | _ -> true)
                                 ->
-                                let block, address = lowerExpression block target
-
-                                if block.Terminator.IsSome then
-                                    block, None
-                                else
-                                    let local = allocateLocal ()
-                                    addSourceInstruction origin block (MirDeclareLocal(local, false, address.Type))
-                                    addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal address))
-                                    block, Some(local, path)
+                                let block, root = carrier block receiver
+                                block, root |> Option.map (fun local -> local, (receiver.Type, field) :: path)
+                            | HirField(receiver, field) -> place block ((receiver.Type, field) :: path) receiver
+                            | _ when isMutView target.Type ->
+                                let block, root = carrier block target
+                                block, root |> Option.map (fun local -> local, path)
                             | _ -> block, None
 
                         let afterTarget = afterExpression active target
@@ -4072,6 +4098,11 @@ module internal MirLowering =
                    |> List.map (fun origin -> origin.FunctionId, origin.LocalId)))
             |> List.distinct
 
+        let sourcePatternLocals =
+            ((hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies)
+            |> List.collect (fun body -> Hir.bodyPatternLocals body |> List.map (fun local -> body.FunctionId, local))
+            |> List.distinct
+
         let unsafeCalls =
             (hir.FunctionTemplates |> List.map (fun template -> template.Body)) @ hir.Bodies
             |> List.collect (fun body -> body.UnsafeCalls |> List.map (fun site -> body.FunctionId, site))
@@ -4624,6 +4655,7 @@ module internal MirLowering =
                 )
               SourceBlocks = sourceBlocks
               SourceLocals = sourceLocals
+              SourcePatternLocals = sourcePatternLocals
               SourcePoints = sourcePoints
               UnsafeEvidence = unsafeEvidence
               UnsafeCalls = unsafeCalls

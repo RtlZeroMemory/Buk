@@ -27,6 +27,7 @@ module internal MirCleanupVerification =
     let borrowedLocals
         expectedPhase
         (genericParameterTypes: Set<TypeId>)
+        (copyBound: CopyBounds<TypeId>)
         (builtins: BuiltinTypes)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
@@ -44,7 +45,7 @@ module internal MirCleanupVerification =
             |> Map.ofList
 
         let isCopy typeId =
-            isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays CopyBounds.concrete typeId
+            isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays copyBound typeId
 
         let isBorrowedType typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
@@ -52,14 +53,13 @@ module internal MirCleanupVerification =
             | Some(MirMutView _) -> true
             | _ -> not (isCopy typeId)
 
+        // A Look parameter of an unproven type parameter is borrowed like a non-Copy
+        // value, and so is a local bound to one (GC4); a `requires T: Copy` bound proves
+        // the value Copy, so a binding of it is a copy.
         let direct =
             function'.Parameters
             |> List.choose (fun parameter ->
-                if
-                    parameter.Mode = Look
-                    && isBorrowedType parameter.Type
-                    && not (expectedPhase = SemanticGeneric && genericParameterTypes.Contains parameter.Type)
-                then
+                if parameter.Mode = Look && isBorrowedType parameter.Type then
                     Some parameter.LocalId
                 else
                     None)
@@ -123,13 +123,14 @@ module internal MirCleanupVerification =
     let borrowedOwnershipLocals
         expectedPhase
         (genericParameterTypes: Set<TypeId>)
+        (copyBound: CopyBounds<TypeId>)
         (builtins: BuiltinTypes)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         (function': MirFunction)
         =
         let borrowed =
-            borrowedLocals expectedPhase genericParameterTypes builtins typeDefinitions fixedArrays function'
+            borrowedLocals expectedPhase genericParameterTypes copyBound builtins typeDefinitions fixedArrays function'
 
         let changeRoots =
             function'.Parameters
@@ -1053,6 +1054,7 @@ module internal MirCleanupVerification =
                         borrowedLocals
                             expectedPhase
                             genericParameterTypes
+                            retirementFacts.CopyBound
                             builtins
                             effectiveTypeDefinitions
                             retirementFacts.FixedArrays
@@ -1061,6 +1063,8 @@ module internal MirCleanupVerification =
                     let validBorrowedPatternProjection (value: MirValue) =
                         not (retirementCopy value.Type)
                         && (match value.Kind with
+                            // A local bound to a borrowed root is its alias (D-4).
+                            | MirLoadLocal local -> borrowedPatternLocals.Contains local
                             | MirField _
                             | MirCasePayload _ ->
                                 projectionRoot value

@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// OD2b neighbour (BORROW-OWNERS-003): a tuple binding out of a Look tuple reads its elements; a
+// borrowed tuple is read element by element, not consumed.
+module Main;
+func F(p: (MutableSpan[u8], MutableSpan[u8])): usize { let (s, n) = p; return s.Count() + n.Count(); }
+export func Main(): i32
+{
+    var a: [u8; 40] = [1; 40];
+    var b: [u8; 2] = [1; 2];
+    let p = (a.AsMutableSpan(), b.AsMutableSpan());
+    if F(p) == 42 { return 42; }
+    return 1;
+}

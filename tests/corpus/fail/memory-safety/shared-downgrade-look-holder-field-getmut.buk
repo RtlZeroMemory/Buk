@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// OD2b (BORROW-OWNERS-003 guard): GetMutChecked on a token field of a Look container is rejected.
+module Main;
+struct Holder { Span: MutableSpan[u8]; }
+func F(h: Holder) { let v = match h.Span.GetMutChecked(0) { .Some(x) => x, .None => trap, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    F(h);
+    return i32.From(a[0]);
+}

@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 17:5
+// The view's loans follow a moved owned array: lending the new owner by change
+// under the live view is rejected.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: OwnedArray[i32]; }
+func Poke(change h: H) { h.A.Set(0, 5) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    let v = arr.AsSpan();
+    var h = H { A: take arr };
+    Poke(change h);
+    return Head(v);
+}

@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// OD2b D-2 (BORROW-OWNERS-003 guard): a Look pass of a downgraded token is rejected even when the
+// callee only reads; read it through its shared form instead (shared-downgrade-read-*).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+func Peek(x: MutableSpan[u8]): u8 { return 42; }
+func F(h: Holder): u8 { return Peek(h.Span); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    return i32.From(F(h));
+}

@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// OD2b forwarding neighbour (BORROW-OWNERS-003): a Change container's token lent to a callable writes.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func F(change h: Holder, g: func(x: MutableSpan[u8])) { g(h.Span); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { Span: a.AsMutableSpan() };
+    F(change h, W);
+    return i32.From(a[0]);
+}

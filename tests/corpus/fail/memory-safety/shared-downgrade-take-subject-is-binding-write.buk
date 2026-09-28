@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 9:41
+// A pattern binding out of an owned (take) subject is still an immutable holder when it is not a token (review fix 3).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+union MH { None, Some(Holder) }
+func F(take o: MH) { if o is .Some(v) { W(v.Span); } }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    F(.Some(Holder { Span: a.AsMutableSpan() }));
+    return i32.From(a[0]);
+}

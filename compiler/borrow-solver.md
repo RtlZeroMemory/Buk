@@ -1036,6 +1036,80 @@ argument token move to the call; BORROW-OWNERS-002's acceptance lists them
   executable capsule it is the consumer's own diagnostic (the capsule is valid; the
   conflict comes from the consumer's type argument).
 
+## Write-token reach: the shared downgrade (BORROW-OWNERS-003)
+
+OD2b: a directly held `MutView` or `MutableSpan` passed by Look lends exclusive
+referent authority; a token reached through shared access to a containing value
+(a Look parameter or capture that is not itself a token, an immutable `let` or
+`use` local that is not a token, a field, element or referent read through a
+`View` or `Span`) is a shared downgrade. It has no write authority and regains
+none through aliases, generics, callables or `.bki`.
+
+### As implemented (S3)
+
+- **One definition.** `TokenReach` (`src/Buk.Base/TokenReach.fs`) closes a
+  body's downgraded locals over its stores and answers any value's reach
+  (`Direct` or `Shared` of a `SharedTokenSource`) through a layer's step view
+  (`Local`, `Through`, `Join`, `SharedViewRead`, `Fresh`) and holder view
+  (`LookHolder`, `ImmutableHolder`, `UniqueHolder`). Only a pattern binding
+  moves its value: a token bound out of an owned immutable holder keeps full
+  authority. Every other store, a lowering temporary's included (a
+  MutView field-store carrier, a match result), carries the reach of what it
+  reads. An immutable non-token pattern binding is an immutable holder, as a
+  `let` is (D-5).
+- **MIR is the producer of the user diagnostic.** `BorrowTokenReach` adapts a
+  `MirFunction` (instance types, so a `T := MutableSpan` parameter is a direct
+  token and a `Holder[T]` Look parameter a shared holder) and
+  `MirBorrow.verifyBoundaryLoans` asks it for the first write-authority use of a
+  Shared token before the conflict solve: any pass or capture (Look lends it
+  exclusively; Change and Take give its write authority), `SplitAtMut`,
+  `GetMutChecked`, `GetDisjointMut`, an exclusive subslice, mutable iteration,
+  and a field store through a MutView. It is SEM202 (`SharedTokenWrite`),
+  located at the use, and the message names the shared source. Holders come
+  from the source's `let` and `use` locals and pattern bindings
+  (`BoundaryLoanProgram.DeclaredLocals` and `PatternLocals`, the latter from the
+  authority-bound `MirBody.SourcePatternLocals`), so a lowering temporary is
+  never an immutable holder. Reads stay open: a
+  downgraded token is read through its shared form (`AsSpan()`, `GetChecked`,
+  `Count`).
+- **The binder decides nothing.** `sharedDowngrade`, `sharedContainer`,
+  `markReachedAuthority` and `LocalBinding.SharedDowngrade` are deleted, and
+  with them M8's `sharedParameters`/`sharedRoots` in `BorrowAccesses`;
+  `addLentTokenWrite` only adds the lent token's write access. The binder's
+  mutability rule (a `let` span cannot be split or indexed mutably) stays, and
+  `GetDisjointMut` outside Std.Kernel (the Std function taking `change span`)
+  needs a mutable receiver place: SEM202 instead of the infrastructure HIR026
+  an immutable receiver used to reach.
+- **D-2.** A Look pass or capture of a Shared token is SEM202 whatever the
+  callee's summary says: a downgrade has nothing exclusive to lend. Generic
+  instances now agree with concrete code.
+- **D-3.** A retiring transfer (`let n = m`, a struct, tuple or case field, an
+  assignment, a return) is a move access of its place, so a live loan of the
+  moved token meets the move. An owned array is exempt: its heap elements stay
+  put, and the loans of its backing follow it to its new owner, so a write
+  through the new owner under a live view still conflicts
+  (`owned-array-move-live-view-write`) while reads beside the view are fine.
+  `Channel.Create` relies on the exemption (its ring's raw pointer loan stays
+  live across `Storage: take slots`).
+- **D-4.** A `let` of a borrowed root is a borrowed alias in MIR lowering too
+  (non-retiring). A Look parameter of a type parameter is borrowed like a
+  non-Copy value (`HirBorrowedFacts`, `MirCleanupVerification.borrowedLocals`)
+  unless a `requires T: Copy` bound proves it Copy: a binding of a Copy value is
+  a copy. A `let` alias of a write-token local is an exclusive reborrow of it
+  (`MirFacts.lendsHeldWriteToken`, as a token read out of a held field is), so
+  the alias and its root never write while the other's views are live, and two
+  lent arguments naming one token through an alias meet the argument rule
+  (SEM125).
+- **D-5.** The immutable-holder rule applies in generic instances too.
+- **D-6.** A raw pointer made by `AsPointer` of a downgraded token is the unsafe
+  block's obligation (for BORROW-RE-REVIEW-001).
+- **Lowering.** A field store through a MutView held in any holder materializes
+  the MutView as the store's root carrier, so the store is a use of the token.
+- **Capsules.** `HirOwnershipVerification.verifySharedDowngrade` runs
+  `HirTokenReach.firstSharedWrite` on imported executable-capsule bodies
+  (`importedGenericBodyWithFacts`, S2's gate): HIR086 fails closed
+  (`SharedDowngradeTests` checks HIR086 and MIR agree on the same bodies).
+
 ## Owner decisions for BA6 and story 2
 
 | # | Decision | Recommended default |
@@ -1246,10 +1320,14 @@ scope.
 
 Write-token authority (a directly held `MutView` or `MutableSpan` lends
 exclusive referent authority; one reached through shared access is a shared
-downgrade) is decided by the binder. HIR verification does not yet re-derive the
-downgrade: HIR admits exclusive subviews of any local token. Capsule bodies reach HIR
-under their authenticated hash, so this relies on the producing binder; recording
-the downgrade on HIR locals is the missing independent check.
+downgrade) has one definition, `TokenReach` (BORROW-OWNERS-003). MIR
+(`BorrowTokenReach`) reports the user's SEM202 on every body, generic instances
+included; the binder no longer decides it. HIR re-derives the same fact
+(`HirTokenReach`) on imported executable-capsule HIR only, which the consumer's
+binder never saw: a capsule body with a write-authority use of a downgraded
+token is HIR086, an invalid imported fact that fails closed (owner decision 9).
+Source HIR is left to MIR, since HIR verification runs first and would turn the
+located SEM202 into an infrastructure failure.
 
 ## Meta boundary
 

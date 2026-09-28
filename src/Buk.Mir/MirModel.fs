@@ -984,11 +984,11 @@ type MirSourceRule =
     /// Conflicting call authority (SEM125): two facts of one call's arguments over
     /// overlapping places conflict under the one argument rule (ArgumentAuthority).
     | ArgumentBorrowConflict
-    /// A write token lent by Look (to a callee or a closure) that the function reaches
-    /// through a Look parameter that is not itself a token: a shared downgrade, which
-    /// cannot regain write authority (OD2b). The binder rejects it in concrete code; a
-    /// generic instance reaches MIR with it once substitution made the value a token.
-    | SharedTokenWrite
+    /// A use that needs write authority (a Look pass or capture, an exclusive split,
+    /// subslice, GetMutChecked or iteration, a store through a MutView) of a write token
+    /// the function reached through shared access: a shared downgrade, which cannot
+    /// regain write authority (OD2b, BorrowTokenReach).
+    | SharedTokenWrite of SharedTokenSource
     /// A return of a body whose stated result relation does not cover what it returns
     /// (P6 of decision BA6, formerly HIR's pinned-relation check).
     | ReturnOutsideStatedRelation
@@ -1087,6 +1087,7 @@ type UncheckedMir =
       SourceMapProof: SourceMapProof
       SourceBlocks: (FunctionId * BlockId * int) list
       SourceLocals: (FunctionId * LocalId) list
+      SourcePatternLocals: (FunctionId * LocalId) list
       SourcePoints: MirSourcePoint list
       UnsafeEvidence: (FunctionId * BlockId * int * UnsafeReconstructionEvidence) list
       UnsafeCalls: (FunctionId * HirUnsafeCallSite) list
@@ -1171,6 +1172,7 @@ type internal EventEffectAuthority =
       UnsafeTargets: Map<FunctionId, Map<HirUnsafeCallTarget, int>>
       SourceBlocks: (FunctionId * BlockId * int) list
       SourceLocals: (FunctionId * LocalId) list
+      SourcePatternLocals: (FunctionId * LocalId) list
       SourcePoints: MirSourcePoint list
       FunctionOrigins: MirFunctionOrigin list
       LocalOrigins: MirLocalOrigin list

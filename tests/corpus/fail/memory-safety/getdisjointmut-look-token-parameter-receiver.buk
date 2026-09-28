@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 9:73
+// GetDisjointMut takes `change span`: a Look token parameter is not a mutable place (located SEM202, was HIR026).
+module Main;
+struct P { X: u8; }
+func WS(v: MutView[P]) { v.X = 7; }
+func RP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v.X, }; }
+func F(s: MutableSpan[P]) { let indices: [usize; 2] = [0, 1]; var sel = s.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; WS(sel[0]); }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    F(ps.AsMutableSpan());
+    return i32.From(RP(ps.AsSpan()));
+}

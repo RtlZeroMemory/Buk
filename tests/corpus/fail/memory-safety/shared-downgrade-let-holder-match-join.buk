@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 12:5
+// A match result (a lowering temporary) keeps the reach of its arms: a token read out of a `let` holder stays shared (review fix 1).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    W(match 0 { 0 => h.Span, _ => trap, });
+    return i32.From(a[0]);
+}

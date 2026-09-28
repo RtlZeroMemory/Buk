@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// OD2b (BORROW-OWNERS-003 guard): a taken token stored in a `let` holder is read through shared access;
+// concrete twin of the generic staged case generic-let-holder-token.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder[T] { V: T; }
+func G(take t: MutableSpan[u8], g: func(x: MutableSpan[u8])) { let h = Holder[MutableSpan[u8]] { V: t }; g(h.V); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    G(take m, W);
+    return i32.From(a[0]);
+}

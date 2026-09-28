@@ -112,12 +112,11 @@ type OwnershipDefinitionGateTests() =
             @"\bCopyBounds\.concrete\b"
             (fun file -> file <> "src/Buk.Semantics/SemanticModel.fs")
             [ "src/Buk.Mir/BorrowIssue.fs", 1
-              "src/Buk.Mir/MirCleanupVerification.fs", 2
+              "src/Buk.Mir/MirCleanupVerification.fs", 1
               "src/Buk.Mir/MirFacts.fs", 2
               "src/Buk.Mir/MirMaterialization.fs", 1
               "src/Buk.Semantics/Binding/FunctionSummaries.fs", 1
               "src/Buk.Semantics/Hir/HirAuthority.fs", 1
-              "src/Buk.Semantics/Hir/HirBorrowedFacts.fs", 1
               "src/Buk.Semantics/Hir/HirCallContracts.fs", 5
               "src/Buk.Semantics/Hir/HirOwnershipVerification.fs", 4
               "src/Buk.Semantics/Hir/HirTypes.fs", 4

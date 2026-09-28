@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// BORROW-OWNERS-003 (accepted before): lending a token read out of a shared Span element.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func G(xs: Span[MutableSpan[u8]]) { W(match xs.GetChecked(0) { .Some(x) => x, .None => trap, }); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let ts: [MutableSpan[u8]; 1] = [a.AsMutableSpan()];
+    G(ts.AsSpan());
+    return 42;
+}

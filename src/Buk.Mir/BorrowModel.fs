@@ -63,6 +63,14 @@ type internal BoundaryLoanProgram =
       // The locals a source declares (parameters and statement locals); every other
       // local is a compiler temporary.
       SourceLocals: Set<FunctionId * LocalId>
+      // The statement locals (`let`, `use`) the source declares in each function,
+      // generic instances included through their application's local map: the
+      // immutable holders of the shared downgrade (BorrowTokenReach).
+      DeclaredLocals: Map<FunctionId, Set<LocalId>>
+      // The locals a source pattern (`is`, `match`) binds in each function, mapped the
+      // same way: an immutable non-token binding is an immutable holder too, and only a
+      // retiring pattern binding moves (BorrowTokenReach).
+      PatternLocals: Map<FunctionId, Set<LocalId>>
       // The SemanticGeneric templates: one may leave its result undescribed for its
       // applications to complete (P3c).
       Templates: Set<FunctionId>
@@ -276,10 +284,45 @@ module internal BorrowModel =
         (conformances: MirConformance list)
         (contractStates: Map<FunctionId, MirContractStates>)
         (sourceLocals: Set<FunctionId * LocalId>)
+        (patternLocals: Set<FunctionId * LocalId>)
+        (applications: MirFunctionApplication list)
         (templates: Set<FunctionId>)
         (typeParameters: Set<TypeId>)
         (copyBound: CopyBounds<TypeId>)
         : BoundaryLoanProgram =
+        // A function's locals, a generic instance's mapped from its template.
+        let perFunction (locals: Set<FunctionId * LocalId>) =
+            let direct =
+                locals
+                |> Seq.groupBy fst
+                |> Seq.map (fun (functionId, locals) -> functionId, locals |> Seq.map snd |> Set.ofSeq)
+                |> Map.ofSeq
+
+            applications
+            |> List.fold
+                (fun mapped (application: MirFunctionApplication) ->
+                    match Map.tryFind application.TemplateFunctionId direct with
+                    | Some locals ->
+                        let localIds = Map.ofList application.LocalIds
+
+                        let instance =
+                            locals
+                            |> Set.map (fun local -> Map.tryFind local localIds |> Option.defaultValue local)
+
+                        Map.add application.FunctionId instance mapped
+                    | None -> mapped)
+                direct
+
+        let declaredLocals =
+            let parameters =
+                functions
+                |> Map.toSeq
+                |> Seq.collect (fun (functionId, function') ->
+                    function'.Parameters |> Seq.map (fun parameter -> functionId, parameter.LocalId))
+                |> Set.ofSeq
+
+            perFunction (Set.difference sourceLocals parameters)
+
         let relationCatalog =
             MirRelationInference.catalogWithWork ignore builtins typeDefinitions fixedArrays
 
@@ -296,6 +339,8 @@ module internal BorrowModel =
           Conformances = conformances
           ContractStates = contractStates
           SourceLocals = sourceLocals
+          DeclaredLocals = declaredLocals
+          PatternLocals = perFunction patternLocals
           Templates = templates
           TypeParameters = typeParameters
           CopyBound = copyBound

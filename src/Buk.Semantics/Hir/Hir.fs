@@ -14,6 +14,7 @@ module Hir =
     let closureEnvironmentTypes = HirFacts.closureEnvironmentTypes
     let expressionStops = HirFacts.expressionStops
     let bodyLocals = HirFacts.bodyLocals
+    let bodyPatternLocals = HirFacts.bodyPatternLocals
     let bodyTypes = HirFacts.bodyTypes
     let bodyClosureFields = HirFacts.bodyClosureFields
     let bodyCallTargets = HirFacts.bodyCallTargets

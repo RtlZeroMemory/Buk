@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// BORROW-OWNERS-003 (internal MIR032 before): an unused let alias of a Look T parameter.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct GH[T] { V: T; }
+func G[T](x: T) { let y = x; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; let m = a.AsMutableSpan(); G(m); return 42; }

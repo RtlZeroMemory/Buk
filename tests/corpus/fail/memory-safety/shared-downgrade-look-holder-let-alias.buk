@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// OD2b aliases (BORROW-OWNERS-003 guard): a local bound to a token read through a Look container
+// stays a shared downgrade and cannot be lent by Look.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func F(h: Holder) { let t = h.Span; W(t); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    F(h);
+    return i32.From(a[0]);
+}

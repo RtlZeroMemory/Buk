@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// OD2b callables (BORROW-OWNERS-003 guard): a closure that captures the Look container
+// reaches the token through a shared capture and cannot lend it.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Invoke(f: scoped func()) { f(); }
+struct Holder { Span: MutableSpan[u8]; }
+func F(h: Holder) { Invoke(|| W(h.Span)); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    F(h);
+    return i32.From(a[0]);
+}

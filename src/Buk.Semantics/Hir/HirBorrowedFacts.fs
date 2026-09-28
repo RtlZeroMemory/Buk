@@ -14,13 +14,14 @@ open Buk.Base
 module HirBorrowedFacts =
     let borrowedPatternLocals
         (genericParameterTypes: Set<TypeId>)
+        (copyBound: CopyBounds<TypeId>)
         (builtins: BuiltinTypes)
         (fixedArrays: Map<TypeId, HirFixedArray>)
         (typeDefinitions: Map<TypeId, HirTypeDefinition>)
         (body: HirBody)
         =
         let dispositionCopy =
-            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
+            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, copyBound)
 
         let isBorrowedType typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
@@ -34,14 +35,13 @@ module HirBorrowedFacts =
             | Some(HirMutView _) -> true
             | _ -> false
 
+        // A Look parameter of an unproven type parameter is borrowed like a non-Copy
+        // value, and so is a local bound to one (GC4): `let y = x` is its alias. A
+        // `requires T: Copy` bound proves the value Copy: a binding of it is a copy.
         let direct =
             body.Parameters
             |> List.choose (fun parameter ->
-                if
-                    parameter.Mode = Look
-                    && isBorrowedType parameter.Type
-                    && not (genericParameterTypes.Contains parameter.Type)
-                then
+                if parameter.Mode = Look && isBorrowedType parameter.Type then
                     Some parameter.LocalId
                 else
                     None)
@@ -157,13 +157,14 @@ module HirBorrowedFacts =
 
     let borrowedOwnershipLocals
         (genericParameterTypes: Set<TypeId>)
+        (copyBound: CopyBounds<TypeId>)
         (builtins: BuiltinTypes)
         (fixedArrays: Map<TypeId, HirFixedArray>)
         (typeDefinitions: Map<TypeId, HirTypeDefinition>)
         (body: HirBody)
         =
         let borrowed =
-            borrowedPatternLocals genericParameterTypes builtins fixedArrays typeDefinitions body
+            borrowedPatternLocals genericParameterTypes copyBound builtins fixedArrays typeDefinitions body
 
         let changeRoots =
             body.Parameters

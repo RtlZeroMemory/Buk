@@ -1,0 +1,3 @@
+module Lib;
+export struct Holder { Span: MutableSpan[u8]; }
+export func Lend(h: Holder, g: func(x: MutableSpan[u8])) { g(h.Span); }

@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// BR-81 positive: a library generic reaching the token through a Change container forwards write authority.
+module Main;
+import Lib.{Holder, G};
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b = Holder[MutableSpan[u8]] { V: a.AsMutableSpan() };
+    G(change b, W);
+    return i32.From(a[0]);
+}

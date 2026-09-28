@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// A shared view of a `let` alias of a Look token keeps the alias's reborrow live:
+// writing through the root under it is rejected (it exited 7).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func F(w: MutableSpan[u8]): u8 { let t = w; let r = t.AsSpan(); W(w); return ReadS(r); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; return i32.From(F(a.AsMutableSpan())); }

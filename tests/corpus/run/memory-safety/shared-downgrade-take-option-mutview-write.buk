@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// A MutView bound out of an owned (take) Option keeps its write authority: the
+// positive neighbour of fail/memory-safety/shared-downgrade-look-option-mutview-write.
+module Main;
+import Std.Kernel.{Option};
+struct P { X: u8; }
+func Pair(take a: Option[MutView[P]], take b: Option[MutView[P]]): i32
+{
+    if a is .Some(x) { x.X = 7; }
+    var seen: u8 = 9;
+    if b is .Some(y) { seen = y.X; }
+    return i32.From(seen);
+}
+export func Main(): i32
+{
+    var arr: [P; 4] = [P { X: 42 }; 4];
+    let a = arr.GetMutChecked(0);
+    let b = arr.GetMutChecked(1);
+    if Pair(take a, take b) != 42 { return 1; }
+    return i32.From(arr[0].X);
+}

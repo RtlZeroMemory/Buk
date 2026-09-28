@@ -276,6 +276,41 @@ module internal HirFacts =
         (body.Parameters |> List.map _.LocalId) @ statements body.Statements
         |> List.distinct
 
+    /// Every expression of a body's statements, each operand included.
+    let bodyExpressions (body: HirBody) =
+        let rec tree (expression: HirExpression) =
+            expression :: (HirExpression.children expression |> List.collect tree)
+
+        let rec statements values =
+            values
+            |> List.collect (function
+                | HirLocalDeclaration(_, _, value, _)
+                | HirAssignment(_, value, _)
+                | HirExpressionStatement(value, _)
+                | HirReturn(_, value, _)
+                | HirUse(_, _, _, value, _) -> tree value
+                | HirFieldAssignment(target, value, _) -> tree target @ tree value
+                | HirIf(condition, yes, no, _) -> tree condition @ statements yes @ statements no
+                | HirWhile(condition, nested, _) -> tree condition @ statements nested
+                | HirLoop(nested, _)
+                | HirAwaitFor(nested, _)
+                | HirBlock(nested, _) -> statements nested
+                | HirBreak _
+                | HirContinue _
+                | HirDefer _ -> [])
+
+        statements body.Statements
+
+    /// The locals a source pattern binds: each binding of an `is` or `match` pattern.
+    let bodyPatternLocals (body: HirBody) =
+        bodyExpressions body
+        |> List.collect (fun expression ->
+            match expression.Kind with
+            | HirIs(_, _, pattern, _, _) -> patternLocals pattern
+            | HirMatch(_, _, arms, _) -> arms |> List.collect (fun arm -> patternLocals arm.Pattern)
+            | _ -> [])
+        |> List.distinct
+
     let bodyTypes (body: HirBody) =
         let rec expression (value: HirExpression) =
             let types =

@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 8:29
+// A match result keeps the reach of its arms: a token read through a Look holder stays shared (review fix 1).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func F(h: Holder, c: i32) { W(match c { 0 => h.Span, _ => trap, }); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    F(h, 0);
+    return i32.From(a[0]);
+}

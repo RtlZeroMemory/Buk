@@ -35,6 +35,11 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
 - Every directory beside `audit/` holds hand-written regressions: the S3
   sample runs all of them ([below](#the-s3-sample)), so a new one needs no
   registration.
+- `o3/`: the source-free programs of [BORROW-OWNERS-003](../../roadmap/slices/BORROW-OWNERS-003.md)
+  (BR-81 through `.bki`): a library generic, callable or closure that forwards a
+  directly held token or a Change container's token keeps its write (`sf1`,
+  `sf3`, `sf4`), and one that reaches the token through a Look container is
+  SEM202 (`sf2`, `sf5`). Run them with `-Path tests/borrow-matrix/o3`.
 - `holes.json`: the audit's holes H-01 to H-26 with their severity, owning spec
   and story slice, so a run can report by hole and by slice.
 

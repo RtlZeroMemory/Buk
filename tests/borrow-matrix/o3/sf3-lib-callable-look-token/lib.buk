@@ -1,0 +1,2 @@
+module Lib;
+export func F(s: MutableSpan[u8], g: func(x: MutableSpan[u8])) { g(s); }

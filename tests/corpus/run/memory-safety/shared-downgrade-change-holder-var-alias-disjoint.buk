@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// Positive neighbour: GetDisjointMut through a `var` alias of a Change-held token writes.
+module Main;
+struct P { X: u8; }
+struct Holder { Span: MutableSpan[P]; }
+func WS(v: MutView[P]) { v.X = 7; }
+func RP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v.X, }; }
+func F(change h: Holder) { var t = h.Span; let indices: [usize; 2] = [0, 1]; var sel = t.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; WS(sel[0]); }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    var h = Holder { Span: ps.AsMutableSpan() };
+    F(change h);
+    return i32.From(RP(ps.AsSpan()));
+}

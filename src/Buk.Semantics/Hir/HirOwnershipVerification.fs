@@ -1839,6 +1839,18 @@ module internal HirOwnershipVerification =
         { GenericParameterTypes = genericParameterTypes }
 
 
+    // The OD2b shared downgrade on imported executable-capsule HIR, which this package's
+    // binder never saw: a write-authority use of a token reached through shared access is
+    // an invalid imported fact and fails closed (owner decision 9). Source HIR is left to
+    // MIR (BorrowTokenReach), whose located SEM202 the user sees; both read TokenReach.
+    let private verifySharedDowngrade context verifyingBody (body: HirBody) =
+        if not (HirExpressionVerification.importedGenericBodyWithFacts context verifyingBody) then
+            Ok()
+        else
+            match HirTokenReach.firstSharedWrite context.TypeDefinitions body with
+            | Some _ -> Error "HIR086 write authority through a shared downgrade of a write token"
+            | None -> Ok()
+
     let verifyBody (context: HirBodyVerificationContext) (body: HirBody) =
         let builtins = context.Builtins
         let fixedArrays = context.FixedArrays
@@ -1981,5 +1993,6 @@ module internal HirOwnershipVerification =
                 else
                     Ok())
             |> Result.bind (fun _ -> verifyDeferredLiveness Set.empty body.Statements)
+            |> Result.bind (fun _ -> verifySharedDowngrade context verifyingBody body)
             |> Result.mapError id
             |> Result.map ignore

@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Moving an owned array under a live shared view is fine (its heap backing is
+// stable), and reading through the new owner beside the view is fine: the
+// positive neighbour of fail/memory-safety/owned-array-move-live-view-write.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: OwnedArray[i32]; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    let v = arr.AsSpan();
+    let h = H { A: take arr };
+    let r = Head(h.A.AsSpan());
+    return Head(v) + r - 42;
+}

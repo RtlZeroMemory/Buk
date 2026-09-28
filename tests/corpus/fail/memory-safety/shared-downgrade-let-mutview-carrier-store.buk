@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// A field store through a MutView held by an immutable `let` holder is a shared downgrade (OD2b): the store carrier temporary keeps the holder's reach (review fix 1).
+module Main;
+struct P { X: u8; }
+func RP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v.X, }; }
+view struct HV { Slot: MutView[P]; }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    var m = ps.AsMutableSpan();
+    let k = HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } };
+    k.Slot.X = 7;
+    return i32.From(RP(ps.AsSpan()));
+}

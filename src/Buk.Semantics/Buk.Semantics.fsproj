@@ -73,6 +73,7 @@
     <Compile Include="Hir/HirLowering.fs" />
     <Compile Include="Hir/HirTypes.fs" />
     <Compile Include="Hir/HirBorrowedFacts.fs" />
+    <Compile Include="Hir/HirTokenReach.fs" />
     <Compile Include="Hir/HirRelations.fs" />
     <Compile Include="Hir/HirCallContracts.fs" />
     <Compile Include="Hir/HirExpressionVerification.fs" />

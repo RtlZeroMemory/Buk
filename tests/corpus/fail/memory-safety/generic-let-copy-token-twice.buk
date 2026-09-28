@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125
+// BORROW-OWNERS-003 (internal MIR015 before; S2 staged found-generic-token-let-copy-mir015): the alias `second`
+// and `w` are one directly held token lent twice by Look (BR-80, f(w, w)).
+module Main;
+struct P { X: u8; }
+func Both(first: MutableSpan[P], second: MutableSpan[P]): i32
+{
+    let a = match first.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+    let b = match second.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+    a.X = 40;
+    b.X = 2;
+    return 0;
+}
+func Forward[T](w: T, call: func(T, T): i32): i32 { let second = w; return call(w, second); }
+export func Main(): i32
+{
+    var values: [P; 4] = [P { X: 0 }; 4];
+    let w = values.AsMutableSpan();
+    let r = Forward[MutableSpan[P]](w, Both);
+    return 42 + r;
+}

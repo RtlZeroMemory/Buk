@@ -269,6 +269,24 @@ module internal MirBorrow =
               OwnerPaths = ownerPathState
               RepeatedAllocations = repeatedAllocations }
 
+        // A use that needs write authority from a downgraded token is the user's SEM202
+        // (OD2b); the solve still runs, but reports the rule instead of conflicts.
+        BorrowTokenReach.firstSharedWrite
+            typeDefinitions
+            (Map.tryFind function'.FunctionId program.DeclaredLocals
+             |> Option.defaultValue Set.empty)
+            (Map.tryFind function'.FunctionId program.PatternLocals
+             |> Option.defaultValue Set.empty)
+            function'
+        |> Option.iter (fun (location, local, source) ->
+            RecoveryProblem.setRule
+                recoveryProblem
+                { Rule = SharedTokenWrite source
+                  FunctionId = function'.FunctionId
+                  Location = Some location
+                  SourceLocal = local }
+                "MIR067 a write token reached through shared access lends no write authority")
+
         solveAccesses originFacts recoveryFacts collectedLoans accessFacts entries
 
     let boundaryConflicts
@@ -320,6 +338,8 @@ module internal MirBorrow =
                     body.Conformances
                     contractStates
                     (Set.ofList body.SourceLocals)
+                    (Set.ofList body.SourcePatternLocals)
+                    body.FunctionApplications
                     (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
                     (MirFacts.genericParameterTypes body)
                     (MirFacts.copyBoundTypes body))

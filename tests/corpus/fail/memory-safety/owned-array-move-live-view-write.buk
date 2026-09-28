@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 18:5
+// Moving an owned array does not conflict with a live view of its elements (the
+// heap backing stays put, D-3's exemption), but the view's loans follow the array
+// to its new owner: a write through the new owner under the live view is rejected.
+// (`let n = arr` of an owned array is SEM149; `H { A: take arr }` is the move.)
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: OwnedArray[i32]; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    let v = arr.AsSpan();
+    var h = H { A: take arr };
+    h.A.Set(0, 5) catch { _ => trap, };
+    return Head(v);
+}

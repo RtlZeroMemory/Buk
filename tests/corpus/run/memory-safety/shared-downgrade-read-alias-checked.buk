@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// OD2b D-2 neighbour (BORROW-OWNERS-003): read access (GetChecked) through an alias of a downgraded token.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+struct GH[T] { V: T; }
+func F(h: Holder): u8 { let t = h.Span; return match t.GetChecked(1) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    return i32.From(F(h));
+}

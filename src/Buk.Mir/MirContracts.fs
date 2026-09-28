@@ -1673,6 +1673,14 @@ module internal MirContracts =
           "invalid source local",
           (body.SourceLocals
            |> List.exists (fun (functionId, local) -> not (originDomain.Contains functionId) || LocalId.value local < 0))
+          "invalid source pattern local",
+          (body.SourcePatternLocals.Length
+           <> (body.SourcePatternLocals |> Set.ofList |> Set.count)
+           || body.SourcePatternLocals
+              |> List.exists (fun (functionId, local) ->
+                  not (originDomain.Contains functionId)
+                  || LocalId.value local < 0
+                  || sourceLocals.Contains(functionId, local)))
           "duplicate source point", (body.SourcePoints.Length <> (body.SourcePoints |> Set.ofList |> Set.count))
           "invalid source point", (body.SourcePoints |> List.exists (validPoint >> not))
           "duplicate local origin",

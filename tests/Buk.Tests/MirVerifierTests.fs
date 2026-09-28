@@ -739,6 +739,7 @@ type MirVerifierTests() =
             MirCleanupVerification.borrowedLocals
                 CodegenReady
                 Set.empty
+                CopyBounds.concrete
                 builtins
                 concreteDefinitions
                 concreteArrays
@@ -767,6 +768,13 @@ type MirVerifierTests() =
 
                     Assert.Equal(2, body.FunctionTemplates.Length)
 
+                    let copyBound =
+                        body.FunctionTemplates
+                        |> Seq.collect _.Constraints
+                        |> Seq.map (fun constraint' ->
+                            constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments)
+                        |> GenericBounds.copyBoundsOf
+
                     let facts: MirRetirementFacts =
                         { Builtins = builtins
                           Definitions = definitions
@@ -779,16 +787,24 @@ type MirVerifierTests() =
 
                         Assert.True(parameter.Mode = Look || parameter.Mode = Change)
 
-                        let borrowed =
+                        let borrowedUnder bound =
                             MirCleanupVerification.borrowedLocals
                                 SemanticGeneric
                                 genericParameterTypes
+                                bound
                                 builtins
                                 definitions
                                 arrays
                                 template.Function
 
-                        Assert.False(borrowed.Contains parameter.LocalId)
+                        // Unproven, a Look parameter of a type parameter is borrowed (GC4, D-4);
+                        // its `requires T: Copy` bound makes it a copy. A Change root never is.
+                        Assert.Equal(
+                            (parameter.Mode = Look),
+                            (borrowedUnder CopyBounds.concrete).Contains parameter.LocalId
+                        )
+
+                        Assert.False((borrowedUnder copyBound).Contains parameter.LocalId)
 
                         let target = LocalId.create (LocalId.value parameter.LocalId + 1000000)
                         let block = template.Function.Blocks.Head
@@ -833,7 +849,9 @@ type MirVerifierTests() =
                                 Set.empty
                                 facts
 
-                        Assert.True(reject)
+                        // A projection out of an unproven Look parameter is its borrowed alias
+                        // (D-4); out of a Change parameter of a type parameter it is a move.
+                        Assert.Equal((parameter.Mode = Change), reject)
                         Assert.False(missingAuthorityAccepts)
                         observed <- true
 

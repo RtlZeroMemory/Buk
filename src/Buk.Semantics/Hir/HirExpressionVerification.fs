@@ -3388,6 +3388,7 @@ module internal HirExpressionVerification =
         | Some body ->
             HirBorrowedFacts.borrowedPatternLocals
                 context.GenericParameterTypes
+                context.CopyBoundTypes
                 context.Builtins
                 context.FixedArrays
                 context.TypeDefinitions
@@ -3399,6 +3400,7 @@ module internal HirExpressionVerification =
         | Some body ->
             HirBorrowedFacts.borrowedOwnershipLocals
                 context.GenericParameterTypes
+                context.CopyBoundTypes
                 context.Builtins
                 context.FixedArrays
                 context.TypeDefinitions

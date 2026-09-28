@@ -2854,6 +2854,8 @@ export func Main(): i32 {{
                 body.Conformances
                 Map.empty
                 (Set.ofList body.SourceLocals)
+                (Set.ofList body.SourcePatternLocals)
+                body.FunctionApplications
                 (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
                 (MirFacts.genericParameterTypes body)
                 (MirFacts.copyBoundTypes body)

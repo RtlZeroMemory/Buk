@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// Positive neighbour: a `var` holder's MutView writes through a field store.
+module Main;
+struct P { X: u8; }
+func RP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v.X, }; }
+view struct HV { Slot: MutView[P]; }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    var m = ps.AsMutableSpan();
+    var k = HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } };
+    k.Slot.X = 7;
+    return i32.From(RP(ps.AsSpan()));
+}

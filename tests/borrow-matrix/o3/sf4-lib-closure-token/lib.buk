@@ -1,0 +1,3 @@
+module Lib;
+func Invoke(f: scoped func()) { f(); }
+export func F[T](x: T, g: func(x: T)) { Invoke(|| g(x)); }

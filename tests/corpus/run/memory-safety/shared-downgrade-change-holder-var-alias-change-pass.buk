@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// Positive neighbour: a token copied out of a Change-held container passes by `change`.
+module Main;
+func Wc(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func F(change h: Holder) { var t = h.Span; Wc(change t); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { Span: a.AsMutableSpan() };
+    F(change h);
+    return i32.From(a[0]);
+}

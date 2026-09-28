@@ -1007,6 +1007,7 @@ module internal MirFlowVerification =
                 MirCleanupVerification.borrowedOwnershipLocals
                     expectedPhase
                     genericParameterTypes
+                    context.Retirement.CopyBound
                     builtins
                     typeDefinitions
                     fixedArrays

@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// OD2b (BORROW-OWNERS-003 guard): a `var` alias of a downgraded token does not regain write authority;
+// lending it is rejected (an element write `t[0] = 7` on a MutableSpan is SEM079 until VIEW-WRITE-001).
+module Main;
+struct Holder { Span: MutableSpan[u8]; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func F(h: Holder) { var t = h.Span; W(t); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    F(h);
+    return i32.From(a[0]);
+}

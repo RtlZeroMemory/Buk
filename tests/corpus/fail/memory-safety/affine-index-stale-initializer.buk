@@ -9,7 +9,7 @@
 module Main;
 import Std.Kernel.{Option};
 struct P { X: u8; }
-func Pair(a: Option[MutView[P]], b: Option[MutView[P]]): i32
+func Pair(take a: Option[MutView[P]], take b: Option[MutView[P]]): i32
 {
     if a is .Some(x) { x.X = 7; }
     var seen: u8 = 9;
@@ -24,5 +24,5 @@ export func Main(): i32
     i = i + 1;
     let a = arr.GetMutChecked(k);
     let b = arr.GetMutChecked(i);
-    return Pair(a, b);
+    return Pair(take a, take b);
 }

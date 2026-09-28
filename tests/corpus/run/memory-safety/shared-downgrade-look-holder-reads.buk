@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// OD2b neighbour (BORROW-OWNERS-003): a downgraded token can still be read (a shared view of it).
+module Main;
+struct Holder { Span: MutableSpan[u8]; }
+func F(h: Holder): u8 { let r = h.Span.AsSpan(); return match r.GetChecked(0) { .Some(v) => v, .None => 9, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    return i32.From(F(h));
+}

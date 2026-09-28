@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// Positive neighbour: the same generic pass out of a Change-held container writes.
+module Main;
+struct HG[T] { V: T; }
+func G[T](change h: HG[T], g: func(change x: T)) { var v = h.V; g(change v); }
+func WC(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = HG[MutableSpan[u8]] { V: a.AsMutableSpan() };
+    G(change h, WC);
+    return i32.From(a[0]);
+}

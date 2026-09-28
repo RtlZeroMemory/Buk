@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:24
+// An immutable non-token `is` binding is an immutable holder (D-5): writing through its token is rejected (review fix 3).
+module Main;
+import Std.Kernel.{Option};
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let o: Option[Holder] = .Some(Holder { Span: a.AsMutableSpan() });
+    if o is .Some(v) { W(v.Span); }
+    return i32.From(a[0]);
+}

@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125
+// BORROW-OWNERS-003 (internal MIR032 before): a let alias of a Look token and the token lent to one call.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct GH[T] { V: T; }
+func Both(first: MutableSpan[u8], second: MutableSpan[u8]): i32 { return 0; }
+func F(w: MutableSpan[u8]): i32 { let second = w; return Both(w, second); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; let w = a.AsMutableSpan(); return 42 + F(w); }

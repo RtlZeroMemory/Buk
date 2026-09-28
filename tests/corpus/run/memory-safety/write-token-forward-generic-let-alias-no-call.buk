@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Positive neighbour of fail/memory-safety/write-token-forward-generic-let-alias: a
+// `let` alias of a generic Look token parameter lends nothing by itself (D-4), so the
+// caller's shared view stays usable when the callable is not called.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Fwd[T](x: T, g: func(x: T)) { let y = x; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    Fwd(m, W);
+    return i32.From(ReadS(r));
+}

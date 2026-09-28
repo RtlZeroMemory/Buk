@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// OD2b aliases (BORROW-OWNERS-003 guard): a local bound to a MutView field of a Look view struct cannot be lent.
+module Main;
+struct P { X: u8; }
+func RP(s: Span[P]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v.X, }; }
+view struct HV { Slot: MutView[P]; }
+func WS(slot: MutView[P]) { slot.X = 7; }
+func F(h: HV) { let s = h.Slot; WS(s); }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    var m = ps.AsMutableSpan();
+    F(HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } });
+    return i32.From(RP(ps.AsSpan()));
+}

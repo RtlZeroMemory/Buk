@@ -574,59 +574,10 @@ module internal BorrowAccesses =
                 |> Option.orElseWith (fun () -> boundaryPlace signature arguments target)
             | _ -> boundaryPlace signature arguments target
 
-        // A write through a write token lent by Look (to a callee or a closure) needs a
-        // directly held token (OD2b). A place under a Look parameter that is not itself a
-        // token is a shared downgrade, which cannot regain write authority: the binder
-        // rejects it in concrete code, and a generic instance, whose forwarded value
-        // substitution made a token, is rejected here.
-        let sharedParameters =
-            function'.Parameters
-            |> List.filter (fun parameter ->
-                parameter.Mode = Look
-                && not (MirParameterPassing.writeToken typeDefinitions parameter.Type))
-            |> List.map _.LocalId
-            |> Set.ofList
-
-        // A local that holds a value read from under a shared root (`let t = b.V`)
-        // is an alias of the downgraded token, which OD2b's "aliases" covers: any one
-        // store of such a value makes the local shared. Flow-insensitive, so a local
-        // later reassigned an owned token stays shared (fail-closed).
-        let sharedRoots =
-            let stores =
-                function'.Blocks
-                |> List.collect _.Instructions
-                |> List.choose (function
-                    | MirStoreLocal(local, value)
-                    | MirSnapshotLocal(local, value) -> Some(local, value)
-                    | _ -> None)
-
-            let rec close roots =
-                let grown =
-                    stores
-                    |> List.fold
-                        (fun roots (local, value) ->
-                            match argumentPlace [] value with
-                            | Some source when Set.contains source.Root roots -> Set.add local roots
-                            | _ -> roots)
-                        roots
-
-                if grown = roots then roots else close grown
-
-            close sharedParameters
-
+        // A write token lent by Look (to a callee or a closure) lends its referent
+        // exclusively (OD2b): a write access of the passed place. Whether the token has
+        // that authority at all (the shared downgrade) is BorrowTokenReach's.
         let addLentTokenWrite pointId (source: Place) =
-            if sharedRoots.Contains source.Root then
-                RecoveryProblem.setRule
-                    recoveryProblem
-                    { Rule = SharedTokenWrite
-                      FunctionId = function'.FunctionId
-                      Location =
-                        recovery.PointIds
-                        |> Seq.tryPick (fun (KeyValue(location, candidate)) ->
-                            if candidate = pointId then Some location else None)
-                      SourceLocal = Some source.Root }
-                    "MIR067 a write token reached through a Look parameter lends no write authority"
-
             accesses.Add
                 { Point = pointId
                   Place = source
@@ -837,18 +788,20 @@ module internal BorrowAccesses =
                     | _ -> true)
                 |> List.map fst
 
+        // Moving an owned array moves its descriptor; its heap elements stay where the
+        // loans into them point, so the move neither reads nor moves them.
+        let movesStableBacking (operand: MirValue) =
+            Map.tryFind operand.Type typeDefinitions
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | MirOwnedArray _ -> true
+                | _ -> false)
+
         // Metadata extraction does not read a container's borrowed elements. Reads
         // needed to obtain a descriptor (calls or view dereferences) still count.
         let rec readValuePlaces (value: MirValue) =
             match value.Kind with
-            | MirTransfer(true, _, operand) when
-                Map.tryFind operand.Type typeDefinitions
-                |> Option.exists (fun definition ->
-                    match definition.Kind with
-                    | MirOwnedArray _ -> true
-                    | _ -> false)
-                ->
-                descriptorReads operand
+            | MirTransfer(true, _, operand) when movesStableBacking operand -> descriptorReads operand
             | MirUnary((MirStringByteCount | MirSpanCount | MirMutableSpanCount | MirFixedArrayCount | MirListCount | MirListCapacity | MirListIsEmpty),
                        operand) -> descriptorReads operand
             | _ ->
@@ -965,6 +918,19 @@ module internal BorrowAccesses =
             for value in roots |> List.collect values do
                 match value.Kind with
                 | MirUnary(MirSharedRelease, operand) ->
+                    place [] operand
+                    |> Option.iter (fun source ->
+                        accesses.Add
+                            { Point = pointId
+                              Place = source
+                              Kind = MoveAccess })
+                // A retiring transfer moves its place (D-3): `let n = m`, a struct,
+                // tuple or case field, an assignment or a return take the value away
+                // as `take m` does, so every live loan of the place meets the move. An
+                // owned array is exempt: its heap elements stay put, and the loans of
+                // its backing follow it to the new owner, so a write through that owner
+                // under a live view still conflicts (owned-array-move-live-view-write).
+                | MirTransfer(true, _, operand) when not (movesStableBacking operand) ->
                     place [] operand
                     |> Option.iter (fun source ->
                         accesses.Add

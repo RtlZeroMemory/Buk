@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// BORROW-OWNERS-003 (M8 backlog closure form, wrong code: exit 7 before): the moved token is captured and written.
+// Item 2 with an alias: a local copy of the token captured by the closure.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Nop() { }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    let n = m;
+    let f: scoped func() = || W(n);
+    f();
+    return i32.From(ReadS(r));
+}

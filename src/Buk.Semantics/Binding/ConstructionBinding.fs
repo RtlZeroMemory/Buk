@@ -369,11 +369,12 @@ module internal ConstructionBinding =
             Error(diagnostic "SEM069" tree range $"tuple binding expects {elements.Length} names, found {nameCount}")
         | _ -> Error(diagnostic "SEM069" tree range "tuple binding requires a tuple value")
 
-    // Local declarations were allocated before the driver's Copy query. A non-Copy
-    // aggregate is retired once after its fields have become the new bindings.
-    let completeTupleBinding range isCopy (tupleValue: BoundExpression) declarations =
+    // Local declarations were allocated before the driver's Copy query. An owned
+    // non-Copy aggregate is retired once after its fields have become the new
+    // bindings; a Copy or borrowed one (`kept`) is only read.
+    let completeTupleBinding range kept (tupleValue: BoundExpression) declarations =
         let declarations =
-            if isCopy then
+            if kept then
                 declarations
             else
                 declarations

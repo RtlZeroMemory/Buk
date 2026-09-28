@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// BORROW-OWNERS-003 (accepted, exit 7 before): a `let` holder in a generic body is shared access
+// in the instance T := MutableSpan, as in concrete code (shared-downgrade-let-holder-take-token).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder[T] { V: T; }
+func G[T](take t: T, g: func(x: T)) { let h = Holder[T] { V: t }; g(h.V); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    G(take m, W);
+    return i32.From(a[0]);
+}

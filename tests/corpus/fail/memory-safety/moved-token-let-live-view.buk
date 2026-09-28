@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// BORROW-OWNERS-003 (M8 backlog, wrong code: exit 7 before): moving a borrowed token into another local
+// while its shared view is live is a move of the loaned place (as `take m` is).
+// Twin of r14 without the closure: pass the alias of the token by Look under a live view.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let r = m.AsSpan();
+    let n = m;
+    W(n);
+    return i32.From(ReadS(r));
+}

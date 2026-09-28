@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 9:1
+// An immutable non-token match-arm binding is an immutable holder (D-5): writing through its token is rejected (review fix 3).
+module Main;
+import Std.Kernel.{Option};
+func W(s: MutableSpan[u8]): i32 { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } return 0; }
+struct Holder { Span: MutableSpan[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let o: Option[Holder] = .Some(Holder { Span: a.AsMutableSpan() });
+    let r = match o { .Some(v) => W(v.Span), .None => 1, };
+    return i32.From(a[0]) + r;
+}

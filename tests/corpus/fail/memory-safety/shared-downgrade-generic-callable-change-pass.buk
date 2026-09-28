@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 7:58
+// A generic instance passing a downgraded `T := MutableSpan` to a callable by `change` is rejected (review fix 2).
+module Main;
+struct HG[T] { V: T; }
+func G[T](h: HG[T], g: func(change x: T)) { var v = h.V; g(change v); }
+func WC(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = HG[MutableSpan[u8]] { V: a.AsMutableSpan() };
+    G(h, WC);
+    return i32.From(a[0]);
+}

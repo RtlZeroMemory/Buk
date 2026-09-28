@@ -1,12 +1,13 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 20:5
 // BORROW-OWNERS-001 P5: a `let` copy of a generic Look parameter that may be a write
-// token keeps its authority, so the caller's live shared view `r` conflicts with the
-// call. Isolation note (review c): today the copy `let y = x;` is by itself a Change of
-// `x` (a generic copy retires, S3's D-4), so no spelling isolates the write through
-// `g(y)` yet: the Take form fails at the take itself, and every other copy form moves
-// or retires first. When D-4 lands, re-check with a read-only callable (it must run).
+// token keeps its authority. Under S3's D-4 `let y = x;` is a borrowed alias that lends
+// nothing by itself (run/memory-safety/write-token-forward-generic-let-alias-no-call
+// exits 42); the SEM202 comes from the write through `g(y)`, which lends the caller's
+// token exclusively while its shared view `r` is live. A callable taking a token by
+// Look is lent exclusive authority whatever it does (OD2b), so a read-only callable is
+// rejected the same way.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 func Fwd[T](x: T, g: func(x: T)) { let y = x; g(y); }
