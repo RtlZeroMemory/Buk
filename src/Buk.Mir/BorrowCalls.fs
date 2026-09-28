@@ -295,7 +295,7 @@ module internal BorrowCalls =
                 |> Option.map (fun argument -> target, source, argument)
             | _ -> None)
 
-    let rec private valueBoundaryAt (context: BorrowOriginFacts) visiting (value: MirValue) path =
+    let rec private valueBoundaryAt (context: BorrowOriginFacts) visiting (value: MirValue) (path: string list) =
         let blocks = context.Blocks
         let snapshots = context.Snapshots
         let typeDefinitions = context.Boundary.Calls.Definitions
@@ -319,6 +319,48 @@ module internal BorrowCalls =
 
         let passed = checkedPredecessorValue blocks passed |> Option.defaultValue passed
         let passed = snapshotSource ignore snapshots visiting passed
+
+        // A call result's boundary: the one argument source its result relation names
+        // for this path.
+        let callBoundary () =
+            let call =
+                match passed.Kind with
+                | MirCall(target, arguments) ->
+                    callable target arguments
+                    |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
+                        signature, relations, arguments)
+                | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
+                    effectiveInterfaceRelations subject interfaceId interfaceArguments target
+                    |> Option.map (fun ((signature: BoundarySignature), _, relations, _) ->
+                        signature, relations, arguments)
+                | MirCallableCall(callable, arguments) ->
+                    callableValue context.Boundary.Calls callable arguments
+                    |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
+                        signature, relations, arguments)
+                | MirInvokeSuccess predecessor ->
+                    Map.tryFind predecessor blocks
+                    |> Option.bind (fun block -> terminatorCall block.Terminator)
+                    |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
+                        signature, relations, arguments)
+                | _ -> None
+
+            call
+            |> Option.bind (fun ((signature: BoundarySignature), relations, arguments) ->
+                RelationDescriptor.relations relations
+                |> List.choose (function
+                    | SharedBorrow(({ Root = ResultRoot } as result), [ source ])
+                    | ExclusiveBorrow(({ Root = ResultRoot } as result), [ source ]) when
+                        result.Path.Length <= path.Length
+                        && List.take result.Path.Length path = result.Path
+                        ->
+                        Some(source, path |> List.skip result.Path.Length)
+                    | _ -> None)
+                |> function
+                    | [ (source, suffix) ] ->
+                        BoundarySignature.item signature.HasReceiver source arguments
+                        |> Option.bind (fun argument ->
+                            valueBoundaryAt context visiting argument (source.Path @ suffix))
+                    | _ -> None)
 
         let direct () =
             match place [] passed |> Option.bind (appendPath passed.Type path) with
@@ -364,45 +406,7 @@ module internal BorrowCalls =
                             | [] -> None)
                 | MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice), _), _ ->
                     valueBoundaryAt context visiting operand path
-                | _ ->
-                    let call =
-                        match passed.Kind with
-                        | MirCall(target, arguments) ->
-                            callable target arguments
-                            |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
-                                signature, relations, arguments)
-                        | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
-                            effectiveInterfaceRelations subject interfaceId interfaceArguments target
-                            |> Option.map (fun ((signature: BoundarySignature), _, relations, _) ->
-                                signature, relations, arguments)
-                        | MirCallableCall(callable, arguments) ->
-                            callableValue context.Boundary.Calls callable arguments
-                            |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
-                                signature, relations, arguments)
-                        | MirInvokeSuccess predecessor ->
-                            Map.tryFind predecessor blocks
-                            |> Option.bind (fun block -> terminatorCall block.Terminator)
-                            |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
-                                signature, relations, arguments)
-                        | _ -> None
-
-                    call
-                    |> Option.bind (fun ((signature: BoundarySignature), relations, arguments) ->
-                        RelationDescriptor.relations relations
-                        |> List.choose (function
-                            | SharedBorrow(({ Root = ResultRoot } as result), [ source ])
-                            | ExclusiveBorrow(({ Root = ResultRoot } as result), [ source ]) when
-                                result.Path.Length <= path.Length
-                                && List.take result.Path.Length path = result.Path
-                                ->
-                                Some(source, path |> List.skip result.Path.Length)
-                            | _ -> None)
-                        |> function
-                            | [ (source, suffix) ] ->
-                                BoundarySignature.item signature.HasReceiver source arguments
-                                |> Option.bind (fun argument ->
-                                    valueBoundaryAt context visiting argument (source.Path @ suffix))
-                            | _ -> None)
+                | _ -> callBoundary ()
 
         match passed.Kind, path with
         | MirLoadLocal local, _ :: _ when not (Set.contains local visiting) ->

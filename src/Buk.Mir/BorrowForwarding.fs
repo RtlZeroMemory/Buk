@@ -3,7 +3,7 @@
 // What it does:
 // Forwards issued loans to the locals, fields and results that later hold the borrowed value, through calls, closure environments and same-authority pairs, and rejects provenance the facts cannot follow.
 // Why and how:
-// Carrier propagation must see every store that moves a borrowed value (D3 module 8). forwardLoans moves whole in the coarse split; story 2 splits it (BA3 reviewed exception until then).
+// Carrier propagation must see every store that moves a borrowed value (D3 module 8). forwardLoans runs its stages in order over one ForwardingContext (BORROW-SPLIT-002): carrier propagation to a fixpoint, source expansion, the provenance-drop check, and per entry the materialization and retention-escape checks.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -18,124 +18,115 @@ module internal BorrowForwarding =
     open BorrowRecovery
     open BorrowIssue
 
-    // Carrier propagation and provenance rejection share the original issue buffers.
-    // Source expansion owns its bounded cache; this stage preserves all checks before
-    // returned-boundary authentication and access construction.
-    let internal forwardLoans
-        (origins: BorrowOriginFacts)
-        (recovery: BorrowRecoveryFacts)
-        (state: BorrowCollectedLoans)
-        (closureCaptures: Map<FunctionId, Set<LocalId>>)
-        (boundaryViewTypes: Set<TypeId>)
-        repeatedAllocations
-        entries
-        (retentions: CallRetention list)
-        (invokedEnvironments: Map<PointId, (FunctionId * MirValue list) list>)
-        =
-        let builtins = recovery.Builtins
+    /// One function's forwarding stage: the facts it reads and the issue buffers it
+    /// extends.
+    type private ForwardingContext =
+        { Origins: BorrowOriginFacts
+          Recovery: BorrowRecoveryFacts
+          State: BorrowCollectedLoans
+          ClosureCaptures: Map<FunctionId, Set<LocalId>>
+          BoundaryViewTypes: Set<TypeId>
+          RepeatedAllocations: Dictionary<PointId, bool>
+          Entries: (PointId * PointId option * MirInstruction option * MirValue list) list
+          Retentions: CallRetention list
+          InvokedEnvironments: Map<PointId, (FunctionId * MirValue list) list> }
+
+    /// The carrier-propagation records one fixpoint shares: the (point, place, kind,
+    /// carrier) of every loan issued before it, where carrier locals received each
+    /// loan, and the carrier guards forwarding into a mutable union needs.
+    type private CarrierPropagation =
+        { Reissued: HashSet<PointId * Place * LoanKind * Place>
+          StoreAt: Map<PointId, PointId * LocalId>
+          ForwardedAt: Dictionary<LoanId * LocalId, HashSet<PointId>>
+          RetainedRoots: Set<LocalId>
+          CarrierGuards: ResizeArray<Place * PointId> }
+
+    /// The retention rule of one function's writable parameters: the (Change
+    /// parameter, source parameter) pairs its relations admit.
+    type private RetentionCheck =
+        { Context: ForwardingContext
+          RetainedFrom: Set<LocalId * LocalId> }
+
+    let private canCarryBorrow (recovery: BorrowRecoveryFacts) (_: Set<TypeId>) typeId =
+        typeId = recovery.Builtins.StringView || recovery.BorrowTypes.Contains typeId
+
+    let private borrowResultValues (context: ForwardingContext) at root =
+        let recovery = context.Recovery
         let function' = recovery.Function
-        let typeDefinitions = origins.Boundary.Calls.Definitions
-        let functions = origins.Boundary.Calls.Functions
-        let blocks = origins.Blocks
-        let issues = state.Issues
-        let carrierGuardIds = state.CarrierGuardIds
-        let recoveryProblem = recovery.Problem
-        let recoveryFacts = recovery
-        let point block index = recovery.PointIds[(block, index)]
-        let place = place typeDefinitions
-        let valuePlaces = valuePlaces typeDefinitions
-        let directCall = directCall origins.Boundary
-        let resolvedCall = resolvedCall origins
-        let terminatorCall = terminatorCall origins.Boundary
-
-        let canCarryBorrow _ typeId =
-            typeId = builtins.StringView || recovery.BorrowTypes.Contains typeId
-
         let graphFor = graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs
         let recoverBorrowValues = recoverBorrowValues recovery (fun _ -> false)
+        recoverBorrowValues (Set.singleton function'.FunctionId) (graphFor function') at at root
 
-        let borrowResultValues at root =
-            recoverBorrowValues (Set.singleton function'.FunctionId) (graphFor function') at at root
+    let private directBorrowResultValues (context: ForwardingContext) point root =
+        let recovery = context.Recovery
+        let function' = recovery.Function
+        let graphFor = graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs
+        let recoverBorrowValues = recoverBorrowValues recovery (fun _ -> false)
+        recoverBorrowValues (Set.singleton function'.FunctionId) (graphFor function') None (Some point) root
 
-        let directBorrowResultValues point root =
-            recoverBorrowValues (Set.singleton function'.FunctionId) (graphFor function') None (Some point) root
+    let private placeType (context: ForwardingContext) (source: Place) =
+        let origins = context.Origins
 
-        let changedCapturePlaces = changedCapturePlaces recovery
-        let typeAtPlace = typeAtPlace typeDefinitions origins.Boundary.FixedArrays
+        let typeAtPlace =
+            typeAtPlace origins.Boundary.Calls.Definitions origins.Boundary.FixedArrays
 
-        let isArrayPlace (source: Place) =
-            Map.tryFind source.Root state.LocalTypes
-            |> Option.bind (fun typeId -> typeAtPlace typeId source.Projections)
+        Map.tryFind source.Root context.State.LocalTypes
+        |> Option.bind (fun typeId -> typeAtPlace typeId source.Projections)
+
+    let private needsCarrierGuard (context: ForwardingContext) local =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        context.Recovery.MutableLocals.Contains local
+        && (Map.tryFind local context.State.LocalTypes
             |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-            |> Option.exists (fun definition ->
-                match definition.Kind with
-                | MirOwnedArray _ -> true
-                | _ -> false)
+            |> Option.exists (fun definition -> definition.Kind = MirUnion))
 
-        let stablePlaceSources at (source: Place) =
-            Map.tryFind source.Root state.LocalTypes
-            |> Option.bind (fun typeId ->
-                stableOwnerSources
-                    recovery
-                    repeatedAllocations
-                    at
-                    { Kind = MirLoadLocal source.Root
-                      Type = typeId }
-                    source.Projections)
+    let private tracksMutableCarrier (context: ForwardingContext) local =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
 
-        let needsCarrierGuard local =
-            recovery.MutableLocals.Contains local
-            && (Map.tryFind local state.LocalTypes
-                |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-                |> Option.exists (fun definition -> definition.Kind = MirUnion))
+        not (context.Recovery.MutableLocals.Contains local)
+        || (Map.tryFind local context.State.LocalTypes
+            |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
+            |> Option.exists (fun definition -> definition.Kind = MirViewStruct || definition.Kind = MirUnion))
 
-        let tracksMutableCarrier local =
-            not (recovery.MutableLocals.Contains local)
-            || (Map.tryFind local state.LocalTypes
-                |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-                |> Option.exists (fun definition -> definition.Kind = MirViewStruct || definition.Kind = MirUnion))
+    let private captureSourcePlaces (context: ForwardingContext) (target, captures) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let place = place typeDefinitions
+        let valuePlaces = valuePlaces typeDefinitions
 
-        let captureSourcePlaces (target, captures) =
-            match Map.tryFind target functions with
-            | Some callee when callee.Parameters.Length >= List.length captures ->
-                let capturePlaces =
-                    List.zip (callee.Parameters |> List.take (List.length captures)) captures
-                    |> List.map (fun (parameter, value) -> parameter.LocalId, place [] value)
-                    |> Map.ofList
+        match Map.tryFind target context.Origins.Boundary.Calls.Functions with
+        | Some callee when callee.Parameters.Length >= List.length captures ->
+            let capturePlaces =
+                List.zip (callee.Parameters |> List.take (List.length captures)) captures
+                |> List.map (fun (parameter, value) -> parameter.LocalId, place [] value)
+                |> Map.ofList
 
-                let mutable unknown = false
+            let mutable unknown = false
 
-                let selected =
-                    callee.Blocks
-                    |> List.collect (fun block ->
-                        (block.Instructions |> List.collect instructionValues)
-                        @ terminatorValues block.Terminator)
-                    |> List.collect valuePlaces
-                    |> List.choose (fun source ->
-                        match Map.tryFind source.Root capturePlaces with
-                        | Some(Some capture) ->
-                            Some
-                                { capture with
-                                    Projections = capture.Projections @ source.Projections }
-                        | Some None ->
-                            unknown <- true
-                            None
-                        | None -> None)
+            let selected =
+                callee.Blocks
+                |> List.collect (fun block ->
+                    (block.Instructions |> List.collect instructionValues)
+                    @ terminatorValues block.Terminator)
+                |> List.collect valuePlaces
+                |> List.choose (fun source ->
+                    match Map.tryFind source.Root capturePlaces with
+                    | Some(Some capture) ->
+                        Some
+                            { capture with
+                                Projections = capture.Projections @ source.Projections }
+                    | Some None ->
+                        unknown <- true
+                        None
+                    | None -> None)
 
-                if unknown then
-                    captures |> List.collect valuePlaces
-                else
-                    selected
-            | _ -> captures |> List.collect valuePlaces
+            if unknown then
+                captures |> List.collect valuePlaces
+            else
+                selected
+        | _ -> captures |> List.collect valuePlaces
 
-        let invokedCapturePlaces =
-            invokedEnvironments
-            |> Map.values
-            |> Seq.collect id
-            |> Seq.map (fun environment -> changedCapturePlaces environment, captureSourcePlaces environment)
-            |> Seq.filter (fun (targets, _) -> not targets.IsEmpty)
-            |> Seq.toList
-
+    let private carrierPropagation (context: ForwardingContext) : CarrierPropagation =
         // A store that recovers a loan through a loaded local re-issues it for its
         // own carrier (collectLoans), killed where that store executes again. The
         // loaded local's loan is not forwarded into the same carrier: its kill sits
@@ -143,7 +134,7 @@ module internal BorrowForwarding =
         // overwritten (a join store behind a failure edge) or be released while it
         // still holds an older iteration's view.
         let reissued =
-            issues
+            context.State.Issues
             |> Seq.collect (fun (issue, carriers) ->
                 carriers
                 |> Seq.map (fun carrier -> issue.Point, issue.Place, issue.Kind, carrier))
@@ -154,7 +145,7 @@ module internal BorrowForwarding =
         // loan only when one of those stores reaches it, so a carrier that was
         // overwritten does not pass its old value's loans on.
         let storeAt =
-            entries
+            context.Entries
             |> List.choose (fun (pointId, afterPoint, instruction, _) ->
                 match afterPoint, instruction with
                 | Some after, Some(MirSnapshotLocal(local, _))
@@ -163,189 +154,246 @@ module internal BorrowForwarding =
                 | _ -> None)
             |> Map.ofList
 
-        let forwardedAt = Dictionary<LoanId * LocalId, HashSet<PointId>>()
+        { Reissued = reissued
+          StoreAt = storeAt
+          ForwardedAt = Dictionary<LoanId * LocalId, HashSet<PointId>>()
+          RetainedRoots =
+            context.Retentions
+            |> List.map (fun retention -> retention.Target.Root)
+            |> Set.ofList
+          CarrierGuards = ResizeArray<Place * PointId>() }
 
-        let reachesLoad (issue: LoanIssue) root at =
-            let entered =
-                (match Map.tryFind issue.Point storeAt with
-                 | Some(store, local) when local = root -> [ store ]
-                 | _ -> [])
-                @ (match forwardedAt.TryGetValue((issue.Loan, root)) with
-                   | true, stores -> List.ofSeq stores
-                   | _ -> [])
+    let private reachesLoad (context: ForwardingContext) (propagation: CarrierPropagation) (issue: LoanIssue) root at =
+        let recovery = context.Recovery
+        let function' = recovery.Function
+        let graphFor = graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs
+        let storeAt = propagation.StoreAt
+        let forwardedAt = propagation.ForwardedAt
 
-            match entered with
-            | [] -> true
-            | _ ->
-                let definitions, unknown, incoming, _ =
-                    storesReaching recovery (graphFor function') at root []
+        let entered =
+            (match Map.tryFind issue.Point storeAt with
+             | Some(store, local) when local = root -> [ store ]
+             | _ -> [])
+            @ (match forwardedAt.TryGetValue((issue.Loan, root)) with
+               | true, stores -> List.ofSeq stores
+               | _ -> [])
 
-                unknown
-                || incoming
-                || definitions |> List.exists (fun (store, _, _) -> List.contains store entered)
+        match entered with
+        | [] -> true
+        | _ ->
+            let definitions, unknown, incoming, _ =
+                storesReaching recovery (graphFor function') at root []
 
-        // A place whose type is not a view (a struct, array, collection, owner or claim)
-        // holds storage a loan of it borrows; a view's loan reborrows its referent.
-        let ownsStorage (place: Place) =
-            Map.tryFind place.Root state.LocalTypes
-            |> Option.bind (fun typeId -> typeAtPlace typeId place.Projections)
-            |> Option.exists (fun typeId ->
-                typeId <> builtins.StringView
-                && (match Map.tryFind typeId typeDefinitions with
-                    | Some definition ->
-                        not (
-                            definition.Kind = MirViewStruct
-                            || MirFacts.isViewDescriptor definition.Kind
-                            || (match definition.Kind with
-                                | MirRawPointer _ -> true
-                                | _ -> false)
-                        )
-                    | None -> origins.Boundary.FixedArrays.ContainsKey typeId))
+            unknown
+            || incoming
+            || definitions |> List.exists (fun (store, _, _) -> List.contains store entered)
 
-        let retainedRoots =
-            retentions |> List.map (fun retention -> retention.Target.Root) |> Set.ofList
+    // A raw pointer's loan reaches only carriers that can hold a raw pointer.
+    let private carriesLoan (context: ForwardingContext) (issue: LoanIssue) (carrier: Place) =
+        let canCarryBorrow = canCarryBorrow context.Recovery
 
-        // A raw pointer's loan reaches only carriers that can hold a raw pointer.
-        let carriesLoan (issue: LoanIssue) (carrier: Place) =
-            not (state.RawPointerLoans.Contains issue.Loan)
-            || (Map.tryFind carrier.Root state.LocalTypes
-                |> Option.bind (fun typeId -> typeAtPlace typeId carrier.Projections)
-                |> Option.exists (canCarryBorrow Set.empty))
+        not (context.State.RawPointerLoans.Contains issue.Loan)
+        || (placeType context carrier |> Option.exists (canCarryBorrow Set.empty))
 
-        let mutable changed = true
-        let carrierGuards = ResizeArray<Place * PointId>()
+    // A stored value that holds closures carries the loans its captured places and
+    // its copied closure-holding places carry (BA2), wherever it holds them. A
+    // copy's capture loans themselves were issued again for it (collectLoans).
+    // A retention's target keeps them too (CARRIED-LOAN-CONTAINERS-001).
+    let private closureSources (context: ForwardingContext) =
+        (context.Entries
+         |> List.choose (fun (_, _, instruction, _) ->
+             match instruction with
+             | Some(MirSnapshotLocal(target, value))
+             | Some(MirStoreLocal(target, value)) -> Some({ Root = target; Projections = [] }, value)
+             | _ -> None))
+        @ (context.Retentions
+           |> List.map (fun retention -> retention.Target, retention.Value))
+        |> List.choose (fun (target, value) ->
+            match captureDependencies context.Recovery context.Origins value with
+            | [] -> None
+            | dependencies -> Some(target, dependencies))
 
-        // A stored value that holds closures carries the loans its captured places and
-        // its copied closure-holding places carry (BA2), wherever it holds them. A
-        // copy's capture loans themselves were issued again for it (collectLoans).
-        // A retention's target keeps them too (CARRIED-LOAN-CONTAINERS-001).
-        let closureSources =
-            (entries
-             |> List.choose (fun (_, _, instruction, _) ->
-                 match instruction with
-                 | Some(MirSnapshotLocal(target, value))
-                 | Some(MirStoreLocal(target, value)) -> Some({ Root = target; Projections = [] }, value)
-                 | _ -> None))
-            @ (retentions |> List.map (fun retention -> retention.Target, retention.Value))
-            |> List.choose (fun (target, value) ->
-                match captureDependencies recovery origins value with
-                | [] -> None
-                | dependencies -> Some(target, dependencies))
+    let private forwardClosureSources (context: ForwardingContext) closureSources =
+        let carrierGuardIds = context.State.CarrierGuardIds
+        let carriesLoan = carriesLoan context
+        let mutable changed = false
 
-        while changed do
-            changed <- false
+        for rebased, dependencies in closureSources do
+            for dependency in dependencies do
+                for issue, carriers in context.State.Issues do
+                    let source, carried =
+                        match dependency with
+                        | CapturedPlace(source, _)
+                        | SnapshotPlace source -> source, true
+                        | CopiedCallablePlace source -> source, not (carrierGuardIds.Contains issue.Loan)
 
-            for rebased, dependencies in closureSources do
-                for dependency in dependencies do
-                    for issue, carriers in issues do
-                        let source, carried =
-                            match dependency with
-                            | CapturedPlace(source, _)
-                            | SnapshotPlace source -> source, true
-                            | CopiedCallablePlace source -> source, not (carrierGuardIds.Contains issue.Loan)
+                    if
+                        carried
+                        && carriesLoan issue rebased
+                        && not (carriers.Contains rebased)
+                        && carriers
+                           |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)
+                    then
+                        carriers.Add rebased
+                        changed <- true
 
-                        if
-                            carried
-                            && carriesLoan issue rebased
-                            && not (carriers.Contains rebased)
-                            && carriers
-                               |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)
-                        then
-                            carriers.Add rebased
-                            changed <- true
+        changed
 
-            for pointId, afterPoint, instruction, _ in entries do
-                match instruction with
-                | Some(MirSnapshotLocal(target, value))
-                | Some(MirStoreLocal(target, value)) when
-                    (tracksMutableCarrier target || not retainedRoots.IsEmpty)
-                    && canCarryBorrow Set.empty value.Type
-                    ->
-                    for nested, prefix, selection, _ in directBorrowResultValues pointId value do
-                        match place [] nested with
-                        | Some source ->
-                            let source =
-                                { source with
-                                    Projections = source.Projections @ selection }
+    let private forwardStores (context: ForwardingContext) (propagation: CarrierPropagation) =
+        let place = place context.Origins.Boundary.Calls.Definitions
+        let canCarryBorrow = canCarryBorrow context.Recovery
+        let tracksMutableCarrier = tracksMutableCarrier context
+        let needsCarrierGuard = needsCarrierGuard context
+        let directBorrowResultValues = directBorrowResultValues context
+        let reachesLoad = reachesLoad context propagation
+        let retainedRoots = propagation.RetainedRoots
+        let reissued = propagation.Reissued
+        let forwardedAt = propagation.ForwardedAt
+        let carrierGuards = propagation.CarrierGuards
+        let mutable changed = false
 
-                            for issue, carriers in issues do
-                                for carrier in carriers |> Seq.toList do
-                                    // A mutable target is otherwise re-issued its loans by
-                                    // recovery at the store; loans a retention put on the
-                                    // source, which recovery cannot see, are forwarded.
-                                    if
-                                        carrier.Root = source.Root
-                                        && (tracksMutableCarrier target || retainedRoots.Contains carrier.Root)
-                                    then
-                                        let path = selectedCarrier prefix source.Projections carrier.Projections
-
-                                        match path with
-                                        | Some path ->
-                                            let rebased = { Root = target; Projections = path }
-
-                                            let reissuedHere =
-                                                afterPoint
-                                                |> Option.exists (fun point ->
-                                                    reissued.Contains(point, issue.Place, issue.Kind, rebased))
-
-                                            if
-                                                not (carriers.Contains rebased)
-                                                && not reissuedHere
-                                                && reachesLoad issue source.Root pointId
-                                            then
-                                                carriers.Add rebased
-                                                changed <- true
-
-                                                match forwardedAt.TryGetValue((issue.Loan, target)) with
-                                                | true, stores -> stores.Add pointId |> ignore
-                                                | _ -> forwardedAt.Add((issue.Loan, target), HashSet [ pointId ])
-
-                                                if needsCarrierGuard target then
-                                                    afterPoint
-                                                    |> Option.iter (fun point -> carrierGuards.Add(rebased, point))
-                                        | None -> ()
-                        | None -> ()
-                | _ -> ()
-
-            // A retention's target keeps what its source argument's places carry, as
-            // a store's target does; it adds to the container, so nothing is replaced.
-            for retention in retentions do
-                for nested, _, selection, _ in directBorrowResultValues retention.Point retention.Value do
+        for pointId, afterPoint, instruction, _ in context.Entries do
+            match instruction with
+            | Some(MirSnapshotLocal(target, value))
+            | Some(MirStoreLocal(target, value)) when
+                (tracksMutableCarrier target || not retainedRoots.IsEmpty)
+                && canCarryBorrow Set.empty value.Type
+                ->
+                for nested, prefix, selection, _ in directBorrowResultValues pointId value do
                     match place [] nested with
                     | Some source ->
                         let source =
                             { source with
                                 Projections = source.Projections @ selection }
 
-                        for issue, carriers in issues do
-                            if
-                                not (carriers.Contains retention.Target)
-                                && carriesLoan issue retention.Target
-                                && not (
-                                    reissued.Contains(retention.IssuePoint, issue.Place, issue.Kind, retention.Target)
-                                )
-                                && carriers
-                                   |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)
-                                && reachesLoad issue source.Root retention.Point
-                            then
-                                carriers.Add retention.Target
-                                changed <- true
+                        for issue, carriers in context.State.Issues do
+                            for carrier in carriers |> Seq.toList do
+                                // A mutable target is otherwise re-issued its loans by
+                                // recovery at the store; loans a retention put on the
+                                // source, which recovery cannot see, are forwarded.
+                                if
+                                    carrier.Root = source.Root
+                                    && (tracksMutableCarrier target || retainedRoots.Contains carrier.Root)
+                                then
+                                    let path = selectedCarrier prefix source.Projections carrier.Projections
+
+                                    match path with
+                                    | Some path ->
+                                        let rebased = { Root = target; Projections = path }
+
+                                        let reissuedHere =
+                                            afterPoint
+                                            |> Option.exists (fun point ->
+                                                reissued.Contains(point, issue.Place, issue.Kind, rebased))
+
+                                        if
+                                            not (carriers.Contains rebased)
+                                            && not reissuedHere
+                                            && reachesLoad issue source.Root pointId
+                                        then
+                                            carriers.Add rebased
+                                            changed <- true
+
+                                            match forwardedAt.TryGetValue((issue.Loan, target)) with
+                                            | true, stores -> stores.Add pointId |> ignore
+                                            | _ -> forwardedAt.Add((issue.Loan, target), HashSet [ pointId ])
+
+                                            if needsCarrierGuard target then
+                                                afterPoint
+                                                |> Option.iter (fun point -> carrierGuards.Add(rebased, point))
+                                    | None -> ()
                     | None -> ()
+            | _ -> ()
 
-            for targets, sources in invokedCapturePlaces do
-                for _, carriers in issues do
-                    if
-                        carriers
-                        |> Seq.exists (fun carrier ->
-                            sources
-                            |> List.exists (fun source -> carries carrier source || carries source carrier))
-                    then
-                        for target in targets do
-                            if not (carriers.Contains target) then
-                                carriers.Add target
-                                changed <- true
+        changed
 
-        for carrier, issuePoint in carrierGuards |> Seq.distinct do
+    // A retention's target keeps what its source argument's places carry, as
+    // a store's target does; it adds to the container, so nothing is replaced.
+    let private forwardRetentions (context: ForwardingContext) (propagation: CarrierPropagation) =
+        let place = place context.Origins.Boundary.Calls.Definitions
+        let carriesLoan = carriesLoan context
+        let directBorrowResultValues = directBorrowResultValues context
+        let reachesLoad = reachesLoad context propagation
+        let reissued = propagation.Reissued
+        let mutable changed = false
+
+        for retention in context.Retentions do
+            for nested, _, selection, _ in directBorrowResultValues retention.Point retention.Value do
+                match place [] nested with
+                | Some source ->
+                    let source =
+                        { source with
+                            Projections = source.Projections @ selection }
+
+                    for issue, carriers in context.State.Issues do
+                        if
+                            not (carriers.Contains retention.Target)
+                            && carriesLoan issue retention.Target
+                            && not (reissued.Contains(retention.IssuePoint, issue.Place, issue.Kind, retention.Target))
+                            && carriers
+                               |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)
+                            && reachesLoad issue source.Root retention.Point
+                        then
+                            carriers.Add retention.Target
+                            changed <- true
+                | None -> ()
+
+        changed
+
+    let private forwardInvokedCaptures (context: ForwardingContext) invokedCapturePlaces =
+        let mutable changed = false
+
+        for targets, sources in invokedCapturePlaces do
+            for _, carriers in context.State.Issues do
+                if
+                    carriers
+                    |> Seq.exists (fun carrier ->
+                        sources
+                        |> List.exists (fun source -> carries carrier source || carries source carrier))
+                then
+                    for target in targets do
+                        if not (carriers.Contains target) then
+                            carriers.Add target
+                            changed <- true
+
+        changed
+
+    // Carrier propagation to a fixpoint, then the carrier guards it needs.
+    let private propagateCarriers (context: ForwardingContext) =
+        let state = context.State
+        let issues = state.Issues
+        let carrierGuardIds = state.CarrierGuardIds
+        let changedCapturePlaces = changedCapturePlaces context.Recovery
+        let captureSourcePlaces = captureSourcePlaces context
+
+        let invokedCapturePlaces =
+            context.InvokedEnvironments
+            |> Map.values
+            |> Seq.collect id
+            |> Seq.map (fun environment -> changedCapturePlaces environment, captureSourcePlaces environment)
+            |> Seq.filter (fun (targets, _) -> not targets.IsEmpty)
+            |> Seq.toList
+
+        let propagation = carrierPropagation context
+        let mutable changed = true
+        let closureSources = closureSources context
+
+        while changed do
+            changed <- false
+
+            if forwardClosureSources context closureSources then
+                changed <- true
+
+            if forwardStores context propagation then
+                changed <- true
+
+            if forwardRetentions context propagation then
+                changed <- true
+
+            if forwardInvokedCaptures context invokedCapturePlaces then
+                changed <- true
+
+        for carrier, issuePoint in propagation.CarrierGuards |> Seq.distinct do
             let guard = LoanId.create state.NextLoan
             state.NextLoan <- state.NextLoan + 1
             carrierGuardIds.Add guard |> ignore
@@ -359,6 +407,35 @@ module internal BorrowForwarding =
                 ResizeArray [ carrier ]
             )
 
+    // A place whose type is not a view (a struct, array, collection, owner or claim)
+    // holds storage a loan of it borrows; a view's loan reborrows its referent.
+    let private ownsStorage (context: ForwardingContext) (place: Place) =
+        let origins = context.Origins
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+        let builtins = context.Recovery.Builtins
+
+        placeType context place
+        |> Option.exists (fun typeId ->
+            typeId <> builtins.StringView
+            && (match Map.tryFind typeId typeDefinitions with
+                | Some definition ->
+                    not (
+                        definition.Kind = MirViewStruct
+                        || MirFacts.isViewDescriptor definition.Kind
+                        || (match definition.Kind with
+                            | MirRawPointer _ -> true
+                            | _ -> false)
+                    )
+                | None -> origins.Boundary.FixedArrays.ContainsKey typeId))
+
+    // Source expansion owns its bounded cache; a stable owner array's issue is
+    // re-sourced to its one stable source.
+    let private expandForwardedSources (context: ForwardingContext) =
+        let state = context.State
+        let issues = state.Issues
+        let carrierGuardIds = state.CarrierGuardIds
+        let recoveryProblem = context.Recovery.Problem
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
 
         let imported =
             issues
@@ -371,10 +448,29 @@ module internal BorrowForwarding =
             |> Seq.toList
 
         let forwardedNextLoan, forwardingProblem =
-            expandLoanSources ownsStorage issues imported guards state.NextLoan recoveryProblem.Problem
+            expandLoanSources (ownsStorage context) issues imported guards state.NextLoan recoveryProblem.Problem
 
         state.NextLoan <- forwardedNextLoan
         RecoveryProblem.set recoveryProblem <| forwardingProblem
+
+        let isArrayPlace (source: Place) =
+            placeType context source
+            |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | MirOwnedArray _ -> true
+                | _ -> false)
+
+        let stablePlaceSources at (source: Place) =
+            Map.tryFind source.Root state.LocalTypes
+            |> Option.bind (fun typeId ->
+                stableOwnerSources
+                    context.Recovery
+                    context.RepeatedAllocations
+                    at
+                    { Kind = MirLoadLocal source.Root
+                      Type = typeId }
+                    source.Projections)
 
         for index = 0 to issues.Count - 1 do
             let issue, carriers = issues[index]
@@ -384,18 +480,52 @@ module internal BorrowForwarding =
                 | Some [ source ] -> issues[index] <- { issue with Place = source }, carriers
                 | _ -> ()
 
-        let carriesImportedLoan = carriesImportedLoan recoveryFacts issues
+    let private ordinaryTarget (context: ForwardingContext) target =
+        match Map.tryFind target context.Origins.Boundary.Calls.Functions with
+        | Some callee -> not callee.UnsafeCallerObligation
+        | None ->
+            Map.tryFind target context.Origins.Boundary.Calls.Imports
+            |> Option.exists (fun callee ->
+                not callee.UnsafeCallerObligation
+                && callee.Ffi.IsNone
+                && callee.ConcurrencyPrimitive.IsNone
+                && callee.RuntimeLinkRole.IsNone)
 
-        let ordinaryTarget target =
-            match Map.tryFind target functions with
-            | Some callee -> not callee.UnsafeCallerObligation
-            | None ->
-                Map.tryFind target origins.Boundary.Calls.Imports
-                |> Option.exists (fun callee ->
-                    not callee.UnsafeCallerObligation
-                    && callee.Ffi.IsNone
-                    && callee.ConcurrencyPrimitive.IsNone
-                    && callee.RuntimeLinkRole.IsNone)
+    let private callDropsProvenance
+        (context: ForwardingContext)
+        ordinary
+        ((_, resultType, _, _, arguments: MirValue list) as call)
+        =
+        let canCarryBorrow = canCarryBorrow context.Recovery
+        let carriesImportedLoan = carriesImportedLoan context.Recovery context.State.Issues
+        let borrowedArguments = arguments |> List.filter carriesImportedLoan
+
+        not borrowedArguments.IsEmpty
+        && (not (describesResult call)
+            && (canCarryBorrow Set.empty resultType
+                // Ordinary safe bodies and nominal implementations independently
+                // reject incoming backing stored into Change state below. A
+                // borrowed field alone does not imply retention (Writer may only
+                // update a counter). Keep the conservative rule for unsafe,
+                // foreign and runtime boundaries, and keep result/overlap checks.
+                || (not ordinary
+                    && arguments
+                       |> List.exists (fun argument ->
+                           canCarryBorrow Set.empty argument.Type
+                           && (match argument.Kind with
+                               | MirPass(_, Change, _, _, _) -> borrowedArguments |> List.contains argument |> not
+                               | MirPass(_, Take, _, _, _) -> false
+                               | _ -> false)))))
+
+    // A call that drops the provenance of a borrowed argument, or a boundary
+    // relation that needs a dedicated import, is not yet admitted.
+    let private rejectDroppedProvenance (context: ForwardingContext) =
+        let function' = context.Recovery.Function
+        let recoveryProblem = context.Recovery.Problem
+        let directCall = directCall context.Origins.Boundary
+        let terminatorCall = terminatorCall context.Origins.Boundary
+        let ordinaryTarget = ordinaryTarget context
+        let callDropsProvenance = callDropsProvenance context
 
         let ordinaryValue (value: MirValue) =
             match value.Kind with
@@ -415,27 +545,7 @@ module internal BorrowForwarding =
             | Some(MirInterfaceInvokeFailurePanic _) -> true
             | _ -> false
 
-        let callDropsProvenance ordinary ((_, resultType, _, _, arguments: MirValue list) as call) =
-            let borrowedArguments = arguments |> List.filter carriesImportedLoan
-
-            not borrowedArguments.IsEmpty
-            && (not (describesResult call)
-                && (canCarryBorrow Set.empty resultType
-                    // Ordinary safe bodies and nominal implementations independently
-                    // reject incoming backing stored into Change state below. A
-                    // borrowed field alone does not imply retention (Writer may only
-                    // update a counter). Keep the conservative rule for unsafe,
-                    // foreign and runtime boundaries, and keep result/overlap checks.
-                    || (not ordinary
-                        && arguments
-                           |> List.exists (fun argument ->
-                               canCarryBorrow Set.empty argument.Type
-                               && (match argument.Kind with
-                                   | MirPass(_, Change, _, _, _) -> borrowedArguments |> List.contains argument |> not
-                                   | MirPass(_, Take, _, _, _) -> false
-                                   | _ -> false)))))
-
-        for _, _, _, roots in entries do
+        for _, _, _, roots in context.Entries do
             let calls = roots |> List.collect values |> List.choose directCall
 
             if List.exists unsupportedBoundary calls then
@@ -465,10 +575,13 @@ module internal BorrowForwarding =
                     $"MIR061 borrowed argument forwarding is not yet admitted in function #{FunctionId.value function'.FunctionId}: {call}"
             | _ -> ()
 
-        // Retention (CARRIED-LOAN-CONTAINERS-001): the (Change parameter, source
-        // parameter) pairs the function's relations state or its body's published
-        // contract infers (RelationDescriptor.retentions). A store into a Change
-        // parameter's storage is admitted only from these sources.
+    // Retention (CARRIED-LOAN-CONTAINERS-001): the (Change parameter, source
+    // parameter) pairs the function's relations state or its body's published
+    // contract infers (RelationDescriptor.retentions). A store into a Change
+    // parameter's storage is admitted only from these sources.
+    let private retentionCheck (context: ForwardingContext) : RetentionCheck =
+        let function' = context.Recovery.Function
+
         let retainedFrom =
             RelationDescriptor.retentions (functionSignature function') function'.Relations
             |> List.choose (fun (target, source) ->
@@ -479,360 +592,481 @@ module internal BorrowForwarding =
                     (BoundarySignature.item function'.HasReceiver source function'.Parameters))
             |> Set.ofList
 
-        // A parameter whose value a retention may keep at this place: a Take input's
-        // supplied value, or a Look input's value or a view of the referent it carries.
-        // A Look write token lends its referent for the call only (OD2b), so nothing
-        // derived from it is retained.
-        let retainedSource target (source: Place) =
-            retainedFrom.Contains(target, source.Root)
-            && (function'.Parameters
-                |> List.exists (fun parameter ->
-                    parameter.LocalId = source.Root
-                    && (parameter.Mode = Take
-                        || (parameter.Mode = Look
-                            && not (MirParameterPassing.writeToken typeDefinitions parameter.Type)))))
+        { Context = context
+          RetainedFrom = retainedFrom }
 
-        // Whether a place names a parameter's carried value rather than its storage: its
-        // type is a view (or StringView), so a loan of it borrows the referent.
-        let viewPlace (source: Place) =
-            function'.Parameters
+    // A parameter whose value a retention may keep at this place: a Take input's
+    // supplied value, or a Look input's value or a view of the referent it carries.
+    // A Look write token lends its referent for the call only (OD2b), so nothing
+    // derived from it is retained.
+    let private retainedSource (check: RetentionCheck) target (source: Place) =
+        let typeDefinitions = check.Context.Origins.Boundary.Calls.Definitions
+        let function' = check.Context.Recovery.Function
+        let retainedFrom = check.RetainedFrom
+
+        retainedFrom.Contains(target, source.Root)
+        && (function'.Parameters
             |> List.exists (fun parameter ->
                 parameter.LocalId = source.Root
-                && (typeAtPlace parameter.Type source.Projections
-                    |> Option.exists (fun typeId -> typeId = builtins.StringView || boundaryViewTypes.Contains typeId)))
-
-        // A parameter whose storage a store writes: a Change parameter, or a Look write
-        // token (whose referent storage outlives the call but retains nothing, OD2b).
-        let writableParameter local =
-            function'.Parameters
-            |> List.exists (fun parameter ->
-                parameter.LocalId = local
-                && (parameter.Mode = Change
+                && (parameter.Mode = Take
                     || (parameter.Mode = Look
-                        && MirParameterPassing.writeToken typeDefinitions parameter.Type)))
+                        && not (MirParameterPassing.writeToken typeDefinitions parameter.Type)))))
 
-        // The parameter a store into a local writes: the local itself, or the parameter
-        // an exclusive view local was taken from (an element or field reached through a
-        // checked index or a mutable view, `cells[0] = s`, `hs[1].Last = s`).
-        let writtenParameter local =
-            let written = viewedPlace origins Set.empty { Root = local; Projections = [] }
+    // Whether a place names a parameter's carried value rather than its storage: its
+    // type is a view (or StringView), so a loan of it borrows the referent.
+    let private viewPlace (context: ForwardingContext) (source: Place) =
+        let origins = context.Origins
+        let builtins = context.Recovery.Builtins
 
-            if writableParameter written.Root then
-                Some written.Root
-            else
-                None
+        let typeAtPlace =
+            typeAtPlace origins.Boundary.Calls.Definitions origins.Boundary.FixedArrays
 
-        // Whether a loan of a parameter place borrows the referent the parameter's value
-        // carries (a view, a view struct, StringView) rather than storage the parameter
-        // owns (an array, a collection): only a referent may be retained.
-        let referentPlace (source: Place) =
-            function'.Parameters
-            |> List.exists (fun parameter ->
-                parameter.LocalId = source.Root
-                && (typeAtPlace parameter.Type source.Projections
-                    |> Option.exists (fun typeId ->
-                        typeId = builtins.StringView
-                        || (Map.tryFind typeId typeDefinitions
-                            |> Option.exists (fun definition ->
-                                definition.Kind = MirViewStruct || MirFacts.isViewDescriptor definition.Kind)))))
+        context.Recovery.Function.Parameters
+        |> List.exists (fun parameter ->
+            parameter.LocalId = source.Root
+            && (typeAtPlace parameter.Type source.Projections
+                |> Option.exists (fun typeId ->
+                    typeId = builtins.StringView || context.BoundaryViewTypes.Contains typeId)))
 
-        // A value stored into a writable parameter's storage (a field, element or whole
-        // store, or a call's retention into it) keeps its dependencies past the call.
-        // Each must be a retained source's value (above); an incoming borrow from any
-        // other parameter, a view of local storage, a closure's capture or a loan of a
-        // local escapes (SEM351). A local that received retentions stands for the
-        // values retained into it (checked in turn).
-        let rec unretained visited target pointId (value: MirValue) =
-            let storedValues = borrowResultValues (Some pointId) value
+    // A parameter whose storage a store writes: a Change parameter, or a Look write
+    // token (whose referent storage outlives the call but retains nothing, OD2b).
+    let private writableParameter (context: ForwardingContext) local =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
 
-            let storedPlaces incoming =
-                storedValues
-                |> List.choose (fun (nested, _, selection, origin) ->
-                    (if incoming = (origin = EntryOrigin) then
-                         place [] nested
-                     else
-                         None)
-                    |> Option.map (fun source ->
-                        { source with
-                            Projections = source.Projections @ selection }))
+        context.Recovery.Function.Parameters
+        |> List.exists (fun parameter ->
+            parameter.LocalId = local
+            && (parameter.Mode = Change
+                || (parameter.Mode = Look
+                    && MirParameterPassing.writeToken typeDefinitions parameter.Type)))
 
-            let capturedTogether (source: Place) =
-                Map.tryFind function'.FunctionId closureCaptures
-                |> Option.exists (fun captures -> captures.Contains target && captures.Contains source.Root)
+    // The parameter a store into a local writes: the local itself, or the parameter
+    // an exclusive view local was taken from (an element or field reached through a
+    // checked index or a mutable view, `cells[0] = s`, `hs[1].Last = s`).
+    let private writtenParameter (context: ForwardingContext) local =
+        let written =
+            viewedPlace context.Origins Set.empty { Root = local; Projections = [] }
 
-            let storesIncomingBorrow =
-                storedPlaces true @ storedPlaces false
-                |> List.exists (fun source ->
-                    source.Root <> target
-                    && not (capturedTogether source)
-                    && viewPlace source
-                    && not (retainedSource target source))
+        if writableParameter context written.Root then
+            Some written.Root
+        else
+            None
 
-            let storesDirectBorrow =
-                storedValues
-                |> List.exists (fun (nested, prefix, selection, _) ->
-                    match compilerKnownLoan typeDefinitions nested with
-                    | Some(operand, _, path) ->
-                        (appendProjections typeDefinitions nested.Type path []
-                         |> Option.bind (selectedCarrier prefix selection)
-                         |> Option.isSome)
-                        && not (
-                            place [] operand
-                            |> Option.exists (fun source -> referentPlace source && retainedSource target source)
-                        )
-                    | None ->
-                        match nested.Kind with
-                        | MirBinary(_, (MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut), _) -> true
-                        | _ -> false)
+    // Whether a loan of a parameter place borrows the referent the parameter's value
+    // carries (a view, a view struct, StringView) rather than storage the parameter
+    // owns (an array, a collection): only a referent may be retained.
+    let private referentPlace (context: ForwardingContext) (source: Place) =
+        let origins = context.Origins
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+        let builtins = context.Recovery.Builtins
+        let typeAtPlace = typeAtPlace typeDefinitions origins.Boundary.FixedArrays
 
-            let storesCarriedLoan =
-                issues
-                |> Seq.exists (fun (issue, carriers) ->
-                    carriers
-                    |> Seq.exists (fun carrier ->
-                        storedPlaces false
-                        |> List.exists (fun source ->
-                            source.Root = carrier.Root
-                            && selectCarrierPath source.Projections carrier.Projections |> Option.isSome))
-                    && (carrierGuardIds.Contains issue.Loan
-                        || not (referentPlace issue.Place && retainedSource target issue.Place)))
+        context.Recovery.Function.Parameters
+        |> List.exists (fun parameter ->
+            parameter.LocalId = source.Root
+            && (typeAtPlace parameter.Type source.Projections
+                |> Option.exists (fun typeId ->
+                    typeId = builtins.StringView
+                    || (Map.tryFind typeId typeDefinitions
+                        |> Option.exists (fun definition ->
+                            definition.Kind = MirViewStruct || MirFacts.isViewDescriptor definition.Kind)))))
 
-            // A closure stored there keeps its captured places borrowed: a Look or Change
-            // capture refers to storage the store outlives. A copied closure-holding
-            // place carries its closures' capture loans, unless it is a retained
-            // source's value (a Take callable parameter).
-            let storesCapture =
-                captureDependencies recovery origins value
-                |> List.exists (function
-                    | CapturedPlace(_, Take)
-                    | SnapshotPlace _ -> false
-                    | CapturedPlace(source, _) -> not (capturedTogether source)
-                    | CopiedCallablePlace source ->
-                        not (retainedSource target source)
-                        && issues
-                           |> Seq.exists (fun (issue, carriers) ->
-                               carrierGuardIds.Contains issue.Loan
-                               && carriers
-                                  |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)))
+    // A value stored into a writable parameter's storage (a field, element or whole
+    // store, or a call's retention into it) keeps its dependencies past the call.
+    // Each must be a retained source's value (above); an incoming borrow from any
+    // other parameter, a view of local storage, a closure's capture or a loan of a
+    // local escapes (SEM351). A local that received retentions stands for the
+    // values retained into it (checked in turn).
+    let rec private unretained (check: RetentionCheck) visited target pointId (value: MirValue) =
+        let context = check.Context
+        let origins = context.Origins
+        let recovery = context.Recovery
+        let function' = recovery.Function
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+        let place = place typeDefinitions
+        let issues = context.State.Issues
+        let carrierGuardIds = context.State.CarrierGuardIds
+        let retentions = context.Retentions
+        let closureCaptures = context.ClosureCaptures
+        let retainedSource = retainedSource check
+        let viewPlace = viewPlace context
+        let referentPlace = referentPlace context
+        let writableParameter = writableParameter context
+        let storedValues = borrowResultValues context (Some pointId) value
 
-            let storesRetainedValue () =
-                storedPlaces false
-                |> List.map _.Root
-                |> List.distinct
-                |> List.filter (fun local -> not (writableParameter local) && not (Set.contains local visited))
-                |> List.exists (fun local ->
-                    retentions
-                    |> List.filter (fun retention -> retention.Target.Root = local)
-                    |> List.distinctBy (fun retention -> retention.Point, retention.Value)
-                    |> List.exists (fun retention ->
-                        unretained (Set.add local visited) target retention.Point retention.Value))
+        let storedPlaces incoming =
+            storedValues
+            |> List.choose (fun (nested, _, selection, origin) ->
+                (if incoming = (origin = EntryOrigin) then
+                     place [] nested
+                 else
+                     None)
+                |> Option.map (fun source ->
+                    { source with
+                        Projections = source.Projections @ selection }))
 
-            // Only a writable parameter's storage outlives the call; a local's field
-            // store keeps its older rule (a direct view or a carried loan escapes).
-            let writable = writableParameter target
+        let capturedTogether (source: Place) =
+            Map.tryFind function'.FunctionId closureCaptures
+            |> Option.exists (fun captures -> captures.Contains target && captures.Contains source.Root)
 
-            (writable && storesIncomingBorrow)
-            || storesDirectBorrow
-            || storesCarriedLoan
-            || (writable && storesCapture)
-            || (writable && storesRetainedValue ())
+        let storesIncomingBorrow =
+            storedPlaces true @ storedPlaces false
+            |> List.exists (fun source ->
+                source.Root <> target
+                && not (capturedTogether source)
+                && viewPlace source
+                && not (retainedSource target source))
 
-        let rejectUnretainedStore target pointId (value: MirValue) destination =
-            if unretained Set.empty target pointId value then
-                RecoveryProblem.setRule
-                    recoveryProblem
-                    { Rule = BorrowedResultEscape
-                      FunctionId = function'.FunctionId
-                      Location =
-                        recovery.PointIds
-                        |> Seq.tryFind (fun pair -> pair.Value = pointId)
-                        |> Option.map _.Key
-                      SourceLocal = None }
-                    $"MIR061 borrowed result cannot escape into {destination}"
+        let storesDirectBorrow =
+            storedValues
+            |> List.exists (fun (nested, prefix, selection, _) ->
+                match compilerKnownLoan typeDefinitions nested with
+                | Some(operand, _, path) ->
+                    (appendProjections typeDefinitions nested.Type path []
+                     |> Option.bind (selectedCarrier prefix selection)
+                     |> Option.isSome)
+                    && not (
+                        place [] operand
+                        |> Option.exists (fun source -> referentPlace source && retainedSource target source)
+                    )
+                | None ->
+                    match nested.Kind with
+                    | MirBinary(_, (MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut), _) -> true
+                    | _ -> false)
+
+        let storesCarriedLoan =
+            issues
+            |> Seq.exists (fun (issue, carriers) ->
+                carriers
+                |> Seq.exists (fun carrier ->
+                    storedPlaces false
+                    |> List.exists (fun source ->
+                        source.Root = carrier.Root
+                        && selectCarrierPath source.Projections carrier.Projections |> Option.isSome))
+                && (carrierGuardIds.Contains issue.Loan
+                    || not (referentPlace issue.Place && retainedSource target issue.Place)))
+
+        // A closure stored there keeps its captured places borrowed: a Look or Change
+        // capture refers to storage the store outlives. A copied closure-holding
+        // place carries its closures' capture loans, unless it is a retained
+        // source's value (a Take callable parameter).
+        let storesCapture =
+            captureDependencies recovery origins value
+            |> List.exists (function
+                | CapturedPlace(_, Take)
+                | SnapshotPlace _ -> false
+                | CapturedPlace(source, _) -> not (capturedTogether source)
+                | CopiedCallablePlace source ->
+                    not (retainedSource target source)
+                    && issues
+                       |> Seq.exists (fun (issue, carriers) ->
+                           carrierGuardIds.Contains issue.Loan
+                           && carriers
+                              |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)))
+
+        let storesRetainedValue () =
+            storedPlaces false
+            |> List.map _.Root
+            |> List.distinct
+            |> List.filter (fun local -> not (writableParameter local) && not (Set.contains local visited))
+            |> List.exists (fun local ->
+                retentions
+                |> List.filter (fun retention -> retention.Target.Root = local)
+                |> List.distinctBy (fun retention -> retention.Point, retention.Value)
+                |> List.exists (fun retention ->
+                    unretained check (Set.add local visited) target retention.Point retention.Value))
+
+        // Only a writable parameter's storage outlives the call; a local's field
+        // store keeps its older rule (a direct view or a carried loan escapes).
+        let writable = writableParameter target
+
+        (writable && storesIncomingBorrow)
+        || storesDirectBorrow
+        || storesCarriedLoan
+        || (writable && storesCapture)
+        || (writable && storesRetainedValue ())
+
+    let private rejectUnretainedStore (check: RetentionCheck) target pointId (value: MirValue) destination =
+        let recovery = check.Context.Recovery
+        let function' = recovery.Function
+        let recoveryProblem = recovery.Problem
+
+        if unretained check Set.empty target pointId value then
+            RecoveryProblem.setRule
+                recoveryProblem
+                { Rule = BorrowedResultEscape
+                  FunctionId = function'.FunctionId
+                  Location =
+                    recovery.PointIds
+                    |> Seq.tryFind (fun pair -> pair.Value = pointId)
+                    |> Option.map _.Key
+                  SourceLocal = None }
+                $"MIR061 borrowed result cannot escape into {destination}"
+
+    let rec private materializedBorrowedCalls (context: ForwardingContext) (value: MirValue) =
+        let materializedBorrowedCalls = materializedBorrowedCalls context
+
+        match resolvedCall context.Origins value with
+        | Some call when borrowsResult call -> [ value ]
+        | Some(_, _, _, _, arguments) -> arguments |> List.collect materializedBorrowedCalls
+        | _ ->
+            match value.Kind with
+            | MirPass(_, _, _, _, nested)
+            | MirTransfer(_, _, nested)
+            | MirOpaquePack(_, nested)
+            | MirErasedPack(_, _, nested)
+            | MirField(nested, _)
+            | MirCasePayload(nested, _, _, _) -> materializedBorrowedCalls nested
+            | MirProduct(_, fields) -> fields |> List.collect (snd >> materializedBorrowedCalls)
+            | MirFixedArrayValue values -> values |> List.collect materializedBorrowedCalls
+            | MirFixedArrayRepeat(value, _) -> materializedBorrowedCalls value
+            | MirSumCase(_, _, arguments) -> arguments |> List.collect materializedBorrowedCalls
+            | MirBinary(left, _, right) -> materializedBorrowedCalls left @ materializedBorrowedCalls right
+            | _ -> []
+
+    let rec private scalarProjectionOf (context: ForwardingContext) borrowed (value: MirValue) =
+        let canCarryBorrow = canCarryBorrow context.Recovery
+
+        if value = borrowed then
+            not (canCarryBorrow Set.empty value.Type)
+        else
+            match value.Kind with
+            | MirField(nested, _)
+            | MirCasePayload(nested, _, _, _) ->
+                not (canCarryBorrow Set.empty value.Type)
+                && (nested = borrowed || scalarProjectionOf context borrowed nested)
+            | _ -> false
+
+    // A call's transfer argument is carried by its result (BA1), as a field
+    // of a product is.
+    let rec private directlyCarries (context: ForwardingContext) (borrowed: MirValue) (value: MirValue) =
+        let directlyCarries = directlyCarries context
+
+        value = borrowed
+        || (match value.Kind with
+            | MirPass(_, Look, _, _, nested)
+            | MirTransfer(_, _, nested)
+            | MirOpaquePack(_, nested)
+            | MirErasedPack(_, _, nested) -> directlyCarries borrowed nested
+            | MirProduct(_, fields) -> fields |> List.exists (snd >> directlyCarries borrowed)
+            | MirSumCase(_, _, values)
+            | MirFixedArrayValue values -> values |> List.exists (directlyCarries borrowed)
+            | MirFixedArrayRepeat(value, _) -> directlyCarries borrowed value
+            | _ ->
+                resolvedCall context.Origins value
+                |> Option.exists (
+                    resultTransfers
+                    >> List.exists (fun (_, _, argument) ->
+                        match argument.Kind with
+                        | MirPass(_, Take, _, _, nested) -> directlyCarries borrowed nested
+                        | _ -> directlyCarries borrowed argument)
+                ))
+
+    // The block whose terminator sits at this point.
+    let private terminatorBlockAt (context: ForwardingContext) pointId (block: MirBlock) =
+        context.Recovery.PointIds[(block.Id, block.Instructions.Length)] = pointId
+
+    let private argumentsConsumeByLook (context: ForwardingContext) (borrowed: MirValue) (arguments: MirValue list) =
+        let valuePlaces = valuePlaces context.Origins.Boundary.Calls.Definitions
+        let borrowedPlaces = valuePlaces borrowed
+
+        let conflicts =
+            arguments
+            |> List.exists (fun argument ->
+                match argument.Kind with
+                | MirPass(_, (Change | Take), _, _, nested) ->
+                    valuePlaces nested
+                    |> List.exists (fun changed -> borrowedPlaces |> List.exists (Relations.placeOverlaps changed))
+                | _ -> false)
+
+        not conflicts
+        && (arguments
+            |> List.exists (fun argument ->
+                match argument.Kind with
+                | MirPass(_, Look, _, _, nested) -> directlyCarries context borrowed nested
+                | _ -> false))
+
+    let private scalarBorrowedSource (context: ForwardingContext) borrowed =
+        let canCarryBorrow = canCarryBorrow context.Recovery
+        let valuePlaces = valuePlaces context.Origins.Boundary.Calls.Definitions
+        let issues = context.State.Issues
+
+        resolvedCall context.Origins borrowed
+        |> Option.exists (fun (_, _, _, _, arguments) ->
+            arguments
+            |> List.exists (fun argument ->
+                not (canCarryBorrow Set.empty argument.Type)
+                && (valuePlaces argument
+                    |> List.exists (fun source ->
+                        issues
+                        |> Seq.exists (fun (_, carriers) ->
+                            carriers
+                            |> Seq.exists (fun carrier ->
+                                carrier.Root = source.Root && startsWith carrier.Projections source.Projections))))))
+
+    let private initializationResult (context: ForwardingContext) pointId borrowed =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        context.Origins.Blocks
+        |> Map.values
+        |> Seq.exists (fun block ->
+            terminatorBlockAt context pointId block
+            && (initializationDescriptor typeDefinitions block.Terminator
+                |> Option.exists (fun (_, _, _, descriptor) ->
+                    descriptor = borrowed
+                    && (resolvedCall context.Origins borrowed
+                        |> Option.exists (fun (_, _, relations, _, _) ->
+                            RelationDescriptor.relations relations
+                            |> List.exists (function
+                                | ExclusiveBorrow _ -> true
+                                | _ -> false)
+                            |> not)))))
+
+    // Whether every borrowing call result an entry materializes is consumed
+    // exactly: stored directly, projected to a scalar, returned directly, passed
+    // on by Look, or an initializer's non-exclusive result.
+    let private exactMaterialization
+        (context: ForwardingContext)
+        pointId
+        (instruction: MirInstruction option)
+        roots
+        borrowedCalls
+        =
+        let blocks = context.Origins.Blocks
+        let resolvedCall = resolvedCall context.Origins
+        let terminatorCall = terminatorCall context.Origins.Boundary
+        let scalarProjectionOf = scalarProjectionOf context
+        let directlyCarries = directlyCarries context
+        let argumentsConsumeByLook = argumentsConsumeByLook context
+        let scalarBorrowedSource = scalarBorrowedSource context
+        let initializationResult = initializationResult context pointId
+        let terminatorBlockAt = terminatorBlockAt context pointId
+
+        let returnedDirectly borrowed =
+            blocks
+            |> Map.values
+            |> Seq.exists (fun block ->
+                terminatorBlockAt block
+                && (match block.Terminator with
+                    | Some(MirReturn value) -> directlyCarries borrowed value
+                    | _ -> false))
+
+        let consumedByLook (borrowed: MirValue) (value: MirValue) =
+            values value
+            |> List.exists (fun candidate ->
+                resolvedCall candidate
+                |> Option.exists (fun (_, _, _, _, arguments) -> argumentsConsumeByLook borrowed arguments))
+
+        let consumedByTerminatorLook borrowed =
+            blocks
+            |> Map.values
+            |> Seq.exists (fun block ->
+                terminatorBlockAt block
+                && (terminatorCall block.Terminator
+                    |> Option.exists (fun (_, _, _, _, arguments) -> argumentsConsumeByLook borrowed arguments)))
+
+        match instruction, borrowedCalls with
+        | None, [ borrowed ] when initializationResult borrowed -> true
+        | Some(MirSnapshotLocal(_, value)), [ borrowed ]
+        | Some(MirStoreLocal(_, value)), [ borrowed ] ->
+            consumedByLook borrowed value
+            || directlyCarries borrowed value
+            || scalarProjectionOf borrowed value
+        | None, [ borrowed ] when returnedDirectly borrowed && not (scalarBorrowedSource borrowed) -> true
+        | None, _ when borrowedCalls |> List.forall consumedByTerminatorLook -> true
+        | _, [ borrowed ] when roots |> List.forall (scalarProjectionOf borrowed) -> true
+        | _ when
+            borrowedCalls
+            |> List.forall (fun borrowed -> roots |> List.exists (consumedByLook borrowed))
+            ->
+            true
+        | _ -> false
+
+    let private rejectInexactMaterialization (context: ForwardingContext) pointId instruction roots =
+        let recovery = context.Recovery
+        let function' = recovery.Function
+        let recoveryProblem = recovery.Problem
+        let borrowedCalls = roots |> List.collect (materializedBorrowedCalls context)
+
+        if
+            not borrowedCalls.IsEmpty
+            && not (exactMaterialization context pointId instruction roots borrowedCalls)
+        then
+            RecoveryProblem.setRule
+                recoveryProblem
+                { Rule = BorrowedResultEscape
+                  FunctionId = function'.FunctionId
+                  Location =
+                    recovery.PointIds
+                    |> Seq.tryFind (fun pair -> pair.Value = pointId)
+                    |> Option.map _.Key
+                  SourceLocal = None }
+                $"MIR061 borrowed result requires direct immutable storage in function #{FunctionId.value function'.FunctionId} at point {PointId.value pointId}"
+
+    // Stores into a writable parameter's storage: field and element stores
+    // (through a view of the parameter included), whole stores, and retentions.
+    let private rejectEscapingStores (check: RetentionCheck) pointId (instruction: MirInstruction option) =
+        let context = check.Context
+        let recovery = context.Recovery
+        let canCarryBorrow = canCarryBorrow recovery
+        let writtenParameter = writtenParameter context
+        let writableParameter = writableParameter context
+
+        let escapingStore =
+            match instruction with
+            | Some(MirStoreField(local, _, value)) ->
+                match writtenParameter local with
+                | Some parameter -> [ parameter, pointId, value, "field storage" ]
+                | None -> [ local, pointId, value, "field storage" ]
+            | Some(MirStoreLocal(local, value)) when writableParameter local ->
+                [ local, pointId, value, "whole Change storage" ]
+            | _ -> []
+
+        let retainedStores =
+            context.Retentions
+            |> List.filter (fun retention -> retention.Point = pointId)
+            |> List.choose (fun retention ->
+                writtenParameter retention.Target.Root
+                |> Option.map (fun parameter -> parameter, retention.Point, retention.Value, "Change storage"))
+            |> List.distinctBy (fun (target, _, value, _) -> target, value)
+
+        for target, point, value, destination in escapingStore @ retainedStores do
+            if
+                canCarryBorrow Set.empty value.Type
+                || recovery.CallableTypes.Contains value.Type
+            then
+                rejectUnretainedStore check target point value destination
+
+    // Carrier propagation and provenance rejection share the original issue buffers.
+    // Source expansion owns its bounded cache; this stage preserves all checks before
+    // returned-boundary authentication and access construction.
+    let internal forwardLoans
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        (state: BorrowCollectedLoans)
+        (closureCaptures: Map<FunctionId, Set<LocalId>>)
+        (boundaryViewTypes: Set<TypeId>)
+        repeatedAllocations
+        entries
+        (retentions: CallRetention list)
+        (invokedEnvironments: Map<PointId, (FunctionId * MirValue list) list>)
+        =
+        let context: ForwardingContext =
+            { Origins = origins
+              Recovery = recovery
+              State = state
+              ClosureCaptures = closureCaptures
+              BoundaryViewTypes = boundaryViewTypes
+              RepeatedAllocations = repeatedAllocations
+              Entries = entries
+              Retentions = retentions
+              InvokedEnvironments = invokedEnvironments }
+
+        propagateCarriers context
+        expandForwardedSources context
+        rejectDroppedProvenance context
+        let check = retentionCheck context
 
         for pointId, _, instruction, roots in entries do
-            let rec materializedBorrowedCalls (value: MirValue) =
-                match resolvedCall value with
-                | Some call when borrowsResult call -> [ value ]
-                | Some(_, _, _, _, arguments) -> arguments |> List.collect materializedBorrowedCalls
-                | _ ->
-                    match value.Kind with
-                    | MirPass(_, _, _, _, nested)
-                    | MirTransfer(_, _, nested)
-                    | MirOpaquePack(_, nested)
-                    | MirErasedPack(_, _, nested)
-                    | MirField(nested, _)
-                    | MirCasePayload(nested, _, _, _) -> materializedBorrowedCalls nested
-                    | MirProduct(_, fields) -> fields |> List.collect (snd >> materializedBorrowedCalls)
-                    | MirFixedArrayValue values -> values |> List.collect materializedBorrowedCalls
-                    | MirFixedArrayRepeat(value, _) -> materializedBorrowedCalls value
-                    | MirSumCase(_, _, arguments) -> arguments |> List.collect materializedBorrowedCalls
-                    | MirBinary(left, _, right) -> materializedBorrowedCalls left @ materializedBorrowedCalls right
-                    | _ -> []
-
-            let borrowedCalls = roots |> List.collect materializedBorrowedCalls
-
-            let rec scalarProjectionOf borrowed (value: MirValue) =
-                if value = borrowed then
-                    not (canCarryBorrow Set.empty value.Type)
-                else
-                    match value.Kind with
-                    | MirField(nested, _)
-                    | MirCasePayload(nested, _, _, _) ->
-                        not (canCarryBorrow Set.empty value.Type)
-                        && (nested = borrowed || scalarProjectionOf borrowed nested)
-                    | _ -> false
-
-            // A call's transfer argument is carried by its result (BA1), as a field
-            // of a product is.
-            let rec directlyCarries (borrowed: MirValue) (value: MirValue) =
-                value = borrowed
-                || (match value.Kind with
-                    | MirPass(_, Look, _, _, nested)
-                    | MirTransfer(_, _, nested)
-                    | MirOpaquePack(_, nested)
-                    | MirErasedPack(_, _, nested) -> directlyCarries borrowed nested
-                    | MirProduct(_, fields) -> fields |> List.exists (snd >> directlyCarries borrowed)
-                    | MirSumCase(_, _, values)
-                    | MirFixedArrayValue values -> values |> List.exists (directlyCarries borrowed)
-                    | MirFixedArrayRepeat(value, _) -> directlyCarries borrowed value
-                    | _ ->
-                        resolvedCall value
-                        |> Option.exists (
-                            resultTransfers
-                            >> List.exists (fun (_, _, argument) ->
-                                match argument.Kind with
-                                | MirPass(_, Take, _, _, nested) -> directlyCarries borrowed nested
-                                | _ -> directlyCarries borrowed argument)
-                        ))
-
-            let returnedDirectly borrowed =
-                blocks
-                |> Map.values
-                |> Seq.exists (fun block ->
-                    point block.Id block.Instructions.Length = pointId
-                    && (match block.Terminator with
-                        | Some(MirReturn value) -> directlyCarries borrowed value
-                        | _ -> false))
-
-            let argumentsConsumeByLook (borrowed: MirValue) (arguments: MirValue list) =
-                let borrowedPlaces = valuePlaces borrowed
-
-                let conflicts =
-                    arguments
-                    |> List.exists (fun argument ->
-                        match argument.Kind with
-                        | MirPass(_, (Change | Take), _, _, nested) ->
-                            valuePlaces nested
-                            |> List.exists (fun changed ->
-                                borrowedPlaces |> List.exists (Relations.placeOverlaps changed))
-                        | _ -> false)
-
-                not conflicts
-                && (arguments
-                    |> List.exists (fun argument ->
-                        match argument.Kind with
-                        | MirPass(_, Look, _, _, nested) -> directlyCarries borrowed nested
-                        | _ -> false))
-
-            let consumedByLook (borrowed: MirValue) (value: MirValue) =
-                values value
-                |> List.exists (fun candidate ->
-                    resolvedCall candidate
-                    |> Option.exists (fun (_, _, _, _, arguments) -> argumentsConsumeByLook borrowed arguments))
-
-            let consumedByTerminatorLook borrowed =
-                blocks
-                |> Map.values
-                |> Seq.exists (fun block ->
-                    point block.Id block.Instructions.Length = pointId
-                    && (terminatorCall block.Terminator
-                        |> Option.exists (fun (_, _, _, _, arguments) -> argumentsConsumeByLook borrowed arguments)))
-
-            let scalarBorrowedSource borrowed =
-                resolvedCall borrowed
-                |> Option.exists (fun (_, _, _, _, arguments) ->
-                    arguments
-                    |> List.exists (fun argument ->
-                        not (canCarryBorrow Set.empty argument.Type)
-                        && (valuePlaces argument
-                            |> List.exists (fun source ->
-                                issues
-                                |> Seq.exists (fun (_, carriers) ->
-                                    carriers
-                                    |> Seq.exists (fun carrier ->
-                                        carrier.Root = source.Root
-                                        && startsWith carrier.Projections source.Projections))))))
-
-            let initializationResult borrowed =
-                blocks
-                |> Map.values
-                |> Seq.exists (fun block ->
-                    point block.Id block.Instructions.Length = pointId
-                    && (initializationDescriptor typeDefinitions block.Terminator
-                        |> Option.exists (fun (_, _, _, descriptor) ->
-                            descriptor = borrowed
-                            && (resolvedCall borrowed
-                                |> Option.exists (fun (_, _, relations, _, _) ->
-                                    RelationDescriptor.relations relations
-                                    |> List.exists (function
-                                        | ExclusiveBorrow _ -> true
-                                        | _ -> false)
-                                    |> not)))))
-
-            let exactMaterialization =
-                match instruction, borrowedCalls with
-                | None, [ borrowed ] when initializationResult borrowed -> true
-                | Some(MirSnapshotLocal(_, value)), [ borrowed ]
-                | Some(MirStoreLocal(_, value)), [ borrowed ] ->
-                    consumedByLook borrowed value
-                    || directlyCarries borrowed value
-                    || scalarProjectionOf borrowed value
-                | None, [ borrowed ] when returnedDirectly borrowed && not (scalarBorrowedSource borrowed) -> true
-                | None, _ when borrowedCalls |> List.forall consumedByTerminatorLook -> true
-                | _, [ borrowed ] when roots |> List.forall (scalarProjectionOf borrowed) -> true
-                | _ when
-                    borrowedCalls
-                    |> List.forall (fun borrowed -> roots |> List.exists (consumedByLook borrowed))
-                    ->
-                    true
-                | _ -> false
-
-            if not borrowedCalls.IsEmpty && not exactMaterialization then
-                RecoveryProblem.setRule
-                    recoveryProblem
-                    { Rule = BorrowedResultEscape
-                      FunctionId = function'.FunctionId
-                      Location =
-                        recovery.PointIds
-                        |> Seq.tryFind (fun pair -> pair.Value = pointId)
-                        |> Option.map _.Key
-                      SourceLocal = None }
-                    $"MIR061 borrowed result requires direct immutable storage in function #{FunctionId.value function'.FunctionId} at point {PointId.value pointId}"
-
-            // Stores into a writable parameter's storage: field and element stores
-            // (through a view of the parameter included), whole stores, and retentions.
-            let escapingStore =
-                match instruction with
-                | Some(MirStoreField(local, _, value)) ->
-                    match writtenParameter local with
-                    | Some parameter -> [ parameter, pointId, value, "field storage" ]
-                    | None -> [ local, pointId, value, "field storage" ]
-                | Some(MirStoreLocal(local, value)) when writableParameter local ->
-                    [ local, pointId, value, "whole Change storage" ]
-                | _ -> []
-
-            let retainedStores =
-                retentions
-                |> List.filter (fun retention -> retention.Point = pointId)
-                |> List.choose (fun retention ->
-                    writtenParameter retention.Target.Root
-                    |> Option.map (fun parameter -> parameter, retention.Point, retention.Value, "Change storage"))
-                |> List.distinctBy (fun (target, _, value, _) -> target, value)
-
-            for target, point, value, destination in escapingStore @ retainedStores do
-                if
-                    canCarryBorrow Set.empty value.Type
-                    || recovery.CallableTypes.Contains value.Type
-                then
-                    rejectUnretainedStore target point value destination
+            rejectInexactMaterialization context pointId instruction roots
+            rejectEscapingStores check pointId instruction

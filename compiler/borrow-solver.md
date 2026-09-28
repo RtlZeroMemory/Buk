@@ -111,7 +111,7 @@ runtime-link imports: every Change input retains every Take and Look input.
   retention is not inferred, and MIR checks each store against the statement.
   Materialized MIR inference keeps retention and treats retention-only
   relations as unpinned. BA6 moves the publisher to MIR.
-- **Callee check.** `rejectUnretainedStore` (in `BorrowForwarding.forwardLoans`) checks every store into a
+- **Callee check.** `BorrowForwarding.rejectUnretainedStore` (run by `forwardLoans` for each entry) checks every store into a
   Change parameter's storage (through views, indexed places, write-token
   referents and retained locals): a stored loan whose source is not a stated or
   inferred retention source is SEM351. A view of the callee's own storage is
@@ -153,22 +153,23 @@ stages pass the typed records of `BorrowModel` to each other.
 | `BorrowArguments` | the argument-authority facts of one call and its SEM125 (MIR066); the rule itself is `ArgumentAuthority` in `Buk.Base` |
 | `BorrowForwarding` | forwarding along reaching stores and closure environments |
 | `BorrowExports` | boundary export verification (relation re-inference, returned loans, events) |
-| `BorrowSolve` | the `Relations` solve adapter and shared claims |
 | `BorrowAccesses` | access generation, kills, reservations and demands |
+| `BorrowSolve` | the `Relations` input and solve of the generated accesses, and shared claims |
 | `BorrowDiagnostics` | explanations, source origins, located rejections |
 | `MirBorrow` | the facade: `verifyBoundaryLoans` and `boundaryConflicts` |
 
-The split is coarse (story 1, slice M5): `recoverBorrowValues`,
-`collectLoans`, `forwardLoans`, `verifyBoundaryExports` and `solveAccesses`
-moved whole and exceed BA3's 150-line guideline as tracked exceptions until
-story 2 splits them. Two orders differ from D3 until then:
-`compilerKnownLoan` sits in `BorrowCalls` because recovery reads it, and
-`BorrowSolve` compiles before `BorrowAccesses` because `solveAccesses` still
-ends in the solve. Other placements not named by D3: `freshenAffineIndices` in
-`BorrowAffine`, `values` and `valuePlaces` in `BorrowPlaces`,
-`captureAuthority` and `carriesImportedLoan` in `BorrowIssue`.
-`verifyBoundaryLoans` and `expandLoanSources` also exceed 150 lines until story 2. Deferred to story 2:
-the size-ceiling architecture test, and `MirRelationInference` and
+The fine split (story 2, BORROW-SPLIT-002) keeps every top-level function of
+these modules at or under BA3's 150 lines. Each large stage reads one per-function
+context record (`AccessPass`, `LoanIssueContext`, `ForwardingContext`,
+`ExportContext`, `BorrowValueRecovery`, `SourceExpansion`) and runs one function
+per access family, source form or check, in the original order. `BorrowAccesses`
+compiles before `BorrowSolve`, as D3 orders them: `BorrowSolve.solveAccesses`
+runs `BorrowAccesses.generateAccesses`, then builds the relation input from its
+accesses and demands and solves. One order still differs from D3: `compilerKnownLoan` sits in
+`BorrowCalls` because recovery reads it. Other placements not named by D3:
+`freshenAffineIndices` in `BorrowAffine`, `values` and `valuePlaces` in
+`BorrowPlaces`, `captureAuthority` and `carriesImportedLoan` in `BorrowIssue`.
+Deferred: the size-ceiling architecture test, and `MirRelationInference` and
 `MirFlowVerification` using `BorrowPlaces` instead of their own place walks
 (which needs `BorrowPlaces` moved above `MirRelationInference` in the fsproj).
 
@@ -826,7 +827,7 @@ parameter roots:
   `normalize` does today (:891-913); that normalization moves to P5;
 - an access whose place cannot be mapped widens to the whole root with its
   kind; it is never dropped (BA3). It replaces the drop of an unprojectable summary path in
-  `BorrowAccesses.solveAccesses` (audit section 4.3, lines 4492 and 4562 on
+  `BorrowAccesses.addArgumentAccesses` (audit section 4.3, lines 4492 and 4562 on
   `076f5c1b`).
 
 ### Source origins

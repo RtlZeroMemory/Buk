@@ -26,8 +26,8 @@
     <Compile Include="BorrowArguments.fs" />
     <Compile Include="BorrowForwarding.fs" />
     <Compile Include="BorrowExports.fs" />
-    <Compile Include="BorrowSolve.fs" />
     <Compile Include="BorrowAccesses.fs" />
+    <Compile Include="BorrowSolve.fs" />
     <Compile Include="BorrowDiagnostics.fs" />
     <Compile Include="MirBorrow.fs" />
     <Compile Include="MirContracts.fs" />

@@ -1,9 +1,9 @@
 // What this file is:
 // BorrowSolve owns the relation solve of the boundary loans and the shared-claim facts it consumes.
 // What it does:
-// Runs the Relations solver on the assembled loans, uses, kills, accesses and demands, maps its failures to rule violations, and collects the Shared claims of a function.
+// Builds one RelationInput from the collected loans and the generated accesses and demands, runs the Relations solver on it, maps its failures to rule violations, and collects the Shared claims of a function.
 // Why and how:
-// The solver engine lives in Relations; this module adapts the borrow facts to it (D3 module 11). In the coarse split it compiles before BorrowAccesses because solveAccesses, moved whole, still calls the solve.
+// The solver engine lives in Relations; this module adapts the borrow facts to it (D3 module 11). It compiles after BorrowAccesses, whose generated accesses solveAccesses solves.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -14,6 +14,7 @@ module internal BorrowSolve =
     open MirFacts
     open BorrowModel
     open BorrowPlaces
+    open BorrowAccesses
 
     // Run the one relation solver and translate its ordered errors/witnesses into MIR
     // diagnostics. Loan/carrier order remains the collection order; no second solve or
@@ -248,3 +249,94 @@ module internal BorrowSolve =
                     | _ -> None }
 
         backingClaimByLocal
+
+    // Access construction consumes completed loan/export facts once, then freezes one
+    // RelationInput. The original conditional solve and witness ordering are retained.
+    let internal solveAccesses
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        (state: BorrowCollectedLoans)
+        (accessFacts: BorrowAccessFacts)
+        entries
+        =
+        let generated = generateAccesses origins recovery state accessFacts entries
+        let accessPass = generated.Pass
+        let function' = recovery.Function
+        let pointIds = recovery.PointIds
+        let edges = accessFacts.Edges
+        let affineFacts = accessFacts.AffineFacts
+        let recoveryProblem = recovery.Problem
+        let issues = state.Issues
+        let disjointLoans = state.DisjointLoans
+        let sharedLoanBackings = state.SharedLoanBackings
+        let sharedStrongClaims = state.SharedStrongClaims
+        let loanKills = state.LoanKills
+        let unprovenIndexSources = state.UnprovenIndexSources
+        let structuredReservations = state.StructuredReservations
+        let accesses = accessPass.Accesses
+        let crossingDemands = accessPass.CrossingDemands
+        let suspensionDemands = accessPass.SuspensionDemands
+        let conflicts = ResizeArray<BorrowConflict>()
+        let suspensionConflicts = ResizeArray<SuspensionConflict>()
+        let solverRules = ResizeArray<MirRuleViolation>()
+
+        if
+            recoveryProblem.Problem.IsNone
+            && (issues.Count > 0
+                || structuredReservations.Count > 0
+                || crossingDemands.Count > 0
+                || suspensionDemands.Count > 0)
+        then
+            let solvedProblem, solved =
+                solveBoundaryLoans
+                    function'
+                    pointIds
+                    issues
+                    unprovenIndexSources
+                    { Points = pointIds.Values |> Seq.toList
+                      Edges = edges
+                      Loans =
+                        let reserved = structuredReservations |> Seq.map _.Loan |> Set.ofSeq
+
+                        issues
+                        |> Seq.map fst
+                        |> Seq.filter (fun issue -> not (reserved.Contains issue.Loan))
+                        |> Seq.toList
+                      LoanUses = generated.LoanUses @ structuredSharedLoanUses accessPass
+                      LoanKills = loanKills |> Seq.toList
+                      ChangeReservations = structuredReservations |> Seq.toList
+                      Accesses = accesses |> Seq.toList
+                      DisjointPlaces = []
+                      AffineFacts = affineFacts
+                      DisjointLoans = disjointLoans |> Seq.distinct |> Seq.toList
+                      SameAuthorityLoans = state.SameAuthorityLoans |> Seq.distinct |> Seq.toList
+                      SharedStrongClaims = sharedStrongClaims |> Seq.toList
+                      SharedLoanBackings = sharedLoanBackings |> Seq.distinct |> Seq.toList
+                      SharedBackingReleases = generated.SharedBackingReleases |> Seq.distinct |> Seq.toList
+                      LoanCarriers =
+                        issues
+                        |> Seq.collect (fun (issue, carriers) ->
+                            carriers |> Seq.map (fun carrier -> issue.Loan, carrier))
+                        |> Seq.distinct
+                        |> Seq.toList
+                      CrossingEvidence = generated.CrossingEvidence
+                      CrossingDemands = crossingDemands |> Seq.toList
+                      SuspensionResumePolicy = SameExecutionContextSameNativeThread
+                      SuspensionDemands = suspensionDemands |> Seq.toList
+                      Backings = []
+                      PlaceBackings = []
+                      Invalidations = []
+                      RegionChildren = []
+                      Marks = []
+                      BackingsAfterMarks = []
+                      Rewinds = [] }
+
+            RecoveryProblem.set recoveryProblem <| solvedProblem
+            conflicts.AddRange solved.Borrows
+            suspensionConflicts.AddRange solved.Suspensions
+            solverRules.AddRange solved.Rules
+
+        recoveryProblem.Problem,
+        { Borrows = conflicts |> Seq.toList
+          Suspensions = suspensionConflicts |> Seq.toList
+          Rules = Seq.toList solverRules @ Option.toList recoveryProblem.Rule }

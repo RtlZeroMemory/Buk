@@ -20,119 +20,74 @@ module internal MirBorrow =
     open BorrowIssue
     open BorrowForwarding
     open BorrowExports
-    open BorrowSolve
     open BorrowAccesses
+    open BorrowSolve
 
-    let internal verifyBoundaryLoans
+    // The point edges of one function: through each block's instructions, and from
+    // its terminator slot to each successor's entry.
+    let private functionEdges (pointIds: Dictionary<BlockId * int, PointId>) (function': MirFunction) =
+        let point block index = pointIds[(block, index)]
+
+        [ for block in function'.Blocks do
+              for index = 0 to block.Instructions.Length - 1 do
+                  yield point block.Id index, point block.Id (index + 1)
+
+              for target in successors block.Terminator do
+                  match pointIds.TryGetValue((target, 0)) with
+                  | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint
+                  | _ -> () ]
+
+    // The immutable locals stored exactly once that are not source locals.
+    let private argumentTemporaries
         (program: BoundaryLoanProgram)
-        (canonicalDisjointFunctionId: FunctionId option)
         (mutableLocals: Set<LocalId>)
         (function': MirFunction)
         =
-        let builtins = program.Builtins
-        let constructors = program.Constructors
-        let typeApplications = program.TypeApplications
-        let typeDefinitions = program.TypeDefinitions
-        let fixedArrays = program.FixedArrays
-        let crossingState = program.Crossing
-        let functions = program.Functions
-        let closureCaptures = program.ClosureCaptures
-        let importedFunctions = program.ImportedFunctions
-        let interfaceMethods = program.InterfaceMethods
-        let conformances = program.Conformances
+        function'.Blocks
+        |> List.collect _.Instructions
+        |> List.choose (function
+            | MirStoreLocal(local, value) -> Some(local, value)
+            | _ -> None)
+        |> List.groupBy fst
+        |> List.choose (fun (local, stores) ->
+            match stores with
+            | [ _, value ] when
+                not (mutableLocals.Contains local)
+                && not (program.SourceLocals.Contains(function'.FunctionId, local))
+                ->
+                Some(local, value)
+            | _ -> None)
+        |> Map.ofList
 
-        let blocks, localTypes, storeCounts, immutableInitializers =
-            indexFunction mutableLocals function'
-
-        let functionPoints = Dictionary<FunctionId, Dictionary<BlockId * int, PointId>>()
-
-        let pointsFor = pointsFor functionPoints
-
-        let pointIds = pointsFor function'
-
-        let callableRelations = program.CallableRelations
-
-        let callFacts =
-            { Functions = functions
-              Imports = importedFunctions
-              InterfaceMethods = interfaceMethods
-              Definitions = typeDefinitions
-              CallableRelations = callableRelations }
-
+    // One entry per instruction (its point, the point after it, the instruction and
+    // its values) and per terminator slot (no successor point, no instruction).
+    let private functionEntries (pointIds: Dictionary<BlockId * int, PointId>) (function': MirFunction) =
         let point block index = pointIds[(block, index)]
 
-        let edges =
-            [ for block in function'.Blocks do
-                  for index = 0 to block.Instructions.Length - 1 do
-                      yield point block.Id index, point block.Id (index + 1)
+        [ for block in function'.Blocks do
+              for index, instruction in block.Instructions |> List.indexed do
+                  yield
+                      point block.Id index,
+                      Some(point block.Id (index + 1)),
+                      Some instruction,
+                      instructionValues instruction
 
-                  for target in successors block.Terminator do
-                      match pointIds.TryGetValue((target, 0)) with
-                      | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint
-                      | _ -> () ]
+              yield point block.Id block.Instructions.Length, None, None, terminatorValues block.Terminator ]
 
-
-        let affine = affineScope callFacts function' pointIds
-
-        let affineFacts = collectAffineFacts blocks affine pointIds function'
-
-        let boundaryFacts: BorrowBoundaryFacts =
-            { Calls = callFacts
-              Constructors = constructors
-              TypeApplications = typeApplications
-              FixedArrays = fixedArrays
-              Conformances = conformances }
-
-        let snapshots = snapshotSources ignore function'
-
-        let argumentTemporaries =
-            function'.Blocks
-            |> List.collect _.Instructions
-            |> List.choose (function
-                | MirStoreLocal(local, value) -> Some(local, value)
-                | _ -> None)
-            |> List.groupBy fst
-            |> List.choose (fun (local, stores) ->
-                match stores with
-                | [ _, value ] when
-                    not (mutableLocals.Contains local)
-                    && not (program.SourceLocals.Contains(function'.FunctionId, local))
-                    ->
-                    Some(local, value)
-                | _ -> None)
-            |> Map.ofList
-
-        let originFacts: BorrowOriginFacts =
-            { Boundary = boundaryFacts
-              Blocks = blocks
-              Initializers = immutableInitializers
-              Affine = affine
-              Snapshots = snapshots
-              ArgumentTemporaries = argumentTemporaries }
-
+    // A borrowing initializer's result must be stored immediately into immutable
+    // storage at the start of its success block.
+    let private rejectUnmaterializedInitializers
+        (originFacts: BorrowOriginFacts)
+        (mutableLocals: Set<LocalId>)
+        (pointIds: Dictionary<BlockId * int, PointId>)
+        (function': MirFunction)
+        entries
+        (recoveryProblem: BorrowRecoveryProblem)
+        =
+        let typeDefinitions = originFacts.Boundary.Calls.Definitions
+        let blocks = originFacts.Blocks
+        let point block index = pointIds[(block, index)]
         let resolvedCall = resolvedCall originFacts
-
-        let entries =
-            [ for block in function'.Blocks do
-                  for index, instruction in block.Instructions |> List.indexed do
-                      yield
-                          point block.Id index,
-                          Some(point block.Id (index + 1)),
-                          Some instruction,
-                          instructionValues instruction
-
-                  yield point block.Id block.Instructions.Length, None, None, terminatorValues block.Terminator ]
-
-        let issues = ResizeArray<LoanIssue * ResizeArray<Place>>()
-        let structuredReservations = ResizeArray<ChangeReservation>()
-        let structuredSharedLoans = HashSet<LoanId>()
-        let disjointLoans = ResizeArray<LoanId * LoanId>()
-        let sharedStrongClaims = ResizeArray<SharedStrongClaim>()
-        let sharedLoanBackings = ResizeArray<LoanId * BackingId>()
-        let carrierGuardIds = HashSet<LoanId>()
-        let unprovenIndexSources = ResizeArray<Place>()
-        let loanKills = ResizeArray<LoanId * PointId>()
-        let recoveryProblem: BorrowRecoveryProblem = { Problem = None; Rule = None }
 
         for predecessor in function'.Blocks do
             match initializationDescriptor typeDefinitions predecessor.Terminator with
@@ -178,26 +133,76 @@ module internal MirBorrow =
                         <| Some "MIR061 initializer result requires immediate immutable storage"
             | None -> ()
 
-        let backingClaimByLocal =
-            collectSharedClaims originFacts function' pointIds sharedStrongClaims entries
+    // The empty loan collections of one function's pipeline.
+    let private emptyCollectedLoans localTypes : BorrowCollectedLoans =
+        { Issues = ResizeArray<LoanIssue * ResizeArray<Place>>()
+          DisjointLoans = ResizeArray<LoanId * LoanId>()
+          SameAuthorityLoans = ResizeArray()
+          SharedLoanBackings = ResizeArray<LoanId * BackingId>()
+          CarrierGuardIds = HashSet<LoanId>()
+          RawPointerLoans = HashSet<LoanId>()
+          SourceGuards = HashSet<LoanId>()
+          UnprovenIndexSources = ResizeArray<Place>()
+          LoanKills = ResizeArray<LoanId * PointId>()
+          LocalTypes = localTypes
+          StructuredReservations = ResizeArray<ChangeReservation>()
+          StructuredSharedLoans = HashSet<LoanId>()
+          SharedStrongClaims = ResizeArray<SharedStrongClaim>()
+          NextLoan = 0 }
 
-        let boundaryViewTypes = program.ViewTypes
-        let boundaryBorrowTypes = program.BorrowTypes
+    let internal verifyBoundaryLoans
+        (program: BoundaryLoanProgram)
+        (canonicalDisjointFunctionId: FunctionId option)
+        (mutableLocals: Set<LocalId>)
+        (function': MirFunction)
+        =
+        let blocks, localTypes, storeCounts, immutableInitializers =
+            indexFunction mutableLocals function'
+
+        let functionPoints = Dictionary<FunctionId, Dictionary<BlockId * int, PointId>>()
+        let pointIds = pointsFor functionPoints function'
+
+        let callFacts =
+            { Functions = program.Functions
+              Imports = program.ImportedFunctions
+              InterfaceMethods = program.InterfaceMethods
+              Definitions = program.TypeDefinitions
+              CallableRelations = program.CallableRelations }
+
+        let edges = functionEdges pointIds function'
+        let affine = affineScope callFacts function' pointIds
+        let affineFacts = collectAffineFacts blocks affine pointIds function'
+
+        let boundaryFacts: BorrowBoundaryFacts =
+            { Calls = callFacts
+              Constructors = program.Constructors
+              TypeApplications = program.TypeApplications
+              FixedArrays = program.FixedArrays
+              Conformances = program.Conformances }
+
+        let originFacts: BorrowOriginFacts =
+            { Boundary = boundaryFacts
+              Blocks = blocks
+              Initializers = immutableInitializers
+              Affine = affine
+              Snapshots = snapshotSources ignore function'
+              ArgumentTemporaries = argumentTemporaries program mutableLocals function' }
+
+        let entries = functionEntries pointIds function'
+        let collectedLoans = emptyCollectedLoans localTypes
+        let recoveryProblem: BorrowRecoveryProblem = { Problem = None; Rule = None }
+        rejectUnmaterializedInitializers originFacts mutableLocals pointIds function' entries recoveryProblem
+
+        let backingClaimByLocal =
+            collectSharedClaims originFacts function' pointIds collectedLoans.SharedStrongClaims entries
 
         let recoveryGraphs = Dictionary<FunctionId, BorrowStoreGraph>()
 
-        let graphFor = graphFor boundaryFacts functionPoints recoveryGraphs
-
-        let invokedEnvironments = (graphFor function').Environments
-
-        let reachingStores =
-            Dictionary<
-                FunctionId * PointId * LocalId * PlaceProjection list,
-                (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list
-             >()
+        let invokedEnvironments =
+            (graphFor boundaryFacts functionPoints recoveryGraphs function').Environments
 
         let recoveryFacts: BorrowRecoveryFacts =
-            { Builtins = builtins
+            { Builtins = program.Builtins
               TypeParameters = program.TypeParameters
               CopyBound = program.CopyBound
               CanonicalDisjointFunctionId = canonicalDisjointFunctionId
@@ -205,8 +210,12 @@ module internal MirBorrow =
               Function = function'
               FunctionPoints = functionPoints
               Graphs = recoveryGraphs
-              ReachingStores = reachingStores
-              BorrowTypes = boundaryBorrowTypes
+              ReachingStores =
+                Dictionary<
+                    FunctionId * PointId * LocalId * PlaceProjection list,
+                    (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list
+                 >()
+              BorrowTypes = program.BorrowTypes
               CallableTypes = program.CallableTypes
               CanHoldCallable = program.CanHoldCallable
               Blocks = blocks
@@ -215,27 +224,8 @@ module internal MirBorrow =
               PointIds = pointIds
               Problem = recoveryProblem }
 
-        let stableOwnerTypes = program.StableOwnerTypes
-
         let ownerPathState: BorrowOwnerPathState = { Work = 0; Cutoff = false }
         let repeatedAllocations = Dictionary<PointId, bool>()
-
-        let collectedLoans: BorrowCollectedLoans =
-            { Issues = issues
-              DisjointLoans = disjointLoans
-              SameAuthorityLoans = ResizeArray()
-              SharedLoanBackings = sharedLoanBackings
-              CarrierGuardIds = carrierGuardIds
-              RawPointerLoans = HashSet<LoanId>()
-              SourceGuards = HashSet<LoanId>()
-              UnprovenIndexSources = unprovenIndexSources
-              LoanKills = loanKills
-              LocalTypes = localTypes
-              StructuredReservations = structuredReservations
-              StructuredSharedLoans = structuredSharedLoans
-              SharedStrongClaims = sharedStrongClaims
-              NextLoan = 0 }
-
         let retentions = callRetentions originFacts recoveryFacts entries
 
         collectLoans originFacts recoveryFacts collectedLoans entries retentions backingClaimByLocal
@@ -244,8 +234,8 @@ module internal MirBorrow =
             originFacts
             recoveryFacts
             collectedLoans
-            closureCaptures
-            boundaryViewTypes
+            program.ClosureCaptures
+            program.ViewTypes
             repeatedAllocations
             entries
             retentions
@@ -264,15 +254,15 @@ module internal MirBorrow =
         let accessFacts: BorrowAccessFacts =
             { AffineFacts = affineFacts
               Edges = edges
-              Crossing = crossingState
-              StableOwnerTypes = stableOwnerTypes
+              Crossing = program.Crossing
+              StableOwnerTypes = program.StableOwnerTypes
               OwnerPaths = ownerPathState
               RepeatedAllocations = repeatedAllocations }
 
         // A use that needs write authority from a downgraded token is the user's SEM202
         // (OD2b); the solve still runs, but reports the rule instead of conflicts.
         BorrowTokenReach.firstSharedWrite
-            typeDefinitions
+            program.TypeDefinitions
             (Map.tryFind function'.FunctionId program.DeclaredLocals
              |> Option.defaultValue Set.empty)
             (Map.tryFind function'.FunctionId program.PatternLocals
