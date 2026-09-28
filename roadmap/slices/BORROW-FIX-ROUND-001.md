@@ -8,7 +8,7 @@
 | Unblocks | [BOX-TAKE-PAYLOAD-001](BOX-TAKE-PAYLOAD-001.md); the return of the strict harness (end of BA5/BA7); [BORROW-MATRIX-001](BORROW-MATRIX-001.md)'s S3 sample as a gate |
 | Decisions | BA1 to BA9 (rules), BA5 and BA7 (process), BA10 to BA18 (ratified by the owner on 2026-09-28 with their recommended defaults) |
 | Profile | per group: sprint mode (below); the closing full suite, then `stdlib-core` S3 for the first strict slice |
-| Status | ready: wave 1 can start now; G4b, G3's FR-27 and the queued rulings wait for the owner |
+| Status | in progress: wave 1; BA1–BA18 are ratified, including G4b and G3's FR-27 |
 
 This spec is written for a writer who has **not** seen the re-review
 sessions. Everything needed is in the repository: the findings, the probe
@@ -158,6 +158,36 @@ practical limit.
 
 BA10 and BA14 were ratified on 2026-09-28, so G4b runs in wave 2 and G3's FR-27 part is unblocked.
 BA11 and BA13 (relaxations) are ratified but stay queued until after this round, which fixes soundness first; BA16 and BA17 keep the current rules, so they need no work.
+
+### Execution status
+
+Started on 2026-09-28 from `4e176612`. A group is fixed only after its
+regressions pass on the landed `main` commit. Full-suite checkpoints run
+after every two implementation landings and at each wave boundary; a failure
+holds further landings. No implementation has landed in this round yet.
+
+| Wave | Group / slice | Status | Landed commit / evidence |
+| --- | --- | --- | --- |
+| 1 | G9 / BORROW-FIX-G9 | in progress: baseline and reproduction | pending |
+| 1 | G4a / BORROW-FIX-G4A | in progress: baseline and reproduction | pending |
+| 1 | G10 / BORROW-FIX-G10 | in progress: baseline and reproduction | pending |
+| 2 | G11 / BORROW-FIX-G11 | queued | — |
+| 2 | G1a / BORROW-FIX-G1A | queued; resume R2b changes | — |
+| 2 | G2a / BORROW-FIX-G2A | queued; resume R3 changes | — |
+| 2 | G4b / BORROW-FIX-G4B | queued | — |
+| 3 | G1b / BORROW-FIX-G1B | queued | — |
+| 3 | G2b / BORROW-FIX-G2B | queued | — |
+| 3 | G5 / BORROW-FIX-G5 | queued | — |
+| 4 | G1c / BORROW-FIX-G1C | queued | — |
+| 4 | G3 / BORROW-FIX-G3 | queued | — |
+| 4 | G6 / BORROW-FIX-G6 | queued | — |
+| 5 | G8 / BORROW-FIX-G8 | queued; scanner before G7 | — |
+| 5 | G7 / BORROW-FIX-G7 | queued | — |
+| after wave 5 | BOX-TAKE-PAYLOAD-001 | queued | — |
+
+After wave 5 and BOX-TAKE-PAYLOAD-001, the final full suite, triples with
+twins and assessment probes must pass before the closeout ends BA5/BA7/BA18
+and restores the strict harness.
 
 ## Groups
 
