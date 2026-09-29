@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// A whole owned field is transferred through an explicit Take call argument, then stored by name.
+module Main;
+struct HT { V: OwnedArray[i32]; }
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(v: i32, in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| v) catch { _ => trap, }; }
+func Store(take value: OwnedArray[i32], change c: HT) { c.V = value; }
+func Move(take h: HT, change c: HT) { Store(take h.V, change c); }
+export func Main(in storage: Allocator): i32
+{
+    var c = HT { V: Mk(7) };
+    Move(take HT { V: Mk(42) }, change c);
+    return Head(c.V.AsSpan());
+}

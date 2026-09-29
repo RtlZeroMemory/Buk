@@ -318,7 +318,7 @@ export func Main(in storage: Allocator): i32 {
                 File.Delete marker
 
     [<Fact>]
-    member _.``field-qualified child rollback cleans exactly once before and after commit``() =
+    member _.``whole-owner child rollback cleans exactly once before and after commit``() =
         let source =
             """@link(test) module Main;
 import Std.Kernel.{Discharge};
@@ -351,14 +351,14 @@ conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
 func Config(queueCapacity: usize, frameCapacity: usize, frameBytes: usize): RuntimeConfig {
     return RuntimeConfig.Create(1, queueCapacity, frameCapacity, frameBytes) catch { _ => trap, };
 }
-func Child[C](take resource: Resource, runtime: Runtime[C]): i32 fails i32 {
-    use owned = take resource;
+func Child[C](take holder: Holder, runtime: Runtime[C]): i32 fails i32 {
+    use owned = take holder;
     await runtime.Yield();
-    return owned.Value;
+    return owned.First.Value;
 }
 func Body[C](take holder: Holder, runtime: Runtime[C]): i32 fails i32 {
     use owned = take holder;
-    return await Child(take owned.First, runtime);
+    return await Child(take owned, runtime);
 }
 func Recover(take error: RuntimeRunError[i32]): i32 {
     return match error {

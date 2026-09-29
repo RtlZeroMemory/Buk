@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM019
+// Minimal HIR004: assigning a scalar to an element of a GetDisjointMut result [MutView[u8]; 2].
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    let indices: [usize; 2] = [0, 1];
+    var sel = m.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, };
+    sel[0] = 7;
+    return 42;
+}

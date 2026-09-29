@@ -149,10 +149,7 @@ module internal MirValueVerification =
             opaqueOwnedTypes.Contains owner || currentFunctionOwner = Some owner
 
         let applicationTemplate typeId =
-            Map.tryFind typeId typeApplications
-            |> Option.map _.TemplateTypeId
-            |> Option.orElseWith (fun () -> Map.tryFind typeId boundaryTypes.ApplicationTemplates)
-            |> Option.orElseWith (fun () -> Map.tryFind typeId boundaryTypes.ConstructorTemplates)
+            applicationTemplateWithFacts boundaryTypes typeId
 
         let opaqueConstructionAllowed typeId =
             let imported =
@@ -184,31 +181,12 @@ module internal MirValueVerification =
                                 access.Construction.Contains application.TemplateTypeId)))))
 
         let matchesApplicationField (application: MirTypeApplication) sourceOwner sourceField field =
-            let templateField =
-                Map.tryFind sourceOwner typeApplications
-                |> Option.bind (fun sourceApplication ->
-                    sourceApplication.FieldIds
-                    |> List.tryPick (fun (candidate, concrete) ->
-                        if concrete = sourceField then Some candidate else None))
-                |> Option.defaultValue sourceField
-
-            (sourceOwner = application.TemplateTypeId
-             || applicationTemplate sourceOwner = Some application.TemplateTypeId)
-            && (templateField = field
-                || application.FieldIds
-                   |> List.exists (fun (candidate, concrete) -> candidate = templateField && concrete = field))
+            matchesApplicationFieldWithFacts boundaryTypes application sourceOwner sourceField field
 
         let importedOpaqueOperationAllowed owner field mode required =
             opaqueAccess
             |> Option.exists (fun access ->
-                access.Operations.Contains(owner, field, mode, required)
-                || (Map.tryFind owner typeApplications
-                    |> Option.exists (fun application ->
-                        access.Operations
-                        |> Set.exists (fun (sourceOwner, sourceField, sourceMode, operation) ->
-                            operation = required
-                            && sourceMode = mode
-                            && matchesApplicationField application sourceOwner sourceField field))))
+                opaqueOperationAllowedWithFacts boundaryTypes access owner field mode required)
 
         let importedOpaqueFieldAccess owner field =
             opaqueAccess

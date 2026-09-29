@@ -190,7 +190,18 @@ module HirVerification =
         let exactCleanupOwners = metadataFacts.ExactCleanupOwners
 
         let transferFacts =
-            HirTypes.checkTransfers (allBodies, builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+            HirTypes.checkTransfers (
+                allBodies,
+                builtins,
+                exactCleanupOwners,
+                authorityFacts.OpaqueAccessRows,
+                applications,
+                functionApplicationsById,
+                fields,
+                fixedArrays,
+                typeDefinitions,
+                normalizedTypes.CopyBoundTypes
+            )
 
         let invalidTransferPlacement = transferFacts.InvalidTransferPlacement
 

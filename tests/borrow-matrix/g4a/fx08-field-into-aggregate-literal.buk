@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// The moved Box2 field retires its complete Outer owner because N is Copy.
+module Main;
+struct Box2 { V: List[u32]; }
+struct Outer { B: Box2; N: i32; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+
+func Keep(take o: Outer): i32 { return 42; }
+export func Main(in storage: Allocator): i32 { let b = Box2 { V: Mk() }; let o = Outer { B: b, N: 1 }; return Keep(Outer { B: o.B, N: 2 }); }

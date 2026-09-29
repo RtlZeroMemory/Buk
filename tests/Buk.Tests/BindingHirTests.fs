@@ -608,6 +608,325 @@ type BindingHirTests() =
         | Error "MIR056 invalid storage transfer placement" -> ()
         | result -> failwithf "expected invalid storage transfer rejection, got %A" result
 
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR admits complete field owners in local declarations and contextual Copy stores but rejects partial owners``
+        ()
+        =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let contextualCopy =
+            Helpers.parse
+                "module Main; struct Payload { Values: List[i32]; } struct Pair[B] { Value: Payload; Sibling: B; } struct Destination { Value: Payload; } func Store[B](take source: Pair[B], change destination: Destination) requires B: Copy { destination.Value = source.Value; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Assert.True(Hir.verify builtins contextualCopy |> Result.isOk)
+
+        Assert.True(
+            contextualCopy.FunctionTemplates
+            |> List.collect (_.Body.Statements)
+            |> List.exists (function
+                | HirFieldAssignment(_, { Kind = HirTransfer(true, _, { Kind = HirField _ }) }, _) -> true
+                | _ -> false)
+        )
+
+        let completeLocalOwner =
+            Helpers.parse
+                "module Main; struct Payload { Values: List[i32]; } struct Pair { Value: Payload; Sibling: i32; } func Run(in storage: Allocator): i32 fails AllocError { var values = List[i32].Create(1); values.AddReserved(42); let source = Pair { Value: Payload { Values: values }, Sibling: 7 }; let payload = source.Value; return 42; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Assert.True(Hir.verify builtins completeLocalOwner |> Result.isOk)
+
+        Assert.True(
+            completeLocalOwner.Bodies
+            |> List.collect _.Statements
+            |> List.exists (function
+                | HirLocalDeclaration(_, _, { Kind = HirTransfer(true, _, { Kind = HirField _ }) }, _) -> true
+                | _ -> false)
+        )
+
+        let partialOwner =
+            Helpers.parse
+                "module Main; @move_only struct Token { Value: i32; } struct Pair { First: Token; Second: Token; } export func Main(): i32 { let pair = Pair { First: Token { Value: 1 }, Second: Token { Value: 2 } }; return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Assert.True(Hir.verify builtins partialOwner |> Result.isOk)
+
+        let main =
+            partialOwner.Bodies
+            |> List.find (fun body -> body.FunctionId = partialOwner.MainFunctionId.Value)
+
+        let pairDefinition =
+            partialOwner.Types |> List.find (fun definition -> definition.Name = "Pair")
+
+        let firstField =
+            pairDefinition.Fields |> List.find (fun field -> field.Name = "First")
+
+        let ownerLocal, ownerType =
+            main.Statements
+            |> List.pick (function
+                | HirLocalDeclaration(local, _, value, _) when value.Type = pairDefinition.TypeId ->
+                    Some(local, value.Type)
+                | _ -> None)
+
+        let origin = TextRange.create 0 1
+
+        let projected: HirExpression =
+            { Kind =
+                HirField(
+                    { Kind = HirLocal ownerLocal
+                      Type = ownerType
+                      Origin = origin },
+                    firstField.FieldId
+                )
+              Type = firstField.Type
+              Origin = origin }
+
+        let forgedValue: HirExpression =
+            { Kind = HirTransfer(true, None, projected)
+              Type = firstField.Type
+              Origin = origin }
+
+        let forged =
+            { partialOwner with
+                Bodies =
+                    partialOwner.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> partialOwner.MainFunctionId.Value then
+                            body
+                        else
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.collect (function
+                                        | HirLocalDeclaration(local, _, _, _) as declaration when local = ownerLocal ->
+                                            [ declaration
+                                              HirLocalDeclaration(LocalId.create 998, false, forgedValue, origin) ]
+                                        | statement -> [ statement ]) }) }
+
+        Assert.Equal(Error "HIR048 invalid storage transfer placement", Hir.verify builtins forged)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR rejects a transferred field store without destination authority``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; struct Holder { Value: List[i32]; } export func Main(in storage: Allocator): i32 { var source = List[i32].Create(1) catch { _ => trap, }; var holder = Holder { Value: List[i32].Create(1) catch { _ => trap, } }; holder.Value = source; return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Assert.True(Hir.verify builtins hir |> Result.isOk)
+
+        let destination =
+            hir.Bodies
+            |> List.collect _.Statements
+            |> List.pick (function
+                | HirFieldAssignment({ Kind = HirField({ Kind = HirLocal local }, _) }, _, _) -> Some local
+                | _ -> None)
+
+        let mutable changed = 0
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirLocalDeclaration(local, true, value, origin) when local = destination ->
+                                        changed <- changed + 1
+                                        HirLocalDeclaration(local, false, value, origin)
+                                    | statement -> statement) }) }
+
+        Assert.Equal(1, changed)
+        Assert.True(Hir.verify builtins forged |> Result.isError)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR keeps MutView field reads projected and authenticates their storage slot``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; struct Holder { S: MutableSpan[i32]; } func Store(h: Holder, dst: MutView[Holder]) { dst.S = h.S; } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Assert.True(Hir.verify builtins hir |> Result.isOk)
+
+        let rewriteStore rewrite =
+            let mutable changed = 0
+
+            let rewritten =
+                { hir with
+                    Bodies =
+                        hir.Bodies
+                        |> List.map (fun body ->
+                            if body.Name <> "Store" then
+                                body
+                            else
+                                { body with
+                                    Statements =
+                                        body.Statements
+                                        |> List.map (function
+                                            | HirFieldAssignment(target, value, origin) ->
+                                                changed <- changed + 1
+                                                rewrite target value origin
+                                            | statement -> statement) }) }
+
+            Assert.Equal(1, changed)
+            rewritten
+
+        let wrongSlotValue =
+            rewriteStore (fun target value origin ->
+                HirFieldAssignment(
+                    target,
+                    { Kind = HirInt32Constant 7
+                      Type = builtins.I32
+                      Origin = value.Origin },
+                    origin
+                ))
+
+        Assert.Equal(Error "HIR004 malformed statement", Hir.verify builtins wrongSlotValue)
+
+        let forgedProjection =
+            rewriteStore (fun target value origin ->
+                HirFieldAssignment({ target with Type = value.Type }, value, origin))
+
+        Assert.Equal(Error "HIR010 invalid field projection", Hir.verify builtins forgedProjection)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR authenticates cleanup owner and complete field coverage for with-update products``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; @must_drop struct Handle { Value: i32; N: i32; @cleanup func Close(take self) { return; } } export func Main(): i32 { use h = Handle { Value: 0, N: 2 }; use other = Handle { Value: 1, N: 3 }; use k = take h with { Value: 40 }; return k.Value + k.N + other.Value; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Assert.True(Hir.verify builtins hir |> Result.isOk)
+
+        let mainBody = hir.Bodies |> List.find (fun body -> body.Name = "Main")
+
+        let isCarrier (value: HirExpression) =
+            match value.Kind with
+            | HirTransfer(true, Some _, { Kind = HirField({ Kind = HirLocal _ }, _) }) -> true
+            | _ -> false
+
+        let updateIndex =
+            mainBody.Statements
+            |> List.findIndex (function
+                | HirUse(_, _, _, { Kind = HirProduct(_, fields) }, _) -> fields |> List.exists (snd >> isCarrier)
+                | _ -> false)
+
+        let (ownerLocal, carrierField, _) =
+            mainBody.Statements
+            |> List.skip updateIndex
+            |> List.tryPick (function
+                | HirUse(_, _, _, { Kind = HirProduct(_, fields) }, _) ->
+                    fields
+                    |> List.tryPick (fun (field, value) ->
+                        match value.Kind with
+                        | HirTransfer(true, Some cleanup, { Kind = HirField({ Kind = HirLocal owner }, _) }) ->
+                            Some(owner, field, cleanup)
+                        | _ -> None)
+                | _ -> None)
+            |> Option.get
+
+        let otherCleanup =
+            mainBody.Statements
+            |> List.take updateIndex
+            |> List.tryPick (function
+                | HirUse(cleanup, local, _, _, _) when local <> ownerLocal -> Some cleanup
+                | _ -> None)
+            |> Option.get
+
+        let rewriteCarrier (rewriteFields: (FieldId * HirExpression) list -> (FieldId * HirExpression) list) =
+            let mutable changed = 0
+
+            let rewritten =
+                { hir with
+                    Bodies =
+                        hir.Bodies
+                        |> List.map (fun body ->
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirUse(cleanup,
+                                                 local,
+                                                 target,
+                                                 ({ Kind = HirProduct(typeId, fields) } as value),
+                                                 origin) when fields |> List.exists (snd >> isCarrier) ->
+                                            changed <- changed + 1
+
+                                            HirUse(
+                                                cleanup,
+                                                local,
+                                                target,
+                                                { value with
+                                                    Kind = HirProduct(typeId, rewriteFields fields) },
+                                                origin
+                                            )
+                                        | statement -> statement) }) }
+
+            Assert.Equal(1, changed)
+            rewritten
+
+        let setCarrierCleanup cleanup =
+            rewriteCarrier (fun fields ->
+                fields
+                |> List.map (fun (field, value) ->
+                    match value.Kind with
+                    | HirTransfer(true, Some _, source) when field = carrierField ->
+                        field,
+                        { value with
+                            Kind = HirTransfer(true, Some cleanup, source) }
+                    | _ -> field, value))
+
+        let unknownOwner = setCarrierCleanup (CleanupId.create 999)
+        Assert.Equal(Error "HIR047 invalid cleanup transfer disarm", Hir.verify builtins unknownOwner)
+
+        let otherOwner = setCarrierCleanup otherCleanup
+        Assert.Equal(Error "HIR047 invalid cleanup transfer disarm", Hir.verify builtins otherOwner)
+
+        let incompleteCoverage =
+            rewriteCarrier (fun fields -> fields |> List.filter (fun (field, _) -> field = carrierField))
+
+        Assert.True(Hir.verify builtins incompleteCoverage |> Result.isError)
+
+        let mismatchedCoverage =
+            rewriteCarrier (fun fields ->
+                fields
+                |> List.map (fun (field, value) ->
+                    if field = carrierField then
+                        field, value
+                    else
+                        carrierField, value))
+
+        Assert.True(Hir.verify builtins mismatchedCoverage |> Result.isError)
+
     [<Theory; Trait("Category", "HIR")>]
     [<InlineData("module Main; func Main(): i32 { return 42; }")>]
     [<InlineData("module Main; export func Main(x): i32 { return 42; }")>]

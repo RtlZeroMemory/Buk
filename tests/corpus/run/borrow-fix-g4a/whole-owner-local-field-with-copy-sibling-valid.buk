@@ -1,0 +1,26 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+module Main;
+
+struct Payload { Values: List[i32]; }
+struct Pair { Value: Payload; Sibling: i32; }
+
+func Head(values: Span[i32]): i32
+{
+    return match values.GetChecked(0) { .Some(value) => value, .None => 0, };
+}
+
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[i32].Create(1);
+    values.AddReserved(42);
+    let source = Pair { Value: Payload { Values: values }, Sibling: 7 };
+    let payload = source.Value;
+    return Head(payload.Values.AsSpan());
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return Run() catch { _ => 0, };
+}

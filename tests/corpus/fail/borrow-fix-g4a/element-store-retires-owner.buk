@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM117
+module Main;
+struct Holder { V: List[i32]; }
+export func Main(in storage: Allocator): i32 {
+    var a = List[i32].Create(1) catch { _ => trap, };
+    var c: [List[i32]; 1] = [List[i32].Create(1) catch { _ => trap, }];
+    c[0] = a;
+    a.Count();
+    return 42;
+}

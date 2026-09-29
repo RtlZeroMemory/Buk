@@ -1913,6 +1913,10 @@ module internal MirFlowVerification =
                             (projections |> List.forall (snd >> authenticatedProjection))
                             && exactRetirementCover function' true ownerType cover
 
+                    let validMutViewPayload carrierType payload =
+                        Map.tryFind carrierType typeDefinitions
+                        |> Option.exists (fun definition -> definition.Kind = MirMutView payload)
+
                     let validRollbackPlace assigned (place: MirRollbackPlace) =
                         let rec validPath current remaining =
                             match remaining with
@@ -2176,11 +2180,7 @@ module internal MirFlowVerification =
                                 let rec validPath current remaining =
                                     match remaining with
                                     | [] ->
-                                        current = value.Type
-                                        || (path.IsEmpty
-                                            && (Map.tryFind current typeDefinitions
-                                                |> Option.exists (fun definition ->
-                                                    definition.Kind = MirMutView value.Type)))
+                                        current = value.Type || (path.IsEmpty && validMutViewPayload current value.Type)
                                     | (owner, field) :: rest ->
                                         if current <> owner then
                                             false
@@ -2380,6 +2380,27 @@ module internal MirFlowVerification =
                                 match retireOwnedLocal available local with
                                 | Ok after -> available <- after
                                 | Error error -> setProblem flowState <| Some error
+                            | MirStorageReclaim { Root = local
+                                                  FieldPath = []
+                                                  Type = typeId } when
+                                (expectedPhase = Primitive || expectedPhase = CodegenReady)
+                                && (Map.tryFind local locals
+                                    |> Option.exists (fun carrierType -> validMutViewPayload carrierType typeId))
+                                && ownsStorage typeId
+                                && not (isMustDrop typeId)
+                                && assigned.Contains local
+                                && available.Contains local
+                                && (block.Instructions
+                                    |> List.tryItem (instructionIndex + 1)
+                                    |> Option.bind MirInstruction.store
+                                    |> Option.exists (function
+                                        | MirInstructionStore.Field(stored, [], value) ->
+                                            stored = local && value.Type = typeId
+                                        | MirInstructionStore.WholeLocal _
+                                        | MirInstructionStore.SnapshotLocal _
+                                        | MirInstructionStore.Field _ -> false))
+                                ->
+                                ()
                             | MirStorageReclaim place when
                                 (expectedPhase = Primitive || expectedPhase = CodegenReady)
                                 && not place.FieldPath.IsEmpty

@@ -601,16 +601,23 @@ module internal BorrowForwarding =
     // derived from it is retained.
     let private retainedSource (check: RetentionCheck) target (source: Place) =
         let typeDefinitions = check.Context.Origins.Boundary.Calls.Definitions
+        let fixedArrays = check.Context.Origins.Boundary.FixedArrays
         let function' = check.Context.Recovery.Function
         let retainedFrom = check.RetainedFrom
+        let typeAtPlace = typeAtPlace typeDefinitions fixedArrays
+
+        let isLookRetainable (parameter: MirParameter) =
+            parameter.Mode = Look
+            && not (MirParameterPassing.writeToken typeDefinitions parameter.Type)
+            && (match typeAtPlace parameter.Type source.Projections with
+                | Some selectedType -> not (MirParameterPassing.writeToken typeDefinitions selectedType)
+                | None -> false)
 
         retainedFrom.Contains(target, source.Root)
         && (function'.Parameters
             |> List.exists (fun parameter ->
                 parameter.LocalId = source.Root
-                && (parameter.Mode = Take
-                    || (parameter.Mode = Look
-                        && not (MirParameterPassing.writeToken typeDefinitions parameter.Type)))))
+                && (parameter.Mode = Take || isLookRetainable parameter)))
 
     // Whether a place names a parameter's carried value rather than its storage: its
     // type is a view (or StringView), so a loan of it borrows the referent.

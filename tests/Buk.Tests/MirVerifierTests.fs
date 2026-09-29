@@ -906,6 +906,119 @@ type MirVerifierTests() =
         | Error problem -> Assert.Contains("MIR057", problem)
         | Ok _ -> failwith "MIR admitted an empty store path on a nominal owner"
 
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MutView payload reclaims require an exact adjacent store``() =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } struct Holder { V: List[i32]; } func Head(values: List[i32]): i32 { return match values.GetChecked(0) { .Some(v) => v, .None => 0, }; } export func Main(in storage: Allocator): i32 { var a = List[i32].Create(1) catch { _ => trap, }; var c: [List[i32]; 1] = [List[i32].Create(1) catch { _ => trap, }]; a.AddReserved(42); c[0] = a; return Head(c[0]); }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let ready =
+            source
+            |> Helpers.bindKernelFixture context
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+
+        let findTarget (program: UncheckedMir) =
+            program.Functions
+            |> List.tryPick (fun function' ->
+                function'.Blocks
+                |> List.tryPick (fun block ->
+                    block.Instructions
+                    |> List.indexed
+                    |> List.tryPick (fun (index, instruction) ->
+                        match instruction, List.tryItem (index + 1) block.Instructions with
+                        | MirStorageReclaim { Root = root
+                                              FieldPath = []
+                                              Type = payload },
+                          Some(MirStoreField(stored, [], value)) when stored = root && value.Type = payload ->
+                            let carrier =
+                                function'.Blocks
+                                |> List.collect _.Instructions
+                                |> List.tryPick (function
+                                    | MirDeclareLocal(local, _, typeId) when local = root -> Some typeId
+                                    | _ -> None)
+
+                            let isMutViewPayload =
+                                carrier
+                                |> Option.exists (fun carrierType ->
+                                    program.Types
+                                    |> List.exists (fun definition ->
+                                        definition.TypeId = carrierType && definition.Kind = MirMutView payload))
+
+                            if isMutViewPayload then
+                                Some(function'.FunctionId, block.Id, index, payload)
+                            else
+                                None
+                        | _ -> None)))
+            |> Option.get
+
+        let wrongPayload (program: UncheckedMir) =
+            let targetFunction, targetBlock, targetIndex, _ = findTarget program
+
+            { program with
+                Functions =
+                    program.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    if function'.FunctionId <> targetFunction || block.Id <> targetBlock then
+                                        block
+                                    else
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.mapi (fun index instruction ->
+                                                    if index = targetIndex then
+                                                        match instruction with
+                                                        | MirStorageReclaim place ->
+                                                            MirStorageReclaim { place with Type = builtins.I32 }
+                                                        | _ -> instruction
+                                                    else
+                                                        instruction) }) }) }
+
+        let nonAdjacentStore (program: UncheckedMir) =
+            let targetFunction, targetBlock, targetIndex, _ = findTarget program
+
+            { program with
+                Functions =
+                    program.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    if function'.FunctionId <> targetFunction || block.Id <> targetBlock then
+                                        block
+                                    else
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.indexed
+                                                |> List.collect (fun (index, instruction) ->
+                                                    if index = targetIndex then
+                                                        [ instruction
+                                                          MirEvaluate
+                                                              { Kind = MirUnitConstant
+                                                                Type = builtins.Unit } ]
+                                                    else
+                                                        [ instruction ]) }) }) }
+
+        Assert.True(Pipeline.tryAdmitCodegenReadyUnchecked id ready |> Result.isOk)
+        Assert.True(Pipeline.tryAdmitCodegenReadyUnchecked wrongPayload ready |> Result.isError)
+        Assert.True(Pipeline.tryAdmitCodegenReadyUnchecked nonAdjacentStore ready |> Result.isError)
+
     [<Theory; Trait("Category", "HIR"); Trait("Category", "MIR")>]
     [<InlineData(false, false); InlineData(false, true); InlineData(true, false); InlineData(true, true)>]
     member _.``fixed-array index verifiers independently reject type and place mutations``(place: bool, ready: bool) =
@@ -2552,17 +2665,23 @@ type MirVerifierTests() =
 
                                 { payload with Kind = kind }
 
+                            let rec forgeStoredValue (value: MirValue) =
+                                let kind =
+                                    match value.Kind with
+                                    | MirSumCase(typeId, caseId, [ payload ]) ->
+                                        MirSumCase(typeId, caseId, [ forgePayload payload ])
+                                    | MirPass(index, mode, retires, cleanup, nested) ->
+                                        MirPass(index, mode, retires, cleanup, forgeStoredValue nested)
+                                    | MirTransfer(retires, cleanup, nested) ->
+                                        MirTransfer(retires, cleanup, forgeStoredValue nested)
+                                    | other -> other
+
+                                { value with Kind = kind }
+
                             let forgeInstruction instruction =
                                 match instruction with
-                                | MirStoreField(local,
-                                                path,
-                                                ({ Kind = MirSumCase(typeId, caseId, [ payload ]) } as value)) ->
-                                    MirStoreField(
-                                        local,
-                                        path,
-                                        { value with
-                                            Kind = MirSumCase(typeId, caseId, [ forgePayload payload ]) }
-                                    )
+                                | MirStoreField(local, path, value) ->
+                                    MirStoreField(local, path, forgeStoredValue value)
                                 | instruction -> instruction
 
                             let forgeBlock block =
@@ -3030,6 +3149,149 @@ type MirVerifierTests() =
             { body with Functions = functions }
 
         Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forge generic |> Result.isError)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR authenticates cleanup owner and complete field coverage for with-update products``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic: MirBody<SemanticGenericState> =
+            Helpers.parse
+                "module Main; @must_drop struct Handle { Value: i32; N: i32; @cleanup func Close(take self) { return; } } export func Main(): i32 { use h = Handle { Value: 0, N: 2 }; use other = Handle { Value: 1, N: 3 }; use k = take h with { Value: 40 }; return k.Value + k.N + other.Value; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        Assert.True(
+            Pipeline.tryAdmitSemanticGenericUnchecked (fun body -> body) generic
+            |> Result.isOk
+        )
+
+        let isCarrier (value: MirValue) =
+            match value.Kind with
+            | MirTransfer(true, Some _, { Kind = MirField({ Kind = MirLoadLocal _ }, _) }) -> true
+            | _ -> false
+
+        let mutable carrierInfo: (FunctionId * int * LocalId * FieldId * CleanupId) option =
+            None
+
+        let mutable alternateCleanup: CleanupId option = None
+
+        let inspect (body: UncheckedMir) =
+            body.Functions
+            |> List.iter (fun function' ->
+                let instructions = function'.Blocks |> List.collect _.Instructions
+
+                instructions
+                |> List.iteri (fun index instruction ->
+                    match instruction with
+                    | MirStoreLocal(_, { Kind = MirProduct(_, fields) }) ->
+                        fields
+                        |> List.tryPick (fun (field, value) ->
+                            match value.Kind with
+                            | MirTransfer(true, Some cleanup, { Kind = MirField({ Kind = MirLoadLocal owner }, _) }) ->
+                                Some(owner, field, cleanup)
+                            | _ -> None)
+                        |> Option.iter (fun (owner, field, cleanup) ->
+                            carrierInfo <- Some(function'.FunctionId, index, owner, field, cleanup)
+
+                            alternateCleanup <-
+                                instructions
+                                |> List.take index
+                                |> List.tryPick (function
+                                    | MirRegisterCleanup(registeredCleanup, MirStaticCleanup(otherOwner, _, _)) when
+                                        otherOwner <> owner && registeredCleanup <> cleanup
+                                        ->
+                                        Some registeredCleanup
+                                    | MirRegisterCleanup(registeredCleanup, MirIntrinsicCleanup(otherOwner, _, _)) when
+                                        otherOwner <> owner && registeredCleanup <> cleanup
+                                        ->
+                                        Some registeredCleanup
+                                    | MirRegisterCleanup(registeredCleanup, MirCallableCleanup(otherOwner, _)) when
+                                        otherOwner <> owner && registeredCleanup <> cleanup
+                                        ->
+                                        Some registeredCleanup
+                                    | _ -> None))
+                    | _ -> ()))
+
+            body
+
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked inspect generic |> Result.isOk)
+
+        let functionId, _, _, carrierField, _ = carrierInfo |> Option.get
+        let otherCleanup = alternateCleanup |> Option.get
+
+        let tryMutation (rewriteFields: (FieldId * MirValue) list -> (FieldId * MirValue) list) =
+            let mutable changed = 0
+
+            let forge (body: UncheckedMir) =
+                { body with
+                    Functions =
+                        body.Functions
+                        |> List.map (fun function' ->
+                            if function'.FunctionId <> functionId then
+                                function'
+                            else
+                                { function' with
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions =
+                                                    block.Instructions
+                                                    |> List.map (function
+                                                        | MirStoreLocal(local,
+                                                                        ({ Kind = MirProduct(typeId, fields) } as value)) when
+                                                            fields |> List.exists (snd >> isCarrier)
+                                                            ->
+                                                            changed <- changed + 1
+
+                                                            MirStoreLocal(
+                                                                local,
+                                                                { value with
+                                                                    Kind = MirProduct(typeId, rewriteFields fields) }
+                                                            )
+                                                        | instruction -> instruction) }) }) }
+
+            let result = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+            Assert.Equal(1, changed)
+            result
+
+        let withCleanup cleanup =
+            tryMutation (fun fields ->
+                fields
+                |> List.map (fun (field, value) ->
+                    match value.Kind with
+                    | MirTransfer(true, Some _, source) when field = carrierField ->
+                        field,
+                        { value with
+                            Kind = MirTransfer(true, Some cleanup, source) }
+                    | _ -> field, value))
+
+        for result in [ withCleanup (CleanupId.create 999); withCleanup otherCleanup ] do
+            match result with
+            | Error problem -> Assert.Contains("MIR052", problem)
+            | Ok _ -> failwith "MIR accepted a cleanup ID that belongs to no carried owner"
+
+        let incompleteCoverage =
+            tryMutation (fun fields -> fields |> List.filter (fun (field, _) -> field = carrierField))
+
+        Assert.True(incompleteCoverage |> Result.isError)
+
+        let mismatchedCoverage =
+            tryMutation (fun fields ->
+                fields
+                |> List.map (fun (field, value) ->
+                    if field = carrierField then
+                        field, value
+                    else
+                        carrierField, value))
+
+        Assert.True(mismatchedCoverage |> Result.isError)
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``MIR authenticates complete sum retirement until CodegenReady``() =

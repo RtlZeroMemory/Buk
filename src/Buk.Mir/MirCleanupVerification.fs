@@ -146,10 +146,12 @@ module internal MirCleanupVerification =
     let verifyCleanupFlow
         expectedPhase
         (builtins: BuiltinTypes)
-        (body: UncheckedMir)
-        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (boundaryTypes: MirBoundaryTypeFacts)
+        (exactCleanupOwners: Set<TypeId>)
         (function': MirFunction)
         =
+        let typeDefinitions = boundaryTypes.Definitions
+
         let blocks =
             function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
 
@@ -282,13 +284,61 @@ module internal MirCleanupVerification =
                     |> List.choose (fun (local, mode, _, _) -> if mode = Take then Some local else None))
             |> Set.ofList
 
-        let fixedArrays =
-            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+        let fixedArrays = boundaryTypes.FixedArrays
 
         let copyType typeId =
             isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays CopyBounds.concrete typeId
 
-        let disarm stack cleanupId mode retires (passed: MirValue) =
+        let completeCleanupOwnerCarrier (value: MirValue) =
+            match value.Kind, Map.tryFind value.Type typeDefinitions with
+            | MirProduct(typeId, values), Some definition when
+                typeId = value.Type
+                && exactCleanupOwners.Contains typeId
+                && (definition.Kind = MirStruct
+                    || definition.Kind = MirViewStruct
+                    || (match definition.Kind with
+                        | MirTuple _ -> true
+                        | _ -> false))
+                && not definition.Fields.IsEmpty
+                && definition.Fields.Length = values.Length
+                && (values |> List.map fst |> Set.ofList) = (definition.Fields |> List.map _.FieldId |> Set.ofList)
+                ->
+                let fields =
+                    definition.Fields
+                    |> List.map (fun field -> field.FieldId, field.Type)
+                    |> Map.ofList
+
+                if
+                    values
+                    |> List.exists (fun (field, nested) -> Map.tryFind field fields <> Some nested.Type)
+                then
+                    None
+                else
+                    let carriers =
+                        values
+                        |> List.choose (fun (field, nested) ->
+                            match nested.Kind with
+                            | MirTransfer(true,
+                                          cleanup,
+                                          ({ Kind = MirField({ Kind = MirLoadLocal local
+                                                               Type = owner },
+                                                             projected) } as transferred)) when
+                                owner = typeId && projected = field
+                                ->
+                                Some(field, local, cleanup, transferred)
+                            | _ -> None)
+
+                    match carriers with
+                    | [ (field, local, cleanup, transferred) ] when
+                        definition.Fields
+                        |> List.filter (fun candidate -> candidate.FieldId <> field)
+                        |> List.forall (fun candidate -> copyType candidate.Type)
+                        ->
+                        Some(field, local, cleanup, transferred)
+                    | _ -> None
+            | _ -> None
+
+        let disarm allowCompleteOwnerCarrier stack cleanupId mode retires (passed: MirValue) =
             match mode, retires, passed.Kind with
             | Take, true, MirLoadLocal owner ->
                 match stack |> List.tryFind (fun (id, _) -> id = cleanupId) with
@@ -309,13 +359,14 @@ module internal MirCleanupVerification =
                 let exactSingleField =
                     Map.tryFind ownerType typeDefinitions
                     |> Option.exists (fun definition ->
-                        definition.Fields
-                        |> List.tryFind (fun candidate -> candidate.FieldId = field)
-                        |> Option.exists (fun selected ->
-                            selected.Type = passed.Type
-                            && (definition.Fields
-                                |> List.filter (fun candidate -> candidate.FieldId <> field)
-                                |> List.forall (fun candidate -> copyType candidate.Type))))
+                        (not (exactCleanupOwners.Contains ownerType) || allowCompleteOwnerCarrier)
+                        && (definition.Fields
+                            |> List.tryFind (fun candidate -> candidate.FieldId = field)
+                            |> Option.exists (fun selected ->
+                                selected.Type = passed.Type
+                                && (definition.Fields
+                                    |> List.filter (fun candidate -> candidate.FieldId <> field)
+                                    |> List.forall (fun candidate -> copyType candidate.Type)))))
 
                 match stack |> List.tryFind (fun (id, _) -> id = cleanupId) with
                 | Some(_, MirStaticCleanup(expectedOwner, expectedType, _))
@@ -342,7 +393,7 @@ module internal MirCleanupVerification =
                 let stack = evaluateValue stack nested
 
                 match cleanup with
-                | Some cleanupId -> disarm stack cleanupId Take retires nested
+                | Some cleanupId -> disarm false stack cleanupId Take retires nested
                 | None -> stack
             | MirOpaquePack(_, nested)
             | MirErasedPack(_, _, nested)
@@ -358,7 +409,33 @@ module internal MirCleanupVerification =
             | MirSumCase(_, _, values) -> evaluateMany values
             | MirClosedThunk(_, captures, _, _, _) -> evaluateArguments stack (captures |> List.map snd)
             | MirBinary(left, _, right) -> evaluateValue (evaluateValue stack left) right
-            | MirProduct(_, fields) -> fields |> List.map snd |> List.fold evaluateValue stack
+            | MirProduct(_, fields) ->
+                match completeCleanupOwnerCarrier value with
+                | Some(carrierField, owner, cleanup, transferred) ->
+                    fields
+                    |> List.fold
+                        (fun stack (field, nested) ->
+                            if field <> carrierField then
+                                evaluateValue stack nested
+                            else
+                                let stack = evaluateValue stack transferred
+
+                                match cleanup with
+                                | Some cleanupId -> disarm true stack cleanupId Take true transferred
+                                | None when
+                                    stack
+                                    |> List.exists (fun (_, action) ->
+                                        match action with
+                                        | MirStaticCleanup(active, _, _)
+                                        | MirIntrinsicCleanup(active, _, _)
+                                        | MirCallableCleanup(active, _) -> active = owner
+                                        | _ -> false)
+                                    ->
+                                    problem <- Some "MIR052 active cleanup owner transfers without disarm"
+                                    stack
+                                | None -> stack)
+                        stack
+                | None -> fields |> List.map snd |> List.fold evaluateValue stack
             | MirFixedArrayValue values -> values |> List.fold evaluateValue stack
             | MirFixedArrayRepeat(value, _) -> evaluateValue stack value
             | _ -> stack
@@ -378,7 +455,7 @@ module internal MirCleanupVerification =
 
                         match cleanup with
                         | Some cleanupId when nestedCleanup <> Some cleanupId ->
-                            disarm stack cleanupId mode retires passed
+                            disarm false stack cleanupId mode retires passed
                         | None -> stack
                         | Some _ -> stack
                     | _ ->
@@ -573,6 +650,7 @@ module internal MirCleanupVerification =
                                                         ->
                                                         stack <-
                                                             disarm
+                                                                false
                                                                 stack
                                                                 captured
                                                                 mode

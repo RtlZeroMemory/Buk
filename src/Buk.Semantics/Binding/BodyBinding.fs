@@ -1305,10 +1305,56 @@ module internal BodyBinding =
             let wholeOwnerFieldRoot syntax =
                 PlaceBinding.wholeOwnerCandidate bodyState syntax
                 |> Option.bind (fun (root, local, name) ->
-                    tryDefinition local.Type
-                    |> PlaceBinding.otherOwnerFields name
-                    |> Option.filter (List.forall (fun field -> isCopy field.Type))
-                    |> Option.map (fun _ -> root, local))
+                    let hasCleanup, _ =
+                        DeclarationContracts.tryCleanup completedCleanupHeaders local.Type
+
+                    let moduleOwnedOpaqueRepresentation =
+                        tryDefinition local.Type
+                        |> Option.exists (fun definition ->
+                            match definition.Kind, definition.Fields with
+                            | OpaqueType _, [ representation ] -> representation.Name = name
+                            | _ -> false)
+
+                    let currentCleanupReceiver =
+                        bodyState.BodyIsCleanup
+                        && header.OwnerTypeId = Some local.Type
+                        && (bodyState.BodyParameters
+                            |> List.tryHead
+                            |> Option.exists (fun parameter ->
+                                parameter.Mode = Take
+                                && parameter.Type = local.Type
+                                && parameter.LocalId = local.Id))
+
+                    let transferredTakeParameter =
+                        bodyState.BodyParameters
+                        |> List.exists (fun parameter ->
+                            parameter.Mode = Take
+                            && parameter.Type = local.Type
+                            && parameter.LocalId = local.Id)
+                        && not (bodyState.ArmedUses.ContainsKey local.Id)
+
+                    let opaqueRepresentationAuthority =
+                        moduleOwnedOpaqueRepresentation
+                        && (transferredTakeParameter || currentCleanupReceiver)
+
+                    let cleanupSafe =
+                        opaqueRepresentationAuthority
+                        || (PatternBinding.ownerCleanupSafe
+                                true
+                                true
+                                bodyState.BodyIsCleanup
+                                header.OwnerTypeId
+                                local.Type
+                                hasCleanup
+                            && (not hasCleanup || currentCleanupReceiver))
+
+                    if not cleanupSafe then
+                        None
+                    else
+                        tryDefinition local.Type
+                        |> PlaceBinding.otherOwnerFields name
+                        |> Option.filter (List.forall (fun field -> isCopy field.Type))
+                        |> Option.map (fun _ -> root, local))
 
             let isViewField expression =
                 PlaceBinding.viewFieldReceiverTypes expression
@@ -1320,6 +1366,28 @@ module internal BodyBinding =
                     | Some(ViewType payload)
                     | Some(MutViewType payload) -> not (isCopy payload)
                     | _ -> not (isCopy expression.Type))
+
+            let projectedFieldType (expression: BoundExpression) =
+                PlaceBinding.projectedField expression
+                |> Option.bind (fun (receiver, fieldId) ->
+                    tryDefinition (fieldOwnerType receiver.Type)
+                    |> Option.bind (fun definition ->
+                        definition.Fields
+                        |> List.tryFind (fun field -> field.FieldId = fieldId)
+                        |> Option.map _.Type))
+
+            let isFreshProjectedView expectedType (expression: BoundExpression) =
+                match projectedFieldType expression, tryDefinition expectedType |> Option.map _.Kind with
+                | Some sourceType, (Some(ViewType payload) | Some(MutViewType payload)) -> sourceType = payload
+                | _ -> false
+
+            let isWriteTokenFieldProjection expectedType operand (expression: BoundExpression) =
+                match projectedFieldType expression, tryDefinition expectedType, operand with
+                | Some sourceType, Some definition, MemberExpression _ when
+                    sourceType = expectedType && SemanticBorrowTypes.writeToken definition
+                    ->
+                    true
+                | _ -> false
 
             // The ownership admission of a `let` initializer, shared by a name binding
             // and a tuple binding: a non-Copy View field, an Allocator and a MustDrop
@@ -1342,8 +1410,11 @@ module internal BodyBinding =
                 else
                     None
 
-            let armedLocals expression =
-                BoundFlow.expressionLocals expression |> BodyState.armedLocals bodyState
+            let armedLocals (expression: BoundExpression) =
+                if isCopy expression.Type then
+                    Set.empty
+                else
+                    BoundFlow.expressionLocals expression |> BodyState.armedLocals bodyState
 
             let isBox typeId =
                 tryDefinition typeId
@@ -8744,6 +8815,15 @@ module internal BodyBinding =
                     bindOrdinaryTransfer expectedTransferType None syntax
 
             and bindOrdinaryTransfer expectedTransferType boundOperand syntax : Result<BoundExpression, Diagnostic> =
+                bindOrdinaryTransferInto None expectedTransferType boundOperand syntax None
+
+            and bindOrdinaryTransferInto
+                destinationLocal
+                expectedTransferType
+                boundOperand
+                syntax
+                assignmentMismatch
+                : Result<BoundExpression, Diagnostic> =
                 match ArgumentBinding.storageTransferOperand bodyTree syntax with
                 | Error problem -> Error problem
                 | Ok(explicitTake, operand) ->
@@ -8796,6 +8876,23 @@ module internal BodyBinding =
                                 | _ -> None
                             | _ -> None
 
+                        // Keep a stored write-token projection on the authority path. TokenReach
+                        // distinguishes direct access from a shared downgrade.
+                        let writeTokenFieldProjection =
+                            isWriteTokenFieldProjection expectedTransferType operand value
+
+                        let wholeOwnerTransfer =
+                            if
+                                not explicitTake
+                                && not writeTokenFieldProjection
+                                && not (isFreshProjectedView expectedTransferType value)
+                                && not (isCopy expectedTransferType)
+                                && not (isMustDrop expectedTransferType)
+                            then
+                                wholeOwnerFieldRoot operand
+                            else
+                                None
+
                         if externalFieldAuthority.IsSome && explicitTake then
                             let diagnosticId, message = externalFieldAuthority.Value
                             Error(diagnostic diagnosticId bodyTree (expressionRange operand) message)
@@ -8828,17 +8925,23 @@ module internal BodyBinding =
                                     "non-Copy field observation through a View cannot transfer ownership"
                             )
                         elif value.Type <> expectedTransferType then
-                            Error(
-                                diagnostic
-                                    "SEM019"
-                                    bodyTree
-                                    (expressionRange syntax)
+                            let diagnosticId, range, message =
+                                match assignmentMismatch with
+                                | Some(name, assignmentRange) ->
+                                    "SEM025",
+                                    assignmentRange,
+                                    $"assignment to '{name}' has the wrong type: {TypeDisplay.mismatch describeType expectedTransferType value.Type}"
+                                | None ->
+                                    "SEM019",
+                                    expressionRange syntax,
                                     $"stored value has the wrong type: {TypeDisplay.mismatch describeType expectedTransferType value.Type}"
-                            )
+
+                            Error(diagnostic diagnosticId bodyTree range message)
                         elif
                             not (isCopy expectedTransferType)
                             && (PlaceBinding.lookParameterRoot bodyState operand
                                 || PlaceBinding.borrowedRoot bodyState operand)
+                            && (explicitTake || not writeTokenFieldProjection)
                         then
                             Error(
                                 diagnostic
@@ -8846,6 +8949,24 @@ module internal BodyBinding =
                                     bodyTree
                                     (expressionRange operand)
                                     "Look parameter ownership cannot be transferred"
+                            )
+                        elif wholeOwnerTransfer.IsSome then
+                            let token, local = wholeOwnerTransfer.Value
+
+                            StorageBinding.transferOwner bodyTree bodyState token (expressionRange syntax) value local
+                        elif
+                            not explicitTake
+                            && not (isCopy expectedTransferType)
+                            && not (Seq.isEmpty (PlaceBinding.fieldReceivers value))
+                            && not (isFreshProjectedView expectedTransferType value)
+                            && not writeTokenFieldProjection
+                        then
+                            Error(
+                                diagnostic
+                                    "SEM124"
+                                    bodyTree
+                                    (expressionRange operand)
+                                    "field or element projection cannot be transferred independently"
                             )
                         elif
                             not explicitTake
@@ -8858,7 +8979,17 @@ module internal BodyBinding =
                             // is SEM117 at that use, as for an explicit `take`.
                             let token, local = storedOwner.Value
 
-                            StorageBinding.transferOwner bodyTree bodyState token (expressionRange syntax) value local
+                            if destinationLocal = Some local.Id then
+                                // Assigning a local to the same storage place leaves its owner in place.
+                                Ok value
+                            else
+                                StorageBinding.transferOwner
+                                    bodyTree
+                                    bodyState
+                                    token
+                                    (expressionRange syntax)
+                                    value
+                                    local
                         elif not explicitTake && not (isMustDrop expectedTransferType) then
                             Ok value
                         elif isCopy expectedTransferType then
@@ -9332,6 +9463,18 @@ module internal BodyBinding =
                                 bindExpected type' bindExpression value)
                         | _ -> bindExpression value
 
+                    let boundValue =
+                        boundValue
+                        |> Result.bind (fun boundValue ->
+                            if
+                                ownsNestedStorage boundValue.Type
+                                && not (borrowedBound boundValue)
+                                && not (Seq.isEmpty (PlaceBinding.fieldReceivers boundValue))
+                            then
+                                bindOrdinaryTransfer boundValue.Type (Some boundValue) value
+                            else
+                                Ok boundValue)
+
                     // A rejected binding still claims its name so later uses do not
                     // cascade. A resolved Copy annotation carries no ownership or cleanup
                     // obligation, so the name is declared at that type and its uses stay
@@ -9418,7 +9561,7 @@ module internal BodyBinding =
                                 | ShiftRightAssign -> builtins.U32
                                 | _ -> local.Type
 
-                            bindExpected rhsExpected bindExpression value
+                            bindOrdinaryTransferInto (Some local.Id) rhsExpected None value (Some(name.Text, range))
                             |> Result.bind (fun rhs ->
                                 NumericBinding.compoundAssignment
                                     builtins
@@ -9595,6 +9738,7 @@ module internal BodyBinding =
                         | Ok target ->
                             let payload =
                                 match target.Kind, tryDefinition target.Type |> Option.map _.Kind with
+                                | BoundField _, _ -> projectedFieldType target |> Option.defaultValue target.Type
                                 | BoundBinary(_, BoundFixedArrayIndex, _), Some(MutViewType payload) -> payload
                                 | _ -> target.Type
 
@@ -9604,7 +9748,7 @@ module internal BodyBinding =
                                 | ShiftRightAssign -> builtins.U32
                                 | _ -> payload
 
-                            bindExpected rhsExpected bindExpression value
+                            bindOrdinaryTransfer rhsExpected None value
                             |> Result.bind (fun rhs ->
                                 let left =
                                     if NumericBinding.compoundOperator operator |> Option.isSome then

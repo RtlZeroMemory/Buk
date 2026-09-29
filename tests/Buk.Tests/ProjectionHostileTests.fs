@@ -1294,6 +1294,123 @@ type ProjectionHostileTests() =
             { access with
                 Operations = [ hiddenOwner, hiddenField, OpaqueView, AccessLook ] }
 
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``generic opaque AccessTake mappings reject malformed operation owner and field``() =
+        let context = SemanticContext.create ()
+
+        let source =
+            "module Aggregate.Api; export opaque Hidden[T] { Payload: T; export func Into(take self): T { return self.Payload; } } export opaque Other[T] { Payload: T; }"
+
+        let bound =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule "model" None None (Helpers.canonicalStdAuthority "model") context
+            |> ProjectionFixture.get
+
+        let input =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (SemanticContext.builtins context)
+                bound
+                []
+                None
+                None
+            |> ProjectionFixture.get
+
+        let declaration = input.Declarations |> List.find (fun item -> item.Name = "Into")
+
+        let access =
+            match declaration.Shape with
+            | FunctionDeclaration function' ->
+                function'.OpaqueAccess
+                |> Option.defaultWith (fun () -> failwith "expected generic opaque AccessTake row")
+            | _ -> failwith "expected Into function declaration"
+
+        let hiddenOwner, hiddenField = access.Fields |> List.exactlyOne
+        let otherOwner = ProjectionFixture.key "model/Aggregate.Api/type/Other"
+        let otherField = ProjectionFixture.key $"{StableKey.value otherOwner}/field/Payload"
+
+        let genericHash =
+            declaration.GenericCapsule
+            |> Option.defaultWith (fun () -> failwith "expected Into generic capsule")
+
+        let generic =
+            input.Generics |> List.find (fun capsule -> capsule.Hash = genericHash)
+
+        let rejectSelfConsistent name forgedAccess =
+            let path =
+                Path.Combine(Path.GetTempPath(), $"buk-generic-opaque-access-{name}-{Guid.NewGuid():N}.bki")
+
+            try
+                let forgedGeneric =
+                    { generic with
+                        Definitions =
+                            generic.Definitions
+                            |> List.map (fun definition ->
+                                if definition.DefinitionKey = declaration.DeclarationKey then
+                                    { definition with
+                                        OpaqueAccess = Some forgedAccess }
+                                else
+                                    definition) }
+                    |> Projection.rehashGenericCapsule
+
+                let forgedDeclarations =
+                    input.Declarations
+                    |> List.map (fun item ->
+                        if item.DeclarationKey <> declaration.DeclarationKey then
+                            item
+                        else
+                            match item.Shape with
+                            | FunctionDeclaration function' ->
+                                { item with
+                                    GenericCapsule = Some forgedGeneric.Hash
+                                    Shape =
+                                        FunctionDeclaration
+                                            { function' with
+                                                OpaqueAccess = Some forgedAccess } }
+                            | _ -> item)
+
+                let forged =
+                    { input with
+                        Declarations = forgedDeclarations
+                        Generics =
+                            input.Generics
+                            |> List.map (fun capsule ->
+                                if capsule.Hash = generic.Hash then
+                                    forgedGeneric
+                                else
+                                    capsule) }
+
+                match Projection.emit ProjectionFixture.trust path forged with
+                | Error(VerificationFailed _) -> ()
+                | Ok _ ->
+                    let result =
+                        Projection.openBundle path
+                        |> Result.bind (
+                            Projection.authenticate
+                                ProjectionFixture.verifier
+                                ProjectionFixture.package
+                                ProjectionFixture.cohort
+                        )
+                        |> Result.bind Projection.verify
+                        |> Result.bind (Projection.loadGeneric forgedGeneric.Hash ProjectionFixture.cohort)
+
+                    match result with
+                    | Error(VerificationFailed _) -> ()
+                    | other -> failwithf "expected malformed generic AccessTake rejection for %s, got %A" name other
+                | other -> failwithf "expected malformed generic AccessTake rejection for %s, got %A" name other
+            finally
+                if File.Exists path then
+                    File.Delete path
+
+        for name, operations in
+            [ "missing-operation", []
+              "wrong-operation", [ hiddenOwner, hiddenField, OpaqueDirect, AccessLook ]
+              "mapped-owner", [ otherOwner, hiddenField, OpaqueDirect, AccessTake ]
+              "mapped-field", [ hiddenOwner, otherField, OpaqueDirect, AccessTake ] ] do
+            rejectSelfConsistent name { access with Operations = operations }
+
     [<Fact;
       Trait("Category", "Projection");
       HostileTestId("PROJ-AUTHENTICATED-TYPE-FORGERY");

@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM207
+// A List field of a Look parameter moved into a Change parameter field.
+module Main;
+import Std.Kernel.{Rejected};
+struct HT { V: OwnedArray[i32]; }
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(v: i32, in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| v) catch { _ => trap, }; }
+struct HL { L: List[i32]; }
+func F(h: HL, change c: HL) { c.L = h.L; }
+export func Main(in storage: Allocator): i32
+{
+    let h = HL { L: List[i32].Create(2) catch { _ => trap, } };
+    var c = HL { L: List[i32].Create(2) catch { _ => trap, } };
+    F(h, change c);
+    return 42;
+}

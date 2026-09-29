@@ -545,6 +545,24 @@ module internal HirExpressionVerification =
         else
             matches.IsEmpty
 
+    let private projectedFieldSlotWithFacts (context: HirBodyVerificationContext) receiverType field =
+        let owner =
+            Map.tryFind receiverType context.TypeDefinitions
+            |> Option.bind (fun definition ->
+                match definition.Kind with
+                | HirStruct
+                | HirViewStruct
+                | HirTuple _
+                | HirOpaque _ -> Some receiverType
+                | HirView payload
+                | HirMutView payload -> Some payload
+                | _ -> None)
+
+        owner
+        |> Option.bind (fun owner ->
+            Map.tryFind field context.Fields
+            |> Option.bind (fun (fieldOwner, fieldType) -> if fieldOwner = owner then Some(owner, fieldType) else None))
+
 
     let rec verifyExpressionWithFacts
         (context: HirBodyVerificationContext, usedUnsafeCalls: HashSet<HirUnsafeCallSite>, verifyingBody: HirBody option)
@@ -621,21 +639,7 @@ module internal HirExpressionVerification =
                     |> Option.exists (fun application -> opaqueAccess.Construction.Contains application.TemplateTypeId)))
 
         let importedOpaqueOperationAllowed owner field mode required =
-            let rowAllows owner field =
-                opaqueAccess.Operations.Contains(owner, field, mode, required)
-                || (Map.tryFind owner context.Applications
-                    |> Option.exists (fun application ->
-                        opaqueAccess.Operations
-                        |> Set.exists (fun (sourceOwner, sourceField, sourceMode, operation) ->
-                            operation = required
-                            && sourceMode = mode
-                            && sourceOwner = application.TemplateTypeId
-                            && (sourceField = field
-                                || application.FieldIds
-                                   |> List.exists (fun (candidate, concrete) ->
-                                       candidate = sourceField && concrete = field)))))
-
-            rowAllows owner field
+            HirTypes.opaqueOperationAllowedWithFacts context.Applications opaqueAccess owner field mode required
 
         let opaqueFieldAccessAllowed owner field mode required =
             context.OpaqueOwnedTypes.Contains owner
@@ -2862,33 +2866,20 @@ module internal HirExpressionVerification =
                     else
                         AccessLook
 
-                let owner =
-                    receiverDefinition
-                    |> Option.bind (fun definition ->
-                        match definition.Kind with
-                        | HirStruct
-                        | HirViewStruct
-                        | HirTuple _
-                        | HirOpaque _ -> Some receiver.Type
-                        | HirView payload
-                        | HirMutView payload -> Some payload
-                        | _ -> None)
-
-                match owner, Map.tryFind field fields with
-                | Some projectedOwner, Some(fieldOwner, fieldType) when
-                    fieldOwner = projectedOwner
-                    && (match Map.tryFind projectedOwner typeDefinitions with
-                        | Some { Kind = HirOpaque _ } ->
-                            opaqueFieldAccessAllowed projectedOwner field (opaqueReceiverMode receiver.Type) operation
-                        | Some definition when definition.Sealed && operation = AccessChange ->
-                            not (sealedExternal projectedOwner)
-                            || (importedBody
-                                && importedOpaqueOperationAllowed
-                                    projectedOwner
-                                    field
-                                    (opaqueReceiverMode receiver.Type)
-                                    operation)
-                        | _ -> true)
+                match projectedFieldSlotWithFacts context receiver.Type field with
+                | Some(projectedOwner, fieldType) when
+                    (match Map.tryFind projectedOwner typeDefinitions with
+                     | Some { Kind = HirOpaque _ } ->
+                         opaqueFieldAccessAllowed projectedOwner field (opaqueReceiverMode receiver.Type) operation
+                     | Some definition when definition.Sealed && operation = AccessChange ->
+                         not (sealedExternal projectedOwner)
+                         || (importedBody
+                             && importedOpaqueOperationAllowed
+                                 projectedOwner
+                                 field
+                                 (opaqueReceiverMode receiver.Type)
+                                 operation)
+                     | _ -> true)
                     ->
                     let expectedType =
                         if
@@ -2925,8 +2916,6 @@ module internal HirExpressionVerification =
                         verifyExpression locals receiver
                     else
                         Error "HIR010 invalid field projection"
-                | Some projectedOwner, Some(fieldOwner, _) when fieldOwner = projectedOwner ->
-                    Error "HIR010 invalid field projection"
                 | _ -> Error "HIR010 invalid field projection"
             | HirSumCase(typeId, caseId, payload) when typeId = expression.Type ->
                 if sealedExternal typeId then
@@ -3752,6 +3741,11 @@ module internal HirExpressionVerification =
             | HirField(receiver, _) -> fieldRoot receiver
             | _ -> None
 
+        let fieldStorageType (expression: HirExpression) =
+            match expression.Kind with
+            | HirField(receiver, field) -> projectedFieldSlotWithFacts context receiver.Type field |> Option.map snd
+            | _ -> None
+
         let importedOpaqueChangeAllowed owner field mode =
             match verifyingBody with
             | None -> false
@@ -3887,7 +3881,7 @@ module internal HirExpressionVerification =
                         | _ -> false)
                     && not (externalOpaqueField target)
                     && not (externalSealedField target)
-                    && target.Type = value.Type
+                    && fieldStorageType target = Some value.Type
                     && value.Type <> builtins.Allocator
                     && (canImplicitlyRetire value.Type || emptyCaseUpdateType value.Type)
                     && (let rec writesThroughMutView (expression: HirExpression) =

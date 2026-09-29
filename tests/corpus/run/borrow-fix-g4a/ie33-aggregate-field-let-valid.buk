@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+module Main;
+struct Inner { V: List[i32]; }
+struct Outer { B: Inner; N: i32; }
+export func Main(in storage: Allocator): i32 {
+    let o = Outer { B: Inner { V: List[i32].Create(1) catch { _ => trap, } }, N: 1 };
+    let x = Outer { B: take o.B, N: 2 };
+    return 40 + x.N;
+}

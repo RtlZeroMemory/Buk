@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM124
+// An unproven generic sibling is not assumed Copy for a field transfer.
+module Main;
+
+struct Payload { Values: List[i32]; }
+struct Pair[B] { Value: Payload; Sibling: B; }
+struct Destination { Value: Payload; }
+
+func Store[B](take source: Pair[B], change destination: Destination)
+{
+    destination.Value = source.Value;
+}
+
+export func Main(): i32 { return 42; }

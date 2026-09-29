@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM149
+// expect-error: SEM207
 // An unknown generic payload cannot be silently retired by assignment.
 module Main;
 

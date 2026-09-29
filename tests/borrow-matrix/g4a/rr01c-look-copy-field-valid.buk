@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+struct Holder { V: i32; }
+func Store(h: Holder, change c: Holder) { c.V = h.V; }
+export func Main(): i32 {
+    let h = Holder { V: 42 };
+    var c = Holder { V: 0 };
+    Store(h, change c);
+    return c.V;
+}

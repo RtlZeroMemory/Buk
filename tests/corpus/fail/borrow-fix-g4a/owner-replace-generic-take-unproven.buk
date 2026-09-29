@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM149
+// A Take input reaches the unknown-payload overwrite check after transfer authority is established.
+module Main;
+
+func Replace[T](change current: T, take next: T)
+{
+    current = take next;
+}
+
+export func Main(): i32 { return 42; }

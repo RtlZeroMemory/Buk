@@ -3450,3 +3450,89 @@ export func Snapshot[T](ignored: T): i32
                 | result -> failwithf "expected zero-length recursive array rejection, got %A" result
         finally
             Directory.Delete(root, true)
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "SemanticCore")>]
+    member _.``generic opaque representation Take survives source-free publication``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-opaque-take-source-free-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let tool = Path.Combine(root, "tool")
+
+        try
+            for directory in [ library; tool ] do
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            File.WriteAllText(
+                Path.Combine(library, "src", "opaque.buk"),
+                "module Opaque.Api; export opaque Hidden[T] { Payload: T; export func Into(take self): T { return self.Payload; } } export func Wrap[T](take value: T): Hidden[T] { return Hidden[T] { Payload: value }; }"
+            )
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"opaque-api\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+            let consumer =
+                "module Main; import Opaque.Api.{Hidden, Wrap}; export func Main(): i32 { let value: Hidden[i32] = Wrap[i32](42); return value.Into(); }"
+
+            File.WriteAllText(Path.Combine(tool, "src", "main.buk"), consumer)
+
+            File.WriteAllText(
+                Path.Combine(tool, "buk.toml"),
+                "[package]\nname = \"opaque-tool\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nopaque = { path = \"../library\" }\n"
+            )
+
+            let output = Path.Combine(root, "out")
+
+            let artifact =
+                Service.build (Path.Combine(tool, "buk.toml")) output |> ProjectionFixture.get
+
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+            let published =
+                [ ProjectionFixture.key "opaque-api", Path.Combine(output, "opaque-api.bki"), true ]
+
+            File.Delete(Path.Combine(library, "src", "opaque.buk"))
+
+            let sourceFree =
+                Service.compilePublishedSourceFree
+                    (Buk.Project.Target.admittedHost () |> ProjectionFixture.get)
+                    (SourceFileId.create 918)
+                    (Encoding.UTF8.GetBytes consumer)
+                    published
+                |> ProjectionFixture.get
+
+            let template =
+                sourceFree.Bound.ImportedFunctionTemplates
+                |> List.find (fun function' -> function'.Name = "Into")
+
+            let templateAccess =
+                template.OpaqueAccess
+                |> Option.defaultWith (fun () -> failwith "expected published generic AccessTake row")
+
+            Assert.Contains(templateAccess.Operations, fun (_, _, _, operation) -> operation = AccessTake)
+
+            let application =
+                sourceFree.Bound.FunctionApplications
+                |> List.find (fun application -> application.TemplateFunctionId = template.FunctionId)
+
+            let mir = MirAdmission.value sourceFree.Mir
+
+            let instantiatedAccess =
+                Map.tryFind application.FunctionId mir.OpaqueAccessRows
+                |> Option.defaultWith (fun () -> failwith "expected instantiated AccessTake row")
+
+            Assert.Contains(instantiatedAccess.Operations, fun (_, _, _, operation) -> operation = AccessTake)
+
+            let executable =
+                NativeSupport.linkPublishedConsumer
+                    artifact
+                    sourceFree.Artifact.ObjectBytes
+                    []
+                    (Path.Combine(root, "source-free"))
+
+            Assert.Equal(42, Helpers.run executable)
+        finally
+            if Directory.Exists root then
+                Directory.Delete(root, true)

@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Neighbour of a6-shared-09 without Shared: a Copy field of a use-bound @cleanup
+// handle stored into an outer var, directly and through a nested block.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+export func Main(): i32
+{
+    use h = Handle { Value: 40 };
+    var x: i32 = 0;
+    x = h.Value;
+    {
+        use k = Handle { Value: 2 };
+        x = x + k.Value;
+    }
+    return x;
+}

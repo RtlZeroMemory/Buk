@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+module Main;
+struct Holder { P: (i32, i32); }
+export func Main(): i32 {
+    let h = Holder { P: (40, 2) };
+    let t = h.P;
+    let (a, b) = t;
+    return a + b;
+}

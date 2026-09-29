@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+struct Holder { P: (List[i32], i32); }
+export func Main(in storage: Allocator): i32 {
+    let h = Holder { P: (List[i32].Create(1) catch { _ => trap, }, 42) };
+    let t = h.P;
+    return 42;
+}

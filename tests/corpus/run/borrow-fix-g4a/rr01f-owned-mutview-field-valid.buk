@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+module Main;
+struct P { X: i32; }
+view struct Holder { V: MutView[P]; }
+func Store(take token: MutView[P], change c: Holder) { c.V = token; }
+export func Main(): i32 {
+    var a: [P; 1] = [P { X: 0 }];
+    var b: [P; 1] = [P { X: 0 }];
+    var am = a.AsMutableSpan();
+    var bm = b.AsMutableSpan();
+    var h = Holder { V: match am.GetMutChecked(0) { .Some(v) => v, .None => trap, } };
+    var c = Holder { V: match bm.GetMutChecked(0) { .Some(v) => v, .None => trap, } };
+    Store(take h.V, change c);
+    c.V.X = 42;
+    return a[0].X;
+}

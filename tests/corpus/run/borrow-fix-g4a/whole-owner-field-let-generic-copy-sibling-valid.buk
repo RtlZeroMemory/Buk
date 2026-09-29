@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// A Copy bound on a generic sibling proves that the selected field retires its complete owner.
+module Main;
+struct Payload { Values: List[i32]; }
+struct Pair[B] { Value: Payload; Sibling: B; }
+struct Destination { Value: Payload; }
+func Store[B](take source: Pair[B], change destination: Destination) requires B: Copy { destination.Value = source.Value; }
+func Run(in storage: Allocator): i32 fails AllocError { var destinationValues = List[i32].Create(1); var sourceValues = List[i32].Create(1); sourceValues.AddReserved(42); var destination = Destination { Value: Payload { Values: destinationValues } }; let source = Pair[i32] { Value: Payload { Values: sourceValues }, Sibling: 7 }; Store[i32](take source, change destination); return match destination.Value.Values.GetChecked(0) { .Some(value) => value, .None => 0, }; }
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

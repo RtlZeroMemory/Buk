@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+module Main;
+struct Holder { V: i32; }
+func Store(hs: [Holder; 1], change c: Holder) { c.V = hs[0].V; }
+export func Main(): i32 {
+    let hs: [Holder; 1] = [Holder { V: 42 }];
+    var c = Holder { V: 0 };
+    Store(hs, change c);
+    return c.V;
+}

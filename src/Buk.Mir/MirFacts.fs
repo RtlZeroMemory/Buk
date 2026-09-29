@@ -23,6 +23,7 @@ type internal MirFunctionFacts =
 // classification. All catalogs are immutable for this verification invocation.
 type internal MirBoundaryTypeFacts =
     { Definitions: Map<TypeId, MirTypeDefinition>
+      TypeApplications: Map<TypeId, MirTypeApplication>
       ApplicationTemplates: Map<TypeId, TypeId>
       ConstructorTemplates: Map<TypeId, TypeId>
       Templates: Map<TypeId, MirTypeDefinition>
@@ -74,6 +75,49 @@ module internal MirFacts =
             |> Option.bind (fun template ->
                 Map.tryFind template facts.Definitions
                 |> Option.orElseWith (fun () -> Map.tryFind template facts.Templates)))
+
+    let applicationTemplateWithFacts (boundaryTypes: MirBoundaryTypeFacts) typeId =
+        Map.tryFind typeId boundaryTypes.TypeApplications
+        |> Option.map _.TemplateTypeId
+        |> Option.orElseWith (fun () -> Map.tryFind typeId boundaryTypes.ApplicationTemplates)
+        |> Option.orElseWith (fun () -> Map.tryFind typeId boundaryTypes.ConstructorTemplates)
+
+    let matchesApplicationFieldWithFacts
+        (boundaryTypes: MirBoundaryTypeFacts)
+        (application: MirTypeApplication)
+        sourceOwner
+        sourceField
+        field
+        =
+        let templateField =
+            Map.tryFind sourceOwner boundaryTypes.TypeApplications
+            |> Option.bind (fun sourceApplication ->
+                sourceApplication.FieldIds
+                |> List.tryPick (fun (candidate, concrete) -> if concrete = sourceField then Some candidate else None))
+            |> Option.defaultValue sourceField
+
+        (sourceOwner = application.TemplateTypeId
+         || applicationTemplateWithFacts boundaryTypes sourceOwner = Some application.TemplateTypeId)
+        && (templateField = field
+            || application.FieldIds
+               |> List.exists (fun (candidate, concrete) -> candidate = templateField && concrete = field))
+
+    let opaqueOperationAllowedWithFacts
+        (boundaryTypes: MirBoundaryTypeFacts)
+        (access: MirOpaqueAccess)
+        owner
+        field
+        mode
+        required
+        =
+        access.Operations.Contains(owner, field, mode, required)
+        || (Map.tryFind owner boundaryTypes.TypeApplications
+            |> Option.exists (fun application ->
+                access.Operations
+                |> Set.exists (fun (sourceOwner, sourceField, sourceMode, operation) ->
+                    operation = required
+                    && sourceMode = mode
+                    && matchesApplicationFieldWithFacts boundaryTypes application sourceOwner sourceField field)))
 
     let rec isAllocatorImplementation
         (builtins: BuiltinTypes)

@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM124
+module Main;
+@must_drop export opaque Hidden
+{
+    Payload: i32;
+    @cleanup func Close(take self)
+    {
+        use other = Hidden { Payload: 1 };
+        Consume(take other.Payload);
+    }
+}
+func Consume(take value: i32) { return; }
+export func Main(): i32 { return 42; }

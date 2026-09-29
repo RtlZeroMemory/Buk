@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+export func Main(in storage: Allocator): i32 {
+    var a = List[i32].Create(1) catch { _ => trap, };
+    var b = List[i32].Create(1) catch { _ => trap, };
+    a.AddReserved(42);
+    b = a;
+    return match b.GetChecked(0) { .Some(v) => v, .None => 0, };
+}

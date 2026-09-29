@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+module Main;
+struct Holder { V: List[i32]; }
+func Head(values: List[i32]): i32 { return match values.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(in storage: Allocator): i32 {
+    var a = List[i32].Create(1) catch { _ => trap, };
+    var c: [List[i32]; 1] = [List[i32].Create(1) catch { _ => trap, }];
+    a.AddReserved(42);
+    c[0] = a;
+    return Head(c[0]);
+}

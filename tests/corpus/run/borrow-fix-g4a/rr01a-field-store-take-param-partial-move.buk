@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// Moving this sole non-Copy field retires the complete Take owner.
+module Main;
+import Std.Kernel.{Rejected};
+struct HT { V: OwnedArray[i32]; }
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(v: i32, in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| v) catch { _ => trap, }; }
+func Move(take h: HT, change c: HT) { c.V = h.V; }
+export func Main(in storage: Allocator): i32
+{
+    var c = HT { V: Mk(7) };
+    Move(take HT { V: Mk(42) }, change c);
+    return Head(c.V.AsSpan());
+}

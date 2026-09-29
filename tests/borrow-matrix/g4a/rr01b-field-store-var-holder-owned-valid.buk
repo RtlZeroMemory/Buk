@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// A field of a var holder moved by a field store, holder used after.
+module Main;
+import Std.Kernel.{Rejected};
+struct HT { V: OwnedArray[i32]; }
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(v: i32, in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| v) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var h = HT { V: Mk(42) };
+    var c = HT { V: Mk(7) };
+    c.V = Mk(42);
+    return Head(c.V.AsSpan()) + Head(h.V.AsSpan()) - 42;
+}

@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+@must_drop struct Resource { Payload: List[i32]; Marker: i32; @cleanup func Close(take self) { return; } }
+func Head(values: List[i32]): i32 { return match values.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Read(take owner: Resource): i32 { use retained = take owner; return Head(retained.Payload); }
+export func Main(in storage: Allocator): i32 {
+    var payload = List[i32].Create(1) catch { _ => trap, };
+    payload.AddReserved(42);
+    use owner = Resource { Payload: payload, Marker: 0 };
+    return Read(take owner);
+}

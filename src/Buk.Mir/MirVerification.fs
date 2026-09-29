@@ -127,9 +127,6 @@ module internal MirVerification =
         // Type parameters a `requires T: Copy` bound proves Copy (decision GC4).
         let copyBoundTypes = MirFacts.copyBoundTypes body
 
-        let verifyCleanupFlow =
-            MirCleanupVerification.verifyCleanupFlow expectedPhase builtins body typeDefinitions
-
         let invalidSnapshots = MirContracts.invalidSnapshots expectedPhase body
 
         if invalidSnapshots then
@@ -786,12 +783,21 @@ module internal MirVerification =
                 |> List.map (fun template -> template.Definition.TypeId, template.Definition)
                 |> Map.ofList
 
+            let functionEffectApplicationsById =
+                body.FunctionApplications
+                |> List.map (fun application -> application.FunctionId, application)
+                |> Map.ofList
+
             let boundaryTypes: MirBoundaryTypeFacts =
                 { Definitions = typeDefinitions
+                  TypeApplications = typeApplications
                   ApplicationTemplates = boundaryApplicationTemplates
                   ConstructorTemplates = boundaryConstructorTemplates
                   Templates = boundaryTemplates
                   FixedArrays = fixedArrays }
+
+            let verifyCleanupFlow =
+                MirCleanupVerification.verifyCleanupFlow expectedPhase builtins boundaryTypes exactCleanupOwners
 
             let allocatorConstrainedTypes =
                 body.FunctionTemplates
@@ -884,11 +890,6 @@ module internal MirVerification =
             let importedFunctionsById =
                 body.ImportedFunctions
                 |> List.map (fun imported -> imported.FunctionId, imported)
-                |> Map.ofList
-
-            let functionEffectApplicationsById =
-                body.FunctionApplications
-                |> List.map (fun application -> application.FunctionId, application)
                 |> Map.ofList
 
             let invalidSourceMetadata =

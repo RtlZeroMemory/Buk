@@ -116,6 +116,56 @@ module internal PlaceBinding =
             | _ -> ()
         }
 
+    // Keep the selected field and its receiver as the source-type fact for projected
+    // views and stored write-token reborrows. The expression result type can be a
+    // reborrowed view and therefore does not identify the field's declared type.
+    let projectedField (expression: BoundExpression) =
+        match expression.Kind with
+        | BoundField(receiver, field) -> Some(receiver, field)
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundTransfer _
+        | BoundPass _
+        | BoundCall _
+        | BoundCallableCall _
+        | BoundClosedThunk _
+        | BoundBoxCreate _
+        | BoundListReserve _
+        | BoundListAdd _
+        | BoundSmallListSet _
+        | BoundInterfaceCall _
+        | BoundOpaquePack _
+        | BoundErasedPack _
+        | BoundUnary _
+        | BoundBinary _
+        | BoundAtomicOperation _
+        | BoundStructuredCallbackScope _
+        | BoundMutableSpanGetDisjointMutChecked _
+        | BoundProduct _
+        | BoundFixedArray _
+        | BoundFixedArrayRepeat _
+        | BoundIntegerNamed _
+        | BoundSumCase _
+        | BoundMatch _
+        | BoundIs _
+        | BoundFail _
+        | BoundCatch _
+        | BoundAttempt _
+        | BoundTryResult _
+        | BoundAwait _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> None
+
     let mutableViewBoundary (definition: SemanticTypeDefinition option) =
         match definition |> Option.map _.Kind with
         | Some(MutViewType _) -> Some true

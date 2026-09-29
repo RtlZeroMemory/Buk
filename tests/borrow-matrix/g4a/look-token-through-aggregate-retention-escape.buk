@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// A nested token projection in an aggregate store to Change cannot regain write authority.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { S: MutableSpan[u8]; }
+struct Owner { Item: Holder; }
+func Store(h: Holder, change owner: Owner) { owner.Item = Holder { S: h.S }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h = Holder { S: a.AsMutableSpan() };
+    var owner = Owner { Item: Holder { S: b.AsMutableSpan() } };
+    Store(h, change owner);
+    W(owner.Item.S);
+    return i32.From(a[0]);
+}

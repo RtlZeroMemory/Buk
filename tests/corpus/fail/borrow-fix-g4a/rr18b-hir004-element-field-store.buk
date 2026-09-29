@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM206
+// An element of a Look array parameter of owned arrays moved into a var by an element-to-field store.
+module Main;
+import Std.Kernel.{Rejected};
+struct HT { V: OwnedArray[i32]; }
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(v: i32, in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| v) catch { _ => trap, }; }
+func F(hs: [HT; 1], change c: HT) { c.V = hs[0].V; }
+export func Main(in storage: Allocator): i32
+{
+    let hs: [HT; 1] = [HT { V: Mk(42) }];
+    var c = HT { V: Mk(7) };
+    F(hs, change c);
+    return Head(c.V.AsSpan());
+}

@@ -1,0 +1,18 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+@must_drop export opaque Hidden
+{
+    Payload: i32;
+    @cleanup func Close(take self)
+    {
+        Consume(take self.Payload);
+    }
+}
+func Consume(take value: i32) { return; }
+export func Main(): i32
+{
+    use hidden = Hidden { Payload: 42 };
+    hidden.Close();
+    return 42;
+}

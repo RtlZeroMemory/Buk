@@ -872,10 +872,14 @@ type BorrowRelationNativeTests() =
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         | Ok _ -> failwith "immutable field assignment reached HIR"
 
-        match
-            Helpers.bind
-                "module Main; @must_drop struct Token { Value: i32; @cleanup func Close(take self) { return; } } struct Holder { Item: Token; } func Replace(change holder: Holder, take item: Token) { holder.Item = item; } export func Main(): i32 { return 42; }"
-        with
+        let mustDropPrefix =
+            "module Main; @must_drop struct Token { Value: i32; @cleanup func Close(take self) { return; } } struct Holder { Item: Token; } func Replace(change holder: Holder, take item: Token) { holder.Item = "
+
+        match Helpers.bind (mustDropPrefix + "item; } export func Main(): i32 { return 42; }") with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM120")
+        | Ok _ -> failwith "implicit transfer from Take parameter reached HIR"
+
+        match Helpers.bind (mustDropPrefix + "take item; } export func Main(): i32 { return 42; }") with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM203")
         | Ok _ -> failwith "MustDrop field replacement reached HIR"
 

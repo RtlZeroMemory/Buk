@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Runtime
+// expect-exit: 42
+// Complete preserves the value through an awaited Operation; AbandonAfterDrain consumes the other owner.
+module Main;
+
+import Std.Runtime.{CancellationReason, ExternalCompleter, Runtime, RuntimeConfig, RuntimeHost};
+
+func Config(): RuntimeConfig
+{
+    return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, };
+}
+
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    use operation = ExternalCompleter[i32].Create().Complete(42);
+    let result = await operation.Await();
+    ExternalCompleter[i32].Create().AbandonAfterDrain(CancellationReason.Requested);
+    return result;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

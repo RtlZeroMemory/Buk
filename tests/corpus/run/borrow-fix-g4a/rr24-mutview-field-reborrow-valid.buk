@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A returned MutView field is lent from the mutable holder, which remains its owner.
+module Main;
+
+struct Cell { Value: i32; }
+
+struct GuardLike
+{
+    Protected: MutView[Cell];
+    Sibling: i32;
+}
+
+func Value(change guard: GuardLike): MutView[Cell]
+{
+    return guard.Protected;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    var cells: [Cell; 1] = [Cell { Value: 0 }; 1];
+    var values = cells.AsMutableSpan();
+    var guard = GuardLike {
+        Protected: match values.GetMutChecked(0) { .Some(item) => item, .None => trap, },
+        Sibling: 7,
+    };
+
+    let item = Value(change guard);
+    item.Value = 42;
+    let observed = item.Value;
+    guard.Protected.Value = 7;
+    return observed;
+}

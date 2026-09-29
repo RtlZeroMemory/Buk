@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+module Main;
+@must_drop struct Leaf { Value: i32; @cleanup func Close(take self) { return; } }
+func Consume(take value: Leaf) { use retained = take value; }
+@must_drop struct Resource { Payload: Leaf; Marker: i32; @cleanup func Close(take self) { Consume(take self.Payload); } }
+export func Main(): i32 {
+    use payload = Leaf { Value: 42 };
+    use owner = Resource { Payload: take payload, Marker: 0 };
+    return 42;
+}

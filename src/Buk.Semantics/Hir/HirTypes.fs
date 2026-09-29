@@ -1420,13 +1420,177 @@ module internal HirTypes =
         | _ -> false
 
 
+    let opaqueOperationAllowedWithFacts
+        (applications: Map<TypeId, HirTypeApplication>)
+        (access: HirOpaqueAccess)
+        owner
+        field
+        mode
+        required
+        =
+        access.Operations.Contains(owner, field, mode, required)
+        || (Map.tryFind owner applications
+            |> Option.exists (fun application ->
+                access.Operations
+                |> Set.exists (fun (sourceOwner, sourceField, sourceMode, operation) ->
+                    operation = required
+                    && sourceMode = mode
+                    && sourceOwner = application.TemplateTypeId
+                    && (sourceField = field
+                        || application.FieldIds
+                           |> List.exists (fun (candidate, concrete) -> candidate = sourceField && concrete = field)))))
+
+
+    let authenticatedOpaqueRepresentationTakesWithFacts
+        (typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        (applications: Map<TypeId, HirTypeApplication>)
+        (functionApplications: Map<FunctionId, HirFunctionApplication>)
+        (opaqueAccessRows: Map<FunctionId, HirOpaqueAccess>)
+        functionId
+        =
+        let access =
+            Map.tryFind functionId opaqueAccessRows
+            |> Option.orElseWith (fun () ->
+                Map.tryFind functionId functionApplications
+                |> Option.bind (fun application -> Map.tryFind application.TemplateFunctionId opaqueAccessRows))
+
+        typeDefinitions
+        |> Map.toSeq
+        |> Seq.choose (fun (owner, definition) ->
+            match definition.Kind, definition.Fields with
+            | HirOpaque _, [ representation ] when
+                access
+                |> Option.exists (fun access ->
+                    opaqueOperationAllowedWithFacts
+                        applications
+                        access
+                        owner
+                        representation.FieldId
+                        OpaqueDirect
+                        AccessTake)
+                ->
+                Some(owner, representation.FieldId)
+            | _ -> None)
+        |> Set.ofSeq
+
+
+    // A complete product may move one carried field from its root while rebuilding
+    // the exact same cleanup owner. This is the aggregate form of `take owner with`:
+    // every sibling must be Copy and the one retiring projection must name the same
+    // owner, field identity, and cleanup token. Ordinary field extraction never gets
+    // this permission because only the enclosing complete product calls this proof.
+    let completeCleanupOwnerProductCarrierWithFacts
+        (
+            builtins: BuiltinTypes,
+            exactCleanupOwners: Set<TypeId>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>,
+            copyBounds: CopyBounds<TypeId>
+        )
+        (expression: HirExpression)
+        =
+        match expression.Kind, Map.tryFind expression.Type typeDefinitions with
+        | HirProduct(typeId, values), Some definition when
+            typeId = expression.Type
+            && exactCleanupOwners.Contains typeId
+            && (definition.Kind = HirStruct
+                || definition.Kind = HirViewStruct
+                || (match definition.Kind with
+                    | HirTuple _ -> true
+                    | _ -> false))
+            && not definition.Fields.IsEmpty
+            && definition.Fields.Length = values.Length
+            && (values |> List.map fst |> Set.ofList) = (definition.Fields |> List.map _.FieldId |> Set.ofList)
+            ->
+            let fields =
+                definition.Fields
+                |> List.map (fun field -> field.FieldId, field.Type)
+                |> Map.ofList
+
+            if
+                values
+                |> List.exists (fun (field, value) -> Map.tryFind field fields <> Some value.Type)
+            then
+                None
+            else
+                let carriers =
+                    values
+                    |> List.choose (fun (field, value) ->
+                        match value.Kind with
+                        | HirTransfer(true,
+                                      cleanup,
+                                      ({ Kind = HirField({ Kind = HirLocal local; Type = owner }, projected) } as transferred)) when
+                            owner = typeId && projected = field
+                            ->
+                            Some(field, local, cleanup, transferred)
+                        | _ -> None)
+
+                match carriers with
+                | [ (field, local, cleanup, transferred) ] when
+                    definition.Fields
+                    |> List.filter (fun candidate -> candidate.FieldId <> field)
+                    |> List.forall (fun candidate ->
+                        dispositionCopyUnderWithFacts
+                            (builtins, fixedArrays, typeDefinitions, copyBounds)
+                            candidate.Type)
+                    ->
+                    Some(field, local, cleanup, transferred)
+                | _ -> None
+        | _ -> None
+
+
+    let private consumesSingleFieldOwnerWithFacts
+        (
+            builtins: BuiltinTypes,
+            exactCleanupOwners: Set<TypeId>,
+            opaqueRepresentationTakes: Set<TypeId * FieldId>,
+            takeParameterLocals: Set<LocalId>,
+            fixedArrays: Map<TypeId, HirFixedArray>,
+            typeDefinitions: Map<TypeId, HirTypeDefinition>,
+            copyBounds: CopyBounds<TypeId>
+        )
+        cleanupOwner
+        allowCleanupOwnerField
+        allowOpaqueTake
+        expressionType
+        (value: HirExpression)
+        =
+        match value.Kind with
+        | HirField({ Kind = HirLocal local; Type = owner }, field) ->
+            let dispositionCopy =
+                dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, copyBounds)
+
+            let cleanupSafe =
+                not (exactCleanupOwners.Contains owner)
+                || cleanupOwner = Some(owner, local)
+                || allowCleanupOwnerField
+                || (allowOpaqueTake
+                    && takeParameterLocals.Contains local
+                    && opaqueRepresentationTakes.Contains(owner, field))
+
+            Map.tryFind owner typeDefinitions
+            |> Option.exists (fun definition ->
+                cleanupSafe
+                && (definition.Fields
+                    |> List.tryFind (fun owned -> owned.FieldId = field)
+                    |> Option.exists (fun owned ->
+                        owned.Type = expressionType
+                        && (definition.Fields
+                            |> List.filter (fun candidate -> candidate.FieldId <> field)
+                            |> List.forall (fun candidate -> dispositionCopy candidate.Type)))))
+        | _ -> false
+
+
     let rec validTransferExpressionWithFacts
         (
             builtins: BuiltinTypes,
             exactCleanupOwners: Set<TypeId>,
+            opaqueRepresentationTakes: Set<TypeId * FieldId>,
+            takeParameterLocals: Set<LocalId>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
+            typeDefinitions: Map<TypeId, HirTypeDefinition>,
+            copyBounds: CopyBounds<TypeId>
         )
         cleanupOwner
         allowTransfer
@@ -1444,7 +1608,16 @@ module internal HirTypes =
             requiresOwnedDispositionWithFacts (builtins, fixedArrays, typeDefinitions)
 
         let validTransferExpression =
-            validTransferExpressionWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+            validTransferExpressionWithFacts (
+                builtins,
+                exactCleanupOwners,
+                opaqueRepresentationTakes,
+                takeParameterLocals,
+                fields,
+                fixedArrays,
+                typeDefinitions,
+                copyBounds
+            )
 
         let all allow values =
             values |> List.forall (validTransferExpression cleanupOwner allow)
@@ -1529,18 +1702,19 @@ module internal HirTypes =
         match expression.Kind with
         | HirTransfer(retires, cleanup, value) ->
             let consumesSingleFieldOwner =
-                match value.Kind with
-                | HirField({ Kind = HirLocal _; Type = owner }, field) ->
-                    Map.tryFind owner typeDefinitions
-                    |> Option.exists (fun definition ->
-                        definition.Fields
-                        |> List.tryFind (fun owned -> owned.FieldId = field)
-                        |> Option.exists (fun owned ->
-                            owned.Type = expression.Type
-                            && (definition.Fields
-                                |> List.filter (fun candidate -> candidate.FieldId <> field)
-                                |> List.forall (fun candidate -> dispositionCopy candidate.Type))))
-                | _ -> false
+                consumesSingleFieldOwnerWithFacts
+                    (builtins,
+                     exactCleanupOwners,
+                     opaqueRepresentationTakes,
+                     takeParameterLocals,
+                     fixedArrays,
+                     typeDefinitions,
+                     copyBounds)
+                    cleanupOwner
+                    false
+                    cleanup.IsNone
+                    expression.Type
+                    value
 
             allowTransfer
             && value.Type = expression.Type
@@ -1599,11 +1773,40 @@ module internal HirTypes =
             && validTransferExpression cleanupOwner false right
         | HirProduct(_, fields) ->
             let values = fields |> List.map snd
-            ordered values && List.forall (validTransferExpression cleanupOwner true) values
+
+            let reconstructedCarrier =
+                completeCleanupOwnerProductCarrierWithFacts
+                    (builtins, exactCleanupOwners, fixedArrays, typeDefinitions, copyBounds)
+                    expression
+
+            let validField (fieldId: FieldId, value: HirExpression) =
+                match reconstructedCarrier, value.Kind with
+                | Some(expectedField, _, expectedCleanup, _), HirTransfer(true, cleanup, nested) when
+                    fieldId = expectedField && cleanup = expectedCleanup
+                    ->
+                    consumesSingleFieldOwnerWithFacts
+                        (builtins,
+                         exactCleanupOwners,
+                         opaqueRepresentationTakes,
+                         takeParameterLocals,
+                         fixedArrays,
+                         typeDefinitions,
+                         copyBounds)
+                        cleanupOwner
+                        true
+                        false
+                        value.Type
+                        nested
+                    && validTransferExpression cleanupOwner false nested
+                | Some(expectedField, _, _, _), _ when fieldId = expectedField -> false
+                | _ -> validTransferExpression cleanupOwner true value
+
+            ordered values && List.forall validField fields
         | HirMatch(subject, _, arms, _) ->
             let consumesSubject =
                 arms
-                |> List.forall (fun arm -> consumesCompleteOwner cleanupOwner subject.Type arm.Pattern)
+                |> List.forall (fun arm ->
+                    consumesCompleteOwner (cleanupOwner |> Option.map fst) subject.Type arm.Pattern)
 
             (match subject.Kind with
              | HirTransfer(true, _, { Kind = HirLocal _ }) when consumesSubject ->
@@ -1659,27 +1862,64 @@ module internal HirTypes =
         (
             builtins: BuiltinTypes,
             exactCleanupOwners: Set<TypeId>,
+            opaqueRepresentationTakes: Set<TypeId * FieldId>,
+            takeParameterLocals: Set<LocalId>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
+            typeDefinitions: Map<TypeId, HirTypeDefinition>,
+            copyBounds: CopyBounds<TypeId>
         )
         cleanupOwner
         (statements: HirStatement list)
         =
-        let emptyCaseUpdateType = emptyCaseUpdateTypeWithFacts (typeDefinitions)
-
         let validTransferExpression =
-            validTransferExpressionWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+            validTransferExpressionWithFacts (
+                builtins,
+                exactCleanupOwners,
+                opaqueRepresentationTakes,
+                takeParameterLocals,
+                fields,
+                fixedArrays,
+                typeDefinitions,
+                copyBounds
+            )
 
         let validTransferStatements =
             validTransferStatementsWithFacts
-                (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
+                (builtins,
+                 exactCleanupOwners,
+                 opaqueRepresentationTakes,
+                 takeParameterLocals,
+                 fields,
+                 fixedArrays,
+                 typeDefinitions,
+                 copyBounds)
                 cleanupOwner
 
         let validTransferStatement preceding statement =
+            let transfersCompleteFieldOwner (value: HirExpression) =
+                match value.Kind with
+                | HirTransfer(true, cleanup, nested) ->
+                    consumesSingleFieldOwnerWithFacts
+                        (builtins,
+                         exactCleanupOwners,
+                         opaqueRepresentationTakes,
+                         takeParameterLocals,
+                         fixedArrays,
+                         typeDefinitions,
+                         copyBounds)
+                        cleanupOwner
+                        false
+                        cleanup.IsNone
+                        value.Type
+                        nested
+                | _ -> false
+
             match statement with
             | HirReturn(_, value, _) -> validTransferExpression cleanupOwner true value
             | HirUse(_, _, _, value, _) -> validTransferExpression cleanupOwner true value
+            | HirLocalDeclaration(_, _, value, _) when transfersCompleteFieldOwner value ->
+                validTransferExpression cleanupOwner true value
             | HirLocalDeclaration(_, _, value, _) -> validTransferExpression cleanupOwner false value
             | HirExpressionStatement(value, _) when tupleBindingRetirement typeDefinitions preceding value ->
                 validTransferExpression cleanupOwner true value
@@ -1687,7 +1927,7 @@ module internal HirTypes =
             | HirAssignment(_, value, _) -> validTransferExpression cleanupOwner true value
             | HirFieldAssignment(target, value, _) ->
                 validTransferExpression cleanupOwner false target
-                && validTransferExpression cleanupOwner (emptyCaseUpdateType value.Type) value
+                && validTransferExpression cleanupOwner true value
             | HirIf(condition, yes, no, _) ->
                 validTransferExpression cleanupOwner false condition
                 && validTransferStatements yes
@@ -3303,17 +3543,52 @@ module internal HirTypes =
             allBodies: HirBody list,
             builtins: BuiltinTypes,
             exactCleanupOwners: Set<TypeId>,
+            opaqueAccessRows: Map<FunctionId, HirOpaqueAccess>,
+            applications: Map<TypeId, HirTypeApplication>,
+            functionApplications: Map<FunctionId, HirFunctionApplication>,
             fields: Map<FieldId, TypeId * TypeId>,
             fixedArrays: Map<TypeId, HirFixedArray>,
-            typeDefinitions: Map<TypeId, HirTypeDefinition>
+            typeDefinitions: Map<TypeId, HirTypeDefinition>,
+            copyBounds: CopyBounds<TypeId>
         ) : HirTransferChecks =
-        let validTransferStatements =
-            validTransferStatementsWithFacts (builtins, exactCleanupOwners, fields, fixedArrays, typeDefinitions)
-
         let invalidTransferPlacement =
             allBodies
             |> List.exists (fun body ->
-                let cleanupOwner = if body.IsCleanup then body.OwnerTypeId else None
-                validTransferStatements cleanupOwner body.Statements |> not)
+                let cleanupOwner =
+                    match body.IsCleanup, body.OwnerTypeId, body.Parameters with
+                    | true, Some ownerType, [ parameter ] when parameter.Mode = Take && parameter.Type = ownerType ->
+                        Some(ownerType, parameter.LocalId)
+                    | _ -> None
+
+                let takeParameterLocals =
+                    body.Parameters
+                    |> List.choose (fun parameter ->
+                        if parameter.Mode = Take then
+                            Some parameter.LocalId
+                        else
+                            None)
+                    |> Set.ofList
+
+                let opaqueRepresentationTakes =
+                    authenticatedOpaqueRepresentationTakesWithFacts
+                        typeDefinitions
+                        applications
+                        functionApplications
+                        opaqueAccessRows
+                        body.FunctionId
+
+                let validTransferStatements =
+                    validTransferStatementsWithFacts (
+                        builtins,
+                        exactCleanupOwners,
+                        opaqueRepresentationTakes,
+                        takeParameterLocals,
+                        fields,
+                        fixedArrays,
+                        typeDefinitions,
+                        copyBounds
+                    )
+
+                not (validTransferStatements cleanupOwner body.Statements))
 
         { InvalidTransferPlacement = invalidTransferPlacement }

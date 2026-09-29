@@ -243,9 +243,18 @@ type ClosureContextTests() =
     [<Theory; Trait("Category", "Callable")>]
     [<InlineData("[take owner]")>]
     [<InlineData("")>]
-    member _.``principal Take capture follows admitted whole owner fields``(captures: string) =
+    member _.``principal Take capture transfers a custom cleanup owner whole``(captures: string) =
         let source =
-            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} struct Wrapper {{ Value: Resource; Tag: i32; @cleanup func Close(take self) {{ self.Value.Close(); return; }} }} func Consume(take value: Resource): i32 {{ let result = value.Value; value.Close(); return result; }} export func Main(): i32 {{ use owner = Wrapper {{ Value: Resource {{ Value: 42 }}, Tag: 7 }}; let actionValue: scoped func take(): i32 = {captures} || Consume(take owner.Value); use action = take actionValue; return action(); }}"
+            $"module Main; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} struct Wrapper {{ Value: Resource; Tag: i32; @cleanup func Close(take self) {{ self.Value.Close(); return; }} }} func ConsumeWrapper(take value: Wrapper): i32 {{ let result = value.Value.Value; value.Close(); return result; }} func Run(take owner: Wrapper): i32 {{ let actionValue: scoped func take(): i32 = {captures} || ConsumeWrapper(take owner); use action = take actionValue; return action(); }} export func Main(): i32 {{ return Run(take Wrapper {{ Value: Resource {{ Value: 42 }}, Tag: 7 }}); }}"
+
+        Helpers.codegenReadySource source |> ignore
+
+    [<Theory; Trait("Category", "Callable")>]
+    [<InlineData("[take owner]")>]
+    [<InlineData("")>]
+    member _.``principal Take capture follows admitted whole owner field``(captures: string) =
+        let source =
+            $"module Main; @move_only struct Resource {{ Value: i32; }} struct Wrapper {{ Value: Resource; Tag: i32; }} func Consume(take value: Resource): i32 {{ return value.Value; }} func Run(take owner: Wrapper): i32 {{ let actionValue: scoped func take(): i32 = {captures} || Consume(take owner.Value); use action = take actionValue; return action(); }} export func Main(): i32 {{ return Run(take Wrapper {{ Value: Resource {{ Value: 42 }}, Tag: 7 }}); }}"
 
         Helpers.codegenReadySource source |> ignore
 

@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM170|SEM124
+module Main;
+@must_drop struct Leaf { Value: i32; @cleanup func Close(take self) { return; } }
+struct Wrapper { Payload: Leaf; Marker: i32; @cleanup func Close(take self) { return; } }
+func Consume(take value: Leaf): i32 { use retained = take value; return retained.Value; }
+func Forward(take owner: Wrapper): i32 { return Consume(take owner.Payload); }
+export func Main(): i32 { return Forward(Wrapper { Payload: Leaf { Value: 42 }, Marker: 0 }); }

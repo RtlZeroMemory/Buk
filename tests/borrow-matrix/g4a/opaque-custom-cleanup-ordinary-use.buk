@@ -1,0 +1,14 @@
+// expect-verdict: reject SEM124
+module Main;
+@must_drop export opaque Hidden
+{
+    Payload: i32;
+    @cleanup func Close(take self) { return; }
+}
+func Consume(take value: i32) { return; }
+export func Main(): i32
+{
+    use hidden = Hidden { Payload: 42 };
+    Consume(take hidden.Payload);
+    return 42;
+}

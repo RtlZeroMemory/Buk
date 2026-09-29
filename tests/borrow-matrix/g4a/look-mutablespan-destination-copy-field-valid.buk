@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// A Look MutableSpan destination permits a Copy-field update without retaining a token.
+module Main;
+struct Holder { N: i32; }
+func Store(dst: MutableSpan[Holder])
+{
+    let item = match dst.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    item.N = 7;
+}
+export func Main(): i32
+{
+    var slots: [Holder; 1] = [Holder { N: 1 }];
+    var dst = slots.AsMutableSpan();
+    Store(dst);
+    return slots[0].N;
+}

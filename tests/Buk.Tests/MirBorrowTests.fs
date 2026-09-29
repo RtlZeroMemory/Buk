@@ -1000,7 +1000,7 @@ type MirBorrowTests() =
             | _ -> "func Run(take value: Resource): i32 { return Consume(take value); }"
 
         let source =
-            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } struct Wrapper { Value: Resource; Tag: i32; @cleanup func Close(take self) { self.Value.Close(); return; } } func Consume(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } "
+            "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } struct Wrapper { Value: Resource; Tag: i32; } func Consume(take value: Resource): i32 { let result = value.Value; value.Close(); return result; } "
             + declaration
             + " export func Main(): i32 { return 42; }"
 

@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// A Look holder's token cannot be retained through a Look MutView destination.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { S: MutableSpan[u8]; }
+func Store(h: Holder, dst: MutView[Holder]) { dst.S = h.S; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h = Holder { S: a.AsMutableSpan() };
+    var slots: [Holder; 1] = [Holder { S: b.AsMutableSpan() }];
+    var m = slots.AsMutableSpan();
+    let dst = match m.GetMutChecked(0) { .Some(item) => item, .None => trap, };
+    Store(h, dst);
+    W(slots[0].S);
+    return i32.From(a[0]);
+}

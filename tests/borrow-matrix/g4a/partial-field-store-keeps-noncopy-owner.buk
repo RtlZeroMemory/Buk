@@ -1,0 +1,28 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM124
+// A non-Copy sibling prevents retiring the owner after extracting one field.
+module Main;
+
+struct Holder { Value: OwnedArray[i32]; Keep: OwnedArray[i32]; }
+
+func Make(value: i32, in storage: Allocator): OwnedArray[i32]
+{
+    return OwnedArray[i32].Create(1, |index| value) catch { _ => trap, };
+}
+
+func Move(take source: Holder, change destination: Holder)
+{
+    destination.Value = source.Value;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let destinationValue = Make(1);
+    let destinationKeep = Make(2);
+    var destination = Holder { Value: destinationValue, Keep: destinationKeep };
+    let value = Make(20);
+    let keep = Make(22);
+    let source = Holder { Value: value, Keep: keep };
+    Move(take source, change destination);
+    return 42;
+}

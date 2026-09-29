@@ -21,12 +21,21 @@ type internal HirOwnershipState =
       mutable CapturedRequired: Set<LocalId> }
 
 type internal HirCleanupState =
-    { mutable FailureStates: ResizeArray<Map<CleanupId, LocalId>> option }
+    { mutable FailureStates: ResizeArray<Map<CleanupId, LocalId>> option
+      CurrentCleanupOwner: (TypeId * LocalId) option
+      OpaqueRepresentationTakes: Set<TypeId * FieldId>
+      TakeParameterLocals: Set<LocalId> }
 
 type internal HirOwnershipFacts = { GenericParameterTypes: Set<TypeId> }
 
 module internal HirOwnershipVerification =
     open HirFacts
+
+    let private cleanupReceiver (body: HirBody) =
+        match body.IsCleanup, body.OwnerTypeId, body.Parameters with
+        | true, Some ownerType, [ parameter ] when parameter.Mode = Take && parameter.Type = ownerType ->
+            Some(ownerType, parameter.LocalId)
+        | _ -> None
 
     // Call authority retains field and checked-index projections. Unknown indices
     // overlap conservatively; unequal known indices are disjoint within one array.
@@ -926,7 +935,14 @@ module internal HirOwnershipVerification =
     let ownershipSequenceStops statements = sequenceDiverges statements
 
 
-    let singleFieldOwnerWithFacts (context: HirBodyVerificationContext) (expression: HirExpression) =
+    let singleFieldOwnerWithFacts
+        (context: HirBodyVerificationContext)
+        (cleanupOwner: (TypeId * LocalId) option)
+        (opaqueRepresentationTakes: Set<TypeId * FieldId>)
+        (takeParameterLocals: Set<LocalId>)
+        allowTakeParameter
+        (expression: HirExpression)
+        =
         let typeDefinitions = context.TypeDefinitions
         let isCopy = isCopyWithFacts (context)
 
@@ -939,9 +955,14 @@ module internal HirOwnershipVerification =
                 definition.Fields
                 |> List.tryFind (fun owned -> owned.FieldId = field)
                 |> Option.filter (fun _ ->
-                    definition.Fields
-                    |> List.filter (fun candidate -> candidate.FieldId <> field)
-                    |> List.forall (fun candidate -> isCopy candidate.Type))
+                    ((not (context.ExactCleanupOwners.Contains ownerType)
+                      || cleanupOwner = Some(ownerType, owner))
+                     || (allowTakeParameter
+                         && takeParameterLocals.Contains owner
+                         && opaqueRepresentationTakes.Contains(ownerType, field)))
+                    && (definition.Fields
+                        |> List.filter (fun candidate -> candidate.FieldId <> field)
+                        |> List.forall (fun candidate -> isCopy candidate.Type)))
                 |> Option.map (fun _ -> owner))
         | _ -> None
 
@@ -1032,7 +1053,24 @@ module internal HirOwnershipVerification =
         =
         let captureCleanup = captureCleanupWithFacts (cleanupState)
         let cleanupOwnerUsed = cleanupOwnerUsedWithFacts (context)
-        let singleFieldOwner = singleFieldOwnerWithFacts (context)
+
+        let singleFieldOwner allowTakeParameter expression =
+            singleFieldOwnerWithFacts
+                context
+                cleanupState.CurrentCleanupOwner
+                cleanupState.OpaqueRepresentationTakes
+                cleanupState.TakeParameterLocals
+                allowTakeParameter
+                expression
+
+        let completeCleanupOwnerCarrier =
+            HirTypes.completeCleanupOwnerProductCarrierWithFacts (
+                context.Builtins,
+                context.ExactCleanupOwners,
+                context.FixedArrays,
+                context.TypeDefinitions,
+                context.CopyBoundTypes
+            )
 
         let verifyCleanupExpression =
             verifyCleanupExpressionWithFacts (context, cleanupState)
@@ -1050,7 +1088,7 @@ module internal HirOwnershipVerification =
                 let owner =
                     match transferred.Kind with
                     | HirLocal owner -> Some owner
-                    | _ -> singleFieldOwner transferred
+                    | _ -> singleFieldOwner cleanup.IsNone transferred
 
                 match retires, cleanup, owner with
                 | true, Some cleanupId, Some owner when Map.tryFind cleanupId state = Some owner ->
@@ -1069,7 +1107,7 @@ module internal HirOwnershipVerification =
                 let owner =
                     match passed.Kind with
                     | HirLocal local -> Some local
-                    | _ -> singleFieldOwner passed
+                    | _ -> singleFieldOwner cleanup.IsNone passed
 
                 match mode, retires, cleanup, owner with
                 | Take, true, Some cleanupId, Some owner when Map.tryFind cleanupId state = Some owner ->
@@ -1104,7 +1142,28 @@ module internal HirOwnershipVerification =
         | HirBinary(left, _, right) ->
             verifyCleanupExpression state left
             |> Result.bind (fun state -> verifyCleanupExpression state right)
-        | HirProduct(_, fields) -> many state (fields |> List.map snd)
+        | HirProduct(_, fields) ->
+            match completeCleanupOwnerCarrier expression with
+            | Some(carrierField, owner, cleanup, transferred) ->
+                fields
+                |> List.fold
+                    (fun result (field, value) ->
+                        result
+                        |> Result.bind (fun state ->
+                            if field <> carrierField then
+                                verifyCleanupExpression state value
+                            else
+                                verifyCleanupExpression state transferred
+                                |> Result.bind (fun state ->
+                                    match cleanup with
+                                    | Some cleanupId when Map.tryFind cleanupId state = Some owner ->
+                                        Ok(Map.remove cleanupId state)
+                                    | None when state |> Map.exists (fun _ active -> active = owner) ->
+                                        Error "HIR047 active cleanup owner transfers without disarm"
+                                    | None -> Ok state
+                                    | Some _ -> Error "HIR047 invalid cleanup transfer disarm")))
+                    (Ok state)
+            | None -> many state (fields |> List.map snd)
         | HirFixedArray values -> many state values
         | HirFixedArrayRepeat(value, _) -> verifyCleanupExpression state value
         | HirMatch(subject, _, arms, _) ->
@@ -1748,7 +1807,13 @@ module internal HirOwnershipVerification =
         | _ -> []
 
 
-    let rec retiredLocalsWithFacts (context: HirBodyVerificationContext) (expression: HirExpression) =
+    let rec retiredLocalsWithFacts
+        (context: HirBodyVerificationContext)
+        cleanupOwner
+        opaqueRepresentationTakes
+        takeParameterLocals
+        (expression: HirExpression)
+        =
         let builtins = context.Builtins
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
@@ -1757,8 +1822,12 @@ module internal HirOwnershipVerification =
             HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
 
         let expressionRoot = HirExpressionVerification.expressionRoot
-        let retiredLocals = retiredLocalsWithFacts (context)
-        let singleFieldOwner = singleFieldOwnerWithFacts (context)
+
+        let retiredLocals =
+            retiredLocalsWithFacts context cleanupOwner opaqueRepresentationTakes takeParameterLocals
+
+        let singleFieldOwner =
+            singleFieldOwnerWithFacts context cleanupOwner opaqueRepresentationTakes takeParameterLocals true
 
         match expression.Kind with
         | HirTransfer(true, _, { Kind = HirLocal local })
@@ -1771,16 +1840,30 @@ module internal HirOwnershipVerification =
                    []
                else
                    expressionRoot value |> Option.toList)
+        | HirProduct _ ->
+            let children = HirExpression.children expression |> List.collect retiredLocals
+
+            HirTypes.completeCleanupOwnerProductCarrierWithFacts
+                (builtins, context.ExactCleanupOwners, fixedArrays, typeDefinitions, context.CopyBoundTypes)
+                expression
+            |> Option.map (fun (_, local, _, _) -> local :: children)
+            |> Option.defaultValue children
         | _ -> HirExpression.children expression |> List.collect retiredLocals
 
 
     let rec verifyDeferredLivenessWithFacts
         (context: HirBodyVerificationContext)
+        cleanupOwner
+        opaqueRepresentationTakes
+        takeParameterLocals
         (pinned: Set<LocalId>)
         (statements: HirStatement list)
         =
-        let retiredLocals = retiredLocalsWithFacts (context)
-        let verifyDeferredLiveness = verifyDeferredLivenessWithFacts (context)
+        let retiredLocals =
+            retiredLocalsWithFacts context cleanupOwner opaqueRepresentationTakes takeParameterLocals
+
+        let verifyDeferredLiveness =
+            verifyDeferredLivenessWithFacts context cleanupOwner opaqueRepresentationTakes takeParameterLocals
 
         let check (expression: HirExpression) =
             if retiredLocals expression |> List.exists pinned.Contains then
@@ -1862,6 +1945,33 @@ module internal HirOwnershipVerification =
             | Some _ -> Error "HIR086 write authority through a shared downgrade of a write token"
             | None -> Ok()
 
+    let private cleanupStateForBody (context: HirBodyVerificationContext) (body: HirBody) =
+        { FailureStates = None
+          CurrentCleanupOwner = cleanupReceiver body
+          OpaqueRepresentationTakes =
+            HirTypes.authenticatedOpaqueRepresentationTakesWithFacts
+                context.TypeDefinitions
+                context.Applications
+                context.FunctionApplicationsById
+                context.OpaqueAccessRows
+                body.FunctionId
+          TakeParameterLocals =
+            body.Parameters
+            |> List.choose (fun parameter ->
+                if parameter.Mode = Take then
+                    Some parameter.LocalId
+                else
+                    None)
+            |> Set.ofList }
+
+    let private verifyDeferredLivenessForBody context cleanupState =
+        verifyDeferredLivenessWithFacts
+            context
+            cleanupState.CurrentCleanupOwner
+            cleanupState.OpaqueRepresentationTakes
+            cleanupState.TakeParameterLocals
+
+
     let verifyBody (context: HirBodyVerificationContext) (body: HirBody) =
         let builtins = context.Builtins
         let fixedArrays = context.FixedArrays
@@ -1890,7 +2000,7 @@ module internal HirOwnershipVerification =
             { FailureStates = None
               CapturedRequired = Set.empty }
 
-        let cleanupState: HirCleanupState = { FailureStates = None }
+        let cleanupState: HirCleanupState = cleanupStateForBody context body
 
         let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
         let isCopy = isCopyWithFacts (context)
@@ -1907,7 +2017,8 @@ module internal HirOwnershipVerification =
         let verifyCleanupStatements =
             verifyCleanupStatementsWithFacts (context, cleanupState)
 
-        let verifyDeferredLiveness = verifyDeferredLivenessWithFacts (context)
+        let verifyDeferredLiveness = verifyDeferredLivenessForBody context cleanupState
+
         let verifyEmptyCaseUpdates = verifyEmptyCaseUpdatesWithFacts (context)
 
         let verifyFailureStatements =

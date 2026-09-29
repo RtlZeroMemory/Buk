@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM149
+module Main;
+
+func Replace[T](change current: T, take next: T)
+{
+    current = take next;
+}
+
+export func Main(): i32 { return 42; }

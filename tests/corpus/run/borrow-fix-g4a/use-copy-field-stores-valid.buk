@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+struct Holder { V: i32; }
+export func Main(): i32 {
+    use h = Handle { Value: 21 };
+    var c = Holder { V: 0 };
+    var a: [i32; 1] = [0];
+    c.V = h.Value;
+    a[0] = h.Value;
+    return c.V + a[0];
+}

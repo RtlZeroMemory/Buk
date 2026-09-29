@@ -227,8 +227,6 @@ export func MonotonicRate(): i64
     return MonotonicFrequency();
 }
 
-func ConsumeBool(take value: bool) { }
-
 struct OperationStorage[T]
 {
     Value: T;
@@ -324,13 +322,13 @@ export union CancellationOutcome[T]
 
     export func Complete(take self, take value: T): Operation[T]
     {
-        ConsumeBool(take self.Authority);
+        self.Abandon();
         return Operation[T].Completed(take value);
     }
 
     export func AbandonAfterDrain(take self, reason: CancellationReason)
     {
-        ConsumeBool(take self.Authority);
+        self.Abandon();
     }
 
     @cleanup export func Abandon(take self)

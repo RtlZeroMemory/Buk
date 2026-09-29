@@ -1,0 +1,33 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Whole-owner transfer keeps both non-Copy fields together.
+module Main;
+
+struct Holder { Value: OwnedArray[i32]; Keep: OwnedArray[i32]; }
+
+func Head(values: Span[i32]): i32
+{
+    return match values.GetChecked(0) { .None => 0, .Some(value) => value, };
+}
+
+func Make(value: i32, in storage: Allocator): OwnedArray[i32]
+{
+    return OwnedArray[i32].Create(1, |index| value) catch { _ => trap, };
+}
+
+func Move(take source: Holder, change destination: Holder)
+{
+    destination = source;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let destinationValue = Make(1);
+    let destinationKeep = Make(2);
+    var destination = Holder { Value: destinationValue, Keep: destinationKeep };
+    let value = Make(20);
+    let keep = Make(22);
+    let source = Holder { Value: value, Keep: keep };
+    Move(take source, change destination);
+    return Head(destination.Value.AsSpan()) + Head(destination.Keep.AsSpan());
+}
