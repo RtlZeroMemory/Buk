@@ -164,18 +164,21 @@ BA11 and BA13 (relaxations) are ratified but stay queued until after this round,
 Started on 2026-09-28 from `4e176612`. A group is fixed only after its
 regressions pass on the landed `main` commit. Full-suite checkpoints run
 after every two implementation landings and at each wave boundary; a failure
-holds further landings. G9 is the first implementation landing; its 26
-permanent cases passed on `main` at `c30188a0`. RR-03 and RR-22 are fixed;
-RR-01 still needs G4a and RR-02 still needs G4b. The first full-suite
-checkpoint is due after G4a, the second implementation landing.
+holds further landings. Two implementation groups have landed: G9 at
+`c30188a0` and G4a at `2c62dbd8`. Their 87 matrix cases pass on a fresh build
+of `main` at `2c62dbd8`. RR-01, WC-12, RR-18 and RR-24 now join RR-03 and
+RR-22 as fixed. G4a's assigned IE-33 aggregate/tuple forms pass; the remaining
+binding forms and RR-02 still need G4b. The first full-suite checkpoint is
+next, and further landings wait for it to pass. G10 may implement its final
+integration step while that suite runs.
 The owner switched implementation workers from Astra HIGH to new GPT-6 Luna
 XHIGH workers during wave 1; the review and verification requirements remain.
 
 | Wave | Group / slice | Status | Landed commit / evidence |
 | --- | --- | --- | --- |
 | 1 | G9 / BORROW-FIX-G9 | landed; three Luna XHIGH reviews clear; corpus 1,465/1,465, smoke/verifier 1,274/1,274, architecture 11/11, group cases 26/26; stored matrix 621 ok, 58 unsupported, 2 marked exceptions; final format unchanged | `c30188a0`; separate clean main checkout: 26/26 G9 cases, compiler `721a89d3`, source changes false; evidence below |
-| 1 | G4a / BORROW-FIX-G4A | fresh-projection and MustDrop smoke repairs pass both focused tests; saved checkpoint awaits G9 rebase and final verification | checkpoint `dc1065bf`; not landed |
-| 1 | G10 / BORROW-FIX-G10 | buildable checkpoint; fact gate and RR33 regression pass 7/7, with the RR33 baseline failure reproduced; RR08 still accepts the invalid inline partition argument; final integration and verification pending | checkpoint `437e50e0`; not landed |
+| 1 | G4a / BORROW-FIX-G4A | landed; one three-review round and both blockers repaired; affected gate 187/187, corpus 1,527/1,527, smoke/verifiers 1,316/1,316; STORE 742 (682 OK, 58 unsupported, 2 marked known failures); all 79 differences in 1,795-case comparison classified, zero new internals | `2c62dbd8`; separate clean main checkout rebuilt successfully, G4a/G9 cases 87/87; first FullSuite pending |
+| 1 | G10 / BORROW-FIX-G10 | landed G9 integrated; build clean, FactProducer/BorrowRelation/SharedWeak/SharedDowngrade 150/150 and G9/RR08 matrix 29/29; final G4a integration, binder retirement, full ladder and review remain | clean checkpoint `9b2d919e` on base `16d401de`; not landed |
 | 2 | G11 / BORROW-FIX-G11 | queued | — |
 | 2 | G1a / BORROW-FIX-G1A | queued; resume R2b changes | — |
 | 2 | G2a / BORROW-FIX-G2A | queued; resume R3 changes | — |
@@ -199,6 +202,20 @@ The full comparison records 20 accepted-to-rejected corrections, three
 individually justified RR22 representations becoming accepted, and one
 unchanged pre-existing LNK006 failure with generated-path text variation;
 there are no new internal outcomes.
+
+G4a's fresh main proof is retained locally in
+`F:/Buk-worktrees/borrow-fix-round-001-coord-20260928/g4a-main-root-verification.json`
+(87 `ok`, every other class zero; compiler `8de63e54`, no compiler source
+changes). An initial integration run accidentally used a pre-review binary;
+it is preserved separately and is not current-compiler evidence. The rebuilt
+run verifies both cleanup negatives and the two fixtures whose blank-line
+trailing spaces were removed before publication. The full comparison,
+three review reports, repair dispositions and nonblocking backlog are under
+`F:/Buk-worktrees/borrow-fix-g4a/.buk/reviews/borrow-fix-g4a/`. All 17 newly
+accepted representations retain their individual rule justifications;
+the 79 differences include four additional cleanup rejections. RR-11's
+baseline runtime variation and the existing LNK006 path variation remain
+classified separately from corrections.
 
 After wave 5 and BOX-TAKE-PAYLOAD-001, the final full suite, triples with
 twins and assessment probes must pass before the closeout ends BA5/BA7/BA18
