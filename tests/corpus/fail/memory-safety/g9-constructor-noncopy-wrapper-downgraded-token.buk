@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
+// expect-error: SEM207
 // A non-Copy token wrapper stores a downgrade through nested product constructors.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

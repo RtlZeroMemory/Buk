@@ -1,6 +1,7 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM207|SEM118|SEM124|SEM117
-// A field of a block-local let holder moved by a field store; the holder is reclaimed at block end, then the moved array is read (use after free).
+// expect-verdict: accept 42
+// A field of a block-local let holder moved by a field store. Under BF-G4A the store consumes the complete single-field
+// owner, so the holder is retired and not reclaimed at block end; the moved array stays valid (exit 42, no reuse by `other`).
 module Main;
 import Std.Kernel.{Rejected};
 struct HT { V: OwnedArray[i32]; }

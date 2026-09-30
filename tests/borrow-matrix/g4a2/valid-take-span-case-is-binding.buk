@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: internal-error MIR056 a non-retiring write-token projection bound through a let, tuple or is binding (G4b)
+// A case payload built from a Take holder's token may be written through.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func F(take h: Holder) { var o = Option[MutableSpan[u8]].Some(h.Span); if o is .Some(x) { W(x); } }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    F(Holder { Span: a.AsMutableSpan() });
+    return i32.From(a[0]) + 35;
+}

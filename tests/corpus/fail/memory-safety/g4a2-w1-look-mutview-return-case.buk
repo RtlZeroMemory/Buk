@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM207
+// A Look holder's MutView cannot leave in a returned case payload.
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+view struct DeepV { Inner: HV; }
+func Set(v: MutView[P]) { v.X = 7; }
+func F(h: HV): Option[MutView[P]] { return Option[MutView[P]].Some(h.Slot); }
+export func Main(): i32
+{
+    var ps: [P; 1] = [P { X: 42 }; 1];
+    var m = ps.AsMutableSpan();
+    let h = HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } };
+    match F(h) { .Some(v) => Set(v), .None => trap, };
+    return i32.From(ps[0].X);
+}

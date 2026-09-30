@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM207
+// known-failure: internal-error HIR027 the binder flag is source-ordered and sees only binder transfers; the exact rule is a TokenReach escape use (BORROW-FIX-G9B)
+// A whole-local assignment in a sibling branch does not clear a token assigned from a Look holder.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func F(h: Holder, take s: MutableSpan[u8], take t: MutableSpan[u8], c: bool): MutableSpan[u8] { if c { s = h.Span; } else { s = t; } return s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    var c2: [u8; 4] = [1; 4]; var r = F(h, b.AsMutableSpan(), c2.AsMutableSpan(), true); W(r);
+    return i32.From(a[0]);
+}

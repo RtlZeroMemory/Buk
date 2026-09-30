@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM207
+// A Look holder's token cannot leave in a returned case payload.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func F(h: Holder): Option[MutableSpan[u8]] { return Option[MutableSpan[u8]].Some(h.Span); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    match F(h) { .Some(s) => W(s), .None => trap, };
+    return i32.From(a[0]);
+}

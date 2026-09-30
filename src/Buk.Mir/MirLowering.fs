@@ -3055,17 +3055,13 @@ module internal MirLowering =
                                 Some block, nextActive
                     | HirAssignment(local, expression, origin) ->
                         let nextActive = afterExpression active expression
+                        let block, value = lowerExpression block expression
 
-                        match expression.Kind with
-                        | HirLocal source when source = local -> Some block, nextActive
-                        | _ ->
-                            let block, value = lowerExpression block expression
-
-                            if block.Terminator.IsSome then
-                                None, nextActive
-                            else
-                                addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal value))
-                                Some block, nextActive
+                        if block.Terminator.IsSome then
+                            None, nextActive
+                        else
+                            addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal value))
+                            Some block, nextActive
                     | HirFieldAssignment(target, expression, origin) ->
                         // Prepare checked addresses before the RHS. Static fields
                         // remain paths; an indexed root is retained as its MutView

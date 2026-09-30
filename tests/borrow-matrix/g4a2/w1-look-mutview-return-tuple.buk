@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM207
+// A Look holder's MutView cannot leave in a returned tuple.
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+view struct DeepV { Inner: HV; }
+func F(h: HV): (MutView[P], i32) { return (h.Slot, 1); }
+export func Main(): i32
+{
+    var ps: [P; 1] = [P { X: 42 }; 1];
+    var m = ps.AsMutableSpan();
+    let h = HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } };
+    let (v, n) = F(h); v.X = 7;
+    return i32.From(ps[0].X);
+}

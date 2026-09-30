@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM173
+// expect-error: SEM118
+// A local assignment takes no take marker on a field operand.
+module Main;
+struct Pair { Value: List[i32]; Sibling: i32; }
+func Mk(v: i32, in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(v); return l; }
+func Head(values: List[i32]): i32 { return match values.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+struct Two { A: List[i32]; B: List[i32]; }
+export func Main(in storage: Allocator): i32
+{
+    var a = Mk(1);
+    let t = Two { A: Mk(42), B: Mk(2) };
+    a = take t.A;
+    return Head(a);
+}

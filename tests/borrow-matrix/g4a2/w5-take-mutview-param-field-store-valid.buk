@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A directly held Take MutView parameter writes its referent.
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+view struct DeepV { Inner: HV; }
+func F(take mv: MutView[P]) { mv.X = 42; }
+
+export func Main(): i32
+{
+    var ps: [P; 1] = [P { X: 1 }; 1];
+    var m = ps.AsMutableSpan();
+    F(match m.GetMutChecked(0) { .Some(x) => x, .None => trap, });
+    return i32.From(ps[0].X);
+}

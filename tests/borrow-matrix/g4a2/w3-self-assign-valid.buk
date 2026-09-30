@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Assigning a local to itself leaves its owner in place.
+module Main;
+struct Pair { Value: List[i32]; Sibling: i32; }
+func Mk(v: i32, in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(v); return l; }
+func Head(values: List[i32]): i32 { return match values.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(in storage: Allocator): i32
+{
+    var a = Mk(42);
+    a = a;
+    return Head(a);
+}

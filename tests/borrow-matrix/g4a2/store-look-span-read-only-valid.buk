@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A downgraded token stored into a local holder may still be read.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func R(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 9, }; }
+func F(h: Holder): u8 { var b2: [u8; 4] = [1; 4]; var x = Holder { Span: b2.AsMutableSpan() }; x.Span = h.Span; return R(x.Span.AsSpan()); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    let r = F(h);
+    return i32.From(r);
+}

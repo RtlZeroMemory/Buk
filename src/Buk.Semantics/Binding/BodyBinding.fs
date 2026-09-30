@@ -34,6 +34,15 @@ module internal BodyBinding =
           PatternCallChecks: ResizeArray<FunctionId * Diagnostic>
           SyntheticTypeTemplates: ResizeArray<SemanticTypeTemplate> }
 
+    /// Where an ordinary transfer's value goes.
+    type private TransferDestination =
+        /// A value position: a result, an initializer or a literal component.
+        | ValueDestination
+        /// The whole local an assignment statement names: its name and the statement's range.
+        | LocalPlace of name: string * range: TextRange
+        /// The field or element place of an assignment statement.
+        | ProjectedPlace
+
     let private prepareDefinition
         (moduleState: ModuleState)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
@@ -8815,17 +8824,46 @@ module internal BodyBinding =
                     bindOrdinaryTransfer expectedTransferType None syntax
 
             and bindOrdinaryTransfer expectedTransferType boundOperand syntax : Result<BoundExpression, Diagnostic> =
-                bindOrdinaryTransferInto None expectedTransferType boundOperand syntax None
+                bindOrdinaryTransferInto ValueDestination expectedTransferType boundOperand syntax
 
             and bindOrdinaryTransferInto
-                destinationLocal
+                destination
                 expectedTransferType
                 boundOperand
                 syntax
-                assignmentMismatch
                 : Result<BoundExpression, Diagnostic> =
+                // An assignment statement stores into an existing place. TokenReach follows
+                // these stores (as it follows a `let` or `var` of the projection), so only
+                // they keep a write-token projection of a borrowed holder on the authority path.
+                let placeStore =
+                    match destination with
+                    | ValueDestination -> false
+                    | LocalPlace _
+                    | ProjectedPlace -> true
+
+                // `take` names the move of a non-Copy value into a field or an element
+                // (ownership.md). A local assignment moves without the marker, and a Copy
+                // value is copied.
+                let takeAdmitted =
+                    match syntax with
+                    | PassingExpression _ ->
+                        match destination with
+                        | ValueDestination -> true
+                        | LocalPlace _ -> false
+                        | ProjectedPlace -> not (isCopy expectedTransferType)
+                    // `take … with` and an unmarked operand are not this marker.
+                    | _ -> true
+
                 match ArgumentBinding.storageTransferOperand bodyTree syntax with
                 | Error problem -> Error problem
+                | Ok(true, _) when not takeAdmitted ->
+                    Error(
+                        diagnostic
+                            "SEM118"
+                            bodyTree
+                            (expressionRange syntax)
+                            "take is only valid on an assignment that stores a non-Copy value into a field or an element"
+                    )
                 | Ok(explicitTake, operand) ->
                     (match boundOperand with
                      | Some value -> Ok value
@@ -8876,8 +8914,8 @@ module internal BodyBinding =
                                 | _ -> None
                             | _ -> None
 
-                        // Keep a stored write-token projection on the authority path. TokenReach
-                        // distinguishes direct access from a shared downgrade.
+                        // A write-token projection is a reborrow: it keeps its holder's
+                        // authority and does not retire the holder.
                         let writeTokenFieldProjection =
                             isWriteTokenFieldProjection expectedTransferType operand value
 
@@ -8926,12 +8964,13 @@ module internal BodyBinding =
                             )
                         elif value.Type <> expectedTransferType then
                             let diagnosticId, range, message =
-                                match assignmentMismatch with
-                                | Some(name, assignmentRange) ->
+                                match destination with
+                                | LocalPlace(name, assignmentRange) ->
                                     "SEM025",
                                     assignmentRange,
                                     $"assignment to '{name}' has the wrong type: {TypeDisplay.mismatch describeType expectedTransferType value.Type}"
-                                | None ->
+                                | ValueDestination
+                                | ProjectedPlace ->
                                     "SEM019",
                                     expressionRange syntax,
                                     $"stored value has the wrong type: {TypeDisplay.mismatch describeType expectedTransferType value.Type}"
@@ -8941,7 +8980,9 @@ module internal BodyBinding =
                             not (isCopy expectedTransferType)
                             && (PlaceBinding.lookParameterRoot bodyState operand
                                 || PlaceBinding.borrowedRoot bodyState operand)
-                            && (explicitTake || not writeTokenFieldProjection)
+                            // A Look holder's token leaves only as a shared downgrade, and
+                            // only into a place store, where TokenReach follows it.
+                            && not (placeStore && not explicitTake && writeTokenFieldProjection)
                         then
                             Error(
                                 diagnostic
@@ -8979,17 +9020,7 @@ module internal BodyBinding =
                             // is SEM117 at that use, as for an explicit `take`.
                             let token, local = storedOwner.Value
 
-                            if destinationLocal = Some local.Id then
-                                // Assigning a local to the same storage place leaves its owner in place.
-                                Ok value
-                            else
-                                StorageBinding.transferOwner
-                                    bodyTree
-                                    bodyState
-                                    token
-                                    (expressionRange syntax)
-                                    value
-                                    local
+                            StorageBinding.transferOwner bodyTree bodyState token (expressionRange syntax) value local
                         elif not explicitTake && not (isMustDrop expectedTransferType) then
                             Ok value
                         elif isCopy expectedTransferType then
@@ -9552,6 +9583,14 @@ module internal BodyBinding =
                 | AssignmentStatement(name, operator, value, range) ->
                     let local = bodyState.Locals.TryGetValue name.Text
 
+                    // Assigning a local to itself stores nothing: its owner stays in place.
+                    // This is the one rule for it; no later phase sees the assignment.
+                    let selfAssignment =
+                        operator = SimpleAssign
+                        && (match ungroupPlace value with
+                            | NameExpression source -> source.Text = name.Text
+                            | _ -> false)
+
                     let boundValue =
                         match local with
                         | true, local ->
@@ -9561,7 +9600,10 @@ module internal BodyBinding =
                                 | ShiftRightAssign -> builtins.U32
                                 | _ -> local.Type
 
-                            bindOrdinaryTransferInto (Some local.Id) rhsExpected None value (Some(name.Text, range))
+                            (if selfAssignment then
+                                 bindExpected rhsExpected bindExpression value
+                             else
+                                 bindOrdinaryTransferInto (LocalPlace(name.Text, range)) rhsExpected None value)
                             |> Result.bind (fun rhs ->
                                 NumericBinding.compoundAssignment
                                     builtins
@@ -9650,6 +9692,7 @@ module internal BodyBinding =
                         )
 
                         None
+                    | (true, _), Ok _ when selfAssignment -> Some(BoundBlock([], range))
                     | (true, local), Ok value ->
                         local.Available <- true
                         local.NoopEvidence <- None
@@ -9711,6 +9754,19 @@ module internal BodyBinding =
 
                     let boundTarget = bindPlace target |> Result.map snapshotPlace
 
+                    // A place that stores a non-Copy read of a Look parameter or of a borrowed
+                    // binding holds a shared downgrade. Its root local is a borrowed binding
+                    // from here on, as a whole-local assignment makes its local, so the binder's
+                    // transfers of the holder (a result, a Take, a move) are SEM207. The flag is a
+                    // source-ordered approximation: it does not see a later store in a loop or a
+                    // sibling branch, a Change pass or a match-arm result. The exact rule is a
+                    // TokenReach escape use (BORROW-FIX-G9B), which replaces this flag.
+                    let storesBorrowedRoot =
+                        let _, operand = ArgumentBinding.passing value
+
+                        PlaceBinding.lookParameterRoot bodyState operand
+                        || PlaceBinding.borrowedRoot bodyState operand
+
                     let writesThroughMutView expression =
                         PlaceBinding.fieldReceivers expression
                         |> Seq.tryPick (fun receiver -> tryDefinition receiver.Type |> PlaceBinding.mutableViewBoundary)
@@ -9748,7 +9804,7 @@ module internal BodyBinding =
                                 | ShiftRightAssign -> builtins.U32
                                 | _ -> payload
 
-                            bindOrdinaryTransfer rhsExpected None value
+                            bindOrdinaryTransferInto ProjectedPlace rhsExpected None value
                             |> Result.bind (fun rhs ->
                                 let left =
                                     if NumericBinding.compoundOperator operator |> Option.isSome then
@@ -9835,7 +9891,11 @@ module internal BodyBinding =
                                 )
 
                                 None
-                            | Some _ -> Some(finish (BoundFieldAssignment(target, value, range)))
+                            | Some local ->
+                                if storesBorrowedRoot && not (isCopy value.Type) then
+                                    local.Borrowed <- true
+
+                                Some(finish (BoundFieldAssignment(target, value, range)))
                             | None ->
                                 bodyState.Errors.Add(
                                     diagnostic "SEM202" bodyTree range "field assignment requires a local root"

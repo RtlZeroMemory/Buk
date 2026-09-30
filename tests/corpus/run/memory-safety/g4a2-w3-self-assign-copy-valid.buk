@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Assigning a Copy local to itself keeps its value.
+module Main;
+export func Main(): i32
+{
+    var a: i32 = 42;
+    a = a;
+    return a;
+}

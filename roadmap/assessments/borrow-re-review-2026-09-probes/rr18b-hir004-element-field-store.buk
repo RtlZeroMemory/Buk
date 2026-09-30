@@ -1,5 +1,6 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM207|SEM118|SEM124
+// expect-verdict: reject SEM207|SEM118|SEM124|SEM206
+// Since G4a the store is the located SEM206: a non-Copy field read through a Look array element cannot transfer ownership.
 // An element of a Look array parameter of owned arrays moved into a var by an element-to-field store.
 module Main;
 import Std.Kernel.{Rejected};

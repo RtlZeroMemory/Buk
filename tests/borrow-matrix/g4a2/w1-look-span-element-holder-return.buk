@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM206
+// A token of an element of a Look array of holders cannot be returned.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func F(hs: [Holder; 1]): MutableSpan[u8] { return hs[0].Span; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h: [Holder; 1] = [Holder { Span: a.AsMutableSpan() }];
+    var s = F(h); W(s);
+    return i32.From(a[0]);
+}

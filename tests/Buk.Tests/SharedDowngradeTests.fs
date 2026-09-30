@@ -65,8 +65,10 @@ type SharedDowngradeTests() =
              + changeHolder
              true |]
           // Aggregate constructors carry non-Copy token reach into unique locals.
-          [| "struct Wrapped { Value: Holder; } struct Envelope { Inner: Wrapped; } func F(h: Holder) { var a: [u8; 1] = [1]; var inner = Holder { Span: a.AsMutableSpan() }; inner.Span = h.Span; var wrapped = Wrapped { Value: inner }; var outer = Envelope { Inner: wrapped }; W(outer.Inner.Value.Span); } "
-             + lookHolder
+          // The downgrade comes from an immutable local holder: a holder that stores a Look
+          // holder's token is a borrowed binding, which the binder never moves (SEM207).
+          [| "struct Wrapped { Value: Holder; } struct Envelope { Inner: Wrapped; } func F(take token: MutableSpan[u8]) { let source = Holder { Span: token }; var b: [u8; 1] = [1]; var inner = Holder { Span: b.AsMutableSpan() }; inner.Span = source.Span; var wrapped = Wrapped { Value: inner }; var outer = Envelope { Inner: wrapped }; W(outer.Inner.Value.Span); } "
+             + main "var token = a.AsMutableSpan(); F(take token);"
              false |]
           [| "struct Wrapped { Value: Holder; } struct Envelope { Inner: Wrapped; } func F(take token: MutableSpan[u8]) { var inner = Holder { Span: token }; var wrapped = Wrapped { Value: inner }; var outer = Envelope { Inner: wrapped }; W(outer.Inner.Value.Span); } "
              + main "var token = a.AsMutableSpan(); F(take token);"

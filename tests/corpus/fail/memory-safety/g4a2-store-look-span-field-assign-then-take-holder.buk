@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM207
+// A holder that stored a Look holder's token cannot be given away by Take.
+// The loop-ordered variants (the store late in a loop body, the Take earlier in the next iteration) are not rejected yet:
+// see tests/borrow-matrix/g4a2/store-look-span-field-assign-loop-then-take-holder.buk and
+// store-look-span-local-assign-loop-then-take.buk (known-failure marks, BORROW-FIX-G9B).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func Sink(take x: Holder) { W(x.Span); }
+func F(h: Holder, take x: Holder) { x.Span = h.Span; Sink(take x); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    F(h, Holder { Span: b.AsMutableSpan() });
+    return i32.From(a[0]);
+}

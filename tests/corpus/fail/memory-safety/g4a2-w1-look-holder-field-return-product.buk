@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM207
+// A non-Copy holder field of a Look parameter cannot leave in a product.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func F(d: Deep): Deep { return Deep { Inner: d.Inner }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h = Deep { Inner: Holder { Span: a.AsMutableSpan() } };
+    var c = F(h); W(c.Inner.Span);
+    return i32.From(a[0]);
+}

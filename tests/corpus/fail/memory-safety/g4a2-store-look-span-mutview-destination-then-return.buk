@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// A token stored from a Look holder through a MutView of local storage cannot leave with that storage.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func F(h: Holder, take xs: [Holder; 1]): [Holder; 1] { var m = xs.AsMutableSpan(); let item = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }; item.Span = h.Span; return xs; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    var r = F(h, [Holder { Span: b.AsMutableSpan() }]); W(r[0].Span);
+    return i32.From(a[0]);
+}

@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// A holder that stored a Take holder's token may be returned with write authority.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func F(take h: Holder, take x: Holder): Holder { x.Span = h.Span; return x; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var c = F(Holder { Span: a.AsMutableSpan() }, Holder { Span: b.AsMutableSpan() }); W(c.Span);
+    return i32.From(a[0]) + 35;
+}

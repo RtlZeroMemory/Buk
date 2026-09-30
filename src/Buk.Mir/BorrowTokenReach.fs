@@ -168,6 +168,16 @@ module internal BorrowTokenReach =
 
         roots Set.empty
 
+    // The type of every local a store can name: the parameters and the declared locals.
+    let private localTypes (function': MirFunction) =
+        (function'.Parameters
+         |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
+        @ (function'.Blocks
+           |> List.collect _.Instructions
+           |> List.choose MirInstruction.declaration
+           |> List.map (fun (local, _, typeId) -> local, typeId))
+        |> Map.ofList
+
     /// The TokenReach view of one function. `declared` holds the source's `let` and `use`
     /// locals of this function and `patterns` its pattern bindings (a generic instance's
     /// mapped from its template).
@@ -227,13 +237,7 @@ module internal BorrowTokenReach =
             | ReachStep.SharedViewRead
             | ReachStep.Fresh -> false
 
-        let localTypes =
-            (function'.Parameters
-             |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
-            @ (instructions
-               |> List.choose MirInstruction.declaration
-               |> List.map (fun (local, _, typeId) -> local, typeId))
-            |> Map.ofList
+        let localTypes = localTypes function'
 
         let roots = storageRoots typeDefinitions blocks isCopy instructions
 
@@ -317,15 +321,10 @@ module internal BorrowTokenReach =
             |> List.collect BorrowPlaces.values
             |> List.tryPick (writeUse typeDefinitions >> Option.bind shared)
 
-        let localTypes =
-            function'.Blocks
-            |> List.collect _.Instructions
-            |> List.choose (function
-                | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
-                | _ -> None)
-            |> Map.ofList
+        let localTypes = localTypes function'
 
-        // A field store through a MutView writes its referent.
+        // A field store through a MutView writes its referent, whether a parameter or a
+        // declared local holds the MutView.
         let storeUse instruction =
             match instruction with
             | MirStoreField(local, _, _) when Map.tryFind local localTypes |> Option.exists (mutView typeDefinitions) ->

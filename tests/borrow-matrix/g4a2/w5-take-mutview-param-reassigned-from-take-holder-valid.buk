@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A Take MutView parameter reassigned from a Take holder keeps write authority.
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+view struct DeepV { Inner: HV; }
+func F(take mv: MutView[P], take h: HV) { mv = h.Slot; mv.X = 42; }
+
+export func Main(): i32
+{
+    var ps: [P; 1] = [P { X: 1 }; 1];
+    var qs: [P; 1] = [P { X: 1 }; 1];
+    var m = ps.AsMutableSpan();
+    var q = qs.AsMutableSpan();
+    F(match q.GetMutChecked(0) { .Some(x) => x, .None => trap, }, HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } });
+    return i32.From(ps[0].X);
+}

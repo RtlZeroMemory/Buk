@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM203
+// A MustDrop field store with take still cannot discard the field's live old value.
+module Main;
+@must_drop struct Res { V: i32; @cleanup func Close(take self) { return; } }
+struct Slot { R: Res; N: i32; }
+func Value(take r: Res): i32 { use kept = take r; return kept.V; }
+func Use(take s: Slot): i32 { return Value(take s.R); }
+func Fill(take s: Slot, take r: Res): i32 { s.R = take r; return Use(take s); }
+export func Main(): i32
+{
+    return Fill(Slot { R: Res { V: 1 }, N: 0 }, Res { V: 42 });
+}

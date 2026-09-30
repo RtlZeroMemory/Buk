@@ -3,7 +3,7 @@ module Main;
 
 func Replace[T](change current: T, take next: T)
 {
-    current = take next;
+    current = next;
 }
 
 export func Main(): i32 { return 42; }

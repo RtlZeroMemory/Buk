@@ -405,10 +405,6 @@ module internal FactProducerGateAllowlist =
           1,
           "open question: absence answer (no loan/access/place/fact) for unlisted forms"
           "src/Buk.Mir/BorrowTokenReach.fs",
-          "localTypes",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowTokenReach.fs",
           "locals",
           1,
           "closed: selects named instruction/statement forms; every other form carries none of this fact"

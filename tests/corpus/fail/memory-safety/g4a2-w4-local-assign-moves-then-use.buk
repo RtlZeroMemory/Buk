@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM117
+// A local assignment retires the named value it moves.
+module Main;
+struct Pair { Value: List[i32]; Sibling: i32; }
+func Mk(v: i32, in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(v); return l; }
+func Head(values: List[i32]): i32 { return match values.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(in storage: Allocator): i32
+{
+    var a = Mk(1);
+    var b = Mk(42);
+    a = b;
+    return Head(a) + Head(b);
+}

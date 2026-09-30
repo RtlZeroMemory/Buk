@@ -1,5 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM202 or accept 42
+// expect-verdict: reject SEM202|SEM019 or accept 42
+// Since G4a the element store is a located type error (SEM019): assigning to a MutView element moves a token, never writes through.
 // Minimal HIR004: assigning a scalar to an element of a GetDisjointMut result [MutView[u8]; 2].
 module Main;
 export func Main(): i32

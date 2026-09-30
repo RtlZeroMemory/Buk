@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM120|SEM170
+// A MustDrop field store needs a visible take.
+module Main;
+@must_drop struct Res { V: i32; @cleanup func Close(take self) { return; } }
+struct Slot { R: Res; N: i32; }
+func Value(take r: Res): i32 { use kept = take r; return kept.V; }
+func Use(take s: Slot): i32 { return Value(take s.R); }
+func Fill(take s: Slot, take r: Res): i32 { s.R = r; return Use(take s); }
+export func Main(): i32
+{
+    return Fill(Slot { R: Res { V: 1 }, N: 0 }, Res { V: 42 });
+}
