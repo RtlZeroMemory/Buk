@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM207
+// BA10 with BF-G4A: a match arm cannot take out of a holder that has a second non-Copy field. Valid neighbour: a11.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Two { State: Maybe; Other: Token; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Two { State: .Some(Token { Value: 42 }), Other: Token { Value: 1 } }; return match h.State { .Some(take t) => Own(take t), .None => 0, }; }

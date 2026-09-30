@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM207
+// BA10 with BF-G4A: a holder with its own cleanup cannot be retired by taking a field out of it.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+@must_drop struct Guard { State: Maybe; @cleanup func Close(take self) { return; } }
+func Own(take t: Token): i32 { return t.Value; }
+func Probe(take guard: Guard): i32 { use g = take guard; var n: i32 = 0; if g.State is .Some(take item) { n = Own(take item); } return n; }
+export func Main(): i32 { return Probe(take Guard { State: Maybe.Some(Token { Value: 42 }) }); }

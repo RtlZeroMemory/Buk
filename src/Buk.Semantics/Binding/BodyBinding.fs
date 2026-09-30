@@ -1816,6 +1816,72 @@ module internal BodyBinding =
                         lookRoots || not lent))
                 && (patterns |> List.exists borrowsPayload)
 
+            // BA10 with BF-G4A: an explicit `take` pattern over a direct field of an owned
+            // local is the field transfer `take holder.Field` followed by a match of the
+            // moved value. The transfer's own complete-owner proof admits it, and its
+            // retirement applies: the holder is retired at the subject, whether or not the
+            // pattern matches, so a later use of the holder or a second take is SEM117 and
+            // a take in a loop is SEM123. Every other subject (a holder that is not a
+            // complete owner, a lent root, a deeper path, an element, a view) yields None
+            // and keeps the borrowing rule, which rejects the `take`. A `match` over a
+            // field keeps borrowing it; its moving spelling is a field transfer, then a match.
+            let takenFieldSubject (subjectSyntax: ExpressionSyntax) (subject: BoundExpression) pattern =
+                let ownedRoot (root: LocalBinding) =
+                    not root.Borrowed
+                    && not (bodyState.LookParameters.Contains root.Id)
+                    && not (
+                        bodyState.BodyParameters
+                        |> List.exists (fun parameter -> parameter.LocalId = root.Id && parameter.Mode <> Take)
+                    )
+
+                // The field must retire implicitly (no MustDrop part, no unproven generic
+                // part): the moved value would otherwise need its disposition on the edge
+                // where the pattern does not match. It must carry no borrow either (no view
+                // or write token, known after substitution): a token moved out of a holder
+                // would be a second live exclusive token beside the one it was stored from.
+                if
+                    not (isCopy subject.Type)
+                    && canImplicitlyRetire subject.Type
+                    && BodylessReading.borrowedPaths borrowClassifier.BorrowShape subject.Type = Some []
+                    && not (isViewField subject)
+                    && patternHasTake pattern
+                then
+                    wholeOwnerFieldRoot (BindingModel.ungroupPlace subjectSyntax)
+                    |> Option.filter (snd >> ownedRoot)
+                    |> Option.map (fun (token, root) ->
+                        StorageBinding.transferOwner bodyTree bodyState token subject.Origin subject root)
+                else
+                    None
+
+            // Where the pattern does not match, the value moved out of the field has no owner
+            // left to drop it. The take is admitted only when that residue needs no drop: an
+            // irrefutable pattern, or a case with irrefutable payload patterns over a union
+            // whose other cases hold only Copy fields.
+            let takenFieldResidueFree subjectType pattern =
+                let rec irrefutable pattern =
+                    match pattern with
+                    | BoundBinding _
+                    | BoundWildcard -> true
+                    | BoundProductPattern(_, fields) -> fields |> List.forall (snd >> irrefutable)
+                    | BoundCasePattern _
+                    | BoundScalarPattern _
+                    | BoundBooleanPattern _ -> false
+
+                match pattern with
+                | BoundCasePattern(_, caseId, children) ->
+                    List.forall irrefutable children
+                    && (tryDefinition subjectType
+                        |> Option.exists (fun definition ->
+                            definition.Cases
+                            |> List.forall (fun case ->
+                                case.CaseId = caseId
+                                || case.Fields |> List.forall (fun field -> isCopy field.Type))))
+                | BoundBinding _
+                | BoundWildcard
+                | BoundProductPattern _
+                | BoundScalarPattern _
+                | BoundBooleanPattern _ -> irrefutable pattern
+
             // A pattern qualifier (`x is Kind.Case`, `x is Type { ... }`) resolves in the body's
             // module view and names the matched type by identity: the type, type template or alias
             // target its name binds there, compared with the value's type or its template.
@@ -2654,14 +2720,17 @@ module internal BodyBinding =
                 | IsExpression(subjectSyntax, negated, patternSyntax, _) ->
                     bindWithoutExpected bindExpression subjectSyntax
                     |> Result.bind (fun subject ->
-                        if patternBorrowsField false subjectSyntax subject [ patternSyntax ] then
+                        // `moved` says the subject is a field taken out of its retired holder.
+                        match takenFieldSubject subjectSyntax subject patternSyntax with
+                        | Some moved -> moved |> Result.map (fun moved -> moved, true)
+                        | None when patternBorrowsField false subjectSyntax subject [ patternSyntax ] ->
                             bindExpected
                                 (bodyRequestBuiltinApplication BuiltinView subject.Type)
                                 bindExpression
                                 subjectSyntax
-                        else
-                            Ok subject)
-                    |> Result.bind (fun subject ->
+                            |> Result.map (fun view -> view, false)
+                        | None -> Ok(subject, false))
+                    |> Result.bind (fun (subject, moved) ->
                         if isNonCopyViewField subject then
                             Error(
                                 diagnostic "SEM206" bodyTree range "non-Copy View field cannot bind an owning pattern"
@@ -2717,7 +2786,7 @@ module internal BodyBinding =
                                 )
                             elif
                                 (borrowedSubject
-                                 || (not (isCopy subject.Type) && (fieldPathRoot subjectSyntax).IsSome))
+                                 || (not (isCopy subject.Type) && (fieldPathRoot subjectSyntax).IsSome && not moved))
                                 && patternHasTake patternSyntax
                             then
                                 Error(
@@ -2740,10 +2809,19 @@ module internal BodyBinding =
                                                 range
                                                 "sealed aggregate pattern extraction is module-owned"
                                         )
+                                    elif moved && not (takenFieldResidueFree subject.Type pattern) then
+                                        Error(
+                                            diagnostic
+                                                "SEM207"
+                                                bodyTree
+                                                range
+                                                "a field taken by a pattern leaves a value to drop where the pattern does not match"
+                                        )
                                     elif
                                         not borrowedSubject
-                                        && (bodyState.Locals.Values
-                                            |> Seq.exists (fun local -> subject.Kind = BoundLocal local.Id))
+                                        && (moved
+                                            || (bodyState.Locals.Values
+                                                |> Seq.exists (fun local -> subject.Kind = BoundLocal local.Id)))
                                         && ownedPatternBinding pattern
                                         && not (consumesCompleteOwner false subject.Type pattern)
                                     then

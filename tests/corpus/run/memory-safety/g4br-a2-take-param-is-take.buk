@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+// BA10 with BF-G4A: a take pattern over the only non-Copy field of a Take parameter moves the complete owner.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+func Probe(take holder: Holder): i32 { if holder.State is .Some(take item) { return Own(take item); } return 0; }
+export func Main(): i32 { return Probe(take Holder { State: Maybe.Some(Token { Value: 42 }) }); }

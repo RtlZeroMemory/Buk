@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM117
+// BA10 with BF-G4A: the field is moved at the condition, so the holder is retired on the unmatched edge too. Valid neighbour: a1.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Eat(take h: Holder) { }
+func Probe(take holder: Holder): i32 { if holder.State is not .Some(take item) { Eat(take holder); return 0; } return item.Value; }
+export func Main(): i32 { return Probe(take Holder { State: Maybe.Some(Token { Value: 42 }) }); }

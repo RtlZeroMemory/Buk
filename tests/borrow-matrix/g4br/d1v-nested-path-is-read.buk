@@ -1,0 +1,9 @@
+// expect-verdict: accept 42
+// The valid neighbour of d1: a plain binding out of a nested field path borrows it.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+struct Outer { In: Holder; }
+func See(t: Token): i32 { return t.Value; }
+export func Main(): i32 { var o = Outer { In: Holder { State: .Some(Token { Value: 42 }) } }; var n: i32 = 0; if o.In.State is .Some(t) { n = See(t); } return n; }

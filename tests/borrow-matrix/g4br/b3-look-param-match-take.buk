@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM207
+// BA10: a match over a Look parameter's field borrows it; a take arm has no owner to move.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+func Probe(holder: Holder): i32 { return match holder.State { .Some(take item) => Own(take item), .None => 0, }; }
+export func Main(): i32 { let h = Holder { State: Maybe.Some(Token { Value: 42 }) }; return Probe(h); }

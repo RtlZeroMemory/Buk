@@ -1,6 +1,6 @@
-// corpus: fail
-// expect-error: SEM207
-// BA10: a pattern binding out of a field of a var holder borrows that field.
+// corpus: run
+// expect-exit: 42
+// BA10 with BF-G4A (G4BR): a take pattern over the only non-Copy field of an owned var holder moves the complete owner.
 module Main;
 @move_only struct Token { Value: i32; }
 union Opt { Some(Token), None }

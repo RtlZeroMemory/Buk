@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// known-failure: wrong-code <none> a Change parameter's token stored into a Take tuple and moved out by `x is (take t, k)` is a second live exclusive token; TokenReach does not follow the carrier through the pattern (pre-existing on 5fd8945d, found by the G4BR review; G4B2)
+// BF-G4A: a store of a Change parameter's token into other storage makes that storage a TokenReach carrier, and a Take pass of it is SEM202.
+module Main;
+func W9(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(9); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+func Both(take t: MutableSpan[u8], change c: Holder): i32 { let r = t.AsSpan(); let before = ReadS(r); W9(c.Span); let after = ReadS(r); return i32.From(before) * 100 + i32.From(after); }
+func F(change c: Holder, take x: (MutableSpan[u8], i32)): i32 { x.0 = c.Span; if x is (take t, k) { return Both(take t, change c) - 4200; } return 1; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var c = Holder { Span: a.AsMutableSpan() }; return F(change c, (b.AsMutableSpan(), 1)); }

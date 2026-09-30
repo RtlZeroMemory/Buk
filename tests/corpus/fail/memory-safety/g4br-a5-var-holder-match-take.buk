@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM207
+// BA10: a match over a field of a holder borrows the field, so a take arm has no owner to move; the moving spellings are an `is` take pattern (a3) or a field transfer and a match of the owned value (a11).
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Holder { State: .Some(Token { Value: 42 }) }; return match h.State { .Some(take t) => Own(take t), .None => 0, }; }

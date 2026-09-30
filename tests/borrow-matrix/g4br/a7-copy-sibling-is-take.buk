@@ -1,0 +1,8 @@
+// expect-verdict: accept 42
+// BA10 with BF-G4A: Copy siblings do not keep the holder alive; the take pattern still moves the complete owner.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Counted { State: Maybe; N: i32; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Counted { State: .Some(Token { Value: 40 }), N: 2 }; let k = h.N; var n: i32 = 0; if h.State is .Some(take t) { n = Own(take t) + k; } return n; }

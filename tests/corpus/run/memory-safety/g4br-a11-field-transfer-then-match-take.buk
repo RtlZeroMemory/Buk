@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+// The valid neighbour of a5 and a6: the moving match spelling is a field transfer of the complete owner, then a match of the owned value.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+func Unwrap(take m: Maybe): i32 { return match m { .Some(take t) => Own(take t), .None => 0, }; }
+export func Main(): i32 { var h = Holder { State: .Some(Token { Value: 42 }) }; return Unwrap(take h.State); }

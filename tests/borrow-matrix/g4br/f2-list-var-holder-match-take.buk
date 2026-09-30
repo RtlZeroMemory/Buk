@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM207
+// BA10: a match over a field that holds an owner (List) borrows the field, so a take arm has no owner to move. Valid neighbour: f1.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+struct LH { L: Option[List[i32]]; }
+func Head(take values: List[i32]): i32 { return match values.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(in storage: Allocator): i32 { var l = List[i32].Create(1, in: storage) catch { _ => trap, }; l.Add(42) catch { _ => trap, }; var h = LH { L: .Some(take l) }; return match h.L { .Some(take x) => Head(take x), .None => 0, }; }

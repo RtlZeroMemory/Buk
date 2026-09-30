@@ -530,12 +530,15 @@ module internal MirLowering =
                     Kind = MirTransfer(true, origin, local) }
             | _ -> value
 
-        let observePatternSubject (block: BlockDraft) local (subject: MirValue) =
+        // A subject that is not a stable place is stored once. The store is a source
+        // point of the subject, so a conflict of a subject that moves (a field taken out
+        // of its holder) is reported at the subject.
+        let observePatternSubject origin (block: BlockDraft) local (subject: MirValue) =
             if stablePlace subject then
                 subject
             else
-                block.Instructions.Add(MirDeclareLocal(local, false, subject.Type))
-                block.Instructions.Add(MirStoreLocal(local, transferOwnedLocal subject))
+                addSourceInstruction origin block (MirDeclareLocal(local, false, subject.Type))
+                addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal subject))
 
                 { Kind = MirLoadLocal local
                   Type = subject.Type }
@@ -976,7 +979,9 @@ module internal MirLowering =
                         || (isBorrowedType subject.Type
                             && subjectRoot subjectExpression |> Option.exists borrowedPatternLocals.Contains)
 
-                    let subject = observePatternSubject ending subjectLocal subject
+                    let subject =
+                        observePatternSubject subjectExpression.Origin ending subjectLocal subject
+
                     let matched = createBlock ()
 
                     let rec irrefutable =
@@ -2641,7 +2646,7 @@ module internal MirLowering =
                 if block.Terminator.IsSome then
                     block, { subject with Type = expression.Type }
                 else
-                    let subject = observePatternSubject block subjectLocal subject
+                    let subject = observePatternSubject expression.Origin block subjectLocal subject
 
                     block.Instructions.Add(MirDeclareLocal(resultLocal, false, builtins.Bool))
                     let whenTrue, whenFalse, joinBlock = createBlock (), createBlock (), createBlock ()

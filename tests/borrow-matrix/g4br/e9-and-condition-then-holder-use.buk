@@ -1,0 +1,10 @@
+// expect-verdict: reject SEM117
+// BA10 with BF-G4A: a take pattern inside a compound condition retires the holder. Valid neighbour: e8.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+func Eat(take h: Holder) { }
+func Probe(take h: Holder, flag: bool): i32 { var n: i32 = 1; if flag and h.State is .Some(take t) { n = Own(take t); } Eat(take h); return n; }
+export func Main(): i32 { return Probe(take Holder { State: .Some(Token { Value: 42 }) }, true); }

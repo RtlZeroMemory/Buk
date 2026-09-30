@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM117
+// BA10 with BF-G4A: the take pattern retires the holder; a later use of it is a use after move. Valid neighbour: a3.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+func Eat(take h: Holder) { }
+export func Main(): i32 { var h = Holder { State: .Some(Token { Value: 42 }) }; var n: i32 = 0; if h.State is .Some(take t) { n = Own(take t); } Eat(take h); return n; }

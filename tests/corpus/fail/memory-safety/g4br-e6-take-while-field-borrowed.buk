@@ -1,0 +1,19 @@
+// corpus: fail
+// expect-error: SEM202 @ 15:12
+// BA10: a plain binding borrows the field; a take pattern cannot move the holder while that loan is live. Valid neighbour: a3.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+func See(t: Token): i32 { return t.Value; }
+export func Main(): i32
+{
+    var h = Holder { State: .Some(Token { Value: 42 }) };
+    var n: i32 = 0;
+    if h.State is .Some(t) {
+        if h.State is .Some(take u) { n = Own(take u); }
+        n = n + See(t);
+    }
+    return n;
+}

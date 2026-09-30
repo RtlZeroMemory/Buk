@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM207
+// BA10 with BF-G4A (G4BR review): where the pattern does not match, the value moved out of the field (here a List under another case) has no owner left to drop it, so the take is rejected. Valid neighbour: f1.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+union Slot { Empty, Left(List[i32]), Right(List[i32]) }
+struct SH { S: Slot; }
+func Head(take values: List[i32]): i32 { return match values.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(in storage: Allocator): i32 { var l = List[i32].Create(1, in: storage) catch { _ => trap, }; l.Add(7) catch { _ => trap, }; let h = SH { S: .Right(take l) }; if h.S is .Left(take x) { return Head(take x); } return 42; }

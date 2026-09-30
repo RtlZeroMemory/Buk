@@ -1,0 +1,9 @@
+// expect-verdict: accept 42
+// BA10 with BF-G4A: a take pattern on the right of `&&` moves the complete owner only when the left operand holds.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+func Probe(take h: Holder, flag: bool): i32 { if flag and h.State is .Some(take t) { return Own(take t); } return 1; }
+export func Main(): i32 { return Probe(take Holder { State: .Some(Token { Value: 41 }) }, true) + Probe(take Holder { State: .Some(Token { Value: 5 }) }, false); }

@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM207
+// BA10: a match over a field of a Take parameter borrows the field, so a take arm has no owner to move. Valid neighbours: a2 (`is`), a11 (field transfer, then a match).
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+func Probe(take holder: Holder): i32 { return match holder.State { .None => 0, .Some(take t) => Own(take t), }; }
+export func Main(): i32 { return Probe(take Holder { State: Maybe.Some(Token { Value: 42 }) }); }

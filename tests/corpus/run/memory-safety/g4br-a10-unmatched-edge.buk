@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 42
+// BA10 with BF-G4A: the taken field is moved whether or not the pattern matches; the unmatched value is dropped.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Holder { State: .None }; if h.State is .Some(take t) { return Own(take t); } return 42; }

@@ -1,0 +1,8 @@
+// expect-verdict: reject SEM123
+// BA10 with BF-G4A: a take pattern in a loop condition would retire the holder on every evaluation. Valid neighbour: a9.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Holder { State: .Some(Token { Value: 42 }) }; var n: i32 = 0; while h.State is .Some(take t) { n = n + Own(take t); } return n; }

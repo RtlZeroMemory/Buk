@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM207
+// BA10 with BF-G4A: the complete-owner proof covers a direct field of an owned local, as for a field transfer; a deeper path stays a borrow.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+struct Outer { In: Holder; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var o = Outer { In: Holder { State: .Some(Token { Value: 42 }) } }; var n: i32 = 0; if o.In.State is .Some(take t) { n = Own(take t); } return n; }

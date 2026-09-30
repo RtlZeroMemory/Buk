@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM207
+// BA10: a Look parameter lends its write token; a take pattern cannot move it out. Valid neighbour: g1.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct OH { O: Option[MutableSpan[u8]]; }
+func Probe(h: OH) { if h.O is .Some(take x) { W(x); } }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; let h = OH { O: Option[MutableSpan[u8]].Some(a.AsMutableSpan()) }; Probe(h); return i32.From(a[0]); }

@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM207
+// BA10 with BF-G4A (G4BR review): where the pattern does not match, the value moved out of the field is a second non-Copy case with no owner left to drop it, so the take is rejected. Valid neighbour: g4br-a10.
+module Main;
+@move_only struct Token { Value: i32; }
+union Slot { Empty, Left(Token), Right(Token) }
+struct SH { S: Slot; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32
+{
+    let h = SH { S: .Right(Token { Value: 7 }) };
+    var n: i32 = 42;
+    if h.S is .Left(take x) { n = Own(take x); }
+    return n;
+}

@@ -1,0 +1,15 @@
+// corpus: run
+// expect-exit: 42
+// The valid neighbour of e3: a holder declared inside the loop body is a fresh complete owner on every iteration.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32
+{
+    var n: i32 = 0;
+    var total: i32 = 0;
+    while n < 3 { n = n + 1; let h = Holder { State: .Some(Token { Value: 14 }) }; if h.State is .Some(take t) { total = total + Own(take t); } }
+    return total;
+}

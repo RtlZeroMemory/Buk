@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM207
+// BA10: a Look parameter lends its field; a take pattern has no owner to move.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+func Probe(holder: Holder): i32 { if holder.State is .Some(take item) { return Own(take item); } return 0; }
+export func Main(): i32 { let h = Holder { State: Maybe.Some(Token { Value: 42 }) }; return Probe(h); }

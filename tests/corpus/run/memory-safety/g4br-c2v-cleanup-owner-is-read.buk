@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+// The valid neighbour of c2 and c3: a plain binding borrows the field of a holder that has its own cleanup.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+@must_drop struct Guard { State: Maybe; @cleanup func Close(take self) { return; } }
+func See(t: Token): i32 { return t.Value; }
+func Probe(take guard: Guard): i32 { use g = take guard; var n: i32 = 0; if g.State is .Some(item) { n = See(item); } return n; }
+export func Main(): i32 { return Probe(take Guard { State: Maybe.Some(Token { Value: 42 }) }); }

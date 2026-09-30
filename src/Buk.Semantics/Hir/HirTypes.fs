@@ -1761,6 +1761,11 @@ module internal HirTypes =
         | HirBinary(left, (HirScopeSpawn _ | HirStructuredChildStart _), right) ->
             validTransferExpression cleanupOwner false left
             && validTransferExpression cleanupOwner true right
+        // An explicit `take` pattern over a field of an owned local moves that field out
+        // (BA10 with BF-G4A): the subject is the field transfer, which the transfer arm
+        // admits only when it consumes its single-field owner.
+        | HirIs({ Kind = HirTransfer(true, _, { Kind = HirField _ }) } as subject, _, _, _, _) ->
+            validTransferExpression cleanupOwner true subject
         | HirTransfer(_, _, value)
         | HirPass(_, _, _, _, value)
         | HirOpaquePack(_, value)

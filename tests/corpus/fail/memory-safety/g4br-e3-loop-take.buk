@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM123
+// BA10 with BF-G4A: a take pattern inside a loop would retire an outer holder on every iteration. Valid neighbour: a9.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32
+{
+    let h = Holder { State: .Some(Token { Value: 14 }) };
+    var n: i32 = 0;
+    var total: i32 = 0;
+    while n < 3 { n = n + 1; if h.State is .Some(take t) { total = total + Own(take t); } }
+    return total;
+}

@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM207
+// BA10 with BF-G4A (G4BR review): a field of a generic type is not proven to retire implicitly before substitution (here T is a MustDrop Leaf), so a take pattern over it is rejected (was an internal MIR055).
+module Main;
+@must_drop struct Leaf { Value: i32; @cleanup func Close(take self) { return; } }
+struct GH[T] { F: Option[T]; }
+func Consume(take value: Leaf): i32 { use retained = take value; return retained.Value; }
+func Pull[T](take h: GH[T], take other: T): T { if h.F is .Some(take x) { return x; } return other; }
+export func Main(): i32 { return Consume(take Pull[Leaf](GH[Leaf] { F: .None }, Leaf { Value: 42 })); }

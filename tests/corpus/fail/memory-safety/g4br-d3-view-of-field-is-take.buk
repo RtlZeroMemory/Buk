@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM207
+// BA10: a view of a holder's field lends the payload; a take pattern through it has no owner to move. Valid neighbour: a3.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Holder { State: .Some(Token { Value: 42 }) }; var n: i32 = 0; let v: View[Maybe] = h.State; if v is .Some(take t) { n = Own(take t); } return n; }

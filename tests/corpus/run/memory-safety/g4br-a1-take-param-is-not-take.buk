@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 42
+// BA10 with BF-G4A: a take pattern over the only non-Copy field of an owned holder moves the complete owner (the BooleanTests program).
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Probe(take holder: Holder): i32 { if holder.State is not .Some(take item) { return 0; } return item.Value; }
+export func Main(): i32 { return Probe(take Holder { State: Maybe.Some(Token { Value: 42 }) }); }

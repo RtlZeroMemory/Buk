@@ -1,0 +1,8 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// BA10: the valid neighbour of g4br-g1 and g4br-j1: a plain pattern binding reborrows the write token held in the field (OD2b), so the holder keeps it and the write goes through.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct OH { O: Option[MutableSpan[u8]]; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = OH { O: Option[MutableSpan[u8]].Some(a.AsMutableSpan()) }; if h.O is .Some(x) { W(x); } return i32.From(a[0]); }

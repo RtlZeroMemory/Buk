@@ -1,0 +1,8 @@
+// expect-verdict: reject SEM207
+// BA10: an element of a holder's array field is not a complete owner; a take pattern cannot move it out.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Slots { Items: [Maybe; 1]; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Slots { Items: [Maybe.Some(Token { Value: 42 })] }; var n: i32 = 0; if h.Items[0] is .Some(take t) { n = Own(take t); } return n; }

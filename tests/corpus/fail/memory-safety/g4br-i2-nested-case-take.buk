@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM207
+// BA10 with BF-G4A (G4BR review): a nested case pattern is refutable inside the matched case, so the moved field value can still hold a Token where the pattern does not match; the take is rejected. Valid neighbour: g4br-a2.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+union Outer2 { A(Maybe), B }
+struct OH { S: Outer2; }
+func P(take h: OH): i32 { var n: i32 = 0; if h.S is .A(.Some(take t)) { n = t.Value; } return n; }
+export func Main(): i32 { return P(take OH { S: .A(.Some(Token { Value: 42 })) }); }

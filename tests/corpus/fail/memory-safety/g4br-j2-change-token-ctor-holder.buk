@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207
+// BA10 with BF-G4A (G4BR review): a holder built from a Change parameter's write token keeps its field borrowed; a take pattern over it is rejected (was an internal MIR056).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct OS { O: Option[MutableSpan[u8]]; }
+func F(change c: Holder) { var h = OS { O: Option[MutableSpan[u8]].Some(c.Span) }; if h.O is .Some(take t) { W(t); } }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var c = Holder { Span: a.AsMutableSpan() }; F(change c); return i32.From(a[0]); }

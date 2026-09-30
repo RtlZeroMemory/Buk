@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM207
+// expect-error: SEM170
+// BA10 with BF-G4A: a MustDrop field is not moved out by a take pattern; its disposition would be open where the pattern does not match. Valid neighbour: a2.
+module Main;
+@must_drop struct Leaf { Value: i32; @cleanup func Close(take self) { return; } }
+union MaybeLeaf { None, Some(Leaf) }
+struct Wrap { State: MaybeLeaf; }
+func Probe(take w: Wrap): i32 { if w.State is .Some(take leaf) { use l = take leaf; return l.Value; } return 0; }
+export func Main(): i32 { return Probe(take Wrap { State: MaybeLeaf.Some(Leaf { Value: 42 }) }); }

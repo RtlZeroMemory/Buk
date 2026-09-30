@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+// The valid neighbour of b2: a plain binding out of a Change parameter's field borrows it.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func See(t: Token): i32 { return t.Value; }
+func Probe(change holder: Holder): i32 { if holder.State is .Some(item) { return See(item); } return 0; }
+export func Main(): i32 { var h = Holder { State: Maybe.Some(Token { Value: 42 }) }; return Probe(change h); }

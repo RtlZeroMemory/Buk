@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM117
+// BA10 with BF-G4A: the take pattern retires the holder of the List; reading the field afterwards is a use after move. Valid neighbour: f1.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+struct LH { L: Option[List[i32]]; }
+func Head(take values: List[i32]): i32 { return match values.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(in storage: Allocator): i32 { var l = List[i32].Create(1, in: storage) catch { _ => trap, }; l.Add(42) catch { _ => trap, }; let h = LH { L: .Some(take l) }; var n: i32 = 0; if h.L is .Some(take x) { n = Head(take x); } if h.L is .Some(y) { n = n + i32.From(y.Count() == 1); } return n; }

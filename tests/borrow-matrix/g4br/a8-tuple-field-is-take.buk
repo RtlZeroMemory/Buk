@@ -1,0 +1,7 @@
+// expect-verdict: accept 42
+// BA10 with BF-G4A: a tuple pattern that takes out of the only non-Copy field of an owned holder moves the complete owner.
+module Main;
+@move_only struct Token { Value: i32; }
+struct PairHolder { Pair: (Token, i32); }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var p = PairHolder { Pair: (Token { Value: 40 }, 2) }; var n: i32 = 0; if p.Pair is (take t, k) { n = Own(take t) + k; } return n; }
