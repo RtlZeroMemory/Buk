@@ -1,0 +1,13 @@
+// expect-verdict: reject SEM207
+// BA10: nested, tuple and product patterns over a field of a holder borrow it.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+struct Inner { T: Token; N: i32; }
+struct Deep { In: TH; }
+struct PH { Pair: (Token, i32); I: Inner; }
+func Own(take t: Token): i32 { return t.Value; }
+func See(t: Token): i32 { return t.Value; }
+func Eat(take h: TH) { }
+export func Main(): i32 { var p = PH { Pair: (Token { Value: 40 }, 2), I: Inner { T: Token { Value: 1 }, N: 1 } }; var n: i32 = 0; if p.Pair is (take t, k) { n = Own(take t) + k; } return n; }

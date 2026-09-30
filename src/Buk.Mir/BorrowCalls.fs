@@ -268,6 +268,32 @@ module internal BorrowCalls =
                 | _ -> SharedLoan
 
             Some(operand, [ authority; BackingLoan ], [])
+        // A view projected from a field of a held place (`let v: View[T] = holder.Field`,
+        // and the subject of a borrowing pattern, BA10) borrows that field: the field is
+        // declared with the payload type, never with the view type, and its receiver is
+        // the holder itself. A view read out of a view-typed field or through a view
+        // receiver carries the loans its receiver already holds.
+        | MirField(receiver, field) ->
+            let viewKind typeId =
+                match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+                | Some(MirView _) -> Some SharedLoan
+                | Some(MirMutView _) -> Some ExclusiveLoan
+                | _ -> None
+
+            let declared =
+                Map.tryFind receiver.Type typeDefinitions
+                |> Option.bind (fun definition ->
+                    definition.Fields |> List.tryFind (fun candidate -> candidate.FieldId = field))
+
+            match viewKind loanValue.Type, viewKind receiver.Type, declared with
+            | Some authority, None, Some declared when (viewKind declared.Type).IsNone ->
+                Some(
+                    { Kind = MirField(receiver, field)
+                      Type = declared.Type },
+                    [ authority; BackingLoan ],
+                    []
+                )
+            | _ -> None
         | _ -> None
 
     // The place a compiler-known view borrows: its operand's place, narrowed to the

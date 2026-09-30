@@ -1,0 +1,20 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// WC-13: the loans of an owned array's backing follow the array into a case payload, an element or a tuple field.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: OwnedArray[i32]; }
+union UA { Has(OwnedArray[i32]), Not }
+func DropH(take h: H) { }
+func DropA(take a: OwnedArray[i32]) { }
+func EatA(take a: OwnedArray[i32]): i32 { return 0; }
+func DropO(take o: Option[OwnedArray[i32]]) { }
+func DropOH(take o: Option[H]) { }
+func DropU(take u: UA) { }
+func DropT(take t: (OwnedArray[i32], i32)) { }
+func DropF(take f: [OwnedArray[i32]; 1]) { }
+func Wrap(take a: OwnedArray[i32]): Option[OwnedArray[i32]] { return .Some(take a); }
+func Peek(o: Option[OwnedArray[i32]]): i32 { return match o { .Some(_) => 0, .None => 1, }; }
+export func Main(in storage: Allocator): i32 { var arr = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; let v = arr.AsSpan(); let t = (take arr, 1); DropT(take t); return Head(v); }

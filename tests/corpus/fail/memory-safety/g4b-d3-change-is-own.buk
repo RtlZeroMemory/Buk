@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM207
+// BA10: a pattern binding out of a field of a Change holder borrows that field.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Own(take t: Token): i32 { return t.Value; }
+func See(t: Token): i32 { return t.Value; }
+func Eat(take h: TH) { }
+func F(change h: TH): i32 { if h.Slot is .Some(t) { return Own(take t); } return 0; } export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 42 }) }; var n: i32 = 0; return F(change h); }

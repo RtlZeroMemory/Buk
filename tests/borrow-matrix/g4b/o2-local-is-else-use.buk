@@ -1,0 +1,13 @@
+// expect-verdict: accept 42
+// An is pattern on an owned local: complete decomposition moves, partial decomposition has no residual owner.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+struct Inner { T: Token; N: i32; }
+struct Deep { In: TH; }
+struct PH { Pair: (Token, i32); I: Inner; }
+func Own(take t: Token): i32 { return t.Value; }
+func See(t: Token): i32 { return t.Value; }
+func Eat(take h: TH) { }
+export func Main(): i32 { var o = Opt.Some(Token { Value: 42 }); var n: i32 = 0; if o is .Some(t) { n = Own(take t); } else { if o is .None { n = 1; } } return n; }

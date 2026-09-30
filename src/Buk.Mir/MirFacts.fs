@@ -886,8 +886,8 @@ module internal MirFacts =
                     yield instruction
         }
 
-    // A write token (MutView or MutableSpan) held in a named field of a struct reached
-    // from a local lends when it is read in place (OD2b): the holder keeps its token
+    // A write token (MutView or MutableSpan) held in a named field of a struct, or in a
+    // case payload (at any depth), reached from a local lends when it is read in place (OD2b): the holder keeps its token
     // and the local that receives the raw field projection is a reborrow, not a second
     // owner. The token carries no cleanup obligation; the borrow solver owns the
     // exclusivity of the reborrow. Tuple elements are destructured, not lent. A token
@@ -898,7 +898,8 @@ module internal MirFacts =
         let rec heldPlace (value: MirValue) =
             match value.Kind with
             | MirLoadLocal _ -> true
-            | MirField(receiver, _) -> heldPlace receiver
+            | MirField(receiver, _)
+            | MirCasePayload(receiver, _, _, false) -> heldPlace receiver
             | _ -> false
 
         let structOwner typeId =

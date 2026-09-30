@@ -1,0 +1,10 @@
+// expect-verdict: accept 42
+// BA10: a Take parameter is an owned holder: its fields lend, the whole local moves.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Own(take t: Token): i32 { return t.Value; }
+func See(t: Token): i32 { return t.Value; }
+func Eat(take h: TH) { }
+func F(take o: Opt): i32 { var n: i32 = 0; if o is .Some(t) { n = Own(take t); } return n; } export func Main(): i32 { return F(take Opt.Some(Token { Value: 42 })); }

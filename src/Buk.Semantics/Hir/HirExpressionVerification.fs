@@ -1044,6 +1044,17 @@ module internal HirExpressionVerification =
                 | _ -> takeProjectionAllowed receiver
             | _ -> Ok()
 
+        // A storage owner behind a shared View is observed in place: its read-only
+        // queries and span constructions take the owner the view refers to as their
+        // receiver, as a Look argument does. No owner value is read out of the view.
+        let verifyObserved (observed: HirExpression) =
+            match observed.Kind with
+            | HirUnary(HirViewRead, view) ->
+                match Map.tryFind view.Type typeDefinitions with
+                | Some { Kind = HirView payload } when payload = observed.Type -> verifyExpression locals view
+                | _ -> verifyExpression locals observed
+            | _ -> verifyExpression locals observed
+
         let verifyPassed mode expectedType (passed: HirExpression) =
             match mode, passed.Kind with
             | Take, _ ->
@@ -1977,7 +1988,7 @@ module internal HirExpressionVerification =
                 | _ -> Error "HIR055 invalid Span.Count"
             | HirUnary(HirFixedArrayCount, operand) ->
                 match Map.tryFind operand.Type fixedArrays with
-                | Some _ when expression.Type = builtins.USize -> verifyExpression locals operand
+                | Some _ when expression.Type = builtins.USize -> verifyObserved operand
                 | _ -> Error "HIR058 invalid fixed-array Count"
             | HirUnary((HirFixedArrayAsSpan | HirFixedArrayAsMutableSpan as operation), operand) ->
                 match
@@ -1991,7 +2002,7 @@ module internal HirExpressionVerification =
                         && result.Kind = HirMutableSpan array.ElementTypeId
                         && mutablePlace operand)
                     ->
-                    verifyExpression locals operand
+                    verifyObserved operand
                 | _ -> Error "HIR058 invalid fixed-array span construction"
             | HirUnary(HirMutableSpanAsSpan, operand) ->
                 match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
@@ -2055,13 +2066,13 @@ module internal HirExpressionVerification =
                     ((operation = HirListIsEmpty && expression.Type = builtins.Bool)
                      || (operation <> HirListIsEmpty && expression.Type = builtins.USize))
                     ->
-                    verifyExpression locals operand
+                    verifyObserved operand
                 | Some { Kind = HirOwnedArray _ } when
                     operation <> HirListCapacity
                     && ((operation = HirListIsEmpty && expression.Type = builtins.Bool)
                         || (operation = HirListCount && expression.Type = builtins.USize))
                     ->
-                    verifyExpression locals operand
+                    verifyObserved operand
                 | _ -> Error "HIR056 invalid List query"
             | HirUnary((HirListAsSpan | HirListAsMutableSpan as operation), operand) ->
                 match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
@@ -2069,12 +2080,18 @@ module internal HirExpressionVerification =
                     (operation = HirListAsSpan && result.Kind = HirSpan payload)
                     || (operation = HirListAsMutableSpan && result.Kind = HirMutableSpan payload)
                     ->
-                    verifyExpression locals operand
+                    if operation = HirListAsSpan then
+                        verifyObserved operand
+                    else
+                        verifyExpression locals operand
                 | Some { Kind = HirOwnedArray payload }, Some result when
                     (operation = HirListAsSpan && result.Kind = HirSpan payload)
                     || (operation = HirListAsMutableSpan && result.Kind = HirMutableSpan payload)
                     ->
-                    verifyExpression locals operand
+                    if operation = HirListAsSpan then
+                        verifyObserved operand
+                    else
+                        verifyExpression locals operand
                 | _ -> Error "HIR056 invalid List span construction"
             | HirUnary(HirListIntoIter, operand) ->
                 match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
@@ -2155,8 +2172,7 @@ module internal HirExpressionVerification =
                 | _ -> Error "HIR058 invalid collection DischargeRemaining"
             | HirUnary((HirSmallListCount | HirSmallListCapacity as operation), operand) ->
                 match Map.tryFind operand.Type typeDefinitions with
-                | Some { Kind = HirSmallList _ } when expression.Type = builtins.USize ->
-                    verifyExpression locals operand
+                | Some { Kind = HirSmallList _ } when expression.Type = builtins.USize -> verifyObserved operand
                 | _ -> Error $"HIR058 invalid SmallList query {operation}"
             | HirUnary(HirSmallListClear, operand) ->
                 match Map.tryFind operand.Type typeDefinitions with
@@ -2178,7 +2194,7 @@ module internal HirExpressionVerification =
                         && result.Kind = HirMutableSpan payload
                         && mutablePlace operand)
                     ->
-                    verifyExpression locals operand
+                    verifyObserved operand
                 | _ -> Error "HIR058 invalid SmallList span construction"
             | HirBinary(storage, HirRetainedCallbackStart primitiveTarget, operand) ->
                 let validSpawn =

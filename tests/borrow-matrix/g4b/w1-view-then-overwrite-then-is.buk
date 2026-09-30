@@ -1,0 +1,10 @@
+// expect-verdict: reject SEM202
+// A view projected from a field of a holder keeps a loan on that field.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Own(take t: Token): i32 { return t.Value; }
+func See(t: Token): i32 { return t.Value; }
+func Eat(take h: TH) { }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 42 }) }; var n: i32 = 0; let v: View[Opt] = h.Slot; h.Slot = .None; if v is .Some(t) { n = t.Value; } return n; }

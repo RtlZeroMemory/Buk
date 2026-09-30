@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// WC-13: an owned array moved into an Option payload drops a live view loan (reads freed memory).
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: OwnedArray[i32]; }
+func DropH(take h: H) { }
+func DropO(take o: Option[OwnedArray[i32]]) { }
+export func Main(in storage: Allocator): i32 { var arr = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; let v = arr.AsSpan(); let o = Option[OwnedArray[i32]].Some(take arr); DropO(take o); let b = OwnedArray[i32].Create(2, |i| 7) catch { _ => trap, }; let r = Head(v); return r + Head(b.AsSpan()) - 7; }

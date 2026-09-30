@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM039
+// BA10: a borrowed pattern binding observes its payload's compiler-known members through the view.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: Option[OwnedArray[i32]]; }
+struct LH { L: Option[List[i32]]; }
+struct PH { P: OwnedArray[i32]; }
+@move_only struct Tok { V: i32; }
+struct FH { F: Option[[Tok; 2]]; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32 { var lh = LH { L: .None }; var l = List[i32].Create(1, in: storage) catch { _ => trap, }; var ph = (take l, 1); var v: View[List[i32]] = ph.0; v.Add(1) catch { _ => trap, }; return 0; }

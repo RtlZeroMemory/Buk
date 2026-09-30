@@ -349,6 +349,16 @@ module internal PatternBinding =
         | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasBinding)
         | _ -> false
 
+    // A pattern that takes its subject apart: a case or a product pattern.
+    let decomposes pattern =
+        match pattern with
+        | BoundCasePattern _
+        | BoundProductPattern _ -> true
+        | BoundBinding _
+        | BoundWildcard
+        | BoundScalarPattern _
+        | BoundBooleanPattern _ -> false
+
     let ownerCleanupSafe checkCleanup allowRootCleanup bodyIsCleanup ownerType subjectType hasCleanup =
         not checkCleanup
         || not hasCleanup

@@ -1,0 +1,10 @@
+// expect-verdict: reject SEM117
+// An is pattern that decomposes an owned local moves its payloads and retires the local where it matches.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Own(take t: Token): i32 { return t.Value; }
+func See(t: Token): i32 { return t.Value; }
+func Eat(take h: TH) { }
+export func Main(): i32 { var o = Opt.Some(Token { Value: 42 }); let n = match o { .Some(t) => Own(take t), .None => 0, }; if o is .Some(u) { return 1; } return n; }

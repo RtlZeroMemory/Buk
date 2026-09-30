@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
-// known-failure: internal-error MIR056 a MutView projection assigned to a declared MutView local (G4b)
+// known-failure: internal-error MIR056 a MutView projection assigned to a declared MutView local (G4B2)
 // A MutView assigned from a Look holder to a var local is a shared downgrade that cannot write.
 module Main;
 struct P { X: u8; }

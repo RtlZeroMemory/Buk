@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// known-failure: internal-error MIR056 a held write token read into an aggregate literal is not admitted yet: its reborrow loan must follow the aggregate (G4B2)
+// OD2b: a write token lent into an aggregate must stay an exclusive reborrow of the held token wherever the aggregate goes (review finding).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Outer { H: Holder; N: i32; }
+func Keep(take c: Holder): Holder { return c; }
+func Eat(take c: Holder, s: MutableSpan[u8]) { W(c.Span); W(s); W(c.Span); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; var c = Holder { Span: h.Span }; var o = Outer { H: take c, N: 1 }; W(o.H.Span); W(h.Span); W(o.H.Span); return i32.From(a[0]); }

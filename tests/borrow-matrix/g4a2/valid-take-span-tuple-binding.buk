@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error MIR056 a non-retiring write-token projection bound through a let, tuple or is binding (G4b)
+// known-failure: internal-error MIR056 a non-retiring write-token projection bound through a let, tuple or is binding; its reborrow loan must follow the aggregate (G4B2)
 // A tuple built from a Take holder's token may be written through.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

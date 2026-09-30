@@ -1,0 +1,20 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// known-failure: wrong-code <none> the move of the array is not followed through this holder (WC-13 class, G4B2)
+// WC-13 class: the loans of an owned array backing must follow the array through every holder (review finding).
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: Option[OwnedArray[i32]]; }
+struct LH { L: Option[List[i32]]; }
+struct PH { P: OwnedArray[i32]; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func Flag(): bool { return true; }
+func EatH(take h: H) { }
+func EatPH(take h: PH) { }
+func DropA(take a: OwnedArray[i32]) { }
+func DropO(take o: Option[OwnedArray[i32]]) { }
+func DropOL(take o: Option[List[i32]]) { }
+
+export func Main(in storage: Allocator): i32 { var arr = Make(in: storage); let v = arr.AsSpan(); var h = H { A: .None }; h.A = .Some(take arr); h.A = .None; return Head(v); }

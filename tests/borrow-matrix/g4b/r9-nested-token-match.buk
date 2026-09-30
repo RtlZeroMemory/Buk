@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 7
+// known-failure: false-rejection SEM207 match on a holder field with a write-token payload consumes instead of reborrowing (G4B2)
+// BA10: a write token bound out of a nested case payload of a holder's field is a reborrow of the held token (OD2b).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func W2(s: MutableSpan[u8], t: MutableSpan[u8]) { W(s); W(t); }
+func WR(s: MutableSpan[u8]): i32 { W(s); return 0; }
+func Keep(take s: MutableSpan[u8]) { W(s); }
+struct OH { O: Option[Option[MutableSpan[u8]]]; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = OH { O: .Some(.Some(a.AsMutableSpan())) }; let k = match h.O { .Some(.Some(x)) => WR(x), _ => 0, }; return i32.From(a[0]); }

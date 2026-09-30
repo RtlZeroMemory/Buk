@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// OD2b: a write token read out of a holder's field into an aggregate is a reborrow of the held token.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func W2(s: MutableSpan[u8], t: MutableSpan[u8]) { W(s); W(t); }
+struct Holder { Span: MutableSpan[u8]; }
+func F(change h: Holder): Holder { return Holder { Span: h.Span }; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var h = Holder { Span: a.AsMutableSpan() }; let c = F(change h); W2(c.Span, h.Span); return i32.From(a[0]); }

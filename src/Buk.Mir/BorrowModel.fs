@@ -368,7 +368,9 @@ module internal BorrowModel =
                     | Some { Kind = MirOpaque payload }
                     | Some { Kind = MirShared payload }
                     | Some { Kind = MirBox payload } -> [ payload ]
-                    | Some definition -> definition.Fields |> List.map _.Type
+                    | Some definition ->
+                        (definition.Fields |> List.map _.Type)
+                        @ (definition.Cases |> List.collect (fun case -> case.Fields |> List.map _.Type))
                     | None -> [])
                 (typeDefinitions
                  |> Seq.choose (fun entry ->

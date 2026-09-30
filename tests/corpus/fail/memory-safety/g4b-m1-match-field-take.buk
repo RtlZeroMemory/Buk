@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM207
+// BA10: a match on a field of a holder borrows the field.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+struct Inner { T: Token; N: i32; }
+struct Deep { In: TH; }
+struct PH { Pair: (Token, i32); I: Inner; }
+func Own(take t: Token): i32 { return t.Value; }
+func See(t: Token): i32 { return t.Value; }
+func Eat(take h: TH) { }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 42 }) }; var n: i32 = 0; return match h.Slot { .Some(take t) => Own(take t), .None => n, }; }

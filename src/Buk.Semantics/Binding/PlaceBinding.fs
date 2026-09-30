@@ -166,6 +166,56 @@ module internal PlaceBinding =
         | BoundPanic
         | BoundTrap -> None
 
+    // The condition forms a pattern retirement looks at: an `is` test with its subject and
+    // pattern, or the operands a logical operator combines. Every other form holds no
+    // pattern test of its own.
+    let conditionPattern (expression: BoundExpression) =
+        match expression.Kind with
+        | BoundIs(subject, _, pattern, _, negated) -> Choice1Of2(subject, pattern, negated)
+        | BoundUnary(_, operand) -> Choice2Of2 [ operand ]
+        | BoundBinary(left, _, right) -> Choice2Of2 [ left; right ]
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundField _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundTransfer _
+        | BoundPass _
+        | BoundCall _
+        | BoundCallableCall _
+        | BoundClosedThunk _
+        | BoundBoxCreate _
+        | BoundListReserve _
+        | BoundListAdd _
+        | BoundSmallListSet _
+        | BoundInterfaceCall _
+        | BoundOpaquePack _
+        | BoundErasedPack _
+        | BoundAtomicOperation _
+        | BoundStructuredCallbackScope _
+        | BoundMutableSpanGetDisjointMutChecked _
+        | BoundProduct _
+        | BoundFixedArray _
+        | BoundFixedArrayRepeat _
+        | BoundIntegerNamed _
+        | BoundSumCase _
+        | BoundMatch _
+        | BoundFail _
+        | BoundCatch _
+        | BoundAttempt _
+        | BoundTryResult _
+        | BoundAwait _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> Choice2Of2 []
+
     let mutableViewBoundary (definition: SemanticTypeDefinition option) =
         match definition |> Option.map _.Kind with
         | Some(MutViewType _) -> Some true

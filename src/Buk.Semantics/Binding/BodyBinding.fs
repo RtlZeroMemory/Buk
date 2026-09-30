@@ -1698,6 +1698,21 @@ module internal BodyBinding =
                 | Some(MutViewType payload) -> payload
                 | _ -> typeId
 
+            // A shared view of a storage owner (a borrowed pattern binding, BA10, or a
+            // declared `View[List[T]]`) observes the owner's read-only queries and span
+            // constructions through the view: the receiver is the owner behind it, read in
+            // place and never mutable. Every other member keeps the view as its receiver.
+            let viewedStorageOwner typeId (memberName: string) (arguments: ExpressionSyntax list) =
+                match tryDefinition typeId |> Option.map _.Kind with
+                | Some(ViewType payload) when arguments.IsEmpty ->
+                    match tryDefinition payload |> Option.map _.Kind, memberName with
+                    | Some(ListType _), ("Count" | "Capacity" | "AsSpan" | "Iter")
+                    | Some(OwnedArrayType _), ("Count" | "AsSpan" | "Iter")
+                    | Some(SmallListType _), ("Count" | "Capacity" | "AsSpan" | "Iter") -> Some payload
+                    | _, ("Count" | "AsSpan") when (bodyTryFixedArray payload).IsSome -> Some payload
+                    | _ -> None
+                | _ -> None
+
             let externalSealedPattern typeId =
                 let owner = patternOwnerType typeId
 
@@ -1728,11 +1743,78 @@ module internal BodyBinding =
                 | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> nonCopyPatternBinding)
                 | _ -> false
 
+            // A binding that takes ownership of a non-Copy payload. A write token read out of
+            // a held place is a reborrow (OD2b), never a second owner.
+            let rec ownedPatternBinding pattern =
+                match pattern with
+                | BoundBinding(local, _) ->
+                    bodyState.Locals.Values
+                    |> Seq.exists (fun binding ->
+                        binding.Id = local
+                        && not (isCopy binding.Type)
+                        && not (isWriteToken binding.Type))
+                | BoundCasePattern(_, _, children) -> children |> List.exists ownedPatternBinding
+                | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> ownedPatternBinding)
+                | BoundWildcard
+                | BoundScalarPattern _
+                | BoundBooleanPattern _ -> false
+
             let patternExtractsNonCopyPayload pattern =
                 match pattern with
                 | BoundCasePattern(_, _, children) -> children |> List.exists nonCopyPatternBinding
                 | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> nonCopyPatternBinding)
                 | _ -> false
+
+            // The local a field path (`holder.A.B`, at least one field) is rooted in. Such a
+            // subject is a place inside its holder, never an owned local subject (BA10).
+            let fieldPathRoot (syntax: ExpressionSyntax) =
+                let rec root depth syntax =
+                    match syntax with
+                    | GroupedExpression(inner, _) -> root depth inner
+                    | MemberExpression(receiver, Some _, _) -> root (depth + 1) receiver
+                    | NameExpression name when depth > 0 ->
+                        match bodyState.Locals.TryGetValue name.Text with
+                        | true, local -> Some local
+                        | _ -> None
+                    | _ -> None
+
+                root 0 syntax
+
+            // BA10: a pattern that binds a non-Copy payload out of a field of a holder borrows
+            // that field; it never moves the payload. The subject is then matched through a
+            // shared View of the field, so the bindings are views whose loans the borrow
+            // solver tracks for their live range. A write token bound out of a struct or
+            // case field, at any depth, stays on the held-token reborrow path (OD2b), which
+            // keeps its exclusive authority. A root the caller already lends (a Look
+            // parameter, a borrowed local) keeps its borrowed bindings in `is`; `match`
+            // has no borrowed-binding form, so it borrows that field the same way.
+            let patternBorrowsField lookRoots (subjectSyntax: ExpressionSyntax) (subject: BoundExpression) patterns =
+                let borrowsPayload pattern =
+                    let lendsToken =
+                        match pattern with
+                        | PatternSyntax.CasePattern _
+                        | PatternSyntax.ProductPattern _ -> true
+                        | _ -> false
+
+                    let queries = discoveryQueries ()
+
+                    PatternBinding.evidenceScope
+                        queries.CheckWork
+                        queries.Definition
+                        queries.View
+                        Map.empty
+                        subject.Type
+                        pattern
+                    |> Map.exists (fun _ bound -> not (isCopy bound) && not (lendsToken && isWriteToken bound))
+
+                not (isCopy subject.Type)
+                && not (PlaceBinding.isView (tryDefinition subject.Type))
+                && not (isViewField subject)
+                && (fieldPathRoot subjectSyntax
+                    |> Option.exists (fun root ->
+                        let lent = root.Borrowed || bodyState.LookParameters.Contains root.Id
+                        lookRoots || not lent))
+                && (patterns |> List.exists borrowsPayload)
 
             // A pattern qualifier (`x is Kind.Case`, `x is Type { ... }`) resolves in the body's
             // module view and names the matched type by identity: the type, type template or alias
@@ -1908,6 +1990,54 @@ module internal BodyBinding =
                 | BoundCasePattern _ when not (isCopy subjectType) ->
                     completeOwnerPattern checkCleanup true subjectType pattern
                 | _ -> false
+
+            // An `is` pattern that decomposes an owned local subject completely moves its
+            // payloads into the bindings where the pattern matches: the subject is retired
+            // there (MIR retires it on the matched edge), so a later use is SEM117 and a
+            // second decomposition in a loop is SEM123. A borrowed subject lends its
+            // payloads and keeps its owner.
+            let rec matchedOwners (condition: BoundExpression) =
+                match PlaceBinding.conditionPattern condition with
+                | Choice1Of2(subject, pattern, _) ->
+                    if
+                        PatternBinding.decomposes pattern
+                        && ownedPatternBinding pattern
+                        && not (borrowedBound subject)
+                        && not (isCopy subject.Type)
+                        && completeOwnerPattern false true subject.Type pattern
+                    then
+                        bodyState.Locals.Values
+                        |> Seq.filter (fun local -> subject.Kind = BoundLocal local.Id)
+                        |> Seq.toList
+                    else
+                        []
+                | Choice2Of2 operands -> operands |> List.collect matchedOwners
+
+            // `matchedEdge` says the caller scopes the retirement to the edge where the
+            // pattern matched (the branch a sole positive `is` guards). Every other
+            // condition shape retires the owner on both edges, which would hide a MustDrop
+            // owner that is still live where the pattern did not match.
+            let retireMatchedOwners matchedEdge range (owners: LocalBinding list) =
+                for owner in owners do
+                    if not matchedEdge && isMustDrop owner.Type then
+                        bodyState.Errors.Add(
+                            diagnostic
+                                "SEM207"
+                                bodyTree
+                                range
+                                "an is pattern decomposes a MustDrop owner only as the sole positive condition of an if; use match"
+                        )
+                    elif bodyState.ArmedUses.ContainsKey owner.Id then
+                        bodyState.Errors.Add(
+                            diagnostic
+                                "SEM207"
+                                bodyTree
+                                range
+                                "an is pattern cannot decompose a use-bound owner; its cleanup stays registered"
+                        )
+                    elif owner.Available then
+                        owner.Available <- false
+                        owner.Retirements <- owner.Retirements + 1
 
             let resultShape typeId =
                 tryDefinition typeId
@@ -2524,6 +2654,14 @@ module internal BodyBinding =
                 | IsExpression(subjectSyntax, negated, patternSyntax, _) ->
                     bindWithoutExpected bindExpression subjectSyntax
                     |> Result.bind (fun subject ->
+                        if patternBorrowsField false subjectSyntax subject [ patternSyntax ] then
+                            bindExpected
+                                (bodyRequestBuiltinApplication BuiltinView subject.Type)
+                                bindExpression
+                                subjectSyntax
+                        else
+                            Ok subject)
+                    |> Result.bind (fun subject ->
                         if isNonCopyViewField subject then
                             Error(
                                 diagnostic "SEM206" bodyTree range "non-Copy View field cannot bind an owning pattern"
@@ -2577,7 +2715,11 @@ module internal BodyBinding =
                                         range
                                         "sealed aggregate pattern extraction is module-owned"
                                 )
-                            elif borrowedSubject && patternHasTake patternSyntax then
+                            elif
+                                (borrowedSubject
+                                 || (not (isCopy subject.Type) && (fieldPathRoot subjectSyntax).IsSome))
+                                && patternHasTake patternSyntax
+                            then
                                 Error(
                                     diagnostic
                                         "SEM207"
@@ -2597,6 +2739,22 @@ module internal BodyBinding =
                                                 bodyTree
                                                 range
                                                 "sealed aggregate pattern extraction is module-owned"
+                                        )
+                                    elif
+                                        not borrowedSubject
+                                        && (bodyState.Locals.Values
+                                            |> Seq.exists (fun local -> subject.Kind = BoundLocal local.Id))
+                                        && ownedPatternBinding pattern
+                                        && not (consumesCompleteOwner false subject.Type pattern)
+                                    then
+                                        // The match spelling's rule: the other non-Copy parts
+                                        // of the subject would be left without an owner.
+                                        Error(
+                                            diagnostic
+                                                "SEM207"
+                                                bodyTree
+                                                range
+                                                "partial non-Copy aggregate decomposition has no residual owner"
                                         )
                                     else
                                         Ok pattern)
@@ -5719,6 +5877,10 @@ module internal BodyBinding =
                 | BinaryExpression(_, (And | Or), _, _) ->
                     let before = localNames ()
                     let bound = bindCondition syntax
+
+                    bound
+                    |> Result.iter (fun value -> retireMatchedOwners false value.Origin (matchedOwners value))
+
                     restoreLocals before
                     bound
                 | BinaryExpression _ -> invalidOp "nonlogical binary expression bypassed its binding dispatcher"
@@ -6008,7 +6170,10 @@ module internal BodyBinding =
                                 bindCall None methodName conversion [ argument ])
                 | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                                  [],
-                                 _) when bodyState.Locals.ContainsKey receiverName.Text ->
+                                 _) when
+                    bodyState.Locals.ContainsKey receiverName.Text
+                    && (viewedStorageOwner bodyState.Locals[receiverName.Text].Type methodName.Text []).IsNone
+                    ->
                     let local = bodyState.Locals[receiverName.Text]
 
                     // A consuming receiver member retires the local it names.
@@ -6269,7 +6434,10 @@ module internal BodyBinding =
                         | Error problem -> Error problem
                 | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                                  arguments,
-                                 _) when bodyState.Locals.ContainsKey receiverName.Text ->
+                                 _) when
+                    bodyState.Locals.ContainsKey receiverName.Text
+                    && (viewedStorageOwner bodyState.Locals[receiverName.Text].Type methodName.Text arguments).IsNone
+                    ->
                     let receiverType = bodyState.Locals[receiverName.Text].Type
 
                     let bindSpanAccess operation resultType index =
@@ -7223,6 +7391,11 @@ module internal BodyBinding =
                 | CallExpression(MemberExpression(receiverSyntax, Some methodName, _), arguments, _) ->
                     bindWithoutExpected bindExpression receiverSyntax
                     |> Result.bind (fun receiver ->
+                        let receiver, mutableReceiver =
+                            match viewedStorageOwner receiver.Type methodName.Text arguments with
+                            | Some owner -> PlaceBinding.readView receiver owner, false
+                            | None -> receiver, PlaceBinding.mutableSyntax bodyState receiverSyntax
+
                         let unary operation resultType =
                             if arguments.IsEmpty then
                                 Ok
@@ -7315,7 +7488,7 @@ module internal BodyBinding =
                             StorageBinding.tryGeneralCheckedAccess
                                 bodyTree
                                 range
-                                (PlaceBinding.mutableSyntax bodyState receiverSyntax)
+                                mutableReceiver
                                 definition
                                 methodName.Text
 
@@ -7324,7 +7497,7 @@ module internal BodyBinding =
                                 builtins
                                 bodyTree
                                 range
-                                (PlaceBinding.mutableSyntax bodyState receiverSyntax)
+                                mutableReceiver
                                 definition
                                 methodName.Text
 
@@ -7350,23 +7523,19 @@ module internal BodyBinding =
                                 PlaceBinding.tryFixedArrayUnary
                                     bodyTree
                                     range
-                                    (PlaceBinding.mutableSyntax bodyState receiverSyntax)
+                                    mutableReceiver
                                     (BoundFlow.throughIndex receiver)
                                     methodName.Text
 
                         let arrayChecked =
-                            PlaceBinding.tryFixedArrayChecked
-                                bodyTree
-                                range
-                                (PlaceBinding.mutableSyntax bodyState receiverSyntax)
-                                methodName.Text
+                            PlaceBinding.tryFixedArrayChecked bodyTree range mutableReceiver methodName.Text
 
                         let mutationProblem =
                             StorageBinding.mutationProblem
                                 bodyTree
                                 range
                                 false
-                                (PlaceBinding.mutableSyntax bodyState receiverSyntax)
+                                mutableReceiver
                                 definition
                                 methodName.Text
 
@@ -7732,7 +7901,7 @@ module internal BodyBinding =
                              |> Result.toOption
                              |> Option.flatten
                              |> Option.exists (fun target -> target.ConcurrencyPrimitive = Some RuntimeScopeSpawn))
-                            && not (PlaceBinding.mutableSyntax bodyState receiverSyntax)
+                            && not mutableReceiver
                             ->
                             Error(diagnostic "SEM202" bodyTree range "Scope.Spawn requires a mutable scope")
                         | Some _, "Spawn" when
@@ -8235,7 +8404,17 @@ module internal BodyBinding =
                                       Type = builtins.Bool
                                       Origin = range })
                 | MatchExpression(subjectSyntax, arms, _) ->
-                    match bindWithoutExpected bindExpression subjectSyntax with
+                    match
+                        bindWithoutExpected bindExpression subjectSyntax
+                        |> Result.bind (fun subject ->
+                            if patternBorrowsField true subjectSyntax subject (arms |> List.map _.Pattern) then
+                                bindExpected
+                                    (bodyRequestBuiltinApplication BuiltinView subject.Type)
+                                    bindExpression
+                                    subjectSyntax
+                            else
+                                Ok subject)
+                    with
                     | Error problem -> Error problem
                     | Ok subject when isBox subject.Type ->
                         Error(diagnostic "SEM153" bodyTree range "Box match subject requires owner provenance")
@@ -8376,6 +8555,15 @@ module internal BodyBinding =
                                             arm.Range
                                             "sealed aggregate pattern extraction is module-owned"
                                     )
+                                elif PlaceBinding.isView (tryDefinition subject.Type) && patternHasTake arm.Pattern then
+                                    // A borrowed subject lends its payloads (BA10); it has none to give.
+                                    Error(
+                                        diagnostic
+                                            "SEM207"
+                                            bodyTree
+                                            arm.Range
+                                            "explicit pattern take requires an owned scrutinee"
+                                    )
                                 else
                                     bindPattern subject.Type true arm.Pattern
                                     |> Result.bind (fun pattern ->
@@ -8413,6 +8601,13 @@ module internal BodyBinding =
                                     | _ -> ()
 
                                 let condition = arm.Condition |> Option.map bindCondition
+
+                                condition
+                                |> Option.iter (
+                                    Result.iter (fun value ->
+                                        retireMatchedOwners false value.Origin (matchedOwners value))
+                                )
+
                                 let afterCondition = availability outer
 
                                 let negatedConditionBindings =
@@ -10077,13 +10272,28 @@ module internal BodyBinding =
                             None
                         else
                             let negativeBindings = not negatedPatternLocals.IsEmpty
+                            let owners = matchedOwners condition
 
                             if negativeBindings then
                                 restoreLocals before
 
+                            // A sole positive `is` moves its owned subject only where it matches:
+                            // in the guarded branch. Any other condition shape may leave the
+                            // subject moved on either edge, so both branches see it retired.
+                            let matchedOnly =
+                                match PlaceBinding.conditionPattern condition with
+                                | Choice1Of2(_, _, negated) -> not negated
+                                | Choice2Of2 _ -> false
+
+                            if not matchedOnly then
+                                retireMatchedOwners false condition.Origin owners
+
                             let initial = availability before
                             let initialUses = bodyState.ArmedUses
                             let initialRetirements = retirements before
+
+                            if matchedOnly then
+                                retireMatchedOwners true condition.Origin owners
 
                             let boundTrue =
                                 bindPatternStatements
@@ -10279,6 +10489,7 @@ module internal BodyBinding =
 
                             None
                         else
+                            let owners = matchedOwners condition
                             let afterConditionRetirements = retirements before
 
                             BodyState.checkLoopCondition
@@ -10288,6 +10499,10 @@ module internal BodyBinding =
                                 beforeUses
                                 beforeRetirements
                                 afterConditionRetirements
+
+                            // The pattern matches only where the body runs: the owner is
+                            // retired there, and the loop rule sees a body retirement.
+                            retireMatchedOwners true condition.Origin owners
 
                             let boundBody =
                                 bindPatternStatements

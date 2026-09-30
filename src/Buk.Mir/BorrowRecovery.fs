@@ -620,20 +620,28 @@ module internal BorrowRecovery =
                 | Some { Kind = MirShared payload }
                 | Some { Kind = MirBox payload } -> paths visiting payload
                 | Some definition ->
+                    // A struct holds an owner in a field, a union in a case payload (WC-13).
                     let found = ResizeArray<PlaceProjection list>()
-                    let mutable fields = definition.Fields
 
-                    while not state.Cutoff && not fields.IsEmpty do
-                        let field = fields.Head
-                        fields <- fields.Tail
-                        let mutable nested = paths visiting field.Type
+                    let mutable members =
+                        (definition.Fields
+                         |> List.map (fun field -> FieldProjection field.FieldId, field.Type))
+                        @ (definition.Cases
+                           |> List.collect (fun case ->
+                               case.Fields
+                               |> List.map (fun field -> CaseFieldProjection(case.CaseId, field.FieldId), field.Type)))
+
+                    while not state.Cutoff && not members.IsEmpty do
+                        let projection, memberType = members.Head
+                        members <- members.Tail
+                        let mutable nested = paths visiting memberType
 
                         while not state.Cutoff && not nested.IsEmpty do
                             let path = nested.Head
                             nested <- nested.Tail
 
                             if chargeOwnerPaths (1 + path.Length) then
-                                found.Add(FieldProjection field.FieldId :: path)
+                                found.Add(projection :: path)
 
                     found |> Seq.toList
                 | None -> []
@@ -679,6 +687,39 @@ module internal BorrowRecovery =
             repeated
 
 
+    // The field value a product holds on a selected path, with the rest of the path.
+    let private selectedProductField (fields: (FieldId * MirValue) list) selection =
+        match selection with
+        | FieldProjection field :: rest ->
+            fields
+            |> List.tryFind (fun (candidate, _) -> candidate = field)
+            |> Option.map (fun (_, nested) -> rest, nested)
+        | _ -> None
+
+    // The payload a case value holds on a selected path: the nested value with the rest of
+    // the path when the value is the selected case (WC-13), no value when it is another
+    // case of the union (that case holds no owner on this path), and no answer for a path
+    // that does not select a case payload.
+    let private selectedCasePayload
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        typeId
+        caseId
+        (payload: MirValue list)
+        selection
+        =
+        match selection with
+        | CaseFieldProjection(selected, field) :: rest when selected = caseId ->
+            Map.tryFind typeId typeDefinitions
+            |> Option.bind (fun definition -> definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId))
+            |> Option.filter (fun case -> case.Fields.Length = payload.Length)
+            |> Option.bind (fun case ->
+                List.zip case.Fields payload
+                |> List.tryFind (fun (candidate, _) -> candidate.FieldId = field))
+            |> Option.map (fun (_, nested) -> Some(rest, nested))
+            |> Option.orElseWith (fun () -> invalidOp "a case value does not match its case definition")
+        | CaseFieldProjection _ :: _ -> Some None
+        | _ -> None
+
     let internal stableOwnerSources (context: BorrowRecoveryFacts) repeatedAllocations at root selection =
         let function' = context.Function
         let graphFor = graphFor context.Boundary context.FunctionPoints context.Graphs
@@ -711,16 +752,15 @@ module internal BorrowRecovery =
                 | MirOpaquePack(_, nested) -> resolve visiting at fallback selection nested
                 | MirField(nested, field) -> resolve visiting at fallback (FieldProjection field :: selection) nested
                 | MirProduct(_, fields) ->
-                    match selection with
-                    | FieldProjection field :: rest ->
-                        fields
-                        |> List.tryPick (fun (candidate, nested) ->
-                            if candidate = field then
-                                Some(resolve visiting at fallback rest nested)
-                            else
-                                None)
-                        |> Option.flatten
-                    | _ -> None
+                    selectedProductField fields selection
+                    |> Option.bind (fun (rest, nested) -> resolve visiting at fallback rest nested)
+                | MirCasePayload(nested, case, field, _) ->
+                    resolve visiting at fallback (CaseFieldProjection(case, field) :: selection) nested
+                | MirSumCase(typeId, caseId, payload) ->
+                    match selectedCasePayload typeDefinitions typeId caseId payload selection with
+                    | Some(Some(rest, nested)) -> resolve visiting at fallback rest nested
+                    | Some None -> Some []
+                    | None -> None
                 | MirLoadLocal local when not (Set.contains (at, local, selection) visiting) ->
                     let source =
                         { Root = local
