@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A view struct field narrowed in place and the struct returned whole (RELATION-INFER-
+// REASSIGN-001).
+module Main;
+view struct W { S: Span[u8]; }
+func Narrow(param: W): W
+{
+    var w = param;
+    w.S = w.S[1..];
+    return w;
+}
+export func Main(): i32
+{
+    let a: [u8; 4] = [1; 4];
+    return i32.Truncate(Narrow(W { S: a.AsSpan() }).S.Count()) + 39;
+}

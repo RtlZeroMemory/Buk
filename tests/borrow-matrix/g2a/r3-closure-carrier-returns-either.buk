@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A var that a closure writes by Change holds every other capture of that closure too.
+module Main;
+func Carry(left: Span[u8], right: Span[u8]): Span[u8]
+{
+    var chosen = left;
+    var swap: scoped func change() = [change chosen, right] || { chosen = right; };
+    swap();
+    return chosen;
+}
+export func Main(): i32
+{
+    let a: [u8; 2] = [1; 2];
+    let b: [u8; 42] = [1; 42];
+    return i32.Truncate(Carry(a.AsSpan(), b.AsSpan()).Count());
+}

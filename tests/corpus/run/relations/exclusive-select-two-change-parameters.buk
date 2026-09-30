@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// An exclusive view selected from two Change parameters under a stated any-source
+// relation (RE1).
+module Main;
+import Std.Kernel.{Range};
+func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Choose(change left: MutableSpan[u8], change right: MutableSpan[u8], pick: bool): MutableSpan[u8]
+    [relation result = .ExclusiveFrom(left, right)]
+{
+    var chosen = (change left)[0..1];
+    if pick { chosen = (change right)[0..1]; }
+    return chosen;
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [40; 4];
+    var b: [u8; 4] = [40; 4];
+    var l = a.AsMutableSpan();
+    var r = b.AsMutableSpan();
+    var c = Choose(change l, change r, true);
+
+    Poke(change c);
+    return i32.Truncate(c.Count()) + 41;
+}

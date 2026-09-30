@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: accept 39
+// R3 review F3: MIR061 'callback store origin is not admitted' on the R3 branch.
+module Main;
+import Std.Kernel.{Range};
+func Read(s: MutableSpan[u8]): i32 { return i32.Truncate(s.Count()) + 38; }
+func F(change a: MutableSpan[u8], change b: MutableSpan[u8]): MutableSpan[u8]
+{
+    var t = (change a)[0..1];
+    var sw: scoped func change() = [change t, change b] || { t = (change b)[0..1]; };
+    sw();
+    return t;
+}
+export func Main(): i32
+{
+    var x: [u8; 4] = [1; 4];
+    var y: [u8; 4] = [1; 4];
+    var a = x.AsMutableSpan();
+    var b = y.AsMutableSpan();
+    let r = F(change a, change b);
+    return Read(r);
+}

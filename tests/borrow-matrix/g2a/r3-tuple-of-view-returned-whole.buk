@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A tuple holding a span returned whole keeps the backing of its source (the owner of
+// IE-18).
+module Main;
+func Id(t: (Span[u8], u8)): (Span[u8], u8) { return t; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [1; 4];
+    let n0: u8 = 38;
+    let t = (a.AsSpan(), n0);
+    let (s, n) = Id(t);
+    return i32.Truncate(s.Count()) + i32.From(n);
+}

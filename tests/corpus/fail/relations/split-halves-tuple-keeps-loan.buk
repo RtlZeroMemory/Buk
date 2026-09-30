@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 16:5
+// Twin of the returned split halves: the source array stays loaned while a half is
+// live.
+module Main;
+func Halves(v: MutableSpan[u8]): (MutableSpan[u8], MutableSpan[u8]) { return v.SplitAtMut(2); }
+func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+export func Main(): i32
+{
+    var a: [u8; 4] = [21; 4];
+    let m = a.AsMutableSpan();
+    var (l, r) = Halves(m);
+    a[0] = 1;
+    Poke(change l);
+    return 42;
+}

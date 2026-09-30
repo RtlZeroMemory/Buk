@@ -1,0 +1,25 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// The valid neighbour: the result is read before the write.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct W
+{
+    A: Span[u8]; B: Span[u8];
+    func Shift(change self) { self.A = self.B; }
+}
+func F(left: Span[u8], right: Span[u8]): Span[u8]
+{
+    var w = W { A: left, B: right };
+    w.Shift();
+    return w.A;
+}
+export func Main(): i32
+{
+    let a: [u8; 4] = [1; 4];
+    var b: [u8; 4] = [42; 4];
+    let r = F(a.AsSpan(), b.AsSpan());
+    let got = First(r);
+    b[0] = 7;
+    return i32.From(got);
+}

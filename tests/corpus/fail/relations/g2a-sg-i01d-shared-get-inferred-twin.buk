@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+module Main;
+struct Cell { Value: i32; }
+func Direct(owner: Shared[Cell]): View[Cell] { return owner.Get(); }
+func Drop(take owner: Shared[Cell]) { use x = take owner; }
+export func Main(in storage: Allocator): i32
+{
+    use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+    let v = Direct(owner);
+    Drop(take owner);
+    return v.Value;
+}

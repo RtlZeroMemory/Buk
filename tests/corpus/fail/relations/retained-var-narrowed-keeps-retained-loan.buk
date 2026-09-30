@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 16:5
+// A var that a call retains a view into, narrowed and returned, keeps the loan of the
+// retained view (wrong code, exit 7, before RELATION-ICE-001).
+module Main;
+func Keep(change s: Span[u8], take q: Span[u8]) { s = q; }
+func F(a: Span[u8], q: Span[u8]): Span[u8] { var s = a; Keep(change s, q); return s[1..]; }
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let x: [u8; 4] = [1; 4];
+    var b: [u8; 4] = [42; 4];
+    let r = F(x.AsSpan(), b.AsSpan());
+    b[1] = 7;
+    return i32.From(First(r));
+}

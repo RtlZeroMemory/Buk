@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// WC-15, exclusive form.
+module Main;
+import Std.Kernel.{Range};
+func Read(s: MutableSpan[u8]): i32 { return i32.Truncate(s.Count()) + 38; }
+view struct W { A: MutableSpan[u8]; B: MutableSpan[u8]; }
+func SwapFields(change w: W) { let t = w.A; w.A = w.B; w.B = t; }
+func F(change a: MutableSpan[u8], change b: MutableSpan[u8]): MutableSpan[u8]
+{
+    var w = W { A: (change a)[0..1], B: (change b)[0..2] };
+    SwapFields(change w);
+    return w.A;
+}
+export func Main(): i32
+{
+    var x: [u8; 4] = [1; 4];
+    var y: [u8; 4] = [1; 4];
+    var a = x.AsMutableSpan();
+    var b = y.AsMutableSpan();
+    let r = F(change a, change b);
+    y[0] = 7;
+    return Read(r);
+}

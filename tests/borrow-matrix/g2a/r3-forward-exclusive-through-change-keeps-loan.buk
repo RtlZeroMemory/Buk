@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Twin of the exclusive forwarding: the source stays exclusively loaned while the
+// result is live.
+module Main;
+func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func First(change m: MutableSpan[u8]): MutableSpan[u8] { let (l, r) = m.SplitAtMut(2); return l; }
+func Fwd(change m: MutableSpan[u8]): MutableSpan[u8] { return First(change m); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    var r = Fwd(change m);
+    Poke(change m);
+    Poke(change r);
+    return 42;
+}

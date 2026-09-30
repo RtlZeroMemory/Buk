@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+view struct H { View: Span[u8]; }
+func Keep(change h: H, take s: Span[u8]) { h.View = s; }
+func F(a: Span[u8]): Span[u8] { var h = H { View: a }; Keep(change h, a); return h.View; }
+export func Main(): i32
+{
+    let x: [u8; 42] = [1; 42];
+    return i32.Truncate(F(x.AsSpan()).Count());
+}

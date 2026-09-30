@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// The same view of a Shared owner without a stated relation: inference gives it
+// (RELATION-ICE-001).
+module Main;
+struct Cell { Value: i32; }
+func Direct(owner: Shared[Cell]): View[Cell] { return owner.Get(); }
+export func Main(in storage: Allocator): i32
+{
+    use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+    let v = Direct(owner).Value;
+    return v;
+}
