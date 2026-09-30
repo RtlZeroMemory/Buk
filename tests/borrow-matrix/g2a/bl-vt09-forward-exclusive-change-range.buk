@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+import Std.Kernel.{Range};
+func First(change m: MutableSpan[u8]): MutableSpan[u8] { return (change m)[0..2]; }
+func Fwd(change m: MutableSpan[u8]): MutableSpan[u8] { return First(change m); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    let r = Fwd(change m);
+    return i32.Truncate(r.Count()) + 40;
+}

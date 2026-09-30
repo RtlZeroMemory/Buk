@@ -1,0 +1,32 @@
+// deps: Std.Kernel, Std.Sync
+// expect-verdict: accept 42
+// An exclusive result stored twice, with a Change pass into a lock between the stores,
+// is exclusive from its source alone (a false SEM351 before RELATION-ICE-001, which
+// dropped the guard that let only lock primitives pass a place by Change beside an
+// exclusive result).
+module Main;
+import Std.Kernel.{Range};
+import Std.Sync.{Mutex};
+struct Cell { Value: i32; }
+func Pick(change a: MutableSpan[u8], change lock: Mutex[Cell]): MutableSpan[u8]
+{
+    var t = (change a)[0..1];
+    use guard = lock.Lock();
+    t = (change a)[1..3];
+    return t;
+}
+func Run(take incoming: Mutex[Cell]): i32
+{
+    use lock = take incoming;
+    var bytes: [u8; 4] = [1; 4];
+    var a = bytes.AsMutableSpan();
+    let t = Pick(change a, change lock);
+    return i32.Truncate(t.Count()) + 40;
+}
+export func Main(): i32
+{
+    return match Mutex[Cell].Create(Cell { Value: 0 }) {
+        .Created(lock) => Run(take lock),
+        .NotCreated(failure) => 1,
+    };
+}

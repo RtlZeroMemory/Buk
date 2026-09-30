@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 22:5
+// Twin of the exclusive any-source selection: both sources stay exclusively loaned.
+module Main;
+import Std.Kernel.{Range};
+func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Choose(change left: MutableSpan[u8], change right: MutableSpan[u8], pick: bool): MutableSpan[u8]
+    [relation result = .ExclusiveFrom(left, right)]
+{
+    var chosen = (change left)[0..1];
+    if pick { chosen = (change right)[0..1]; }
+    return chosen;
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [40; 4];
+    var b: [u8; 4] = [40; 4];
+    var l = a.AsMutableSpan();
+    var r = b.AsMutableSpan();
+    var c = Choose(change l, change r, true);
+    Poke(change r);
+    Poke(change c);
+    return 42;
+}

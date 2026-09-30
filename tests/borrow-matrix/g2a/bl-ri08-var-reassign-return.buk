@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+func Pick(a: Span[u8], b: Span[u8]): Span[u8]
+{
+    var s = a;
+    let n = s.Count();
+    s = b;
+    return s;
+}
+export func Main(): i32
+{
+    let x: [u8; 2] = [1; 2];
+    let y: [u8; 42] = [1; 42];
+    return i32.Truncate(Pick(x.AsSpan(), y.AsSpan()).Count());
+}
