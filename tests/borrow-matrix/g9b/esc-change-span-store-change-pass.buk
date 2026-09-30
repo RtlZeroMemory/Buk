@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// A copy stored out of a Change parameter cannot be lent on by a Change pass of its carrier (fail-closed; accepted before the fix).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Use(change v: Holder) { W(v.Span); }
+func F(change c: Holder, take x: Holder) { x.Span = c.Span; Use(change x); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var o = Holder { Span: a.AsMutableSpan() }; var x0 = Holder { Span: b.AsMutableSpan() }; F(change o, take x0);
+    return i32.From(a[0]);
+}

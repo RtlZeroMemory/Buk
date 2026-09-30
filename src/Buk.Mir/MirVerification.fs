@@ -1084,9 +1084,22 @@ module internal MirVerification =
                 cleanupFlowProblem
                 |> Option.map (InvariantViolation >> Error)
                 |> Option.defaultWith (fun () ->
-                    effectiveFunctions
-                    |> List.map verifyFunction
-                    |> List.tryFind Result.isError
+                    let problems =
+                        effectiveFunctions
+                        |> List.map verifyFunction
+                        |> List.choose (function
+                            | Error problem -> Some problem
+                            | Ok() -> None)
+
+                    // A rejected source function can leave a caller's facts incomplete, so
+                    // the user's located diagnostic is reported before another function's
+                    // invariant failure. The program is rejected either way.
+                    problems
+                    |> List.tryFind (function
+                        | SourceViolation _ -> true
+                        | InvariantViolation _ -> false)
+                    |> Option.orElse (List.tryHead problems)
+                    |> Option.map Error
                     |> Option.defaultValue (Ok()))
                 |> Result.bind (fun () ->
                     if constantFailures.Count = 0 then

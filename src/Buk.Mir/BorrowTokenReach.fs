@@ -4,7 +4,9 @@
 // Views a MIR function's parameters, locals, stores and values as TokenReach's holders,
 // stores and steps, and finds the first use that needs write authority from a token
 // whose reach is shared: a Look pass or capture, an exclusive split, GetMutChecked,
-// GetDisjointMut, subslice or mutable iteration, and a field store through a MutView.
+// GetDisjointMut, subslice or mutable iteration, a field store through a MutView, and
+// an escape (a result, a failure value, a Take pass or a Change pass) of a value that
+// holds a token borrowed from the caller.
 // Why and how:
 // MIR is the only producer of the user's SEM202 for a downgrade (BORROW-OWNERS-003,
 // D-1). It runs on every checked function, generic instances included, whose
@@ -198,10 +200,13 @@ module internal BorrowTokenReach =
             function'.Parameters
             |> List.map (fun parameter ->
                 parameter.LocalId,
-                if parameter.Mode = Look && not (writeToken parameter.Type) then
-                    TokenHolder.LookHolder
+                if writeToken parameter.Type then
+                    TokenHolder.UniqueHolder
                 else
-                    TokenHolder.UniqueHolder)
+                    match parameter.Mode with
+                    | Look -> TokenHolder.LookHolder
+                    | Change -> TokenHolder.LentHolder
+                    | Take -> TokenHolder.UniqueHolder)
             |> Map.ofList
 
         let instructions = function'.Blocks |> List.collect _.Instructions
@@ -256,11 +261,15 @@ module internal BorrowTokenReach =
                     | Some(MirInstructionStore.WholeLocal(local, value)) ->
                         [ { Local = local
                             Value = value
-                            Moves = transferMoves value || Set.contains (block.Id, index) aggregateProjectionStores } ]
+                            Moves = transferMoves value || Set.contains (block.Id, index) aggregateProjectionStores
+                            Token = writeToken value.Type
+                            Place = false } ]
                     | Some(MirInstructionStore.SnapshotLocal(local, value)) ->
                         [ { Local = local
                             Value = value
-                            Moves = false } ]
+                            Moves = false
+                            Token = writeToken value.Type
+                            Place = false } ]
                     | Some(MirInstructionStore.Field(local, _, value)) ->
                         roots
                             { Kind = MirLoadLocal local
@@ -269,31 +278,38 @@ module internal BorrowTokenReach =
                         |> List.map (fun target ->
                             { Local = target
                               Value = value
-                              Moves = transferMoves value })
+                              Moves = transferMoves value
+                              Token = writeToken value.Type
+                              Place = true })
                     | None -> []))
             // A copied value cannot contain a MoveOnly write token. Its destination
             // storage is independent even when read-only descriptors retain backing.
             |> List.filter (fun store -> not (isCopy store.Value.Type))
           Step = step typeDefinitions blocks isCopy }
 
-    // A value that needs write authority from the token it reads: any pass (or capture)
+    // A use that needs write authority from the tokens a value reads, to write through one
+    // (TokenUse.Write) or to leave with them (TokenUse.Escape): any pass (or capture)
     // of a token, since a Look pass lends it exclusively (OD2b, D-2) and a Change or
     // Take pass gives its write authority, and the compiler's exclusive operations on a
     // MutableSpan.
-    let private writeUse typeDefinitions (value: MirValue) =
+    let private writeUse typeDefinitions isCopy (value: MirValue) =
         let writeToken = MirParameterPassing.writeToken typeDefinitions
 
         match value.Kind with
-        | MirPass(_, _, _, _, passed) when writeToken passed.Type -> Some passed
+        | MirPass(_, _, _, _, passed) when writeToken passed.Type -> Some(TokenUse.Write passed)
         | MirPass(_, Change, _, _, passed) when
             BorrowPlaces.values passed
             |> List.exists (fun nested -> mutView typeDefinitions nested.Type)
             ->
-            Some passed
+            Some(TokenUse.Write passed)
         | MirUnary(MirMutableSpanMut, operand)
         | MirBinary(operand, (MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirMutableSpanGetMutChecked), _) ->
-            Some operand
-        | MirBinary(operand, MirMutableSpanSlice, _) when writeToken value.Type -> Some operand
+            Some(TokenUse.Write operand)
+        | MirBinary(operand, MirMutableSpanSlice, _) when writeToken value.Type -> Some(TokenUse.Write operand)
+        // A value that leaves with its holder's authority: a Take pass gives the value
+        // away and a Change pass lends its write (a `change self` receiver included). A
+        // result and a failure value are the terminator's escapes.
+        | MirPass(_, (Take | Change), _, _, passed) when not (isCopy passed.Type) -> Some(TokenUse.Escape passed)
         | _ -> None
 
     /// The first use in block order that needs write authority from a downgraded token:
@@ -316,10 +332,23 @@ module internal BorrowTokenReach =
             | TokenReach.Shared source -> Some(BorrowPlaces.place typeDefinitions [] value |> Option.map _.Root, source)
             | TokenReach.Direct -> None
 
+        // An escape carries a holder's tokens out of the function. A token the caller
+        // still owns (read through a Look parameter, a View or a Span, or copied out of a
+        // Change parameter's place) holds no write authority to carry; an owned immutable
+        // local gives its token away (BF-G4A).
+        let escaping (value: MirValue) =
+            TokenReach.escape view facts value
+            |> Option.map (fun source -> BorrowPlaces.place typeDefinitions [] value |> Option.map _.Root, source)
+
+        let decide use' =
+            match use' with
+            | TokenUse.Write value -> shared value
+            | TokenUse.Escape value -> escaping value
+
         let valueUse roots =
             roots
             |> List.collect BorrowPlaces.values
-            |> List.tryPick (writeUse typeDefinitions >> Option.bind shared)
+            |> List.tryPick (writeUse typeDefinitions isCopy >> Option.bind decide)
 
         let localTypes = localTypes function'
 
@@ -341,9 +370,12 @@ module internal BorrowTokenReach =
             | Some(MirCheckedBinaryFailure(left, operation, right, resultType, _, _, _, _, _, _, _)) ->
                 writeUse
                     typeDefinitions
+                    isCopy
                     { Kind = MirBinary(left, operation, right)
                       Type = resultType }
-                |> Option.bind shared
+                |> Option.bind decide
+            | Some(MirReturn value)
+            | Some(MirFail value) when not (isCopy value.Type) -> escaping value
             | _ -> None
 
         function'.Blocks

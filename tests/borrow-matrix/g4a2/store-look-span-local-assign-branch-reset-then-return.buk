@@ -1,6 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM202|SEM207
-// known-failure: internal-error HIR027 the binder flag is source-ordered and sees only binder transfers; the exact rule is a TokenReach escape use (BORROW-FIX-G9B)
+// expect-verdict: reject SEM207
 // A whole-local assignment in a sibling branch does not clear a token assigned from a Look holder.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

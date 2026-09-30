@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM117
+// known-failure: internal-error MIR056 a write-token projection of an owned holder as a literal component (G4b)
+// An aggregate built from a Take holder's MutView moves it: the source holder cannot write again.
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+view struct DeepV { Inner: HV; }
+func F(take t: HV) { var y = HV { Slot: t.Slot }; t.Slot.X = 8; y.Slot.X = 7; }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    var qs: [P; 2] = [P { X: 1 }; 2];
+    var m = ps.AsMutableSpan();
+    var q = qs.AsMutableSpan();
+    F(HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } });
+    return i32.From(ps[0].X);
+}

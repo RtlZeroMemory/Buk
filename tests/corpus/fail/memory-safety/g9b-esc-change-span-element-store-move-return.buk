@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// A Change holder's token stored into an element of an owned array that leaves through a move (accepted with two writers before the fix).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func F(change c: Holder, take xs: [MutableSpan[u8]; 1]): [MutableSpan[u8]; 1] { xs[0] = c.Span; var ys = xs; return ys; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var o = Holder { Span: a.AsMutableSpan() }; var r = F(change o, [b.AsMutableSpan()]); W(r[0]); W(o.Span);
+    return i32.From(a[0]);
+}

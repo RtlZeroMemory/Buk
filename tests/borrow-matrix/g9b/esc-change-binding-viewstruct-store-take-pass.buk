@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// A binding of a Change view struct's field, its token stored into a holder that a Take pass gives away.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+view struct HS { Span: MutableSpan[u8]; }
+view struct WS { Inner: HS; }
+func Eat(take v: HS) { W(v.Span); }
+func F(change w: WS, take c: HS) { let hv = w.Inner; c.Span = hv.Span; Eat(take c); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var w = WS { Inner: HS { Span: a.AsMutableSpan() } }; var c = HS { Span: b.AsMutableSpan() }; F(change w, take c);
+    return i32.From(a[0]);
+}

@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM207
+// A token local that was assigned a Look holder's token stays borrowed after a later owned assignment.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+struct Two { Span: MutableSpan[u8]; Other: MutableSpan[u8]; }
+func F(h: Holder, take s: MutableSpan[u8], take t: MutableSpan[u8]): MutableSpan[u8] { s = h.Span; s = t; return s; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    var c2: [u8; 4] = [1; 4];
+    var r = F(h, b.AsMutableSpan(), c2.AsMutableSpan()); W(r);
+    return i32.From(a[0]);
+}

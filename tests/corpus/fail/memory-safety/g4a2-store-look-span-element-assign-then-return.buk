@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM207
+// expect-error: SEM202
 // An array that stored a Look holder's token in an element cannot be returned.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

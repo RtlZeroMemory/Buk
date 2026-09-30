@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// A holder that stored a Look holder's MutView cannot be returned.
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+view struct DeepV { Inner: HV; }
+func F(take c: HV, h: HV): HV { c.Slot = h.Slot; return c; }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    var qs: [P; 2] = [P { X: 1 }; 2];
+    var m = ps.AsMutableSpan();
+    var q = qs.AsMutableSpan();
+    var r = F(HV { Slot: match q.GetMutChecked(0) { .Some(x) => x, .None => trap, } }, HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } }); r.Slot.X = 7;
+    return i32.From(ps[0].X);
+}

@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// A holder that stored a Take holder's token lends its write by Change.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+struct Two { Span: MutableSpan[u8]; Other: MutableSpan[u8]; }
+func G(change x: Holder) { W(x.Span); }
+func F(take t: Holder, take x: Holder) { x.Span = t.Span; G(change x); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    F(Holder { Span: a.AsMutableSpan() }, Holder { Span: b.AsMutableSpan() });
+    return i32.From(a[0]) + 35;
+}

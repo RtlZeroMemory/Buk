@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 7
+// A Change parameter's token is written in place; the owned holder leaves through a move without a copy of it.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func F(change d: Deep, take x: Holder): Holder { W(d.Inner.Span); var y = x; return y; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var d = Deep { Inner: Holder { Span: a.AsMutableSpan() } }; var x0 = Holder { Span: b.AsMutableSpan() }; var r = F(change d, take x0); W(r.Span);
+    return i32.From(a[0]);
+}

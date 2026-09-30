@@ -28,6 +28,10 @@ type SharedDowngradeTests() =
         $"export func Main(): i32 {{ var a: [u8; 4] = [42; 4]; {body} return i32.From(a[0]); }}"
 
     static let lookHolder = main "let h = Holder { Span: a.AsMutableSpan() }; F(h);"
+
+    static let escapeMain body =
+        main ("var b: [u8; 4] = [1; 4]; let h = Holder { Span: a.AsMutableSpan() }; " + body)
+
     static let changeHolder = main "var h = Holder { Span: a.AsMutableSpan() }; F(change h);"
 
     // Each body is (declarations, admitted): a downgrade and its positive neighbour.
@@ -65,11 +69,32 @@ type SharedDowngradeTests() =
              + changeHolder
              true |]
           // Aggregate constructors carry non-Copy token reach into unique locals.
-          // The downgrade comes from an immutable local holder: a holder that stores a Look
-          // holder's token is a borrowed binding, which the binder never moves (SEM207).
+          // A field store out of an owned `let` holder moves the token (BORROW-FIX-G9B); out
+          // of a Look holder it is a downgrade, which the constructors carry.
           [| "struct Wrapped { Value: Holder; } struct Envelope { Inner: Wrapped; } func F(take token: MutableSpan[u8]) { let source = Holder { Span: token }; var b: [u8; 1] = [1]; var inner = Holder { Span: b.AsMutableSpan() }; inner.Span = source.Span; var wrapped = Wrapped { Value: inner }; var outer = Envelope { Inner: wrapped }; W(outer.Inner.Value.Span); } "
              + main "var token = a.AsMutableSpan(); F(take token);"
+             true |]
+          [| "struct Wrapped { Value: Holder; } struct Envelope { Inner: Wrapped; } func F(source: Holder) { var b: [u8; 1] = [1]; var inner = Holder { Span: b.AsMutableSpan() }; inner.Span = source.Span; var wrapped = Wrapped { Value: inner }; var outer = Envelope { Inner: wrapped }; W(outer.Inner.Value.Span); } "
+             + lookHolder
              false |]
+          // An escape of a holder that stored a Look holder's token: a result, a Take pass
+          // and a Change pass (BORROW-FIX-G9B); a Take holder's token leaves with its write.
+          [| "func F(h: Holder, take x: Holder): Holder { x.Span = h.Span; return x; } "
+             + escapeMain "var r = F(h, Holder { Span: b.AsMutableSpan() }); W(r.Span);"
+             false |]
+          [| "func Sink(take x: Holder) { W(x.Span); } func F(h: Holder, take x: Holder) { x.Span = h.Span; Sink(take x); } "
+             + escapeMain "F(h, Holder { Span: b.AsMutableSpan() });"
+             false |]
+          [| "func G(change x: Holder) { W(x.Span); } func F(h: Holder, take x: Holder) { x.Span = h.Span; G(change x); } "
+             + escapeMain "F(h, Holder { Span: b.AsMutableSpan() });"
+             false |]
+          [| "func G(change x: Holder) { W(x.Span); } func F(h: Holder, take x: Holder, c: bool): Holder { if c { G(change x); } x.Span = h.Span; return match c { true => x, false => x, }; } "
+             + escapeMain "var r = F(h, Holder { Span: b.AsMutableSpan() }, false); W(r.Span);"
+             false |]
+          [| "func G(change x: Holder) { W(x.Span); } func F(take t: Holder, take x: Holder): Holder { x.Span = t.Span; G(change x); return x; } "
+             + main
+                 "var b: [u8; 4] = [1; 4]; var r = F(Holder { Span: a.AsMutableSpan() }, Holder { Span: b.AsMutableSpan() }); W(r.Span);"
+             true |]
           [| "struct Wrapped { Value: Holder; } struct Envelope { Inner: Wrapped; } func F(take token: MutableSpan[u8]) { var inner = Holder { Span: token }; var wrapped = Wrapped { Value: inner }; var outer = Envelope { Inner: wrapped }; W(outer.Inner.Value.Span); } "
              + main "var token = a.AsMutableSpan(); F(take token);"
              true |]

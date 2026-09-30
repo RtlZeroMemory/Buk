@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// A holder that stored a Take holder's MutView may be returned and written through.
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+view struct DeepV { Inner: HV; }
+func F(take c: HV, take t: HV): HV { c.Slot = t.Slot; return c; }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    var qs: [P; 2] = [P { X: 1 }; 2];
+    var m = ps.AsMutableSpan();
+    var q = qs.AsMutableSpan();
+    var r = F(HV { Slot: match q.GetMutChecked(0) { .Some(x) => x, .None => trap, } }, HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } }); r.Slot.X = 7;
+    return i32.From(ps[0].X) + 35;
+}

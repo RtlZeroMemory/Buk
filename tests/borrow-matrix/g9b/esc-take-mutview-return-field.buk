@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// A MutView stored from a Look holder cannot be returned out of its new holder.
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+view struct DeepV { Inner: HV; }
+func F(take c: HV, h: HV): MutView[P] { c.Slot = h.Slot; return c.Slot; }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    var qs: [P; 2] = [P { X: 1 }; 2];
+    var m = ps.AsMutableSpan();
+    var q = qs.AsMutableSpan();
+    var v = F(HV { Slot: match q.GetMutChecked(0) { .Some(x) => x, .None => trap, } }, HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } }); v.X = 7;
+    return i32.From(ps[0].X);
+}

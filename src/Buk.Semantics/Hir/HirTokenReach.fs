@@ -3,7 +3,8 @@
 // What it does:
 // Views a HIR body's parameters, `let`/`use` locals, stores, pattern bindings and
 // expressions as TokenReach's holders, stores and steps, and finds the first use that
-// needs write authority from a token whose reach is shared.
+// needs write authority from a token whose reach is shared, an escape of a value that
+// holds a caller-borrowed token included.
 // Why and how:
 // HIR verification runs before MIR, so on source HIR the user's SEM202 comes from MIR
 // (BorrowTokenReach). HIR re-derives the same fact only on imported executable-capsule
@@ -145,10 +146,13 @@ module HirTokenReach =
             hirBody.Parameters
             |> List.map (fun parameter ->
                 parameter.LocalId,
-                if parameter.Mode = Look && not (writeToken parameter.Type) then
-                    TokenHolder.LookHolder
+                if writeToken parameter.Type then
+                    TokenHolder.UniqueHolder
                 else
-                    TokenHolder.UniqueHolder)
+                    match parameter.Mode with
+                    | Look -> TokenHolder.LookHolder
+                    | Change -> TokenHolder.LentHolder
+                    | Take -> TokenHolder.UniqueHolder)
             |> Map.ofList
 
         let declared =
@@ -236,19 +240,25 @@ module HirTokenReach =
                     Some
                         { Local = local
                           Value = value
-                          Moves = explicitMove value || tupleBindingLocals.Contains local }
+                          Moves = explicitMove value || tupleBindingLocals.Contains local
+                          Token = writeToken value.Type
+                          Place = false }
                 | HirAssignment(local, value, _)
                 | HirUse(_, local, _, value, _) ->
                     Some
                         { Local = local
                           Value = value
-                          Moves = explicitMove value }
+                          Moves = explicitMove value
+                          Token = writeToken value.Type
+                          Place = false }
                 | HirFieldAssignment(target, value, _) ->
                     projectionRoot target
                     |> Option.map (fun local ->
                         { Local = local
                           Value = value
-                          Moves = explicitMove value })
+                          Moves = explicitMove value
+                          Token = writeToken value.Type
+                          Place = true })
                 | _ -> None)
 
         // A complete pattern of a directly held local can transfer its contents. A
@@ -283,7 +293,9 @@ module HirTokenReach =
             |> List.map (fun (local, subject, moves) ->
                 { Local = local
                   Value = subject
-                  Moves = moves })
+                  Moves = moves
+                  Token = Map.tryFind local localTypes |> Option.exists writeToken
+                  Place = false })
 
         { Holder =
             fun local ->
@@ -298,9 +310,9 @@ module HirTokenReach =
             |> List.filter (fun store -> not (isCopy store.Value.Type))
           Step = step typeDefinitions isCopy }
 
-    // A value that needs write authority from the token it reads (BorrowTokenReach's
-    // uses, at HIR): any pass of a token, and the exclusive MutableSpan operations.
-    let private writeUse typeDefinitions (expression: HirExpression) =
+    // A use of a value that the downgrade decides (BorrowTokenReach's uses, at HIR): any
+    // pass of a token and the exclusive MutableSpan operations need write authority.
+    let private tokenUse typeDefinitions isCopy (expression: HirExpression) =
         let writeToken = HirTypeDefinition.writeToken typeDefinitions
 
         let rec containsToken (value: HirExpression) =
@@ -308,12 +320,16 @@ module HirTokenReach =
             || (HirExpression.children value |> List.exists containsToken)
 
         match expression.Kind with
-        | HirPass(_, _, _, _, passed) when writeToken passed.Type -> Some passed
-        | HirPass(_, Change, _, _, passed) when containsToken passed -> Some passed
+        | HirPass(_, _, _, _, passed) when writeToken passed.Type -> Some(TokenUse.Write passed)
+        | HirPass(_, Change, _, _, passed) when containsToken passed -> Some(TokenUse.Write passed)
         | HirUnary(HirMutableSpanMut, operand)
         | HirBinary(operand, (HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirMutableSpanGetMutChecked), _)
-        | HirMutableSpanGetDisjointMutChecked(operand, _, _, _, _, _) -> Some operand
-        | HirBinary(operand, HirMutableSpanSlice, _) when writeToken expression.Type -> Some operand
+        | HirMutableSpanGetDisjointMutChecked(operand, _, _, _, _, _) -> Some(TokenUse.Write operand)
+        | HirBinary(operand, HirMutableSpanSlice, _) when writeToken expression.Type -> Some(TokenUse.Write operand)
+        // A value that leaves with its holder's authority (BorrowTokenReach's escapes, at
+        // HIR): a Take or Change pass and a failure value. A result is a statement.
+        | HirPass(_, (Take | Change), _, _, passed) when not (isCopy passed.Type) -> Some(TokenUse.Escape passed)
+        | HirFail(_, value, _, _) when not (isCopy value.Type) -> Some(TokenUse.Escape value)
         | _ -> None
 
     // The MutViews a field assignment writes through: every MutView its target path
@@ -343,15 +359,26 @@ module HirTokenReach =
             | TokenReach.Shared source -> Some(use'.Origin, source)
             | TokenReach.Direct -> None
 
-        let fieldStores =
+        let escaping (use': HirExpression) (value: HirExpression) =
+            TokenReach.escape view facts value
+            |> Option.map (fun source -> use'.Origin, source)
+
+        // A field store through a downgraded MutView, and a result that carries a
+        // caller-borrowed token out.
+        let statementUses =
             statementsOf hirBody.Statements
             |> List.tryPick (function
                 | HirFieldAssignment(target, _, _) ->
                     storeTokens typeDefinitions target
                     |> List.tryPick (fun token -> shared target token)
+                | HirReturn(_, value, _) when not (isCopy value.Type) -> escaping value value
                 | _ -> None)
 
-        fieldStores
+        statementUses
         |> Option.orElseWith (fun () ->
             HirFacts.bodyExpressions hirBody
-            |> List.tryPick (fun expression -> writeUse typeDefinitions expression |> Option.bind (shared expression)))
+            |> List.tryPick (fun expression ->
+                tokenUse typeDefinitions isCopy expression
+                |> Option.bind (function
+                    | TokenUse.Write value -> shared expression value
+                    | TokenUse.Escape value -> escaping expression value)))

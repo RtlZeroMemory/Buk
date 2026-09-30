@@ -280,6 +280,7 @@ module internal MirSourceDiagnostics =
                         | SharedTokenSource.LookParameter -> "a Look parameter"
                         | SharedTokenSource.ImmutableLocal -> "an immutable local"
                         | SharedTokenSource.SharedView -> "a View or Span"
+                        | SharedTokenSource.ChangeParameter -> "a copy stored out of a Change parameter"
 
                     "SEM202",
                     $"shared access cannot lend a mutable view or span: {functionName} reaches the write token through {through}",

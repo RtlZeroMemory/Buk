@@ -39,6 +39,18 @@ module internal PlaceBinding =
         | BracketExpression(receiver, _, _) -> borrowedRoot state receiver
         | _ -> false
 
+    // A place rooted at a Change parameter: lent storage, which the body uses in place.
+    let rec changeParameterRoot (state: BodyBindingState) =
+        function
+        | NameExpression root when state.Locals.ContainsKey root.Text ->
+            let local = state.Locals[root.Text].Id
+
+            state.BodyParameters
+            |> List.exists (fun parameter -> parameter.LocalId = local && parameter.Mode = Change)
+        | MemberExpression(receiver, Some _, _) -> changeParameterRoot state receiver
+        | BracketExpression(receiver, _, _) -> changeParameterRoot state receiver
+        | _ -> false
+
     let wholeOwnerCandidate (state: BodyBindingState) =
         function
         | MemberExpression(NameExpression root, Some field, _) ->

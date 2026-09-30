@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// A token read through a binding of a Change parameter's field and stored into a holder that leaves through a move: the caller would hold two writers.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func W9(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(9); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func F(change d: Deep, take x: Holder): Holder { let i = d.Inner; x.Span = i.Span; var y = x; return y; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var d = Deep { Inner: Holder { Span: a.AsMutableSpan() } }; var x0 = Holder { Span: b.AsMutableSpan() }; var r = F(change d, take x0); W(r.Span); W9(d.Inner.Span);
+    return i32.From(a[0]);
+}

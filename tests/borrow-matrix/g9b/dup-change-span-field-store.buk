@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// A Change holder's token stored into a returned holder stays lent: the caller cannot write through both.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+struct Two { Span: MutableSpan[u8]; Other: MutableSpan[u8]; }
+func F(change c: Holder, take x: Holder): Holder { x.Span = c.Span; return x; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var c = Holder { Span: a.AsMutableSpan() }; var r = F(change c, Holder { Span: b.AsMutableSpan() }); W(c.Span); W(r.Span);
+    return i32.From(a[0]);
+}

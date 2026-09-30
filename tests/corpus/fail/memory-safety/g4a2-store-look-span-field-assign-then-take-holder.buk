@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM207
+// expect-error: SEM202
 // A holder that stored a Look holder's token cannot be given away by Take.
 // The loop-ordered variants (the store late in a loop body, the Take earlier in the next iteration) are not rejected yet:
 // see tests/borrow-matrix/g4a2/store-look-span-field-assign-loop-then-take-holder.buk and

@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// A holder that stores a Look holder's token late in a loop body cannot be given away earlier in the next iteration.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func Sink(take x: Holder) { W(x.Span); }
+func F(h: Holder, take x: Holder) { var i = 0; while i < 2 { if i == 1 { Sink(take x); return; } x.Span = h.Span; i += 1; } }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    F(h, Holder { Span: b.AsMutableSpan() });
+    return i32.From(a[0]);
+}

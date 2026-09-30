@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// A holder that stored a Look holder's token cannot be returned through a match result.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func F(h: Holder, take x: Holder, c: bool): Holder { x.Span = h.Span; return match c { true => x, false => x, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    var r = F(h, Holder { Span: b.AsMutableSpan() }, true); W(r.Span);
+    return i32.From(a[0]);
+}

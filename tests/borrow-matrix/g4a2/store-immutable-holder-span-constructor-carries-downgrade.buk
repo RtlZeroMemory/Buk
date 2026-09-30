@@ -1,6 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM202
-// A token stored from an immutable local holder keeps its downgrade through nested constructors.
+// expect-verdict: accept 7
+// A field store moves a token out of an owned immutable holder: it keeps its write through nested constructors (BORROW-FIX-G9B).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 struct Holder { Span: MutableSpan[u8]; }

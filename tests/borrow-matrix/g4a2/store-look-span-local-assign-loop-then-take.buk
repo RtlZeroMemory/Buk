@@ -1,6 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM202|SEM207
-// known-failure: internal-error HIR027 the binder marks a borrowed local in source order; the exact rule is a TokenReach escape use (BORROW-FIX-G9B)
+// expect-verdict: reject SEM207
 // A token assigned from a Look holder late in a loop body cannot be given away earlier in the next iteration.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

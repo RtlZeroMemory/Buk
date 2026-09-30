@@ -3,7 +3,9 @@
 // a MutableSpan) was reached through shared access to a containing value.
 // What it does:
 // Closes a body's downgraded locals over its stores and answers the reach of any value,
-// through a layer's view of its values (a step) and of its locals (a holder).
+// through a layer's view of its values (a step) and of its locals (a holder). It also
+// closes the carriers, the locals that hold a write token the caller still owns, and
+// answers whether a value that leaves the function (an escape use) reads one.
 // Why and how:
 // A directly held token lends exclusive authority; a token read through a Look
 // parameter, an immutable local or a View or Span is a shared downgrade that no alias,
@@ -19,6 +21,10 @@ type SharedTokenSource =
     | LookParameter
     | ImmutableLocal
     | SharedView
+    /// A Change parameter's place. The body writes through it, so it is never a
+    /// downgrade; it names where a carrier's token came from: a field or element store
+    /// copied it without a loan, and the caller's place still holds it.
+    | ChangeParameter
 
 [<RequireQualifiedAccess>]
 type TokenReach =
@@ -33,8 +39,11 @@ type TokenHolder =
     /// An immutable source local (`let`, `use`, a pattern binding) whose type is not a
     /// write token.
     | ImmutableHolder
-    /// A `var`, a write token itself, a Change or Take parameter, or a compiler temporary
-    /// (which still carries the reach of what it stores).
+    /// A Change parameter whose type is not a write token: the caller's storage, which
+    /// the body uses in place with exclusive access.
+    | LentHolder
+    /// A `var`, a write token itself, a Take parameter, or a compiler temporary (which
+    /// still carries the reach of what it stores).
     | UniqueHolder
 
 /// One step of a value toward the place it reads.
@@ -56,6 +65,15 @@ type ReachStep<'Local, 'Value> =
     /// constructors use Join for their non-Copy components.
     | Fresh
 
+/// A use the shared downgrade decides.
+[<RequireQualifiedAccess>]
+type TokenUse<'Value> =
+    /// Needs write authority from the token the value reads.
+    | Write of 'Value
+    /// Carries the value, with the tokens it holds, out of the function: a Take pass
+    /// gives it away, a Change pass lends its write, a result or a failure returns it.
+    | Escape of 'Value
+
 type TokenReachStore<'Local, 'Value> =
     {
         Local: 'Local
@@ -64,6 +82,11 @@ type TokenReachStore<'Local, 'Value> =
         /// holder gives it away with full authority (the other shared sources still
         /// downgrade). Binding a pattern alone is not retirement evidence.
         Moves: bool
+        /// The stored value's type is a write token.
+        Token: bool
+        /// The store writes a field or an element of its local. Such a store takes no
+        /// loan on its source, so a token it copies out of lent storage is a second copy.
+        Place: bool
     }
 
 type TokenReachBody<'Local, 'Value when 'Local: comparison> =
@@ -72,10 +95,40 @@ type TokenReachBody<'Local, 'Value when 'Local: comparison> =
       Step: 'Value -> ReachStep<'Local, 'Value> }
 
 type TokenReachFacts<'Local when 'Local: comparison> =
-    { Downgraded: Map<'Local, SharedTokenSource> }
+    {
+        Downgraded: Map<'Local, SharedTokenSource>
+        /// The locals that hold a write token the caller still owns, with the access it
+        /// was reached through: they stored one, or a value read from another carrier.
+        Carriers: Map<'Local, SharedTokenSource>
+    }
 
 [<RequireQualifiedAccess>]
 module TokenReach =
+    /// A token read through a Look parameter, a View or a Span, or copied out of a Change
+    /// parameter's place, is borrowed from the caller: no holder of it can leave the
+    /// function with write authority. An owned immutable local only withholds the write
+    /// while it holds the token.
+    let callerBorrowed source =
+        match source with
+        | SharedTokenSource.LookParameter
+        | SharedTokenSource.SharedView
+        | SharedTokenSource.ChangeParameter -> true
+        | SharedTokenSource.ImmutableLocal -> false
+
+    // A caller-borrowed source outranks an owned immutable local; otherwise the first.
+    let private strongest reaches =
+        let shared =
+            reaches
+            |> List.choose (function
+                | TokenReach.Shared source -> Some source
+                | TokenReach.Direct -> None)
+
+        shared
+        |> List.tryFind callerBorrowed
+        |> Option.orElse (List.tryHead shared)
+        |> Option.map TokenReach.Shared
+        |> Option.defaultValue TokenReach.Direct
+
     let rec private reachWith
         (body: TokenReachBody<'Local, 'Value>)
         (downgraded: Map<'Local, SharedTokenSource>)
@@ -91,19 +144,28 @@ module TokenReach =
                 | TokenHolder.LookHolder -> TokenReach.Shared SharedTokenSource.LookParameter
                 | TokenHolder.ImmutableHolder when not moves -> TokenReach.Shared SharedTokenSource.ImmutableLocal
                 | TokenHolder.ImmutableHolder
+                | TokenHolder.LentHolder
                 | TokenHolder.UniqueHolder -> TokenReach.Direct
         | ReachStep.Through inner -> reachWith body downgraded moves inner
         | ReachStep.RetiringTransfer inner -> reachWith body downgraded true inner
-        | ReachStep.Join values ->
-            values
-            |> List.map (reachWith body downgraded moves)
-            |> List.tryFind (fun reach -> reach <> TokenReach.Direct)
-            |> Option.defaultValue TokenReach.Direct
+        | ReachStep.Join values -> values |> List.map (reachWith body downgraded moves) |> strongest
         | ReachStep.SharedViewRead -> TokenReach.Shared SharedTokenSource.SharedView
         | ReachStep.Fresh -> TokenReach.Direct
 
+    // The source of the first carrier a value reads.
+    let rec private carried (body: TokenReachBody<'Local, 'Value>) (carriers: Map<'Local, SharedTokenSource>) value =
+        match body.Step value with
+        | ReachStep.Local local -> Map.tryFind local carriers
+        | ReachStep.Through inner
+        | ReachStep.RetiringTransfer inner -> carried body carriers inner
+        | ReachStep.Join values -> values |> List.tryPick (carried body carriers)
+        | ReachStep.SharedViewRead
+        | ReachStep.Fresh -> None
+
     /// The downgraded locals: a local that stores a shared value is shared, any number
     /// of hops, flow-insensitively (a later owned store does not clear it: fail-closed).
+    /// A local keeps its strongest source, so an escape sees a caller-borrowed token
+    /// whatever else the local stored.
     let solve (body: TokenReachBody<'Local, 'Value>) : TokenReachFacts<'Local> =
         let mutable downgraded = Map.empty
         let mutable changed = true
@@ -112,14 +174,95 @@ module TokenReach =
             changed <- false
 
             for store in body.Stores do
-                if not (downgraded.ContainsKey store.Local) then
+                let recorded = Map.tryFind store.Local downgraded
+
+                // A caller-borrowed source replaces a recorded immutable-local one.
+                if not (recorded |> Option.exists callerBorrowed) then
                     match reachWith body downgraded store.Moves store.Value with
-                    | TokenReach.Shared source ->
+                    | TokenReach.Shared source when recorded.IsNone || callerBorrowed source ->
                         downgraded <- Map.add store.Local source downgraded
                         changed <- true
+                    | TokenReach.Shared _
                     | TokenReach.Direct -> ()
 
-        { Downgraded = downgraded }
+        // A value read in place from a Change parameter's storage, directly or through a
+        // local bound to such a read (a `let` of a field, a pattern binding, a temporary).
+        let rec lent bindings value =
+            match body.Step value with
+            | ReachStep.Local local -> body.Holder local = TokenHolder.LentHolder || Set.contains local bindings
+            | ReachStep.Through inner -> lent bindings inner
+            | ReachStep.Join values -> values |> List.exists (lent bindings)
+            | ReachStep.RetiringTransfer _
+            | ReachStep.SharedViewRead
+            | ReachStep.Fresh -> false
+
+        let mutable bindings = Set.empty
+        changed <- true
+
+        while changed do
+            changed <- false
+
+            for store in body.Stores do
+                if
+                    not (store.Place || store.Moves || bindings.Contains store.Local)
+                    && lent bindings store.Value
+                then
+                    bindings <- Set.add store.Local bindings
+                    changed <- true
+
+        // A token whose owner the caller remains: one read through shared access to the
+        // caller's value, or one a place store copied out of lent storage into storage
+        // of the body's own (a store into the Change parameter itself stays inside it).
+        // A copy out of lent storage needs no token type of its own: every stored value is
+        // non-Copy and this one is not moved, so it is a token or an aggregate built
+        // around one (`Holder { Span: c.Span }`, a case payload).
+        let borrowedToken (store: TokenReachStore<'Local, 'Value>) =
+            let shared =
+                if store.Token then
+                    match reachWith body downgraded store.Moves store.Value with
+                    | TokenReach.Shared source when callerBorrowed source -> Some source
+                    | TokenReach.Shared _
+                    | TokenReach.Direct -> None
+                else
+                    None
+
+            shared
+            |> Option.orElseWith (fun () ->
+                if
+                    store.Place
+                    && not store.Moves
+                    && body.Holder store.Local <> TokenHolder.LentHolder
+                    && lent bindings store.Value
+                then
+                    Some SharedTokenSource.ChangeParameter
+                else
+                    None)
+
+        let mutable carriers = Map.empty
+        changed <- true
+
+        while changed do
+            changed <- false
+
+            for store in body.Stores do
+                if not (Map.containsKey store.Local carriers) then
+                    match
+                        borrowedToken store
+                        |> Option.orElseWith (fun () -> carried body carriers store.Value)
+                    with
+                    | Some source ->
+                        carriers <- Map.add store.Local source carriers
+                        changed <- true
+                    | None -> ()
+
+        { Downgraded = downgraded
+          Carriers = carriers }
+
+    /// Whether a value that leaves the function (a result, a failure value, a Take or a
+    /// Change pass) holds a write token the caller still owns, and the access that token
+    /// was reached through: the value reads a carrier. It cannot leave with write authority.
+    let escape (body: TokenReachBody<'Local, 'Value>) (facts: TokenReachFacts<'Local>) (value: 'Value) =
+        carried body facts.Carriers value
 
     /// The reach of a value read in place (a pass, a capture, a split or a store through it).
     let reach (body: TokenReachBody<'Local, 'Value>) (facts: TokenReachFacts<'Local>) (value: 'Value) =

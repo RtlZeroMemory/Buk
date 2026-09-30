@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM124
+// A token cannot be moved alone out of an owner with another non-Copy field.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+struct Two { Span: MutableSpan[u8]; Other: MutableSpan[u8]; }
+func F(take t: Two, take x: Holder) { x.Span = t.Span; W(x.Span); W(t.Span); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var c2: [u8; 4] = [1; 4];
+    F(Two { Span: a.AsMutableSpan(), Other: c2.AsMutableSpan() }, Holder { Span: b.AsMutableSpan() });
+    return i32.From(a[0]);
+}

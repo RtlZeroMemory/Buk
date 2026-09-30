@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// A MutView read through a binding of a Change parameter's field and stored into the returned holder (an internal MIR062 before the fix).
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+view struct Wrap { Inner: HV; }
+func F(change w: Wrap, take c: HV): HV { let hv = w.Inner; c.Slot = hv.Slot; return c; }
+export func Main(): i32
+{
+    var ps: [P; 2] = [P { X: 42 }; 2];
+    var qs: [P; 2] = [P { X: 1 }; 2];
+    var m = ps.AsMutableSpan();
+    var q = qs.AsMutableSpan();
+    var w = Wrap { Inner: HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } } };
+    var c = HV { Slot: match q.GetMutChecked(0) { .Some(x) => x, .None => trap, } };
+    var r = F(change w, take c); r.Slot.X = 7; w.Inner.Slot.X = 9;
+    return i32.From(ps[0].X);
+}

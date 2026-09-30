@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM357
+// A holder that stored a Look holder's token cannot leave as a closure's result.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+struct Two { Span: MutableSpan[u8]; Other: MutableSpan[u8]; }
+func Call(f: scoped func(): Holder): Holder { return f(); }
+func F(h: Holder, take x: Holder): Holder { x.Span = h.Span; return Call(|| x); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let h = Holder { Span: a.AsMutableSpan() };
+    var r = F(h, Holder { Span: b.AsMutableSpan() }); W(r.Span);
+    return i32.From(a[0]);
+}

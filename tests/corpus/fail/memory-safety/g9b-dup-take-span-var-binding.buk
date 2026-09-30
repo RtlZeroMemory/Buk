@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// A var binding of a Take holder's token borrows from the holder: the holder cannot write while the binding is live.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+struct Two { Span: MutableSpan[u8]; Other: MutableSpan[u8]; }
+func F(take t: Holder) { var s = t.Span; W(s); W(t.Span); W(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    F(Holder { Span: a.AsMutableSpan() });
+    return i32.From(a[0]);
+}

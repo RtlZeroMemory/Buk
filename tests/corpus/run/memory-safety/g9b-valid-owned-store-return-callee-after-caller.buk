@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 7
+// A Take holder's token moved into the returned holder, with the callee declared after its caller.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var r = F(Holder { Span: a.AsMutableSpan() }, Holder { Span: b.AsMutableSpan() }); W(r.Span);
+    return i32.From(a[0]);
+}
+func F(take h: Holder, take x: Holder): Holder { x.Span = h.Span; return x; }

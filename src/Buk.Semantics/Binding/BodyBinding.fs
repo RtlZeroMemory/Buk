@@ -9109,10 +9109,23 @@ module internal BodyBinding =
                                 | _ -> None
                             | _ -> None
 
+                        let borrowedSource =
+                            PlaceBinding.lookParameterRoot bodyState operand
+                            || PlaceBinding.borrowedRoot bodyState operand
+
                         // A write-token projection is a reborrow: it keeps its holder's
-                        // authority and does not retire the holder.
+                        // authority and does not retire the holder. A field or element
+                        // store takes no loan on its source, so out of an owned holder (a
+                        // Take parameter or a local) it is a move, as for any other non-Copy
+                        // field (BF-G4A). Out of a borrowed holder it is the shared downgrade
+                        // TokenReach follows, and a Change parameter's token stays lent.
                         let writeTokenFieldProjection =
                             isWriteTokenFieldProjection expectedTransferType operand value
+                            && (match destination with
+                                | ProjectedPlace ->
+                                    borrowedSource || PlaceBinding.changeParameterRoot bodyState operand
+                                | ValueDestination
+                                | LocalPlace _ -> true)
 
                         let wholeOwnerTransfer =
                             if
@@ -9173,8 +9186,7 @@ module internal BodyBinding =
                             Error(diagnostic diagnosticId bodyTree range message)
                         elif
                             not (isCopy expectedTransferType)
-                            && (PlaceBinding.lookParameterRoot bodyState operand
-                                || PlaceBinding.borrowedRoot bodyState operand)
+                            && borrowedSource
                             // A Look holder's token leaves only as a shared downgrade, and
                             // only into a place store, where TokenReach follows it.
                             && not (placeStore && not explicitTake && writeTokenFieldProjection)
@@ -9888,10 +9900,29 @@ module internal BodyBinding =
 
                         None
                     | (true, _), Ok _ when selfAssignment -> Some(BoundBlock([], range))
+                    // A binding that holds a borrowed value anywhere in the body never gives
+                    // ownership away, on any path (the HIR and MIR verifiers decide it for the
+                    // whole body): a transfer earlier in the source reaches this store through
+                    // a loop or is its sibling branch.
+                    | (true, local), Ok value when
+                        not (isCopy value.Type)
+                        && borrowedBound value
+                        && (local.Transferred || local.Retirements > 0)
+                        ->
+                        bodyState.Errors.Add(
+                            diagnostic
+                                "SEM207"
+                                bodyTree
+                                range
+                                $"binding '{name.Text}' gives its ownership away in this body, so it cannot hold a borrowed value"
+                        )
+
+                        None
                     | (true, local), Ok value ->
                         local.Available <- true
                         local.NoopEvidence <- None
-                        local.Borrowed <- not (isCopy value.Type) && borrowedBound value
+                        // Never cleared: a later owned store does not make the binding an owner.
+                        local.Borrowed <- local.Borrowed || (not (isCopy value.Type) && borrowedBound value)
 
                         scratchBacking value
                         |> Option.iter (fun scratch -> bodyState.ScratchBackings[local.Id] <- scratch)
@@ -9948,19 +9979,6 @@ module internal BodyBinding =
                         | None -> assignment
 
                     let boundTarget = bindPlace target |> Result.map snapshotPlace
-
-                    // A place that stores a non-Copy read of a Look parameter or of a borrowed
-                    // binding holds a shared downgrade. Its root local is a borrowed binding
-                    // from here on, as a whole-local assignment makes its local, so the binder's
-                    // transfers of the holder (a result, a Take, a move) are SEM207. The flag is a
-                    // source-ordered approximation: it does not see a later store in a loop or a
-                    // sibling branch, a Change pass or a match-arm result. The exact rule is a
-                    // TokenReach escape use (BORROW-FIX-G9B), which replaces this flag.
-                    let storesBorrowedRoot =
-                        let _, operand = ArgumentBinding.passing value
-
-                        PlaceBinding.lookParameterRoot bodyState operand
-                        || PlaceBinding.borrowedRoot bodyState operand
 
                     let writesThroughMutView expression =
                         PlaceBinding.fieldReceivers expression
@@ -10086,11 +10104,7 @@ module internal BodyBinding =
                                 )
 
                                 None
-                            | Some local ->
-                                if storesBorrowedRoot && not (isCopy value.Type) then
-                                    local.Borrowed <- true
-
-                                Some(finish (BoundFieldAssignment(target, value, range)))
+                            | Some _ -> Some(finish (BoundFieldAssignment(target, value, range)))
                             | None ->
                                 bodyState.Errors.Add(
                                     diagnostic "SEM202" bodyTree range "field assignment requires a local root"

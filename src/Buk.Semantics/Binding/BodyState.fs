@@ -25,6 +25,10 @@ type internal LocalBinding =
       mutable Borrowed: bool
       mutable Available: bool
       mutable Retirements: int
+      // The binding gave its ownership away on a path that left the function, whose
+      // retirement the join did not keep. With Retirements it answers "transferred
+      // somewhere in this body", which the whole-body borrowed-binding rule needs.
+      mutable Transferred: bool
       mutable NoopEvidence: BoundExpression option
       mutable CallableEnvironmentObligation: bool
       // Where the source introduced the binding, for diagnostics located at it;
@@ -192,6 +196,7 @@ module internal BodyState =
                   Borrowed = false
                   Available = true
                   Retirements = 0
+                  Transferred = false
                   NoopEvidence = None
                   CallableEnvironmentObligation = false
                   Origin = Some range }
@@ -219,7 +224,10 @@ module internal BodyState =
     // to the join or to a loop backedge or exit; `counts` are the joined totals.
     let restoreRetirements (bodyState: BodyBindingState) (counts: Map<string, int>) =
         counts
-        |> Map.iter (fun name count -> bodyState.Locals[name].Retirements <- count)
+        |> Map.iter (fun name count ->
+            let local = bodyState.Locals[name]
+            local.Transferred <- local.Transferred || local.Retirements > count
+            local.Retirements <- count)
 
     let restoreAvailability (bodyState: BodyBindingState) (state: Map<string, bool>) =
         state
@@ -282,6 +290,7 @@ module internal BodyState =
               Borrowed = false
               Available = true
               Retirements = 0
+              Transferred = false
               NoopEvidence = None
               CallableEnvironmentObligation = false
               Origin = Some range }
@@ -383,6 +392,7 @@ module internal BodyState =
               Borrowed = false
               Available = true
               Retirements = 0
+              Transferred = false
               NoopEvidence = None
               CallableEnvironmentObligation = false
               Origin = None }

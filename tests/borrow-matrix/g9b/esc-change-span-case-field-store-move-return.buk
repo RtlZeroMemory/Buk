@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// A Change holder's token wrapped in a case payload and stored into a field of a value that leaves through a move (accepted with two writers before the fix).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func W9(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(9); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct OS { O: Option[MutableSpan[u8]]; }
+func Obs(take r: OS) { if r.O is .Some(s) { W(s); } }
+func F(change c: Holder, take x: OS): OS { x.O = Option[MutableSpan[u8]].Some(c.Span); var y = x; return y; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var c = Holder { Span: a.AsMutableSpan() }; var r = F(change c, OS { O: Option[MutableSpan[u8]].Some(b.AsMutableSpan()) }); W9(c.Span); Obs(take r);
+    return i32.From(a[0]);
+}
