@@ -164,15 +164,28 @@ BA11 and BA13 (relaxations) are ratified but stay queued until after this round,
 Started on 2026-09-28 from `4e176612`. A group is fixed only after its
 regressions pass on the landed `main` commit. Full-suite checkpoints run
 after every two implementation landings and at each wave boundary; a failure
-holds further landings. Two implementation groups have landed: G9 at
-`c30188a0` and G4a at `2c62dbd8`. Their 87 matrix cases pass on a fresh build
-of `main` at `2c62dbd8`. RR-01, WC-12, RR-18 and RR-24 now join RR-03 and
-RR-22 as fixed. G4a's assigned IE-33 aggregate/tuple forms pass; the remaining
-binding forms and RR-02 still need G4b. The first full-suite checkpoint is
-next, and further landings wait for it to pass. G10 may implement its final
-integration step while that suite runs.
-The owner switched implementation workers from Astra HIGH to new GPT-6 Luna
-XHIGH workers during wave 1; the review and verification requirements remain.
+holds further landings. Two implementation groups landed under the Astra
+orchestrator: G9 at `c30188a0` and G4a at `2c62dbd8` (implementation workers
+Astra HIGH, then GPT-6 Luna XHIGH). RR-01, WC-12, RR-18 and RR-24 joined RR-03
+and RR-22 as fixed on their stored probes; G4a's assigned IE-33
+aggregate/tuple forms pass, and the remaining binding forms and RR-02 need
+G4b.
+
+On 2026-09-30 a Claude orchestrator took over and re-verified `main` at
+`b52324b3`: the full suite passed 4,990/4,990, the store was green (682 ok,
+58 unsupported, 2 marked), and the stored probes of G9 and G4a gave their
+verdicts. Two independent read-only reviews of the landed diffs both said
+**reopen**: G4a had relaxed the binder's SEM207 for a write token held by a
+Look parameter in every consumer of the shared transfer rule (returns,
+arguments, aggregate, tuple and case payloads), which was wrong code outside
+the stored set and absent from its guardrail list; G9 left a field store
+through a reassigned `MutView` parameter unchecked and made a non-retiring
+`is` binding of a non-Copy field payload an internal error. The repair slice
+G4a2 landed at `752dcf6b`. Three follow-up slices were added: G9B, G10B and
+G4B2 (specified after G11 below). G10 did not land under Astra; its branch was
+audited and is being finished. Lesson added to the process: for every
+diagnostic arm a slice relaxes, probe every consumer of that arm, not only the
+finding's shape.
 
 | Wave | Group / slice | Status | Landed commit / evidence |
 | --- | --- | --- | --- |
@@ -182,11 +195,14 @@ XHIGH workers during wave 1; the review and verification requirements remain.
 | 1 | G10 / BORROW-FIX-G10 | landed G9 integrated; build clean, FactProducer/BorrowRelation/SharedWeak/SharedDowngrade 150/150 and G9/RR08 matrix 29/29; final G4a integration, binder retirement, full ladder and review remain | clean checkpoint `9b2d919e` on base `16d401de`; not landed |
 | 2 | G11 / BORROW-FIX-G11 | queued | — |
 | 2 | G1a / BORROW-FIX-G1A | queued; resume R2b changes | — |
-| 2 | G2a / BORROW-FIX-G2A | queued; resume R3 changes | — |
+| 2 (follow-up) | G9B / BORROW-FIX-G9B | queued; after G4a2 | — |
+| 2 (follow-up) | G4B2 / BORROW-FIX-G4B2 | queued; after G4b's first part | — |
+| 2 | G2a / BORROW-FIX-G2A | queued; resume R3 changes; cases and plan prepared on `slice/borrow-fix-g2a` | — |
 | 2 | G4b / BORROW-FIX-G4B | queued | — |
 | 3 | G1b / BORROW-FIX-G1B | queued | — |
 | 3 | G2b / BORROW-FIX-G2B | queued | — |
 | 3 | G5 / BORROW-FIX-G5 | queued | — |
+| 3 (follow-up) | G10B / BORROW-FIX-G10B | queued; after G10 and G2a | — |
 | 4 | G1c / BORROW-FIX-G1C | queued | — |
 | 4 | G3 / BORROW-FIX-G3 | queued | — |
 | 4 | G6 / BORROW-FIX-G6 | queued | — |
@@ -507,6 +523,64 @@ Sizes: small (under a day of one writer), medium (one to two days), large
   sequencing controls stay as they are (in the Astra report).
 - Acceptance: `rr06*` and `rr07*` rejected or evaluate to 42 as their headers
   say; no change to the copy-sequencing controls.
+
+### Follow-up slices added during the round (2026-09-30)
+
+**G9B the escape use of a downgraded token (wave 2, small to medium, P1).**
+- Why: G4a2 closed `x.Span = h.Span; return x;` (h a Look holder) with a
+  binder flag (the destination's root local becomes a borrowed binding), which
+  follows source order. Seven `known-failure` cases in
+  `tests/borrow-matrix/g4a2/` show what it misses: a store late in a loop body
+  before a Take of the holder in the next iteration, a sibling-branch reset,
+  a Change pass of the holder, `change self`, a match-arm result. Three are
+  accepted and exit 7.
+- Fix: the exact rule in the one owner, TokenReach: a return, a Take pass and
+  a Change pass of a value that holds a LookParameter-downgraded non-Copy
+  token is an escape use (SEM202), in `BorrowTokenReach` and `HirTokenReach`
+  (capsules). Then delete the binder flag (one owner) if every case it
+  rejects is rejected by the new use; keep SEM207 only as the ownership rule
+  for value destinations.
+- Also (ruling, 2026-09-30): `x.Span = t.Span` out of a Take (or owned
+  `var`/`let`) holder duplicates a MoveOnly token, and both copies then write
+  (the same on main before G4a2; probe `review-a-1\p11` in G4a2's scratch).
+  A field store of a MoveOnly token out of an owned holder is a move: it
+  retires the source under BF-G4A's complete-owner rule or is a located
+  SEM124, exactly like any other non-Copy field. Only a Look-rooted source
+  yields a downgraded copy.
+- Files: `src/Buk.Mir/BorrowTokenReach.fs`, `src/Buk.Base/TokenReach.fs`,
+  `src/Buk.Semantics/Hir/HirTokenReach.fs`, `BodyBinding.fs`
+  (`bindOrdinaryTransferInto`, the Borrowed mark).
+- Start: G4a2's backlog (`backlog-borrow-fix-g4a2.md`, copied to
+  `.buk/reviews/borrow-story-001/` on the original machine) names the
+  functions and probes.
+- Acceptance: the seven marked cases give their verdicts and lose their
+  marks; every G4a2 and G9 case keeps its verdict (a changed diagnostic ID
+  between SEM207 and SEM202 is listed).
+
+**G4B2 the rest of the bindings group (wave 2, medium, P2).**
+- Findings: IE-05 (`i03a`, `vt01`), IE-06 (`vt02b`, `vt03`), IE-09 (`i01`),
+  IE-10 (`ce01`), IE-14 (`ib01`), IE-32, the IE-33 rest, the generic List
+  field-let, `match` on a bare Look parameter (SEM207), and whatever G4b's
+  first part records in its backlog (the exclusive binding under `var` or
+  Change, if it lands as marked cases).
+- Files: as G4b. Lands after G4b's first part.
+
+**G10B allocation backing through retention (wave 3, medium, P1).**
+- Why: RR-11 is only partly fixed by G10. The MIR scratch-backing rule tracks
+  an allocation's backing through direct stores, whole transfers, captures
+  and returns, but recovery, forwarding and retention are gated on
+  borrow-capable types, so `outer.Add(take scratchList)` with `outer`
+  declared outside the scratch is accepted (the `known-failure` case
+  `g10-rr11b`; the same before the round), and the binder's syntactic SEM329
+  arms had to stay (two producers of SEM329).
+- Fix: carry allocation backing through retention, recovery and forwarding
+  for owner types that are not borrow-capable; then retire the binder's
+  SEM329 arms in `BodyBinding.fs` (one owner). Every composite and field
+  store of a scratch-backed value out of its scratch stays rejected (the
+  cases G10 restored).
+- Files: `src/Buk.Mir/BorrowForwarding.fs`, `BorrowRecovery.fs`,
+  `BorrowIssue.fs`, `MirRelationInference.fs` (the type gates G10's backlog
+  names), `BodyBinding.fs` (last). After G2a, which edits the same files.
 
 ### Queued outside the round
 
