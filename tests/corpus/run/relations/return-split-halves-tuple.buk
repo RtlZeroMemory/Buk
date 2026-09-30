@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Returning v.SplitAtMut(2) whole: the tuple is exclusive from and backed by v, so the
+// caller keeps the backing of its source (IE-18; MIR061 "forwarded relation cannot
+// weaken its source loan" before).
+module Main;
+func Halves(v: MutableSpan[u8]): (MutableSpan[u8], MutableSpan[u8]) { return v.SplitAtMut(2); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [21; 4];
+    let m = a.AsMutableSpan();
+    let (l, r) = Halves(m);
+    return i32.Truncate(l.Count() + r.Count()) + 38;
+}

@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The forwarded exclusive result is usable by Change once the call returns (RELATION-
+// ICE-001).
+module Main;
+func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func First(change m: MutableSpan[u8]): MutableSpan[u8] { let (l, r) = m.SplitAtMut(2); return l; }
+func Fwd(change m: MutableSpan[u8]): MutableSpan[u8] { return First(change m); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [40; 4];
+    var m = a.AsMutableSpan();
+    var r = Fwd(change m);
+    Poke(change r);
+    return i32.Truncate(r.Count()) + 40;
+}

@@ -1,0 +1,33 @@
+// corpus: run
+// deps: Std.Kernel, Std.Sync
+// expect-exit: 42
+// The same result does not borrow the lock, so locking again while it is live is fine.
+module Main;
+import Std.Kernel.{Range};
+import Std.Sync.{Mutex};
+struct Cell { Value: i32; }
+func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Pick(change a: MutableSpan[u8], change lock: Mutex[Cell]): MutableSpan[u8]
+{
+    var t = (change a)[0..1];
+    use guard = lock.Lock();
+    t = (change a)[1..3];
+    return t;
+}
+func Run(take incoming: Mutex[Cell]): i32
+{
+    use lock = take incoming;
+    var bytes: [u8; 4] = [1; 4];
+    var a = bytes.AsMutableSpan();
+    var t = Pick(change a, change lock);
+    use again = lock.Lock();
+    Poke(change t);
+    return i32.Truncate(t.Count()) + 40;
+}
+export func Main(): i32
+{
+    return match Mutex[Cell].Create(Cell { Value: 0 }) {
+        .Created(lock) => Run(take lock),
+        .NotCreated(failure) => 1,
+    };
+}

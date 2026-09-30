@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+struct Cell { Value: i32; }
+func Direct(owner: Shared[Cell]): View[Cell] [relation result = .SharedFrom(owner)] { return owner.Get(); }
+export func Main(in storage: Allocator): i32
+{
+    use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+    let v = Direct(owner).Value;
+    return v;
+}

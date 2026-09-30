@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 13:5
+// A var stored twice, once with a view of a local array, returns that view: SEM351,
+// whatever the other store borrows.
+module Main;
+import Std.Kernel.{Range};
+func F(change a: MutableSpan[u8], pick: bool): MutableSpan[u8]
+{
+    var local: [u8; 4] = [1; 4];
+    var t = (change a)[0..1];
+    if pick { t = local.AsMutableSpan(); }
+    return t;
+}
+export func Main(): i32
+{
+    var bytes: [u8; 4] = [1; 4];
+    var a = bytes.AsMutableSpan();
+    return i32.Truncate(F(change a, true).Count()) + 38;
+}

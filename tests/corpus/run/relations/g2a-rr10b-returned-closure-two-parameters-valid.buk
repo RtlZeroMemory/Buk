@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RR-10 neighbour: both arrays stay unwritten while the closure is live.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(s: Span[u8], t: Span[u8]): func(): u8 { return [copy s, copy t] || ReadS(s) + ReadS(t); }
+export func Main(): i32
+{
+    let a: [u8; 4] = [21; 4];
+    var b: [u8; 4] = [21; 4];
+    let f = Mk(a.AsSpan(), b.AsSpan());
+    let got = f();
+    b[0] = 7;
+    return i32.From(got);
+}

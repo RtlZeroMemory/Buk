@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 12:5
+// A view of a local array narrowed in place and returned escapes (SEM351), not an
+// internal error.
+module Main;
+func Narrow(param: Span[u8]): Span[u8]
+{
+    let local: [u8; 4] = [1; 4];
+    var tail = local.AsSpan();
+    tail = tail[1..];
+    return tail;
+}
+export func Main(): i32
+{
+    let a: [u8; 4] = [1; 4];
+    return i32.Truncate(Narrow(a.AsSpan()).Count()) + 39;
+}

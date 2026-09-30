@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// An exclusive subslice of an exclusive subslice temporary lends its source once
+// (IE-19; MIR061 "invalid compiler-known view source" before).
+module Main;
+import Std.Kernel.{Range};
+export func Main(): i32
+{
+    var values: [u8; 4] = [42; 4];
+    let s = (change (change values)[0..3])[1..2];
+    return i32.Truncate(s.Count()) + 41;
+}
