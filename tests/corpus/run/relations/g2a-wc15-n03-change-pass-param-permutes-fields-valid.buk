@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The valid neighbour: the result is read before the write.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct W { A: Span[u8]; B: Span[u8]; }
+func SwapFields(change w: W) { let t = w.A; w.A = w.B; w.B = t; }
+func F(change w: W): Span[u8]
+{
+    SwapFields(change w);
+    return w.A;
+}
+export func Main(): i32
+{
+    let a: [u8; 4] = [1; 4];
+    var b: [u8; 4] = [42; 4];
+    var w = W { A: a.AsSpan(), B: b.AsSpan() };
+    let r = F(change w);
+    let got = First(r);
+    b[0] = 7;
+    return i32.From(got);
+}

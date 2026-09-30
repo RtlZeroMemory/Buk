@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A sub-view of an element taken from a span of spans borrows the outer span (IE-17;
+// MIR062 before).
+module Main;
+func Inner(outer: Span[Span[u8]]): Span[u8]
+{
+    var first: Span[u8] = match outer.GetChecked(0) { .None => trap, .Some(s) => s, };
+    return first[1..];
+}
+export func Main(): i32
+{
+    let a: [u8; 43] = [1; 43];
+    let spans: [Span[u8]; 1] = [a.AsSpan()];
+    return i32.Truncate(Inner(spans.AsSpan()).Count());
+}

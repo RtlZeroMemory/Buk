@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Get of a Shared owner is a view of the owner storage: the stated SharedFrom(owner)
+// is inferred (IE-17; MIR062 "inference failed" before).
+module Main;
+struct Cell { Value: i32; }
+func Direct(owner: Shared[Cell]): View[Cell] [relation result = .SharedFrom(owner)] { return owner.Get(); }
+export func Main(in storage: Allocator): i32
+{
+    use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+    let v = Direct(owner).Value;
+    return v;
+}

@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Twin of the nested exclusive subslice: the array stays exclusively loaned while it
+// is live.
+module Main;
+import Std.Kernel.{Range};
+func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+export func Main(): i32
+{
+    var values: [u8; 4] = [42; 4];
+    var s = (change (change values)[0..3])[1..2];
+    values[1] = 1;
+    Poke(change s);
+    return 42;
+}

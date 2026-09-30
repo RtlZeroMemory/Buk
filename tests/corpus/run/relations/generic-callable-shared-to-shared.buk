@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 42
+// A generic callable whose result shape is not known passes a shared contract on
+// unchanged (IE-20 boundary).
+module Main;
+struct Buffer { Bytes: [u8; 4]; }
+func UseShared[T](pick: func(change left: Buffer): (T, u8) [relation result = .SharedFrom(left)]): i32
+{ var left = Buffer { Bytes: [1; 4] }; let got = pick(change left); let before = i32.From(left.Bytes[0]); return before + 41; }
+func Forward[T](pick: func(change left: Buffer): (T, u8) [relation result = .SharedFrom(left)]): i32 { return UseShared[T](pick); }
+func LeftSome(change left: Buffer): (Span[u8], u8) { return (left.Bytes.AsSpan(), 1); }
+export func Main(): i32 { return Forward[Span[u8]](LeftSome); }

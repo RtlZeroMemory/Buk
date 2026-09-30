@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM019|SEM359
+// IE-20: the binder refuses the coercion (SEM019, as for the concrete callable); MIR006 before.
+module Main;
+struct Buffer { Bytes: [u8; 4]; }
+func UseShared[T](pick: func(change left: Buffer): (T, u8) [relation result = .SharedFrom(left)]): i32
+{ var left = Buffer { Bytes: [1; 4] }; let got = pick(change left); let before = i32.From(left.Bytes[0]); return before + 40 + i32.From(got.1); }
+func Forward[T](pick: func(change left: Buffer): (T, u8) [relation result = .ExclusiveFrom(left)]): i32 { return UseShared[T](pick); }
+func LeftSome(change left: Buffer): (MutableSpan[u8], u8) { return (left.Bytes.AsMutableSpan(), 1); }
+export func Main(): i32 { return Forward[MutableSpan[u8]](LeftSome); }

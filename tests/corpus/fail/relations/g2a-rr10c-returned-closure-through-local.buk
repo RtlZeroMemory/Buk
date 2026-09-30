@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// RR-10: the closure is bound to a local before it is returned.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(s: Span[u8]): func(): u8 { let f: func(): u8 = [copy s] || ReadS(s); return f; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let f = Mk(a.AsSpan());
+    a[0] = 7;
+    return i32.From(f());
+}
