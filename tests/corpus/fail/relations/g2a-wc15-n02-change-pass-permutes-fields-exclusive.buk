@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// WC-15, exclusive form.
+// expect-error: SEM207
+// WC-15, exclusive form: today the helper's move of a MutableSpan field is SEM207 (base b52324b3); never accepted.
 module Main;
 import Std.Kernel.{Range};
 func Read(s: MutableSpan[u8]): i32 { return i32.Truncate(s.Count()) + 38; }
