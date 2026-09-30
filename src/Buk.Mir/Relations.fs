@@ -99,6 +99,9 @@ type LoanKind =
 type AccessKind =
     | ReadAccess
     | WriteAccess
+    /// A physical write through this carrier; only its authenticated exclusive
+    /// authority (or an established alias of that authority) may pass it.
+    | WriteThroughAccess of Place
     | MoveAccess
     | InvalidateAccess
     /// The place's scope ends; every live loan of it conflicts.
@@ -1066,8 +1069,10 @@ module Relations =
             |> List.iter (fun loan ->
                 charge 1
 
-                if live.ContainsKey loan && live[loan].Contains access.Point then
-                    let kind, place = kinds[loan]
+                let kind, place = kinds[loan]
+                let isLive = live.ContainsKey loan && live[loan].Contains access.Point
+
+                if isLive then
                     let reserved', active' = state loan access.Point
 
                     let conflict =
@@ -1082,9 +1087,28 @@ module Relations =
                                 || kind = ExclusiveLoan
                                 || kind = InvalidationLoan
                                 || kind = NextChangeRetentionLoan
-                            | MoveAccess
-                            | InvalidateAccess ->
-                                access.Kind <> MoveAccess || not (releaseHasSurvivingClaim loan access)
+                            | WriteThroughAccess carrier ->
+                                let authorizedByCarrier =
+                                    kind = ExclusiveLoan
+                                    && contains place access.Place
+                                    && (carriersByLoan
+                                        |> Map.exists (fun authority carriers ->
+                                            List.contains carrier carriers
+                                            && (authority = loan || sameAuthority authority loan)
+                                            && (match kinds.TryGetValue authority with
+                                                | true, (ExclusiveLoan, authorityPlace) ->
+                                                    contains authorityPlace access.Place
+                                                | _ -> false)))
+
+                                not authorizedByCarrier
+                                && (reserved'
+                                    || active'
+                                    || kind = SharedLoan
+                                    || kind = ExclusiveLoan
+                                    || kind = InvalidationLoan
+                                    || kind = NextChangeRetentionLoan)
+                            | InvalidateAccess -> true
+                            | MoveAccess -> not (releaseHasSurvivingClaim loan access)
                             | ScopeEndAccess -> true
                             | ResetAccess ->
                                 kind = SharedLoan

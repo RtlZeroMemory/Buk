@@ -1,0 +1,30 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Direct and helper-created owners are reclaimed before their scratch storage ends.
+module Main;
+func Allocate(in storage: Allocator): List[i32]
+{
+    return List[i32].Create(1) catch { _ => panic, };
+}
+func First(values: List[i32]): i32
+{
+    return match values.AsSpan().GetChecked(0) { .None => 0, .Some(value) => value, };
+}
+export func Main(): i32
+{
+    var total: i32 = 0;
+    scratch 128 as first
+    {
+        var values = List[i32].Create(1, in: first) catch { _ => panic, };
+        values.AddReserved(21);
+        total = First(values);
+    }
+    scratch 128 as second
+    {
+        var values = Allocate(in: second);
+        values.AddReserved(21);
+        total = total + First(values);
+    }
+    return total;
+}

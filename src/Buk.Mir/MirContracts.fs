@@ -1113,7 +1113,16 @@ module internal MirContracts =
                      // those extras. Declared slot relations stay exact.
                      not (RelationDescriptor.relations expected).IsEmpty
                      && (Map.tryFind target functionRelations
-                         |> Option.exists (RelationDescriptor.refines expected)
+                         |> Option.exists (
+                             RelationDescriptor.refines
+                                 (BoundarySignature.create
+                                     (method'.HasReceiver
+                                      && (Map.tryFind target functionsById
+                                          |> Option.forall (fun targetFunction -> targetFunction.HasReceiver)))
+                                     None
+                                     method'.ParameterModes)
+                                 expected
+                         )
                          |> not)))
              || ((method'.Pure || method'.NoAlloc)
                  && not (effectFunctionSafe method'.Pure Set.empty target))
@@ -3360,27 +3369,7 @@ module internal MirContracts =
                     |> List.map _.Type)
 
         let storageReachableTypes =
-            SemanticTypeGraph.typesReaching
-                (Seq.append typeDefinitions.Keys fixedArrays.Keys)
-                (fun typeId ->
-                    match Map.tryFind typeId typeDefinitions with
-                    | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
-                    | Some definition ->
-                        definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                        |> List.map _.Type
-                    | None when
-                        fixedArrays.ContainsKey typeId
-                        && not (ConstantExtent.isZero fixedArrays[typeId].Length)
-                        ->
-                        [ fixedArrays[typeId].ElementTypeId ]
-                    | None -> [])
-                (effectiveTypes
-                 |> Seq.choose (fun definition ->
-                     match definition.Kind with
-                     | MirBox _
-                     | MirList _
-                     | MirOwnedArray _ -> Some definition.TypeId
-                     | _ -> None))
+            MirFacts.storageReachableTypes typeDefinitions fixedArrays effectiveTypes
 
         let closureEnvironmentOwners =
             let rec owners (value: MirValue) =

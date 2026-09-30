@@ -1,0 +1,24 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM202
+// expect-error: SEM202
+// (BA1 transfer of carried loans); the array is written while the Shared lives (compare a5-10, Box).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func ReadL(l: List[Span[u8]]): i32 { return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), }; }
+struct Holder
+{
+    Last: Option[Span[u8]];
+    func Keep(change self, take s: Span[u8]) { self.Last = Option[Span[u8]].Some(s); }
+    func Read(self): i32 { return match self.Last { .None => 9, .Some(s) => First(s), }; }
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { Last: Option[Span[u8]].None };
+    h.Keep(a.AsSpan());
+    use s = Shared[Holder].Create(take h) catch { _ => trap, };
+    a[0] = 7;
+    return s.Get().Read();
+}

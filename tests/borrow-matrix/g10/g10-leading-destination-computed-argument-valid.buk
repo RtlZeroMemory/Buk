@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Valid neighbour: a computed scalar argument after a leading destination parameter is
+// no borrow source of the allocated result (false SEM354 before the argument-order fix).
+module Main;
+func Give(in storage: Allocator, size: usize): List[u32] fails AllocError
+{
+    return List[u32].Create(size);
+}
+export func Main(in storage: Allocator): i32
+{
+    let n: usize = 3;
+    let values = Give(n + 1) catch { _ => trap, };
+    if values.Capacity() == 0 { return 1; }
+    return 42;
+}

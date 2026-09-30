@@ -1,0 +1,23 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351
+// A helper returning a scratch-backed List must keep its StorageDestination backing with a Take capture.
+module Main;
+import Std.Kernel.{Rejected};
+const ScratchBytes: usize = 256;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Allocate(in storage: Allocator): List[u32] fails AllocError
+{
+    return List[u32].Create(4, in: storage);
+}
+func Make(): func take(): u32
+{
+    scratch ScratchBytes as temp
+    {
+        var values = Allocate(in: temp) catch { _ => panic, };
+        values.Add(42) catch { _ => panic, };
+        let f: func take(): u32 = [take values] || Head(values.AsSpan());
+        return f;
+    }
+}
+export func Main(): i32 { let f = Make(); return i32.Truncate(f()); }

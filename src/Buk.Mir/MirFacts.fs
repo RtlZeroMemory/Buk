@@ -67,6 +67,33 @@ type internal MirCallFacts =
       NonPanicSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option> }
 
 module internal MirFacts =
+    let storageReachableTypes
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (effectiveTypes: MirTypeDefinition list)
+        =
+        SemanticTypeGraph.typesReaching
+            (Seq.append typeDefinitions.Keys fixedArrays.Keys)
+            (fun typeId ->
+                match Map.tryFind typeId typeDefinitions with
+                | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
+                | Some definition ->
+                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                    |> List.map _.Type
+                | None when
+                    fixedArrays.ContainsKey typeId
+                    && not (ConstantExtent.isZero fixedArrays[typeId].Length)
+                    ->
+                    [ fixedArrays[typeId].ElementTypeId ]
+                | None -> [])
+            (effectiveTypes
+             |> Seq.choose (fun definition ->
+                 match definition.Kind with
+                 | MirBox _
+                 | MirList _
+                 | MirOwnedArray _ -> Some definition.TypeId
+                 | _ -> None))
+
     let boundaryDefinition (facts: MirBoundaryTypeFacts) typeId =
         Map.tryFind typeId facts.Definitions
         |> Option.orElseWith (fun () ->
@@ -442,6 +469,42 @@ module internal MirFacts =
         | MirCFunctionPointer _
         | MirCallable _ -> []
 
+    /// The result types whose values have allocator-backed storage, including types
+    /// that hold an owner or claim to one. This graph is separate from
+    /// `storageReachableTypes`, whose narrower roots define storage-reclaim behavior.
+    let allocationBackedTypes
+        (checkWork: unit -> unit)
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        =
+        typesHolding heldPayloads checkWork definitions fixedArrays (fun definition _ ->
+            checkWork ()
+
+            match definition.Kind with
+            | MirBox _
+            | MirList _
+            | MirOwnedArray _
+            | MirShared _
+            | MirWeak _ -> true
+            | MirStruct
+            | MirViewStruct
+            | MirEnum
+            | MirFlagsEnum
+            | MirUnion
+            | MirTuple _
+            | MirOpaque _
+            | MirErasedInterface _
+            | MirView _
+            | MirMutView _
+            | MirSpan _
+            | MirMutableSpan _
+            | MirSmallList _
+            | MirSmallListIterator _
+            | MirAtomic _
+            | MirRawPointer _
+            | MirCFunctionPointer _
+            | MirCallable _ -> false)
+
     /// The types whose values can carry a borrow: views, view structs, StringView, and
     /// every type whose fields, cases or held payloads can hold one. With
     /// `includeRawPointers`, also the types that hold a raw pointer (the boundary's
@@ -768,6 +831,10 @@ module internal MirFacts =
                     ->
                     Some
                         { Kind = MirBinary(left, operation, right)
+                          Type = resultType }
+                | Some(MirCheckedRefCount(operation, operand, resultType, _, _)) when resultType = value.Type ->
+                    Some
+                        { Kind = MirUnary(operation, operand)
                           Type = resultType }
                 | _ -> None)
         | _ -> None

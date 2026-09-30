@@ -8,6 +8,7 @@ open Buk.Backend.Llvm
 open Buk.Codegen
 open Buk.Compiler
 open Buk.Mir
+open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
@@ -19,6 +20,74 @@ type SharedWeakTests() =
 
     let upgradeSource =
         "module Main; union Option[T] { None, Some(T) } struct Cell { Value: i32; } func Consume(take owner: Shared[Cell]): i32 { let result = owner.Get().Value; owner.Release(); return result; } func Run(in storage: Allocator): i32 fails AllocError { use owner = Shared[Cell].Create(Cell { Value: 42 }); use weak = owner.Downgrade(); let live = match weak.Upgrade() { .None => 0, .Some(upgraded) => Consume(take upgraded), }; owner.Release(); let expired = match weak.Upgrade() { .None => 0, .Some(upgraded) => Consume(take upgraded), }; return live + expired; } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+
+    [<Fact; Trait("Category", "SharedWeak")>]
+    member _.``storage destination backing survives List reserve``() =
+        let context = Helpers.semanticContext ()
+
+        let tree =
+            Path.Combine(Helpers.repositoryRoot AppContext.BaseDirectory, "lib", "Std.Kernel", "buk.toml")
+            |> fun manifest -> Loader.load manifest Helpers.target "release" "test" |> Helpers.get
+            |> _.Sources
+            |> Parser.parsePackage
+
+        let verified =
+            tree
+            |> Binding.bindPackageModule
+                "Buk.Std.Kernel"
+                None
+                None
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                context
+            |> Helpers.get
+            |> fun bound -> Hir.lower { Module = bound; Main = None }
+            |> Hir.verifyLibrary (Helpers.builtins context)
+            |> Helpers.get
+
+        let functionId =
+            (Hir.value verified).FunctionTemplates
+            |> List.find (fun template -> template.Body.Name = "CollectIntoList")
+            |> fun template -> template.Body.FunctionId
+
+        let generic = Pipeline.lower (Helpers.builtins context) verified
+        let mir = MirLowering.lower (Helpers.builtins context) verified
+
+        let collectTemplate =
+            mir.FunctionTemplates
+            |> List.find (fun template -> template.Function.FunctionId = functionId)
+
+        let failures = ResizeArray<Diagnostic>()
+
+        let materializedTypes, _, _ =
+            MirMaterialization.materializeApplicationsWithWork ignore (Helpers.builtins context) failures false mir
+
+        let typeDefinitions =
+            (mir.Types @ materializedTypes)
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let fixedArrays =
+            mir.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let catalog =
+            MirRelationInference.catalogWithWork ignore (Helpers.builtins context) typeDefinitions fixedArrays
+
+        Assert.True(
+            catalog.AllocationBackedTypes.Contains collectTemplate.Function.ResultType,
+            $"generic CollectIntoList result type {collectTemplate.Function.ResultType} is absent from the scheduler's allocation-backed catalog"
+        )
+
+        let conflicts =
+            Pipeline.borrowConflictsWithWork ignore generic
+            |> List.filter (fun conflict -> conflict.Borrow.FunctionId = functionId)
+
+        let contract = (Pipeline.contracts generic).Functions[functionId]
+        let result = { Root = ResultRoot; Path = [] }
+        let storage = { Root = ParameterRoot 2; Path = [] }
+
+        Assert.Contains(BackedBy(result, [ storage ]), RelationDescriptor.relations contract.Relations)
+        Assert.Empty conflicts
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
 
     [<Fact; Trait("Category", "SharedWeak")>]
     member _.``shared and weak are compiler-known MustDrop owners``() =
@@ -457,6 +526,27 @@ type SharedWeakTests() =
                 |> Helpers.get
 
             Assert.NotEmpty compiled.Artifact.ObjectBytes
+
+            let compileConsumer (sourceFile: int) (source: string) =
+                Service.compileSourceFreeConsumer
+                    target
+                    (SourceFileId.create sourceFile)
+                    (Encoding.UTF8.GetBytes source)
+                    dependency
+
+            let dischargedFailure =
+                "module Main; import SharedApi.{Cell, Downgrade}; union Failure { Bad } func ConsumeWeak(take weak: Weak[Cell]): i32 fails Failure { use retained = take weak; fail Failure.Bad; } func Run(in storage: Allocator): i32 fails Failure { use value = Shared[Cell].Create(Cell { Value: 42 }, in: storage) catch { _ => panic, }; return ConsumeWeak(take Downgrade(value)); } export func Main(): i32 { return 42; }"
+
+            compileConsumer 96 dischargedFailure |> Helpers.get |> ignore
+
+            let escapingFailure =
+                "module Main; import SharedApi.{Cell, Downgrade}; union Failure { Bad(Weak[Cell]) } func ConsumeWeak(take weak: Weak[Cell]): i32 fails Failure { fail Failure.Bad(take weak); } func Run(in storage: Allocator): i32 fails Failure { use value = Shared[Cell].Create(Cell { Value: 42 }, in: storage) catch { _ => panic, }; return ConsumeWeak(take Downgrade(value)); } export func Main(): i32 { return 42; }"
+
+            match compileConsumer 97 escapingFailure with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM351")
+            | Error failure -> failwithf "unexpected failure from escaping Weak consumer: %A" failure
+            | Ok _ -> failwith "a Weak carried by a caller failure escaped its local Shared backing"
 
             Assert.Contains(
                 Pipeline.value compiled.Mir |> _.Types,

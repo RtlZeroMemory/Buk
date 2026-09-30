@@ -549,25 +549,10 @@ module internal BorrowAffine =
                                 Projections = freshPrefix } },
                     carriers
 
-    // The place a call argument names. Beyond `place`, it names an element of a fixed
-    // array (an unchecked index, or the success value of a checked one), so `change a[0].Y`
-    // reaches a: a constant index is that element, an affine one its affine element, and
-    // any other index every element. The call accesses (BorrowAccesses) and the argument
-    // rule (BorrowArguments) read argument places through this one walk.
-    let rec internal argumentPlace typeDefinitions blocks scope projections (value: MirValue) =
-        BorrowPlaces.placeWith (argumentElementPlace typeDefinitions blocks scope) typeDefinitions projections value
-
-    and internal argumentElementPlace typeDefinitions blocks scope projections (value: MirValue) =
-        match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
-        | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
-            let projection =
-                match affineValueFor blocks scope Set.empty index with
-                | Some(AffineConstant index) when index <= uint64 System.Int32.MaxValue -> IndexProjection(int index)
-                | Some index -> AffineIndexProjection index
-                | None -> RangeProjection(0UL, System.UInt64.MaxValue)
-
-            argumentPlace typeDefinitions blocks scope (projection :: projections) operand
-        | _ -> None
+    // The place a call argument names. BorrowPlaces owns the fixed-array
+    // projection; this wrapper supplies the function's affine facts.
+    let internal argumentPlace typeDefinitions blocks scope projections (value: MirValue) =
+        BorrowPlaces.argumentPlace typeDefinitions blocks (affineValueFor blocks scope Set.empty) projections value
 
     // Whether a passed value names the caller's place: a local, a field path or an
     // element of a fixed array, not a view constructed from a place.

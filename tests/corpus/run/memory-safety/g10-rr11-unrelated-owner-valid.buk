@@ -1,0 +1,32 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// The helper uses inner scratch for temporary work but returns an outer-owned List.
+module Main;
+import Std.Kernel.{Rejected};
+const ScratchBytes: usize = 256;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Keep(take source: List[u32]): List[u32]
+{
+    scratch ScratchBytes as temp
+    {
+        var temporary = List[u32].Create(4, in: temp) catch { _ => panic, };
+        temporary.Add(1) catch { _ => panic, };
+    }
+    return source;
+}
+func Build(in storage: Allocator): List[u32]
+{
+    var source = List[u32].Create(4, in: storage) catch { _ => panic, };
+    source.Add(42) catch { _ => panic, };
+    return Keep(take source);
+}
+export func Main(): i32
+{
+    scratch ScratchBytes as outer
+    {
+        var result = Build(in: outer);
+        let f: func take(): u32 = [take result] || Head(result.AsSpan());
+        return i32.Truncate(f());
+    }
+}

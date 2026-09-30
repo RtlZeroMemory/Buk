@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// expect-error: SEM202
+// A struct that owns an OwnedArray is rebound and added to a List under a live span of the
+// array; neither move is an owner creation (review finding F2).
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+@move_only struct H { A: OwnedArray[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func DropA(take x: OwnedArray[u8]) { }
+func DropH(take x: H) { }
+func Poke(take a: OwnedArray[u8]) { var h = H { A: take a }; h.A.Set(0, 7) catch { _ => trap, }; }
+func New(v: u8, in storage: Allocator): OwnedArray[u8] { return OwnedArray[u8].Create(4, |i| v) catch { _ => trap, }; }
+func PokeH(take h: H) { var k = h; k.A.Set(0, 7) catch { _ => trap, }; }
+@move_only struct W2 { Inner: H; }
+func DropW(take w: W2) { }
+export func Main(in storage: Allocator): i32 { var arr = OwnedArray[u8].Create(4, |i| 42) catch { _ => trap, }; let s = arr.AsSpan(); var p = H { A: take arr }; var q = p; var l = List[H].Create(1) catch { _ => trap, }; l.Add(take q) catch { _ => trap, }; var it = l.IntoIter(); if it.Next() is .Some(back) { PokeH(take back); } return i32.From(Head(s)); }

@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// The retaining list and the retained list both live in the scratch block.
+module Main;
+import Std.Kernel.{Rejected};
+func Measure(): i32
+{
+    var total: i32 = 0;
+    scratch 256 as temp
+    {
+        var outer = List[List[u32]].Create(1, in: temp) catch { _ => panic, };
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        values.Add(42) catch { _ => panic, };
+        outer.Add(take values) catch { _ => panic, };
+        total = i32.Truncate(u32.Truncate(outer.Count())) + 41;
+    }
+    return total;
+}
+export func Main(): i32 { return Measure(); }

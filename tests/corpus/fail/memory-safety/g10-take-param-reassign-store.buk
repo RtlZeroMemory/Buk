@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// The result of a reassigned Take parameter carries the loans of the value stored to it.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: Span[u8]; }
+func F(take x: Holder, take y: Holder, c: bool): Holder { if c { } else { x = y; } return x; }
+export func Main(): i32
+{
+    var b: [u8; 4] = [1; 4];
+    var c2: [u8; 4] = [42; 4];
+    let r = F(Holder { Span: b.AsSpan() }, Holder { Span: c2.AsSpan() }, false);
+    c2[0] = 7;
+    return i32.From(Head(r.Span));
+}

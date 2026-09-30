@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// A struct that holds a view of its own OwnedArray is built and read in place: the stable backing
+// follows the array into the aggregate literal, so the carried loan stays valid.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+@move_only struct P { V: Span[u8]; A: OwnedArray[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = OwnedArray[u8].Create(4, |i| 42) catch { _ => trap, };
+    let p = P { V: arr.AsSpan(), A: take arr };
+    return i32.From(Head(p.V));
+}

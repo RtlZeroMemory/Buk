@@ -1148,12 +1148,30 @@ module internal BorrowRecovery =
         let reportsCall = recovery.ReportsCall
         let found = recovery.Found
 
+        let operatorValue =
+            checkedPredecessorValue context.Blocks value |> Option.defaultValue value
+
+        let carriesOperationBacking =
+            match MirOperation.valueClassification context.Boundary.Calls.Definitions operatorValue with
+            | Some usage -> usage.Classification.Backing
+            | None -> None
+
         let push (child, prefix, selection) =
             recovery.Pending.Push(child, prefix, selection, at, fallback, visiting)
 
         let transfers = transferredArguments recovery value
 
         match compilerKnownLoan value, value.Kind with
+        | None, _ when carriesOperationBacking.IsSome ->
+            let path =
+                match carriesOperationBacking.Value.ResultPath with
+                | DirectOperationResult -> []
+                | OptionPayloadOperationResult -> OptionSemanticRoles.payloadPath
+
+            match appendProjections value.Type path [] with
+            | Some path when selectedCarrier prefix selection path |> Option.isSome ->
+                found.Add(value, prefix, selection, recoveredAt fallback at)
+            | _ -> ()
         | _, MirUnary(MirPointerRead, operand) when canCarryBorrow Set.empty value.Type ->
             recoverPointerRead recovery (prefix, selection, at, fallback, visiting) operand
         | _, MirBinary(operand, MirMutableSpanSlice, _) ->

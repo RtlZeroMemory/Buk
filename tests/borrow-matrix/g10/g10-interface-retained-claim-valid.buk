@@ -1,0 +1,25 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A conformance member that returns a retained Shared claim refines a slot that states nothing:
+// allocation backing is implicit at a refinement boundary (SEM356 before the B4 fix).
+module Main;
+struct Counter { Value: i32; }
+interface Source { func Claim(self): Shared[Counter]; }
+@must_drop struct Owner
+{
+    State: Shared[Counter];
+    @cleanup func Close(take self) { self.State.Release(); return; }
+    func Create(take state: Shared[Counter]): Owner { return Owner { State: take state }; }
+}
+conform Owner to Source
+{
+    func Claim(self): Shared[Counter] { return self.State.Retain(); }
+}
+func ClaimThrough[S](source: S): Shared[Counter] requires S: Source { return source.Claim(); }
+export func Main(in storage: Allocator): i32
+{
+    use state = Shared[Counter].Create(Counter { Value: 42 }) catch { _ => trap, };
+    use owner = Owner.Create(state.Retain());
+    use claim = ClaimThrough(owner);
+    return claim.Get().Value;
+}

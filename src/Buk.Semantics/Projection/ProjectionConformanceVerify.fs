@@ -1057,7 +1057,14 @@ module internal ProjectionConformanceVerify =
                                 |> Result.bind (fun expected ->
                                     descriptor boundRelations
                                     |> Result.bind (fun actual ->
-                                        let relationsMatch = RelationDescriptor.refines expected actual
+                                        let relationsMatch =
+                                            RelationDescriptor.refines
+                                                (BoundarySignature.create
+                                                    bound.HasReceiver
+                                                    None
+                                                    (bound.Parameters |> List.map _.Mode))
+                                                expected
+                                                actual
                                         // An omitted slot ceiling remains unconstrained; once a
                                         // ceiling is published, the selected implementation may
                                         // only narrow it through the shared access owner.

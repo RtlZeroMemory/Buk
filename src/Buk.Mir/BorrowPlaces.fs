@@ -19,6 +19,14 @@ module internal BorrowPlaces =
     let internal carries (carrier: Place) (stored: Place) =
         carrier.Root = stored.Root && startsWith stored.Projections carrier.Projections
 
+    // The shared physical projection for fixed-array element places. An unknown
+    // index covers the full array and therefore fails closed against every element.
+    let internal elementProjection affineValue (index: MirValue) =
+        match affineValue index with
+        | Some(AffineConstant index) when index <= uint64 System.Int32.MaxValue -> IndexProjection(int index)
+        | Some index -> AffineIndexProjection index
+        | None -> RangeProjection(0UL, System.UInt64.MaxValue)
+
     let internal preserves upstream downstream =
         upstream = downstream
         || (downstream = BackingLoan && (upstream = SharedLoan || upstream = ExclusiveLoan))
@@ -54,6 +62,56 @@ module internal BorrowPlaces =
 
     let internal place typeDefinitions projections value =
         placeWith (fun _ _ -> None) typeDefinitions projections value
+
+    // Resolve named fixed-array elements through the same place algebra used for
+    // fields and locals. Checked accesses are recovered from their success value.
+    let rec internal argumentPlace typeDefinitions blocks affineValue projections (value: MirValue) =
+        placeWith (argumentElementPlace typeDefinitions blocks affineValue) typeDefinitions projections value
+
+    and internal argumentElementPlace typeDefinitions blocks affineValue projections (value: MirValue) =
+        match (checkedPredecessorValue blocks value |> Option.defaultValue value).Kind with
+        | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
+            argumentPlace
+                typeDefinitions
+                blocks
+                affineValue
+                (elementProjection affineValue index :: projections)
+                operand
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
 
 
     let rec internal appendProjections (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId names projections =

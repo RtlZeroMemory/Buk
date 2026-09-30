@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// outer.Add(take arr) of an OwnedArray under a live span s of arr: the element owner of
+// the list is not resolved, so the transfer is rejected fail-closed like RR-04b's List
+// element (a lost acceptance against the base, which ran this program to 42).
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func New(v: u8, in storage: Allocator): OwnedArray[u8] { return OwnedArray[u8].Create(4, |i| v) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = New(42);
+    let s = arr.AsSpan();
+    var outer = List[OwnedArray[u8]].Create(1) catch { _ => trap, };
+    outer.Add(take arr) catch { _ => trap, };
+    return i32.From(Head(s));
+}

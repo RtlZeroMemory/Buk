@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// RR-33: a fixed-array read at an unknown index under a live exclusive span of the array.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Run(i: usize): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    let r: u8 = a[i - 1];
+    W(m);
+    return i32.From(r);
+}
+export func Main(): i32 { return Run(1); }

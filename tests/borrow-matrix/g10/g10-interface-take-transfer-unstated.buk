@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Neighbour of the refinement rule: a transfer from a Take input is still compared and read;
+// the result of the slot call carries the taken span.
+module Main;
+struct Holder { Span: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+interface Wrapper { func Wrap(self, take h: Span[u8]): Holder; }
+struct Plain { Tag: u8; }
+conform Plain to Wrapper
+{
+    func Wrap(self, take h: Span[u8]): Holder { return Holder { Span: h }; }
+}
+func WrapThrough[W](wrapper: W, take s: Span[u8]): Holder requires W: Wrapper { return wrapper.Wrap(take s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let p = Plain { Tag: 1 };
+    let r = WrapThrough(p, a.AsSpan());
+    a[0] = 7;
+    return i32.From(Head(r.Span));
+}

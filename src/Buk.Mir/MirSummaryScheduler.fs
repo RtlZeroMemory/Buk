@@ -206,32 +206,38 @@ module internal MirSummaryScheduler =
                   FixedArrays = fixedArrays
                   Conformances = conformances } }
 
-    // Whether a body's result needs a relation contract: it can carry a borrow and
-    // some path returns (as the export check reads it).
+    // A body's result needs a relation contract when it can carry a borrow or its
+    // allocation backing depends on an input, and some path returns it.
     let private describesResult (program: RelationProgram) (function': MirFunction) =
         (function'.ResultType = program.Builtins.StringView
-         || program.Catalog.RelationTypes.Contains function'.ResultType)
+         || program.Catalog.RelationTypes.Contains function'.ResultType
+         || program.Catalog.AllocationBackedTypes.Contains function'.ResultType)
         && function'.Blocks
            |> List.exists (fun block ->
                match block.Terminator with
                | Some(MirReturn _) -> true
                | _ -> false)
 
-    // How P3 reads a call: through the export check's reading (BorrowCalls.inferenceCall),
-    // against the current contracts of `functions` and `conformances`.
-    let private callReading (program: RelationProgram) functions conformances (function': MirFunction) =
-        let origins: BorrowOriginFacts =
-            { Boundary = program.Boundary functions conformances
-              Blocks = function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
-              Initializers = Map.empty
-              Affine =
-                { Initializers = Map.empty
-                  Ineligible = Set.empty
-                  Stores = Map.empty }
-              Snapshots = Map.empty
-              ArgumentTemporaries = Map.empty }
+    // P3 reads ordinary callable contracts and initialized-owner backing through
+    // separate facts: the initializer and constructor have different argument roots.
+    let private callOrigins (program: RelationProgram) functions conformances (function': MirFunction) =
+        { Boundary = program.Boundary functions conformances
+          Blocks = function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+          Initializers = Map.empty
+          Affine =
+            { Initializers = Map.empty
+              Ineligible = Set.empty
+              Stores = Map.empty }
+          Snapshots = Map.empty
+          ArgumentTemporaries = Map.empty }
 
-        BorrowCalls.inferenceCall origins
+    let private callReading program functions conformances function' =
+        callOrigins program functions conformances function'
+        |> BorrowCalls.inferenceCall
+
+    let private ownerBackingReading program functions conformances function' =
+        callOrigins program functions conformances function'
+        |> BorrowCalls.initializerStorageBacking
 
     // The contract each conformance member may take from its interface method: the
     // method's relations at the conformance's associated relations (none while one is
@@ -298,17 +304,19 @@ module internal MirSummaryScheduler =
     // cannot describe any other body's result.
     let private inferContract (program: RelationProgram) slots functions conformances (function': MirFunction) =
         let resolve = callReading program functions conformances function'
+        let ownerBacking = ownerBackingReading program functions conformances function'
 
         let result =
             if describesResult program function' then
                 match
-                    MirRelationInference.inferWithCatalog
+                    MirRelationInference.inferWithCatalogAndOwnerBacking
                         program.Catalog
                         program.Builtins
                         program.TypeDefinitions
                         program.FixedArrays
                         (mutableLocals function')
                         resolve
+                        ownerBacking
                         false
                         function'
                 with
@@ -547,7 +555,8 @@ module internal MirSummaryScheduler =
                             RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
                         else
                             Some expected)
-                    |> Option.exists (fun expected -> RelationDescriptor.refines expected member'.Relations)
+                    |> Option.exists (fun expected ->
+                        RelationDescriptor.refines (MirFacts.functionSignature member') expected member'.Relations)
                 | _ -> false)
 
         let selected = conformance.AssociatedRelations |> Map.ofList
@@ -822,7 +831,7 @@ module internal MirSummaryScheduler =
                         { parent with
                             Path = parent.Path @ [ name ] })
                 | None -> []
-            | MirBinary(parent, MirFixedArrayIndex, _)
+            | MirBinary(parent, (MirFixedArrayIndex | MirFixedArrayGetChecked | MirFixedArrayGetMutChecked), _)
             | MirUnary(MirViewRead, parent)
             | MirPass(_, _, _, _, parent)
             | MirTransfer(_, _, parent) -> places visited parent
@@ -919,7 +928,7 @@ module internal MirSummaryScheduler =
             match value.Kind with
             | MirUnary(operation, receiver) when MirOperation.unaryChangesReceiver operation -> Some receiver
             | MirBinary(receiver, operation, _) when
-                match MirOperation.binaryReceiverChange operation with
+                match MirOperation.binaryReceiverChange program.TypeDefinitions value.Type operation with
                 | ReceiverChange.Changed -> true
                 | ReceiverChange.ChangedWhenExclusive ->
                     MirParameterPassing.writeToken program.TypeDefinitions value.Type
@@ -1479,7 +1488,13 @@ module internal MirSummaryScheduler =
                                 RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
                             else
                                 Some expected)
-                        |> Option.filter (fun expected -> not (RelationDescriptor.refines expected member'.Relations))
+                        |> Option.filter (fun expected ->
+                            not (
+                                RelationDescriptor.refines
+                                    (MirFacts.functionSignature member')
+                                    expected
+                                    member'.Relations
+                            ))
                         |> Option.orElseWith (fun () ->
                             if
                                 not (AccessSummary.accesses method'.AccessSummary).IsEmpty
@@ -1508,7 +1523,12 @@ module internal MirSummaryScheduler =
                 method'.DefaultImplementation
                 |> Option.bind (fun templateId -> Map.tryFind templateId functions)
                 |> Option.filter (fun template ->
-                    not (RelationDescriptor.refines method'.Relations template.Relations))
+                    not (
+                        RelationDescriptor.refines
+                            (MirFacts.functionSignature template)
+                            method'.Relations
+                            template.Relations
+                    ))
                 |> Option.map (fun template -> violation ConformanceRelationNotRefined template.FunctionId None))
 
         let targetContract target =

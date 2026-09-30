@@ -206,262 +206,6 @@ type MirValueKind =
 
 and MirValue = { Kind: MirValueKind; Type: TypeId }
 
-// MIR's operator adapter onto the canonical PrimitiveEffect table (BA4); OwnershipAgreementTests
-// checks that it agrees with BoundOperation and HirOperation on every operator.
-[<RequireQualifiedAccess>]
-module MirOperation =
-    let unaryEffect =
-        function
-        | MirNegate -> PrimitiveEffect.CheckedArithmetic
-        | MirNot
-        | MirBitNot
-        | MirIntegerConvert _
-        | MirNullPointer
-        | MirPointerNullable
-        | MirPointerIsNotNull
-        | MirViewRead
-        | MirPointerRead
-        | MirPointerTake
-        | MirOwnedArrayAsPointer
-        | MirPointerReinterpret
-        | MirViewFromRaw _
-        | MirMutViewFromRaw _
-        | MirAssumeNonNull
-        | MirOutTake
-        | MirAssumeInit
-        | MirUninitCreate
-        | MirStringByteCount
-        | MirStringAsBytes
-        | MirBoxGet
-        | MirBoxGetMut
-        | MirSharedGet
-        | MirSharedRelease
-        | MirWeakRelease
-        | MirCallableDischarge
-        | MirSpanCount
-        | MirMutableSpanCount
-        | MirMutableSpanAsSpan
-        | MirSpanAsPointer
-        | MirMutableSpanAsPointer
-        | MirSpanUtf8View
-        | MirSpanIter
-        | MirMutableSpanIter
-        | MirMutableSpanMut
-        | MirSpanNext
-        | MirMutableSpanNext
-        | MirFixedArrayCount
-        | MirFixedArrayAsSpan
-        | MirFixedArrayAsMutableSpan
-        | MirListCount
-        | MirListCapacity
-        | MirListIsEmpty
-        | MirListAsSpan
-        | MirListAsMutableSpan
-        | MirListIntoIter
-        | MirListNext
-        | MirListDischargeRemaining
-        | MirOwnedArrayFromList
-        | MirSmallListCreate
-        | MirSmallListDischargeRemaining
-        | MirSmallListCount
-        | MirSmallListCapacity
-        | MirSmallListClear
-        | MirSmallListIntoIter
-        | MirSmallListAsSpan
-        | MirSmallListAsMutableSpan
-        | MirRetainedCallbackFinish _
-        | MirProcessArgumentCount _
-        | MirRangeIsEmpty
-        | MirRangeTryLength
-        | MirRangeIter
-        | MirRangeIterNext
-        | MirRangeIterRev -> PrimitiveEffect.Total
-        | MirSharedRetain
-        | MirSharedDowngrade
-        | MirWeakUpgrade -> PrimitiveEffect.ClaimCount
-        | MirProcessArgument _ -> PrimitiveEffect.ProcessArgument
-
-    let binaryEffect =
-        function
-        | MirAdd
-        | MirSubtract
-        | MirMultiply
-        | MirDivide
-        | MirRemainder
-        | MirShiftLeft
-        | MirShiftRight -> PrimitiveEffect.CheckedArithmetic
-        | MirBitAnd
-        | MirBitOr
-        | MirBitXor
-        | MirEqual
-        | MirNotEqual
-        | MirLess
-        | MirLessEqual
-        | MirGreater
-        | MirGreaterEqual
-        | MirAnd
-        | MirPointerWrite
-        | MirPointerOffset
-        | MirStringGetByteChecked
-        | MirSpanFromRaw _
-        | MirMutableSpanFromRaw _
-        | MirSpanGetChecked
-        | MirMutableSpanGetChecked
-        | MirMutableSpanGetMutChecked
-        | MirFixedArrayGetChecked
-        | MirFixedArrayGetMutChecked
-        | MirFixedArrayIntoIter
-        | MirListGetChecked
-        | MirSmallListRemove
-        | MirSmallListDrain
-        | MirRetainedCallbackStart _
-        | MirScopeSpawn _
-        | MirStructuredChildStart _
-        | MirRangeContains -> PrimitiveEffect.Total
-        | MirSpanPrefix
-        | MirSpanSuffix
-        | MirMutableSpanSplitAt
-        | MirMutableSpanGetDisjointMut
-        | MirFixedArrayIndex
-        | MirSpanSlice
-        | MirMutableSpanSlice -> PrimitiveEffect.CheckedIndex
-        | MirListAddReserved -> PrimitiveEffect.CheckedCapacity
-        | MirRangeIterStepBy -> PrimitiveEffect.CheckedStep
-
-    /// Whether a unary operator changes its receiver (the operand): it mutates it or
-    /// creates an exclusive borrow of it. Exhaustive (BA3), the same classification as the
-    /// binder's (BoundOperation.unaryChangesReceiver); access inference (P5) reads it.
-    let unaryChangesReceiver =
-        function
-        | MirFixedArrayAsMutableSpan
-        | MirListAsMutableSpan
-        | MirSmallListAsMutableSpan
-        | MirBoxGetMut
-        | MirMutableSpanMut
-        | MirSpanNext
-        | MirMutableSpanNext
-        | MirListNext
-        | MirRangeIterNext
-        | MirSmallListClear
-        | MirMutableSpanAsPointer
-        | MirOwnedArrayAsPointer
-        | MirMutViewFromRaw _ -> true
-        | MirNegate
-        | MirNot
-        | MirBitNot
-        | MirIntegerConvert _
-        | MirNullPointer
-        | MirPointerNullable
-        | MirPointerIsNotNull
-        | MirViewRead
-        | MirPointerRead
-        | MirPointerTake
-        | MirPointerReinterpret
-        | MirViewFromRaw _
-        | MirAssumeNonNull
-        | MirOutTake
-        | MirAssumeInit
-        | MirUninitCreate
-        | MirStringByteCount
-        | MirStringAsBytes
-        | MirBoxGet
-        | MirSharedGet
-        | MirSharedRetain
-        | MirSharedDowngrade
-        | MirSharedRelease
-        | MirWeakUpgrade
-        | MirWeakRelease
-        | MirCallableDischarge
-        | MirSpanCount
-        | MirMutableSpanCount
-        | MirMutableSpanAsSpan
-        | MirSpanAsPointer
-        | MirSpanUtf8View
-        | MirSpanIter
-        | MirMutableSpanIter
-        | MirFixedArrayCount
-        | MirFixedArrayAsSpan
-        | MirListCount
-        | MirListCapacity
-        | MirListIsEmpty
-        | MirListAsSpan
-        | MirListIntoIter
-        | MirListDischargeRemaining
-        | MirOwnedArrayFromList
-        | MirSmallListCreate
-        | MirSmallListDischargeRemaining
-        | MirSmallListCount
-        | MirSmallListCapacity
-        | MirSmallListIntoIter
-        | MirSmallListAsSpan
-        | MirRetainedCallbackFinish _
-        | MirProcessArgumentCount _
-        | MirProcessArgument _
-        | MirRangeIsEmpty
-        | MirRangeTryLength
-        | MirRangeIter
-        | MirRangeIterRev -> false
-
-    /// How a binary operator changes its receiver (the left operand): it mutates it or
-    /// creates an exclusive borrow of it, or, for a span narrowing, only when the result
-    /// is a mutable span. Exhaustive (BA3), the binder's classification
-    /// (BoundOperation.binaryReceiverChange).
-    let binaryReceiverChange =
-        function
-        | MirFixedArrayGetMutChecked
-        | MirMutableSpanGetMutChecked
-        | MirMutableSpanGetDisjointMut
-        | MirMutableSpanSplitAt
-        | MirMutableSpanSlice
-        | MirMutableSpanFromRaw _
-        | MirSmallListRemove
-        | MirSmallListDrain
-        | MirListAddReserved
-        | MirScopeSpawn _
-        | MirStructuredChildStart _ -> ReceiverChange.Changed
-        | MirSpanPrefix
-        | MirSpanSuffix
-        | MirSpanSlice -> ReceiverChange.ChangedWhenExclusive
-        | MirAnd
-        | MirBitAnd
-        | MirBitOr
-        | MirBitXor
-        | MirEqual
-        | MirNotEqual
-        | MirLess
-        | MirLessEqual
-        | MirGreater
-        | MirGreaterEqual
-        | MirPointerWrite
-        | MirPointerOffset
-        | MirStringGetByteChecked
-        | MirSpanFromRaw _
-        | MirSpanGetChecked
-        | MirMutableSpanGetChecked
-        | MirFixedArrayGetChecked
-        | MirFixedArrayIntoIter
-        | MirListGetChecked
-        | MirRetainedCallbackStart _
-        | MirRangeContains
-        | MirAdd
-        | MirSubtract
-        | MirMultiply
-        | MirDivide
-        | MirRemainder
-        | MirShiftLeft
-        | MirShiftRight
-        | MirFixedArrayIndex
-        | MirRangeIterStepBy -> ReceiverChange.Unchanged
-
-    /// The primitive effect of a value's own operation, or None for a form that is not a
-    /// primitive operation (calls and callable calls have their own contracts).
-    let valueEffect (kind: MirValueKind) =
-        match kind with
-        | MirUnary(operation, _) -> Some(unaryEffect operation)
-        | MirBinary(_, operation, _) -> Some(binaryEffect operation)
-        | MirScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
-        | _ -> None
-
 [<RequireQualifiedAccess>]
 module internal MirValue =
     // The canonical child traversal: a value's immediate nested values, exhaustive over
@@ -942,6 +686,449 @@ type MirTypeDefinition =
       Fields: MirFieldDefinition list
       Cases: MirCaseDefinition list
       FiniteScalar: FiniteScalarFacts option }
+
+type MirOperationLoanAuthority =
+    | SharedOperationLoan
+    | ExclusiveOperationLoan
+
+type MirOperationLoanPath =
+    | DirectOperationResult
+    | OptionPayloadOperationResult
+
+type MirOperationLoan =
+    { Authority: MirOperationLoanAuthority
+      HasBacking: bool
+      ResultPath: MirOperationLoanPath }
+
+type MirOperationBacking =
+    { ResultPath: MirOperationLoanPath
+      PreservePayloadDependencies: bool }
+
+type MirExclusiveUse =
+    | NoExclusiveUse
+    | ExclusiveLoanUse
+    | ExclusivePartitionUse
+    /// The operator mutates its receiver in place without lending it.
+    | ReceiverMutationUse
+
+type MirOperationClassification =
+    { Loan: MirOperationLoan option
+      ExclusiveUse: MirExclusiveUse
+      Backing: MirOperationBacking option
+      ReceiverChange: ReceiverChange }
+
+type MirOperationValueClassification =
+    { Operand: MirValue
+      Classification: MirOperationClassification }
+
+// What this module is:
+// The owner of MIR operator effects and borrow-use classification.
+// What it does:
+// Defines each operator's effect, compiler-known loan result, exclusive operand use and
+// receiver change in the same exhaustive classification.
+// Why and how:
+// Borrow creation, access inference and TokenReach share this exhaustive classification,
+// while partition result identities remain issued by BorrowIssue.
+[<RequireQualifiedAccess>]
+module MirOperation =
+    let private loan authority hasBacking resultPath =
+        Some
+            { Authority = authority
+              HasBacking = hasBacking
+              ResultPath = resultPath }
+
+    let private noLoan = None
+    let private direct = DirectOperationResult
+    let private payload = OptionPayloadOperationResult
+
+    let private withReceiverChange receiverChange classification =
+        { classification with
+            ReceiverChange = receiverChange }
+
+    let private classifyLoan result =
+        let exclusive =
+            result |> Option.exists (fun loan -> loan.Authority = ExclusiveOperationLoan)
+
+        { Loan = result
+          ExclusiveUse = if exclusive then ExclusiveLoanUse else NoExclusiveUse
+          Backing = None
+          ReceiverChange =
+            if exclusive then
+                ReceiverChange.Changed
+            else
+                ReceiverChange.Unchanged }
+
+    let private classifyMutation =
+        { Loan = noLoan
+          ExclusiveUse = ReceiverMutationUse
+          Backing = None
+          ReceiverChange = ReceiverChange.Changed }
+
+    // A scope's spawn and a structured child's start change the scope; their
+    // accesses are the structured-child reservations, not an operand write.
+    let private classifyScopeStart =
+        classifyLoan noLoan |> withReceiverChange ReceiverChange.Changed
+
+    let private classifyPartition =
+        { Loan = noLoan
+          ExclusiveUse = ExclusivePartitionUse
+          Backing = None
+          ReceiverChange = ReceiverChange.Changed }
+
+    // The one compiler-known loan table. SplitAt and GetDisjointMut keep their
+    // authenticated partition issuance in BorrowIssue; classifying their use here
+    // must not mint a second, overlapping exclusive loan.
+    let private classifyUnary =
+        function
+        | MirBoxGet -> classifyLoan (loan SharedOperationLoan false direct)
+        | MirBoxGetMut -> classifyLoan (loan ExclusiveOperationLoan true direct)
+        | MirSharedGet
+        | MirMutableSpanAsSpan
+        | MirSpanAsPointer
+        | MirViewFromRaw _
+        | MirStringAsBytes
+        | MirSpanUtf8View
+        | MirFixedArrayAsSpan
+        | MirListAsSpan
+        | MirSmallListAsSpan
+        | MirSpanIter
+        | MirMutableSpanIter -> classifyLoan (loan SharedOperationLoan true direct)
+        | MirMutableSpanAsPointer
+        | MirOwnedArrayAsPointer
+        | MirMutViewFromRaw _
+        | MirFixedArrayAsMutableSpan
+        | MirListAsMutableSpan
+        | MirSmallListAsMutableSpan
+        | MirMutableSpanMut -> classifyLoan (loan ExclusiveOperationLoan true direct)
+        | MirSpanNext ->
+            classifyLoan (loan SharedOperationLoan true payload)
+            |> withReceiverChange ReceiverChange.Changed
+        | MirMutableSpanNext -> classifyLoan (loan ExclusiveOperationLoan true payload)
+        | MirSharedRetain ->
+            { classifyLoan noLoan with
+                Backing =
+                    Some
+                        { ResultPath = direct
+                          PreservePayloadDependencies = true } }
+        | MirSharedDowngrade ->
+            { classifyLoan noLoan with
+                Backing =
+                    Some
+                        { ResultPath = direct
+                          PreservePayloadDependencies = false } }
+        | MirWeakUpgrade ->
+            { classifyLoan noLoan with
+                Backing =
+                    Some
+                        { ResultPath = payload
+                          PreservePayloadDependencies = false } }
+        | MirNegate
+        | MirNot
+        | MirBitNot
+        | MirIntegerConvert _
+        | MirNullPointer
+        | MirPointerNullable
+        | MirPointerIsNotNull
+        | MirViewRead
+        | MirPointerRead
+        | MirPointerTake
+        | MirPointerReinterpret
+        | MirAssumeNonNull
+        | MirOutTake
+        | MirAssumeInit
+        | MirUninitCreate
+        | MirStringByteCount
+        | MirSharedRelease
+        | MirWeakRelease
+        | MirCallableDischarge
+        | MirSpanCount
+        | MirMutableSpanCount
+        | MirFixedArrayCount
+        | MirListCount
+        | MirListCapacity
+        | MirListIsEmpty
+        | MirListIntoIter
+        | MirListDischargeRemaining
+        | MirSmallListCreate
+        | MirSmallListDischargeRemaining
+        | MirSmallListCount
+        | MirSmallListCapacity
+        | MirSmallListIntoIter
+        | MirRetainedCallbackFinish _
+        | MirProcessArgumentCount _
+        | MirProcessArgument _
+        | MirRangeIsEmpty
+        | MirRangeTryLength
+        | MirRangeIter
+        | MirRangeIterRev -> classifyLoan noLoan
+        // The array takes over the list's storage: it keeps the list's allocation
+        // backing and everything its elements carry.
+        | MirOwnedArrayFromList ->
+            { classifyLoan noLoan with
+                Backing =
+                    Some
+                        { ResultPath = direct
+                          PreservePayloadDependencies = true } }
+        | MirListNext
+        | MirRangeIterNext
+        | MirSmallListClear -> classifyMutation
+
+    // Output type chooses the shared or exclusive result of span narrowing. A
+    // fixed-array index borrows only when MIR carries a view result at all.
+    let binaryClassification (typeDefinitions: Map<TypeId, MirTypeDefinition>) resultType =
+        let resultKind = Map.tryFind resultType typeDefinitions |> Option.map _.Kind
+
+        function
+        | MirSpanPrefix
+        | MirSpanSuffix
+        | MirSpanSlice
+        | MirMutableSpanSlice ->
+            let authority =
+                match resultKind with
+                | Some(MirMutableSpan _) -> ExclusiveOperationLoan
+                | _ -> SharedOperationLoan
+
+            let classification = classifyLoan (loan authority true direct)
+
+            if authority = ExclusiveOperationLoan then
+                classification
+            else
+                classification |> withReceiverChange ReceiverChange.ChangedWhenExclusive
+        | MirSpanFromRaw _ -> classifyLoan (loan SharedOperationLoan true direct)
+        | MirMutableSpanFromRaw _ -> classifyLoan (loan ExclusiveOperationLoan true direct)
+        | MirSpanGetChecked
+        | MirMutableSpanGetChecked
+        | MirFixedArrayGetChecked
+        | MirListGetChecked -> classifyLoan (loan SharedOperationLoan true payload)
+        | MirMutableSpanGetMutChecked
+        | MirFixedArrayGetMutChecked -> classifyLoan (loan ExclusiveOperationLoan true payload)
+        | MirFixedArrayIndex ->
+            match resultKind with
+            | Some(MirView _) -> classifyLoan (loan SharedOperationLoan true direct)
+            | Some(MirMutView _) -> classifyLoan (loan ExclusiveOperationLoan true direct)
+            | _ -> classifyLoan noLoan
+        // Partition results are issued by BorrowIssue with their authenticated child
+        // identities and disjointness. Their operand authority is still classified as
+        // an exclusive call-argument use, but it must not mint a second loan here.
+        | MirMutableSpanSplitAt
+        | MirMutableSpanGetDisjointMut -> classifyPartition
+        | MirAdd
+        | MirSubtract
+        | MirMultiply
+        | MirDivide
+        | MirRemainder
+        | MirBitAnd
+        | MirBitOr
+        | MirBitXor
+        | MirShiftLeft
+        | MirShiftRight
+        | MirEqual
+        | MirNotEqual
+        | MirLess
+        | MirLessEqual
+        | MirGreater
+        | MirGreaterEqual
+        | MirAnd
+        | MirPointerWrite
+        | MirPointerOffset
+        | MirStringGetByteChecked
+        | MirFixedArrayIntoIter
+        | MirRetainedCallbackStart _
+        | MirRangeContains
+        | MirRangeIterStepBy -> classifyLoan noLoan
+        | MirListAddReserved
+        | MirSmallListRemove
+        | MirSmallListDrain -> classifyMutation
+        | MirScopeSpawn _
+        | MirStructuredChildStart _ -> classifyScopeStart
+
+    // One exhaustive operand view for every consumer of operator effects.
+    // Non-operator MIR values carry no operator operand authority.
+    let valueClassification (typeDefinitions: Map<TypeId, MirTypeDefinition>) (value: MirValue) =
+        match value.Kind with
+        | MirUnary(operation, operand) ->
+            Some
+                { Operand = operand
+                  Classification = classifyUnary operation }
+        | MirBinary(operand, operation, _) ->
+            Some
+                { Operand = operand
+                  Classification = binaryClassification typeDefinitions value.Type operation }
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
+    let unaryClassification = classifyUnary
+
+    let unaryEffect =
+        function
+        | MirNegate -> PrimitiveEffect.CheckedArithmetic
+        | MirNot
+        | MirBitNot
+        | MirIntegerConvert _
+        | MirNullPointer
+        | MirPointerNullable
+        | MirPointerIsNotNull
+        | MirViewRead
+        | MirPointerRead
+        | MirPointerTake
+        | MirOwnedArrayAsPointer
+        | MirPointerReinterpret
+        | MirViewFromRaw _
+        | MirMutViewFromRaw _
+        | MirAssumeNonNull
+        | MirOutTake
+        | MirAssumeInit
+        | MirUninitCreate
+        | MirStringByteCount
+        | MirStringAsBytes
+        | MirBoxGet
+        | MirBoxGetMut
+        | MirSharedGet
+        | MirSharedRelease
+        | MirWeakRelease
+        | MirCallableDischarge
+        | MirSpanCount
+        | MirMutableSpanCount
+        | MirMutableSpanAsSpan
+        | MirSpanAsPointer
+        | MirMutableSpanAsPointer
+        | MirSpanUtf8View
+        | MirSpanIter
+        | MirMutableSpanIter
+        | MirMutableSpanMut
+        | MirSpanNext
+        | MirMutableSpanNext
+        | MirFixedArrayCount
+        | MirFixedArrayAsSpan
+        | MirFixedArrayAsMutableSpan
+        | MirListCount
+        | MirListCapacity
+        | MirListIsEmpty
+        | MirListAsSpan
+        | MirListAsMutableSpan
+        | MirListIntoIter
+        | MirListNext
+        | MirListDischargeRemaining
+        | MirOwnedArrayFromList
+        | MirSmallListCreate
+        | MirSmallListDischargeRemaining
+        | MirSmallListCount
+        | MirSmallListCapacity
+        | MirSmallListClear
+        | MirSmallListIntoIter
+        | MirSmallListAsSpan
+        | MirSmallListAsMutableSpan
+        | MirRetainedCallbackFinish _
+        | MirProcessArgumentCount _
+        | MirRangeIsEmpty
+        | MirRangeTryLength
+        | MirRangeIter
+        | MirRangeIterNext
+        | MirRangeIterRev -> PrimitiveEffect.Total
+        | MirSharedRetain
+        | MirSharedDowngrade
+        | MirWeakUpgrade -> PrimitiveEffect.ClaimCount
+        | MirProcessArgument _ -> PrimitiveEffect.ProcessArgument
+
+    let binaryEffect =
+        function
+        | MirAdd
+        | MirSubtract
+        | MirMultiply
+        | MirDivide
+        | MirRemainder
+        | MirShiftLeft
+        | MirShiftRight -> PrimitiveEffect.CheckedArithmetic
+        | MirBitAnd
+        | MirBitOr
+        | MirBitXor
+        | MirEqual
+        | MirNotEqual
+        | MirLess
+        | MirLessEqual
+        | MirGreater
+        | MirGreaterEqual
+        | MirAnd
+        | MirPointerWrite
+        | MirPointerOffset
+        | MirStringGetByteChecked
+        | MirSpanFromRaw _
+        | MirMutableSpanFromRaw _
+        | MirSpanGetChecked
+        | MirMutableSpanGetChecked
+        | MirMutableSpanGetMutChecked
+        | MirFixedArrayGetChecked
+        | MirFixedArrayGetMutChecked
+        | MirFixedArrayIntoIter
+        | MirListGetChecked
+        | MirSmallListRemove
+        | MirSmallListDrain
+        | MirRetainedCallbackStart _
+        | MirScopeSpawn _
+        | MirStructuredChildStart _
+        | MirRangeContains -> PrimitiveEffect.Total
+        | MirSpanPrefix
+        | MirSpanSuffix
+        | MirMutableSpanSplitAt
+        | MirMutableSpanGetDisjointMut
+        | MirFixedArrayIndex
+        | MirSpanSlice
+        | MirMutableSpanSlice -> PrimitiveEffect.CheckedIndex
+        | MirListAddReserved -> PrimitiveEffect.CheckedCapacity
+        | MirRangeIterStepBy -> PrimitiveEffect.CheckedStep
+
+    /// Unary receiver changes are part of the same exhaustive classification as loans.
+    /// SpanNext mutates its iterator while the result carries a shared loan.
+    let unaryChangesReceiver operation =
+        (classifyUnary operation).ReceiverChange = ReceiverChange.Changed
+
+    /// How a binary operator changes its receiver (the left operand): it mutates it or
+    /// creates an exclusive borrow, or for span narrowing changes it only when the
+    /// result is a mutable span. The result-sensitive loan classification is shared with
+    /// borrow creation, token reach and access inference.
+    let binaryReceiverChange typeDefinitions resultType operation =
+        (binaryClassification typeDefinitions resultType operation).ReceiverChange
+
+    /// The primitive effect of a value's own operation, or None for a form that is not a
+    /// primitive operation (calls and callable calls have their own contracts).
+    let valueEffect (kind: MirValueKind) =
+        match kind with
+        | MirUnary(operation, _) -> Some(unaryEffect operation)
+        | MirBinary(_, operation, _) -> Some(binaryEffect operation)
+        | MirScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
+        | _ -> None
+
 
 type MirGenericParameter =
     { TypeId: TypeId

@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// Control: end the view before transfer, preserve carried backing, or use scratch within its region.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Scribble(take l: List[u8]) { let m = l.AsMutableSpan(); W(m); }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[u8].Create(2) catch { _ => trap, };
+    l.AddReserved(42);
+    let saved = i32.From(ReadS(l.AsSpan()));
+    let g: scoped func take() = [take l] || Scribble(take l);
+    g();
+    return saved;
+}

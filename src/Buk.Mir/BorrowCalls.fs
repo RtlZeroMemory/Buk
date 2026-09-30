@@ -67,7 +67,27 @@ module internal BorrowCalls =
                 appliedAccessSummary false method'.AccessSummary)
         | _ -> None
 
+    // MIR lists a call's arguments in evaluation order, each pass naming its parameter
+    // (an `in` destination is evaluated last wherever its parameter is declared). Every
+    // boundary fact (modes, relations, access summaries, parameter roles) indexes the
+    // arguments by parameter, so a call is read here in parameter order. A list with a
+    // bare operand is a compiler-owned operation's and is already in that order.
+    let private parameterOrdered (arguments: MirValue list) =
+        let indices =
+            arguments
+            |> List.map (fun argument ->
+                match BorrowForms.passing argument with
+                | ValuePassing.PassedArgument(index = index) -> Some index
+                | ValuePassing.NoPassingForm -> None)
+
+        if indices |> List.forall Option.isSome then
+            List.zip indices arguments |> List.sortBy fst |> List.map snd
+        else
+            arguments
+
     let internal callable (context: BorrowCallFacts) target arguments =
+        let arguments = parameterOrdered arguments
+
         match Map.tryFind target context.Functions with
         | Some callee ->
             Some(
@@ -112,46 +132,108 @@ module internal BorrowCalls =
                 )
             | _ -> None)
 
+    let private storageOwnerParameterRoles (typeDefinitions: Map<TypeId, MirTypeDefinition>) ownerType =
+        Map.tryFind ownerType typeDefinitions
+        |> Option.bind (fun definition ->
+            match definition.Kind with
+            | MirBox _
+            | MirShared _ -> Some [ Ordinary; StorageDestination ]
+            | MirList _ -> Some [ Ordinary; StorageDestination; Ordinary ]
+            | MirOwnedArray _ -> Some [ Ordinary; StorageDestination; Ordinary; Ordinary ]
+            | MirStruct
+            | MirViewStruct
+            | MirEnum
+            | MirFlagsEnum
+            | MirUnion
+            | MirTuple _
+            | MirOpaque _
+            | MirErasedInterface _
+            | MirView _
+            | MirMutView _
+            | MirSpan _
+            | MirMutableSpan _
+            | MirSmallList _
+            | MirSmallListIterator _
+            | MirWeak _
+            | MirAtomic _
+            | MirRawPointer _
+            | MirCFunctionPointer _
+            | MirCallable _ -> None)
+
+    let private storageOwnerBacking typeDefinitions ownerType (arguments: MirValue list) =
+        storageOwnerParameterRoles typeDefinitions ownerType
+        |> Option.filter (fun roles -> roles.Length = arguments.Length)
+        |> Option.bind (List.tryFindIndex ((=) StorageDestination))
+        |> Option.map (fun index ->
+            BackedBy(
+                { Root = ResultRoot; Path = [] },
+                [ { Root = ParameterRoot index
+                    Path = [] } ]
+            ))
+
+    let private ownerBackingCall typeDefinitions ownerType arguments =
+        storageOwnerBacking typeDefinitions ownerType arguments
+        |> Option.map (fun backing ->
+            let relations =
+                RelationDescriptor.create [ backing ]
+                |> Result.defaultWith (fun _ -> invalidOp "invalid initialized owner backing")
+
+            BoundarySignature.create false None (List.map BorrowForms.passingMode arguments),
+            ownerType,
+            relations,
+            None,
+            arguments)
+
     // The compiler-owned contract of a storage owner's creation. A single-value owner
     // (Box.Create, Shared.Create) takes its payload by Take, and the payload transfers
     // into the owner, which carries its dependencies while it or a claim to it lives
-    // (BA1, CARRIED-LOAN-CONTAINERS-001). A collection's creation (List.Create from a
-    // capacity) owns fresh, empty storage. The other arguments (the allocator, a
-    // discharge witness, a capacity) back nothing.
-    let private ownerCreation ownerType (arguments: MirValue list) =
+    // (BA1, CARRIED-LOAN-CONTAINERS-001). A selected StorageDestination also backs the
+    // result's storage. Collections own fresh elements, but their allocation identity
+    // remains tied to that actual destination.
+    let private ownerCreation typeDefinitions ownerType (arguments: MirValue list) =
         let modes = arguments |> List.map BorrowForms.passingMode
 
         let result = { Root = ResultRoot; Path = [] }
 
-        let relations =
+        let transferredPayload =
             match modes with
             | Take :: _ -> [ BackedBy(result, [ { Root = ParameterRoot 0; Path = [] } ]) ]
             | _ -> [ Owned result ]
+
+        let storageBacking =
+            storageOwnerBacking typeDefinitions ownerType arguments |> Option.toList
+
+        let relations =
+            (transferredPayload @ storageBacking)
             |> RelationDescriptor.create
             |> Result.defaultWith (fun _ -> invalidOp "invalid storage owner creation contract")
 
         Some(BoundarySignature.create false None modes, ownerType, relations, None, arguments)
 
-    let internal terminatorCall (context: BorrowBoundaryFacts) =
+    // One total terminator owner supplies both callable relations and the separate
+    // constructor-storage relation. Initializers keep the callback as the call while
+    // the constructor backing stays indexed by the constructor's own arguments.
+    let private terminatorCallReadings (context: BorrowBoundaryFacts) =
         function
         | Some(MirInvoke(target, arguments, _, _))
         | Some(MirInvokeNoPanic(target, arguments, _))
         | Some(MirInvokePanic(target, arguments, _, _))
-        | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) -> callable context.Calls target arguments
+        | Some(MirInvokeFailurePanic(target, arguments, _, _, _)) -> callable context.Calls target arguments, None
         | Some(MirInterfaceInvoke(subject, interfaceId, target, arguments, _, _, interfaceArguments))
         | Some(MirInterfaceInvokeNoPanic(subject, interfaceId, target, arguments, _, interfaceArguments))
         | Some(MirInterfaceInvokePanic(subject, interfaceId, target, arguments, _, _, interfaceArguments))
         | Some(MirInterfaceInvokeFailurePanic(subject, interfaceId, target, arguments, _, _, _, interfaceArguments)) ->
-            effectiveInterfaceRelations context subject interfaceId interfaceArguments target
-            |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
-                signature, resultType, relations, accessSummary, arguments)
-        | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callableValue context.Calls callable arguments
+            (effectiveInterfaceRelations context subject interfaceId interfaceArguments target
+             |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
+                 signature, resultType, relations, accessSummary, parameterOrdered arguments),
+             None)
+        | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callableValue context.Calls callable arguments, None
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, None))
-        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, None)) -> ownerCreation ownerType arguments
-        // An owner created by an initializer runs the initializer as its own call: its
-        // element loans come from BorrowIssue's initializer path (initializationDescriptor).
-        | Some(MirBoxCreate(_, _, _, _, _, Some _))
-        | Some(MirSystemBoxAllocate(_, _, _, _, _, Some _))
+        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, None)) ->
+            ownerCreation context.Calls.Definitions ownerType arguments, None
+        | Some(MirBoxCreate(_, ownerType, arguments, _, _, Some _))
+        | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, Some _)) ->
+            None, ownerBackingCall context.Calls.Definitions ownerType arguments
         // Container growth and checked operations are compiler-owned primitives: their
         // receiver and operand accesses come from BorrowAccesses and the primitive effect
         // table, not from a call boundary.
@@ -171,7 +253,25 @@ module internal BorrowCalls =
         | Some(MirGoto _)
         | Some(MirBranch _)
         | Some MirUnreachable
-        | None -> None
+        | None -> None, None
+
+    let internal terminatorCall (context: BorrowBoundaryFacts) terminator =
+        terminatorCallReadings context terminator |> fst
+
+    let internal initializerStorageBacking (context: BorrowOriginFacts) (value: MirValue) =
+        match BorrowForms.call value with
+        | ValueCall.InvokedCall predecessor ->
+            Map.tryFind predecessor context.Blocks
+            |> Option.bind (fun block ->
+                terminatorCallReadings context.Boundary block.Terminator
+                |> snd
+                |> Option.map (fun (signature, resultType, relations, _, arguments) ->
+                    signature, resultType, relations, arguments, false))
+        | ValueCall.DirectCall _
+        | ValueCall.InterfaceCall _
+        | ValueCall.CallableCall _
+        | ValueCall.ScopeCall _
+        | ValueCall.NotACall -> None
 
     let internal directCall (boundaryFacts: BorrowBoundaryFacts) (value: MirValue) =
         let callable = callable boundaryFacts.Calls
@@ -185,7 +285,7 @@ module internal BorrowCalls =
         | ValueCall.InterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
             effectiveInterfaceRelations subject interfaceId interfaceArguments target
             |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
-                signature, resultType, relations, accessSummary, arguments)
+                signature, resultType, relations, accessSummary, parameterOrdered arguments)
         | ValueCall.CallableCall(callable, arguments) -> callableValue boundaryFacts.Calls callable arguments
         // An invoke result's call is the predecessor's terminator (terminatorCall, resolvedCall);
         // a value that is no call resolves no call boundary.
@@ -194,123 +294,65 @@ module internal BorrowCalls =
 
 
     let internal compilerKnownLoan (typeDefinitions: Map<TypeId, MirTypeDefinition>) (loanValue: MirValue) =
-        match loanValue.Kind with
-        | MirUnary((MirBoxGet | MirBoxGetMut as operation), operand) ->
-            Some(
-                operand,
-                [ if operation = MirBoxGet then
-                      SharedLoan
-                  else
-                      ExclusiveLoan
-                      BackingLoan ],
-                []
-            )
-        | MirUnary(MirSharedGet, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-        | MirUnary(MirMutableSpanAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-        | MirUnary(MirSpanAsPointer, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-        | MirUnary(MirMutableSpanAsPointer, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-        | MirUnary(MirOwnedArrayAsPointer, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-        | MirUnary(MirViewFromRaw _, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-        | MirUnary(MirMutViewFromRaw _, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-        | MirUnary(MirStringAsBytes, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-        | MirUnary(MirSpanUtf8View, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-        | MirUnary(MirFixedArrayAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-        | MirUnary(MirFixedArrayAsMutableSpan, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-        | MirUnary(MirListAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-        | MirUnary(MirListAsMutableSpan, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-        | MirUnary(MirSmallListAsSpan, operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-        | MirUnary(MirSmallListAsMutableSpan, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-        | MirUnary((MirSpanIter | MirMutableSpanIter), operand) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-        | MirUnary(MirMutableSpanMut, operand) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-        | MirUnary(MirSpanNext, operand) -> Some(operand, [ SharedLoan; BackingLoan ], OptionSemanticRoles.payloadPath)
-        | MirUnary(MirMutableSpanNext, operand) ->
-            Some(operand, [ ExclusiveLoan; BackingLoan ], OptionSemanticRoles.payloadPath)
-        | MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice), _) ->
-            let exclusive =
-                match Map.tryFind loanValue.Type typeDefinitions |> Option.map _.Kind with
-                | Some(MirMutableSpan _) -> true
-                | _ -> false
+        let fromClassification operand classification =
+            match classification.Loan with
+            | Some loan ->
+                let kind =
+                    match loan.Authority with
+                    | SharedOperationLoan -> SharedLoan
+                    | ExclusiveOperationLoan -> ExclusiveLoan
 
-            Some(operand, [ (if exclusive then ExclusiveLoan else SharedLoan); BackingLoan ], [])
-        | MirBinary(operand, MirSpanFromRaw _, _) -> Some(operand, [ SharedLoan; BackingLoan ], [])
-        | MirBinary(operand, MirMutableSpanFromRaw _, _) -> Some(operand, [ ExclusiveLoan; BackingLoan ], [])
-        | MirBinary(operand, operation, _) when
-            operation = MirSpanGetChecked
-            || operation = MirMutableSpanGetChecked
-            || operation = MirMutableSpanGetMutChecked
-            || operation = MirFixedArrayGetChecked
-            || operation = MirFixedArrayGetMutChecked
-            || operation = MirListGetChecked
-            ->
-            Some(
-                operand,
-                [ if
-                      operation = MirMutableSpanGetMutChecked
-                      || operation = MirFixedArrayGetMutChecked
-                  then
-                      ExclusiveLoan
-                  else
-                      SharedLoan
-                  BackingLoan ],
-                OptionSemanticRoles.payloadPath
-            )
-        | MirBinary(operand, MirFixedArrayIndex, _) when
-            Map.tryFind loanValue.Type typeDefinitions
-            |> Option.exists (fun definition ->
-                match definition.Kind with
-                | MirView _
-                | MirMutView _ -> true
-                | _ -> false)
-            ->
-            let authority =
-                match Map.tryFind loanValue.Type typeDefinitions |> Option.map _.Kind with
-                | Some(MirMutView _) -> ExclusiveLoan
-                | _ -> SharedLoan
+                Some(
+                    operand,
+                    [ kind ] @ (if loan.HasBacking then [ BackingLoan ] else []),
+                    match loan.ResultPath with
+                    | DirectOperationResult -> []
+                    | OptionPayloadOperationResult -> OptionSemanticRoles.payloadPath
+                )
+            | None -> None
 
-            Some(operand, [ authority; BackingLoan ], [])
         // A view projected from a field of a held place (`let v: View[T] = holder.Field`,
         // and the subject of a borrowing pattern, BA10) borrows that field: the field is
         // declared with the payload type, never with the view type, and its receiver is
         // the holder itself. A view read out of a view-typed field or through a view
         // receiver carries the loans its receiver already holds.
-        | MirField(receiver, field) ->
-            let viewKind typeId =
-                match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-                | Some(MirView _) -> Some SharedLoan
-                | Some(MirMutView _) -> Some ExclusiveLoan
+        let projectedFieldView () =
+            match loanValue.Kind with
+            | MirField(receiver, field) ->
+                let viewKind typeId =
+                    match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+                    | Some(MirView _) -> Some SharedLoan
+                    | Some(MirMutView _) -> Some ExclusiveLoan
+                    | _ -> None
+
+                let declared =
+                    Map.tryFind receiver.Type typeDefinitions
+                    |> Option.bind (fun definition ->
+                        definition.Fields |> List.tryFind (fun candidate -> candidate.FieldId = field))
+
+                match viewKind loanValue.Type, viewKind receiver.Type, declared with
+                | Some authority, None, Some declared when (viewKind declared.Type).IsNone ->
+                    Some(
+                        { Kind = MirField(receiver, field)
+                          Type = declared.Type },
+                        [ authority; BackingLoan ],
+                        []
+                    )
                 | _ -> None
-
-            let declared =
-                Map.tryFind receiver.Type typeDefinitions
-                |> Option.bind (fun definition ->
-                    definition.Fields |> List.tryFind (fun candidate -> candidate.FieldId = field))
-
-            match viewKind loanValue.Type, viewKind receiver.Type, declared with
-            | Some authority, None, Some declared when (viewKind declared.Type).IsNone ->
-                Some(
-                    { Kind = MirField(receiver, field)
-                      Type = declared.Type },
-                    [ authority; BackingLoan ],
-                    []
-                )
             | _ -> None
-        | _ -> None
+
+        // Every operator loan comes from the one operation classifier (RR-36).
+        MirOperation.valueClassification typeDefinitions loanValue
+        |> Option.bind (fun use' -> fromClassification use'.Operand use'.Classification)
+        |> Option.orElseWith projectedFieldView
 
     // The place a compiler-known view borrows: its operand's place, narrowed to the
     // element or prefix that a constant or affine index selects.
     let internal compilerKnownLoanSource affineValue (loanValue: MirValue) (source: Place) =
         match loanValue.Kind with
-        | MirBinary(_,
-                    (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex),
-                    { Kind = MirUnsignedConstant index }) when index <= uint64 System.Int32.MaxValue ->
-            { source with
-                Projections = source.Projections @ [ IndexProjection(int index) ] }
         | MirBinary(_, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
-            match affineValue Set.empty index with
-            | Some index ->
-                { source with
-                    Projections = source.Projections @ [ AffineIndexProjection index ] }
-            | None -> source
+            { source with
+                Projections = source.Projections @ [ elementProjection (affineValue Set.empty) index ] }
         | MirBinary(_, MirSpanPrefix, count) ->
             match affineValue Set.empty count with
             | Some finish ->
@@ -538,6 +580,151 @@ module internal BorrowCalls =
         | ValueCall.InterfaceCall _
         | ValueCall.CallableCall _
         | ValueCall.NotACall -> directCall value
+
+    // A call's failure disposition is authenticated with its callee contract. Keep
+    // this lookup beside resolvedCall so borrowing consumers share the same call forms.
+    let private targetTakeFailureDispositions (context: BorrowBoundaryFacts) target =
+        Map.tryFind target context.Calls.Functions
+        |> Option.map _.TakeFailureDispositions
+        |> Option.orElseWith (fun () ->
+            Map.tryFind target context.Calls.Imports |> Option.map _.TakeFailureDispositions)
+
+    let private interfaceTakeFailureDispositions
+        (context: BorrowBoundaryFacts)
+        (interfaceId: InterfaceId)
+        (target: FunctionId)
+        =
+        Map.tryFind target context.Calls.InterfaceMethods
+        |> Option.bind (fun (owner, _, method') ->
+            if owner = interfaceId then
+                Some method'.TakeFailureDispositions
+            else
+                None)
+
+    let private terminatorTakeFailureDispositions (context: BorrowBoundaryFacts) (terminator: MirTerminator option) =
+        match terminator with
+        | Some(MirInvoke(target, _, _, _))
+        | Some(MirInvokeNoPanic(target, _, _))
+        | Some(MirInvokePanic(target, _, _, _))
+        | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> targetTakeFailureDispositions context target
+        | Some(MirInterfaceInvoke(_, interfaceId, target, _, _, _, _))
+        | Some(MirInterfaceInvokeNoPanic(_, interfaceId, target, _, _, _))
+        | Some(MirInterfaceInvokePanic(_, interfaceId, target, _, _, _, _))
+        | Some(MirInterfaceInvokeFailurePanic(_, interfaceId, target, _, _, _, _, _)) ->
+            interfaceTakeFailureDispositions context interfaceId target
+        | Some(MirCallableInvoke _)
+        | Some(MirBoxCreate _)
+        | Some(MirSystemBoxAllocate _)
+        | Some(MirListReserve _)
+        | Some(MirSystemListReserve _)
+        | Some(MirSmallListAdd _)
+        | Some(MirSmallListSet _)
+        | Some(MirCheckedBinary _)
+        | Some(MirCheckedBinaryFailure _)
+        | Some(MirCheckedRefCount _)
+        | Some(MirTryResult _)
+        | Some(MirReturn _)
+        | Some(MirFail _)
+        | Some(MirPanic)
+        | Some(MirTrap)
+        | Some(MirGoto _)
+        | Some(MirBranch _)
+        | Some(MirUnreachable)
+        | None -> None
+
+    let private failureDispositionsAtArgument
+        (signature: BoundarySignature)
+        (arguments: MirValue list)
+        dispositions
+        argumentIndex
+        =
+        match
+            List.tryItem argumentIndex signature.ParameterModes, List.tryItem argumentIndex arguments, dispositions
+        with
+        | Some Take, Some _, Some callDispositions ->
+            callDispositions |> List.tryFind (fst >> (=) argumentIndex) |> Option.map snd
+        | _ -> None
+
+    let internal takeFailureDispositions (context: BorrowOriginFacts) (value: MirValue) argumentIndex =
+        let calls = context.Boundary
+
+        let dispositions =
+            match BorrowForms.call value with
+            | ValueCall.DirectCall(target, _)
+            | ValueCall.ScopeCall(target, _) -> targetTakeFailureDispositions calls target
+            | ValueCall.InterfaceCall(_, interfaceId, target, _, _) ->
+                interfaceTakeFailureDispositions calls interfaceId target
+            | ValueCall.InvokedCall predecessor ->
+                Map.tryFind predecessor context.Blocks
+                |> Option.bind (fun block -> terminatorTakeFailureDispositions calls block.Terminator)
+            | ValueCall.CallableCall _
+            | ValueCall.NotACall -> None
+
+        resolvedCall context value
+        |> Option.bind (fun (signature, _, _, _, arguments) ->
+            failureDispositionsAtArgument signature arguments dispositions argumentIndex)
+
+    let internal terminatorTakeFailureDispositionsAt
+        (context: BorrowOriginFacts)
+        (terminator: MirTerminator option)
+        argumentIndex
+        =
+        terminatorCall context.Boundary terminator
+        |> Option.bind (fun (signature, _, _, _, arguments) ->
+            let dispositions = terminatorTakeFailureDispositions context.Boundary terminator
+            failureDispositionsAtArgument signature arguments dispositions argumentIndex)
+
+    let internal resolvedParameterRoles (context: BorrowOriginFacts) (value: MirValue) =
+        let calls = context.Boundary.Calls
+
+        let targetRoles target =
+            Map.tryFind target calls.Functions
+            |> Option.map (fun function' -> function'.Parameters |> List.map _.Role)
+            |> Option.orElseWith (fun () -> Map.tryFind target calls.Imports |> Option.map _.ParameterRoles)
+            |> Option.orElseWith (fun () ->
+                Map.tryFind target calls.InterfaceMethods
+                |> Option.map (fun (_, _, method') -> method'.ParameterRoles))
+
+        let terminatorRoles =
+            function
+            | Some(MirInvoke(target, _, _, _))
+            | Some(MirInvokeNoPanic(target, _, _))
+            | Some(MirInvokePanic(target, _, _, _))
+            | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> targetRoles target
+            | Some(MirInterfaceInvoke(_, _, target, _, _, _, _))
+            | Some(MirInterfaceInvokeNoPanic(_, _, target, _, _, _))
+            | Some(MirInterfaceInvokePanic(_, _, target, _, _, _, _))
+            | Some(MirInterfaceInvokeFailurePanic(_, _, target, _, _, _, _, _)) -> targetRoles target
+            | Some(MirBoxCreate(_, ownerType, _, _, _, _))
+            | Some(MirSystemBoxAllocate(_, ownerType, _, _, _, _)) ->
+                storageOwnerParameterRoles calls.Definitions ownerType
+            | Some(MirListReserve _)
+            | Some(MirSystemListReserve _)
+            | Some(MirSmallListAdd _)
+            | Some(MirSmallListSet _)
+            | Some(MirCheckedBinary _)
+            | Some(MirCheckedBinaryFailure _)
+            | Some(MirCheckedRefCount _)
+            | Some(MirTryResult _)
+            | Some(MirReturn _)
+            | Some(MirFail _)
+            | Some(MirPanic)
+            | Some(MirTrap)
+            | Some(MirGoto _)
+            | Some(MirBranch _)
+            | Some(MirUnreachable)
+            | Some(MirCallableInvoke _)
+            | None -> None
+
+        match BorrowForms.call value with
+        | ValueCall.DirectCall(target, _)
+        | ValueCall.ScopeCall(target, _) -> targetRoles target
+        | ValueCall.InterfaceCall(_, _, target, _, _) -> targetRoles target
+        | ValueCall.InvokedCall predecessor ->
+            Map.tryFind predecessor context.Blocks
+            |> Option.bind (fun block -> terminatorRoles block.Terminator)
+        | ValueCall.CallableCall _
+        | ValueCall.NotACall -> None
 
 
     /// A call as relation inference reads it (MirRelationInference's resolveCall): its

@@ -1,0 +1,20 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// A helper may allocate in scratch and return a copied scalar whose result does not carry the allocation.
+module Main;
+import Std.Kernel.{Rejected};
+const ScratchBytes: usize = 256;
+func Count(in storage: Allocator): u32
+{
+    var values = List[u32].Create(4, in: storage) catch { _ => panic, };
+    values.Add(42) catch { _ => panic, };
+    return match values.GetChecked(0) { .None => 1, .Some(value) => value, };
+}
+func Measure(): i32
+{
+    scratch ScratchBytes as temp
+    {
+        return i32.Truncate(Count(in: temp));
+    }
+}
+export func Main(): i32 { return Measure(); }

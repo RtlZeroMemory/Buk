@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Control: end the view before transfer, preserve carried backing, or use scratch within its region.
+module Main;
+@move_only struct Holder { Bytes: [u8; 4]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var h = Holder { Bytes: [42; 4] };
+    let saved = i32.From(Head(h.Bytes.AsSpan()));
+    let b = Box[Holder].Create(take h) catch { _ => trap, };
+    return saved;
+}

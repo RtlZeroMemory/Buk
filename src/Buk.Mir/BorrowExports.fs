@@ -232,13 +232,14 @@ module internal BorrowExports =
         let recovery = context.Recovery
         let function' = recovery.Function
 
-        MirRelationInference.inferWithCatalog
+        MirRelationInference.inferWithCatalogAndOwnerBacking
             context.Catalog
             recovery.Builtins
             origins.Boundary.Calls.Definitions
             origins.Boundary.FixedArrays
             recovery.MutableLocals
             (inferenceCall origins)
+            (BorrowCalls.initializerStorageBacking origins)
             false
             { function' with
                 Blocks =
@@ -402,6 +403,8 @@ module internal BorrowExports =
 
         match path, value.Kind with
         | [], _ -> valuePlaces value
+        | _, MirTransfer(_, _, nested)
+        | _, MirPass(_, _, _, _, nested) -> returnedPlaces path nested
         | _, MirLoadLocal local -> appendPath value.Type path { Root = local; Projections = [] } |> Option.toList
         | name :: rest, MirProduct(_, fields) ->
             fields

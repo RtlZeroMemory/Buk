@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Box.Create takes `h` (a MirBoxCreate terminator under the owner-creation contract) while a
+// span of its field is still used: the Take moves `h` under the live loan. Wrong code today
+// (accepted, exit 42): found by S5 making BorrowAccesses.addTerminatorAccesses explicit; open
+// (see the arm's comment and the S5 backlog).
+module Main;
+@move_only struct Holder { Bytes: [u8; 4]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var h = Holder { Bytes: [42; 4] };
+    let s = h.Bytes.AsSpan();
+    let b = Box[Holder].Create(take h) catch { _ => trap, };
+    return i32.From(Head(s));
+}

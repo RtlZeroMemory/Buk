@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Control: end the view before transfer, preserve carried backing, or use scratch within its region.
+module Main;
+import Std.Kernel.{Rejected};
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Poke(take l: List[u8]) { W(l.AsMutableSpan()); }
+export func Main(in storage: Allocator): i32
+{
+    var inner = List[u8].Create(4) catch { _ => trap, };
+    inner.Add(42) catch { _ => trap, };
+    let saved = i32.From(Head(inner.AsSpan()));
+    var outer = List[List[u8]].Create(1) catch { _ => trap, };
+    outer.Add(take inner) catch { _ => trap, };
+    var it = outer.IntoIter();
+    if it.Next() is .Some(back) { Poke(take back); }
+    return saved;
+}

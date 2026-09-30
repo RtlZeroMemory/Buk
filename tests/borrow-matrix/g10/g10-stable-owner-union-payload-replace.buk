@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// A struct that owns an OwnedArray moves into an Option payload that is then replaced, under a
+// live span of the array (review finding F1).
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+@move_only struct H { A: OwnedArray[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func DropA(take x: OwnedArray[u8]) { }
+func DropH(take x: H) { }
+func Poke(take a: OwnedArray[u8]) { var h = H { A: take a }; h.A.Set(0, 7) catch { _ => trap, }; }
+func New(v: u8, in storage: Allocator): OwnedArray[u8] { return OwnedArray[u8].Create(4, |i| v) catch { _ => trap, }; }
+func PokeH(take h: H) { var k = h; k.A.Set(0, 7) catch { _ => trap, }; }
+@move_only struct W2 { Inner: H; }
+func DropW(take w: W2) { }
+union E2 { Empty, Full(H), }
+func Run(func take work()) { work(); }
+export func Main(in storage: Allocator): i32 { var arr = OwnedArray[u8].Create(4, |i| 42) catch { _ => trap, }; let s = arr.AsSpan(); var p = H { A: take arr }; var o: Option[H] = .Some(take p); o = .None; let b = New(7); let c = New(8); return i32.From(Head(s)); }

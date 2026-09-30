@@ -1,10 +1,8 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
-// known-failure: wrong-code <none> Box.Create(take h) under a live loan of h; BA1 carried-loan rule for creation Takes; fix round
 // Box.Create takes `h` (a MirBoxCreate terminator under the owner-creation contract) while a
-// span of its field is still used: the Take moves `h` under the live loan. Wrong code today
-// (accepted, exit 42): found by S5 making BorrowAccesses.addTerminatorAccesses explicit; open
-// (see the arm's comment and the S5 backlog).
+// span of its field is still used: the Take moves `h` under the live loan (WC-19, RR-04).
+// The Take operand's transfer access meets the loan OF `h`; loans `h` carries move with it (BA1).
 module Main;
 @move_only struct Holder { Bytes: [u8; 4]; }
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

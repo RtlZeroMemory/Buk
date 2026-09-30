@@ -1,0 +1,23 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM125
+// Q2, safe code only: F(s, s.SplitAtMut(1)) with a directly held token s (Look lends it
+// exclusively, OD2b) and a split of the same token; the callee writes through s and reads the
+// first half (exit 7 shows two exclusive authorities over one element).
+module Main;
+struct P { X: u8; }
+func F(s: MutableSpan[P], take halves: (MutableSpan[P], MutableSpan[P])): i32
+{
+    let (h, t) = halves;
+    let p = match s.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+    p.X = 7;
+    let q = match h.GetMutChecked(0) { .Some(q) => q, .None => trap, };
+    let r: u8 = q.X;
+    return i32.From(r);
+}
+export func Main(): i32
+{
+    var a: [P; 4] = [P { X: 42 }; 4];
+    var s = a.AsMutableSpan();
+    return F(s, s.SplitAtMut(1));
+}

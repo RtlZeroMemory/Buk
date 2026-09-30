@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// The destination parameter is declared first and evaluated last: the result relation
+// names the span argument by parameter, not by evaluation position.
+module Main;
+func First(in storage: Allocator, s: Span[u8]): Span[u8] { return s; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = First(a.AsSpan());
+    a[0] = 7;
+    return i32.From(Head(v));
+}

@@ -222,6 +222,18 @@ module internal BorrowArguments =
                 | CopiedCallablePlace _ -> None)
 
         let rec created (value: MirValue) =
+            let value =
+                checkedPredecessorValue context.Origins.Blocks value
+                |> Option.defaultValue value
+
+            match MirOperation.valueClassification typeDefinitions value with
+            | Some use' when use'.Classification.ExclusiveUse = ExclusivePartitionUse ->
+                match context.Place [] use'.Operand with
+                | Some source -> [ source, ExclusiveAuthority ]
+                | None -> created use'.Operand
+            | _ -> createdOrdinary value
+
+        and createdOrdinary (value: MirValue) =
             match compilerKnownLoan typeDefinitions value with
             | Some(operand, kinds, _) ->
                 match context.Place [] operand with
@@ -247,7 +259,32 @@ module internal BorrowArguments =
                     |> Option.map created
                     |> Option.defaultValue []
                 | MirClosedThunk _ -> captured value
-                | _ ->
+                | MirConstantParameter _
+                | MirScalarConstantRecipe _
+                | MirInt32Constant _
+                | MirInt64Constant _
+                | MirUnsignedConstant _
+                | MirStringConstant _
+                | MirBooleanConstant _
+                | MirUnitConstant
+                | MirLoadLocal _
+                | MirFunctionAddress _
+                | MirInterfaceMethodAddress _
+                | MirCall _
+                | MirCallableCall _
+                | MirInterfaceCall _
+                | MirUnary _
+                | MirBinary _
+                | MirAtomicOperation _
+                | MirIntegerNamed _
+                | MirStructuredCallbackScope _
+                | MirField _
+                | MirCaseTest _
+                | MirCasePayload _
+                | MirInvokeSuccess _
+                | MirInvokeFailure _
+                | MirAwait _
+                | MirScratchAllocator _ ->
                     match resolvedCall context.Origins value with
                     | Some((_, _, _, _, nestedArguments) as call) when
                         borrowsResult call || not (resultTransfers call).IsEmpty
@@ -358,7 +395,9 @@ module internal BorrowArguments =
               IsCopy = isDispositionCopyTypeUnder recovery.Builtins typeDefinitions fixedArrays recovery.CopyBound }
 
         fun pointId call ->
-            ArgumentAuthority.firstConflict Relations.placeOverlaps (callFacts context call)
+            let facts = callFacts context call
+
+            ArgumentAuthority.firstConflict Relations.placeOverlaps facts
             |> Option.iter (fun (_, later) ->
                 RecoveryProblem.setRule
                     recovery.Problem

@@ -139,6 +139,7 @@ module internal MirBorrow =
           DisjointLoans = ResizeArray<LoanId * LoanId>()
           SameAuthorityLoans = ResizeArray()
           SharedLoanBackings = ResizeArray<LoanId * BackingId>()
+          AllocationBackingLoans = HashSet<LoanId>()
           CarrierGuardIds = HashSet<LoanId>()
           RawPointerLoans = HashSet<LoanId>()
           SourceGuards = HashSet<LoanId>()

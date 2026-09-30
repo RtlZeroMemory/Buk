@@ -1,0 +1,26 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A claim obtained through a generic interface call is returned: the undescribed allocation-backed
+// result reads as independent (an internal MIR062 without the rule).
+module Main;
+struct Counter { Value: i32; }
+interface Source { func Claim(self): Shared[Counter]; }
+@must_drop struct Owner
+{
+    State: Shared[Counter];
+    @cleanup func Close(take self) { self.State.Release(); return; }
+    func Create(take state: Shared[Counter]): Owner { return Owner { State: take state }; }
+}
+conform Owner to Source
+{
+    func Claim(self): Shared[Counter] { return self.State.Retain(); }
+}
+func ClaimThrough[S](source: S): Shared[Counter] requires S: Source { return source.Claim(); }
+func Make(owner: Owner): Shared[Counter] { use claim = ClaimThrough(owner); return take claim; }
+export func Main(in storage: Allocator): i32
+{
+    use state = Shared[Counter].Create(Counter { Value: 42 }) catch { _ => trap, };
+    use owner = Owner.Create(state.Retain());
+    use claim = Make(owner);
+    return claim.Get().Value;
+}

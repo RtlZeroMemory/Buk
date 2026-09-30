@@ -133,35 +133,75 @@ module InferredBorrowOrigin =
     /// The relations one result path's inferred origins give, shared by HIR and MIR
     /// inference: backing alone is backing; Look alone a shared borrow; Change alone
     /// an exclusive borrow when `exclusiveAdmitted`; Take of a borrow-free value
-    /// alone is owned; transfer sources add a backing fact beside any of these (BA1).
+    /// alone is owned. Independent backing and transfer sources add backing facts
+    /// beside an access relation (BA1).
     /// `addressBacked` says whether the path's type holds an address, which then
     /// backs a borrow too. None for an incompatible mix.
     let relationsOf exclusiveAdmitted addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
         let transferred, others =
             sources |> List.distinct |> List.partition (snd >> (=) TransferOrigin)
 
-        let transfer =
-            match transferred |> List.map fst with
-            | [] -> []
-            | places -> [ BackedBy(target, places) ]
+        let explicitBacking, origins = others |> List.partition (snd >> (=) BackingOrigin)
+        let accessSources = origins |> List.map fst |> List.distinct |> List.sort
 
-        let places = others |> List.map fst
+        let accessRelations =
+            if origins.IsEmpty then
+                Some []
+            elif origins |> List.forall (snd >> (=) (AccessOrigin Look)) then
+                Some [ SharedBorrow(target, accessSources) ]
+            elif exclusiveAdmitted && origins |> List.forall (snd >> (=) (AccessOrigin Change)) then
+                Some [ ExclusiveBorrow(target, accessSources) ]
+            elif
+                explicitBacking.IsEmpty
+                && origins |> List.forall (snd >> (=) (AccessOrigin Take))
+            then
+                if transferred.IsEmpty then
+                    Some [ Owned target ]
+                else
+                    Some []
+            else
+                None
 
-        let borrowed borrow =
-            borrow :: (if addressBacked then [ BackedBy(target, places) ] else [])
+        accessRelations
+        |> Option.bind (fun access ->
+            if
+                access
+                |> List.exists (function
+                    | Owned _ -> true
+                    | _ -> false)
+            then
+                Some access
+            else
+                let borrowedSources =
+                    if
+                        addressBacked
+                        && access
+                           |> List.exists (function
+                               | SharedBorrow _
+                               | ExclusiveBorrow _ -> true
+                               | _ -> false)
+                    then
+                        accessSources
+                    else
+                        []
 
-        if others.IsEmpty then
-            if transfer.IsEmpty then None else Some transfer
-        elif others |> List.forall (snd >> (=) BackingOrigin) then
-            Some(BackedBy(target, places) :: transfer)
-        elif others |> List.forall (snd >> (=) (AccessOrigin Look)) then
-            Some(borrowed (SharedBorrow(target, places)) @ transfer)
-        elif exclusiveAdmitted && others |> List.forall (snd >> (=) (AccessOrigin Change)) then
-            Some(borrowed (ExclusiveBorrow(target, places)) @ transfer)
-        elif others |> List.forall (snd >> (=) (AccessOrigin Take)) then
-            Some(if transfer.IsEmpty then [ Owned target ] else transfer)
-        else
-            None
+                let backingSources =
+                    [ yield! explicitBacking |> List.map fst
+                      yield! borrowedSources
+                      yield! transferred |> List.map fst ]
+                    |> List.distinct
+                    |> List.sort
+
+                let backing =
+                    if backingSources.IsEmpty then
+                        []
+                    else
+                        [ BackedBy(target, backingSources) ]
+
+                if access.IsEmpty && backing.IsEmpty then
+                    None
+                else
+                    Some(access @ backing))
 
     /// The relations a body's inferred result facts give, shared by HIR and MIR: an
     /// owned result without facts; otherwise each target's `relationsOf` over its
@@ -1463,7 +1503,10 @@ module CallableContract =
             (RelationDescriptor.relations required.Relations)
             required.ResultType
         |> Option.forall List.isEmpty
-        && RelationDescriptor.satisfies (completed classifier required).Relations actualRelations
+        && RelationDescriptor.satisfies
+            (BoundarySignature.create false (Some required.Invocation) required.ParameterModes)
+            (completed classifier required).Relations
+            actualRelations
 
     /// The result paths of a callable contract that have no reading; a call or
     /// coercion through such a contract needs its facts stated (SEM357).

@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Valid neighbour: the same owner is passed by Take without a view of its own array.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+@move_only struct P { N: u8; A: OwnedArray[u8]; }
+struct H { A: OwnedArray[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Poke(take a: OwnedArray[u8]) { var h = H { A: take a }; h.A.Set(0, 7) catch { _ => trap, }; }
+func Consume(take p: P): i32 { let n = p.N; Poke(take p.A); return i32.From(n); }
+export func Main(in storage: Allocator): i32
+{
+    var arr = OwnedArray[u8].Create(4, |i| 42) catch { _ => trap, };
+    let p = P { N: 42, A: take arr };
+    return Consume(take p);
+}

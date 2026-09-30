@@ -302,15 +302,20 @@ module internal BorrowTokenReach =
             |> List.exists (fun nested -> mutView typeDefinitions nested.Type)
             ->
             Some(TokenUse.Write passed)
-        | MirUnary(MirMutableSpanMut, operand)
-        | MirBinary(operand, (MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirMutableSpanGetMutChecked), _) ->
-            Some(TokenUse.Write operand)
-        | MirBinary(operand, MirMutableSpanSlice, _) when writeToken value.Type -> Some(TokenUse.Write operand)
         // A value that leaves with its holder's authority: a Take pass gives the value
         // away and a Change pass lends its write (a `change self` receiver included). A
         // result and a failure value are the terminator's escapes.
         | MirPass(_, (Take | Change), _, _, passed) when not (isCopy passed.Type) -> Some(TokenUse.Escape passed)
-        | _ -> None
+        | _ ->
+            MirOperation.valueClassification typeDefinitions value
+            |> Option.bind (fun use' ->
+                match use'.Classification.ExclusiveUse with
+                | ExclusiveLoanUse
+                | ExclusivePartitionUse -> Some(TokenUse.Write use'.Operand)
+                // An in-place mutation's receiver is an owner or an iterator, never a
+                // write token: its write is the receiver access BorrowAccesses records.
+                | ReceiverMutationUse
+                | NoExclusiveUse -> None)
 
     /// The first use in block order that needs write authority from a downgraded token:
     /// its location, the local it reads and the shared access it was reached through.

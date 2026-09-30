@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// A Shared allocated in scratch is released inside the block.
+module Main;
+func Measure(): i32
+{
+    var total: i32 = 0;
+    scratch 128 as temp
+    {
+        use shared = Shared[i32].Create(42, in: temp) catch { _ => panic, };
+        total = shared.Get();
+    }
+    return total;
+}
+export func Main(): i32 { return Measure(); }

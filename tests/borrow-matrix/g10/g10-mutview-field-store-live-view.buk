@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// A field store through a MutView changes the field while a view derived through the
+// same MutView is live.
+module Main;
+struct P { X: [u8; 4]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [P; 2] = [P { X: [42; 4] }; 2];
+    var s = a.AsMutableSpan();
+    let p = match s.GetMutChecked(0) { .Some(p) => p, .None => trap, };
+    let q = p.X.AsSpan();
+    p.X = [7; 4];
+    return i32.From(Head(q));
+}

@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM329
+// A helper-created owner allocated in scratch cannot be stored into a local declared outside the block.
+module Main;
+func Allocate(in storage: Allocator): List[u32]
+{
+    return List[u32].Create(1) catch { _ => panic, };
+}
+func Measure(in storage: Allocator): i32
+{
+    var outside = List[u32].Create(1) catch { _ => panic, };
+    scratch 128 as temp
+    {
+        let values = Allocate(in: temp);
+        outside = values;
+    }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

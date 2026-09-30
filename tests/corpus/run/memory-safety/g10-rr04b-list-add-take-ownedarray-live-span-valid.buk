@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// Control: the span's last use is before the transfer into the list.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func New(v: u8, in storage: Allocator): OwnedArray[u8] { return OwnedArray[u8].Create(4, |i| v) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = New(42);
+    let s = arr.AsSpan();
+    let saved = i32.From(Head(s));
+    var outer = List[OwnedArray[u8]].Create(1) catch { _ => trap, };
+    outer.Add(take arr) catch { _ => trap, };
+    return saved;
+}

@@ -1129,9 +1129,15 @@ module internal BorrowIssue =
         let carrierGuardIds = state.CarrierGuardIds
         let loanKills = state.LoanKills
         let recoveryProblem = context.Recovery.Problem
+        let parameterRoles = resolvedParameterRoles origins recovered
 
         match resolvedCall recovered with
         | Some(signature, resultType, relations, _, arguments) ->
+            let isAllocationBackingSource sourceBoundary =
+                BoundarySignature.argumentIndex signature sourceBoundary
+                |> Option.bind (fun index -> parameterRoles |> Option.bind (List.tryItem index))
+                |> Option.exists ((=) StorageDestination)
+
             let returnedExclusiveLoans = Dictionary<BoundaryPlace, LoanId list>()
             let unselectedTargets = HashSet<BoundaryPlace>()
 
@@ -1171,6 +1177,9 @@ module internal BorrowIssue =
                           Point = afterPoint.Value },
                         ResizeArray [ carrier ]
                     )
+
+                    if kind = BackingLoan && isAllocationBackingSource sourceBoundary then
+                        state.AllocationBackingLoans.Add loan |> ignore
 
                     addAuthority context pointId origin recovered loan afterPoint.Value
 
@@ -1238,6 +1247,268 @@ module internal BorrowIssue =
             addReturnedDisjointLoans context boundaryRelations returnedExclusiveLoans unselectedTargets
         | _ -> ()
 
+    // Incoming StorageDestination values have no local Scratch owner. The caller
+    // instantiates the result relation with its concrete allocator value.
+    let private scratchAllocatorOwners (context: LoanIssueContext) (at: PointId) (value: MirValue) =
+        let recovery = context.Recovery
+
+        let graph =
+            graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs recovery.Function
+
+        let rec find (seen: Set<LocalId>) (value: MirValue) (at: PointId) =
+            match value.Kind with
+            | MirScratchAllocator(owner, _) -> Some [ owner ]
+            | MirPass(_, _, _, _, nested)
+            | MirTransfer(_, _, nested)
+            | MirOpaquePack(_, nested)
+            | MirErasedPack(_, _, nested) -> find seen nested at
+            | MirLoadLocal local -> findLocal seen local at
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirInt32Constant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirCall _
+            | MirCallableCall _
+            | MirClosedThunk _
+            | MirInterfaceCall _
+            | MirUnary _
+            | MirBinary _
+            | MirAtomicOperation _
+            | MirIntegerNamed _
+            | MirStructuredCallbackScope _
+            | MirProduct _
+            | MirFixedArrayValue _
+            | MirFixedArrayRepeat _
+            | MirField _
+            | MirSumCase _
+            | MirCaseTest _
+            | MirCasePayload _
+            | MirInvokeSuccess _
+            | MirInvokeFailure _
+            | MirAwait _ -> Some []
+
+        and findLocal (seen: Set<LocalId>) local (at: PointId) =
+            if Set.contains local seen then
+                None
+            else
+                let definitions, unknown, incoming, mutations =
+                    storesReaching recovery graph at local []
+
+                if unknown || not mutations.IsEmpty then
+                    None
+                else
+                    let incomingOwners =
+                        if not incoming then
+                            Some []
+                        elif
+                            recovery.Function.Parameters
+                            |> List.exists (fun parameter -> parameter.LocalId = local)
+                        then
+                            Some []
+                        else
+                            None
+
+                    definitions
+                    |> List.fold
+                        (fun owners (definitionPoint, initializer, path) ->
+                            if path.IsEmpty then
+                                Option.map2 (@) owners (find (Set.add local seen) initializer definitionPoint)
+                            else
+                                None)
+                        incomingOwners
+                    |> Option.map List.distinct
+
+        find Set.empty value at
+
+    let private scratchStorageCreationArguments (origins: BorrowOriginFacts) (value: MirValue) =
+        match BorrowForms.call value with
+        | ValueCall.InvokedCall predecessor ->
+            Map.tryFind predecessor origins.Blocks
+            |> Option.bind (fun block ->
+                match block.Terminator with
+                | Some(MirBoxCreate(_, _, arguments, _, _, _))
+                | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> Some arguments
+                | Some(MirInvoke _)
+                | Some(MirInvokeNoPanic _)
+                | Some(MirInvokePanic _)
+                | Some(MirInvokeFailurePanic _)
+                | Some(MirInterfaceInvoke _)
+                | Some(MirInterfaceInvokeNoPanic _)
+                | Some(MirInterfaceInvokePanic _)
+                | Some(MirInterfaceInvokeFailurePanic _)
+                | Some(MirCallableInvoke _)
+                | Some(MirCheckedBinary _)
+                | Some(MirCheckedBinaryFailure _)
+                | Some(MirCheckedRefCount _)
+                | Some(MirListReserve _)
+                | Some(MirSystemListReserve _)
+                | Some(MirSmallListAdd _)
+                | Some(MirSmallListSet _)
+                | Some(MirTryResult _)
+                | Some(MirReturn _)
+                | Some(MirFail _)
+                | Some MirPanic
+                | Some MirTrap
+                | Some(MirGoto _)
+                | Some(MirBranch _)
+                | Some MirUnreachable
+                | None -> None)
+        | ValueCall.DirectCall _
+        | ValueCall.InterfaceCall _
+        | ValueCall.CallableCall _
+        | ValueCall.ScopeCall _
+        | ValueCall.NotACall -> None
+
+    let private scratchEvaluationPoint (context: LoanIssueContext) fallback (value: MirValue) =
+        match BorrowForms.call value with
+        | ValueCall.InvokedCall predecessor ->
+            Map.tryFind predecessor context.Origins.Blocks
+            |> Option.bind (fun block ->
+                match context.Recovery.PointIds.TryGetValue((predecessor, block.Instructions.Length)) with
+                | true, point -> Some point
+                | _ -> None)
+            |> Option.defaultValue fallback
+        | ValueCall.DirectCall _
+        | ValueCall.InterfaceCall _
+        | ValueCall.CallableCall _
+        | ValueCall.ScopeCall _
+        | ValueCall.NotACall -> fallback
+
+    let private scratchStorageResultPaths (context: LoanIssueContext) value call =
+        let signature, resultType, relations, _, callArguments = call
+        let directArguments = scratchStorageCreationArguments context.Origins value
+        let arguments = directArguments |> Option.defaultValue callArguments
+        let roles = resolvedParameterRoles context.Origins value
+
+        match roles with
+        | Some roles when roles.Length = arguments.Length ->
+            let storageArguments =
+                roles
+                |> List.indexed
+                |> List.choose (fun (index, role) ->
+                    if role = StorageDestination then
+                        List.tryItem index arguments
+                    else
+                        None)
+
+            if storageArguments.IsEmpty then
+                None
+            else
+                let isStorageSource source =
+                    BoundarySignature.argumentIndex signature source
+                    |> Option.bind (fun index -> List.tryItem index roles)
+                    |> Option.exists ((=) StorageDestination)
+
+                let directCreation = directArguments.IsSome
+                let appendProjections = appendProjections context.Origins.Boundary.Calls.Definitions
+
+                let paths =
+                    RelationDescriptor.relations relations
+                    |> List.choose (function
+                        | Owned { Root = ResultRoot; Path = path } -> Some path
+                        | (BackedBy({ Root = ResultRoot; Path = path }, sources) | SharedBorrow({ Root = ResultRoot
+                                                                                                  Path = path },
+                                                                                                sources) | ExclusiveBorrow({ Root = ResultRoot
+                                                                                                                             Path = path },
+                                                                                                                           sources)) when
+                            directCreation || List.exists isStorageSource sources
+                            ->
+                            Some path
+                        | _ -> None)
+                    |> List.distinct
+                    |> List.choose (fun path -> appendProjections resultType path [])
+
+                if paths.IsEmpty && directArguments.IsSome then
+                    // The exact owner-creation terminator initializes this result's
+                    // storage, including OwnedArray's callback initializer. Its result
+                    // path is backed by the destination even though the initializer
+                    // call, which owns element payload loans, has a separate descriptor.
+                    Some([ [] ], storageArguments)
+                elif paths.IsEmpty then
+                    None
+                else
+                    Some(paths, storageArguments)
+        | _ -> None
+
+    // A storage-destination result carries its allocator backing at the exact
+    // selected result paths recovered by the shared borrow-value owner.
+    let private issueScratchBackingLoans
+        (context: LoanIssueContext)
+        pointId
+        (afterPoint: PointId option)
+        (storedIn: LoanCarrier)
+        (root: MirValue)
+        =
+        match afterPoint with
+        | None -> ()
+        | Some issuePoint ->
+            let recovery = context.Recovery
+            let origins = context.Origins
+
+            let graph =
+                graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs recovery.Function
+
+            let scratchCall value =
+                resolvedCall origins value
+                |> Option.bind (scratchStorageResultPaths context value)
+                |> Option.isSome
+
+            let recovered =
+                recoverBorrowValues
+                    recovery
+                    scratchCall
+                    (Set.singleton recovery.Function.FunctionId)
+                    graph
+                    (Some pointId)
+                    (Some pointId)
+                    root
+
+            let issued = HashSet<LocalId * PlaceProjection list>()
+
+            for value, prefix, selection, _ in recovered do
+                match resolvedCall origins value with
+                | Some call ->
+                    match scratchStorageResultPaths context value call with
+                    | Some(paths, storageArguments) ->
+                        for path in paths do
+                            match selectedCarrier prefix selection path with
+                            | None -> ()
+                            | Some carrierPath ->
+                                let at = scratchEvaluationPoint context pointId value
+
+                                for argument in storageArguments do
+                                    match scratchAllocatorOwners context at argument with
+                                    | None ->
+                                        RecoveryProblem.set recovery.Problem
+                                        <| Some "MIR061 scratch backing source is not resolved at this result"
+                                    | Some owners ->
+                                        for owner in owners do
+                                            if issued.Add(owner, carrierPath) then
+                                                let loan = LoanId.create context.State.NextLoan
+                                                context.State.NextLoan <- context.State.NextLoan + 1
+
+                                                context.State.Issues.Add(
+                                                    { Loan = loan
+                                                      Origin = OriginId.create (LoanId.value loan)
+                                                      Place = { Root = owner; Projections = [] }
+                                                      Kind = BackingLoan
+                                                      Point = issuePoint },
+                                                    ResizeArray [ LoanCarrier.at storedIn carrierPath ]
+                                                )
+
+                                                context.State.AllocationBackingLoans.Add loan |> ignore
+
+                                                LoanCarrier.kill storedIn
+                                                |> Option.iter (fun point -> context.State.LoanKills.Add(loan, point))
+                    | None -> ()
+                | None -> ()
+
     // The loans one value issues for the carrier it is stored into (LoanCarrier):
     // capture loans, held write-token reborrows, partitions, compiler-known views and
     // borrowing call results, recovered through every local the value loads.
@@ -1257,6 +1528,8 @@ module internal BorrowIssue =
 
         afterPoint
         |> Option.iter (fun issuePoint -> issueCaptureDependencies context issuePoint storedIn loanValue)
+
+        issueScratchBackingLoans context pointId afterPoint storedIn value
 
         issueHeldTokenReborrow context afterPoint storedIn loanValue
 

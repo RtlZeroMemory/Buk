@@ -1,0 +1,29 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351
+// A claim retained from a scratch-backed Shared by a direct member call cannot leave the scratch.
+module Main;
+struct Counter { Value: i32; }
+interface Source { func Claim(self): Shared[Counter]; }
+@must_drop struct Owner
+{
+    State: Shared[Counter];
+    @cleanup func Close(take self) { self.State.Release(); return; }
+    func Create(take state: Shared[Counter]): Owner { return Owner { State: take state }; }
+}
+conform Owner to Source
+{
+    func Claim(self): Shared[Counter] { return self.State.Retain(); }
+}
+func ClaimThrough[S](source: S): Shared[Counter] requires S: Source { return source.Claim(); }
+func Make(): Shared[Counter]
+{
+    scratch 128 as temp
+    {
+        use state = Shared[Counter].Create(Counter { Value: 42 }, in: temp) catch { _ => panic, };
+        use owner = Owner.Create(state.Retain());
+        use claim = owner.Claim();
+        return take claim;
+    }
+}
+export func Main(): i32 { use kept = Make(); return kept.Get().Value; }

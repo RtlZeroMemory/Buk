@@ -189,6 +189,31 @@ type ScratchStorageTests() =
         Assert.NotEmpty(compiled.Artifact.ObjectBytes)
 
     [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("type Work = func take(): i32; func Run(): Work fails AllocError { scratch 4 as temp { let value = Box[i32].Create(42, in: temp); let work: Work = [take value] || value.Get(); return work; } }",
+                 "SEM351")>]
+    member _.``MIR rejects a take capture escaping from scratch``(declaration: string, expectedId: string) =
+        let result =
+            build ("module Main; " + declaration + " export func Main(): i32 { return 42; }")
+
+        match result with
+        | Error(UserDiagnostics diagnostics) -> Assert.Equal<string list>([ expectedId ], diagnostics |> List.map _.Id)
+        | Error problem -> failwithf "scratch escape did not produce source diagnostics: %A" problem
+        | Ok _ -> failwith "a scratch-backed view or callable escaped its lexical region"
+
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("take", false); InlineData("change", true)>]
+    member _.``changed owner storage views retain their parameter authority``(mode: string, accepted: bool) =
+        let result =
+            build
+                $"module Main; func Probe({mode} values: List[i32]): Span[i32] {{ values.AddReserved(42); return values.AsSpan(); }} export func Main(in storage: Allocator): i32 {{ var values = List[i32].Create(1) catch {{ _ => panic, }}; let observed = Probe({mode} values); if observed.Count() == 1 {{ return 42; }} return 0; }}"
+
+        match result with
+        | Ok artifact when accepted -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        | Error(UserDiagnostics diagnostics) when not accepted ->
+            Assert.Equal<string list>([ "SEM351" ], diagnostics |> List.map _.Id)
+        | result -> failwithf "unexpected storage-view authority result: %A" result
+
+    [<Theory; Trait("Category", "SemanticCore")>]
     [<InlineData("func Run(): View[i32] fails AllocError { scratch 4 as temp { var value = Box[i32].Create(42, in: temp); return value.Get(); } }")>]
     [<InlineData("type Work = func(): i32; func Run(): Work fails AllocError { scratch 4 as temp { let value = Box[i32].Create(42, in: temp); return [take value] || value.Get(); } }")>]
     [<InlineData("interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Run(waiter: erased Waiter): i32 { scratch 4 as temp { return await waiter.Wait(); } }")>]

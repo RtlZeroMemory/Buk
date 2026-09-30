@@ -449,7 +449,14 @@ module RelationDescriptor =
         | BackedBy(target, _) -> target.Root <> ResultRoot
         | _ -> false
 
-    let refines expected actual =
+    /// Whether the contract `actual` may stand where `expected` is required (an
+    /// interface slot and its member, a callable type and the value coerced to it), both
+    /// in the coordinates of `signature`. Allocation backing is not compared: a result
+    /// path's `BackedBy` source that is neither a transfer (a Take input, BA1) nor lent
+    /// by a shared or exclusive borrow of that path states only whose allocation holds
+    /// the value, and every contract admits it implicitly (its callers must assume it
+    /// of every allocation-backed argument).
+    let refines signature expected actual =
         match expected, actual with
         | UnspecifiedRelationDescriptor, _
         | _, UnspecifiedRelationDescriptor -> false
@@ -458,6 +465,31 @@ module RelationDescriptor =
                 broader.Root = narrower.Root
                 && broader.Path.Length <= narrower.Path.Length
                 && List.take broader.Path.Length narrower.Path = broader.Path
+
+            let withoutAllocationBacking relations =
+                let lent target source =
+                    relations
+                    |> List.exists (function
+                        | SharedBorrow(borrowed, sources)
+                        | ExclusiveBorrow(borrowed, sources) ->
+                            (covers borrowed target || covers target borrowed)
+                            && sources |> List.exists (fun value -> covers value source || covers source value)
+                        | _ -> false)
+
+                relations
+                |> List.choose (function
+                    | BackedBy(({ Root = ResultRoot } as target), sources) ->
+                        match
+                            sources
+                            |> List.filter (fun source ->
+                                BoundarySignature.isTransferSource signature source || lent target source)
+                        with
+                        | [] -> None
+                        | kept -> Some(BackedBy(target, kept))
+                    | relation -> Some relation)
+
+            let expected = withoutAllocationBacking expected
+            let actual = withoutAllocationBacking actual
 
             let sourcesCover broader narrower =
                 narrower
@@ -551,11 +583,11 @@ module RelationDescriptor =
     /// An omitted requirement reads no retention, since callers of an interface slot or
     /// callable type keep no loans on a Change input unless its contract states them
     /// (CARRIED-LOAN-CONTAINERS-001): a supplied contract that retains does not meet it.
-    let satisfies required actual =
+    let satisfies signature required actual =
         if isUnspecified required then
             relations actual |> List.forall (isRetention >> not)
         else
-            not (isUnspecified actual) && refines required actual
+            not (isUnspecified actual) && refines signature required actual
 
     /// Checks a signature's relations against its parameter authority. `writeTokens`
     /// follows `parameterModes` (receiver at zero) and marks the parameters whose type

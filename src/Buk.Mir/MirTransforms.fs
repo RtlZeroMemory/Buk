@@ -3132,13 +3132,13 @@ module internal MirTransforms =
                     | MirStoreField(_, _, value) -> available <- retirements available value
                     | MirEvaluate value -> available <- retirements available value
                     | MirRetireLocal(local, _) -> available <- Set.remove local available
+                    | MirStorageDead local -> available <- Set.remove local available
                     | MirStorageReclaim place when place.FieldPath.IsEmpty ->
                         available <- Set.remove place.Root available
                     | MirStorageReclaim _ -> ()
                     | MirRegisterCleanup _
                     | MirCancellationSnapshot _
                     | MirSuspendPoint _
-                    | MirStorageDead _
                     | MirRunCleanups _ -> ()
 
                 beforeTerminator[block.Id] <- available
@@ -3310,6 +3310,8 @@ module internal MirTransforms =
                                             | _ -> Set.empty
 
                                         match instruction with
+                                        | MirStorageDead local when before.Contains local ->
+                                            reclaimsOf ((=) local) @ [ instruction ]
                                         | MirStoreLocal(local, value) when
                                             boxTypes.Contains value.Type
                                             && (before.Contains local || changedParameters.Contains local)

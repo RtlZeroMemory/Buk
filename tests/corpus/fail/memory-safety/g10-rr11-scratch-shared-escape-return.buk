@@ -1,0 +1,14 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351
+// A Shared allocated in scratch cannot be returned: its allocation is backed by the scratch owner.
+module Main;
+func Make(): Shared[u32]
+{
+    scratch 128 as temp
+    {
+        use shared = Shared[u32].Create(7, in: temp) catch { _ => panic, };
+        return take shared;
+    }
+}
+export func Main(): i32 { use kept = Make(); return 42; }

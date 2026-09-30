@@ -1,0 +1,22 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM202
+// outer.Add(take inner) (List.Add intrinsic: MirCheckedBinary ListAddReserved with a Take value)
+// under a live span s of inner; the list comes back out of outer by IntoIter/Next and a write
+// through it (same heap buffer) is read through s: 7 instead of 42.
+module Main;
+import Std.Kernel.{Rejected};
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Poke(take l: List[u8]) { W(l.AsMutableSpan()); }
+export func Main(in storage: Allocator): i32
+{
+    var inner = List[u8].Create(4) catch { _ => trap, };
+    inner.Add(42) catch { _ => trap, };
+    let s = inner.AsSpan();
+    var outer = List[List[u8]].Create(1) catch { _ => trap, };
+    outer.Add(take inner) catch { _ => trap, };
+    var it = outer.IntoIter();
+    if it.Next() is .Some(back) { Poke(take back); }
+    return i32.From(Head(s));
+}

@@ -24,6 +24,9 @@ type BorrowRelationTests() =
     let loan value = LoanId.create value
     let origin value = OriginId.create value
 
+    // The refinement boundary of the relation tests: a receiver and parameters, all by Look.
+    let lookSignature = BoundarySignature.create true None [ Look; Look; Look; Look ]
+
     let place local projections =
         { Root = LocalId.create local
           Projections = projections }
@@ -72,6 +75,375 @@ type BorrowRelationTests() =
         |> Result.bind MirText.specialize
         |> Result.bind MirText.primitive
         |> Result.bind MirText.codegenReady
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``MIR operator classification keeps exclusive results and partitions distinct``() =
+        let typeDefinition (typeId: TypeId) (kind: MirTypeKind) : MirTypeDefinition =
+            { TypeId = typeId
+              Name = "TestType"
+              Kind = kind
+              Representation = None
+              Sealed = true
+              InlineOpaque = false
+              ModuleOwned = false
+              MoveOnlyRoot = false
+              MustDropRoot = false
+              NoSendRoot = false
+              NoSuspendRoot = false
+              Fields = []
+              Cases = []
+              FiniteScalar = None }
+
+        let mutableSpan = TypeId.create 11
+        let mutView = TypeId.create 12
+        let span = TypeId.create 13
+        let splitResult = TypeId.create 14
+        let shared = TypeId.create 24
+        let weak = TypeId.create 25
+
+        let definitions =
+            [ mutableSpan, typeDefinition mutableSpan (MirMutableSpan(TypeId.create 13))
+              mutView, typeDefinition mutView (MirMutView(TypeId.create 13))
+              span, typeDefinition span (MirSpan(TypeId.create 13))
+              splitResult, typeDefinition splitResult (MirTuple [ mutableSpan; mutableSpan ])
+              shared, typeDefinition shared (MirShared(TypeId.create 13))
+              weak, typeDefinition weak (MirWeak(TypeId.create 13)) ]
+            |> Map.ofList
+
+        let sliced = MirOperation.binaryClassification definitions mutableSpan MirSpanSlice
+
+        let sharedSlice = MirOperation.binaryClassification definitions span MirSpanSlice
+
+        let indexed =
+            MirOperation.binaryClassification definitions mutView MirFixedArrayIndex
+
+        let split =
+            MirOperation.binaryClassification definitions splitResult MirMutableSpanSplitAt
+
+        let next = MirOperation.unaryClassification MirMutableSpanNext
+
+        let sharedNext = MirOperation.unaryClassification MirSpanNext
+
+        Assert.Equal(ReceiverMutationUse, (MirOperation.unaryClassification MirSmallListClear).ExclusiveUse)
+
+        Assert.Equal(
+            ReceiverMutationUse,
+            (MirOperation.binaryClassification definitions span MirListAddReserved).ExclusiveUse
+        )
+
+        Assert.Equal(
+            NoExclusiveUse,
+            (MirOperation.binaryClassification definitions span (MirScopeSpawn(FunctionId.create 1))).ExclusiveUse
+        )
+
+        Assert.True(MirOperation.unaryChangesReceiver MirMutableSpanAsPointer)
+        Assert.False(MirOperation.unaryChangesReceiver MirSpanAsPointer)
+
+        Assert.Equal(
+            Some SharedOperationLoan,
+            (MirOperation.unaryClassification MirSpanAsPointer).Loan
+            |> Option.map _.Authority
+        )
+
+        Assert.Equal(
+            Some ExclusiveOperationLoan,
+            (MirOperation.unaryClassification MirMutableSpanAsPointer).Loan
+            |> Option.map _.Authority
+        )
+
+        Assert.True(MirOperation.unaryChangesReceiver MirSpanNext)
+        Assert.Equal(Some SharedOperationLoan, sharedNext.Loan |> Option.map _.Authority)
+        Assert.Equal(ReceiverChange.Changed, sharedNext.ReceiverChange)
+        Assert.Equal(ReceiverChange.Changed, MirOperation.binaryReceiverChange definitions mutableSpan MirSpanSlice)
+
+        Assert.Equal(
+            ReceiverChange.ChangedWhenExclusive,
+            MirOperation.binaryReceiverChange definitions span MirSpanSlice
+        )
+
+        Assert.Equal(
+            { Loan =
+                Some
+                    { Authority = ExclusiveOperationLoan
+                      HasBacking = true
+                      ResultPath = DirectOperationResult }
+              ExclusiveUse = ExclusiveLoanUse
+              Backing = None
+              ReceiverChange = ReceiverChange.Changed },
+            sliced
+        )
+
+        Assert.Equal(
+            { Loan =
+                Some
+                    { Authority = ExclusiveOperationLoan
+                      HasBacking = true
+                      ResultPath = DirectOperationResult }
+              ExclusiveUse = ExclusiveLoanUse
+              Backing = None
+              ReceiverChange = ReceiverChange.Changed },
+            indexed
+        )
+
+        Assert.Equal(
+            { Loan = None
+              ExclusiveUse = ExclusivePartitionUse
+              Backing = None
+              ReceiverChange = ReceiverChange.Changed },
+            split
+        )
+
+        Assert.Equal(
+            { Loan =
+                Some
+                    { Authority = SharedOperationLoan
+                      HasBacking = true
+                      ResultPath = DirectOperationResult }
+              ExclusiveUse = NoExclusiveUse
+              Backing = None
+              ReceiverChange = ReceiverChange.ChangedWhenExclusive },
+            sharedSlice
+        )
+
+        Assert.Equal(
+            { Loan =
+                Some
+                    { Authority = ExclusiveOperationLoan
+                      HasBacking = true
+                      ResultPath = OptionPayloadOperationResult }
+              ExclusiveUse = ExclusiveLoanUse
+              Backing = None
+              ReceiverChange = ReceiverChange.Changed },
+            next
+        )
+
+        let predecessor = BlockId.create 20
+
+        let checkedResult: MirValue =
+            { Kind = MirInvokeSuccess predecessor
+              Type = splitResult }
+
+        let operand: MirValue =
+            { Kind = MirLoadLocal(LocalId.create 21)
+              Type = mutableSpan }
+
+        let index: MirValue =
+            { Kind = MirUnsignedConstant 1UL
+              Type = TypeId.create 22 }
+
+        let directResult: MirValue =
+            { Kind = MirBinary(operand, MirMutableSpanSplitAt, index)
+              Type = splitResult }
+
+        let checkedBlocks =
+            Map.ofList
+                [ predecessor,
+                  { Id = predecessor
+                    Instructions = []
+                    Terminator =
+                      Some(
+                          MirCheckedBinary(
+                              operand,
+                              MirMutableSpanSplitAt,
+                              index,
+                              splitResult,
+                              BlockId.create 23,
+                              BlockId.create 24
+                          )
+                      ) } ]
+
+        let directClassification = MirOperation.valueClassification definitions directResult
+
+        let checkedClassification =
+            MirFacts.checkedPredecessorValue checkedBlocks checkedResult
+            |> Option.map (MirOperation.valueClassification definitions)
+            |> Option.flatten
+
+        Assert.Equal(directClassification, checkedClassification)
+        Assert.Equal(None, MirFacts.checkedPredecessorValue Map.empty checkedResult)
+
+        Assert.Equal(
+            MirOperation.binaryReceiverChange definitions directResult.Type MirMutableSpanSplitAt,
+            MirOperation.binaryReceiverChange definitions checkedResult.Type MirMutableSpanSplitAt
+        )
+
+        let directMutableSlice: MirValue =
+            { Kind = MirBinary(operand, MirSpanSlice, index)
+              Type = mutableSpan }
+
+        let checkedMutableSlice: MirValue =
+            { Kind = MirInvokeSuccess predecessor
+              Type = mutableSpan }
+
+        let checkedSliceBlocks =
+            Map.ofList
+                [ predecessor,
+                  { Id = predecessor
+                    Instructions = []
+                    Terminator =
+                      Some(
+                          MirCheckedBinary(
+                              operand,
+                              MirSpanSlice,
+                              index,
+                              mutableSpan,
+                              BlockId.create 25,
+                              BlockId.create 28
+                          )
+                      ) } ]
+
+        let directSliceClassification =
+            MirOperation.valueClassification definitions directMutableSlice
+
+        let checkedSliceClassification =
+            MirFacts.checkedPredecessorValue checkedSliceBlocks checkedMutableSlice
+            |> Option.map (MirOperation.valueClassification definitions)
+            |> Option.flatten
+
+        Assert.Equal(directSliceClassification, checkedSliceClassification)
+
+        Assert.Equal(
+            MirOperation.binaryReceiverChange definitions directMutableSlice.Type MirSpanSlice,
+            MirOperation.binaryReceiverChange definitions checkedMutableSlice.Type MirSpanSlice
+        )
+
+        let sharedOperand: MirValue =
+            { Kind = MirLoadLocal(LocalId.create 26)
+              Type = shared }
+
+        let directDowngrade: MirValue =
+            { Kind = MirUnary(MirSharedDowngrade, sharedOperand)
+              Type = weak }
+
+        let checkedDowngrade: MirValue =
+            { Kind = MirInvokeSuccess predecessor
+              Type = weak }
+
+        let checkedRefCountBlocks =
+            Map.ofList
+                [ predecessor,
+                  { Id = predecessor
+                    Instructions = []
+                    Terminator =
+                      Some(
+                          MirCheckedRefCount(
+                              MirSharedDowngrade,
+                              sharedOperand,
+                              weak,
+                              BlockId.create 27,
+                              BlockId.create 28
+                          )
+                      ) } ]
+
+        let directBacking = MirOperation.valueClassification definitions directDowngrade
+
+        let checkedBacking =
+            MirFacts.checkedPredecessorValue checkedRefCountBlocks checkedDowngrade
+            |> Option.map (MirOperation.valueClassification definitions)
+            |> Option.flatten
+
+        Assert.Equal(directBacking, checkedBacking)
+
+        Assert.Equal(
+            Some
+                { ResultPath = DirectOperationResult
+                  PreservePayloadDependencies = false },
+            directBacking |> Option.bind (fun usage -> usage.Classification.Backing)
+        )
+
+        Assert.Equal(None, directBacking |> Option.bind (fun usage -> usage.Classification.Loan))
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``unknown fixed-array read records a whole-array read fact``() =
+        let root = LocalId.create 31
+        let index = LocalId.create 32
+        let sourceType = TypeId.create 33
+        let resultType = TypeId.create 34
+        let indexType = TypeId.create 35
+
+        let source: MirValue =
+            { Kind = MirLoadLocal root
+              Type = sourceType }
+
+        let indexLocal: MirValue =
+            { Kind = MirLoadLocal index
+              Type = indexType }
+
+        let one: MirValue =
+            { Kind = MirUnsignedConstant 1UL
+              Type = indexType }
+
+        let indexValue: MirValue =
+            { Kind = MirBinary(indexLocal, MirSubtract, one)
+              Type = indexType }
+
+        let value: MirValue =
+            { Kind = MirBinary(source, MirFixedArrayIndex, indexValue)
+              Type = resultType }
+
+        let calls: BorrowModel.BorrowCallFacts =
+            { Functions = Map.empty
+              Imports = Map.empty
+              InterfaceMethods = Map.empty
+              Definitions = Map.empty
+              CallableRelations = fun _ -> Unchecked.defaultof<_> }
+
+        let boundary: BorrowModel.BorrowBoundaryFacts =
+            { Calls = calls
+              Constructors = Map.empty
+              TypeApplications = Map.empty
+              FixedArrays = Map.empty
+              Conformances = [] }
+
+        let affine: BorrowModel.AffineScope =
+            { Initializers = Map.empty
+              Ineligible = Set.empty
+              Stores = Map.empty }
+
+        Assert.True(
+            BorrowAffine.affineValueFor Map.empty affine Set.empty indexValue
+            |> Option.isNone
+        )
+
+        let origins: BorrowModel.BorrowOriginFacts =
+            { Boundary = boundary
+              Blocks = Map.empty
+              Initializers = Map.empty
+              Affine = affine
+              Snapshots = Map.empty
+              ArgumentTemporaries = Map.empty }
+
+        let accesses = ResizeArray<Access>()
+
+        let pass: BorrowAccesses.AccessPass =
+            { Origins = origins
+              Recovery = Unchecked.defaultof<_>
+              State = Unchecked.defaultof<_>
+              AccessFacts = Unchecked.defaultof<_>
+              Entries = []
+              SuccessorsByPoint = Map.empty
+              PredecessorsByPoint = Map.empty
+              TerminatorsByPoint = Map.empty
+              Accesses = accesses
+              CrossingDemands = ResizeArray<CrossingDemand>()
+              OwnerCreationPayloads = System.Collections.Generic.HashSet<PointId * Place>()
+              SuspensionDemands = ResizeArray<SuspensionDemand>()
+              ReservationWork = 0 }
+
+        let at = point 9
+
+        BorrowAccesses.addReadAccesses pass at None [ value ]
+
+        Assert.Equal(1, accesses.Count)
+
+        Assert.Equal<Access>(
+            { Point = at
+              Place =
+                { Root = root
+                  Projections = [ RangeProjection(0UL, UInt64.MaxValue) ] }
+              Kind = ReadAccess },
+            accesses[0]
+        )
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``bounded affine disjointness proves only finite checked forms``() =
@@ -336,6 +708,106 @@ type BorrowRelationTests() =
             |> Relations.solve
 
         Assert.Empty composite.Errors
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``write through a MutView uses only its contained exclusive authority``() =
+        let backing = place 1 [ IndexProjection 0 ]
+
+        let writtenField =
+            { backing with
+                Projections = backing.Projections @ [ FieldProjection(FieldId.create 1) ] }
+
+        let carrier = place 2 []
+        let independentCarrier = place 3 []
+
+        let issue id source kind =
+            { Loan = loan id
+              Origin = origin id
+              Place = source
+              Kind = kind
+              Point = point 0 }
+
+        let solveWith accessCarrier issues carriers sameAuthority =
+            let relationInput =
+                input
+                    [ 0; 1; 2 ]
+                    [ 0, 1; 1, 2 ]
+                    issues
+                    (issues |> List.map (fun issue -> issue.Loan, point 2))
+                    []
+                    []
+                    [ { Point = point 1
+                        Place = writtenField
+                        Kind = WriteThroughAccess accessCarrier } ]
+                    []
+                    []
+                    []
+
+            { relationInput with
+                LoanCarriers = carriers
+                SameAuthorityLoans = sameAuthority }
+            |> Relations.solve
+
+        let solve issues carriers sameAuthority =
+            solveWith carrier issues carriers sameAuthority
+
+        let own = solve [ issue 1 backing ExclusiveLoan ] [ loan 1, carrier ] []
+        Assert.Empty own.Errors
+
+        let shared = solve [ issue 2 (place 1 []) SharedLoan ] [ loan 2, carrier ] []
+
+        Assert.Contains(
+            shared.Errors,
+            function
+            | ConflictingAccess(_, loanId, WriteThroughAccess accessCarrier) ->
+                loanId = loan 2 && accessCarrier = carrier
+            | _ -> false
+        )
+
+        let independent =
+            solve
+                [ issue 3 backing ExclusiveLoan; issue 4 backing ExclusiveLoan ]
+                [ loan 3, carrier; loan 4, independentCarrier ]
+                []
+
+        Assert.Contains(
+            independent.Errors,
+            function
+            | ConflictingAccess(_, loanId, WriteThroughAccess accessCarrier) ->
+                loanId = loan 4 && accessCarrier = carrier
+            | _ -> false
+        )
+
+        let disjoint =
+            solve
+                [ issue 4 backing ExclusiveLoan
+                  issue 5 (place 1 [ IndexProjection 1 ]) ExclusiveLoan ]
+                [ loan 4, carrier; loan 5, independentCarrier ]
+                []
+
+        Assert.Empty disjoint.Errors
+
+        let ancestorCarrier =
+            solveWith
+                (place 2 [ FieldProjection(FieldId.create 2) ])
+                [ issue 6 backing ExclusiveLoan ]
+                [ loan 6, place 2 [] ]
+                []
+
+        Assert.NotEmpty ancestorCarrier.Errors
+
+        let uncertainSource =
+            solve [ issue 7 (place 1 [ RangeProjection(0UL, 4UL) ]) ExclusiveLoan ] [ loan 7, carrier ] []
+
+        Assert.NotEmpty uncertainSource.Errors
+
+        let sharedAuthorityAlias =
+            solve
+                [ issue 8 backing ExclusiveLoan; issue 9 backing ExclusiveLoan ]
+                [ loan 8, carrier; loan 9, independentCarrier ]
+                [ loan 8, loan 9 ]
+
+        Assert.Empty sharedAuthorityAlias.Errors
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``affine disjointness accepts only authenticated no-wrap addition``() =
@@ -1231,7 +1703,8 @@ type BorrowRelationTests() =
         // conservative implication, but it must never admit one the oracle refutes.
         for actualPair, actualDescriptor in validPairs do
             for requiredPair, requiredDescriptor in validPairs do
-                let production = RelationDescriptor.refines requiredDescriptor actualDescriptor
+                let production =
+                    RelationDescriptor.refines lookSignature requiredDescriptor actualDescriptor
 
                 Assert.False(
                     production && not (implies actualPair requiredPair),
@@ -1245,11 +1718,17 @@ type BorrowRelationTests() =
         Assert.False(disjoint (List.head models) (leftParent, unknown))
 
         Assert.False(
-            RelationDescriptor.refines (descriptor (leftParent, rightParent)) (descriptor (leftChild, rightChild))
+            RelationDescriptor.refines
+                lookSignature
+                (descriptor (leftParent, rightParent))
+                (descriptor (leftChild, rightChild))
         )
 
         Assert.True(
-            RelationDescriptor.refines (descriptor (leftChild, rightChild)) (descriptor (rightChild, leftChild))
+            RelationDescriptor.refines
+                lookSignature
+                (descriptor (leftChild, rightChild))
+                (descriptor (rightChild, leftChild))
         )
 
         let repeated =
@@ -1260,8 +1739,20 @@ type BorrowRelationTests() =
             |> Helpers.get
 
         Assert.Equal<BoundaryRelation list>([ Disjoint(leftChild, rightChild) ], RelationDescriptor.relations repeated)
-        Assert.False(RelationDescriptor.satisfies (descriptor (leftChild, rightChild)) RelationDescriptor.independent)
-        Assert.False(RelationDescriptor.satisfies (descriptor (leftChild, rightChild)) RelationDescriptor.unspecified)
+
+        Assert.False(
+            RelationDescriptor.satisfies
+                lookSignature
+                (descriptor (leftChild, rightChild))
+                RelationDescriptor.independent
+        )
+
+        Assert.False(
+            RelationDescriptor.satisfies
+                lookSignature
+                (descriptor (leftChild, rightChild))
+                RelationDescriptor.unspecified
+        )
 
         let joinDisjoint branches =
             if
@@ -1278,7 +1769,7 @@ type BorrowRelationTests() =
             joinDisjoint [ descriptor (leftChild, rightChild); RelationDescriptor.unspecified ]
 
         Assert.True(RelationDescriptor.isUnspecified joinedWithUnknown)
-        Assert.False(RelationDescriptor.satisfies (descriptor (leftChild, rightChild)) joinedWithUnknown)
+        Assert.False(RelationDescriptor.satisfies lookSignature (descriptor (leftChild, rightChild)) joinedWithUnknown)
 
         let interactionRequired =
             RelationDescriptor.create [ Owned leftParent; Disjoint(leftChild, rightChild) ]
@@ -1288,7 +1779,7 @@ type BorrowRelationTests() =
             RelationDescriptor.create [ Owned leftParent; Disjoint(leftParent, rightParent) ]
             |> Helpers.get
 
-        Assert.False(RelationDescriptor.refines interactionRequired interactionActual)
+        Assert.False(RelationDescriptor.refines lookSignature interactionRequired interactionActual)
 
         let owned place =
             RelationDescriptor.create [ Owned place ] |> Helpers.get
@@ -1296,10 +1787,10 @@ type BorrowRelationTests() =
         let noSuspend place =
             RelationDescriptor.create [ NoSuspendWhileLive place ] |> Helpers.get
 
-        Assert.False(RelationDescriptor.refines (owned leftParent) (owned leftChild))
-        Assert.True(RelationDescriptor.refines (owned leftChild) (owned leftParent))
-        Assert.False(RelationDescriptor.refines (noSuspend leftParent) (noSuspend leftChild))
-        Assert.True(RelationDescriptor.refines (noSuspend leftChild) (noSuspend leftParent))
+        Assert.False(RelationDescriptor.refines lookSignature (owned leftParent) (owned leftChild))
+        Assert.True(RelationDescriptor.refines lookSignature (owned leftChild) (owned leftParent))
+        Assert.False(RelationDescriptor.refines lookSignature (noSuspend leftParent) (noSuspend leftChild))
+        Assert.True(RelationDescriptor.refines lookSignature (noSuspend leftChild) (noSuspend leftParent))
 
         // Independent finite property oracle: an owned/no-suspend parent guarantees
         // the contained child, but a child fact does not establish its ancestor.
@@ -1315,12 +1806,12 @@ type BorrowRelationTests() =
         let checkProperty make =
             Assert.Equal(
                 propertyImplies leftParent leftChild,
-                RelationDescriptor.refines (make leftChild) (make leftParent)
+                RelationDescriptor.refines lookSignature (make leftChild) (make leftParent)
             )
 
             Assert.Equal(
                 propertyImplies leftChild leftParent,
-                RelationDescriptor.refines (make leftParent) (make leftChild)
+                RelationDescriptor.refines lookSignature (make leftParent) (make leftChild)
             )
 
         checkProperty owned
@@ -1462,7 +1953,7 @@ type BorrowRelationTests() =
             |> Map.map (fun _ relations -> RelationDescriptor.create relations |> Helpers.get)
 
         for method' in interface'.Methods do
-            Assert.True(RelationDescriptor.refines expected[method'.Name] method'.Relations)
+            Assert.True(RelationDescriptor.refines lookSignature expected[method'.Name] method'.Relations)
 
     [<Theory; Trait("Category", "BorrowCore")>]
     [<InlineData("module Main; interface Bad { func Read(self): i32 [relation result = .ExclusiveFrom(self)]; } export func Main(): i32 { return 42; }")>]
@@ -2903,6 +3394,355 @@ export func Main(): i32 {{
 
             Assert.Equal(expected, actual)
 
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``a Weak scalar claim carries backing without entering StorageReclaim types``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let verified =
+            Helpers.parse
+                "module Main; func MoveWeak(take value: Weak[i32]): Weak[i32] { return take value; } func DowngradeClaim(owner: Shared[i32]): Weak[i32] { return owner.Downgrade(); } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let result = Helpers.admittedRelations builtins verified "MoveWeak"
+
+        Assert.Contains(
+            BackedBy({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ]),
+            RelationDescriptor.relations result
+        )
+
+        let downgraded = Helpers.admittedRelations builtins verified "DowngradeClaim"
+
+        Assert.Contains(
+            BackedBy({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ]),
+            RelationDescriptor.relations downgraded
+        )
+
+        let body =
+            verified
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+            |> Pipeline.value
+
+        let typeDefinitions =
+            body.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+        let fixedArrays =
+            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let allocationBacked =
+            MirFacts.allocationBackedTypes ignore typeDefinitions fixedArrays
+
+        let reclaimReachable =
+            MirFacts.storageReachableTypes typeDefinitions fixedArrays body.Types
+
+        let weakTypes =
+            typeDefinitions
+            |> Map.toSeq
+            |> Seq.choose (fun (typeId, definition) ->
+                match definition.Kind with
+                | MirWeak _ -> Some typeId
+                | _ -> None)
+            |> Set.ofSeq
+
+        Assert.NotEmpty weakTypes
+
+        for weakType in weakTypes do
+            Assert.Contains(weakType, allocationBacked)
+            Assert.DoesNotContain(weakType, reclaimReachable)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``relation origins retain independent backing and reject incompatible access``() =
+        let result = { Root = ResultRoot; Path = [] }
+        let payload = { Root = ParameterRoot 0; Path = [] }
+        let storage = { Root = ParameterRoot 1; Path = [] }
+
+        let accessWithBacking =
+            InferredBorrowOrigin.relationsOf false true result [ payload, AccessOrigin Look; storage, BackingOrigin ]
+
+        Assert.Equal<BoundaryRelation list option>(
+            Some [ SharedBorrow(result, [ payload ]); BackedBy(result, [ payload; storage ]) ],
+            accessWithBacking
+        )
+
+        let transferWithBacking =
+            InferredBorrowOrigin.relationsOf false false result [ payload, TransferOrigin; storage, BackingOrigin ]
+
+        Assert.Equal<BoundaryRelation list option>(Some [ BackedBy(result, [ payload; storage ]) ], transferWithBacking)
+
+        let mixedAccess =
+            InferredBorrowOrigin.relationsOf
+                true
+                false
+                result
+                [ payload, AccessOrigin Look; storage, AccessOrigin Change ]
+
+        Assert.Equal<BoundaryRelation list option>(None, mixedAccess)
+
+        let nonAdmittedChange =
+            InferredBorrowOrigin.relationsOf false false result [ payload, AccessOrigin Change ]
+
+        Assert.Equal<BoundaryRelation list option>(None, nonAdmittedChange)
+
+    [<Theory; Trait("Category", "BorrowCore")>]
+    [<InlineData("", "List[i32]", "take values", "")>]
+    [<InlineData("@move_only struct Holder { Value: List[i32]; }", "Holder", "Holder { Value: take values }", "Value")>]
+    [<InlineData("@move_only opaque Holder: List[i32] {}", "Holder", "Holder { Value: take values }", "")>]
+    [<InlineData("@move_only struct Holder { Value: List[i32]; } func Wrap(take value: List[i32]): Holder { return Holder { Value: take value }; }",
+                 "Holder",
+                 "Wrap(take values)",
+                 "Value")>]
+    [<InlineData("struct Token { Code: i32; } func Plain(): Token { return Token { Code: 7 }; } @move_only struct Holder { Token: Token; Scalar: i32; Value: List[i32]; }",
+                 "Shared[Holder]",
+                 "Shared[Holder].Create(Holder { Token: Plain(), Scalar: scalar, Value: take values })",
+                 "")>]
+    member _.``changed owner result wrappers preserve only destination backing``
+        (declaration, resultType, returned, path)
+        =
+        let bound =
+            Helpers.bind
+                $"module Main; {declaration} func Append(change values: List[i32], scalar: i32) {{ values.AddReserved(scalar); }} func Make(in storage: Allocator, scalar: i32): {resultType} fails AllocError {{ var values = List[i32].Create(1); Append(change values, scalar); return {returned}; }} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let actual =
+            Helpers.admittedRelations builtins verified "Make"
+            |> RelationDescriptor.relations
+
+        let target =
+            { Root = ResultRoot
+              Path = if path = "" then [] else [ path ] }
+
+        let backing = BackedBy(target, [ { Root = ParameterRoot 0; Path = [] } ])
+        Assert.Equal<BoundaryRelation list>([ backing ], actual)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``retained aggregate claim preserves allocator and excludes copied scalar``() =
+        let bound =
+            Helpers.bind
+                "module Main; struct Token { Code: i32; } func Plain(): Token { return Token { Code: 7 }; } @move_only struct Holder { Token: Token; Scalar: i32; Value: List[i32]; } func Make(in storage: Allocator, scalar: i32): Shared[Holder] fails AllocError { let values = List[i32].Create(1); use shared = Shared[Holder].Create(Holder { Token: Plain(), Scalar: scalar, Value: take values }); use retained = shared.Retain(); return take retained; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let actual =
+            Helpers.admittedRelations builtins verified "Make"
+            |> RelationDescriptor.relations
+
+        Assert.Equal<BoundaryRelation list>(
+            [ BackedBy({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ]) ],
+            actual
+        )
+
+    [<Theory; Trait("Category", "BorrowCore")>]
+    [<InlineData(true); InlineData(false)>]
+    member _.``changed local flow cycles and unknown sources stay unresolved``(cycle: bool) =
+        let bound =
+            Helpers.bind
+                "module Main; func Probe(input: Span[i32]): Span[i32] { var value = input; return value; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let verified = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+
+        let functionId =
+            (Hir.value verified).Bodies
+            |> List.find (fun body -> body.Name = "Probe")
+            |> _.FunctionId
+
+        let body = MirLowering.lower builtins verified
+
+        let function' =
+            body.Functions |> List.find (fun body -> body.FunctionId = functionId)
+
+        let local, stored =
+            function'.Blocks
+            |> List.collect _.Instructions
+            |> List.pick (function
+                | MirStoreLocal(local, value) -> Some(local, value)
+                | _ -> None)
+
+        let loaded =
+            { stored with
+                Kind = MirLoadLocal local }
+
+        let source =
+            { loaded with
+                Kind = MirLoadLocal(if cycle then local else LocalId.create 1000000) }
+
+        let function' =
+            { function' with
+                Blocks =
+                    function'.Blocks
+                    |> List.map (fun block ->
+                        { block with
+                            Instructions =
+                                block.Instructions
+                                |> List.collect (function
+                                    | MirStoreLocal(target, _) when target = local ->
+                                        [ MirStoreLocal(local, source)
+                                          MirEvaluate
+                                              { loaded with
+                                                  Kind = MirPass(0, Change, false, None, loaded) } ]
+                                    | instruction -> [ instruction ]) }) }
+
+        let definitions =
+            body.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let arrays =
+            body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+        let actual =
+            MirRelationInference.infer builtins definitions arrays (Set.singleton local) (fun _ -> None) false function'
+
+        Assert.Equal<BoundaryRelation list option>(None, actual)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``initialized OwnedArray keeps destination backing beside initializer payload``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let verified source =
+            Helpers.parse source
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let scalar =
+            verified
+                "module Main; func Allocate(in storage: Allocator): OwnedArray[i32] fails AllocError { return OwnedArray[i32].Create(1, |index| 42); } export func Main(): i32 { return 42; }"
+
+        let scalarMir = MirLowering.lower builtins scalar
+
+        let scalarFunctionId =
+            (Hir.value scalar).Bodies
+            |> List.find (fun body -> body.Name = "Allocate")
+            |> _.FunctionId
+
+        let allocation =
+            scalarMir.Functions
+            |> List.find (fun body -> body.FunctionId = scalarFunctionId)
+
+        let allocationBlocks =
+            allocation.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+        let materializationDiagnostics = ResizeArray<Diagnostic>()
+
+        let materializedTypes, _, _ =
+            MirMaterialization.materializeApplicationsWithWork
+                ignore
+                builtins
+                materializationDiagnostics
+                false
+                scalarMir
+
+        let allocationDefinitions =
+            (scalarMir.Types @ materializedTypes)
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let calls: BorrowModel.BorrowCallFacts =
+            { Functions = Map.empty
+              Imports = Map.empty
+              InterfaceMethods = Map.empty
+              Definitions = allocationDefinitions
+              CallableRelations = fun _ -> RelationDescriptor.independent }
+
+        let boundary: BorrowModel.BorrowBoundaryFacts =
+            { Calls = calls
+              Constructors = Map.empty
+              TypeApplications = Map.empty
+              FixedArrays = Map.empty
+              Conformances = [] }
+
+        let affine: BorrowModel.AffineScope =
+            { Initializers = Map.empty
+              Ineligible = Set.empty
+              Stores = Map.empty }
+
+        let origins: BorrowModel.BorrowOriginFacts =
+            { Boundary = boundary
+              Blocks = allocationBlocks
+              Initializers = Map.empty
+              Affine = affine
+              Snapshots = Map.empty
+              ArgumentTemporaries = Map.empty }
+
+        let initializedCreation =
+            allocation.Blocks
+            |> List.choose (fun block ->
+                match block.Terminator with
+                | Some(MirBoxCreate(_, ownerType, arguments, _, _, Some _))
+                | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, Some _)) ->
+                    let result: MirValue =
+                        { Kind = MirInvokeSuccess block.Id
+                          Type = ownerType }
+
+                    Some(BorrowCalls.initializerStorageBacking origins result, ownerType, arguments)
+                | _ -> None)
+            |> List.tryHead
+            |> Option.defaultWith (fun () -> failwith "Allocate has no initialized owner terminator")
+
+        match initializedCreation with
+        | Some(signature, resultType, relations, descriptorArguments, isForeign), ownerType, arguments ->
+            Assert.Equal(4, arguments.Length)
+            Assert.Equal(4, signature.ParameterModes.Length)
+            Assert.Equal(ownerType, resultType)
+            Assert.Equal<MirValue list>(arguments, descriptorArguments)
+            Assert.False(isForeign)
+
+            Assert.Contains(
+                BackedBy({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 1; Path = [] } ]),
+                RelationDescriptor.relations relations
+            )
+        | None, _, _ -> failwith "initialized owner backing descriptor is missing"
+
+        let scalarRelations = Helpers.admittedRelations builtins scalar "Allocate"
+        let result = { Root = ResultRoot; Path = [] }
+        let storage = { Root = ParameterRoot 0; Path = [] }
+
+        Assert.Contains(BackedBy(result, [ storage ]), RelationDescriptor.relations scalarRelations)
+
+        let payload =
+            verified
+                "module Main; func Make(bytes: Span[u8], in storage: Allocator): OwnedArray[Span[u8]] fails AllocError { return OwnedArray[Span[u8]].Create(1, |index| bytes); } export func Main(): i32 { return 42; }"
+
+        let payloadRelations =
+            Helpers.admittedRelations builtins payload "Make"
+            |> RelationDescriptor.relations
+
+        Assert.Contains(
+            BackedBy(result, [ { Root = ParameterRoot 0; Path = [] }; { Root = ParameterRoot 1; Path = [] } ]),
+            payloadRelations
+        )
+
+        Assert.Contains(
+            payloadRelations,
+            function
+            | BackedBy(({ Root = ResultRoot } as target), sources)
+            | SharedBorrow(({ Root = ResultRoot } as target), sources)
+            | ExclusiveBorrow(({ Root = ResultRoot } as target), sources) ->
+                target = result && List.contains { Root = ParameterRoot 0; Path = [] } sources
+            | _ -> false
+        )
+
     // MIR flow facts compute reachability and dominators over dense bitsets. They must equal
     // the Map-of-Sets fixed point they replaced, on control-flow graphs with self loops,
     // unreachable predecessors, unreachable cycles and edges to missing blocks.
@@ -3132,18 +3972,21 @@ export func Main(): i32 {{
         let sharedUntil = untilChange (fun sources -> SharedBorrow(result, sources))
 
         // The first descriptor is the required contract; the second is supplied.
-        Assert.True(RelationDescriptor.refines (exclusive [ left; right ]) (exclusive [ left ]))
-        Assert.False(RelationDescriptor.refines (exclusive [ left ]) (exclusive [ left; right ]))
-        Assert.True(RelationDescriptor.refines (shared [ left; right ]) (shared [ right ]))
-        Assert.False(RelationDescriptor.refines (shared [ right ]) (shared [ left; right ]))
-        Assert.True(RelationDescriptor.refines (exclusive [ left; right ]) (shared [ left ]))
-        Assert.False(RelationDescriptor.refines (shared [ left ]) (exclusive [ left; right ]))
-        Assert.True(RelationDescriptor.refines (sharedUntil [ left; right ]) (sharedUntil [ left ]))
-        Assert.False(RelationDescriptor.refines (sharedUntil [ left ]) (sharedUntil [ left; right ]))
+        Assert.True(RelationDescriptor.refines lookSignature (exclusive [ left; right ]) (exclusive [ left ]))
+        Assert.False(RelationDescriptor.refines lookSignature (exclusive [ left ]) (exclusive [ left; right ]))
+        Assert.True(RelationDescriptor.refines lookSignature (shared [ left; right ]) (shared [ right ]))
+        Assert.False(RelationDescriptor.refines lookSignature (shared [ right ]) (shared [ left; right ]))
+        Assert.True(RelationDescriptor.refines lookSignature (exclusive [ left; right ]) (shared [ left ]))
+        Assert.False(RelationDescriptor.refines lookSignature (shared [ left ]) (exclusive [ left; right ]))
+        Assert.True(RelationDescriptor.refines lookSignature (sharedUntil [ left; right ]) (sharedUntil [ left ]))
+        Assert.False(RelationDescriptor.refines lookSignature (sharedUntil [ left ]) (sharedUntil [ left; right ]))
         // A supplied borrow of a listed source keeps that source's invalidation, so
         // stable and lending contracts stay distinct.
-        Assert.False(RelationDescriptor.refines (sharedUntil [ left; right ]) (shared [ left ]))
-        Assert.False(RelationDescriptor.refines RelationDescriptor.sharedLend RelationDescriptor.stableShared)
+        Assert.False(RelationDescriptor.refines lookSignature (sharedUntil [ left; right ]) (shared [ left ]))
+
+        Assert.False(
+            RelationDescriptor.refines lookSignature RelationDescriptor.sharedLend RelationDescriptor.stableShared
+        )
 
         // Separate exclusive atoms over one place are conjunctive and conflict.
         match RelationDescriptor.create [ ExclusiveBorrow(result, [ left ]); ExclusiveBorrow(result, [ right ]) ] with
@@ -3454,14 +4297,20 @@ export func Main(): i32 {{
         // A stated retention is an upper bound; retaining more does not refine it.
         let stated = create [ BackedBy(receiver, [ parameter 0 ]) ]
         let none = create []
-        Assert.True(RelationDescriptor.refines stated none)
-        Assert.True(RelationDescriptor.refines stated stated)
-        Assert.False(RelationDescriptor.refines none stated)
-        Assert.False(RelationDescriptor.refines stated (create [ BackedBy(receiver, [ parameter 0; parameter 1 ]) ]))
+        Assert.True(RelationDescriptor.refines lookSignature stated none)
+        Assert.True(RelationDescriptor.refines lookSignature stated stated)
+        Assert.False(RelationDescriptor.refines lookSignature none stated)
+
+        Assert.False(
+            RelationDescriptor.refines
+                lookSignature
+                stated
+                (create [ BackedBy(receiver, [ parameter 0; parameter 1 ]) ])
+        )
 
         // An unstated contract reads no retention, so a retaining supply does not meet it.
-        Assert.False(RelationDescriptor.satisfies RelationDescriptor.unspecified stated)
-        Assert.True(RelationDescriptor.satisfies RelationDescriptor.unspecified none)
+        Assert.False(RelationDescriptor.satisfies lookSignature RelationDescriptor.unspecified stated)
+        Assert.True(RelationDescriptor.satisfies lookSignature RelationDescriptor.unspecified none)
 
         // An unverifiable boundary retains every Take and Look input in every Change input.
         Assert.Equal<(BoundaryPlace * BoundaryPlace) list>(

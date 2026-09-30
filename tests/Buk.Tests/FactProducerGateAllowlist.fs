@@ -15,10 +15,6 @@ module internal FactProducerGateAllowlist =
     // the hand-written operator lists that wait for the total operator-loan classifier.
     let coreCatchAlls: (string * string * int * string) list =
         [ "src/Buk.Mir/BorrowAccesses.fs",
-          "addValueAccesses",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowAccesses.fs",
           "allowed",
           1,
           "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
@@ -55,10 +51,6 @@ module internal FactProducerGateAllowlist =
           1,
           "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
           "src/Buk.Mir/BorrowAccesses.fs",
-          "movesStableBacking",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowAccesses.fs",
           "passed",
           1,
           "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
@@ -66,10 +58,6 @@ module internal FactProducerGateAllowlist =
           "passing",
           1,
           "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "readPlaces",
-          1,
-          "open question: operator write/read effects listed by hand (1039) and non-Pass captures (1034) read nothing; must come from the primitive effect table (BA4) and the capture classifier"
           "src/Buk.Mir/BorrowAccesses.fs",
           "readValuePlaces",
           1,
@@ -90,10 +78,6 @@ module internal FactProducerGateAllowlist =
           "affineValueFor",
           1,
           "closed: precision recognizer: absence takes the conservative path (no narrowing, whole place, unknown index)"
-          "src/Buk.Mir/BorrowAffine.fs",
-          "argumentElementPlace",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
           "src/Buk.Mir/BorrowAffine.fs",
           "branchFacts",
           2,
@@ -143,10 +127,6 @@ module internal FactProducerGateAllowlist =
           1,
           "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
           "src/Buk.Mir/BorrowArguments.fs",
-          "created",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowArguments.fs",
           "direct",
           1,
           "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
@@ -167,9 +147,9 @@ module internal FactProducerGateAllowlist =
           1,
           "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
           "src/Buk.Mir/BorrowCalls.fs",
-          "compilerKnownLoan",
+          "projectedFieldView",
           1,
-          "open question: about 100 unary/binary operators and MirScratchAllocator issue no compiler-known loan; needs the total operator-loan classifier (PointerTake, ScratchAllocator named by the audit; SplitAt/GetDisjointMut handled by BorrowIssue)"
+          "open question: absence answer (no loan) for a value that is no field projection (G4b's projected field view inside compilerKnownLoan, whose operators the total MirOperation classifier answers); fold the projection into the classifier"
           "src/Buk.Mir/BorrowCalls.fs",
           "compilerKnownLoanSource",
           1,
@@ -248,10 +228,6 @@ module internal FactProducerGateAllowlist =
           "materializedBorrowedCalls",
           1,
           "open question: calls nested in MirAwait, callable-call arguments, atomics and callback scopes are not found (audit 5449/3169)"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "mutable",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
           "src/Buk.Mir/BorrowForwarding.fs",
           "ordinaryTerminator",
           1,
@@ -419,7 +395,7 @@ module internal FactProducerGateAllowlist =
           "src/Buk.Mir/BorrowTokenReach.fs",
           "writeUse",
           1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
+          "closed: direct-token passes are explicit; operator authority comes from exhaustive MirOperation classification"
           "src/Buk.Mir/MirBorrow.fs",
           "argumentTemporaries",
           1,
@@ -494,10 +470,6 @@ module internal FactProducerGateAllowlist =
           1,
           "open question: absence answer (no loan/access/place/fact) for unlisted forms"
           "src/Buk.Mir/MirRelationInference.fs",
-          "returnedLocal",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirRelationInference.fs",
           "rootLocal",
           1,
           "open question: absence answer (no loan/access/place/fact) for unlisted forms"
@@ -531,8 +503,8 @@ module internal FactProducerGateAllowlist =
           "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
           "src/Buk.Mir/MirRelationInference.fs",
           "wholeStores",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it; closed: selects named instruction/statement forms; every other form carries none of this fact"
+          1,
+          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
           "src/Buk.Mir/MirSummaryScheduler.fs",
           "aliases",
           2,

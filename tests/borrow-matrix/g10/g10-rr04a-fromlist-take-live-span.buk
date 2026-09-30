@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// OwnedArray.FromList(take list) under a live span s of the list: the array owns the same
+// buffer; a write through the array is then read through s (7, not 42).
+module Main;
+import Std.Kernel.{Rejected};
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[u8].Create(4) catch { _ => trap, };
+    list.Add(42) catch { _ => trap, };
+    let s = list.AsSpan();
+    var arr = OwnedArray[u8].FromList(take list);
+    W(arr.AsMutableSpan());
+    return i32.From(Head(s));
+}

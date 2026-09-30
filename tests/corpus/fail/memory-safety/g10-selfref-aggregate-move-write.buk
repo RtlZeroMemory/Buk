@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// expect-error: SEM202
+// Fail neighbour: the aggregate moves to a new binding (the move reaches the stable backing
+// its own field borrows, as on base), and a write through the new owner meets the carried loan.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+@move_only struct P { V: Span[u8]; A: OwnedArray[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = OwnedArray[u8].Create(4, |i| 42) catch { _ => trap, };
+    let p = P { V: arr.AsSpan(), A: take arr };
+    var q = p;
+    let v = q.V;
+    q.A.Set(0, 7) catch { _ => trap, };
+    return i32.From(Head(v));
+}

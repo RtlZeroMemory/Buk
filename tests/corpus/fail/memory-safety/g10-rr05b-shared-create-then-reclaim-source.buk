@@ -1,0 +1,21 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM202
+// The retaining list (a view of an OwnedArray) is moved into a Shared; the OwnedArray is reclaimed
+// (moved into a consuming function) while the Shared lives; the list element is read afterwards.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+func ReadL(l: List[Span[u8]]): i32 { return match l.AsSpan().GetChecked(0) { .None => 9, .Some(s) => First(s), }; }
+func DropA(take x: OwnedArray[u8]) { }
+export func Main(in storage: Allocator): i32
+{
+    var arr = OwnedArray[u8].Create(4, |i| 42) catch { _ => trap, };
+    var l = List[Span[u8]].Create(1) catch { _ => trap, };
+    l.AddReserved(arr.AsSpan());
+    use s = Shared[List[Span[u8]]].Create(take l) catch { _ => trap, };
+    DropA(take arr);
+    let b = OwnedArray[u8].Create(4, |i| 7) catch { _ => trap, };
+    return ReadL(s.Get()) + i32.From(Head(b.AsSpan())) - 7;
+}
