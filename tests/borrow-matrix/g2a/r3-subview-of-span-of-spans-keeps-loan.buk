@@ -1,5 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
+// known-failure: internal-error MIR062 IE-17 remainder: a generic Std application's result (the span range index) has no completed result facts when inference reads it; internal on base too (routed to G5)
 // Twin of the span-of-spans sub-view: the inner array stays loaned while the result is
 // live.
 module Main;

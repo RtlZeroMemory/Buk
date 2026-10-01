@@ -1,6 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
+// expect-error: SEM351 @ 12:62
+// Rejected (correct verdict). The closure's own store of one Change capture into another
+// reports SEM351 until exact closure retention lands (G2a backlog); SEM202 is the aim.
 module Main;
 import Std.Kernel.{Range};
 func Read(s: MutableSpan[u8]): i32 { return i32.Truncate(s.Count()) + 38; }

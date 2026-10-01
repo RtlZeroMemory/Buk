@@ -1,3 +1,25 @@
+# G2a hand-off 3 (2026-10-01, finisher 2; stopped on a permission denial)
+
+Done by finisher 2 (branch commit after cd7ab072):
+- Ruling 1: `lib/Std.Thread/src/thread.buk` `Spawn` states `[backed_by(result, work)]`. Std `.bki`
+  section compare (`bki-f2base/bki` vs `bki-f3c5/bki`, compiler copy `f3-bukc-c5`): NO differing
+  section in any Std package (Std.Runtime unchanged).
+- Ruling 3: the 8 IE-17 matrix cases carry `known-failure: internal-error MIR062` marks routed to G5
+  (generic Std application result facts not completed when inference reads them). Not fixed.
+- Corpus headers: `relations/` subset run (`f3-rel-corpus.log`): 26 failures, 15 fixed by headers
+  (12 duplicate SEM202 at one position: both diagnostics pinned with positions; cb-b02/cb-q4 pinned
+  SEM351 with a comment; cl-g1 header directive `today:` reworded). NOT yet rerun.
+- BLOCKED: 11 corpus files cannot pass (the corpus has no known-failure form) and have marked matrix
+  twins: run/relations/{subview-of-span-of-spans, shared-get-inferred-relation,
+  shared-get-stated-relation, g2a-bl-i10a-subview-span-of-spans, g2a-bl-ri06-direct-shared,
+  g2a-bl-i13-field-of-elem-asspan, g2a-cb-q3-closure-change-mutspan-return-valid,
+  g2a-cb-e02-exclusive-closure-reborrow-valid}.buk and fail/relations/{retained-field-narrowed-keeps-retained-loan,
+  subview-of-span-of-spans-keeps-loan, g2a-sg-i01d-shared-get-inferred-twin}.buk. Moving them out of
+  the worktree (`mv` to scratch) was DENIED by the permission system ("Irreversible Local
+  Destruction"). Needs a coordinator/owner decision: drop them from the slice (someone with permission
+  removes them) or another form.
+- Remaining after that: rerun relations subset, then steps 4-5 below unchanged.
+
 # G2a / BORROW-FIX-G2A hand-off 2 (2026-10-01, finisher 1 -> finisher 2)
 
 Worktree `F:\Buk-worktrees\borrow-fix-g2a`, local branch head = the commit carrying this file, pushed

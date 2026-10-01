@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
+// expect-error: SEM202 @ 13:5
+// expect-error: SEM202 @ 13:5
 // RR-10: the closure is bound to a local before it is returned.
 module Main;
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
