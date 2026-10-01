@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM019
+// The concrete form of the same coercion is the same located rejection.
+module Main;
+struct Buffer { Bytes: [u8; 4]; }
+func UseShared(pick: func(change left: Buffer): (MutableSpan[u8], u8) [relation result = .SharedFrom(left)]): i32
+{ var left = Buffer { Bytes: [1; 4] }; let got = pick(change left); let before = i32.From(left.Bytes[0]); return before + 41; }
+func Forward(pick: func(change left: Buffer): (MutableSpan[u8], u8) [relation result = .ExclusiveFrom(left)]): i32 { return UseShared(pick); }
+func LeftSome(change left: Buffer): (MutableSpan[u8], u8) { return (left.Bytes.AsMutableSpan(), 1); }
+export func Main(): i32 { return Forward(LeftSome); }

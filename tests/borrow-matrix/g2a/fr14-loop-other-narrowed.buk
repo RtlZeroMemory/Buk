@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// FR-14 respelling: the other parameter enters through a narrowing in the loop. Exit 7 if accepted.
+module Main;
+import Std.Kernel.{Range};
+func Narrow(param: Span[u8], other: Span[u8]): Span[u8]
+{
+    var tail = param;
+    var spare = other;
+    var i = 0;
+    while i < 2 { tail = spare[0..]; spare = tail[0..]; i = i + 1; }
+    return tail;
+}
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [1; 4];
+    var b: [u8; 4] = [42; 4];
+    let r = Narrow(a.AsSpan(), b.AsSpan());
+    b[0] = 7;
+    return i32.From(First(r));
+}

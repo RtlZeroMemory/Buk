@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// Twin of tests/borrow-matrix/g2a/wc15-q22-getter-after-change-pass.buk.
+// B3 (G2a review a F1, WC-15): after a Change pass moves h.A into h.B, a callee read of
+// h.B.X reaches what h.A held; the in-place source is not narrowed by the callee path.
+// Exit 7 if accepted (wrong code on base).
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct W { X: Span[u8]; }
+struct H { A: W; B: W; }
+func Shift(change h: H) { h.B = h.A; }
+func GetBX(h: H): Span[u8] { return h.B.X; }
+func F(hp: H): Span[u8] { var h = hp; Shift(change h); return GetBX(h); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b: [u8; 4] = [1; 4];
+    var h = H { A: W { X: a.AsSpan() }, B: W { X: b.AsSpan() } };
+    let r = F(h);
+    a[0] = 7;
+    return i32.From(First(r));
+}

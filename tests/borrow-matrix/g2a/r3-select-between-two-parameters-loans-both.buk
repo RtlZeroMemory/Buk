@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Twin of the two-parameter selection: the result borrows the second parameter too.
+module Main;
+func Choose(left: Span[u8], right: Span[u8], pick: bool): Span[u8]
+{
+    var chosen = left;
+    if pick { chosen = right; }
+    return chosen;
+}
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 2] = [1; 2];
+    var b: [u8; 42] = [42; 42];
+    let r = Choose(a.AsSpan(), b.AsSpan(), true);
+    b[0] = 7;
+    return i32.From(First(r));
+}

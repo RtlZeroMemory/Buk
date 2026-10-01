@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: internal-error MIR062 IE-17 remainder: a generic Std application's result (the span range index) has no completed result facts when inference reads it; internal on base too (routed to G5)
+module Main;
+func Inner(outer: Span[Span[u8]]): Span[u8]
+{
+    var first: Span[u8] = match outer.GetChecked(0) { .None => trap, .Some(s) => s, };
+    return first[1..];
+}
+export func Main(): i32
+{
+    let a: [u8; 43] = [1; 43];
+    let spans: [Span[u8]; 1] = [a.AsSpan()];
+    return i32.Truncate(Inner(spans.AsSpan()).Count());
+}

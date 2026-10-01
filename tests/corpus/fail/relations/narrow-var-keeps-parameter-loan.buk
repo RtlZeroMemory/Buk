@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 19:5
+// Twin of the in-place narrowing: the result keeps the loan of its parameter, so
+// writing the source while it is live conflicts.
+module Main;
+func Narrow(param: Span[u8]): Span[u8]
+{
+    var tail = param;
+    tail = tail[1..];
+    return tail;
+}
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let r = Narrow(a.AsSpan());
+    a[1] = 7;
+    return i32.From(First(r));
+}

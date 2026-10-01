@@ -1,0 +1,14 @@
+// The failing form is tests/borrow-matrix/g2a/r3-shared-get-stated-relation.buk (known-failure, G5).
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Valid neighbour: a helper reads a field through the view of a Shared owner and
+// returns the scalar, so its result carries no relation (IE-17 rest).
+module Main;
+struct Cell { Value: i32; }
+func Read(owner: Shared[Cell]): i32 { return owner.Get().Value; }
+export func Main(in storage: Allocator): i32
+{
+    use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+    return Read(owner);
+}

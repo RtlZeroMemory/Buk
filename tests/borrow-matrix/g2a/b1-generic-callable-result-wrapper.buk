@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// B1: matrix twin of tests/corpus/run/memory-safety/generic-callable-result-wrapper.buk
+// (internal MIR062 on the G2a branch before the fix; main accepts it).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Apply[T](f: func(s: T): T, s: T): T { return f(s); }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func G(s: Span[u8]): Span[u8] { return Apply(Id, s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = G(a.AsSpan());
+    return i32.From(ReadS(v));
+}

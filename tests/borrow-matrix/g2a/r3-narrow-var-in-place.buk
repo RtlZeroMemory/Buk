@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A view var narrowed in place (tail = tail[1..]) and returned borrows its parameter
+// (IE-17 of the borrow backlog; MIR062 "relation contract was not produced" before
+// RELATION-ICE-001).
+module Main;
+func Narrow(param: Span[u8]): Span[u8]
+{
+    var tail = param;
+    tail = tail[1..];
+    return tail;
+}
+export func Main(): i32
+{
+    let a: [u8; 4] = [1; 4];
+    return i32.Truncate(Narrow(a.AsSpan()).Count()) + 39;
+}

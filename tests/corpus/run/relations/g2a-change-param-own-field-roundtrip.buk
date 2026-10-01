@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A Change parameter's own field read into a local and stored back with the whole local
+// (G2a smoke regression): the per-local join must converge (an in-place source is not
+// narrowed by a field it lacks) and the result borrows only `borrowed`.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save(change destination: Holder, borrowed: Span[u8]): Span[u8]
+{
+    var local = Holder { Saved: borrowed, Count: 0 };
+    local.Saved = destination.Saved;
+    destination = local;
+    return borrowed;
+}
+export func Main(): i32
+{
+    let a: [u8; 3] = [1, 2, 3];
+    let b: [u8; 2] = [4, 5];
+    var holder = Holder { Saved: a.AsSpan(), Count: 0 };
+    let result = Save(change holder, b.AsSpan());
+    if holder.Saved.Count() == 3 and result.Count() == 2 { return 42; }
+    return 1;
+}

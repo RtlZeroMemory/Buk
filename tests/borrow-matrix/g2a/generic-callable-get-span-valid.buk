@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: internal-error MIR062 a generic template whose callable parameter's result is returned infers a relation on the callable that its application does not complete; internal on base 03a74854 too (routed to G5 with IE-40)
+// Found by the G2a B2/B3 rules review (rev-f6-a F1): a generic getter that returns its
+// callable parameter's result. Valid.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct W { X: Span[u8]; }
+struct H { A: W; B: W; }
+func GetBX(h: H): Span[u8] { return h.B.X; }
+func HeadS(s: Span[u8]): Span[u8] { return s; }
+func Get[T](x: T, f: func(x: T): Span[u8]): Span[u8] { return f(x); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let r = Get(a.AsSpan(), HeadS);
+    return i32.From(First(r));
+}

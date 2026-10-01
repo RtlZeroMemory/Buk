@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// Twin of tests/borrow-matrix/g2a/rr10f-closure-in-struct-returned.buk.
+// RR-10: a closure returned inside a struct field carries its snapshot's loan.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct K { Run: func(): u8; }
+func Mk(s: Span[u8]): K { return K { Run: [copy s] || ReadS(s) }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let k = Mk(a.AsSpan());
+    a[0] = 7;
+    let run = k.Run;
+    return i32.From(run());
+}

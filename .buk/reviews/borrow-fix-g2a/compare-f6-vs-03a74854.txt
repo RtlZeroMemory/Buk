@@ -1,0 +1,108 @@
+## accepted -> rejected: 33
+  roadmap/assessments/borrow-re-review-2026-09-probes/rr10-returned-copy-closure-parameter.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/caller-callback-alias-overwritten.buk | acc 42 -> rej SEM202
+  tests/borrow-matrix/g2a/caller-callback-index-independent.buk | acc 42 -> rej SEM202
+  tests/borrow-matrix/g2a/caller-callback-scalar-store.buk | acc 42 -> rej SEM202
+  tests/borrow-matrix/g2a/caller-callback-uninvoked.buk | acc 42 -> rej SEM202
+  tests/borrow-matrix/g2a/cl-g1-closure-scalar-field-valid.buk | acc 42 -> rej SEM202x2
+  tests/borrow-matrix/g2a/cl-g4-closure-retains-field.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/r3-closure-carrier-keeps-captured-loan.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/r3-retained-var-narrowed-keeps-retained-loan.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/rr10-returned-copy-closure-parameter.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/rr10b-returned-closure-two-parameters.buk | acc 28 -> rej SEM202x2
+  tests/borrow-matrix/g2a/rr10c-returned-closure-through-local.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/rr10e-stated-backed-closure.buk | acc 7 -> rej SEM358
+  tests/borrow-matrix/g2a/rr10f-closure-in-struct-returned.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/rr10i-returned-closure-local-copy.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/rr10k-returned-closure-branch.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/rr10l-capture-view-struct.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/wc15-copy-after-change-pass.buk | acc 7 -> rej SEM202x3
+  tests/borrow-matrix/g2a/wc15-n01-change-pass-permutes-fields-shared.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/wc15-n03-change-pass-param-permutes-fields.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/wc15-n04-closure-permutes-fields.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/wc15-o01-change-pass-copies-field.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/wc15-o02-defer-permutes-fields.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/wc15-o03-nested-field-change-pass.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/wc15-o04-method-receiver-shift.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/wc15-q22-getter-after-change-pass.buk | acc 7 -> rej SEM202x3
+  tests/borrow-matrix/g2a/wc15-q23-getter-after-change-pass-change-param.buk | acc 7 -> rej SEM202x3
+  tests/borrow-matrix/g2a/wc15-q24-direct-after-change-pass.buk | acc 7 -> rej SEM202x3
+  tests/borrow-matrix/g2a/wc15-q26-getter-after-closure-capture.buk | acc 7 -> rej SEM202x3
+  tests/borrow-matrix/g2a/wc15-result-field-after-change-pass.buk | acc 7 -> rej SEM202x3
+  tests/borrow-matrix/g2a/wc15-s01-getter-after-change-pass-view-struct.buk | acc 7 -> rej SEM202x2
+  tests/borrow-matrix/g2a/wc15-s02-getter-after-change-pass-into-aggregate.buk | acc 7 -> rej SEM202x3
+  tests/borrow-matrix/g2a/wc15-s03-getter-after-change-pass-via-let.buk | acc 7 -> rej SEM202x3
+## internal -> accepted: 32
+  roadmap/assessments/borrow-backlog-2026-09-probes/i10c-return-splitatmut-tuple.buk | internal: bukc exit 5: internal: MIR061 forwarded relation cannot weaken its sou -> acc 42
+  roadmap/assessments/borrow-backlog-2026-09-probes/i22-nested-subslice.buk | internal: bukc exit 5: internal: MIR061 invalid compiler-known view source -> acc 42
+  roadmap/assessments/borrow-backlog-2026-09-probes/i24-var-retained-returned-by-field.buk | internal: bukc exit 5: internal: MIR027 invalid interface or conformance identit -> acc 42
+  roadmap/assessments/borrow-backlog-2026-09-probes/ri01-narrow.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#190 was no -> acc 42
+  roadmap/assessments/borrow-backlog-2026-09-probes/ri05-select-two-params.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#190 was no -> acc 42
+  roadmap/assessments/borrow-backlog-2026-09-probes/ri08-var-reassign-return.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#190 was no -> acc 42
+  roadmap/assessments/borrow-backlog-2026-09-probes/vt09-forward-exclusive-change-range.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#191 was no -> acc 42
+  roadmap/assessments/borrow-backlog-2026-09-probes/vt09-forward-exclusive-change.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#191 was no -> acc 42
+  roadmap/assessments/borrow-re-review-2026-09-probes/rr13a-budget-exhaustion-rotation-6.buk | internal: bukc exit 5: internal: MIR061 forwarded relation cannot weaken its sou -> acc 42
+  tests/borrow-matrix/g2a/bl-i10c-return-splitatmut-tuple.buk | internal: bukc exit 5: internal: MIR061 forwarded relation cannot weaken its sou -> acc 42
+  tests/borrow-matrix/g2a/bl-i22-nested-subslice.buk | internal: bukc exit 5: internal: MIR061 invalid compiler-known view source -> acc 42
+  tests/borrow-matrix/g2a/bl-i24-var-retained-returned-by-field.buk | internal: bukc exit 5: internal: MIR027 invalid interface or conformance identit -> acc 42
+  tests/borrow-matrix/g2a/bl-ri01-narrow.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#190 was no -> acc 42
+  tests/borrow-matrix/g2a/bl-ri05-select-two-params.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#190 was no -> acc 42
+  tests/borrow-matrix/g2a/bl-ri08-var-reassign-return.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#190 was no -> acc 42
+  tests/borrow-matrix/g2a/bl-vt09-forward-exclusive-change-range.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#191 was no -> acc 42
+  tests/borrow-matrix/g2a/bl-vt09-forward-exclusive-change.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#191 was no -> acc 42
+  tests/borrow-matrix/g2a/hidden-change-result-valid.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#191 was no -> acc 42
+  tests/borrow-matrix/g2a/ie17-local-reassigned-return-field-valid.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#191 was no -> acc 42
+  tests/borrow-matrix/g2a/ie17-take-param-reassigned-return-field-valid.buk | internal: bukc exit 5: internal: MIR062 invalid inferred relation summary in fun -> acc 42
+  tests/borrow-matrix/g2a/r3-exclusive-select-two-change-parameters.buk | internal: bukc exit 5: internal: MIR062 invalid inferred relation summary in fun -> acc 42
+  tests/borrow-matrix/g2a/r3-forward-exclusive-through-change-range.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#191 was no -> acc 42
+  tests/borrow-matrix/g2a/r3-forward-exclusive-through-change-split.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#191 was no -> acc 42
+  tests/borrow-matrix/g2a/r3-forward-exclusive-through-change-then-use.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#192 was no -> acc 42
+  tests/borrow-matrix/g2a/r3-narrow-var-in-place.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#190 was no -> acc 42
+  tests/borrow-matrix/g2a/r3-nested-exclusive-subslice.buk | internal: bukc exit 5: internal: MIR061 invalid compiler-known view source -> acc 42
+  tests/borrow-matrix/g2a/r3-retained-var-returned-by-field.buk | internal: bukc exit 5: internal: MIR027 invalid interface or conformance identit -> acc 42
+  tests/borrow-matrix/g2a/r3-return-split-halves-tuple.buk | internal: bukc exit 5: internal: MIR061 forwarded relation cannot weaken its sou -> acc 42
+  tests/borrow-matrix/g2a/r3-select-between-two-parameters.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#190 was no -> acc 42
+  tests/borrow-matrix/g2a/r3-var-reassigned-then-returned.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#190 was no -> acc 42
+  tests/borrow-matrix/g2a/r3-view-struct-returned-whole.buk | internal: bukc exit 5: internal: MIR061 forwarded relation cannot weaken its sou -> acc 42
+  tests/borrow-matrix/g2a/wc15-n05-inbody-permute-then-return-field-valid.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#191 was no -> acc 42
+## internal -> rejected: 13
+  roadmap/assessments/borrow-backlog-2026-09-probes/ra02b-generic-shared-on-writable.buk | internal: bukc exit 5: internal: MIR006 malformed value MirLoadLocal LocalId 16 -> rej SEM019
+  tests/borrow-matrix/g2a/bl-ra02b-generic-shared-on-writable.buk | internal: bukc exit 5: internal: MIR006 malformed value MirLoadLocal LocalId 16 -> rej SEM019
+  tests/borrow-matrix/g2a/caller-hidden-change-result-loan.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#191 was no -> rej SEM202
+  tests/borrow-matrix/g2a/ie17-local-reassigned-return-field.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#191 was no -> rej SEM202x2
+  tests/borrow-matrix/g2a/r3-forward-exclusive-through-change-keeps-loan.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#192 was no -> rej SEM202
+  tests/borrow-matrix/g2a/r3-generic-callable-exclusive-as-shared.buk | internal: bukc exit 5: internal: MIR006 malformed value MirLoadLocal LocalId 16 -> rej SEM019
+  tests/borrow-matrix/g2a/r3-narrow-var-keeps-parameter-loan.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#190 was no -> rej SEM202x2
+  tests/borrow-matrix/g2a/r3-nested-exclusive-subslice-keeps-loan.buk | internal: bukc exit 5: internal: MIR061 invalid compiler-known view source -> rej SEM202x3
+  tests/borrow-matrix/g2a/r3-retained-var-returned-by-field-keeps-loan.buk | internal: bukc exit 5: internal: MIR027 invalid interface or conformance identit -> rej SEM202x2
+  tests/borrow-matrix/g2a/r3-select-between-two-parameters-loans-both.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#190 was no -> rej SEM202x2
+  tests/borrow-matrix/g2a/r3-split-halves-tuple-keeps-loan.buk | internal: bukc exit 5: internal: MIR061 forwarded relation cannot weaken its sou -> rej SEM202x3
+  tests/borrow-matrix/g2a/r3-view-struct-returned-whole-keeps-loan.buk | internal: bukc exit 5: internal: MIR061 forwarded relation cannot weaken its sou -> rej SEM202x3
+  tests/borrow-matrix/g2a/wc15-n05-inbody-permute-then-return-field.buk | internal: bukc exit 5: internal: MIR062 relation contract of function#191 was no -> rej SEM202x2
+## rejected -> accepted: 7
+  roadmap/assessments/borrow-backlog-2026-09-probes/ri02-narrow-loop.buk | rej SEM351 -> acc 42
+  tests/borrow-matrix/g2a/bl-ri02-narrow-loop.buk | rej SEM351 -> acc 42
+  tests/borrow-matrix/g2a/caller-callback-store-local-valid.buk | rej SEM351 -> acc 42
+  tests/borrow-matrix/g2a/r3-exclusive-after-lock-and-double-store.buk | rej SEM351 -> acc 42
+  tests/borrow-matrix/g2a/r3-exclusive-after-lock-relock-while-live.buk | rej SEM351 -> acc 42
+  tests/borrow-matrix/g2a/r3-exclusive-var-narrowed-in-place.buk | rej SEM351 -> acc 42
+  tests/borrow-matrix/g2a/r3-narrow-var-in-loop.buk | rej SEM351 -> acc 42
+## rejected diag change: 11
+  tests/borrow-matrix/g2a/caller-callback-store-alias.buk | rej SEM351 -> rej SEM202
+  tests/borrow-matrix/g2a/caller-callback-store-index.buk | rej SEM351 -> rej SEM202
+  tests/borrow-matrix/g2a/caller-callback-store-local.buk | rej SEM351 -> rej SEM202
+  tests/borrow-matrix/g2a/caller-callback-store-nested-return.buk | rej SEM351 -> rej SEM202
+  tests/borrow-matrix/g2a/caller-callback-store-nested.buk | rej SEM351 -> rej SEM202
+  tests/borrow-matrix/g2a/fr14-loop-narrow-keeps-loan.buk | rej SEM351 -> rej SEM202x2
+  tests/borrow-matrix/g2a/fr14-loop-other-narrowed.buk | rej SEM351 -> rej SEM202x2
+  tests/borrow-matrix/g2a/fr14-loop-other-source.buk | rej SEM351 -> rej SEM202x2
+  tests/borrow-matrix/g2a/r3-change-pass-while-reborrow-live.buk | rej SEM351 -> rej SEM202
+  tests/borrow-matrix/g2a/r3-exclusive-var-narrowed-keeps-loan.buk | rej SEM351 -> rej SEM202
+  tests/borrow-matrix/g2a/rr10g-look-capture-returned.buk | rej SEM351 -> rej SEM202x2
+## text only: 6
+  tests/borrow-matrix/g2a/cb-b02-exclusive-closure-change-capture.buk | rej SEM351 -> rej SEM351
+  tests/borrow-matrix/g2a/cb-e02-exclusive-closure-reborrow-valid.buk | rej SEM351 -> rej SEM351
+  tests/borrow-matrix/g2a/cb-q3-closure-change-mutspan-return-valid.buk | rej SEM351 -> rej SEM351
+  tests/borrow-matrix/g2a/cb-q4-closure-change-mutspan-twin.buk | rej SEM351 -> rej SEM351
+  tests/borrow-matrix/g2a/ie17-take-param-reassigned-return-field.buk | rej SEM202x2 -> rej SEM202x2
+  tests/borrow-matrix/t1/closure-in-both-packages | internal: bukc exit 2: infrastructure: LNK006 linker failed (1): lld-link: error -> internal: bukc exit 2: infrastructure: LNK006 linker failed (1): lld-link: error

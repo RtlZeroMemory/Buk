@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM351 the closure's own store of a view of one Change capture into another needs an inferred closure retention (exact closure retention, G2a backlog)
+module Main;
+import Std.Kernel.{Range};
+func Carry(change left: MutableSpan[u8], change right: MutableSpan[u8]): MutableSpan[u8]
+{
+    var chosen = (change left)[0..1];
+    var swap: scoped func change() = [change chosen, change right] || { chosen = (change right)[0..1]; };
+    swap();
+    return chosen;
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var l = a.AsMutableSpan();
+    var r = b.AsMutableSpan();
+    let c = Carry(change l, change r);
+    return i32.Truncate(c.Count()) + 41;
+}

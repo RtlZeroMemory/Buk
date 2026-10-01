@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g2a/caller-callback-store-local-valid.buk: the caller
+// reads `holder` before it writes `b`, so the published closure retention is no longer
+// live.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Apply(func change action(): usize): usize { return action(); }
+func Save(change destination: Holder, borrowed: Span[u8]): usize
+{
+    var local = Holder { Saved: destination.Saved, Count: 0 };
+    Apply(|| { local = Holder { Saved: borrowed, Count: 1 }; return 0; });
+    destination = local;
+    return 0;
+}
+export func Main(): i32
+{
+    let a: [u8; 3] = [1, 2, 3];
+    var b: [u8; 2] = [4, 5];
+    var holder = Holder { Saved: a.AsSpan(), Count: 0 };
+    let ignored = Save(change holder, b.AsSpan());
+    let count = holder.Saved.Count();
+    b = [9, 9];
+    if count == 2 and b.AsSpan().Count() == 2 { return 42; }
+    return 1;
+}

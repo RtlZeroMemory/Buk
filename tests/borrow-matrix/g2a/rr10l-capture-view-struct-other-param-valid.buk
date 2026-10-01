@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// B2 precision: the closure carries only the captured view struct's field loan, not the
+// other parameter's.
+module Main;
+view struct H { V: Span[u8]; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(h: H, t: Span[u8]): func(): u8 { return [copy h] || ReadS(h.V); }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let f = Mk(H { V: a.AsSpan() }, b.AsSpan());
+    b[0] = 7;
+    return i32.From(f());
+}

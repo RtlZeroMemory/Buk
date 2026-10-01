@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// Twin of the view struct returned whole: the source array stays loaned while the
+// result is live.
+module Main;
+view struct W { S: Span[u8]; }
+func Id(w: W): W { return w; }
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let w = W { S: a.AsSpan() };
+    let r = Id(w);
+    a[0] = 7;
+    return i32.From(First(r.S));
+}

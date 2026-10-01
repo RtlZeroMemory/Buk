@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+func Narrow(param: Span[u8]): Span[u8]
+{
+    var tail = param;
+    var i = 0;
+    while i < 2 { tail = tail[1..]; i = i + 1; }
+    return tail;
+}
+export func Main(): i32
+{
+    let a: [u8; 4] = [1; 4];
+    return i32.Truncate(Narrow(a.AsSpan()).Count()) + 40;
+}

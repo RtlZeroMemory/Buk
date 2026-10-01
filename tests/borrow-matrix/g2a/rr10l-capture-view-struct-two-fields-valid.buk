@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// B2: a captured view struct with two view fields (valid; internal MIR061 before).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct V { S: Span[u8]; T: Span[u8]; }
+func Mk(v: V): func(): u8 { return [copy v] || ReadS(v.T); }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    let g = Mk(V { S: a.AsSpan(), T: a.AsSpan() });
+    return i32.From(g());
+}

@@ -410,14 +410,6 @@ module internal FactProducerGateAllowlist =
           "closed: selects named instruction/statement forms; every other form carries none of this fact"
           "src/Buk.Mir/MirBorrow.fs", "success", 1, "closed: fails closed (error, invariant or problem)"
           "src/Buk.Mir/MirRelationInference.fs",
-          "changed",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "changesArgument",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirRelationInference.fs",
           "copiedRawDescriptor",
           1,
           "open question: absence answer (no loan/access/place/fact) for unlisted forms"
@@ -425,10 +417,6 @@ module internal FactProducerGateAllowlist =
           "derived",
           2,
           "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "elementRoot",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
           "src/Buk.Mir/MirRelationInference.fs",
           "elementRoots",
           2,
@@ -438,16 +426,12 @@ module internal FactProducerGateAllowlist =
           1,
           "open question: composite relation facts only for the listed forms"
           "src/Buk.Mir/MirRelationInference.fs",
-          "hasCanonicalDisjointOperation",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirRelationInference.fs",
           "inputs",
           1,
           "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
           "src/Buk.Mir/MirRelationInference.fs",
           "mutable",
-          4,
+          1,
           "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
           "src/Buk.Mir/MirRelationInference.fs",
           "originMode",
@@ -483,8 +467,8 @@ module internal FactProducerGateAllowlist =
           "open question: only the listed split operators are split results"
           "src/Buk.Mir/MirRelationInference.fs",
           "storageView",
-          2,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms; closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
+          1,
+          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
           "src/Buk.Mir/MirRelationInference.fs",
           "storeCounts",
           1,
@@ -492,10 +476,6 @@ module internal FactProducerGateAllowlist =
           "src/Buk.Mir/MirRelationInference.fs",
           "storedValues",
           1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "unresolved",
-          2,
           "closed: selects named instruction/statement forms; every other form carries none of this fact"
           "src/Buk.Mir/MirRelationInference.fs",
           "value",

@@ -1,0 +1,14 @@
+// The failing form is tests/borrow-matrix/g2a/bl-ri06-direct-shared.buk (known-failure, G5).
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Valid neighbour: the view of a Shared owner is bound to a local and read while the
+// owner is live.
+module Main;
+struct Cell { Value: i32; }
+export func Main(in storage: Allocator): i32
+{
+    use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+    let cell = owner.Get();
+    return cell.Value;
+}

@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// A var stored twice, last with a view of a Take input storage, returns that view:
+// SEM351.
+module Main;
+import Std.Kernel.{Range};
+func F(change a: MutableSpan[u8], take owned: [u8; 4]): MutableSpan[u8]
+{
+    var t = (change a)[0..1];
+    t = owned.AsMutableSpan();
+    return t;
+}
+export func Main(): i32
+{
+    var bytes: [u8; 4] = [1; 4];
+    var a = bytes.AsMutableSpan();
+    let o: [u8; 4] = [2; 4];
+    return i32.Truncate(F(change a, o).Count()) + 38;
+}

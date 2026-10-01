@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// RR-10 precision: only the captured parameter is carried; the other array may be written.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(s: Span[u8], t: Span[u8]): func(): u8 { return [copy s] || ReadS(s); }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let f = Mk(a.AsSpan(), b.AsSpan());
+    b[0] = 7;
+    return i32.From(f());
+}

@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g2a/b1-function-value-argument-result.buk.
+// B1 (G2a review c F1): a static function value passed as a callable argument carries no
+// environment (RR-10); the wrapper's result borrows only the span (internal MIR062 before).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Apply(f: func(s: Span[u8]): Span[u8], s: Span[u8]): Span[u8] { return f(s); }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func G(s: Span[u8]): Span[u8] { return Apply(Id, s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = G(a.AsSpan());
+    return i32.From(ReadS(v));
+}

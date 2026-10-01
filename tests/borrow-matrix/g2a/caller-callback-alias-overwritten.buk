@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM202 exact closure retention (backlog): a read-only or overwritten closure store publishes an upper-bound retention; base accepts
+// Lost acceptance (review c F3): the alias holding the borrowed span is overwritten before the store.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Apply(func change action(): usize): usize { return action(); }
+func Save(change destination: Holder, borrowed: Span[u8]): usize
+{
+    var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { var alias = Holder { Saved: borrowed, Count: 0 }; alias = Holder { Saved: destination.Saved, Count: 1 }; local = alias; return 0; }); destination = local;
+    return 0;
+}
+export func Main(): i32
+{
+    let a: [u8; 3] = [1, 2, 3];
+    var b: [u8; 2] = [4, 5];
+    var holder = Holder { Saved: a.AsSpan(), Count: 0 };
+    let ignored = Save(change holder, b.AsSpan());
+    b = [9, 9];
+    if holder.Saved.Count() == 3 { return 42; }
+    return 1;
+}

@@ -1,0 +1,26 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Caller of a closure store chosen from an array (G2a; SemanticExplanation shape
+// callback-index-origin, base MIR061): the published retention keeps `b` lent to
+// `holder`. Exit 7 if accepted.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Apply(func change action(): usize): usize { return action(); }
+func Save(change destination: Holder, borrowed: Span[u8]): usize
+{
+    let outerIndex: usize = 0;
+    var local = Holder { Saved: destination.Saved, Count: outerIndex };
+    Apply(|| { let index: usize = 1; let choices: [Holder; 2] = [Holder { Saved: destination.Saved, Count: 0 }, Holder { Saved: borrowed, Count: 1 }]; local = choices[index]; return 0; });
+    destination = local;
+    return 0;
+}
+export func Main(): i32
+{
+    let a: [u8; 3] = [1, 2, 3];
+    var b: [u8; 2] = [4, 5];
+    var holder = Holder { Saved: a.AsSpan(), Count: 0 };
+    let ignored = Save(change holder, b.AsSpan());
+    b = [9, 9];
+    if holder.Saved.Count() == 2 { return 7; }
+    return 1;
+}

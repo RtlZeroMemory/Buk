@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Thread
 // expect-verdict: reject SEM202
-// known-failure: wrong-diagnostic SEM351 IE-40 open (G2a): since c1e2b386 the escape is rejected as a closure escape (SEM351) instead of SEM202; was MIR062 (relation contract not produced) on 97e8287d
+// known-failure: wrong-diagnostic SEM351 IE-40 open: the closure body's `fail a.AsSpan()` is rejected as a closure escape (SEM351) because a closure's failure cannot state a relation to its captures; not local-value relation inference (triaged by G2a, routed to the coordinator)
 // IE-40 (MIR062 before): a Scope's result carries the body's failure; a Span failure
 // into a captured array keeps the array's loan while the outcome's events live.
 module Main;

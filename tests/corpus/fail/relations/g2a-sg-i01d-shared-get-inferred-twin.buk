@@ -1,0 +1,15 @@
+// The failing form is tests/borrow-matrix/g2a/sg-i01d-shared-get-inferred-twin.buk (known-failure, G5).
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Invalid neighbour: the Shared owner is taken while a view of it is still live.
+module Main;
+struct Cell { Value: i32; }
+func Drop(take owner: Shared[Cell]) { use x = take owner; }
+export func Main(in storage: Allocator): i32
+{
+    use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+    let v = owner.Get();
+    Drop(take owner);
+    return v.Value;
+}

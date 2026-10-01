@@ -1,0 +1,20 @@
+// The failing form is tests/borrow-matrix/g2a/r3-subview-of-span-of-spans-keeps-loan.buk (known-failure, G5).
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 18:5
+// Invalid neighbour: a sub-view of an element taken from a span of spans keeps the
+// inner array loaned while the sub-view is live, so the write to the array is rejected.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 43] = [42; 43];
+    let spans: [Span[u8]; 1] = [a.AsSpan()];
+    let outer = spans.AsSpan();
+    let first: Span[u8] = match outer.GetChecked(0) { .None => trap, .Some(s) => s, };
+    let r = first[1..];
+    a[1] = 7;
+    return i32.From(First(r));
+}

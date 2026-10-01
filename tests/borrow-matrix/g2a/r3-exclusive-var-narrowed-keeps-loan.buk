@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Twin of the exclusive in-place narrowing: the parameter stays exclusively loaned
+// while the result is live.
+module Main;
+
+import Std.Kernel.{Range};
+func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func N(change m: MutableSpan[u8]): MutableSpan[u8] { var t = (change m)[0..4]; t = (change t)[1..]; return t; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    var r = N(change m);
+    Poke(change m);
+    Poke(change r);
+    return 42;
+}

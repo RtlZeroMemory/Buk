@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g2a/ie17-take-param-reassigned-return-field-valid.buk.
+// Valid neighbour of the reassigned Take parameter's field read: no write while the result lives.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: Span[u8]; }
+func F(take x: Holder, take y: Holder, c: bool): Span[u8] { if c { } else { x = y; } return x.Span; }
+export func Main(): i32
+{
+    var b: [u8; 4] = [1; 4];
+    var c2: [u8; 4] = [42; 4];
+    let r = F(Holder { Span: b.AsSpan() }, Holder { Span: c2.AsSpan() }, false);
+    let v = Head(r);
+    c2[0] = 7;
+    return i32.From(v);
+}

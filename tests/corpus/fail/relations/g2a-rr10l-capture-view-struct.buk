@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// Twin of tests/borrow-matrix/g2a/rr10l-capture-view-struct.buk.
+// B2 (G2a review a F2): a closure capturing a view-struct parameter by copy carries the
+// loans of its view fields (internal MIR061 before; wrong code on base). Exit 7 if accepted.
+module Main;
+view struct H { V: Span[u8]; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(h: H): func(): u8 { return [copy h] || ReadS(h.V); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let f = Mk(H { V: a.AsSpan() });
+    a[0] = 7;
+    return i32.From(f());
+}

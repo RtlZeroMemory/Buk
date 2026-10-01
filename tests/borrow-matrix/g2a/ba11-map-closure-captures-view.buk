@@ -1,0 +1,29 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// Map stores a closure that captured a view of `a`; the iterator carries that loan
+// through Map's Take input. The caller writes `a` while the iterator is live: exit 7 if
+// accepted.
+module Main;
+import Std.Kernel.{Iterator, MapIterator};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Once
+{
+    Left: i32;
+
+    func Next(change self): Option[i32]
+    {
+        if self.Left <= 0 { return .None; }
+        self.Left = self.Left - 1;
+        return .Some(0);
+    }
+}
+conform Once to Iterator;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let s = a.AsSpan();
+    var once = Once { Left: 1 };
+    var mapped = once.Map([copy s] |value| i32.From(ReadS(s)) + value);
+    a[0] = 7;
+    return match await mapped.Next() { .None => 9, .Some(v) => v, };
+}

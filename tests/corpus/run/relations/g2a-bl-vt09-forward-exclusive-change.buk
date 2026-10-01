@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func First(change m: MutableSpan[u8]): MutableSpan[u8] { let (l, r) = m.SplitAtMut(2); return l; }
+func Fwd(change m: MutableSpan[u8]): MutableSpan[u8] { return First(change m); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    let r = Fwd(change m);
+    return i32.Truncate(r.Count()) + 40;
+}

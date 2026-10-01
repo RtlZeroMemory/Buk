@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A closure's Change capture whose type holds no view receives no flow from the other
+// captures (R3 review-code F2, the type gate): `Count` retains nothing, so `d` is free
+// after the call. (The same closure over a view struct that holds a Span is currently
+// rejected, because exact closure retention is in the G2a backlog; matrix case
+// g2a/cl-g1-closure-scalar-field-valid.)
+module Main;
+struct Stats { Total: usize; Calls: usize; }
+func Count(change stats: Stats, data: Span[u8])
+{
+    var f: scoped func change() = [change stats, data] || { stats.Total = stats.Total + data.Count(); };
+    f();
+}
+export func Main(): i32
+{
+    var s = Stats { Total: 0, Calls: 0 };
+    var d: [u8; 42] = [1; 42];
+    Count(change s, d.AsSpan());
+    d[0] = 2;
+    return i32.Truncate(s.Total);
+}

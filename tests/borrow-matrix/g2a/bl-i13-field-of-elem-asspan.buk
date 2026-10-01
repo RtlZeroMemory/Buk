@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM124 FR-25: the binder (PlaceBinding) rejects a span of an array inside an indexed element because the borrow checker has no place source through an element index; not contained in BorrowIssue (routed to G5)
+module Main;
+struct P { X: u8; }
+struct Q { Y: P; Z: [u8; 2]; }
+func Bump(change p: P) { p.X = 7; }
+func ReadZ(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(z) => z, }; }
+export func Main(): i32
+{
+    var q = Q { Y: P { X: 1 }, Z: [35; 2] };
+    var a: [Q; 2] = [q; 2];
+    let v = a[1].Z.AsSpan();
+    Bump(change a[0].Y);
+    return i32.From(ReadZ(v)) + i32.From(a[0].Y.X);
+}

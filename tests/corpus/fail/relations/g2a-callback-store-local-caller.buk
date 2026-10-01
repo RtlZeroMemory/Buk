@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// Twin of tests/borrow-matrix/g2a/caller-callback-store-local.buk. A closure store
+// (base MIR061) now publishes backed_by(destination, borrowed): writing `b` while
+// `holder` keeps its view is rejected. Exit 7 if accepted.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Apply(func change action(): usize): usize { return action(); }
+func Save(change destination: Holder, borrowed: Span[u8]): usize
+{
+    var local = Holder { Saved: destination.Saved, Count: 0 };
+    Apply(|| { local = Holder { Saved: borrowed, Count: 1 }; return 0; });
+    destination = local;
+    return 0;
+}
+export func Main(): i32
+{
+    let a: [u8; 3] = [1, 2, 3];
+    var b: [u8; 2] = [4, 5];
+    var holder = Holder { Saved: a.AsSpan(), Count: 0 };
+    let ignored = Save(change holder, b.AsSpan());
+    b = [9, 9];
+    if holder.Saved.Count() == 2 { return 7; }
+    return 1;
+}

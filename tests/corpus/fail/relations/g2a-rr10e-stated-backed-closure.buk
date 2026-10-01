@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM358
+// Twin of tests/borrow-matrix/g2a/rr10e-stated-backed-closure.buk.
+// RR-10: a stated contract that only backs the returned closure by the span does not
+// cover the shared borrow its snapshot carries; accepted, the caller's write is seen (exit 7).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(s: Span[u8]): (func(): u8) [backed_by(result, s)] { return [copy s] || ReadS(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let f = Mk(a.AsSpan());
+    a[0] = 7;
+    return i32.From(f());
+}

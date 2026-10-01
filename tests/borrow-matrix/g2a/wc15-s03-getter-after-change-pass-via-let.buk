@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// B3: the getter's result goes through a let. Exit 7 if accepted.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct W { X: Span[u8]; }
+struct H { A: W; B: W; }
+func Shift(change h: H) { h.B = h.A; }
+func GetB(h: H): W { return h.B; }
+func F(hp: H): Span[u8] { var h = hp; Shift(change h); let w = GetB(h); return w.X; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b: [u8; 4] = [1; 4];
+    var h = H { A: W { X: a.AsSpan() }, B: W { X: b.AsSpan() } };
+    let r = F(h);
+    a[0] = 7;
+    return i32.From(First(r));
+}

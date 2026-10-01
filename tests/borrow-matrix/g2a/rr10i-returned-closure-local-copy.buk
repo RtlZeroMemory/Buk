@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// RR-10 respelling (review c F6): the closure captures a local copy of the parameter. Exit 7 if accepted.
+module Main;
+view struct H { V: Span[u8]; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(s: Span[u8]): func(): u8 { let t = s; return [copy t] || ReadS(t); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let f = Mk(a.AsSpan());
+    a[0] = 7;
+    return i32.From(f());
+}

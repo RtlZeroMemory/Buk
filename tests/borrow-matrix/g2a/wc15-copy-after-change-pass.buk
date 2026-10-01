@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// B3: a whole copy of the permuted local keeps its in-place source unnarrowed. Exit 7 if accepted.
+module Main;
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct W { X: Span[u8]; }
+struct H { A: W; B: W; }
+func Shift(change h: H) { h.B = h.A; }
+func F(hp: H): Span[u8] { var h = hp; Shift(change h); let copy = h; return copy.B.X; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b: [u8; 4] = [1; 4];
+    let r = F(H { A: W { X: a.AsSpan() }, B: W { X: b.AsSpan() } });
+    a[0] = 7;
+    return i32.From(First(r));
+}

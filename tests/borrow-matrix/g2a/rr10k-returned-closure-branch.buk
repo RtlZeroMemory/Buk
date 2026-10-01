@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// RR-10 respelling (review c F6): the closure is chosen on a branch. Exit 7 if accepted.
+module Main;
+view struct H { V: Span[u8]; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(s: Span[u8], c: bool): func(): u8 { if c { return [copy s] || ReadS(s); } return || 3; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let f = Mk(a.AsSpan(), true);
+    a[0] = 7;
+    return i32.From(f());
+}

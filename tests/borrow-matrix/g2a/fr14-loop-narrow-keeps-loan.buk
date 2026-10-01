@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// FR-14 rejected neighbour (review c F5): loop narrowing keeps the parameter loan. Exit 7 if accepted.
+module Main;
+func Narrow(param: Span[u8]): Span[u8]
+{
+    var tail = param;
+    var i = 0;
+    while i < 2 { tail = tail[1..]; i = i + 1; }
+    return tail;
+}
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let r = Narrow(a.AsSpan());
+    a[3] = 7;
+    return i32.From(First(r));
+}

@@ -1,0 +1,23 @@
+// The failing form is tests/borrow-matrix/g2a/cb-q3-closure-change-mutspan-return-valid.buk (known-failure, backlog: exact closure retention).
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Valid neighbour: the exclusive local is re-pointed at a sub-view of the other Change
+// parameter directly, without a closure, and returned.
+module Main;
+import Std.Kernel.{Range};
+func Carry(change left: MutableSpan[u8], change right: MutableSpan[u8]): MutableSpan[u8]
+{
+    var chosen = (change left)[0..1];
+    chosen = (change right)[0..1];
+    return chosen;
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var l = a.AsMutableSpan();
+    var r = b.AsMutableSpan();
+    let c = Carry(change l, change r);
+    return i32.Truncate(c.Count()) + 41;
+}

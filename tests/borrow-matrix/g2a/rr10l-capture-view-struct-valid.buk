@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// B2 valid neighbour: the closure runs before the array is written.
+module Main;
+view struct H { V: Span[u8]; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(h: H): func(): u8 { return [copy h] || ReadS(h.V); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let f = Mk(H { V: a.AsSpan() });
+    let got = f();
+    a[0] = 7;
+    return i32.From(got);
+}
