@@ -1195,7 +1195,8 @@ module internal MirRelationInference =
             checkWork ()
 
             match value.Kind with
-            | MirBinary(_, MirRetainedCallbackStart _, work) -> sourceFacts target work
+            // A started child's result holds only its work (returned on a failed start).
+            | MirBinary(_, (MirRetainedCallbackStart _ | MirStructuredChildStart _), work) -> sourceFacts target work
             | MirClosedThunk(_, captures, _, _, _) -> closureFacts facts target captures
             | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source)
             | MirBinary(source, MirPointerOffset, _) -> facts target source
@@ -1359,7 +1360,7 @@ module internal MirRelationInference =
             checkWork ()
 
             match value.Kind with
-            | MirBinary(_, MirRetainedCallbackStart _, work) -> sourceFacts target work
+            | MirBinary(_, (MirRetainedCallbackStart _ | MirStructuredChildStart _), work) -> sourceFacts target work
             | MirClosedThunk(_, captures, _, _, _) -> closureFacts sourceFacts target captures
             | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source)
             | MirBinary(source, MirPointerOffset, _) -> sourceFacts target source
