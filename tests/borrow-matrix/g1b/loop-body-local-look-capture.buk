@@ -1,0 +1,28 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: reject SEM351
+// WC-08 respelling: children spawned in a loop each Look-capture the loop iteration's own
+// local, which dies at the end of the iteration (and of the body) before the join.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Read(value: i32) { let unused = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    Consume(take Scope[i32](2, |scope| {
+        var i = 0;
+        while i < 2 {
+            let local = i;
+            match scope.Spawn(|| Read(local)) {
+                .Started => Ignore(),
+                .NotStarted(failure) => Discard(take failure.Work),
+                .Capacity(failure) => Discard(take failure.Work),
+            };
+            i = i + 1;
+        }
+    }, in: storage));
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

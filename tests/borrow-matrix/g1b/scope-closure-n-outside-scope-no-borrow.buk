@@ -1,0 +1,27 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 42
+// Neighbour of the closure-outside-Scope respelling: the child captures nothing.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Apply(change scope: ThreadScope[i32], func take body(change ThreadScope[i32]) fails i32) fails i32
+{
+    body(change scope);
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    Consume(take Scope[i32](1, |scope| {
+        Apply(change scope, |inner| {
+            match inner.Spawn(|| Ignore()) {
+                .Started => Ignore(),
+                .NotStarted(failure) => Discard(take failure.Work),
+                .Capacity(failure) => Discard(take failure.Work),
+            };
+        });
+    }, in: storage));
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

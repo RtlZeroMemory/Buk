@@ -1,0 +1,30 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 42
+// RR-25 safe neighbour: a helper without `fails` spawns a child that snapshots its local
+// with an explicit `[copy local]`, so the child borrows nothing of the helper's frame.
+// The closure's failure type comes from the expected work type `func take work() fails
+// i32`, not from the helper (which has none).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Check(value: i32) fails i32 { if value != 42 { fail value; } }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Helper(change scope: ThreadScope[i32])
+{
+    let local = 42;
+    match scope.Spawn([copy local] || Check(local)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    Consume(take Scope[i32](1, |scope| {
+        Helper(change scope);
+    }, in: storage));
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

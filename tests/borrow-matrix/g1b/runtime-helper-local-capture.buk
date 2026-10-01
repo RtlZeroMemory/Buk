@@ -1,0 +1,27 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 42
+// RR-09a spelled for a Runtime Scope: a helper receives the scope by change and spawns a
+// child that Look-captures the helper's own local. Accepted under today's Runtime contract:
+// a Runtime Scope child's direct work completes inside Spawn (compiler/borrow-solver.md,
+// RuntimePlanModel), so the capture does not outlive the helper. The structured-child rule
+// of G1b covers Std.Thread scopes, whose children run until the join.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Defer(take child: Child[i32, i32]): i32 { child.DeferToScope(); return 1; }
+func SpawnLocal(change scope: Scope[i32]): i32
+{
+    let local = 41;
+    return match scope.Spawn(|| { return local + 1; }) {
+        .Started(child) => Defer(take child),
+        .Capacity(work) => 0,
+    };
+}
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+    let r = SpawnLocal(change scope);
+    use outcome = await scope.Finish();
+    return r + 41;
+}
+export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }

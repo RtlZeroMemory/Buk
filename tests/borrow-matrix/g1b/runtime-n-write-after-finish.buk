@@ -1,0 +1,20 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 42
+// Neighbour of the Runtime race: `values` is written and read only after the scope finished.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Defer(take child: Child[i32, i32]): i32 { child.DeferToScope(); return 1; }
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var values: [i32; 2] = [0, 0];
+    use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+    let result = match scope.Spawn(|| { values[0] = 41; return 1; }) {
+        .Started(child) => Defer(take child),
+        .Capacity(work) => 0,
+    };
+    use outcome = await scope.Finish();
+    values[1] = 5;
+    return values[0] + result;
+}
+export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }

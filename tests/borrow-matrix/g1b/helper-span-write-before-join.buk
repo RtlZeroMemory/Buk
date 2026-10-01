@@ -1,0 +1,31 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: reject SEM351
+// RR-09b respelling with a view: the helper's child captures a span of the caller's array;
+// the body writes the array after the helper returns, before the join.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Inner(change scope: ThreadScope[i32], change seen: i32, values: Span[i32]) fails i32
+{
+    match scope.Spawn(|| Store(change seen, First(values))) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var seen = 0;
+    var array: [i32; 2] = [42, 0];
+    Consume(take Scope[i32](1, |scope| {
+        Inner(change scope, change seen, array.AsSpan());
+        array[0] = 7;
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

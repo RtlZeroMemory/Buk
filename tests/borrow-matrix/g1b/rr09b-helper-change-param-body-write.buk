@@ -1,0 +1,33 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: reject SEM351
+// RR-09b (re-review probe rr09b-helper-spawn-race). Rejected in the helper: its child's
+// borrow of the Change parameter cannot reach the caller (BA8), so it escapes.
+// A helper receives the ThreadScope and `value` by change and spawns a slow child that
+// Change-captures its `value` parameter. After the helper returns, the body writes
+// `value` while that child may still run (the Scope has not joined it).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 20000000 { acc = acc + n; i = i + 1; } return acc; }
+func Set(change value: i32) { value = 41 + Slow(0); }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func SpawnSet(change scope: ThreadScope[i32], change value: i32) fails i32
+{
+    match scope.Spawn(|| Set(change value)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var value = 0;
+    Consume(take Scope[i32](1, |scope| {
+        SpawnSet(change scope, change value);
+        value = 5;
+    }, in: storage));
+    return value + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

@@ -54,6 +54,8 @@ type internal BoundaryLoanProgram =
       Crossing: MirCrossingFacts
       Functions: Map<FunctionId, MirFunction>
       ClosureCaptures: Map<FunctionId, Set<LocalId>>
+      // The closure bodies a structured callback scope runs (MirFacts.structuredScopeBodies).
+      ScopeBodies: Set<FunctionId>
       ImportedFunctions: Map<FunctionId, MirImportedFunction>
       InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
       Conformances: MirConformance list
@@ -169,6 +171,9 @@ module internal BorrowModel =
           Blocks: Map<BlockId, MirBlock>
           StoreCounts: Map<LocalId, int>
           MutableLocals: Set<LocalId>
+          // When the function is a structured scope body: its capture parameters, which
+          // the scope's caller holds until Scope joins the children (G1b).
+          ScopeBodyCaptures: Set<LocalId> option
           PointIds: Dictionary<BlockId * int, PointId>
           Problem: BorrowRecoveryProblem }
 
@@ -343,6 +348,7 @@ module internal BorrowModel =
           Crossing = crossingState
           Functions = functions
           ClosureCaptures = closureCaptures
+          ScopeBodies = MirFacts.structuredScopeBodies functions importedFunctions
           ImportedFunctions = importedFunctions
           InterfaceMethods = interfaceMethods
           Conformances = conformances
