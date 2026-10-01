@@ -2828,14 +2828,20 @@ module internal MirTransforms =
                                 { Kind = MirLoadLocal owner
                                   Type = ownerType }
 
+                            // The intrinsic discharges the owner's contents. A storage owner stays
+                            // live until addReclaims reclaims its backing after it, exactly as in the
+                            // type's synthesized cleanup function; a retiring transfer here would
+                            // leave the backing unreclaimed (WC-18).
+                            let operand =
+                                if boxTypes.Contains ownerType then
+                                    owner
+                                else
+                                    { Kind = MirTransfer(true, None, owner)
+                                      Type = ownerType }
+
                             instructions.Add(
                                 MirEvaluate
-                                    { Kind =
-                                        MirUnary(
-                                            operation,
-                                            { Kind = MirTransfer(true, None, owner)
-                                              Type = ownerType }
-                                        )
+                                    { Kind = MirUnary(operation, operand)
                                       Type = builtins.Unit }
                             )
                         | MirCallableCleanup(owner, ownerType) ->

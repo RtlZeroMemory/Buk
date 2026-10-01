@@ -747,12 +747,20 @@ module internal LlvmConcurrency =
             let storageType = handle.StorageType
             let startFailureType = spawn.FailureType
 
-            let captureArgument (_, capture: MirValue) =
-                match capture.Kind with
-                | MirPass(_, _, _, _, passed) -> emitValue functionState passed
+            // The thread outlives the spawning frame, so its environment owns every capture
+            // as a value and the callback passes that value. A capture the work takes by
+            // address would name the spawning frame: admission (SEM227) rejects it, and
+            // this lowering refuses it instead of passing a value where the work reads an
+            // address.
+            let captureArgument passing (_, capture: MirValue) =
+                match passing, capture.Kind with
+                | PassByValue, MirPass(_, _, _, _, passed) -> emitValue functionState passed
+                | PassByAddress, MirPass _ -> invalidOp "verified Thread.Spawn work takes a capture by address"
                 | _ -> invalidOp "verified Thread.Spawn capture has no passing mode"
 
-            let arguments = captures |> List.map captureArgument
+            let arguments =
+                List.map2 captureArgument (unit.Abi.ParameterPassing[target] |> List.take captures.Length) captures
+
             let targetValue, targetType = functions[target]
             let allocator = emitValue functionState storageAllocator
 
@@ -1099,6 +1107,16 @@ module internal LlvmConcurrency =
                 |> Option.defaultWith (fun () -> invalidOp "verified structured child has no callable contract")
 
             let _, workContract = (nativeThreadPlan ()).StructuredWork[scope.Type]
+
+            // Closed work's environment is written into the slot's capture storage, which
+            // the plan sized from the starts it found; a start the plan missed would
+            // write past its slot.
+            match work.Kind with
+            | MirClosedThunk(_, captures, _, _, _) when
+                not (List.contains (RuntimePlan.structuredCaptureEnvironment captures) slotPlan.CaptureEnvironments)
+                ->
+                invalidOp "admitted structured slot has no storage for this child's capture environment"
+            | _ -> ()
 
             let child = structuredChildPlan value.Type workType scopeShape.StartErrorType
             let scopeAddress = addressOf functionState scope

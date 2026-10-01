@@ -83,6 +83,46 @@ module RuntimePlan =
         |> Convert.ToHexString
         |> fun value -> value.ToLowerInvariant()
 
+    /// The physical capture environment of a structured child's closed work: a Look or
+    /// Change capture is the captured place's address, any other capture is its value.
+    /// The slot plan and the backend's fit check both read it, so they cannot disagree.
+    let structuredCaptureEnvironment (captures: (FieldId * MirValue) list) =
+        captures
+        |> List.map (fun (_, capture) ->
+            match capture.Kind with
+            | MirPass(_, (Look | Change), _, _, _) -> RuntimePointer
+            | MirPass(_, _, _, _, passed) -> RuntimeValue passed.Type
+            | _ -> raise (RuntimePlanFailure "ABI016 structured child capture has no passing mode"))
+        |> RuntimeStruct
+
+    /// Every structured child start with closed work in the body, as its scope type and
+    /// captures, in evaluation order. A start is found wherever its value is nested:
+    /// `Handle(take scope.Spawn(...))` makes it an argument of a terminator, not an
+    /// instruction root.
+    let private structuredChildStarts (body: UncheckedMir) =
+        let starts = ResizeArray<TypeId * (FieldId * MirValue) list>()
+        let pending = Stack<MirValue>()
+
+        let collect (root: MirValue) =
+            pending.Push root
+
+            while pending.Count > 0 do
+                let value = pending.Pop()
+
+                match value.Kind with
+                | MirBinary(scope, MirStructuredChildStart _, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
+                    starts.Add(scope.Type, captures)
+                | _ -> ()
+
+                Pipeline.valueChildren value |> List.rev |> List.iter pending.Push
+
+        for function' in body.Functions do
+            for block in function'.Blocks do
+                block.Instructions |> List.collect MirInstruction.values |> List.iter collect
+                MirTerminator.blockValues block.Terminator |> List.iter collect
+
+        List.ofSeq starts
+
     let private planUnchecked (target: TargetIdentity) (layout: LayoutPlan) (abi: AbiPlan) (mir: VerifiedCodegenReady) =
         if
             target.Triple <> "x86_64-pc-windows-msvc"
@@ -168,8 +208,10 @@ module RuntimePlan =
                 :: planned)
             |> fun (size, alignment, planned) -> alignUp size alignment, alignment, List.rev planned
 
-        // Preserve the old LLVM scan exactly: instruction roots only, local bodies
-        // before any native emission, and no nested-value expansion or deduplication.
+        // Each start's capture environment is part of its scope's slot storage, because
+        // the backend writes the environment into the slot.
+        let childStarts = structuredChildStarts body
+
         let structuredSlots =
             match abi.NativeThread with
             | None -> Map.empty
@@ -185,34 +227,9 @@ module RuntimePlan =
                         )
 
                     let captureEnvironments =
-                        body.Functions
-                        |> List.collect _.Blocks
-                        |> List.collect _.Instructions
-                        |> List.choose (function
-                            | MirSnapshotLocal(_, value)
-                            | MirStoreLocal(_, value)
-                            | MirStoreField(_, _, value)
-                            | MirEvaluate value -> Some value
-                            | _ -> None)
-                        |> List.choose (fun value ->
-                            match value.Kind with
-                            | MirBinary({ Type = candidateScope },
-                                        MirStructuredChildStart _,
-                                        { Kind = MirClosedThunk(_, captures, _, _, _) }) when
-                                candidateScope = scopeType
-                                ->
-                                captures
-                                |> List.map (fun (_, capture) ->
-                                    match capture.Kind with
-                                    | MirPass(_, (Look | Change), _, _, _) -> RuntimePointer
-                                    | MirPass(_, _, _, _, passed) -> RuntimeValue passed.Type
-                                    | _ ->
-                                        raise (
-                                            RuntimePlanFailure "ABI016 structured child capture has no passing mode"
-                                        ))
-                                |> RuntimeStruct
-                                |> Some
-                            | _ -> None)
+                        childStarts
+                        |> List.filter (fun (candidateScope, _) -> candidateScope = scopeType)
+                        |> List.map (snd >> structuredCaptureEnvironment)
 
                     let captureBytes =
                         captureEnvironments |> List.map (physicalLayout >> fst) |> List.fold max 0

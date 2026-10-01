@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 42
+// WC-18: the reviewer's program: a generic consumer of an outcome whose failure type is
+// AllocError, after a Scope whose body starts no child.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Ignore() { return; }
+func Consume[E](take outcome: ThreadScopeOutcome[E]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    Consume(take Scope[AllocError](1, |outer| {
+        Ignore();
+    }, in: storage));
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

@@ -1,0 +1,32 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: reject SEM125|SEM202
+// known-failure: internal-error HIR058 IE-31 open: the binder admits what HIR058 rejects
+// IE-31 (HIR058 before): a Runtime Scope child holds its Change capture until it is
+// joined, so the parent may not pass the captured local by change while the child can
+// still run.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child, ChildOutcome};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Settle(outcome: ChildOutcome[i32,i32]): i32 { return match outcome { .Completed(v) => v, _ => 0, }; }
+func WriteThenJoin(change target: i32, take child: Child[i32,i32]): i32
+{
+    target = 5;
+    return Settle(await child.Join());
+}
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var value = 40;
+    use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+    let seen = match scope.Spawn(|| { await runtime.Yield(); value = value + 1; return value; }) {
+        .Started(child) => await WriteThenJoin(change value, take child),
+        .Capacity(work) => 0,
+    };
+    use outcome = await scope.Finish();
+    let ignored = outcome.Count();
+    return seen;
+}
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

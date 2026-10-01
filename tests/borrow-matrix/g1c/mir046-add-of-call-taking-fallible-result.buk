@@ -1,0 +1,20 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 42
+// known-failure: internal-error MIR046 found by G1c (owner unassigned; MIR lowering of owned invoke results): a call operand of `+` whose Take argument is a fallible call's owned result
+// Found while writing the WC-18 cases: `1 + Drain(take Events(take Scope(...)), x)` is
+// MIR046 "owned invoke result lacks an immediate disposition"; `let r = Drain(...)` and
+// `r = Drain(...)` build and exit 42. Generic and non-generic `Drain` fail alike.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+import Std.Thread.{ThreadScopeEvent};
+func Ignore() { return; }
+func Events(take outcome: ThreadScopeOutcome[i32]): List[ThreadScopeEvent[i32]] { return outcome.IntoEvents(); }
+func Drain(take events: List[ThreadScopeEvent[i32]], early: bool): i32 { use owned = take events; if early { return 1; } return 2; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let round = 0;
+    let r = 1 + Drain(take Events(take Scope[i32](1, |scope| { Ignore(); }, in: storage)), round == 0);
+    return r + 40;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

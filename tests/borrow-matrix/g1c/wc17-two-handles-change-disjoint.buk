@@ -1,0 +1,29 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 42
+// WC-17: two children started through a helper that takes each ScopedSpawn; each writes
+// its own outer variable, and the parent reads both after the Scope joined them.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+import Std.Thread.{ScopedSpawn};
+func Ignore() { return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Handle(take spawn: ScopedSpawn[i32]) {
+    match spawn {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+}
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [39, 0];
+    var other = 0;
+    Consume(take Scope[i32](2, |scope| {
+        Handle(take scope.Spawn(|| { other = 1; return; }));
+        Handle(take scope.Spawn(|| { values[1] = 2; return; }));
+    }, in: storage));
+    return values[0] + values[1] + other;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

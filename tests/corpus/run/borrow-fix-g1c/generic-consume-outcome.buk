@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// WC-18: a generic function takes the Scope's outcome and releases its events with
+// `use`; the instance reclaims the events list's backing (exit 103, the allocator's
+// leak trap, before the fix). The child's write shows the join ran before the outcome.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Set(change value: i32) { value = 41; }
+func Ignore() { return; }
+func Consume[E](take outcome: ThreadScopeOutcome[E]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var value = 0;
+    Consume(take Scope[i32](1, |scope| match scope.Spawn(|| Set(change value)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    }, in: storage));
+    return value + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

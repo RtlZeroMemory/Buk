@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// CS-24 control: a retained Thread.Spawn callback owns its captures (one copied, one
+// taken); the thread's environment holds their values, not addresses of the spawning
+// frame.
+module Main;
+import Std.Thread.{Spawn};
+struct Seed { Value: i32; }
+func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }
+func Run(in storage: Allocator): i32
+{
+    var seed = Seed { Value: 40 };
+    var extra = 2;
+    return match Spawn([copy seed, take extra] || seed.Value + extra, in: storage) {
+        .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, },
+        .NotStarted(failure) => Discard(take failure.Work),
+    };
+}
+export func Main(in storage: Allocator): i32 { return Run(); }

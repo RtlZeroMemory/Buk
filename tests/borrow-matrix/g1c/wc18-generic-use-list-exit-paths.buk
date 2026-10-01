@@ -1,0 +1,49 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 42
+// WC-18: the matrix copy of tests/corpus/run/borrow-fix-g1c/generic-use-list-exit-paths.buk:
+// a generic `use` of a List of MustDrop events reclaims its backing once on an early
+// return, the normal return and with two owners (a checked `+` adds a panic edge).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+import Std.Thread.{ThreadScopeEvent};
+func Add(change total: i32) { total = total + 1; }
+func Ignore() { return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Events[E](take outcome: ThreadScopeOutcome[E]): List[ThreadScopeEvent[E]] { return outcome.IntoEvents(); }
+func Drain[E](take events: List[ThreadScopeEvent[E]], early: bool): i32
+{
+    use owned = take events;
+    if early { return 1; }
+    return i32.Truncate(owned.Count());
+}
+func DrainBoth[E](take first: List[ThreadScopeEvent[E]], take second: List[ThreadScopeEvent[E]]): i32
+{
+    use a = take first;
+    use b = take second;
+    return i32.Truncate(a.Count() + b.Count());
+}
+func Start(change total: i32, in storage: Allocator): ThreadScopeOutcome[i32] fails AllocError
+{
+    return Scope[i32](1, |scope| match scope.Spawn(|| Add(change total)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    }, in: storage);
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var total = 0;
+    var sum = 0;
+    var round = 0;
+    while round < 2 {
+        let drained = Drain(take Events(take Start(change total)), round == 0);
+        sum = sum + drained;
+        use first = Events(take Start(change total));
+        use second = Events(take Start(change total));
+        sum = sum + DrainBoth(take first, take second);
+        round = round + 1;
+    }
+    return sum + total + 25;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

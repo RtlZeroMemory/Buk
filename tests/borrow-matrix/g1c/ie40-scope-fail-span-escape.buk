@@ -1,0 +1,18 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: reject SEM202
+// known-failure: wrong-diagnostic SEM351 IE-40 open (G2a): since c1e2b386 the escape is rejected as a closure escape (SEM351) instead of SEM202; was MIR062 (relation contract not produced) on 97e8287d
+// IE-40 (MIR062 before): a Scope's result carries the body's failure; a Span failure
+// into a captured array keeps the array's loan while the outcome's events live.
+module Main;
+import Std.Thread.{Scope, ThreadScopeEvent, ThreadScopeOutcome};
+func Events(take outcome: ThreadScopeOutcome[Span[u8]]): List[ThreadScopeEvent[Span[u8]]] { return outcome.IntoEvents(); }
+func Drain(take events: List[ThreadScopeEvent[Span[u8]]]) { use owned = take events; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var a: [u8; 4] = [42; 4];
+    use events = Events(take Scope[Span[u8]](1, |scope| { fail a.AsSpan(); }, in: storage));
+    a[0] = 7;
+    Drain(take events);
+    return 0;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

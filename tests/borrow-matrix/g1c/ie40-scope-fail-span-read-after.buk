@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM351 IE-40 open (G2a): since c1e2b386 this valid program is rejected as a closure escape (SEM351); was MIR062 (relation contract not produced) on 97e8287d
+// IE-40 control: the body fails with a Span into a captured array; the outcome's events
+// are released before the parent writes the array.
+module Main;
+import Std.Thread.{Scope, ThreadScopeEvent, ThreadScopeOutcome};
+func Events(take outcome: ThreadScopeOutcome[Span[u8]]): List[ThreadScopeEvent[Span[u8]]] { return outcome.IntoEvents(); }
+func Drain(take events: List[ThreadScopeEvent[Span[u8]]]) { use owned = take events; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var a: [u8; 4] = [41; 4];
+    Drain(take Events(take Scope[Span[u8]](1, |scope| { fail a.AsSpan(); }, in: storage)));
+    a[0] = 1;
+    return i32.From(a[0]) + i32.From(a[1]);
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

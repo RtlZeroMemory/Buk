@@ -1,0 +1,39 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 42
+// WC-18 follow-up control: the non-generic copy of wc18-generic-fallible-take-fail: a
+// fallible function whose `use` owns a List of MustDrop events fails after the `use`.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+import Std.Thread.{ThreadScopeEvent};
+union Stop { Early }
+func Add(change total: i32) { total = total + 1; }
+func Ignore() { return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Events[E](take outcome: ThreadScopeOutcome[E]): List[ThreadScopeEvent[E]] { return outcome.IntoEvents(); }
+func Drain(take events: List[ThreadScopeEvent[i32]], stop: bool): i32 fails Stop
+{
+    use owned = take events;
+    if stop { fail .Early; }
+    return i32.Truncate(owned.Count());
+}
+func DrainOne(take events: List[ThreadScopeEvent[i32]], stop: bool): i32
+{
+    return Drain(take events, stop) catch { _ => 20, };
+}
+func Start(change total: i32, in storage: Allocator): ThreadScopeOutcome[i32] fails AllocError
+{
+    return Scope[i32](1, |scope| match scope.Spawn(|| Add(change total)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    }, in: storage);
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var total = 0;
+    let failed = DrainOne(take Events(take Start(change total)), true);
+    let counted = DrainOne(take Events(take Start(change total)), false);
+    return failed + counted + total + 18;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

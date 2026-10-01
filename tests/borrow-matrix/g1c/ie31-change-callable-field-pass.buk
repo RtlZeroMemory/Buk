@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 8
+// known-failure: internal-error HIR010 IE-31 open: change of a func change field is admitted by the binder and rejected by HIR010
+// IE-31 (HIR010 before): a `func change` closure stored in a struct field is passed by
+// `change` to a call that invokes it; nothing reads the captured array before the call.
+module Main;
+struct Holder { F: func change(): u8; }
+func Call(func change f(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { F: || { a[0] = 7; return 1; } };
+    let n = Call(change h.F);
+    return i32.From(n) + i32.From(a[0]);
+}

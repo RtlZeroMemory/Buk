@@ -1,0 +1,56 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// WC-18: a generic function's `use` of a List of MustDrop events discharges the
+// events and reclaims the list backing exactly once on every exit: an early return,
+// the normal return after reading the list, and two `use` owners in one body, each
+// called from a loop; DrainBoth's checked `+` adds a panic edge whose cleanup
+// continuation (discharge, then reclaim) must verify. A missed reclaim fails the run through the allocator's leak trap
+// (exit 103); a second reclaim traps. Each list comes from a Scope whose child adds 1
+// to `total`, so the result also checks the join and the outcome's two events (the
+// body and the child). The failure exit of a fallible generic Take owner is the
+// matrix case g1c/wc18-generic-fallible-take-fail.buk (MIR057, G5).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+import Std.Thread.{ThreadScopeEvent};
+func Add(change total: i32) { total = total + 1; }
+func Ignore() { return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Events[E](take outcome: ThreadScopeOutcome[E]): List[ThreadScopeEvent[E]] { return outcome.IntoEvents(); }
+func Drain[E](take events: List[ThreadScopeEvent[E]], early: bool): i32
+{
+    use owned = take events;
+    if early { return 1; }
+    return i32.Truncate(owned.Count());
+}
+func DrainBoth[E](take first: List[ThreadScopeEvent[E]], take second: List[ThreadScopeEvent[E]]): i32
+{
+    use a = take first;
+    use b = take second;
+    return i32.Truncate(a.Count() + b.Count());
+}
+func Start(change total: i32, in storage: Allocator): ThreadScopeOutcome[i32] fails AllocError
+{
+    return Scope[i32](1, |scope| match scope.Spawn(|| Add(change total)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    }, in: storage);
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var total = 0;
+    var sum = 0;
+    var round = 0;
+    while round < 2 {
+        let drained = Drain(take Events(take Start(change total)), round == 0);
+        sum = sum + drained;
+        use first = Events(take Start(change total));
+        use second = Events(take Start(change total));
+        sum = sum + DrainBoth(take first, take second);
+        round = round + 1;
+    }
+    return sum + total + 25;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

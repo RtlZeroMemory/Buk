@@ -1061,6 +1061,14 @@ module internal MirFlowVerification =
                         | MirLoadLocal _ -> true
                         | _ -> false)
 
+                // An expanded intrinsic cleanup retires a plain owner by its transfer; a storage
+                // owner stays live and the MirStorageReclaim that follows retires it
+                // (MirTransforms.expandDefers).
+                let validExpandedIntrinsicCleanup operation owner ownerType storageForm =
+                    Map.tryFind owner locals = Some ownerType
+                    && ownsStorage ownerType = storageForm
+                    && validIntrinsicCleanup ownerType operation
+
                 let validExpandedCleanupInstruction =
                     function
                     | MirEvaluate value ->
@@ -1109,13 +1117,12 @@ module internal MirFlowVerification =
                                                         None,
                                                         { Kind = MirLoadLocal owner
                                                           Type = ownerType })
-                                     Type = transferType }) when
-                            value.Type = builtins.Unit
-                            && transferType = ownerType
-                            && Map.tryFind owner locals = Some ownerType
-                            && validIntrinsicCleanup ownerType operation
-                            ->
-                            true
+                                     Type = transferType }) when value.Type = builtins.Unit && transferType = ownerType ->
+                            validExpandedIntrinsicCleanup operation owner ownerType false
+                        | MirUnary(operation,
+                                   { Kind = MirLoadLocal owner
+                                     Type = ownerType }) when value.Type = builtins.Unit ->
+                            validExpandedIntrinsicCleanup operation owner ownerType true
                         | _ -> false
                     | _ -> false
 

@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: reject SEM227
+// CS-24: a retained Thread.Spawn callback outlives the spawning frame, so it may not
+// capture a local by Look (the capture would be an address into that frame).
+module Main;
+import Std.Thread.{Spawn};
+struct Seed { Value: i32; }
+func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; return 0; }
+func Run(in storage: Allocator): i32
+{
+    var seed = Seed { Value: 42 };
+    return match Spawn(|| seed.Value, in: storage) {
+        .Started(thread) => match thread.Join() { .Completed(value) => value, _ => 0, },
+        .NotStarted(failure) => Discard(take failure.Work),
+    };
+}
+export func Main(in storage: Allocator): i32 { return Run(); }

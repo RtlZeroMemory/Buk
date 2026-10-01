@@ -1,0 +1,41 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// WC-18: a fallible generic function's locally created `use` List of a user MustDrop
+// resource reclaims its backing on the failure exit and on the normal return (exit 103,
+// the allocator's leak trap, before the fix). From reviewer (a)'s probe p22.
+module Main;
+import Std.Kernel.{Discharge};
+@must_drop struct Resource
+{
+    Marker: i32;
+    @cleanup func Close(take self) { return; }
+}
+enum ResourceDischarge { Policy }
+conform ResourceDischarge to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Make(marker: i32): Resource
+{
+    return Resource { Marker: marker };
+}
+union Stop { Early }
+func Failing[T](stop: bool, using policy: ResourceDischarge, in storage: Allocator): i32 fails Stop
+{
+    use l = List[Resource].Create(3) catch { _ => fail .Early, };
+    l.AddReserved(Make(3));
+    if stop { fail .Early; }
+    return i32.Truncate(l.Count());
+}
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32
+{
+    let a = Failing[i32](true) catch { _ => 20, };
+    let b = Failing[u8](false) catch { _ => 0, };
+    return a + b + 21;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourceDischarge.Policy;
+    return Run(policy: policy);
+}

@@ -206,7 +206,7 @@ finding's shape.
 | 3 | G2b / BORROW-FIX-G2B | queued | — |
 | 3 | G5 / BORROW-FIX-G5 | queued | — |
 | 3 (follow-up) | G10B / BORROW-FIX-G10B | queued; after G10 and G2a | — |
-| 4 | G1c / BORROW-FIX-G1C | queued | — |
+| 4 | G1c / BORROW-FIX-G1C | landed in this commit. WC-17 (structured-child capture storage sized from every nested start), WC-18 (an intrinsic cleanup of a storage owner keeps it live for its reclaim) and CS-24 (fail closed) fixed; 8 corpus cases, 20 matrix cases. Open with marks: IE-31 and IE-39 (G1c follow-up), IE-40 (now SEM351, G2a), a generic fallible Take List MIR057 (G5), a new MIR046 (unassigned); see the slice backlog | — |
 | 4 | G3 / BORROW-FIX-G3 | queued | — |
 | 4 | G6 / BORROW-FIX-G6 | queued | — |
 | 5 | G8 / BORROW-FIX-G8 | queued; scanner before G7 | — |

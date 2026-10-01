@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// WC-17: two children started through a helper that takes each ScopedSpawn; both read
+// the outer array, the Scope joins them and the parent reads the array afterwards.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+import Std.Thread.{ScopedSpawn};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Ignore() { return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Handle(take spawn: ScopedSpawn[i32]) {
+    match spawn {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+}
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 1];
+    Consume(take Scope[i32](2, |scope| {
+        Handle(take scope.Spawn(|| { let s = First(values.AsSpan()); return; }));
+        Handle(take scope.Spawn(|| { let t = values[1]; return; }));
+    }, in: storage));
+    return values[0] + values[1];
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
