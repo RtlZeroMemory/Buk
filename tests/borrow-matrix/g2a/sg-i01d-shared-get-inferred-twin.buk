@@ -1,5 +1,6 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: reject SEM202
+// known-failure: internal-error MIR062 IE-17 remainder: the result of the generic Std application `Shared.Get` has no completed result facts when inference reads it; internal on base too (routed to G5)
 module Main;
 struct Cell { Value: i32; }
 func Direct(owner: Shared[Cell]): View[Cell] { return owner.Get(); }

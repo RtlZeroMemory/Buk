@@ -3,8 +3,8 @@
 // expect-exit: 42
 // A closure's Change capture whose type holds no view receives no flow from the other
 // captures (R3 review-code F2, the type gate): `Count` retains nothing, so `d` is free
-// after the call. (The same closure over a view struct that holds a Span is rejected
-// today: exact closure retention is in the G2a backlog, matrix case
+// after the call. (The same closure over a view struct that holds a Span is currently
+// rejected, because exact closure retention is in the G2a backlog; matrix case
 // g2a/cl-g1-closure-scalar-field-valid.)
 module Main;
 struct Stats { Total: usize; Calls: usize; }

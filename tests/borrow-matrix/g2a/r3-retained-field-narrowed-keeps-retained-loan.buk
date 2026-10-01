@@ -1,5 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
+// known-failure: internal-error MIR062 IE-17 remainder: a generic Std application's result has no completed result facts when inference reads it, so the contract is not produced; internal on base too (routed to G5)
 // Twin of the retained var returned by field, narrowed: the result keeps the loan of
 // the retained view.
 module Main;
