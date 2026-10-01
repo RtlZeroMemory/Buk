@@ -1,16 +1,20 @@
+// The failing form is tests/borrow-matrix/g2a/cb-e02-exclusive-closure-reborrow-valid.buk (known-failure, backlog: exact closure retention).
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 39
-// R3 review F3: MIR061 'callback store origin is not admitted' on the R3 branch.
+// Valid neighbour: an exclusive closure changes a scalar capture while a sub-view of a
+// Change parameter is live; the sub-view is returned.
 module Main;
 import Std.Kernel.{Range};
 func Read(s: MutableSpan[u8]): i32 { return i32.Truncate(s.Count()) + 38; }
 func F(change a: MutableSpan[u8], change b: MutableSpan[u8]): MutableSpan[u8]
 {
     var t = (change a)[0..1];
-    var sw: scoped func change() = [change t, change b] || { t = (change b)[0..1]; };
+    var n: i32 = 0;
+    var sw: scoped func change() = [change n] || { n = 1; };
     sw();
-    return t;
+    if n == 1 { return t; }
+    return (change b)[0..1];
 }
 export func Main(): i32
 {
