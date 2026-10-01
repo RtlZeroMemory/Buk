@@ -1057,12 +1057,15 @@ module internal ProjectionConformanceVerify =
                                 |> Result.bind (fun expected ->
                                     descriptor boundRelations
                                     |> Result.bind (fun actual ->
+                                        // No borrow classifier reads projected types here: every
+                                        // transfer is compared (fail-closed).
                                         let relationsMatch =
                                             RelationDescriptor.refines
                                                 (BoundarySignature.create
                                                     bound.HasReceiver
                                                     None
                                                     (bound.Parameters |> List.map _.Mode))
+                                                (fun _ -> false)
                                                 expected
                                                 actual
                                         // An omitted slot ceiling remains unconstrained; once a

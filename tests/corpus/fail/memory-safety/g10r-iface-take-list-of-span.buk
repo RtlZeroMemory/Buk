@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM356
+// Neighbour of the holdsNoView rule: a List of views taken into the result of an interface
+// member holds a view, so the transfer is compared (review G10R-a F1: an internal MIR061).
+module Main;
+struct Holder { Items: List[Span[u8]]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+interface Wrapper { func Wrap(self, take h: List[Span[u8]]): Holder; }
+struct Plain { Tag: u8; }
+conform Plain to Wrapper
+{
+    func Wrap(self, take h: List[Span[u8]]): Holder { return Holder { Items: take h }; }
+}
+func WrapThrough[W](wrapper: W, take s: List[Span[u8]]): Holder requires W: Wrapper { return wrapper.Wrap(take s); }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var a: [u8; 4] = [42; 4];
+    var items = List[Span[u8]].Create(1);
+    items.AddReserved(a.AsSpan());
+    let p = Plain { Tag: 1 };
+    let r = WrapThrough(p, take items);
+    a[0] = 7;
+    return match r.Items.GetChecked(0) { .None => 1, .Some(s) => i32.From(Head(s)), };
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

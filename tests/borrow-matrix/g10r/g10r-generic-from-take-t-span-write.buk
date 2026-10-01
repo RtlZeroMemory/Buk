@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM356|SEM202
+// Neighbour of g10r-generic-from-take-t instantiated with a view: the Take input of a type
+// parameter may hold a view, so its transfer is compared; a write while the result lives
+// is rejected.
+module Main;
+import Std.Kernel.{From};
+struct Cell[T] { Value: T; }
+conform[T] Cell[T] to From[T]
+{
+    func From(take value: T): Cell[T] { return Cell[T] { Value: value }; }
+}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Convert[C](take s: Span[u8]): C requires C: From[Span[u8]] { return C.From(take s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let r: Cell[Span[u8]] = Convert(a.AsSpan());
+    a[0] = 7;
+    return i32.From(Head(r.Value));
+}

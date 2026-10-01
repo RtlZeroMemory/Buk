@@ -1,0 +1,7 @@
+module Lib;
+import Std.Kernel.{From};
+import Std.Memory.Text.{String};
+export struct AppError { Message: String; }
+conform AppError to From[String] {
+    func From(take value: String): AppError { return AppError { Message: take value }; }
+}

@@ -64,21 +64,26 @@ module MirParameterPassing =
         | MirMutableSpan _ -> BorrowLeaf true
         | MirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
             BorrowLeaf false
-        | MirViewStruct -> BorrowComposite(true, false, fields definition.Fields, cases ())
+        | MirViewStruct -> BorrowComposite(true, false, fields definition.Fields, cases (), [])
         | MirStruct
-        | MirTuple _
         | MirUnion
-        | MirEnum -> BorrowComposite(false, false, fields definition.Fields, cases ())
-        | MirOpaque _ -> BorrowComposite(false, true, fields definition.Fields, cases ())
-        | MirBox _
-        | MirList _
-        | MirSmallList _
-        | MirSmallListIterator _
-        | MirOwnedArray _
-        | MirAtomic _
-        | MirShared _
-        | MirCallable _ -> BorrowLender
-        | _ -> BorrowPlain
+        | MirEnum -> BorrowComposite(false, false, fields definition.Fields, cases (), [])
+        | MirTuple elements -> BorrowComposite(false, false, fields definition.Fields, cases (), elements)
+        | MirOpaque representation ->
+            BorrowComposite(false, true, fields definition.Fields, cases (), [ representation ])
+        | MirBox payload
+        | MirList payload
+        | MirSmallList(payload, _, _)
+        | MirSmallListIterator payload
+        | MirOwnedArray payload
+        | MirAtomic payload
+        | MirShared payload -> BorrowLender(Some [ payload ])
+        | MirCallable _ -> BorrowLender None
+        | MirWeak payload -> BorrowPlain(Some [ payload ])
+        | MirErasedInterface _ -> BorrowPlain None
+        | MirFlagsEnum
+        | MirRawPointer _
+        | MirCFunctionPointer _ -> BorrowPlain(Some [])
 
     /// The EL1 classifier over MIR's catalogs. A type without a definition (a scalar)
     /// neither lends nor borrows; `isParameter` names the type parameters of generic

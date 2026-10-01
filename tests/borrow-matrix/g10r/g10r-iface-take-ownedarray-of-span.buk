@@ -1,0 +1,25 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM356
+// Neighbour of the holdsNoView rule: an OwnedArray of views taken into the result of an
+// interface member holds a view, so the transfer is compared (review G10R-a F1: MIR061).
+module Main;
+struct Holder { Values: OwnedArray[Span[u8]]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+interface Wrapper { func Wrap(self, take h: OwnedArray[Span[u8]]): Holder; }
+struct Plain { Tag: u8; }
+conform Plain to Wrapper
+{
+    func Wrap(self, take h: OwnedArray[Span[u8]]): Holder { return Holder { Values: h }; }
+}
+func WrapThrough[W](wrapper: W, take s: OwnedArray[Span[u8]]): Holder requires W: Wrapper { return wrapper.Wrap(take s); }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var a: [u8; 4] = [42; 4];
+    let values = OwnedArray[Span[u8]].Create(2, [a] |index| a.AsSpan());
+    let p = Plain { Tag: 1 };
+    let r = WrapThrough(p, take values);
+    a[0] = 7;
+    let s: Span[u8] = match r.Values.AsSpan().GetChecked(1) { .Some(v) => v, .None => trap, };
+    return i32.From(Head(s));
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

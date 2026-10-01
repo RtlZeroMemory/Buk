@@ -1,0 +1,23 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM356
+// Neighbour of g10r-from-take-string-conversion: a From conformance whose Take input is an
+// OwnedArray of views holds a view, so its transfer is compared (review G10R-a F1: MIR061).
+module Main;
+import Std.Kernel.{From};
+struct Holder { Values: OwnedArray[Span[u8]]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+conform Holder to From[OwnedArray[Span[u8]]]
+{
+    func From(take value: OwnedArray[Span[u8]]): Holder { return Holder { Values: value }; }
+}
+func Convert[T](take h: OwnedArray[Span[u8]]): T requires T: From[OwnedArray[Span[u8]]] { return T.From(take h); }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var a: [u8; 4] = [42; 4];
+    let values = OwnedArray[Span[u8]].Create(2, [a] |index| a.AsSpan());
+    let r: Holder = Convert(take values);
+    a[0] = 7;
+    let s: Span[u8] = match r.Values.AsSpan().GetChecked(1) { .Some(v) => v, .None => trap, };
+    return i32.From(Head(s));
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

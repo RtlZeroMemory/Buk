@@ -1,0 +1,7 @@
+module Lib;
+import Std.Kernel.{From};
+export struct Holder { Span: Span[u8]; }
+conform Holder to From[Span[u8]] {
+    func From(take value: Span[u8]): Holder { return Holder { Span: value }; }
+}
+export func Convert[T, S](take s: S): T requires T: From[S] { return T.From(take s); }

@@ -3044,6 +3044,72 @@ module internal MirTransforms =
                        | MirDeclareLocal(local, _, _) -> Some local
                        | _ -> None))
 
+            // A scope end reclaims its owner only when no later instruction reads the
+            // local before it is declared again: an owner whose cleanup runs after its
+            // scope end (a `for` loop's iterator, dropped at the function's exit) is
+            // retired by that cleanup instead.
+            let rec reads (value: MirValue) =
+                checkWork ()
+
+                match value.Kind with
+                | MirLoadLocal local -> Set.singleton local
+                | _ -> MirValue.children value |> List.map reads |> Set.unionMany
+
+            let readBefore live instruction =
+                let live =
+                    match MirInstruction.declaration instruction with
+                    | Some(local, _, _) -> Set.remove local live
+                    | None -> live
+
+                MirInstruction.values instruction
+                |> List.map reads
+                |> Set.unionMany
+                |> Set.union live
+
+            let terminatorReads (block: MirBlock) =
+                MirTerminator.blockValues block.Terminator |> List.map reads |> Set.unionMany
+
+            let blocksById =
+                function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+            let liveIn = Dictionary<BlockId, Set<LocalId>>()
+            let mutable liveChanged = true
+
+            let liveOut (block: MirBlock) =
+                MirTerminator.blockSuccessors block.Terminator
+                |> List.choose (fun target ->
+                    match liveIn.TryGetValue target with
+                    | true, live -> Some live
+                    | _ -> None)
+                |> Set.unionMany
+
+            while liveChanged do
+                liveChanged <- false
+
+                for block in List.rev function'.Blocks do
+                    checkWork ()
+
+                    let live =
+                        block.Instructions
+                        |> List.rev
+                        |> List.fold readBefore (Set.union (liveOut block) (terminatorReads block))
+
+                    match liveIn.TryGetValue block.Id with
+                    | true, known when known = live -> ()
+                    | _ ->
+                        liveIn[block.Id] <- live
+                        liveChanged <- true
+
+            let reclaimedAtScopeEnd (blockId: BlockId) index local =
+                let block = blocksById[blockId]
+
+                block.Instructions
+                |> List.skip (index + 1)
+                |> List.rev
+                |> List.fold readBefore (Set.union (liveOut block) (terminatorReads block))
+                |> Set.contains local
+                |> not
+
             let incoming = Dictionary<BlockId, Set<LocalId>>()
             let beforeTerminator = Dictionary<BlockId, Set<LocalId>>()
             let beforeInstruction = Dictionary<BlockId * int, Set<LocalId>>()
@@ -3132,7 +3198,9 @@ module internal MirTransforms =
                     | MirStoreField(_, _, value) -> available <- retirements available value
                     | MirEvaluate value -> available <- retirements available value
                     | MirRetireLocal(local, _) -> available <- Set.remove local available
-                    | MirStorageDead local -> available <- Set.remove local available
+                    | MirStorageDead local when reclaimedAtScopeEnd block.Id index local ->
+                        available <- Set.remove local available
+                    | MirStorageDead _ -> ()
                     | MirStorageReclaim place when place.FieldPath.IsEmpty ->
                         available <- Set.remove place.Root available
                     | MirStorageReclaim _ -> ()
@@ -3310,7 +3378,9 @@ module internal MirTransforms =
                                             | _ -> Set.empty
 
                                         match instruction with
-                                        | MirStorageDead local when before.Contains local ->
+                                        | MirStorageDead local when
+                                            before.Contains local && reclaimedAtScopeEnd block.Id index local
+                                            ->
                                             reclaimsOf ((=) local) @ [ instruction ]
                                         | MirStoreLocal(local, value) when
                                             boxTypes.Contains value.Type

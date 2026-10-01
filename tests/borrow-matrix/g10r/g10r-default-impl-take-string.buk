@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// A default implementation moving its Take String into the result: a String holds no view,
+// so the transfer is allocation backing and the default refines its method.
+module Main;
+import Std.Memory.Text.{String};
+struct AppError { Message: String; }
+interface Maker { func Make(self, take s: String): AppError { return AppError { Message: take s }; } }
+struct Plain { Tag: u8; }
+conform Plain to Maker {}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let p = Plain { Tag: 1 };
+    let e = p.Make(take String.ToOwned("x"));
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }

@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Valid twin of g10r-ownedarray-init-view-write: the write follows the last read.
+module Main;
+struct Holder { Span: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var a: [u8; 4] = [42; 4];
+    let items = OwnedArray[Holder].Create(2, [a] |index| Holder { Span: a.AsSpan() });
+    let answer = i32.From(Head(match items.AsSpan().GetChecked(1) { .Some(h) => h.Span, .None => trap, }));
+    a[0] = 7;
+    return answer;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

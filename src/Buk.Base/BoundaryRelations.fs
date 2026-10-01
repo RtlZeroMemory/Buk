@@ -455,8 +455,10 @@ module RelationDescriptor =
     /// path's `BackedBy` source that is neither a transfer (a Take input, BA1) nor lent
     /// by a shared or exclusive borrow of that path states only whose allocation holds
     /// the value, and every contract admits it implicitly (its callers must assume it
-    /// of every allocation-backed argument).
-    let refines signature expected actual =
+    /// of every allocation-backed argument). A transfer from an input that
+    /// `holdsNoView` (its type holds no view, so its supplied value carries no loan but
+    /// its allocation backing) is such backing too; every other transfer is compared.
+    let refines signature (holdsNoView: BoundaryPlace -> bool) expected actual =
         match expected, actual with
         | UnspecifiedRelationDescriptor, _
         | _, UnspecifiedRelationDescriptor -> false
@@ -482,7 +484,8 @@ module RelationDescriptor =
                         match
                             sources
                             |> List.filter (fun source ->
-                                BoundarySignature.isTransferSource signature source || lent target source)
+                                (BoundarySignature.isTransferSource signature source && not (holdsNoView source))
+                                || lent target source)
                         with
                         | [] -> None
                         | kept -> Some(BackedBy(target, kept))
@@ -583,11 +586,11 @@ module RelationDescriptor =
     /// An omitted requirement reads no retention, since callers of an interface slot or
     /// callable type keep no loans on a Change input unless its contract states them
     /// (CARRIED-LOAN-CONTAINERS-001): a supplied contract that retains does not meet it.
-    let satisfies signature required actual =
+    let satisfies signature holdsNoView required actual =
         if isUnspecified required then
             relations actual |> List.forall (isRetention >> not)
         else
-            not (isUnspecified actual) && refines signature required actual
+            not (isUnspecified actual) && refines signature holdsNoView required actual
 
     /// Checks a signature's relations against its parameter authority. `writeTokens`
     /// follows `parameterModes` (receiver at zero) and marks the parameters whose type

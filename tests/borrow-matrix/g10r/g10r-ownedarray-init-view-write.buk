@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// Neighbour of g10r-ownedarray-create-storage-closure: an initializer returning a view of a
+// captured array is carried per element, so a write while the result lives conflicts.
+module Main;
+struct Holder { Span: Span[u8]; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var a: [u8; 4] = [42; 4];
+    let items = OwnedArray[Holder].Create(2, [a] |index| Holder { Span: a.AsSpan() });
+    a[0] = 7;
+    return i32.From(Head(match items.AsSpan().GetChecked(1) { .Some(h) => h.Span, .None => trap, }));
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

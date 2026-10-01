@@ -123,20 +123,6 @@ module internal MirSummaryScheduler =
           Templates: Set<FunctionId>
           Boundary: Map<FunctionId, MirFunction> -> MirConformance list -> BorrowBoundaryFacts }
 
-    // The type parameters of a program's templates, interfaces and conformances: a
-    // value of one may carry a borrow once substituted (BA1).
-    let internal typeParameters (body: UncheckedMir) =
-        [ yield! body.FunctionTemplates |> List.collect _.Parameters
-          yield! body.TypeTemplates |> List.collect _.Parameters
-          yield! body.Conformances |> List.collect _.Parameters
-          yield! body.Interfaces |> List.collect _.Parameters
-          yield!
-              body.Interfaces
-              |> List.collect (fun value -> value.Methods |> List.collect _.Parameters) ]
-        |> List.map _.TypeId
-        |> Set.ofList
-        |> Set.union (body.Interfaces |> List.map _.SelfTypeId |> Set.ofList)
-
     let private relationProgram builtins (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
 
@@ -179,7 +165,7 @@ module internal MirSummaryScheduler =
         let catalog =
             MirRelationInference.catalogWithWork ignore builtins typeDefinitions fixedArrays
 
-        let parameters = typeParameters body
+        let parameters = MirFacts.typeParameters body
 
         { Builtins = builtins
           TypeDefinitions = typeDefinitions
@@ -532,7 +518,19 @@ module internal MirSummaryScheduler =
     /// relation by unapplying its contract; otherwise the one preset every member refines
     /// is chosen. The conformance is unchanged when a relation stays forwarded or the
     /// derived set does not hold for every member.
+    /// Whether a body's relations refine `expected` in the body's coordinates, where a
+    /// transfer from an input that holds no view is allocation backing
+    /// (RelationDescriptor.refines). A generic parameter's type is not known to
+    /// `classifier`, so its transfer is compared.
+    let private refinesContract (classifier: BorrowClassifier) (function': MirFunction) expected =
+        RelationDescriptor.refines
+            (MirFacts.functionSignature function')
+            (BorrowClassifier.holdsNoView classifier function'.HasReceiver (function'.Parameters |> List.map _.Type))
+            expected
+            function'.Relations
+
     let private associatedRelations
+        (classifier: BorrowClassifier)
         (interfaces: Map<InterfaceId, MirInterface>)
         (targets: Map<FunctionId, MirFunction>)
         (forwards: MirFunction -> bool)
@@ -555,8 +553,7 @@ module internal MirSummaryScheduler =
                             RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
                         else
                             Some expected)
-                    |> Option.exists (fun expected ->
-                        RelationDescriptor.refines (MirFacts.functionSignature member') expected member'.Relations)
+                    |> Option.exists (fun expected -> refinesContract classifier member' expected)
                 | _ -> false)
 
         let selected = conformance.AssociatedRelations |> Map.ofList
@@ -690,7 +687,7 @@ module internal MirSummaryScheduler =
 
     let private accessProgram (relations: RelationProgram) (body: UncheckedMir) =
         let typeDefinitions = relations.TypeDefinitions
-        let parameters = typeParameters body
+        let parameters = MirFacts.typeParameters body
 
         let slots =
             body.Interfaces
@@ -1220,7 +1217,8 @@ module internal MirSummaryScheduler =
                                not (ownedIds.Contains target) || finalized.Contains target)
                     then
                         { conformance with
-                            AssociatedRelations = associatedRelations interfaces functions forwards conformance }
+                            AssociatedRelations =
+                                associatedRelations program.Classifier interfaces functions forwards conformance }
                     else
                         conformance)
 
@@ -1470,6 +1468,12 @@ module internal MirSummaryScheduler =
               Location = location
               SourceLocal = None }
 
+        // A body's own relations refine a contract in its coordinates, where a transfer
+        // from an input that holds no view is allocation backing (a generic parameter's
+        // type is not known, so its transfer is compared).
+        let refinesAt (function': MirFunction) expected =
+            refinesContract program.Classifier function' expected
+
         let members =
             body.Conformances
             |> List.collect (fun conformance ->
@@ -1488,13 +1492,7 @@ module internal MirSummaryScheduler =
                                 RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
                             else
                                 Some expected)
-                        |> Option.filter (fun expected ->
-                            not (
-                                RelationDescriptor.refines
-                                    (MirFacts.functionSignature member')
-                                    expected
-                                    member'.Relations
-                            ))
+                        |> Option.filter (fun expected -> not (refinesAt member' expected))
                         |> Option.orElseWith (fun () ->
                             if
                                 not (AccessSummary.accesses method'.AccessSummary).IsEmpty
@@ -1522,13 +1520,7 @@ module internal MirSummaryScheduler =
             |> List.choose (fun (_, (_, method')) ->
                 method'.DefaultImplementation
                 |> Option.bind (fun templateId -> Map.tryFind templateId functions)
-                |> Option.filter (fun template ->
-                    not (
-                        RelationDescriptor.refines
-                            (MirFacts.functionSignature template)
-                            method'.Relations
-                            template.Relations
-                    ))
+                |> Option.filter (fun template -> not (refinesAt template method'.Relations))
                 |> Option.map (fun template -> violation ConformanceRelationNotRefined template.FunctionId None))
 
         let targetContract target =

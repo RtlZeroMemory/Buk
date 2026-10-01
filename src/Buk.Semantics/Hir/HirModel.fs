@@ -620,21 +620,26 @@ module HirTypeDefinition =
         | HirMutableSpan _ -> BorrowLeaf true
         | HirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
             BorrowLeaf false
-        | HirViewStruct -> BorrowComposite(true, false, fields definition.Fields, cases ())
+        | HirViewStruct -> BorrowComposite(true, false, fields definition.Fields, cases (), [])
         | HirStruct
-        | HirTuple _
         | HirUnion
-        | HirEnum -> BorrowComposite(false, false, fields definition.Fields, cases ())
-        | HirOpaque _ -> BorrowComposite(false, true, fields definition.Fields, cases ())
-        | HirBox _
-        | HirList _
-        | HirSmallList _
-        | HirSmallListIterator _
-        | HirOwnedArray _
-        | HirAtomic _
-        | HirShared _
-        | HirCallable _ -> BorrowLender
-        | _ -> BorrowPlain
+        | HirEnum -> BorrowComposite(false, false, fields definition.Fields, cases (), [])
+        | HirTuple elements -> BorrowComposite(false, false, fields definition.Fields, cases (), elements)
+        | HirOpaque representation ->
+            BorrowComposite(false, true, fields definition.Fields, cases (), [ representation ])
+        | HirBox payload
+        | HirList payload
+        | HirSmallList(payload, _, _)
+        | HirSmallListIterator payload
+        | HirOwnedArray payload
+        | HirAtomic payload
+        | HirShared payload -> BorrowLender(Some [ payload ])
+        | HirCallable _ -> BorrowLender None
+        | HirWeak payload -> BorrowPlain(Some [ payload ])
+        | HirErasedInterface _ -> BorrowPlain None
+        | HirFlagsEnum
+        | HirRawPointer _
+        | HirCFunctionPointer _ -> BorrowPlain(Some [])
 
     /// The EL1 classifier over HIR's catalogs. A scalar neither lends nor borrows; a
     /// type parameter of a generic declaration is not known before substitution, so a

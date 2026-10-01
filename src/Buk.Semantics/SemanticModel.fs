@@ -1272,25 +1272,32 @@ type CallableContract =
 /// How one layer's type catalog classifies types for the EL1 reading: the borrow
 /// shape of a result, whether a value of a type can back a borrow (None while the
 /// type is not known yet, such as a generic parameter), and whether it is a
-/// directly held write token (MutView or MutableSpan).
+/// directly held write token (MutView or MutableSpan), and whether a value of a type
+/// can hold no view at all (so it carries no loan but its allocation backing).
 type BorrowClassifier =
     { BorrowShape: TypeId -> BorrowShape<TypeId>
       Lends: TypeId -> bool option
-      WriteToken: TypeId -> bool }
+      WriteToken: TypeId -> bool
+      HoldsNoView: TypeId -> bool }
 
 /// A layer-neutral view of one type for the EL1 classifier: a borrowed leaf (and
 /// whether it can write), a composite with named fields and sum cases (whether it
-/// is itself a view, and whether it lends even without fields), a type that owns or
-/// captures storage it can lend but holds no borrowed result path, or a plain value.
+/// is itself a view, whether it lends even without fields, and the values it holds
+/// beyond them: an opaque type's representation, a tuple's elements), a type that
+/// owns or captures storage it can lend but holds no borrowed result path, or a
+/// plain value. `held` of a lender or plain value lists the payloads a value holds
+/// (a container's elements, a Box, Shared or Weak payload), None when it hides what
+/// it holds (a callable's captures, an erased interface value).
 type BorrowTypeView =
     | BorrowLeaf of writable: bool
     | BorrowComposite of
         view: bool *
         lendsWhenEmpty: bool *
         fields: (string * TypeId) list *
-        cases: (string * (string * TypeId) list) list
-    | BorrowLender
-    | BorrowPlain
+        cases: (string * (string * TypeId) list) list *
+        held: TypeId list
+    | BorrowLender of held: TypeId list option
+    | BorrowPlain of held: TypeId list option
 
 [<RequireQualifiedAccess>]
 module BorrowClassifier =
@@ -1322,7 +1329,7 @@ module BorrowClassifier =
                     match describe typeId with
                     | Some(BorrowLeaf false) -> ReadOnlyBorrow
                     | Some(BorrowLeaf true) -> WritableBorrow
-                    | Some(BorrowComposite(view, _, fields, cases)) ->
+                    | Some(BorrowComposite(view, _, fields, cases, _)) ->
                         let children =
                             (fields |> List.map (fun (name, field) -> [ name ], field))
                             @ (cases
@@ -1341,8 +1348,8 @@ module BorrowClassifier =
                             ReadOnlyBorrow
                         else
                             BorrowPaths children
-                    | Some BorrowLender
-                    | Some BorrowPlain
+                    | Some(BorrowLender _)
+                    | Some(BorrowPlain _)
                     | None -> NoBorrow
 
         let lends typeId =
@@ -1353,24 +1360,64 @@ module BorrowClassifier =
             else
                 match describe typeId with
                 | Some(BorrowLeaf _)
-                | Some BorrowLender -> Some true
-                | Some(BorrowComposite(view, lendsWhenEmpty, fields, cases)) ->
+                | Some(BorrowLender _) -> Some true
+                | Some(BorrowComposite(view, lendsWhenEmpty, fields, cases, _)) ->
                     Some(
                         view
                         || lendsWhenEmpty
                         || not fields.IsEmpty
                         || (cases |> List.exists (snd >> List.isEmpty >> not))
                     )
-                | Some BorrowPlain
+                | Some(BorrowPlain _)
                 | None -> Some false
 
         let writeToken typeId =
             fixedArrayElement typeId |> Option.isNone
             && describe typeId = Some(BorrowLeaf true)
 
+        // Whether a value of the type can hold a view anywhere it holds values: in a
+        // field, case, element, payload or capture. A generic parameter can (it is not
+        // known before substitution), and so can what hides what it holds. A type met
+        // again on the same path adds nothing new (a recursive type holds a view only
+        // through some other member).
+        let rec mayHoldView visiting typeId =
+            let anyHolds = List.exists (mayHoldView (Set.add typeId visiting))
+
+            if typeId = stringView || isParameter typeId then
+                true
+            elif Set.contains typeId visiting then
+                false
+            else
+                match fixedArrayElement typeId with
+                | Some(_, true) -> false
+                | Some(element, false) -> anyHolds [ element ]
+                | None ->
+                    match describe typeId with
+                    | Some(BorrowLeaf _) -> true
+                    | Some(BorrowComposite(view, _, fields, cases, held)) ->
+                        view
+                        || anyHolds (List.map snd fields)
+                        || anyHolds (cases |> List.collect (snd >> List.map snd))
+                        || anyHolds held
+                    | Some(BorrowLender None)
+                    | Some(BorrowPlain None) -> true
+                    | Some(BorrowLender(Some held))
+                    | Some(BorrowPlain(Some held)) -> anyHolds held
+                    | None -> false
+
         { BorrowShape = shape
           Lends = lends
-          WriteToken = writeToken }
+          WriteToken = writeToken
+          HoldsNoView = mayHoldView Set.empty >> not }
+
+    /// Whether an input root of a signature holds no view: no value of its type
+    /// (`parameterTypes`, receiver at zero) can hold one, so a value supplied for it
+    /// carries no loan but its allocation backing (RelationDescriptor.refines). False
+    /// for any other root and for a type that may hold a view: a container, owner or
+    /// capture of a view, a generic parameter, or an erased value.
+    let holdsNoView (classifier: BorrowClassifier) hasReceiver (parameterTypes: TypeId list) place =
+        BoundarySignature.item hasReceiver place parameterTypes
+        |> Option.exists classifier.HoldsNoView
 
     /// The authority with which an input of this mode and type backs a result path:
     /// Some None when it cannot back one, None while its type is not known yet. A Take
@@ -1505,6 +1552,7 @@ module CallableContract =
         |> Option.forall List.isEmpty
         && RelationDescriptor.satisfies
             (BoundarySignature.create false (Some required.Invocation) required.ParameterModes)
+            (BorrowClassifier.holdsNoView classifier false required.ParameterTypes)
             (completed classifier required).Relations
             actualRelations
 
@@ -2196,21 +2244,26 @@ module SemanticBorrowTypes =
         | MutableSpanType _ -> BorrowLeaf true
         | RawPointerType((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
             BorrowLeaf false
-        | ViewStructType -> BorrowComposite(true, false, fields definition.Fields, cases ())
+        | ViewStructType -> BorrowComposite(true, false, fields definition.Fields, cases (), [])
         | StructType
-        | TupleType _
         | UnionType
-        | EnumType -> BorrowComposite(false, false, fields definition.Fields, cases ())
-        | OpaqueType _ -> BorrowComposite(false, true, fields definition.Fields, cases ())
-        | BoxType _
-        | ListType _
-        | SmallListType _
-        | SmallListIteratorType _
-        | OwnedArrayType _
-        | AtomicType _
-        | SharedType _
-        | CallableType _ -> BorrowLender
-        | _ -> BorrowPlain
+        | EnumType -> BorrowComposite(false, false, fields definition.Fields, cases (), [])
+        | TupleType elements -> BorrowComposite(false, false, fields definition.Fields, cases (), elements)
+        | OpaqueType representation ->
+            BorrowComposite(false, true, fields definition.Fields, cases (), [ representation ])
+        | BoxType payload
+        | ListType payload
+        | SmallListType(payload, _, _)
+        | SmallListIteratorType payload
+        | OwnedArrayType payload
+        | AtomicType payload
+        | SharedType payload -> BorrowLender(Some [ payload ])
+        | CallableType _ -> BorrowLender None
+        | WeakType payload -> BorrowPlain(Some [ payload ])
+        | ErasedInterfaceType _ -> BorrowPlain None
+        | FlagsEnumType
+        | RawPointerType _
+        | CFunctionPointerType _ -> BorrowPlain(Some [])
 
     /// The binder's one write-token test: a directly held MutView or MutableSpan, which
     /// lends exclusive referent authority when passed by Look (OD2b).

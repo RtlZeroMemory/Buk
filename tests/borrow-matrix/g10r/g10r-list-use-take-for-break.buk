@@ -1,0 +1,34 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// A `use` List of MustDrop elements taken by a `for` loop that breaks: an internal MIR032 (use of
+// a retired List local) after G10.
+module Main;
+import Std.Kernel.{Discharge};
+@must_drop struct Resource
+{
+    Marker: i32;
+    @cleanup func Close(take self) { return; }
+}
+enum ResourceDischarge { Policy }
+conform ResourceDischarge to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
+{
+    use items = List[Resource].Create(3);
+    items.AddReserved(Resource { Marker: 65 });
+    items.AddReserved(Resource { Marker: 66 });
+    items.AddReserved(Resource { Marker: 67 });
+    for value in take items
+    {
+        value.Close();
+        break;
+    }
+    return 42;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourceDischarge.Policy;
+    return Run(policy: policy) catch { _ => 0, };
+}

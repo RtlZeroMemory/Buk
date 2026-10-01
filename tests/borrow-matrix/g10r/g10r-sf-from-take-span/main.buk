@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM356|SEM202
+// Source-free neighbour of g10r-sf-from-take-string: the library conformance transfers a
+// view, so it is compared; a write while the result lives conflicts.
+module Main;
+import Lib.{Holder, Convert};
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h: Holder = Convert(take a.AsSpan());
+    a[0] = 7;
+    return i32.From(Head(h.Span));
+}

@@ -1150,9 +1150,18 @@ module internal BorrowIssue =
                     |> Option.isSome
                 | _ -> false
 
+            // The initializer's contract names paths of one element: they resolve in the
+            // element type and are carried by every element of the array result.
+            let targetType =
+                match initialized, Map.tryFind resultType typeDefinitions with
+                | true, Some { Kind = MirOwnedArray element } -> Some element
+                | true, _ -> None
+                | false, _ -> Some resultType
+
             // Some(None): the stored selection does not retain this target.
             let carrierFor (target: BoundaryPlace) =
-                appendProjections resultType target.Path []
+                targetType
+                |> Option.bind (fun targetType -> appendProjections targetType target.Path [])
                 |> Option.map (fun path ->
                     let path =
                         if initialized then

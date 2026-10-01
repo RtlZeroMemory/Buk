@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// A From[String] conformance that moves its Take String into the result, used by an implicit
+// failure conversion: a false SEM356 (the member does not refine From.From) after G10.
+module Main;
+import Std.Kernel.{From};
+import Std.Kernel.Text.{TextEquals};
+import Std.Memory.Text.{String};
+struct AppError { Message: String; }
+conform AppError to From[String] {
+    func From(take value: String): AppError { return AppError { Message: take value }; }
+}
+func Reject(take value: String): i32 fails String { fail value; }
+func Forward(take value: String): i32 fails AppError { return Reject(take value); }
+func Recover(take error: AppError): i32 {
+    if TextEquals(error.Message.AsView(), "owned diagnostic") { return 42; }
+    return 1;
+}
+func Run(in storage: Allocator): i32 fails AllocError {
+    let message = String.ToOwned("owned diagnostic");
+    let answer = Forward(take message) catch { error => Recover(take error), };
+    return answer;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }

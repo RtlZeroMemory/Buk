@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// known-failure: internal-error BKI202 G10B: ProjectionConformanceVerify compares every Take transfer (no classifier over projected types), so the published From[String] conformance fails the consumer's import (fail-closed; a regression against 5fd8945d, which rejected the library with SEM356)
+// Source-free twin of g10r-from-take-string-conversion: a library From[String] conformance
+// that moves its Take String, used by a consumer's failure conversion.
+module Main;
+import Lib.{AppError};
+import Std.Memory.Text.{String};
+func Reject(take value: String): i32 fails String { fail value; }
+func Forward(take value: String): i32 fails AppError { return Reject(take value); }
+func Run(in storage: Allocator): i32 fails AllocError {
+    let message = String.ToOwned("d");
+    return Forward(take message) catch { _ => 42, };
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }

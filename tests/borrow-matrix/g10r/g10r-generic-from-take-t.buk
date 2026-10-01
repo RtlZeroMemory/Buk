@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A generic conformance whose Take input is a type parameter: its transfer is compared (the
+// parameter may hold a view), and the scalar instantiation is accepted.
+module Main;
+import Std.Kernel.{From};
+struct Cell[T] { Value: T; }
+conform[T] Cell[T] to From[T]
+{
+    func From(take value: T): Cell[T] { return Cell[T] { Value: value }; }
+}
+func Convert[C](take s: i32): C requires C: From[i32] { return C.From(take s); }
+export func Main(): i32
+{
+    let r: Cell[i32] = Convert(42);
+    return r.Value;
+}

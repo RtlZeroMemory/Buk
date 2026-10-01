@@ -67,6 +67,20 @@ type internal MirCallFacts =
       NonPanicSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option> }
 
 module internal MirFacts =
+    // The type parameters of a program's templates, interfaces and conformances: a
+    // value of one may carry a borrow once substituted (BA1).
+    let typeParameters (body: UncheckedMir) =
+        [ yield! body.FunctionTemplates |> List.collect _.Parameters
+          yield! body.TypeTemplates |> List.collect _.Parameters
+          yield! body.Conformances |> List.collect _.Parameters
+          yield! body.Interfaces |> List.collect _.Parameters
+          yield!
+              body.Interfaces
+              |> List.collect (fun value -> value.Methods |> List.collect _.Parameters) ]
+        |> List.map _.TypeId
+        |> Set.ofList
+        |> Set.union (body.Interfaces |> List.map _.SelfTypeId |> Set.ofList)
+
     let storageReachableTypes
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)

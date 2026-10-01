@@ -2471,7 +2471,7 @@ module internal DeclarationCompletion =
                                         | Some(BuiltinView | BuiltinSpan) -> Some(BorrowLeaf false)
                                         | Some(BuiltinMutView | BuiltinMutableSpan) -> Some(BorrowLeaf true)
                                         | Some(BuiltinList | BuiltinOwnedArray | BuiltinSmallList | BuiltinSmallListIterator) ->
-                                            Some BorrowLender
+                                            Some(BorrowLender None)
                                         | _ ->
                                             (tryObligationDefinition state bindInitializer) typeId
                                             |> Option.map SemanticBorrowTypes.describe

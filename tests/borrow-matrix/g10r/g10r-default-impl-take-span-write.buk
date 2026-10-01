@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM356|SEM202
+// Neighbour of g10r-default-impl-take-string: a default implementation moving a Take Span
+// into the result is compared, and a later write while the result lives conflicts.
+module Main;
+struct Holder { Span: Span[u8]; }
+interface Maker { func Make(self, take s: Span[u8]): Holder { return Holder { Span: s }; } }
+struct Plain { Tag: u8; }
+conform Plain to Maker {}
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Through[M](m: M, take s: Span[u8]): Holder requires M: Maker { return m.Make(take s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = Through(Plain { Tag: 1 }, take a.AsSpan());
+    a[0] = 7;
+    return i32.From(Head(h.Span));
+}

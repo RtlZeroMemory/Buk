@@ -1088,6 +1088,22 @@ module internal MirContracts =
         let functionNonBlocking = functionNonBlocking facts.Types facts.Calls
         let functionExitSafe = functionExitSafe facts.Types facts.Calls
 
+        // A transfer from a target input that holds no view is allocation backing
+        // (RelationDescriptor.refines); an input of an unknown target, or of a template
+        // target whose type is a type parameter, is compared.
+        let targetHoldsNoView target =
+            match Map.tryFind target functionsById with
+            | Some(targetFunction: MirFunction) ->
+                BorrowClassifier.holdsNoView
+                    (MirParameterPassing.borrowClassifier
+                        facts.Types.Builtins.StringView
+                        (MirFacts.typeParameters body).Contains
+                        typeDefinitions
+                        facts.Types.FixedArrays)
+                    targetFunction.HasReceiver
+                    (targetFunction.Parameters |> List.map _.Type)
+            | None -> fun _ -> false
+
         let invalidSpecializedTarget target =
             (Map.tryFind target functionRoles <> Some method'.ParameterRoles
              || Map.tryFind target functionDispositions
@@ -1121,6 +1137,7 @@ module internal MirContracts =
                                           |> Option.forall (fun targetFunction -> targetFunction.HasReceiver)))
                                      None
                                      method'.ParameterModes)
+                                 (targetHoldsNoView target)
                                  expected
                          )
                          |> not)))
