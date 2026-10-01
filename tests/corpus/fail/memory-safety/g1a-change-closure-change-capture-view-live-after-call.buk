@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// WC-10 (backlog probe fx04): a closure literal passed by Change writes the array: its
+// Change capture writes the array at the call (BA2) while a span of it is still read
+// after the call.
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Apply(change body: scoped func change()) { body(); }
+export func Main(): i32
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    Apply(|| { values[0] = 5; });
+    return First(span) + 1;
+}

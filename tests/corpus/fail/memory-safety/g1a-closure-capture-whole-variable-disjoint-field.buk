@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// Pinned capture granularity (R2b review c07): a closure captures the variable `p`, not
+// the field it writes, so a closure literal that writes `p.B` meets a live span of
+// `p.A`. Separate variables are the disjoint spelling
+// (run/memory-safety/g1a-closure-literal-write-other-variable).
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Apply(take body: scoped func take()) { body(); }
+struct Pair { A: [i32; 2]; B: [i32; 2]; }
+export func Main(): i32
+{
+    var p = Pair { A: [41, 0], B: [0, 0] };
+    let span = p.A.AsSpan();
+    Apply(|| { p.B[0] = 1; });
+    return First(span) + p.B[0];
+}

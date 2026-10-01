@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Neighbour of the pinned capture granularity: a closure literal writes one array while
+// a span of another array is live across the call.
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Apply(take body: scoped func take()) { body(); }
+export func Main(): i32
+{
+    var a: [i32; 2] = [41, 0];
+    var b: [i32; 2] = [0, 0];
+    let span = a.AsSpan();
+    Apply(|| { b[0] = 1; });
+    return First(span) + b[0];
+}

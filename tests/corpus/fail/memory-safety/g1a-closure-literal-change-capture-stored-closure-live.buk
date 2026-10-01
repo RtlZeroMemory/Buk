@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// WC-10: a stored closure reads the array and is called after a closure literal that
+// writes the array: the literal's Change capture writes the array at its call (BA2)
+// while the stored closure's capture loan is live.
+module Main;
+func Run(take body: scoped func take()) { body(); }
+export func Main(): i32
+{
+    var values: [i32; 2] = [41, 0];
+    let g: scoped func(): i32 = || values[0];
+    Run(|| { values[0] = 5; });
+    let seen = g();
+    return seen + 1;
+}

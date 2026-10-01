@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM202 @ 19:19
+// expect-error: SEM202 @ 19:19
+// R2b review s03: a child reads the array; the scope body writes it on a path that then
+// returns early. The child's shared loan lasts until the join on every path.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Ignore() { return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Run(flag: bool, in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 0];
+    Consume(take Scope[i32](1, |scope| {
+        match scope.Spawn(|| { let seen = First(values.AsSpan()); return; }) { .Started => Ignore(), .NotStarted(failure) => Discard(take failure.Work), .Capacity(failure) => Discard(take failure.Work), };
+        if flag { values[0] = 5; return; }
+        return;
+    }, in: storage));
+    return values[0] + 1;
+}
+export func Main(in storage: Allocator): i32 { return Run(true) catch { _ => 0, }; }

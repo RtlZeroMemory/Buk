@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// WC-10: a closure literal argument issues no capture access at the call (R2b hole 1).
+// Change-passed closure writes the array; its span is used after the call.
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Apply(change body: scoped func change()) { body(); }
+export func Main(): i32
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    Apply(|| { values[0] = 5; });
+    return First(span) + 1;
+}

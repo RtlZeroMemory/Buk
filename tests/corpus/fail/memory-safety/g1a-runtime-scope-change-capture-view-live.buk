@@ -1,0 +1,24 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM202
+// WC-14: a Runtime Scope child (MirScopeSpawn) writes the array; its Change capture
+// writes the array at the spawn while a span of it is read after the spawn.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| {
+        var values: [i32; 2] = [41, 0];
+        let span = values.AsSpan();
+        use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+        let result = match scope.Spawn(|| { values[0] = 5; return 1; }) {
+            .Started(child) => match await child.Join() { .Completed(value) => value, _ => 0, },
+            .Capacity(work) => 0,
+        };
+        use outcome = await scope.Finish();
+        if result != 1 { fail 1; }
+        return First(span) + result;
+    }, in: storage) catch { _ => 0, };
+}

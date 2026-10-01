@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// R2b review c16: the closure literal is an argument of an inner call whose result is
+// an argument of the outer call; its Change capture still writes the array where the
+// literal is evaluated, while a span of it is read afterwards.
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Pick(take f: scoped func take(), n: i32): i32 { f(); return n; }
+func Id(n: i32): i32 { return n; }
+export func Main(): i32
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    let r = Id(Pick(|| { values[0] = 5; }, 1));
+    return First(span) + r;
+}

@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// Neighbour of R2b review s04: children spawned in a loop read the array and the scope
+// body reads it after the loop; the write comes after Scope joins them.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Ignore() { return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 0];
+    var seen = 0;
+    Consume(take Scope[i32](2, |scope| {
+        var i = 0;
+        while i < 2 { match scope.Spawn(|| { let first = First(values.AsSpan()); return; }) { .Started => Ignore(), .NotStarted(failure) => Discard(take failure.Work), .Capacity(failure) => Discard(take failure.Work), }; i = i + 1; }
+        seen = values[0];
+    }, in: storage));
+    values[1] = 1;
+    return seen + values[1];
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

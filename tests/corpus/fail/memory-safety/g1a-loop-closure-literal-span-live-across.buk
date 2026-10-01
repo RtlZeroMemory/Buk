@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// R2b review c05: in a loop, a closure literal writes the array while a span of it is
+// read later in the same trip and in the next one.
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Apply(take body: scoped func take()) { body(); }
+export func Main(): i32
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    var i = 0;
+    var total = 0;
+    while i < 2 { Apply(|| { values[1] = 5; }); total = total + First(span); i = i + 1; }
+    return total - 40;
+}

@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// R2b review c03: a closure literal's Take capture moves a value at the call while a
+// span of one of its fields is read after the call.
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Apply(take body: scoped func take()) { body(); }
+@move_only struct Box2 { V: [i32; 2]; }
+func Eat(take b: Box2): i32 { return b.V[0]; }
+export func Main(): i32
+{
+    var b = Box2 { V: [41, 0] };
+    let span = b.V.AsSpan();
+    var seen = 0;
+    Apply(|| { seen = Eat(take b); });
+    return seen + First(span);
+}
