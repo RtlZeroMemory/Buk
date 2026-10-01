@@ -1,6 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
+// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:5
 // A function returns a closure that snapshots a Span parameter; the result carries the
 // span's loan. The caller writes the array while the closure is live: exit 7 if accepted.
 module Main;

@@ -42,8 +42,10 @@ type ThreadWork[T,E] = scoped func take(): T fails E;
     NotStarted(ThreadStartFailure[T,E]),
 }
 
+// The started thread retains `work`, so the result is stated as backed by it; inference does not read
+// a callable-only input's environment as a result source.
 @trusted(retained-callback-start)
-export func Spawn[T,E](func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E];
+export func Spawn[T,E](func take work(): T fails E, in storage: Allocator): ThreadSpawn[T,E] [backed_by(result, work)];
 
 @trusted(structured-callback-scope)
 export func Scope[E](
