@@ -200,6 +200,7 @@ slice backlog.
 
 | Wave | Group / slice | Status | Landed commit / evidence |
 | --- | --- | --- | --- |
+| 1 (repair) | G10R2 / BORROW-FIX-G10R2 | queued before remaining landings. Exact G10R verification exposed internal MIR019 for a default identity of `Box[OwnedArray[u8]]` (parent SEM356, landed and current main MIR019); repair the source/type admission owner without weakening the MIR verifier or restoring false SEM356 | independent probes and exact compiler hashes under `F:/Buk-worktrees/coord-20261001/verify-g10-g10r-g11/`; current-main reproduction under `F:/Buk-worktrees/coord-20261001/verify-g10r-current-main/` |
 | 1 | G9 / BORROW-FIX-G9 | landed; three Luna XHIGH reviews clear; corpus 1,465/1,465, smoke/verifier 1,274/1,274, architecture 11/11, group cases 26/26; stored matrix 621 ok, 58 unsupported, 2 marked exceptions; final format unchanged | `c30188a0`; separate clean main checkout: 26/26 G9 cases, compiler `721a89d3`, source changes false; evidence below |
 | 1 | G4a / BORROW-FIX-G4A | landed; one three-review round and both blockers repaired; affected gate 187/187, corpus 1,527/1,527, smoke/verifiers 1,316/1,316; STORE 742 (682 OK, 58 unsupported, 2 marked known failures); all 79 differences in 1,795-case comparison classified, zero new internals | `2c62dbd8`; separate clean main checkout rebuilt successfully, G4a/G9 cases 87/87; first FullSuite pending |
 | 1 (repair) | G4a2 / BORROW-FIX-G4A2 | landed in this commit; repairs the two verifications' REOPEN of G4a and G9: a Look holder's write token leaves only into an assignment's place store (every value destination is SEM207 again, no MIR056), the stored holder is a borrowed binding, `take` on a local or Copy assignment is SEM118, self-assignment is one binder rule, and a field store through a MutView parameter is a TokenReach write use; one three-review round (one clear, two blocked, blockers repaired); 103 matrix cases (17 with known-failure marks) and 86 corpus cases; corpus 1,612/1,612, smoke set 1,201/1,201, architecture gate 11/11, store 767 ok, 58 unsupported, 13 marked (before the review's ten cases; the group directory then 86 ok, 17 marked); 1,908-case comparison against main `b52324b3`: four changed diagnostics (rejected before and after), no newly accepted program in the compared store | evidence under `F:/Buk-worktrees/borrow-fix-g4a2/.buk/reviews/borrow-fix-g4a2/`; open: the source-ordered binder flag's residual (loop, sibling branch, Change pass, match-arm result; seven known-failure marks) goes to BORROW-FIX-G9B, ten MIR056 forms (known-failure marks) to G4b |
@@ -544,6 +545,29 @@ Sizes: small (under a day of one writer), medium (one to two days), large
   say; no change to the copy-sequencing controls.
 
 ### Follow-up slices added during the round (2026-09-30)
+
+**G10R2 source admission for nested Box storage (repair, P2).**
+- Why: independent verification of the exact G10R boundary found a default
+  interface identity method taking and returning `Box[OwnedArray[u8]]` that
+  changes from SEM356 on `05a787af` to internal MIR019 on `d9c5fc20`; the
+  same internal error remains on `6cc38af9`. An ordinary identity of that
+  type was already MIR019 on the parent, so G10R exposed the existing type
+  admission gap by correctly removing the view-free transfer rejection.
+- Fix the source/type admission and payload-ownership owner, preserving the
+  settled view-free transfer rule and the MIR type verifier. Do not restore
+  a false SEM356 or relax MIR019. Trace `MirContracts.invalidTypeShape`,
+  `MirFacts.storageReachableTypes` and semantic type admission; use the
+  existing Box payload contract and coordinate with G5 and
+  [BOX-TAKE-PAYLOAD-001](BOX-TAKE-PAYLOAD-001.md). A semantic choice still
+  required after that trace follows the round's delegated decision process.
+- Cases: the default identity, ordinary identity, invoked default transfer,
+  nested storage payloads and their scalar/view neighbours, including
+  generic and source-free forms. Every supported form must compile and run
+  correctly; a currently unsupported form needs a located source diagnostic,
+  never an internal error. Add corpus and matrix cases before compiler edits.
+- Landing order: this repair precedes G11B and G4B2D. Run the full per-group
+  ladder and three independent reviews; the original rejection-to-internal
+  probe must pass its justified expectation on the final build.
 
 **G9B the escape use of a downgraded token (wave 2, small to medium, P1).**
 - Why: G4a2 closed `x.Span = h.Span; return x;` (h a Look holder) with a
