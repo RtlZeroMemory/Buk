@@ -1,7 +1,8 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM202|SEM125
-// known-failure: wrong-code <none> a checked exclusive MutableSpan subslice (MoveOnly) of a List span in a non-last argument has no carrier through later operands, so a later Change of the List is accepted (G11B review a F1; backlog)
-// The List form of the exclusive respelling: Touch may reallocate the List the subslice points into.
+// expect-verdict: accept 42
+// The List form of the exclusive respelling, with a Touch whose body never writes its `change` parameter: its access
+// summary is a read (BA9 item 17), so no write meets the subslice's loan and the program is safe (G11C). The writing
+// form, which G11C rejects, is tests/borrow-matrix/g11c/list-excl-write-change.buk.
 module Main;
 import Std.Kernel.{Option, Range};
 func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }

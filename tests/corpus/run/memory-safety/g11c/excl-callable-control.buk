@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// G11C control: a callable value call beside a Change of another array (matrix twin tests/borrow-matrix/g11c/excl-callable-control.buk).
+module Main;
+import Std.Kernel.{Option, Range};
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+func Peek(a: [u8; 4]): u8 { return a[1] - 42; }
+func Call(change f: scoped func change()): u8 { f(); return 0; }
+func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func Id(take x: MutableSpan[u8]): MutableSpan[u8] { return x; }
+func FMW(take x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+func FML(x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+func FM3(x: MutableSpan[u8], n: u8, k: u8): i32 { return i32.From(At(x)) + i32.From(n) + i32.From(k); }
+func GMW(n: u8, take x: MutableSpan[u8]): i32 { return i32.From(At(x)) + i32.From(n); }
+func Outer(r: i32): i32 { return r; }
+func IdT[T](take x: MutableSpan[T]): MutableSpan[T] { return x; }
+func GML[T](x: MutableSpan[T], n: u8): i32 { return i32.From(n) + 42; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    let f: func(x: MutableSpan[u8], n: u8): i32 = FML;
+    return f((change m)[0..2], Bump(change b));
+}

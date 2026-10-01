@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G11C control: a later argument changes another array.
+module Main;
+import Std.Kernel.{Option, Range};
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+func Peek(a: [u8; 4]): u8 { return a[1] - 42; }
+func Call(change f: scoped func change()): u8 { f(); return 0; }
+func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func Id(take x: MutableSpan[u8]): MutableSpan[u8] { return x; }
+func FMW(take x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+func FML(x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+func FM3(x: MutableSpan[u8], n: u8, k: u8): i32 { return i32.From(At(x)) + i32.From(n) + i32.From(k); }
+func GMW(n: u8, take x: MutableSpan[u8]): i32 { return i32.From(At(x)) + i32.From(n); }
+func Outer(r: i32): i32 { return r; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    return FMW((change m)[0..2], Bump(change b));
+}

@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// G11C: a borrowing call result of the List subslice holds its loan through a later write of the List (matrix twin tests/borrow-matrix/g11c/list-excl-nested-write-change.buk).
+module Main;
+import Std.Kernel.{Option, Range};
+func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func FML(x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+func Touch(change v: List[u8]): u8 { v.AddReserved(9); return 0; }
+func IdL(take x: MutableSpan[u8]): MutableSpan[u8] { return x; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[u8].Create(3);
+    values.AddReserved(42);
+    values.AddReserved(42);
+    var m = values.AsMutableSpan();
+    return FML(IdL((change m)[0..1]), Touch(change values));
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }

@@ -1,6 +1,8 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM202
-// known-failure: wrong-code <none> G11C (base parity at 8f8132d5): a GetDisjointMut selection keeps no loan on its List after its first element is written, so a Change of the List before the second element's write is accepted; not the G4B2D held-token carrier move
+// expect-verdict: accept 42
+// G11C: Touch never writes its `change` parameter, so its access summary is a read (BA9 item 17) and the selection's
+// loan on `values` meets no write: the program is safe. With a Touch that writes the List the selection is SEM202 on
+// the base already (tests/borrow-matrix/g11c/list-selected-reuse-after-write.buk).
 module Main;
 import Std.Kernel.{Range, Option, DisjointIndexError, CapacityError, Never, Rejected, Result};
 struct Cell { Value: i32; }

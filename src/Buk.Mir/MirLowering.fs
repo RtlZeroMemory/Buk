@@ -692,8 +692,24 @@ module internal MirLowering =
                     { Kind = MirCall(functionId, arguments)
                       Type = targetType }
 
-        // Earlier operands snapshot ordinary Copy values for sequencing; final
-        // operands only fill the carrier gap for already evaluated checked results.
+        // A MoveOnly value that only borrows: an exclusive view or a view struct holding
+        // one. It owns nothing, so moving it into a carrier needs no disposal.
+        let borrowedMoveOnly typeId =
+            let template = Map.tryFind typeId typeApplications |> Option.map _.TemplateTypeId
+
+            let viewDefinition definitionId =
+                match Map.tryFind definitionId typeDefinitions |> Option.map _.Kind with
+                | Some(HirMutView _ | HirMutableSpan _ | HirViewStruct) -> true
+                | _ -> false
+
+            not (isCopy typeId)
+            && (template = Some builtins.MutView
+                || template = Some builtins.MutableSpan
+                || (typeId :: Option.toList template) |> List.exists viewDefinition)
+
+        // Earlier operands snapshot ordinary Copy values for sequencing and move
+        // borrowed MoveOnly results into a carrier; final operands only fill the
+        // carrier gap for already evaluated Copy checked results.
         let rec snapshotValue sequenceOrdinary origin (block: BlockDraft) (value: MirValue) =
             match value.Kind with
             | MirPass(index, (Look | Take as mode), false, None, passed) when isCopy passed.Type ->
@@ -714,8 +730,17 @@ module internal MirLowering =
             | MirInterfaceMethodAddress _
             | MirSumCase(_, _, [])
             | MirUnitConstant -> value
-            // A checked result is already evaluated, but a borrowed Copy result
-            // needs a carrier so its backing stays live through later operands.
+            // A checked result is already evaluated, but a borrowed result needs a
+            // carrier so its backing stays live through later operands: a Copy one is
+            // snapshotted below, a MoveOnly one (an exclusive `MutableSpan`) is moved
+            // into a temporary that the consumer then takes.
+            | MirInvokeSuccess _ when borrowedMoveOnly value.Type ->
+                let local = allocateLocal ()
+                addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
+                addSourceInstruction origin block (MirStoreLocal(local, value))
+
+                { Kind = MirLoadLocal local
+                  Type = value.Type }
             | MirInvokeSuccess _ when not (isCopy value.Type && carriesView value.Type) -> value
             | _ when
                 isCopy value.Type
@@ -761,11 +786,18 @@ module internal MirLowering =
 
             match value.Kind with
             | MirPass(index, (Look | Take as mode), false, None, passed) ->
-                let block, passed = sequenceValue origin block passed
+                let block, (sequenced: MirValue) = sequenceValue origin block passed
+
+                // A Take of a MoveOnly result moved into its carrier retires the carrier.
+                let retires =
+                    match mode, passed.Kind, sequenced.Kind with
+                    | Take, MirLoadLocal _, _ -> false
+                    | Take, _, MirLoadLocal _ -> not (isCopy sequenced.Type)
+                    | _ -> false
 
                 block,
                 { value with
-                    Kind = MirPass(index, mode, false, None, passed) }
+                    Kind = MirPass(index, mode, retires, None, sequenced) }
             | MirProduct(typeId, fields) when not (isCopy value.Type) ->
                 let block, values = sequence (fields |> List.map snd)
 
@@ -814,15 +846,23 @@ module internal MirLowering =
                 block.Terminator <- Some(MirInvokeNoPanic(target, arguments, success.Id))
 
                 success,
-                { Kind = MirInvokeSuccess block.Id
-                  Type = value.Type }
+                snapshotValue
+                    true
+                    origin
+                    success
+                    { Kind = MirInvokeSuccess block.Id
+                      Type = value.Type }
             | MirCallableCall(callable, arguments) when not (isCopy value.Type) ->
                 let success = createBlock ()
                 block.Terminator <- Some(MirCallableInvoke(callable, arguments, success.Id, None, None))
 
                 success,
-                { Kind = MirInvokeSuccess block.Id
-                  Type = value.Type }
+                snapshotValue
+                    true
+                    origin
+                    success
+                    { Kind = MirInvokeSuccess block.Id
+                      Type = value.Type }
             | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) when not (isCopy value.Type) ->
                 let success = createBlock ()
 
@@ -839,8 +879,12 @@ module internal MirLowering =
                     )
 
                 success,
-                { Kind = MirInvokeSuccess block.Id
-                  Type = value.Type }
+                snapshotValue
+                    true
+                    origin
+                    success
+                    { Kind = MirInvokeSuccess block.Id
+                      Type = value.Type }
             | _ -> block, snapshotValue true origin block value
 
         let rec lowerExpressions block expressions =
