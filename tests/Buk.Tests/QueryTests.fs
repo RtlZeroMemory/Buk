@@ -384,10 +384,7 @@ type QueryTests() =
         Assert.True(inferenceWork > 2)
         Assert.True(inferred |> Option.exists (not << List.isEmpty))
 
-        Assert.Equal(
-            inferred,
-            Buk.Mir.Pipeline.infer builtins definitions arrays (fun _ -> None) false function'
-        )
+        Assert.Equal(inferred, Buk.Mir.Pipeline.infer builtins definitions arrays (fun _ -> None) false function')
 
         for maximum in [ inferenceWork; inferenceWork - 1 ] do
             let inferenceQueries = QueryExecutor()
