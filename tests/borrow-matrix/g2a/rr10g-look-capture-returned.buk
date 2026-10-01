@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM125|SEM202|SEM351
+// RR-10: a closure that captures a parameter by Look and is returned never lets the
+// caller write the array the parameter views while the closure lives.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(s: Span[u8]): func(): u8 { return [s] || ReadS(s); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let f = Mk(a.AsSpan());
+    a[0] = 7;
+    return i32.From(f());
+}

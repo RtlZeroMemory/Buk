@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// IE-17: a local stored twice and returned by field carries both stored values' loans.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct W { A: Span[u8]; }
+func F(x: Span[u8], y: Span[u8], c: bool): Span[u8] { var z = W { A: x }; if c { } else { z = W { A: y }; } return z.A; }
+export func Main(): i32
+{
+    var b: [u8; 4] = [1; 4];
+    var c2: [u8; 4] = [42; 4];
+    let r = F(b.AsSpan(), c2.AsSpan(), false);
+    c2[0] = 7;
+    return i32.From(Head(r));
+}
