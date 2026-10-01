@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// G4B2C item 4 (s9 p7): the s9 shape with a Change parameter holder.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func W9(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(9); } }
+func W2(s: MutableSpan[u8], t: MutableSpan[u8]) { W(s); W9(t); }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func F(change h: Holder) { var c = Keep(Holder { Span: h.Span }); W2(h.Span, c.Span); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; F(change h); return i32.From(a[0]); }

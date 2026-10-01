@@ -6,7 +6,8 @@
 // whose reach is shared: a Look pass or capture, an exclusive split, GetMutChecked,
 // GetDisjointMut, subslice or mutable iteration, a field store through a MutView, and
 // an escape (a result, a failure value, a Take pass or a Change pass) of a value that
-// holds a token borrowed from the caller.
+// holds a token borrowed from the caller or, handed on, an aggregate around a token read
+// in place, and a field store that copies such a token into a Change parameter's storage.
 // Why and how:
 // MIR is the only producer of the user's SEM202 for a downgrade (BORROW-OWNERS-003,
 // D-1). It runs on every checked function, generic instances included, whose
@@ -285,37 +286,65 @@ module internal BorrowTokenReach =
             // A copied value cannot contain a MoveOnly write token. Its destination
             // storage is independent even when read-only descriptors retain backing.
             |> List.filter (fun store -> not (isCopy store.Value.Type))
-          Step = step typeDefinitions blocks isCopy }
+          Step = step typeDefinitions blocks isCopy
+          // A raw field or case-payload projection; a token local read in place is a
+          // whole-local reborrow or a move, which the loans and moves decide.
+          HeldToken =
+            fun value ->
+                match step typeDefinitions blocks isCopy value with
+                | ReachStep.Local _ -> false
+                | ReachStep.Through _
+                | ReachStep.RetiringTransfer _
+                | ReachStep.Join _
+                | ReachStep.SharedViewRead
+                | ReachStep.Fresh -> lendsHeldWriteToken typeDefinitions value }
 
-    // A use that needs write authority from the tokens a value reads, to write through one
-    // (TokenUse.Write) or to leave with them (TokenUse.Escape): any pass (or capture)
-    // of a token, since a Look pass lends it exclusively (OD2b, D-2) and a Change or
-    // Take pass gives its write authority, and the compiler's exclusive operations on a
-    // MutableSpan.
+    // The uses that need write authority from the tokens a value reads, to write through
+    // one (TokenUse.Write) or to leave with them (TokenUse.Escape): any pass (or capture)
+    // of a token, since a Look pass lends it exclusively (OD2b, D-2), and the compiler's
+    // exclusive operations on a MutableSpan. A Take or Change pass is both: it writes
+    // through the token and carries it out, so a carrier token passed by Take or Change
+    // is an escape too (G4B2C, `x is (take t, k)` over a carrier).
     let private writeUse typeDefinitions isCopy (value: MirValue) =
         let writeToken = MirParameterPassing.writeToken typeDefinitions
 
-        match value.Kind with
-        | MirPass(_, _, _, _, passed) when writeToken passed.Type -> Some(TokenUse.Write passed)
-        | MirPass(_, Change, _, _, passed) when
-            BorrowPlaces.values passed
-            |> List.exists (fun nested -> mutView typeDefinitions nested.Type)
-            ->
-            Some(TokenUse.Write passed)
-        // A value that leaves with its holder's authority: a Take pass gives the value
-        // away and a Change pass lends its write (a `change self` receiver included). A
-        // result and a failure value are the terminator's escapes.
-        | MirPass(_, (Take | Change), _, _, passed) when not (isCopy passed.Type) -> Some(TokenUse.Escape passed)
-        | _ ->
+        let passUses =
+            match value.Kind with
+            | MirPass(_, mode, _, _, passed) ->
+                let write =
+                    writeToken passed.Type
+                    || mode = Change
+                       && (BorrowPlaces.values passed
+                           |> List.exists (fun nested -> mutView typeDefinitions nested.Type))
+
+                // A value that leaves with its holder's authority: a Take pass gives the
+                // value away and a Change pass lends its write (a `change self` receiver
+                // included). A result and a failure value are the terminator's escapes.
+                let escape =
+                    match mode with
+                    | Take
+                    | Change -> not (isCopy passed.Type)
+                    | Look -> false
+
+                [ if write then
+                      TokenUse.Write passed
+                  if escape then
+                      TokenUse.Escape passed ]
+            | _ -> []
+
+        if not passUses.IsEmpty then
+            passUses
+        else
             MirOperation.valueClassification typeDefinitions value
-            |> Option.bind (fun use' ->
+            |> Option.toList
+            |> List.collect (fun use' ->
                 match use'.Classification.ExclusiveUse with
                 | ExclusiveLoanUse
-                | ExclusivePartitionUse -> Some(TokenUse.Write use'.Operand)
+                | ExclusivePartitionUse -> [ TokenUse.Write use'.Operand ]
                 // An in-place mutation's receiver is an owner or an iterator, never a
                 // write token: its write is the receiver access BorrowAccesses records.
                 | ReceiverMutationUse
-                | NoExclusiveUse -> None)
+                | NoExclusiveUse -> [])
 
     /// The first use in block order that needs write authority from a downgraded token:
     /// its location, the local it reads and the shared access it was reached through.
@@ -341,30 +370,67 @@ module internal BorrowTokenReach =
         // still owns (read through a Look parameter, a View or a Span, or copied out of a
         // Change parameter's place) holds no write authority to carry; an owned immutable
         // local gives its token away (BF-G4A).
-        let escaping (value: MirValue) =
-            TokenReach.escape view facts value
+        let located escape (value: MirValue) =
+            escape view facts value
             |> Option.map (fun source -> BorrowPlaces.place typeDefinitions [] value |> Option.map _.Root, source)
+
+        // A result leaves through the function's projected relation; a Take or Change
+        // pass and a failure value hand the value on with no relation back (handOff).
+        let escaping = located TokenReach.escape
+        let handingOff = located TokenReach.handOff
 
         let decide use' =
             match use' with
             | TokenUse.Write value -> shared value
-            | TokenUse.Escape value -> escaping value
+            | TokenUse.Escape value -> handingOff value
 
         let valueUse roots =
             roots
             |> List.collect BorrowPlaces.values
-            |> List.tryPick (writeUse typeDefinitions isCopy >> Option.bind decide)
+            |> List.tryPick (writeUse typeDefinitions isCopy >> List.tryPick decide)
 
         let localTypes = localTypes function'
 
+        let blocks =
+            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+        // The place a value reads in place, through its derivations (a subslice reads
+        // its operand's place).
+        let rec readPlace (value: MirValue) =
+            match BorrowPlaces.place typeDefinitions [] value with
+            | Some place -> Some place
+            | None ->
+                match step typeDefinitions blocks isCopy value with
+                | ReachStep.Through inner -> readPlace inner
+                | ReachStep.Local _
+                | ReachStep.RetiringTransfer _
+                | ReachStep.Join _
+                | ReachStep.SharedViewRead
+                | ReachStep.Fresh -> None
+
+        // A store into the place it reads from (or a container of it) replaces the
+        // token it copies: `w.S = w.S.Slice(..)` leaves one token.
+        let overwritesSource local path value =
+            let target = path |> List.map (snd >> FieldProjection)
+
+            readPlace value
+            |> Option.exists (fun source ->
+                source.Root = local
+                && source.Projections.Length >= target.Length
+                && List.take target.Length source.Projections = target)
+
         // A field store through a MutView writes its referent, whether a parameter or a
-        // declared local holds the MutView.
+        // declared local holds the MutView. A field store into a Change parameter's own
+        // storage of a token the caller still owns duplicates it there (F-B).
         let storeUse instruction =
             match instruction with
             | MirStoreField(local, _, _) when Map.tryFind local localTypes |> Option.exists (mutView typeDefinitions) ->
                 shared
                     { Kind = MirLoadLocal local
                       Type = localTypes[local] }
+            | MirStoreField(local, path, value) when not (isCopy value.Type) && not (overwritesSource local path value) ->
+                TokenReach.lentStore view facts local value
+                |> Option.map (fun source -> Some local, source)
             | _ -> None
 
         // A checked exclusive operation is a terminator; it uses its operand as the
@@ -378,9 +444,9 @@ module internal BorrowTokenReach =
                     isCopy
                     { Kind = MirBinary(left, operation, right)
                       Type = resultType }
-                |> Option.bind decide
-            | Some(MirReturn value)
-            | Some(MirFail value) when not (isCopy value.Type) -> escaping value
+                |> List.tryPick decide
+            | Some(MirReturn value) when not (isCopy value.Type) -> escaping value
+            | Some(MirFail value) when not (isCopy value.Type) -> handingOff value
             | _ -> None
 
         function'.Blocks

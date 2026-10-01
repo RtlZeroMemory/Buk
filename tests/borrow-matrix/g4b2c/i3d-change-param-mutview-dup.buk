@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G4B2C item 3 (F-B), MutView: one Change parameter's MutView field copied into its other field.
+module Main;
+struct P { X: u8; }
+view struct HV2 { A: MutView[P]; B: MutView[P]; }
+func F(change t: HV2) { t.B = t.A; }
+export func Main(): i32 { var ps: [P; 1] = [P { X: 42 }; 1]; var qs: [P; 1] = [P { X: 1 }; 1]; var m = ps.AsMutableSpan(); var n = qs.AsMutableSpan(); var t = HV2 { A: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, }, B: match n.GetMutChecked(0) { .Some(x) => x, .None => trap, } }; F(change t); t.A.X = 7; t.B.X = 9; return i32.From(ps[0].X); }

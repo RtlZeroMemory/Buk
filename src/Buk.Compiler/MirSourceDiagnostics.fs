@@ -281,6 +281,8 @@ module internal MirSourceDiagnostics =
                         | SharedTokenSource.ImmutableLocal -> "an immutable local"
                         | SharedTokenSource.SharedView -> "a View or Span"
                         | SharedTokenSource.ChangeParameter -> "a copy stored out of a Change parameter"
+                        | SharedTokenSource.InPlaceAggregate ->
+                            "a field read in place into an aggregate it hands on, while the holder keeps the token"
 
                     "SEM202",
                     $"shared access cannot lend a mutable view or span: {functionName} reaches the write token through {through}",

@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// G4B2C item 4 valid neighbour: a result aggregate around a Change parameter's token is carried by the projected relation, not a hand-off.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Wrap1(change h: Holder): Holder { return Holder { Span: h.Span }; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; var c = Wrap1(change h); W(c.Span); return i32.From(a[0]); }

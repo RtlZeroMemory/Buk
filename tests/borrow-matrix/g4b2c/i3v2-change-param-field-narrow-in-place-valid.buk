@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// known-failure: false-rejection SEM351 base parity: the forwarding check reads an exclusive subslice stored back into its own Change-parameter field as an escape (the G4B2C store rule itself excludes this overwrite)
+// G4B2C item 3 valid neighbour: narrowing a Change parameter's token field in place replaces the token it reads, so no second copy remains.
+module Main;
+import Std.Kernel.{Range};
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func W9(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(9); } }
+struct Two { Span: MutableSpan[u8]; Other: MutableSpan[u8]; }
+func F(change t: Two) { t.Other = (change t.Other)[0..2]; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var t = Two { Span: a.AsMutableSpan(), Other: b.AsMutableSpan() }; F(change t); W9(t.Other); W(t.Span); return i32.From(a[0]); }

@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM351
+// expect-error: SEM202
 // A holder that stored a Look holder's token cannot be stored into a Change parameter's field.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

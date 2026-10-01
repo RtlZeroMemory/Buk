@@ -1586,11 +1586,32 @@ module internal BorrowIssue =
         =
         let context = loanIssueContext origins recovery state backingClaimByLocal
 
+        let lookParameters =
+            recovery.Function.Parameters
+            |> List.filter (fun parameter -> parameter.Mode = Look)
+            |> List.map _.LocalId
+            |> Set.ofList
+
         for pointId, afterPoint, instruction, _ in entries do
             match instruction with
             | Some(MirSnapshotLocal(local, value))
             | Some(MirStoreLocal(local, value)) ->
                 issueStoredLoans context pointId afterPoint (StoredInto(local, pointId)) value
+            // A held write token read in place into a field is a reborrow of its source as
+            // a whole-local store's is (G4B2C): the stored-into local carries the exclusive
+            // loan until its last use, and the store's next execution ends it, so the
+            // source cannot write while the field's copy is live. A token read through a
+            // Look parameter is a shared downgrade TokenReach rejects.
+            | Some(MirStoreField(local, _, value)) ->
+                let loanValue =
+                    checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
+
+                let lookSource =
+                    place origins.Boundary.Calls.Definitions [] loanValue
+                    |> Option.exists (fun source -> lookParameters.Contains source.Root)
+
+                if not lookSource then
+                    issueHeldTokenReborrow context afterPoint (StoredInto(local, pointId)) loanValue
             | _ -> ()
 
         for retention in retentions do
