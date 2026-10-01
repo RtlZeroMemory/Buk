@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM202
+// WC-10 (Astra A01, probes a01-inline and a01-p41): a closure literal passed as the only
+// argument writes `x` while a stored Look closure of `x` is still called after the
+// call. The conflicting loan predates the call, so argument-pair checking cannot see it;
+// the literal's Change capture writes `x` at the call (BA2).
+module Main;
+func Run(func change f()) { f(); }
+export func Main(): i32 {
+    var x = 42;
+    let read: func(): i32 = || x;
+    Run(|| { x = 7; });
+    return read();
+}

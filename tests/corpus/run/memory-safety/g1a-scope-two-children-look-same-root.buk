@@ -1,0 +1,32 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// Neighbour of WC-11: two children of one Scope read the same array while the scope
+// body reads it too: shared loans admit each other and reads until Scope joins them.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Ignore() { return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 1];
+    var seen = 0;
+    Consume(take Scope[i32](2, |scope| {
+        match scope.Spawn(|| { let first = First(values.AsSpan()); return; }) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        match scope.Spawn(|| { let second = values[1]; return; }) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        seen = values[0] + values[1];
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

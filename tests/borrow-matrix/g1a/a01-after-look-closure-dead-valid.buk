@@ -1,0 +1,11 @@
+// expect-verdict: accept 49
+// Neighbour of A01: the Look closure is called before the writing literal is passed.
+module Main;
+func Run(func change f()) { f(); }
+export func Main(): i32 {
+    var x = 42;
+    let read: func(): i32 = || x;
+    let seen = read();
+    Run(|| { x = 7; });
+    return seen + x;
+}

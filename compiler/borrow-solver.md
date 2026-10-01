@@ -1295,7 +1295,23 @@ a child loan; authenticated join/scope drain does. A structured child's captures
 are loaned once, by its child reservation: the capture walk that carries closure
 loans through values (BA2) stops at the child start, so the Work a
 `NotStarted`/`Capacity` result hands back, a scoped value of the scope body,
-carries no second loan of the same capture. Guard release kills every
+carries no second loan of the same capture. The reservation holds both the
+captured place and the loan the captured value carries (a span's array), so a
+later write or reassignment of either meets it. Both kinds of reservation last
+until Scope joins the child, after the scope body returns: an exclusive one has
+no completion, and a shared one is used by every later access, loan or
+reservation of an overlapping place in the body, not only by later uses of the
+captured place. A Take-captured value hands the child the loans it carries,
+which the child holds the same way. A closure stored into a carrier holds its
+Look and Change captures through capture loans issued at the store. Every other
+closure literal accesses its captures where it is evaluated (BA2), whatever
+then holds the closure (an argument, a wrapper call or a Runtime Scope child,
+`MirScopeSpawn`, whose direct work completes inside Spawn): a Look capture
+reads its place there, a Change capture writes it and a retiring Take capture
+moves it,
+so a loan of the place that is live across that point conflicts, including one
+issued before the call. Captures are per variable: a closure that writes `p.B`
+captures `p` and meets a live view of `p.A`. Guard release kills every
 guard-backed projection. Cancellation resolves no ownership until terminal
 commit/return/release/drain truth exists.
 

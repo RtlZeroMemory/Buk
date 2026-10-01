@@ -1,0 +1,10 @@
+// expect-verdict: reject SEM202
+// WC-10 (Astra A01; a01-p41 is the same program).
+module Main;
+func Run(func change f()) { f(); }
+export func Main(): i32 {
+    var x = 42;
+    let read: func(): i32 = || x;
+    Run(|| { x = 7; });
+    return read();
+}

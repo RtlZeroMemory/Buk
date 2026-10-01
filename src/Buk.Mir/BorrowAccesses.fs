@@ -48,10 +48,13 @@ module internal BorrowAccesses =
           SharedBackingReleases: ResizeArray<PointId * Place * Place * BackingId>
           CrossingEvidence: CrossingEvidence list }
 
-    /// The rules one function's call accesses read: the Take classifier (D-2).
+    /// The rules one function's call accesses read: the Take classifier (D-2) and the
+    /// closures structured child starts hand to their children (by reference), whose
+    /// captures the child reservations hold.
     type private CallAccessRules =
         { Pass: AccessPass
-          TakeClassifier: BorrowClassifier }
+          TakeClassifier: BorrowClassifier
+          StructuredWork: HashSet<MirValue> }
 
     let private accessPass
         (origins: BorrowOriginFacts)
@@ -668,32 +671,44 @@ module internal BorrowAccesses =
         |> Seq.map fst
         |> Seq.toList
 
-    // A structured child start reserves each place its closure captures.
+    // A structured child start reserves each place its closure captures, until Scope
+    // joins the child. Returns the closures the starts hand to their children (by
+    // reference): their captures have this one owner, so the closure-literal capture
+    // accesses (addCallAndCaptureAccesses) skip them.
     let private addStructuredChildReservations (accessPass: AccessPass) =
         let typeDefinitions = accessPass.Origins.Boundary.Calls.Definitions
         let state = accessPass.State
         let place = place typeDefinitions
         let carrying = carrying accessPass
+        let structuredWork = HashSet<MirValue>(HashIdentity.Reference)
 
         for pointId, afterPoint, _, roots in accessPass.Entries do
             let reserve = reserveStructuredChild accessPass pointId afterPoint
 
             for value in roots |> List.collect values do
                 match value.Kind with
-                | MirBinary(_, MirStructuredChildStart _, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
+                | MirBinary(_, MirStructuredChildStart _, ({ Kind = MirClosedThunk(_, captures, _, _, _) } as work)) ->
+                    structuredWork.Add work |> ignore
+
                     for _, capture in captures do
                         match capture.Kind with
+                        // A Look or Change capture holds the captured place itself (a
+                        // later write or reassignment of it in the body meets the child)
+                        // and the loan it carries: shared for Look, the carried exclusive
+                        // loan's place for Change.
                         | MirPass(_, (Look | Change as mode), _, _, passed) ->
                             let mode = captureAuthority typeDefinitions mode passed
 
                             place [] passed
                             |> Option.iter (fun captured ->
-                                carrying captured
-                                |> List.tryFind (fun issue -> mode <> Change || issue.Kind = ExclusiveLoan)
-                                |> Option.map _.Place
-                                |> Option.defaultValue captured
-                                |> reserve (mode = Change)
-                                |> ignore)
+                                let carried =
+                                    carrying captured
+                                    |> List.tryFind (fun issue -> mode <> Change || issue.Kind = ExclusiveLoan)
+                                    |> Option.map _.Place
+
+                                captured :: Option.toList carried
+                                |> List.distinct
+                                |> List.iter (reserve (mode = Change) >> ignore))
                         // A Take capture transfers the taken value into the child (BA1):
                         // the child holds every dependency the value carries, so each
                         // lending loan it carries is reserved for the child, exclusively
@@ -723,6 +738,8 @@ module internal BorrowAccesses =
                                         reserve false issue.Place |> ignore)
                         | _ -> ()
                 | _ -> ()
+
+        structuredWork
 
     // A scoped local's storage ends at each MirStorageDead, where every live
     // loan of it conflicts. The store that initializes its next declaration
@@ -761,11 +778,12 @@ module internal BorrowAccesses =
     // view of it names: the reached backing is written when the value carries write
     // authority and read otherwise, by BorrowClassifier.authority. A value whose borrow
     // shape substitution decides moves the place (fail closed).
-    let private callAccessRules (accessPass: AccessPass) : CallAccessRules =
+    let private callAccessRules (accessPass: AccessPass) structuredWork : CallAccessRules =
         let origins = accessPass.Origins
         let recovery = accessPass.Recovery
 
-        { Pass = accessPass
+        { StructuredWork = structuredWork
+          Pass = accessPass
           TakeClassifier =
             MirParameterPassing.borrowClassifier
                 recovery.Builtins.StringView
@@ -1509,14 +1527,36 @@ module internal BorrowAccesses =
         | MirAwait _
         | MirScratchAllocator _ -> ()
 
+    // A closure literal's captures access their places where the literal is evaluated
+    // (BA2), whatever then holds the closure: an argument, a Runtime Scope child
+    // (MirScopeSpawn) or a wrapper call. A Look capture reads its place, a Change
+    // capture writes it and a retiring Take capture moves it, so a loan of the place live
+    // across that point meets the capture. Two other owners hold Look and Change
+    // captures instead: a structured child's reservation, from its start until the
+    // join (addStructuredChildReservations), and the capture loans of a closure stored
+    // into a carrier (BorrowIssue.issueCaptureDependencies), issued at the store.
     let private addCallAndCaptureAccesses (rules: CallAccessRules) pointId (value: MirValue) =
         let origins = rules.Pass.Origins
         let typeDefinitions = origins.Boundary.Calls.Definitions
         let place = place typeDefinitions
         let directCall = directCall origins.Boundary
         let addThreadCaptureDemands = addThreadCaptureDemands rules.Pass
-        let addLentTokenWrite = addLentTokenWrite rules.Pass
         let addCallAccesses = addCallAccesses rules
+        let addLentTokenWrite = addLentTokenWrite rules.Pass
+
+        let addAccess kind passed =
+            place [] passed
+            |> Option.iter (fun source ->
+                rules.Pass.Accesses.Add
+                    { Point = pointId
+                      Place = source
+                      Kind = kind })
+
+        let structuredWork = rules.StructuredWork.Contains value
+
+        let captureAccess kind passed =
+            if not structuredWork && not (rules.Pass.State.LoanedClosures.Contains value) then
+                addAccess kind passed
 
         match value.Kind with
         | MirBinary(_, MirRetainedCallbackStart _, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
@@ -1524,18 +1564,21 @@ module internal BorrowAccesses =
         | MirClosedThunk(_, captures, _, _, _) ->
             for _, capture in captures do
                 match capture.Kind with
+                // A directly held write token captured by Look lends its referent
+                // exclusively (OD2b): the capture writes the token's place where the
+                // closure is built, stored or not, beside a stored closure's exclusive
+                // capture loan (BR-80).
                 | MirPass(_, Look, _, _, passed) ->
-                    if captureAuthority typeDefinitions Look passed = Change then
-                        place [] passed |> Option.iter (addLentTokenWrite pointId)
+                    match captureAuthority typeDefinitions Look passed with
+                    | Change when not structuredWork -> place [] passed |> Option.iter (addLentTokenWrite pointId)
+                    | Change -> ()
+                    | Look
+                    | Take -> captureAccess ReadAccess passed
+                | MirPass(_, Change, _, _, passed) -> captureAccess WriteAccess passed
                 // A Take capture hands the value to the closure body as a call hands an
                 // argument to its callee (addArgumentAccesses).
                 | MirPass(_, Take, true, _, passed) when namesArgumentPlace origins.Blocks passed ->
-                    place [] passed
-                    |> Option.iter (fun source ->
-                        rules.Pass.Accesses.Add
-                            { Point = pointId
-                              Place = source
-                              Kind = MoveAccess })
+                    addAccess MoveAccess passed
                 | MirConstantParameter _
                 | MirScalarConstantRecipe _
                 | MirInt32Constant _
@@ -1926,22 +1969,39 @@ module internal BorrowAccesses =
         |> Seq.distinct
         |> Seq.toList
 
-    // A child's shared loan is used by the later accesses of its place, never by
-    // those before the child starts.
+    // A child holds its shared loan until Scope joins it, after the scope body returns,
+    // as it holds an exclusive reservation that no completion ends. The loan is
+    // therefore used by every later event of the body that could meet it, not only by
+    // the later uses of the captured place: each later access of an overlapping place
+    // and each later loan or reservation of one (a checked element write, a view,
+    // another child's capture). Never by those before the child starts.
     let internal structuredSharedLoanUses (accessPass: AccessPass) =
-        let structuredSharedLoans = accessPass.State.StructuredSharedLoans
+        let state = accessPass.State
+        let structuredSharedLoans = state.StructuredSharedLoans
         let successorsByPoint = accessPass.SuccessorsByPoint
-        let accesses = accessPass.Accesses
         let reachableIn = reachableIn accessPass
 
-        [ for issue, _ in accessPass.State.Issues do
+        [ for issue, _ in state.Issues do
               if structuredSharedLoans.Contains issue.Loan then
                   let after =
                       reachableIn "structured shared loan uses" successorsByPoint (fun _ -> false) issue.Point
 
-                  for access in accesses do
-                      if Relations.placeOverlaps issue.Place access.Place && after.Contains access.Point then
-                          yield issue.Loan, access.Point ]
+                  let meets (place: Place) at =
+                      Relations.placeOverlaps issue.Place place && after.Contains at
+
+                  for access in accessPass.Accesses do
+                      if meets access.Place access.Point then
+                          yield issue.Loan, access.Point
+
+                  for other, _ in state.Issues do
+                      if other.Loan <> issue.Loan && meets other.Place other.Point then
+                          yield issue.Loan, other.Point
+
+                  for reservation in state.StructuredReservations do
+                      for at in reservation.ReservedAt :: Option.toList reservation.ActivatedAt do
+                          if meets reservation.Place at then
+                              yield issue.Loan, at ]
+        |> List.distinct
 
     // Access construction consumes completed loan/export facts once, in the original
     // pass order: reservations and kills, loan uses, structured children, then the
@@ -1958,10 +2018,10 @@ module internal BorrowAccesses =
         let storeKills = addStoreKills accessPass
         let loanUses = loanUses accessPass storeKills
         addDeclarationKills accessPass
-        addStructuredChildReservations accessPass
+        let structuredWork = addStructuredChildReservations accessPass
         let loanUses = loanUses @ addArgumentWindows accessPass
         let scopedInitializers = scopedInitializers accessPass
-        addEntryAccesses (callAccessRules accessPass) scopedInitializers loanUses
+        addEntryAccesses (callAccessRules accessPass structuredWork) scopedInitializers loanUses
         let sharedBackingReleases = addStableOwnerAccesses accessPass
 
         freshenAffineIndices

@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 49
+// Neighbour of A01: the stored Look closure of `x` is called before the closure literal
+// that writes `x` is passed, so its loan is dead at the call.
+module Main;
+func Run(func change f()) { f(); }
+export func Main(): i32 {
+    var x = 42;
+    let read: func(): i32 = || x;
+    let seen = read();
+    Run(|| { x = 7; });
+    return seen + x;
+}

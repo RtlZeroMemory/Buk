@@ -46,7 +46,12 @@ module internal BorrowIssue =
         | Look when MirParameterPassing.writeToken typeDefinitions passed.Type -> Change
         | _ -> mode
 
-    let internal captureDependencies (context: BorrowRecoveryFacts) (origins: BorrowOriginFacts) (root: MirValue) =
+    // The capture walk: each dependency with the closure literal that captures it.
+    let private closureCaptureDependencies
+        (context: BorrowRecoveryFacts)
+        (origins: BorrowOriginFacts)
+        (root: MirValue)
+        =
         let place = place origins.Boundary.Calls.Definitions
         // Sequencing temporaries are followed once each. A temporary reached again while
         // its own source is being walked is a cycle: malformed MIR, which fails closed.
@@ -78,12 +83,13 @@ module internal BorrowIssue =
                             passed.Type
                         ->
                         match place [] passed with
-                        | Some source -> [ SnapshotPlace source ]
+                        | Some source -> [ Some value, SnapshotPlace source ]
                         | None -> walk results passed
                     | MirPass(_, mode, _, _, passed) ->
                         match place [] passed with
                         | Some source ->
-                            [ CapturedPlace(source, captureAuthority origins.Boundary.Calls.Definitions mode passed) ]
+                            [ Some value,
+                              CapturedPlace(source, captureAuthority origins.Boundary.Calls.Definitions mode passed) ]
                         | None -> walk results passed
                     | _ -> walk results capture)
             | MirClosedThunk _ -> []
@@ -117,11 +123,14 @@ module internal BorrowIssue =
             | MirInterfaceCall _ -> MirValue.children value |> List.collect (walk (value.Type :: results))
             | _ ->
                 match place [] value with
-                | Some source when returnedThrough results value.Type -> [ CopiedCallablePlace source ]
+                | Some source when returnedThrough results value.Type -> [ None, CopiedCallablePlace source ]
                 | Some _ -> []
                 | None -> MirValue.children value |> List.collect (walk results)
 
         walk [] root
+
+    let internal captureDependencies context origins root =
+        closureCaptureDependencies context origins root |> List.map snd
 
     // The place an exclusive view local writes through: a local initialized with a
     // checked element index or another exclusive compiler-known view of a place stands
@@ -869,10 +878,17 @@ module internal BorrowIssue =
         let issueCaptureLoan = issueCaptureLoan context
         let copiedCallables = context.CopiedCallables
 
-        for dependency in captureDependencies context.Recovery context.Origins value do
+        let loaned closure =
+            closure |> Option.iter (context.State.LoanedClosures.Add >> ignore)
+
+        for closure, dependency in closureCaptureDependencies context.Recovery context.Origins value do
             match dependency with
-            | CapturedPlace(source, Look) -> issueCaptureLoan issuePoint target source SharedLoan
-            | CapturedPlace(source, Change) -> issueCaptureLoan issuePoint target source ExclusiveLoan
+            | CapturedPlace(source, Look) ->
+                loaned closure
+                issueCaptureLoan issuePoint target source SharedLoan
+            | CapturedPlace(source, Change) ->
+                loaned closure
+                issueCaptureLoan issuePoint target source ExclusiveLoan
             | CapturedPlace(_, Take)
             | SnapshotPlace _ -> ()
             | CopiedCallablePlace source -> copiedCallables.Add(issuePoint, target, source)

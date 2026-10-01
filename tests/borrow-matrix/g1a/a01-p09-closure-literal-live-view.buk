@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// WC-10 (Astra a01-p09): a closure literal writes the array while a span of it is live.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 99, .Some(v) => v, }; }
+func Head(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+
+func Run(func change f()) { f(); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; let r = a.AsSpan(); Run(|| { a[0] = 7; }); return Head(r); }

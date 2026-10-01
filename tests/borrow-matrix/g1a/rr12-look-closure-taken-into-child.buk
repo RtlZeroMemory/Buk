@@ -1,0 +1,27 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: reject SEM202
+// RR-12: a closure that Look-captures the array is taken into a child; the body writes
+// the array before the join.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 0];
+    var seen = 0;
+    Consume(take Scope[i32](1, |scope| {
+        let inner: scoped func take(): i32 = || values[0] + 1;
+        match scope.Spawn([take inner, change seen] || Store(change seen, inner())) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        values[0] = 6;
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

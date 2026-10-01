@@ -1,0 +1,27 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: reject SEM202
+// R2b review a F1: a child Look-captures a span local; the body reassigns it before the
+// join.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Ignore() { return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 0];
+    var other: [i32; 2] = [1, 1];
+    Consume(take Scope[i32](1, |scope| {
+        var span = values.AsSpan();
+        match scope.Spawn(|| { let seen = First(span); return; }) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        span = other.AsSpan();
+    }, in: storage));
+    return values[0] + other[0];
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
