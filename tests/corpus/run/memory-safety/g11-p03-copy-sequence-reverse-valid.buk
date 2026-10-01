@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// Astra p03 (copy sequencing): the change comes first, so the Look argument reads the changed value.
+module Main;
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+func R(n: u8, x: [u8; 4]): i32 { return i32.From(x[0]) + i32.From(n); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    return R(Bump(change a), a);
+}

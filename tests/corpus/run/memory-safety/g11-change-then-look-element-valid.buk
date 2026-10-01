@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 49
+// A Change argument followed by a Copy read of an element of the same root: the read is taken at evaluation (two-phase reservation).
+module Main;
+func G3(change x: [u8; 4], n: u8, k: u8): i32 { x[0] = 7; return i32.From(x[0]) + i32.From(n) + i32.From(k); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    return G3(change a, a[0], 0);
+}

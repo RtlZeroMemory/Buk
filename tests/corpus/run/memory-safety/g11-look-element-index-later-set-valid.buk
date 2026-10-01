@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Source order: a Look of `a[i]` then a later argument changes `i`; the element at the old index 0 is read.
+module Main;
+func Set(change i: usize): u8 { i = 1; return 0; }
+func F(x: u8, n: u8, k: u8): i32 { return i32.From(x) + i32.From(n) + i32.From(k); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42, 1, 1, 1];
+    var i: usize = 0;
+    return F(a[i], Set(change i), 0);
+}

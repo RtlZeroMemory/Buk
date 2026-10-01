@@ -1,0 +1,24 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Two-phase reservation with three arguments: later arguments read the reserved receiver by nested Look calls.
+module Main;
+struct Buffer
+{
+    Bytes: [u8; 8];
+    Used: u8;
+
+    func Put(change self, at: u8, value: u8): u8
+    {
+        self.Used = at;
+        return value;
+    }
+}
+func Len(buffer: Buffer): u8 { return buffer.Used; }
+func First(buffer: Buffer): u8 { return buffer.Bytes[0]; }
+export func Main(): i32
+{
+    var buffer = Buffer { Bytes: [42; 8], Used: 3 };
+    let r = buffer.Put(Len(buffer), First(buffer));
+    if buffer.Used != 3 { return 1; }
+    return i32.From(r);
+}

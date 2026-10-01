@@ -258,6 +258,50 @@ module internal MirValue =
         | MirInterfaceMethodAddress _ -> true
         | _ -> false
 
+    /// The frame local at the root of the place an evaluated operand still names (a
+    /// local, or a field, case payload or fixed-array element of one, possibly passed or
+    /// packed): the place an argument window reserves. Any other value names no place.
+    let rec argumentWindowRoot (value: MirValue) =
+        match value.Kind with
+        | MirLoadLocal local -> Some local
+        | MirPass(_, _, _, _, nested)
+        | MirErasedPack(_, _, nested)
+        | MirOpaquePack(_, nested)
+        | MirField(nested, _)
+        | MirCasePayload(nested, _, _, _)
+        | MirBinary(nested, MirFixedArrayIndex, _) -> argumentWindowRoot nested
+        // A computed value names no place: lowering reserves the source of a view it
+        // forms at the consumer instead (its operand), and never any other value.
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
     // Type IDs carried by a value besides nested values and value.Type. Instantiated
     // liveness must keep Discharge address subject/payload or MIR078 drops them.
     let typeOperands (value: MirValue) =
@@ -305,6 +349,15 @@ type MirInstruction =
     /// The local's scope ends: its storage is dead until a later declaration of it,
     /// so no borrow of it may stay live past this point. It emits no code.
     | MirStorageDead of LocalId
+    /// An argument window opens (BR-60): the place the value names, which a call argument
+    /// evaluated just before this point passes, stays reserved until every release of the
+    /// same window id, after the call's later sequenced arguments. The borrow solve holds it
+    /// shared over that window (two-phase: later arguments may read it, FR-08). It
+    /// evaluates nothing and emits no code.
+    | MirReserveArgument of int * MirValue
+    /// The argument window of this id closes: the call's later sequenced arguments are
+    /// evaluated. It emits no code.
+    | MirReleaseArgument of int
     | MirStorageReclaim of MirRollbackPlace
     | MirCancellationSnapshot of
         MirCancellationSnapshotKind *
@@ -400,12 +453,15 @@ module MirInstruction =
         | MirStoreField(_, _, value)
         | MirEvaluate value -> [ value ]
         // Declarations, cleanup registration and runs, retirement, storage ends and reclaims,
-        // cancellation snapshots and suspension points name locals and plans, not values.
+        // cancellation snapshots and suspension points name locals and plans, not values. An
+        // argument window names the place its argument already evaluated; it evaluates nothing.
         | MirDeclareLocal _
         | MirRegisterCleanup _
         | MirRunCleanups _
         | MirRetireLocal _
         | MirStorageDead _
+        | MirReserveArgument _
+        | MirReleaseArgument _
         | MirStorageReclaim _
         | MirCancellationSnapshot _
         | MirSuspendPoint _ -> []
@@ -426,6 +482,8 @@ module MirInstruction =
         | MirRunCleanups _
         | MirRetireLocal _
         | MirStorageDead _
+        | MirReserveArgument _
+        | MirReleaseArgument _
         | MirStorageReclaim _
         | MirCancellationSnapshot _
         | MirSuspendPoint _ -> None
@@ -468,6 +526,8 @@ module MirInstruction =
         | MirRunCleanups _
         | MirRetireLocal _
         | MirStorageDead _
+        | MirReserveArgument _
+        | MirReleaseArgument _
         | MirStorageReclaim _
         | MirCancellationSnapshot _
         | MirSuspendPoint _ -> None
@@ -480,6 +540,8 @@ module MirInstruction =
         // others end no storage.
         | MirRetireLocal _
         | MirStorageReclaim _
+        | MirReserveArgument _
+        | MirReleaseArgument _
         | MirDeclareLocal _
         | MirStoreLocal _
         | MirSnapshotLocal _
@@ -505,7 +567,28 @@ module MirInstruction =
         | MirRunCleanups _
         | MirRetireLocal _
         | MirStorageDead _
+        | MirReserveArgument _
+        | MirReleaseArgument _
         | MirStorageReclaim _ -> None
+
+    /// An argument window event: its id, and the reserved place's value when it opens.
+    let argumentWindow =
+        function
+        | MirReserveArgument(window, value) -> Some(window, Some value)
+        | MirReleaseArgument window -> Some(window, None)
+        // Only the two window markers open or close an argument window.
+        | MirDeclareLocal _
+        | MirStoreLocal _
+        | MirSnapshotLocal _
+        | MirStoreField _
+        | MirEvaluate _
+        | MirRegisterCleanup _
+        | MirRunCleanups _
+        | MirRetireLocal _
+        | MirStorageDead _
+        | MirStorageReclaim _
+        | MirCancellationSnapshot _
+        | MirSuspendPoint _ -> None
 
 [<RequireQualifiedAccess>]
 module MirTerminator =

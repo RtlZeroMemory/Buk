@@ -184,6 +184,8 @@ module internal BorrowAffine =
            | MirRunCleanups _
            | MirRetireLocal _
            | MirStorageDead _
+           | MirReserveArgument _
+           | MirReleaseArgument _
            | MirStorageReclaim _ -> [])
 
     // The one owner of affine index eligibility (see AffineScope). Stores are the only
@@ -239,6 +241,8 @@ module internal BorrowAffine =
                 | MirRunCleanups _
                 | MirRetireLocal _
                 | MirStorageDead _
+                | MirReserveArgument _
+                | MirReleaseArgument _
                 | MirStorageReclaim _
                 | MirCancellationSnapshot _
                 | MirSuspendPoint _ -> ()

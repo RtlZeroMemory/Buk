@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Control for RR-07: the callee lends its Look parameter and a later argument only reads the kept place through a shared view.
+module Main;
+import Std.Kernel.{Range};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 0, .Some(x) => x, }; }
+func L(x: [u8; 4], n: u8, k: u8): Span[u8]
+{
+    if x[0] == 42 { return x.AsSpan()[0..2]; }
+    return x.AsSpan()[0..1];
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    let s = L(a, ReadS(v), 0);
+    return i32.Truncate(s.Count()) * 21;
+}

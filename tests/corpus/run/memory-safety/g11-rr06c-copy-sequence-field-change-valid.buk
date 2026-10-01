@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Copy sequencing: a later argument changes the same field place by name; the Look argument is the value evaluated first.
+module Main;
+struct Pair { Left: [u8; 4]; Right: [u8; 4]; }
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+func F(x: [u8; 4], n: u8, k: u8): i32 { return i32.From(x[0]) + i32.From(n) + i32.From(k); }
+export func Main(): i32
+{
+    var p = Pair { Left: [42; 4], Right: [1; 4] };
+    return F(p.Left, Bump(change p.Left), 0);
+}

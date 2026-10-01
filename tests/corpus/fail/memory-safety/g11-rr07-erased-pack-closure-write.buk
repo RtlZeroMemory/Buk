@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// RR-07 respelling: an erased pack lends the packed place by address; a later argument calls a closure that writes it before entry.
+module Main;
+func Call(change f: scoped func change()): u8 { f(); return 0; }
+interface Reader
+{
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap];
+}
+struct Counter { Value: i32; }
+conform Counter to Reader
+{
+    func Get(self): i32 [pure, noalloc, no_panic, no_trap] { return self.Value; }
+}
+func Mix(reader: erased Reader, n: u8, k: u8): i32 { return reader.Get() + i32.From(n) + i32.From(k); }
+export func Main(): i32
+{
+    var c = Counter { Value: 42 };
+    var f: scoped func change() = || { c.Value = 7; };
+    return Mix(c, Call(change f), 0);
+}

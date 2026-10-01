@@ -478,7 +478,7 @@ Consumers that run before MIR verification, or that decide code shape:
 
 | Consumer | What it reads | Where |
 | --- | --- | --- |
-| Argument passing in lowering | callee relations of direct, application and interface-slot calls | `MirLowering.lower`: `functionPassing` (`MirLowering.fs:3877-3930`) and `interfacePassing` (:165-181), applied by `lowerExpressionsWithLending` (:834-883). A lent Look argument keeps its place, a lent non-addressable Copy value gets a temporary, any other argument is sequenced by snapshot |
+| Argument passing in lowering | callee relations of direct, application and interface-slot calls | `MirLowering.lower`: `functionPassing` (`MirLowering.fs:3877-3930`) and `interfacePassing` (:165-181), applied by `lowerExpressionsWithLending`. A lent Look argument keeps its place unless a later argument names its root in a way that may write it (`mayWriteRoot`; a Change or Take pass of any projection of the root counts), a lent non-addressable Copy value gets a temporary, any other Copy argument is sequenced by snapshot. An argument that still names a place (a Change pass, a kept lent place, a non-Copy place, or the source place of a non-Copy compiler-known view formed at the consumer, such as `a.AsMutableSpan()`) opens an argument window (`MirReserveArgument` … `MirReleaseArgument`) when later arguments run code; `BorrowAccesses.addArgumentWindows` holds the place shared over it (BR-60 with FR-08) |
 | ABI planning | each function's own relations | `AbiPlan.plan` (`AbiPlan.fs:51`; uses at :278, :537, :540) through `MirParameterPassing.ofFunction`, `ofImported` and `ofSignature` (`MirParameterPassing.fs:111-150`). Callable values and erased slots use `dynamicBoundary` (:159-170) and read no relation |
 | Callable adoption (RE6, EL1a) | nothing body-derived | `BodyBinding.fs:877-882` (`adoptsKnownBody`): an adopted local is loaned conservatively. MIR reads a callable type through `CallableContract.callerRelations` (`MirFacts.fs:337-343`) |
 | Callable refinement, SEM359 | the target body's inferred relations and access summary | `HirExpressionVerification.verifyExpressionWithFacts`, `callableBoundarySatisfies` (`HirExpressionVerification.fs:1112-1133`), reported at :1278-1286 |
@@ -531,11 +531,17 @@ site was lowered as unlent and the callee is planned by address.
 - **P2 without P4 (coordinator decision 1).** A call to a local body or
   template whose relations are not stated, and every application call, lowers
   its arguments with `MirParameterPassing.undetermined`, the generic-call-site
-  form: a lend-capable Look argument keeps its place when no later argument may
-  write its root, and a non-addressable Copy value is passed from a snapshot
-  temporary (`MirSnapshotLocal`), so the argument rules (MIR066) read the value
-  evaluated there. Passing is therefore final at lowering and P4 does not
-  exist; `AbiPlan` reads the final contract.
+  form: a lend-capable Look argument keeps its place when no later argument
+  names its root in a way that may write it (`mayWriteRoot`, a syntactic
+  choice of the snapshot only), and a non-addressable Copy value is passed from
+  a snapshot temporary (`MirSnapshotLocal`), so the argument rules (MIR066)
+  read the value evaluated there. A kept place is sound because of the argument
+  window, not because of `mayWriteRoot`: from its evaluation until the later
+  sequenced arguments are evaluated the solver holds the place shared, so a
+  write through any alias, a move, or a live exclusive loan of it there is a
+  conflict (SEM202), and the callee reads the value the argument had when it
+  was evaluated (G11, RR-06/RR-07). Passing is therefore final at lowering and
+  P4 does not exist; `AbiPlan` reads the final contract.
 - **P6.** At SemanticGeneric, `MirSummaryScheduler.verifyVerified` re-derives
   every Verified contract (MIR062 when it differs; a member whose slot relation
   P3b derived after the member was final may equal either derivation), and
@@ -689,10 +695,12 @@ P6's equality check re-derives this on the finalized body.
 
 Values keep their evaluation order. P2 already emits the unlent form at the
 evaluation point, so an unlent argument is read before later arguments run,
-as today. Eliding the snapshot of a lent place is value-equivalent, because a
-later argument that writes, changes or moves a lent place is SEM125 (rule 1
-of the next section), so the place still holds the value it had when the
-argument was evaluated. A handle argument is final in P2 and is snapshotted
+as today. Eliding the snapshot of a lent place is value-equivalent only
+because of the argument window (P2 without P4 above): rule 1 of the next
+section sees the facts of one call, flow-insensitively, and misses a write
+through an alias (a closure, a token, a `match` arm), so the solver holds the
+kept place shared from its evaluation until the later arguments are
+evaluated, and such a write is SEM202 there. A handle argument is final in P2 and is snapshotted
 at its evaluation point whatever the callee's contract says, as today.
 
 P4 only elides snapshots of places and adds a temporary for a last
@@ -927,7 +935,7 @@ Each argument contributes facts, in evaluation order:
 | a created borrow: a compiler-known view, a borrowing call's result (by its callee contract's atoms), a closure capture (BA2: Look shared, Change exclusive, retiring Take moved) | Shared, Exclusive or Moved, marked created |
 | a closure's `[copy x]` capture (a non-retiring Take of a Copy value): no created borrow; its read is the capture's nested pass (last row), and the copy still carries its value's loans (next row) | none created |
 | a carried loan: a loan an argument value already carries | its loan kind, marked created (BA2 treats it uniformly) |
-| a nested pass inside the argument's evaluation | its authority, marked transient |
+| a nested pass inside the argument's evaluation, or of a compiler-known view formed there (`W(a.AsMutableSpan())`) | its authority (the view's borrow of its source), marked transient |
 
 Two facts over overlapping places conflict when, for an earlier fact *e* and a
 later fact *l*:
@@ -1018,8 +1026,9 @@ argument token move to the call; BORROW-OWNERS-002's acceptance lists them
   flow-insensitive.
 - **Refinements of the rule table** (`ArgumentAuthority.conflicts`): rule 2 does not
   apply when the earlier fact is a Copy read (its copy was taken before the later
-  borrow existed; lowering snapshots a Copy argument whenever a later argument may
-  write its root); one argument's lent place never meets the borrows its own value
+  borrow existed; lowering snapshots a Copy argument unless it keeps a lent place,
+  and a kept place is held shared by its argument window until the later arguments
+  are evaluated); one argument's lent place never meets the borrows its own value
   creates or carries (two borrows it creates still meet); two carried facts never
   meet, since the solver already admitted them live together. An erased-interface
   pack lends the packed place, and a read through a checked element view (a

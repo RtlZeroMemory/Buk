@@ -1,7 +1,7 @@
 // What this file is:
 // BorrowAccesses owns access generation for the borrow solve.
 // What it does:
-// Generates the accesses of every MIR form, applies callee access summaries, kills loans at overwrites, declarations and scope ends, adds structured-child reservations and suspension and crossing demands, for BorrowSolve.solveAccesses, which runs this generation and then solves.
+// Generates the accesses of every MIR form, applies callee access summaries, kills loans at overwrites, declarations and scope ends, adds structured-child reservations, argument windows and suspension and crossing demands, for BorrowSolve.solveAccesses, which runs this generation and then solves.
 // Why and how:
 // The solver can only see what this module generates (D3 module 10). One function per access family (BORROW-SPLIT-002): each pass reads the one AccessPass of a function and appends to its loan and access collections in the original order; BorrowSolve builds the relation input from the result.
 namespace Buk.Mir
@@ -436,6 +436,8 @@ module internal BorrowAccesses =
                           | Some(MirRunCleanups _)
                           | Some(MirRetireLocal _)
                           | Some(MirStorageDead _)
+                          | Some(MirReserveArgument _)
+                          | Some(MirReleaseArgument _)
                           | Some(MirCancellationSnapshot _)
                           | Some(MirSuspendPoint _)
                           | None -> None
@@ -552,6 +554,111 @@ module internal BorrowAccesses =
             )
 
         loan
+
+    // BR-60 with FR-08: an argument window holds the place its argument names shared from
+    // the argument's evaluation (the reserve) until the later sequenced arguments are
+    // evaluated (each release of the same window). The loan has no carrier: it is used at
+    // its releases and ends on every edge that leaves the window, so a later argument may
+    // read the place, while a write, a move or a live exclusive loan of it inside the
+    // window conflicts. A failing later argument leaves the window; a window whose later
+    // arguments all diverge has no release and holds nothing. Returns the loan uses.
+    let private addArgumentWindows (accessPass: AccessPass) =
+        let origins = accessPass.Origins
+        let state = accessPass.State
+        let recoveryProblem = accessPass.Recovery.Problem
+
+        let argumentPlace =
+            argumentPlace origins.Boundary.Calls.Definitions origins.Blocks origins.Affine
+
+        let reachable = reachableIn accessPass "argument window recovery"
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+        let typeAtPlace = typeAtPlace typeDefinitions origins.Boundary.FixedArrays
+
+        let stableOwnerPaths =
+            stableOwnerPaths
+                typeDefinitions
+                accessPass.AccessFacts.StableOwnerTypes
+                recoveryProblem
+                accessPass.AccessFacts.OwnerPaths
+
+        let stableOwnerSources =
+            stableOwnerSources accessPass.Recovery accessPass.AccessFacts.RepeatedAllocations
+
+        // The callee may read through a held owner, so the window also holds the stable
+        // sources it owns (an owned array's elements), as an access of it reaches them.
+        let ownedSources at (place: Place) =
+            match Map.tryFind place.Root state.LocalTypes with
+            | Some typeId ->
+                typeAtPlace typeId place.Projections
+                |> Option.map stableOwnerPaths
+                |> Option.defaultValue []
+                |> List.collect (fun path ->
+                    stableOwnerSources
+                        at
+                        { Kind = MirLoadLocal place.Root
+                          Type = typeId }
+                        (place.Projections @ path)
+                    |> Option.defaultValue [])
+            | None -> []
+
+        let events =
+            accessPass.Entries
+            |> List.choose (fun (at, _, instruction, _) ->
+                instruction
+                |> Option.bind MirInstruction.argumentWindow
+                |> Option.map (fun (window, reserved) -> at, window, reserved))
+
+        let releases =
+            events
+            |> List.choose (fun (at, window, reserved) ->
+                match reserved with
+                | None -> Some(window, at)
+                | Some _ -> None)
+            |> List.groupBy fst
+            |> Map.ofList
+            |> Map.map (fun _ -> List.map snd >> Set.ofList)
+
+        [ for at, window, reserved in events do
+              match reserved, Map.tryFind window releases with
+              | Some value, ends when recoveryProblem.Problem.IsNone ->
+                  match argumentPlace [] value, ends with
+                  | None, _ ->
+                      RecoveryProblem.set recoveryProblem
+                      <| Some "MIR061 an argument window reserves a value that names no place"
+                  | Some place, Some ends ->
+                      let backwards =
+                          ends
+                          |> Set.toList
+                          |> List.map (reachable accessPass.PredecessorsByPoint ((=) at))
+                          |> Set.unionMany
+
+                      let forwards = reachable accessPass.SuccessorsByPoint ends.Contains at
+                      let region = Set.intersect backwards forwards
+
+                      for held in place :: ownedSources at place |> List.distinct do
+                          let loan = LoanId.create state.NextLoan
+                          state.NextLoan <- state.NextLoan + 1
+
+                          state.Issues.Add(
+                              { Loan = loan
+                                Origin = OriginId.create (LoanId.value loan)
+                                Place = held
+                                Kind = SharedLoan
+                                Point = at },
+                              ResizeArray()
+                          )
+
+                          for source, target in accessPass.AccessFacts.Edges do
+                              if region.Contains source && (ends.Contains source || not (region.Contains target)) then
+                                  state.LoanKills.Add(loan, target)
+
+                          for release in ends do
+                              if region.Contains release then
+                                  yield loan, release
+                  | Some _, None -> ()
+              // A release, or any window once recovery has failed closed.
+              | Some _, _
+              | None, _ -> () ]
 
     let private carrying (accessPass: AccessPass) (captured: Place) =
         accessPass.State.Issues
@@ -1503,7 +1610,8 @@ module internal BorrowAccesses =
         // addValueAccesses), cleanup registration and runs, cancellation snapshots and
         // suspension points (demands come from addSuspensionDemands) access no place
         // themselves. Retirement of a transferred local records no MoveAccess here: the
-        // binder's and HIR's move checks own it (open question for MIR, S5 backlog).
+        // binder's and HIR's move checks own it (open question for MIR, S5 backlog). An
+        // argument window's markers access nothing: its loan comes from addArgumentWindows.
         | Some(MirSnapshotLocal _)
         | Some(MirStoreLocal _)
         | Some(MirDeclareLocal _)
@@ -1511,6 +1619,8 @@ module internal BorrowAccesses =
         | Some(MirRegisterCleanup _)
         | Some(MirRunCleanups _)
         | Some(MirRetireLocal _)
+        | Some(MirReserveArgument _)
+        | Some(MirReleaseArgument _)
         | Some(MirCancellationSnapshot _)
         | Some(MirSuspendPoint _)
         | None -> ()
@@ -1676,6 +1786,7 @@ module internal BorrowAccesses =
         let loanUses = loanUses accessPass storeKills
         addDeclarationKills accessPass
         addStructuredChildReservations accessPass
+        let loanUses = loanUses @ addArgumentWindows accessPass
         let scopedInitializers = scopedInitializers accessPass
         addEntryAccesses (callAccessRules accessPass) scopedInitializers loanUses
         let sharedBackingReleases = addStableOwnerAccesses accessPass

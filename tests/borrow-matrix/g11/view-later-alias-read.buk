@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM125
+// BR-60 respelling: a later argument only uses an older exclusive alias view while the inline view's window holds the array.
+module Main;
+func R(s: MutableSpan[u8]): u8 { var r: u8 = 0; unsafe "index 0 is within the span" { r = s.AsPointer().Offset(0).Read(); } return r; }
+func F(s: MutableSpan[u8], n: u8, k: u8): i32 { return i32.From(n) + i32.From(k); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    return F(a.AsMutableSpan(), R(m), 0);
+}

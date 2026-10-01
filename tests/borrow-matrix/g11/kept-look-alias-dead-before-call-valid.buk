@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// Control for RR-06: the alias token is used up before the call, so the kept place is read unchanged.
+module Main;
+func W(s: MutableSpan[u8]): u8 { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } return 0; }
+func One(): u8 { return 0; }
+func F(x: [u8; 4], n: u8, k: u8): i32 { return i32.From(x[0]) + i32.From(n) + i32.From(k); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let n = W(m);
+    return F(a, One(), n);
+}

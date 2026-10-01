@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// FR-08 shape, sequenced: a shared carried loan is used up by a nested call before call entry (two-phase reservation).
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 0, .Some(x) => x, }; }
+func Run(change a: [u8; 4], n: u8, k: u8): i32 { a[0] = n; return i32.From(a[0]) + i32.From(k); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let v = a.AsSpan();
+    return Run(change a, ReadS(v), 0);
+}

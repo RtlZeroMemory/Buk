@@ -2601,6 +2601,8 @@ module internal MirMaterialization =
                         | MirRetireLocal(localId, typeId) ->
                             MirRetireLocal(local localId, substituteType substitution typeId)
                         | MirStorageDead localId -> MirStorageDead(local localId)
+                        | MirReserveArgument(window, reserved) -> MirReserveArgument(window, value reserved)
+                        | MirReleaseArgument _ as release -> release
                         | MirStorageReclaim place ->
                             MirStorageReclaim
                                 { Root = local place.Root

@@ -1501,6 +1501,8 @@ module internal MirRelationInference =
                      | MirRunCleanups _
                      | MirRetireLocal _
                      | MirStorageDead _
+                     | MirReserveArgument _
+                     | MirReleaseArgument _
                      | MirStorageReclaim _
                      | MirCancellationSnapshot _
                      | MirSuspendPoint _ -> false))

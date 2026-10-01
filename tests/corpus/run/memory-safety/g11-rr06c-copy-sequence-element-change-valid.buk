@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Copy sequencing: a later argument changes an element of the root by name; the Look argument is the value evaluated first.
+module Main;
+func Bump1(change b: u8): u8 { b = 7; return 0; }
+func F(x: [u8; 4], n: u8, k: u8): i32 { return i32.From(x[0]) + i32.From(n) + i32.From(k); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    return F(a, Bump1(change a[0]), 0);
+}

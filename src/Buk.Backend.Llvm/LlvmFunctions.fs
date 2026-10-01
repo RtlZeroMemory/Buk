@@ -511,6 +511,8 @@ module internal LlvmFunctions =
                     | MirSuspendPoint _
                     // Frame slots carry no lifetime markers yet; a scope end emits no code.
                     | MirStorageDead _ -> ()
+                    | MirReserveArgument _
+                    | MirReleaseArgument _ -> invalidOp "argument window reached LLVM emission"
                     | MirStorageReclaim place ->
                         let destination =
                             match Map.tryFind place.Root localTypeIds with

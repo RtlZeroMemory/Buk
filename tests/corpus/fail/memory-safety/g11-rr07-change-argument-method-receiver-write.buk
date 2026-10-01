@@ -1,0 +1,27 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// RR-07 respelling: the later argument writes the reserved place through a method whose Change receiver holds the alias token.
+module Main;
+struct Holder
+{
+    Span: MutableSpan[u8];
+
+    func Poke(change self): u8
+    {
+        unsafe "index 0 is within the span" { self.Span.AsPointer().Offset(0).Write(7); }
+        return 0;
+    }
+}
+func G(change x: [u8; 4], n: u8, k: u8): i32 { return i32.From(x[0]) + i32.From(n) + i32.From(k); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { Span: a.AsMutableSpan() };
+    return G(change a, h.Poke(), 0);
+}

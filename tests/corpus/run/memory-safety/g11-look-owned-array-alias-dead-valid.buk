@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 7
+// Control: the alias token of the owned array is used up before the call.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func W32(s: MutableSpan[i32]): u8 { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } return 0; }
+func Head(arr: OwnedArray[i32], n: u8, k: u8): i32
+{
+    return match arr.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, } + i32.From(n) + i32.From(k);
+}
+export func Main(in storage: Allocator): i32
+{
+    var arr = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    let m = arr.AsMutableSpan();
+    let n = W32(m);
+    return Head(arr, n, 0);
+}

@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// expect-error: SEM202
+// RR-07 respelling: a Look owned array; a later argument writes its elements through an alias token before entry.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func W32(s: MutableSpan[i32]): u8 { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } return 0; }
+func Head(arr: OwnedArray[i32], n: u8, k: u8): i32
+{
+    return match arr.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, } + i32.From(n) + i32.From(k);
+}
+export func Main(in storage: Allocator): i32
+{
+    var arr = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    let m = arr.AsMutableSpan();
+    return Head(arr, W32(m), 0);
+}

@@ -378,6 +378,9 @@ module internal MirTransforms =
                 Ok(MirRegisterCleanup(cleanupId, MirCallableCleanup(local, eraseType typeId)))
             | MirRetireLocal(local, typeId) -> Ok(MirRetireLocal(local, eraseType typeId))
             | MirStorageDead _ as scopeEnd -> Ok scopeEnd
+            | MirReserveArgument(window, reserved) ->
+                value reserved
+                |> Result.map (fun reserved -> MirReserveArgument(window, reserved))
             | MirStorageReclaim place ->
                 Ok(
                     MirStorageReclaim
@@ -866,7 +869,41 @@ module internal MirTransforms =
               yield array.TypeId, array.ElementTypeId :: ConstantExtent.dependencies array.Length ]
         |> Map.ofList
 
+    // An argument window (MirReserveArgument, MirReleaseArgument) is a fact of the borrow
+    // solve, which reads semantic generic MIR only. Instantiation replaces each marker by a
+    // unit evaluation, keeping the instruction indices that source points name, so no later
+    // phase sees one (MIR013 rejects it there).
+    let private withoutArgumentWindows (checkWork: unit -> unit) (builtins: BuiltinTypes) (body: UncheckedMir) =
+        let unit =
+            MirEvaluate
+                { Kind = MirUnitConstant
+                  Type = builtins.Unit }
+
+        let erase (function': MirFunction) =
+            checkWork ()
+
+            { function' with
+                Blocks =
+                    function'.Blocks
+                    |> List.map (fun block ->
+                        { block with
+                            Instructions =
+                                block.Instructions
+                                |> List.map (fun instruction ->
+                                    match MirInstruction.argumentWindow instruction with
+                                    | Some _ -> unit
+                                    | None -> instruction) }) }
+
+        { body with
+            Functions = body.Functions |> List.map erase
+            FunctionTemplates =
+                body.FunctionTemplates
+                |> List.map (fun template ->
+                    { template with
+                        Function = erase template.Function }) }
+
     let instantiateWithWork (checkWork: unit -> unit) builtins (generic: UncheckedMir) =
+        let generic = withoutArgumentWindows checkWork builtins generic
         let constantFailures = ResizeArray<Diagnostic>()
 
         let internedApplications, internedConformanceIds =
@@ -3207,7 +3244,9 @@ module internal MirTransforms =
                     | MirRegisterCleanup _
                     | MirCancellationSnapshot _
                     | MirSuspendPoint _
-                    | MirRunCleanups _ -> ()
+                    | MirRunCleanups _
+                    | MirReserveArgument _
+                    | MirReleaseArgument _ -> ()
 
                 beforeTerminator[block.Id] <- available
 

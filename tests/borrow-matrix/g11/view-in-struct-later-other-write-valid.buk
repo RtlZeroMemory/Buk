@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Nearby valid program: an inline mutable view wrapped in a struct literal argument; a later argument writes a different array through its view.
+module Main;
+struct H { S: MutableSpan[u8]; }
+func W(s: MutableSpan[u8]): u8 { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } return 0; }
+func F(take h: H, n: u8, k: u8): i32 { let s = h.S; var r: i32 = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r + i32.From(n) + i32.From(k); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    let m = b.AsMutableSpan();
+    return F(H { S: a.AsMutableSpan() }, W(m), 0);
+}

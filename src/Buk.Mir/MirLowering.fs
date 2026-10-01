@@ -33,6 +33,11 @@ module internal MirLowering =
     // a field read and an element read of a place rooted there only read it (their
     // indices are still evaluated); any other use of the root (a Change or Take pass,
     // a closure capture, a mutating operator, a copy into an operator) may write it.
+    let rec private mentionsRoot root (expression: HirExpression) =
+        match expression.Kind with
+        | HirLocal local -> local = root
+        | _ -> HirExpression.children expression |> List.exists (mentionsRoot root)
+
     let rec private mayWriteRoot root (expression: HirExpression) =
         let rec placeIndices (place: HirExpression) =
             match place.Kind with
@@ -42,10 +47,28 @@ module internal MirLowering =
 
         match expression.Kind with
         | HirPass(_, Look, _, _, place) when placeRoot place = Some root -> placeIndices place
+        // A Change or Take pass of the root or of any field or element of it (also through
+        // an element address) writes the root (RR-06c), even though the place it names is
+        // read like a projection; one that only mentions the root is taken as a write too.
+        | HirPass(_, (Change | Take), _, _, place) when mentionsRoot root place -> true
         | HirField _
         | HirBinary(_, HirFixedArrayIndex, _) when placeRoot expression = Some root -> placeIndices expression
         | HirLocal local -> local = root
         | _ -> HirExpression.children expression |> List.exists (mayWriteRoot root)
+
+    // Whether evaluating an operand may run code (a call, a closure, a control-flow form),
+    // rather than only read a constant or a place.
+    let rec private runsCode (expression: HirExpression) =
+        match expression.Kind with
+        | HirInt32Constant _
+        | HirInt64Constant _
+        | HirUnsignedConstant _
+        | HirBooleanConstant _
+        | HirStringConstant _
+        | HirLocal _ -> false
+        | HirField(owner, _)
+        | HirPass(_, Look, _, _, owner) -> runsCode owner
+        | _ -> true
 
     let private lowerFunction
         (allocateLocal: unit -> LocalId)
@@ -241,22 +264,25 @@ module internal MirLowering =
 
             block.Instructions.Add instruction
 
+        // Takes back one instruction of a block; source points after it shift with it.
+        let retractInstruction (block: BlockDraft) index =
+            block.Instructions.RemoveAt index
+
+            for point in 0 .. sourcePoints.Count - 1 do
+                let current = sourcePoints[point]
+
+                if current.BlockId = block.Id && current.Index > index then
+                    sourcePoints[point] <-
+                        { current with
+                            Index = current.Index - 1 }
+
         // A join result local (of a match or catch) is declared before its arms are
         // lowered; when no arm reaches the join, the local is never stored, so its
         // declaration is taken back: an owned or MustDrop result that no path produces
-        // has no owner to account for. Source points after it shift with it.
+        // has no owner to account for.
         let retractJoinDeclaration (block: BlockDraft) index local =
             match block.Instructions[index] with
-            | MirDeclareLocal(declared, _, _) when declared = local ->
-                block.Instructions.RemoveAt index
-
-                for point in 0 .. sourcePoints.Count - 1 do
-                    let current = sourcePoints[point]
-
-                    if current.BlockId = block.Id && current.Index > index then
-                        sourcePoints[point] <-
-                            { current with
-                                Index = current.Index - 1 }
+            | MirDeclareLocal(declared, _, _) when declared = local -> retractInstruction block index
             | _ -> invalidOp "join result declaration moved before its retraction"
 
         let boolValue value =
@@ -646,6 +672,7 @@ module internal MirLowering =
             | _ -> None
 
         let mutable patternPreview = Map.empty<LocalId, MirValue>
+        let mutable argumentWindows = 0
 
         let lowerFailureConversion (block: BlockDraft) targetType failed conversion =
             match conversion with
@@ -809,11 +836,17 @@ module internal MirLowering =
             lowerExpressionsWithLending passing passing block expressions
 
         // `passing` is the call ABI; `lending` marks, as PassByAddress, the Look arguments
-        // the call lends. A lent argument keeps its place unless a later argument may write
-        // that place: arguments are evaluated in order, so the callee must see the value
-        // evaluated here (a snapshot). A contract that borrows such an argument is then
-        // rejected at the call (MIR066), never read from a changed place. Every other
-        // argument is sequenced by snapshot.
+        // the call lends. Operands are evaluated in order. A lent argument keeps its place
+        // unless a later argument names its root in a way that may write it (then it is
+        // sequenced by snapshot, so the callee sees the value evaluated here); every other
+        // Copy operand is sequenced by snapshot. An operand that still names a place (a
+        // Change pass, a kept lent place, a non-Copy place, or the source of a non-Copy
+        // view formed at the consumer, such as `a.AsMutableSpan()`) is read there, so
+        // when later operands run code it opens an argument window (BR-60): the borrow
+        // solve holds the place shared until they are evaluated, so a later operand may
+        // read it (FR-08) but writing, moving or exclusively borrowing it there, through
+        // any alias, is a conflict. `mayWriteRoot` only chooses the snapshot; the window
+        // is what makes a kept place sound.
         and lowerExpressionsWithLending passing lending block expressions =
             let rec addressable (value: MirValue) =
                 match value.Kind with
@@ -821,6 +854,29 @@ module internal MirLowering =
                 | MirField(receiver, _)
                 | MirCasePayload(receiver, _, _, _) -> addressable receiver
                 | _ -> false
+
+            // The places an unsequenced operand still reads at the consumer: the place it
+            // names, the source of a compiler-known view formed there (a non-Copy
+            // `a.AsMutableSpan()` is formed at the consumer, so its window holds `a`), and
+            // those of the payloads of an aggregate or pack formed there. Only the loan's
+            // presence is read, which needs no MIR type definitions (a fixed-array index,
+            // whose loan depends on its result type, names a place and is found first).
+            let rec reservedPlaces (value: MirValue) =
+                if (MirValue.argumentWindowRoot value).IsSome then
+                    [ value ]
+                else
+                    match value.Kind with
+                    | MirPass(_, _, _, _, nested)
+                    | MirOpaquePack(_, nested)
+                    | MirErasedPack(_, _, nested) -> reservedPlaces nested
+                    | MirProduct(_, fields) -> fields |> List.collect (snd >> reservedPlaces)
+                    | MirSumCase(_, _, items)
+                    | MirFixedArrayValue items -> items |> List.collect reservedPlaces
+                    | _ ->
+                        MirOperation.valueClassification Map.empty value
+                        |> Option.filter _.Classification.Loan.IsSome
+                        |> Option.map (fun viewed -> reservedPlaces viewed.Operand)
+                        |> Option.defaultValue []
 
             match expressions with
             | [] -> block, []
@@ -864,14 +920,42 @@ module internal MirLowering =
                                 | None -> true)
                         | _ -> false
 
-                    let block, value =
+                    let block, sequenced =
                         if rest.IsEmpty || keepLentPlace then
                             block, value
                         else
                             sequenceValue expression.Origin block value
 
-                    let block, values = lowerExpressionsWithLending passing lending block rest
-                    block, value :: values
+                    // One window per reserved place, reserved here in order.
+                    let windows =
+                        if sequenced = value && List.exists runsCode rest then
+                            reservedPlaces value
+                            |> List.map (fun reserved ->
+                                argumentWindows <- argumentWindows + 1
+                                block.Instructions.Add(MirReserveArgument(argumentWindows, reserved))
+                                argumentWindows)
+                        else
+                            []
+
+                    let reservedAt = block.Instructions.Count
+                    let restBlock, values = lowerExpressionsWithLending passing lending block rest
+
+                    if not windows.IsEmpty then
+                        if
+                            obj.ReferenceEquals(restBlock, block)
+                            && restBlock.Instructions.Count = reservedAt
+                            && restBlock.Terminator.IsNone
+                        then
+                            // The later operands ran no code of their own here: no window.
+                            for index in reservedAt - 1 .. -1 .. reservedAt - windows.Length do
+                                retractInstruction block index
+                        elif restBlock.Terminator.IsNone then
+                            for id in windows do
+                                restBlock.Instructions.Add(MirReleaseArgument id)
+                    // A later operand diverged: the consumer is never reached, and the
+                    // windows have no release, so they hold nothing.
+
+                    restBlock, sequenced :: values
 
         and lowerPlaceOperands block receiver operands =
             let block, receiver = lowerExpression block receiver

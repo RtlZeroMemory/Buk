@@ -141,9 +141,28 @@ module internal BorrowArguments =
         else
             None
 
+    // A compiler-known view a value forms (its operand), and the borrow it holds on the
+    // operand's place when the operand names one: exclusively for an exclusive view.
+    let private knownViewBorrow (context: ArgumentFactContext) (value: MirValue) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+        let affineValue = affineValueFor context.Origins.Blocks context.Origins.Affine
+
+        compilerKnownLoan typeDefinitions value
+        |> Option.map (fun (operand, kinds, _) ->
+            operand,
+            context.Place [] operand
+            |> Option.map (fun source ->
+                compilerKnownLoanSource affineValue value source,
+                if List.contains ExclusiveLoan kinds then
+                    ExclusiveAuthority
+                else
+                    SharedAuthority))
+
     // The passes nested inside an argument's evaluation, reached through every child,
     // sequencing temporaries and the calls an invoke terminator made. A nested Look is
-    // read by value here: its sharing matters only against an earlier move.
+    // read by value here: its sharing matters only against an earlier move. A nested pass
+    // of a view formed there (`W(a.AsMutableSpan())`) holds the view's borrow of its
+    // source for that nested call (BR-60: an exclusive one writes the source before entry).
     let private transientFacts (context: ArgumentFactContext) index (passed: MirValue) =
         let visited = HashSet<MirValue>(HashIdentity.Reference)
 
@@ -154,10 +173,14 @@ module internal BorrowArguments =
                 let direct =
                     match value.Kind with
                     | MirPass(_, mode, retires, _, inner) ->
-                        lentPlace context inner
-                        |> Option.map (fun place ->
-                            place, lentAuthority context.WriteToken context.IsCopy false mode retires inner)
-                        |> Option.toList
+                        match lentPlace context inner with
+                        | Some place ->
+                            [ place, lentAuthority context.WriteToken context.IsCopy false mode retires inner ]
+                        | None ->
+                            match knownViewBorrow context inner with
+                            | Some(_, Some borrow) -> [ borrow ]
+                            | Some(_, None)
+                            | None -> []
                     | _ -> []
 
                 let children =
@@ -210,7 +233,6 @@ module internal BorrowArguments =
     let private createdFacts (context: ArgumentFactContext) index (argument: MirValue) =
         let followed = HashSet()
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
-        let affineValue = affineValueFor context.Origins.Blocks context.Origins.Affine
 
         // A `[copy x]` capture (SnapshotPlace) creates no borrow: its read is the nested
         // capture pass, which transientFacts classifies with lentAuthority.
@@ -234,16 +256,9 @@ module internal BorrowArguments =
             | _ -> createdOrdinary value
 
         and createdOrdinary (value: MirValue) =
-            match compilerKnownLoan typeDefinitions value with
-            | Some(operand, kinds, _) ->
-                match context.Place [] operand with
-                | Some source ->
-                    [ compilerKnownLoanSource affineValue value source,
-                      if List.contains ExclusiveLoan kinds then
-                          ExclusiveAuthority
-                      else
-                          SharedAuthority ]
-                | None -> created operand
+            match knownViewBorrow context value with
+            | Some(_, Some borrow) -> [ borrow ]
+            | Some(operand, None) -> created operand
             | None ->
                 match value.Kind with
                 | MirPass(_, _, _, _, nested)

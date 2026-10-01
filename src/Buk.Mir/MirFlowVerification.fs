@@ -2449,6 +2449,16 @@ module internal MirFlowVerification =
                                 ->
                                 if expectedPhase <> Primitive && expectedPhase <> CodegenReady then
                                     assigned <- Set.remove local assigned
+                            // An argument window exists only for the borrow solve, in semantic
+                            // generic MIR (instantiation erases it). It reserves a place of a
+                            // declared local; its release names only the window.
+                            | MirReserveArgument(_, reserved) when
+                                expectedPhase = SemanticGeneric
+                                && (MirValue.argumentWindowRoot reserved
+                                    |> Option.exists (fun root -> Map.containsKey root locals))
+                                ->
+                                ()
+                            | MirReleaseArgument _ when expectedPhase = SemanticGeneric -> ()
                             | MirRetireLocal _ -> setProblem flowState <| Some "MIR013 invalid retirement"
                             | _ -> setProblem flowState <| Some "MIR013 invalid local instruction"
 

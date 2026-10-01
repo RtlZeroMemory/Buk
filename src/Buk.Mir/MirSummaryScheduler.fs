@@ -1015,6 +1015,9 @@ module internal MirSummaryScheduler =
             | MirDeclareLocal _
             | MirRunCleanups _
             | MirStorageDead _
+            // An argument window reserves a place its argument already accessed.
+            | MirReserveArgument _
+            | MirReleaseArgument _
             | MirStorageReclaim _
             | MirCancellationSnapshot _
             | MirSuspendPoint _ -> ()

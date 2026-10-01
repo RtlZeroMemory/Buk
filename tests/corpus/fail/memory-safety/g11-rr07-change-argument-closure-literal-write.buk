@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125
+// BR-60: a later argument is a closure literal that changes the reserved place.
+module Main;
+func Run(change f: scoped func change()): u8 { f(); return 0; }
+func Apply(take f: scoped func change()): u8 { var g = f; return Run(change g); }
+func G(change x: [u8; 4], n: u8, k: u8): i32 { return i32.From(x[0]) + i32.From(n) + i32.From(k); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    return G(change a, Apply(|| { a[0] = 7; }), 0);
+}

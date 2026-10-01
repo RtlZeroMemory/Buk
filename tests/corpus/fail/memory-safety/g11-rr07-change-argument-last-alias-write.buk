@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125
+// Control (rejected before the fix too): the writing argument is the last one.
+module Main;
+func W(s: MutableSpan[u8]): u8 { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } return 0; }
+func G2(change x: [u8; 4], n: u8): i32 { return i32.From(x[0]) + i32.From(n); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    return G2(change a, W(m));
+}
