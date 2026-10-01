@@ -250,12 +250,6 @@ module Concurrency =
             | Ok facts -> facts
             | Error() -> invalidOp "infallible crossing shape resolver returned a failure"
 
-    let permitsChangedExclusiveReturn =
-        function
-        | MutexAcquire
-        | RwLockWriteAcquire -> true
-        | _ -> false
-
     type private LockRoot =
         | ParameterLock of int
         | LocalLock of LocalId

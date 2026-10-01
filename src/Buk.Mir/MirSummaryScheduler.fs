@@ -197,7 +197,8 @@ module internal MirSummaryScheduler =
     let private describesResult (program: RelationProgram) (function': MirFunction) =
         (function'.ResultType = program.Builtins.StringView
          || program.Catalog.RelationTypes.Contains function'.ResultType
-         || program.Catalog.AllocationBackedTypes.Contains function'.ResultType)
+         || program.Catalog.AllocationBackedTypes.Contains function'.ResultType
+         || program.Catalog.CallableTypes.Contains function'.ResultType)
         && function'.Blocks
            |> List.exists (fun block ->
                match block.Terminator with
@@ -300,7 +301,6 @@ module internal MirSummaryScheduler =
                         program.Builtins
                         program.TypeDefinitions
                         program.FixedArrays
-                        (mutableLocals function')
                         resolve
                         ownerBacking
                         false

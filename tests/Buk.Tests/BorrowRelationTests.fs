@@ -3477,7 +3477,7 @@ export func Main(): i32 {{
         let storage = { Root = ParameterRoot 1; Path = [] }
 
         let accessWithBacking =
-            InferredBorrowOrigin.relationsOf false true result [ payload, AccessOrigin Look; storage, BackingOrigin ]
+            InferredBorrowOrigin.relationsOf true result [ payload, AccessOrigin Look; storage, BackingOrigin ]
 
         Assert.Equal<BoundaryRelation list option>(
             Some [ SharedBorrow(result, [ payload ]); BackedBy(result, [ payload; storage ]) ],
@@ -3485,23 +3485,19 @@ export func Main(): i32 {{
         )
 
         let transferWithBacking =
-            InferredBorrowOrigin.relationsOf false false result [ payload, TransferOrigin; storage, BackingOrigin ]
+            InferredBorrowOrigin.relationsOf false result [ payload, TransferOrigin; storage, BackingOrigin ]
 
         Assert.Equal<BoundaryRelation list option>(Some [ BackedBy(result, [ payload; storage ]) ], transferWithBacking)
 
         let mixedAccess =
-            InferredBorrowOrigin.relationsOf
-                true
-                false
-                result
-                [ payload, AccessOrigin Look; storage, AccessOrigin Change ]
+            InferredBorrowOrigin.relationsOf false result [ payload, AccessOrigin Look; storage, AccessOrigin Change ]
 
         Assert.Equal<BoundaryRelation list option>(None, mixedAccess)
 
-        let nonAdmittedChange =
-            InferredBorrowOrigin.relationsOf false false result [ payload, AccessOrigin Change ]
+        let exclusiveChange =
+            InferredBorrowOrigin.relationsOf false result [ payload, AccessOrigin Change ]
 
-        Assert.Equal<BoundaryRelation list option>(None, nonAdmittedChange)
+        Assert.Equal<BoundaryRelation list option>(Some [ ExclusiveBorrow(result, [ payload ]) ], exclusiveChange)
 
     [<Theory; Trait("Category", "BorrowCore")>]
     [<InlineData("", "List[i32]", "take values", "")>]
@@ -3617,7 +3613,7 @@ export func Main(): i32 {{
             body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
         let actual =
-            MirRelationInference.infer builtins definitions arrays (Set.singleton local) (fun _ -> None) false function'
+            MirRelationInference.infer builtins definitions arrays (fun _ -> None) false function'
 
         Assert.Equal<BoundaryRelation list option>(None, actual)
 
