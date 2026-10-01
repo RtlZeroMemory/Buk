@@ -1,3 +1,55 @@
+# G2a hand-off 4 (2026-10-02, finisher 3; stopped at the token budget on a red smoke set)
+
+Branch: local `slice/borrow-fix-g2a`, pushed as the NEW remote branch `slice/borrow-fix-g2a-r3`
+(rebased onto origin/main `8f8132d5` (G11B), so `-r2` could not take it as a fast-forward; `-r2` is
+untouched at 56165476). Not landed, not reviewed. Scratch: `F:\Buk-worktrees\borrow-fix-g2a-scratch\f4-*`.
+
+Done:
+- The 11 corpus files rewritten IN PLACE into passing neighbours (first line names the marked
+  matrix twin; all 11 twins exist and carry `known-failure`). `relations/` corpus subset: 158/162 on
+  the pre-rebase build, then the 4 remaining fixed (2 rewrites adjusted, duplicate SEM202 pinned on 2);
+  not rerun after (headers only).
+- Rebased onto 8f8132d5 (clean; G11B's BorrowRecovery/BorrowForwarding NamesPlace change is orthogonal).
+- Base compiler of 8f8132d5: worktree `F:\Buk-worktrees\borrow-fix-g2a-scratch\base-8f81-src` (built;
+  bukc under `src/Buk.Compiler/bin/Release/net10.0/win-x64`). Base snapshot of the shared scope:
+  `f4-snap-base8f81\snapshot.json`.
+- NEW FIX (commit "structured child start"): RR-10 made callable-holding types relation-carrying, so a
+  trusted `ThreadScope.Spawn` application (`MirStructuredChildStart`, result `ScopedSpawn[E]`) had no fact
+  arm -> MIR062 "inference failed" on every scope spawn (13 stored cases: g1a rr12, g1c wc17/wc18,
+  backlog f14/fx01/fx02, rr09a/b). `factsComposite`/`sourceFactsComposite` now read it like
+  `MirRetainedCallbackStart` (only `work`). Base verdicts restored (fx01/fx02/rr09a/rr09b are accepted
+  wrong code on base too; not G2a's).
+- After snapshot `f4-snap-after2` + compare `f4-compare2.txt` (74 differ): all g2a/listed probes
+  internal or wrong-code -> correct; newly accepted from rejected: ri02 x2 (FR-14),
+  r3-exclusive-after-lock-and-double-store, r3-exclusive-after-lock-relock-while-live,
+  r3-exclusive-var-narrowed-in-place, r3-narrow-var-in-loop (R3 valid controls; need reviewer (a));
+  lost acceptance cl-g1 (known); SEM351->SEM202 on 3 still-rejected cases; t1 LNK006 path noise.
+  No (c) left in the matrix scope.
+- Store run `f4-store` (tests/borrow-matrix, cand2 copy): 1537 = ok 1408 / unsupported 58 /
+  known-failure 71 / 0 internal / 0 wrong / 0 stale. Format clean.
+
+BLOCKING (smoke set + ArchitectureGate, `f4-smoke.log`: 16 failed / 1353 passed; NOT run before on
+this branch, so these predate this finisher):
+1. `SemanticExplanationTests.returned borrow does not authorize a separate parameter store` x11 and
+   `MirBorrowTests.callback return expressions preserve stored parameter origins` x2: "MIR062 relation
+   contract of function was not produced" (lost acceptance). Minimal: `f4-p8\w1.buk`:
+   `func Save(change destination: Holder, borrowed: Span[u8]): Span[u8] { var local = Holder { Saved:
+   borrowed, Count: 0 }; local.Saved = destination.Saved; destination = local; return borrowed; }`.
+   Passes with a `usize` result (`f4-p7\v2`) or without `destination = local` (`v1`), so the result
+   contract plus the destination retention fails (likely `RelationDescriptor.create` on the combined
+   atoms in `MirSummaryScheduler.inferContract`, or result inference None; a Change parameter whose
+   in-place sources include its own entry). Base 8f8132d5 accepts it.
+2. `FactProducerGateTests`: new catch-alls BorrowRecovery `calleeFree`, `callerView`;
+   MirRelationInference `closureFacts` (1), `closureFlows` (3): make the arms explicit; remove the
+   now-unused allowlist entries `changed` (2) and `changesArgument` (1).
+3. `BorrowRelationNativeTests.boundary return loans import into MIR NLL`: "irreducible view summary
+   was admitted".
+4. `NativeIoCopyTests.S03 Writer retention rejection agrees through published capsules`: expects SEM351,
+   gets SEM356 (probably the callable-only option (a)).
+
+Remaining after the fixes: rebuild; rerun smoke+ArchitectureGate; whole corpus (never run on the final
+build); re-snapshot + compare vs `f4-snap-base8f81` if inference changed; one review round; land.
+
 # G2a hand-off 3 (2026-10-01, finisher 2; stopped on a permission denial)
 
 Done by finisher 2 (branch commit after cd7ab072):
