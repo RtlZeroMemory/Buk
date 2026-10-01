@@ -1,0 +1,5 @@
+[package]
+name = "g11bsourcefree"
+kind = "executable"
+root = "."
+entry = "main.buk"

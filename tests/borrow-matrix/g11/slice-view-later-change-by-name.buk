@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202|SEM125
-// known-failure: wrong-code <none> a checked span slice formed in a non-last argument carries no loan of its array into the argument facts or a window (G11 review c F2; backlog first item)
 // BR-60 respelling: a shared slice of an array as a non-last argument; a later argument changes the array by name.
 module Main;
 import Std.Kernel.{Range};

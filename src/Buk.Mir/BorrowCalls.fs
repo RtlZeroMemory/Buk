@@ -407,8 +407,8 @@ module internal BorrowCalls =
             | ValuePassing.PassedArgument(value = nested) -> nested
             | ValuePassing.NoPassingForm -> value
 
-        let passed = checkedPredecessorValue blocks passed |> Option.defaultValue passed
         let passed = snapshotSource ignore snapshots visiting passed
+        let passed = checkedPredecessorValue blocks passed |> Option.defaultValue passed
 
         // A call result's boundary: the one argument source its result relation names
         // for this path.

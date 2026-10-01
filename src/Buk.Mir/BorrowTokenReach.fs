@@ -84,16 +84,23 @@ module internal BorrowTokenReach =
 
     // An element of a fixed array is read through an element view of its own array;
     // that view is not shared access: the element keeps the array's reach.
-    let private elementView blocks (value: MirValue) =
+    let private elementView blocks snapshots (value: MirValue) =
         let elementOperation (value: MirValue) =
             match value.Kind with
             | MirBinary(_, (MirFixedArrayIndex | MirFixedArrayGetChecked | MirFixedArrayGetMutChecked), _) -> true
             | _ -> false
 
-        elementOperation value
-        || (checkedPredecessorValue blocks value |> Option.exists elementOperation)
+        let recovered = snapshotSource ignore snapshots Set.empty value
 
-    let private step typeDefinitions blocks isCopy (value: MirValue) : ReachStep<LocalId, MirValue> =
+        if
+            elementOperation recovered
+            || (checkedPredecessorValue blocks recovered |> Option.exists elementOperation)
+        then
+            Some recovered
+        else
+            None
+
+    let private step typeDefinitions blocks snapshots isCopy (value: MirValue) : ReachStep<LocalId, MirValue> =
         match value.Kind with
         | MirLoadLocal local -> ReachStep.Local local
         // A Shared owner gives shared access to its payload.
@@ -101,8 +108,12 @@ module internal BorrowTokenReach =
         | MirField(receiver, _)
         | MirCasePayload(receiver, _, _, _)
         | MirUnary(_, receiver) ->
-            if sharedView typeDefinitions receiver.Type && not (elementView blocks receiver) then
-                ReachStep.SharedViewRead
+            if sharedView typeDefinitions receiver.Type then
+                match elementView blocks snapshots receiver with
+                // Reach through the original checked element, not its Copy descriptor
+                // local: Copy stores are omitted below, so that local has no reach fact.
+                | Some element -> ReachStep.Through element
+                | None -> ReachStep.SharedViewRead
             else
                 ReachStep.Through receiver
         | MirBinary(left, operation, _) -> binaryStep typeDefinitions left operation
@@ -144,7 +155,7 @@ module internal BorrowTokenReach =
     // Element stores use a materialized MutView address. Follow that address back
     // to its storage, stopping at an ordinary local's own storage (a Copy snapshot
     // has a fresh destination). This uses the same projection steps as reach.
-    let private storageRoots typeDefinitions blocks isCopy instructions =
+    let private storageRoots typeDefinitions valueStep instructions =
         let definitions =
             instructions
             |> List.choose MirInstruction.wholeDefinition
@@ -153,7 +164,7 @@ module internal BorrowTokenReach =
             |> Map.ofList
 
         let rec roots visited (value: MirValue) =
-            match step typeDefinitions blocks isCopy value with
+            match valueStep value with
             | ReachStep.Local local when Set.contains local visited -> []
             | ReachStep.Local local ->
                 local
@@ -211,6 +222,8 @@ module internal BorrowTokenReach =
             |> Map.ofList
 
         let instructions = function'.Blocks |> List.collect _.Instructions
+        let snapshots = snapshotSources ignore function'
+        let valueStep = step typeDefinitions blocks snapshots isCopy
 
         let locals =
             instructions
@@ -235,7 +248,7 @@ module internal BorrowTokenReach =
         // exact store occurrence's authenticated aggregate-retirement proof. A later
         // retirement elsewhere in the body cannot authorize an earlier projection read.
         let transferMoves (value: MirValue) =
-            match step typeDefinitions blocks isCopy value with
+            match valueStep value with
             | ReachStep.RetiringTransfer _ -> true
             | ReachStep.Local _
             | ReachStep.Through _
@@ -245,7 +258,7 @@ module internal BorrowTokenReach =
 
         let localTypes = localTypes function'
 
-        let roots = storageRoots typeDefinitions blocks isCopy instructions
+        let roots = storageRoots typeDefinitions valueStep instructions
 
         { Holder =
             fun local ->
@@ -286,12 +299,12 @@ module internal BorrowTokenReach =
             // A copied value cannot contain a MoveOnly write token. Its destination
             // storage is independent even when read-only descriptors retain backing.
             |> List.filter (fun store -> not (isCopy store.Value.Type))
-          Step = step typeDefinitions blocks isCopy
+          Step = valueStep
           // A raw field or case-payload projection; a token local read in place is a
           // whole-local reborrow or a move, which the loans and moves decide.
           HeldToken =
             fun value ->
-                match step typeDefinitions blocks isCopy value with
+                match valueStep value with
                 | ReachStep.Local _ -> false
                 | ReachStep.Through _
                 | ReachStep.RetiringTransfer _
@@ -391,16 +404,13 @@ module internal BorrowTokenReach =
 
         let localTypes = localTypes function'
 
-        let blocks =
-            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
-
         // The place a value reads in place, through its derivations (a subslice reads
         // its operand's place).
         let rec readPlace (value: MirValue) =
             match BorrowPlaces.place typeDefinitions [] value with
             | Some place -> Some place
             | None ->
-                match step typeDefinitions blocks isCopy value with
+                match view.Step value with
                 | ReachStep.Through inner -> readPlace inner
                 | ReachStep.Local _
                 | ReachStep.RetiringTransfer _

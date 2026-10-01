@@ -1,0 +1,5 @@
+[package]
+name = "g11bidentity"
+kind = "executable"
+root = "."
+entry = "main.buk"
