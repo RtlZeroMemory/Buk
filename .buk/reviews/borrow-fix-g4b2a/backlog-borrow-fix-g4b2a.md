@@ -1,0 +1,12 @@
+# Backlog: G4B2A / BORROW-FIX-G4B2A (non-blocking review findings, one line each)
+
+- Precision: n9 `Wrap(.Some(take arr))` with a live view is rejected (fail-closed, coordinator ruling); following a call result back to an argument's Take would restore it. (coordinator ruling; review-a-rules.md)
+- Precision: other lost acceptances of the same mechanism: c3 (holder captured by a closure, view read before the call), m3 (store through a MutView, owner alive), n14 / p05 (holder moved into an outer holder with a live view), p01 and p13 (fixed-array literal, alone or in a product, with a live view). (review-c-tests.md F1, review-b-code.md F3)
+- Precision: the movedBackings fallback ignores program order and owner identity (an unresolved access reaches every stably moved array of the body). (review-b-code.md F5)
+- Precision: a closure capture is over-approximated (every place a capture value names); an invoke-as-owner-access model would keep c3 accepted. (review-a-rules.md F1)
+- Diagnostics: n11, y15, y17 and corpus/fail/memory-safety/owner-replace-live-span now name "the borrowed place" instead of the local and lose the "declared here" span. (review-c-tests.md F3)
+- Tests: pin the base wrong code this slice fixes but no case covers: p04, p08, p10, p14, p17, q18-q21 (probes in F:\Buk-worktrees\borrow-fix-g4b2a-scratch\review-c-probes\). (review-c-tests.md F2)
+- Code: storesReaching returns a 5-tuple with adjacent bools (also spelled in BorrowModel.fs and MirBorrow.fs); make it a record. (review-b-code.md F5)
+- Code: stable moves are matched by structural MirValue equality; identity or position would be more robust. (review-b-code.md F5)
+- Pre-existing ICEs (base too): MIR056 `let b = h.A; h.A = Make(); DropA(take b)` (review-a v3\p12); MIR061 closure calling Create with a lambda then a later Create (v5\c3d); MIR019 Box[OwnedArray]/Box[H].Create(take ...) (v6\b1-b5, likely BOX-TAKE-PAYLOAD-001). (review-a-rules.md F3, review-b-code.md F4)
+- Owner creation with an aggregate payload in a terminator argument (Box[H].Create(H { A: take arr })) is now a move where it happens; recheck once MIR019 is fixed. (review-b-code.md F4)

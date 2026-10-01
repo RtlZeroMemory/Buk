@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// WC-13 (review a F1): a closure that captures the holder replaces h.A when called; the body shows no access of h there, so an
+// owner a closure captures is not followed and the array's move into it moves its backing (reading the view after is a use after free).
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: OwnedArray[i32]; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32 { var arr = Make(in: storage); let v = arr.AsSpan(); var h = H { A: take arr }; var set: scoped func change() = || { h.A = Make(in: storage); }; set(); return Head(v); }

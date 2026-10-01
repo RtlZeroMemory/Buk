@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// WC-13 fail-closed (a lost acceptance): the owner stays alive, but a store through a MutView is not followed, so the array's move
+// into it moves its backing while the view is still read.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: OwnedArray[i32]; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32 { var hs: [H; 1] = [H { A: Make(in: storage) }]; var arr = Make(in: storage); let v = arr.AsSpan(); var ms = hs.AsMutableSpan(); let item = match ms.GetMutChecked(0) { .Some(x) => x, .None => trap, }; item.A = arr; return Head(v); }

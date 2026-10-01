@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: reject SEM202
-// known-failure: wrong-code <none> the move of the array is not followed through this holder (WC-13 class, G4B2)
 // WC-13 class: the loans of an owned array backing must follow the array through every holder (review finding).
 module Main;
 import Std.Kernel.{Rejected};

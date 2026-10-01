@@ -161,7 +161,7 @@ module internal BorrowModel =
           ReachingStores:
               Dictionary<
                   FunctionId * PointId * LocalId * PlaceProjection list,
-                  (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list
+                  (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list * bool
                >
           BorrowTypes: Set<TypeId>
           CallableTypes: Set<TypeId>

@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// WC-13 valid neighbour: the view is read while the holder that owns the array is still alive.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct HO { A: Option[OwnedArray[i32]]; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32 { var arr = Make(in: storage); let v = arr.AsSpan(); var h = HO { A: .Some(take arr) }; return Head(v); }

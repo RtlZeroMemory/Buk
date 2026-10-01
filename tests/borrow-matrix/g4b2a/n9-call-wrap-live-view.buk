@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// WC-13 fail-closed (a lost acceptance, coordinator ruling): a move into a call argument moves the array's backing where it happens,
+// because the call result is not followed back to the array; a view still read after the call is rejected.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func Wrap(take o: Option[OwnedArray[i32]]): Option[OwnedArray[i32]] { return o; }
+export func Main(in storage: Allocator): i32 { var arr = Make(in: storage); let v = arr.AsSpan(); let o = Wrap(Option[OwnedArray[i32]].Some(take arr)); return Head(v); }

@@ -112,7 +112,7 @@ Owner lines are at `4a212765` and move with edits; the Claude report's table
 | WC-07 | a generic conformance's inherent `Next` states a borrow while the slot says `.Independent`: admitted | B | `BL/s1a-p19` | `MirSummaryScheduler.refinementViolations` looks up only owned bodies and templates | G2b | open |
 | WC-09 | a generic `Box[T]`/`Shared[T]` with a MustDrop `T` loses the obligation | B | `BL/fx03` | `OwnershipObligations` at instantiation | G3 | open |
 | WC-12 | a field moved into an aggregate literal (`Keep(Outer { B: o.B, N: 2 })`) double-reclaims | B | `BL/fx08` | binder aggregate-literal fields (RR-01's root) | G4a | fixed: `2c62dbd8`; G4a/G9 cases pass on main (87/87) |
-| WC-13 | an owned array moved into an `Option` payload drops a live view's loan | B | `BL/fx09` | loans follow a moved owner (D-3 follow-up), `MirLowering.transferOwnedLocal` | G4b, G4B2 | partly fixed (G4b: union case payload, `fx09` is SEM202); the class stays open: struct fields, stores and temporaries are 13 marked wrong-code cases under `tests/borrow-matrix/g4b` (accepted on the base too), rest G4B2 |
+| WC-13 | an owned array moved into an `Option` payload drops a live view's loan | B | `BL/fx09` | loans follow a moved owner (D-3 follow-up), `MirLowering.transferOwnedLocal` | G4b, G4B2A, G4B2C | fixed (G4b: union case payload, `fx09`; G4B2A: struct fields, stores, temporaries, Change passes, closure captures and MutView stores, the 13 g4b cases and `tests/borrow-matrix/g4b2a`), except an explicit `IntoIter` local dropped before the view is read (`g4b2a/i2`, marked, G4B2C) |
 
 ### 2.2 P2: internal errors
 

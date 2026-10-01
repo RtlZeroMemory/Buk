@@ -1,0 +1,7 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// WC-13 (review a F1): a closure that captures the owning option sets it to .None when called; reading the view after is a use after free.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32 { var arr = Make(in: storage); let v = arr.AsSpan(); var o = Option[OwnedArray[i32]].Some(take arr); var clear: scoped func change() = || { o = .None; }; clear(); return Head(v); }

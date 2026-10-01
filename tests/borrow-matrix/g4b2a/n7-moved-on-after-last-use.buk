@@ -1,0 +1,8 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// WC-13 valid neighbour: the owning option moves on and is dropped after the view's last use.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func DropO(take o: Option[OwnedArray[i32]]) { }
+export func Main(in storage: Allocator): i32 { var arr = Make(in: storage); let v = arr.AsSpan(); let o = Option[OwnedArray[i32]].Some(take arr); let k = Head(v); let p = o; DropO(take p); return k; }

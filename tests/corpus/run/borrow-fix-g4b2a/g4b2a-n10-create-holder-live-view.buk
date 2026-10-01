@@ -1,0 +1,8 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// WC-13 valid neighbour: an array created in the body moves into a holder and the view is read while the holder lives.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: OwnedArray[i32]; }
+export func Main(in storage: Allocator): i32 { var arr = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; let v = arr.AsSpan(); let h = H { A: take arr }; return Head(v); }

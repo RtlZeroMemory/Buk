@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// WC-13 valid neighbour: the array moves into a fixed-array element after the view's last use.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func DropF(take f: [OwnedArray[i32]; 1]) { }
+export func Main(in storage: Allocator): i32 { var arr = Make(in: storage); let v = arr.AsSpan(); let k = Head(v); let f: [OwnedArray[i32]; 1] = [take arr]; DropF(take f); return k; }

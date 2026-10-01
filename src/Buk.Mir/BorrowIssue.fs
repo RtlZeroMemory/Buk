@@ -1306,7 +1306,7 @@ module internal BorrowIssue =
             if Set.contains local seen then
                 None
             else
-                let definitions, unknown, incoming, mutations =
+                let definitions, unknown, incoming, mutations, _ =
                     storesReaching recovery graph at local []
 
                 if unknown || not mutations.IsEmpty then

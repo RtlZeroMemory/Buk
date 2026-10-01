@@ -223,7 +223,7 @@ module internal BorrowForwarding =
         match entered with
         | [] -> true
         | _ ->
-            let definitions, unknown, incoming, _ =
+            let definitions, unknown, incoming, _, _ =
                 storesReaching recovery (graphFor function') at root []
 
             unknown

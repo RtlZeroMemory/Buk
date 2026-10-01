@@ -1070,18 +1070,161 @@ module internal BorrowAccesses =
                 | _ -> true)
             |> List.map fst
 
+    // The locals a closure of the body captures, in any mode: calling the closure can
+    // replace or release them where the body shows no access of them, so an owner stored
+    // in one is not followed (stableBackingMoves, WC-13). Every place a capture value
+    // names counts, nested ones included (an over-approximation, fail-closed).
+    let private closureCapturedLocals typeDefinitions (values: MirValue list) =
+        let place = place typeDefinitions
+
+        let rec roots (value: MirValue) =
+            (place [] value |> Option.map _.Root |> Option.toList)
+            @ (MirValue.children value |> List.collect roots)
+
+        let rec captured (value: MirValue) =
+            let nested = MirValue.children value |> List.collect captured
+
+            match value.Kind with
+            | MirClosedThunk(_, captures, _, _, _) -> (captures |> List.collect (snd >> roots)) @ nested
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirInt32Constant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirLoadLocal _
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirTransfer _
+            | MirPass _
+            | MirCall _
+            | MirCallableCall _
+            | MirInterfaceCall _
+            | MirOpaquePack _
+            | MirErasedPack _
+            | MirUnary _
+            | MirBinary _
+            | MirAtomicOperation _
+            | MirIntegerNamed _
+            | MirStructuredCallbackScope _
+            | MirProduct _
+            | MirFixedArrayValue _
+            | MirFixedArrayRepeat _
+            | MirField _
+            | MirSumCase _
+            | MirCaseTest _
+            | MirCasePayload _
+            | MirInvokeSuccess _
+            | MirInvokeFailure _
+            | MirAwait _
+            | MirScratchAllocator _ -> nested
+
+        values |> List.collect captured |> Set.ofList
+
     // Moving an owned array moves its descriptor; its heap elements stay where the
-    // loans into them point, so the move neither reads nor moves them.
-    let private movesStableBacking (typeDefinitions: Map<TypeId, MirTypeDefinition>) (operand: MirValue) =
-        Map.tryFind operand.Type typeDefinitions
-        |> Option.exists (fun definition ->
-            match definition.Kind with
-            | MirOwnedArray _ -> true
-            | _ -> false)
+    // loans into them point, so the move neither reads nor moves them, when the owner it
+    // moves into is a stored local or field whose later move, release or replacement
+    // resolves back to the array (addStableOwnerAccesses, WC-13): the array is the value
+    // of a local or field store, or a component of a product or case value stored there,
+    // and the store's root is a local no closure captures, written directly (not through
+    // a MutView, whose referent's owner storesReaching does not see). These transfers,
+    // each with the array it moves, are the instruction's stable backing moves. Every
+    // other move of an array (a call argument, a result, a fixed-array element, a
+    // temporary, a captured or viewed owner) moves its backing where it happens.
+    let private stableBackingMoves
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (captured: Set<LocalId>)
+        (instruction: MirInstruction option)
+        =
+        let hasKind isKind (typeId: TypeId) =
+            Map.tryFind typeId typeDefinitions
+            |> Option.exists (fun definition -> isKind definition.Kind)
+
+        let ownedArray (operand: MirValue) =
+            operand.Type
+            |> hasKind (fun kind ->
+                match kind with
+                | MirOwnedArray _ -> true
+                | _ -> false)
+
+        let viewed (path: (TypeId * FieldId) list) =
+            path
+            |> List.exists (fun (owner, _) ->
+                owner
+                |> hasKind (fun kind ->
+                    match kind with
+                    | MirMutView _ -> true
+                    | _ -> false))
+
+        let rec moves (value: MirValue) =
+            match value.Kind with
+            | MirTransfer(true, _, operand) when ownedArray operand -> [ value, operand ]
+            | MirProduct(_, fields) -> fields |> List.collect (snd >> moves)
+            | MirSumCase(_, _, payload) -> payload |> List.collect moves
+            | MirOpaquePack(_, nested) -> moves nested
+            // A consuming iterator keeps the array's descriptor (`for x in take a`): the
+            // iterator local owns the backing until its cleanup at the function exit, and
+            // stableOwnerSources resolves the local to itself (its stored value is opaque).
+            | MirUnary((MirListIntoIter | MirSmallListIntoIter), nested) -> moves nested
+            // Not followed: the array moves where the value is evaluated.
+            | MirTransfer _
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirInt32Constant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirLoadLocal _
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirPass _
+            | MirCall _
+            | MirCallableCall _
+            | MirClosedThunk _
+            | MirInterfaceCall _
+            | MirErasedPack _
+            | MirUnary _
+            | MirBinary _
+            | MirAtomicOperation _
+            | MirIntegerNamed _
+            | MirStructuredCallbackScope _
+            | MirFixedArrayValue _
+            | MirFixedArrayRepeat _
+            | MirField _
+            | MirCaseTest _
+            | MirCasePayload _
+            | MirInvokeSuccess _
+            | MirInvokeFailure _
+            | MirAwait _
+            | MirScratchAllocator _ -> []
+
+        match instruction with
+        | Some(MirStoreLocal(root, value)) when not (Set.contains root captured) -> moves value
+        | Some(MirStoreField(root, path, value)) when not (Set.contains root captured) && not (viewed path) ->
+            moves value
+        | Some(MirStoreLocal _)
+        | Some(MirStoreField _)
+        | Some(MirDeclareLocal _)
+        | Some(MirSnapshotLocal _)
+        | Some(MirEvaluate _)
+        | Some(MirRegisterCleanup _)
+        | Some(MirRunCleanups _)
+        | Some(MirRetireLocal _)
+        | Some(MirStorageDead _)
+        | Some(MirStorageReclaim _)
+        | Some(MirCancellationSnapshot _)
+        | Some(MirSuspendPoint _)
+        | Some(MirReserveArgument _)
+        | Some(MirReleaseArgument _)
+        | None -> []
 
     // Metadata extraction does not read a container's borrowed elements. Reads
     // needed to obtain a descriptor (calls or view dereferences) still count.
-    let private readValuePlaces (accessPass: AccessPass) =
+    let private readValuePlaces (accessPass: AccessPass) (stableMoves: (MirValue * MirValue) list) =
         let typeDefinitions = accessPass.Origins.Boundary.Calls.Definitions
         // The success value of a checked element access is a copy: the element was
         // read where the check ran (fixedArrayReadAccess), so a later use of that
@@ -1089,11 +1232,11 @@ module internal BorrowAccesses =
         let place = place typeDefinitions
         let directCall = directCall accessPass.Origins.Boundary
         let readArguments = readArguments accessPass
-        let movesStableBacking = movesStableBacking typeDefinitions
 
         let rec readValuePlaces (value: MirValue) =
             match value.Kind with
-            | MirTransfer(true, _, operand) when movesStableBacking operand -> descriptorReads operand
+            | MirTransfer(true, _, operand) when stableMoves |> List.exists (fst >> (=) value) ->
+                descriptorReads operand
             | MirUnary((MirStringByteCount | MirSpanCount | MirMutableSpanCount | MirFixedArrayCount | MirListCount | MirListCapacity | MirListIsEmpty),
                        operand) -> descriptorReads operand
             | _ ->
@@ -1244,9 +1387,9 @@ module internal BorrowAccesses =
         | MirAwait _
         | MirScratchAllocator _ -> None
 
-    let internal addReadAccesses (accessPass: AccessPass) pointId terminatorCall roots =
+    let internal addReadAccesses (accessPass: AccessPass) stableMoves pointId terminatorCall roots =
         let readArguments = readArguments accessPass
-        let readValuePlaces = readValuePlaces accessPass
+        let readValuePlaces = readValuePlaces accessPass stableMoves
         let accesses = accessPass.Accesses
 
         // A terminator call's roots are its arguments.
@@ -1299,7 +1442,7 @@ module internal BorrowAccesses =
 
     // A retiring transfer moves its place (D-3): `let n = m`, a struct, tuple
     // or case field, an assignment or a return take the value away as `take m`.
-    let private addTransferAccess (rules: CallAccessRules) pointId (value: MirValue) =
+    let private addTransferAccess (rules: CallAccessRules) stableMoves pointId (value: MirValue) =
         let typeDefinitions = rules.Pass.Origins.Boundary.Calls.Definitions
         let place = place typeDefinitions
         let accesses = rules.Pass.Accesses
@@ -1312,7 +1455,7 @@ module internal BorrowAccesses =
                     { Point = pointId
                       Place = source
                       Kind = MoveAccess })
-        | MirTransfer(true, _, operand) when not (movesStableBacking typeDefinitions operand) ->
+        | MirTransfer(true, _, operand) when not (stableMoves |> List.exists (fst >> (=) value)) ->
             place [] operand
             |> Option.iter (fun source ->
                 accesses.Add
@@ -1464,9 +1607,9 @@ module internal BorrowAccesses =
         | MirScratchAllocator _ -> ()
 
     // The accesses one evaluated value makes where it is evaluated.
-    let private addValueAccesses (rules: CallAccessRules) pointId (value: MirValue) =
+    let private addValueAccesses (rules: CallAccessRules) stableMoves pointId (value: MirValue) =
         addOperatorAccesses rules pointId value
-        addTransferAccess rules pointId value
+        addTransferAccess rules stableMoves pointId value
         addCallAndCaptureAccesses rules pointId value
 
     let private addTerminatorAccesses (rules: CallAccessRules) pointId terminator terminatorCall =
@@ -1625,6 +1768,18 @@ module internal BorrowAccesses =
         | Some(MirSuspendPoint _)
         | None -> ()
 
+    // The stable backing moves of one instruction of the body, against the locals the
+    // body's closures capture.
+    let private bodyStableBackingMoves (accessPass: AccessPass) =
+        let typeDefinitions = accessPass.Origins.Boundary.Calls.Definitions
+
+        let captured =
+            accessPass.Entries
+            |> List.collect (fun (_, _, _, roots) -> roots |> List.collect values)
+            |> closureCapturedLocals typeDefinitions
+
+        stableBackingMoves typeDefinitions captured
+
     // Every entry's suspension demands, reads, value, terminator and instruction
     // accesses, in entry order.
     let private addEntryAccesses
@@ -1636,28 +1791,31 @@ module internal BorrowAccesses =
         let terminatorCall = terminatorCall accessPass.Origins.Boundary
         let plannedSuspensions = plannedSuspensions accessPass
 
+        let stableBackingMoves = bodyStableBackingMoves accessPass
+
         for pointId, _, instruction, roots in accessPass.Entries do
             addSuspensionDemands accessPass plannedSuspensions pointId instruction
 
             let terminator = entryTerminator accessPass pointId instruction
             let terminatorCall = terminatorCall terminator
+            let stableMoves = stableBackingMoves instruction
 
-            addReadAccesses accessPass pointId terminatorCall roots
+            addReadAccesses accessPass stableMoves pointId terminatorCall roots
 
             for value in roots |> List.collect values do
-                addValueAccesses rules pointId value
+                addValueAccesses rules stableMoves pointId value
 
             addTerminatorAccesses rules pointId terminator terminatorCall
             addInstructionAccesses accessPass scopedInitializers loanUses pointId instruction
 
     // An access of a stable owner also accesses the owned sources it reaches; a move
     // of a claim's only source releases that claim's shared backing. The payload an
-    // owner creation takes (Box.Create, Shared.Create) reaches none: its stable backing
-    // follows it into the new owner as it follows an owned array into an aggregate
-    // literal (addTransferAccess), and a later release, replacement or write through
-    // that owner resolves to the same source (stableOwnerSources) and meets the loan
-    // there. Every other move (a binding, an aggregate or case field, a collection
-    // element, a call) still reaches the sources: their owners are not all resolved.
+    // owner creation takes (Box.Create, Shared.Create) reaches none: a later release,
+    // replacement or write through the new owner resolves to the same source
+    // (stableOwnerSources) and meets the loan there. Every other move (a binding, an
+    // aggregate or case field, a collection element, a call) still reaches the sources:
+    // their owners are not all resolved. An owned array moved as a call argument, an
+    // owner creation's included, moves its backing there (stableBackingMoves).
     let private addStableOwnerAccesses (accessPass: AccessPass) =
         let origins = accessPass.Origins
         let recovery = accessPass.Recovery
@@ -1682,6 +1840,18 @@ module internal BorrowAccesses =
             stableOwnerPaths typeDefinitions accessFacts.StableOwnerTypes recovery.Problem accessFacts.OwnerPaths
 
         let stableOwnerSources = stableOwnerSources recovery accessFacts.RepeatedAllocations
+        let place = place typeDefinitions
+        let stableBackingMoves = bodyStableBackingMoves accessPass
+
+        // An owner access that does not resolve to its sources (the holder was changed
+        // by a call or a callback, or reached from an unresolved store) may reach any
+        // array a stable backing move put into an owner: it accesses them all (fail-closed).
+        let movedBackings =
+            accessPass.Entries
+            |> List.collect (fun (_, _, instruction, _) -> stableBackingMoves instruction)
+            |> List.choose (snd >> place [])
+            |> List.distinct
+
         let originalAccesses = accesses |> Seq.toList
         let ownerCreationPayloads = accessPass.OwnerCreationPayloads
         let sharedBackingReleases = ResizeArray<PointId * Place * Place * BackingId>()
@@ -1727,7 +1897,10 @@ module internal BorrowAccesses =
                         for source in sources do
                             if source <> access.Place then
                                 accesses.Add { access with Place = source }
-                    | None -> ()
+                    | None ->
+                        for source in movedBackings do
+                            if source <> access.Place then
+                                accesses.Add { access with Place = source }
             | None -> ()
 
         sharedBackingReleases

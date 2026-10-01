@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// WC-13: a callee replaces h.A through `change h` (freeing the array the view borrows); reading the view after is a use after free.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: OwnedArray[i32]; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func Swap(change h: H, take b: OwnedArray[i32]) { h.A = b; }
+func DropH(take h: H) { }
+export func Main(in storage: Allocator): i32 { var arr = Make(in: storage); let v = arr.AsSpan(); var h = H { A: take arr }; Swap(change h, Make(in: storage)); let k = Head(v); DropH(take h); return k; }

@@ -1,0 +1,8 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// WC-13 valid neighbour: an `is not` pattern takes the array out of its owner after the view's last use.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func DropA(take a: OwnedArray[i32]) { }
+export func Main(in storage: Allocator): i32 { var arr = Make(in: storage); let v = arr.AsSpan(); let o = Option[OwnedArray[i32]].Some(take arr); let k = Head(v); if o is not .Some(a) { return 0; } DropA(take a); return k; }

@@ -435,7 +435,7 @@ type BorrowRelationTests() =
 
         let at = point 9
 
-        BorrowAccesses.addReadAccesses pass at None [ value ]
+        BorrowAccesses.addReadAccesses pass [] at None [ value ]
 
         Assert.Equal(1, accesses.Count)
 

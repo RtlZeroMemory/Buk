@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// WC-13 valid neighbour of m1 to m3: the view's last use is before the store through the MutView.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: OwnedArray[i32]; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func DropHs(take hs: [H; 1]) { }
+export func Main(in storage: Allocator): i32 { var hs: [H; 1] = [H { A: Make(in: storage) }]; var arr = Make(in: storage); let v = arr.AsSpan(); let k = Head(v); var ms = hs.AsMutableSpan(); let item = match ms.GetMutChecked(0) { .Some(x) => x, .None => trap, }; item.A = arr; DropHs(take hs); return k; }

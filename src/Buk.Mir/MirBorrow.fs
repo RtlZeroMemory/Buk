@@ -214,7 +214,7 @@ module internal MirBorrow =
               ReachingStores =
                 Dictionary<
                     FunctionId * PointId * LocalId * PlaceProjection list,
-                    (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list
+                    (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list * bool
                  >()
               BorrowTypes = program.BorrowTypes
               CallableTypes = program.CallableTypes

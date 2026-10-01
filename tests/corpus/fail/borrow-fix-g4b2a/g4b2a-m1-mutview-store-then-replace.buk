@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// WC-13 (review a F2): a store through a MutView writes a referent whose owner (hs) the store does not name, so it is not followed:
+// the array's move moves its backing; replacing hs[0].A and then reading the view is a use after free.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: OwnedArray[i32]; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32 { var hs: [H; 1] = [H { A: Make(in: storage) }]; var arr = Make(in: storage); let v = arr.AsSpan(); var ms = hs.AsMutableSpan(); let item = match ms.GetMutChecked(0) { .Some(x) => x, .None => trap, }; item.A = arr; hs[0].A = Make(in: storage); return Head(v); }

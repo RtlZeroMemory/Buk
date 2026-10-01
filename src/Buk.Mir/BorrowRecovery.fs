@@ -506,6 +506,8 @@ module internal BorrowRecovery =
             let stores = ResizeArray<PointId * MirValue * PlaceProjection list>()
             let mutations = ResizeArray<PointId>()
             let mutable unknown = false
+            // A path that reaches the local's declaration holds no value of it there.
+            let mutable uninitialized = false
             let mutable reachedEntry = false
 
             let previous at =
@@ -568,14 +570,20 @@ module internal BorrowRecovery =
 
                         if not (startsWith path selection) then
                             previous at
-                    | Some(MirDeclareLocal(target, _, _)) when target = local -> unknown <- true
+                    | Some(MirDeclareLocal(target, _, _)) when target = local -> uninitialized <- true
                     | _ -> previous at
+
+            // The stores are all the local's values at `at` (`exact`) unless a path
+            // reaches no store; `exact` also holds when those paths only reach the
+            // local's declaration, where it holds no value.
+            let exact = not unknown && (stores.Count > 0 || reachedEntry || uninitialized)
 
             let result =
                 stores |> Seq.toList,
-                (unknown || (stores.Count = 0 && not reachedEntry)),
+                (unknown || uninitialized || (stores.Count = 0 && not reachedEntry)),
                 reachedEntry,
-                mutations |> Seq.toList
+                mutations |> Seq.toList,
+                exact
 
             reachingStores.Add(key, result)
             result
@@ -766,9 +774,9 @@ module internal BorrowRecovery =
                         { Root = local
                           Projections = selection }
 
-                    let definitions, unknown, incoming, _ = storesReaching graph at local selection
+                    let definitions, _, incoming, _, exact = storesReaching graph at local selection
 
-                    if unknown then
+                    if not exact then
                         None
                     else
                         definitions
@@ -786,7 +794,11 @@ module internal BorrowRecovery =
                         |> Option.map List.distinct
                 | MirInvokeSuccess predecessor -> resolveAllocation visiting fallback selection value predecessor
                 | MirUnary(MirSharedRetain, operand) -> resolve visiting at fallback selection operand
-                | _ -> None
+                // A value the body cannot see into (a call result, an operation) owns
+                // nothing this body moved in (such a move was an argument's own Take): the
+                // local it is stored in is its stable owner, as for an allocation (WC-13).
+                | MirLoadLocal _ -> None
+                | _ -> fallback |> Option.map List.singleton
 
         // An allocation's result is stable backing when it is allocated once and stored
         // into one immutable local; a boxed or retained value resolves its payload.
@@ -814,7 +826,7 @@ module internal BorrowRecovery =
                     resolve visiting (point predecessor block.Instructions.Length) fallback selection argument
                 | _, Some(MirCheckedRefCount(MirSharedRetain, operand, _, _, _)) ->
                     resolve visiting (point predecessor block.Instructions.Length) fallback selection operand
-                | _ -> None
+                | _ -> fallback |> Option.map List.singleton
             | None -> None
 
         resolve Set.empty at None selection root
@@ -910,7 +922,8 @@ module internal BorrowRecovery =
         | MirLoadLocal local ->
             match at with
             | Some point when not (Set.contains (point, local) visiting) ->
-                let definitions, unknown, incoming, mutations = storesReaching graph point local []
+                let definitions, unknown, incoming, mutations, _ =
+                    storesReaching graph point local []
 
                 if unknown || incoming || not mutations.IsEmpty then
                     None
@@ -1248,7 +1261,7 @@ module internal BorrowRecovery =
             for path in paths do
                 push (value, prefix @ path, selection @ path)
         | Some at, _ when not (Set.contains (at, local, selection) visiting) ->
-            let definitions, unknown, incoming, mutations =
+            let definitions, unknown, incoming, mutations, _ =
                 storesReaching recovery.Graph at local selection
 
             if unknown then
