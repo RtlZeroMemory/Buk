@@ -567,11 +567,22 @@ site was lowered as unlent and the callee is planned by address.
   by explanation and API comparison of modules whose bodies may still hold loan
   errors) takes `MirAdmission.checkedContracts`, P6's contract checks alone
   (re-derivation, SEM356/SEM359), and publishes nothing.
-- **Local aliases in inference.** A local stored once stands for its value
-  only when it is immutable, or a `var` that nothing writes in place (no Change
-  pass or capture, no field or element store, no retention call into it); a
-  parameter never does, since its entry value has no store. Element stores
-  resolve nested element addresses to the array's root local.
+- **Local values in inference (G2a).** `MirRelationInference.inferFrom` reads
+  every local through one per-local join (RE1, an upper bound over every path):
+  the origins and facts of all its whole stores (a parameter written in the
+  body starts from its entry value), joined with what the body writes into it
+  in place: field and element stores, retention calls, closure and deferred
+  Change captures, and, for a place passed or captured by Change, any value that
+  place held (`changeWriteFlows`, WC-15). In-place values may land in any part of
+  the local, so they join it unprojected; whole stores project to the read path.
+  A local one of whose values has no origin falls back to its facts. Element
+  stores resolve nested element addresses to the array's root local. A closure
+  literal carries what each capture carries (RR-10), and capture flows join only
+  between captures whose types can carry. A callable-only parameter (a type that
+  can hold a callable but no view or backing) is independent on entry: a
+  supplied callable's environment is not read as a result source (stating that
+  transfer is BA11's), and a callable-only result that carries nothing states no
+  fact, so a slot that states none still covers it.
 - **P5 deviation (S1b).** P5 ports the binder's mode-based access rule to
   MIR, with no fixed point, rather than D1's reading of callee access
   summaries; transitive access-summary narrowing is a precision proposal, not

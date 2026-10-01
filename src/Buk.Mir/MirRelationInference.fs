@@ -347,6 +347,16 @@ module internal MirRelationInference =
             || catalog.AllocationBackedTypes.Contains typeId
             || catalog.CallableTypes.Contains typeId
 
+        // A type that carries relations only through a callable it can hold: a supplied
+        // value of it is independent (only a closure literal carries its captures), and
+        // a result of it that carries none states no fact, as before RR-10, so an
+        // interface slot that states none still covers it.
+        let callableOnly typeId =
+            catalog.CallableTypes.Contains typeId
+            && typeId <> builtins.StringView
+            && not (relationTypes.Contains typeId)
+            && not (catalog.AllocationBackedTypes.Contains typeId)
+
         // A call whose contract describes no result fact leaves a result independent when
         // its type is allocation-backed but holds no view: only a body's inference states
         // that backing, and a template application, an interface slot or a callable type
@@ -497,6 +507,34 @@ module internal MirRelationInference =
                         Path = publicPath parameter.Type whole }
                 | None -> { source with Path = whole }
 
+        // An in-place source that is a view-struct input stands for its view fields: a
+        // value a Change write moved inside it may now sit in any of them, and a view
+        // struct names no storage of its own to borrow (BorrowExports.preciseSource), so
+        // forwarding it whole would weaken its entry loan (WC-15).
+        let inPlaceSources (source: BoundaryPlace) =
+            let viewStruct typeId =
+                match Map.tryFind typeId typeDefinitions with
+                | Some { Kind = MirViewStruct } -> true
+                | _ -> false
+
+            let rec leaves visiting typeId path =
+                checkWork ()
+
+                match Map.tryFind typeId typeDefinitions with
+                | Some definition when viewStruct typeId && not (Set.contains typeId visiting) ->
+                    definition.Fields
+                    |> List.filter (_.Type >> mayCarryRelation Set.empty)
+                    |> List.collect (fun field -> leaves (Set.add typeId visiting) field.Type (path @ [ field.Name ]))
+                | _ -> [ path ]
+
+            BoundarySignature.item function'.HasReceiver source function'.Parameters
+            |> Option.bind (fun parameter -> boundaryType parameter.Type source.Path)
+            |> Option.filter viewStruct
+            |> Option.map (fun typeId ->
+                leaves Set.empty typeId source.Path
+                |> List.map (fun path -> { source with Path = path }))
+            |> Option.defaultValue [ source ]
+
         let opaqueResultTarget target =
             target.Root = ResultRoot
             && (boundaryType function'.ResultType target.Path
@@ -571,9 +609,19 @@ module internal MirRelationInference =
         let writeTokens =
             MirParameterPassing.writeTokens typeDefinitions (function'.Parameters |> List.map _.Type)
 
+        // A callable-only parameter is independent on entry: a supplied callable's
+        // environment is not read as a source of the result (CallableContract.sources;
+        // stating it is BA11's).
+        let independentCallableParameters =
+            function'.Parameters
+            |> List.filter (_.Type >> callableOnly)
+            |> List.map _.LocalId
+            |> Set.ofList
+
         let mutable origins =
             Seq.zip function'.Parameters writeTokens
             |> Seq.indexed
+            |> Seq.filter (fun (_, (parameter, _)) -> not (independentCallableParameters.Contains parameter.LocalId))
             |> mapWithWork checkWork (fun (index, (parameter, writeToken)) ->
                 let root = BoundarySignature.indexRoot function'.HasReceiver index
 
@@ -734,6 +782,13 @@ module internal MirRelationInference =
         let flowTargets = partialFlows |> List.map fst |> Set.ofList
         let parameterLocals = function'.Parameters |> List.map _.LocalId |> Set.ofList
 
+        // An independent callable parameter the body never rewrites holds only its entry
+        // value, which carries nothing.
+        ownedLocals <-
+            Set.difference
+                independentCallableParameters
+                (wholeStores @ inPlaceFlows |> List.map fst |> Set.ofList)
+
         let mutable changed = true
 
         while changed do
@@ -811,7 +866,11 @@ module internal MirRelationInference =
             match place [] value with
             | Some source when incompleteOrigins.Contains source.Root -> None
             | Some source ->
-                let retained = Map.tryFind source.Root retainedOrigins |> Option.defaultValue []
+                let retained =
+                    Map.tryFind source.Root retainedOrigins
+                    |> Option.defaultValue []
+                    |> List.collect (fun (boundary, mode) ->
+                        inPlaceSources boundary |> List.map (fun boundary -> boundary, mode))
 
                 Map.tryFind source.Root joinedOrigins
                 |> Option.bind (fun values ->
@@ -1031,7 +1090,10 @@ module internal MirRelationInference =
                 originProjectionNames source
                 |> Option.map (fun path ->
                     projectFacts target path (whole |> Option.defaultValue [])
-                    @ (inPlace |> Option.defaultValue [] |> List.map (fun origin -> target, origin))
+                    @ (inPlace
+                       |> Option.defaultValue []
+                       |> List.collect (fun (boundary, mode) ->
+                           inPlaceSources boundary |> List.map (fun boundary -> target, (boundary, mode))))
                     |> List.distinct
                     |> List.sort)
                 |> Some
@@ -1552,7 +1614,10 @@ module internal MirRelationInference =
                         result
                         inferredFacts
 
-                inferred
+                if inferredFacts.IsEmpty && callableOnly function'.ResultType then
+                    Some []
+                else
+                    inferred
 
     let inferWithWork
         (checkWork: unit -> unit)
