@@ -1307,7 +1307,8 @@ Look and Change captures through capture loans issued at the store. Every other
 closure literal accesses its captures where it is evaluated (BA2), whatever
 then holds the closure (an argument, a wrapper call or a Runtime Scope child,
 `MirScopeSpawn`, whose direct work completes inside Spawn): a Look capture
-reads its place there, a Change capture writes it and a Take capture moves it,
+reads its place there, a Change capture writes it and a retiring Take capture
+moves it,
 so a loan of the place that is live across that point conflicts, including one
 issued before the call. Captures are per variable: a closure that writes `p.B`
 captures `p` and meets a live view of `p.A`. Guard release kills every

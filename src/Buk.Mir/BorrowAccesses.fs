@@ -1528,9 +1528,9 @@ module internal BorrowAccesses =
         | MirScratchAllocator _ -> ()
 
     // A closure literal's captures access their places where the literal is evaluated
-    // (BA2), whatever then holds the closure: an argument, a stored local, a Runtime
-    // Scope child (MirScopeSpawn) or a wrapper call. A Look capture reads its place, a
-    // Change capture writes it and a Take capture moves it, so a loan of the place live
+    // (BA2), whatever then holds the closure: an argument, a Runtime Scope child
+    // (MirScopeSpawn) or a wrapper call. A Look capture reads its place, a Change
+    // capture writes it and a retiring Take capture moves it, so a loan of the place live
     // across that point meets the capture. Two other owners hold Look and Change
     // captures instead: a structured child's reservation, from its start until the
     // join (addStructuredChildReservations), and the capture loans of a closure stored
@@ -1542,6 +1542,7 @@ module internal BorrowAccesses =
         let directCall = directCall origins.Boundary
         let addThreadCaptureDemands = addThreadCaptureDemands rules.Pass
         let addCallAccesses = addCallAccesses rules
+        let addLentTokenWrite = addLentTokenWrite rules.Pass
 
         let addAccess kind passed =
             place [] passed
@@ -1569,7 +1570,7 @@ module internal BorrowAccesses =
                 // capture loan (BR-80).
                 | MirPass(_, Look, _, _, passed) ->
                     match captureAuthority typeDefinitions Look passed with
-                    | Change when not structuredWork -> addAccess WriteAccess passed
+                    | Change when not structuredWork -> place [] passed |> Option.iter (addLentTokenWrite pointId)
                     | Change -> ()
                     | Look
                     | Take -> captureAccess ReadAccess passed

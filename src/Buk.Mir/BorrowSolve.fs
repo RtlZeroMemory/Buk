@@ -16,6 +16,43 @@ module internal BorrowSolve =
     open BorrowPlaces
     open BorrowAccesses
 
+    // A structured child's loan or reservation lasts until the join, so it meets every
+    // later conflicting event of the body: it is reported once, at its first witnessed
+    // conflict (the lowest point), as one conflict of the program. Only an error with a
+    // witness that becomes a conflict counts (a reservation has no issue to witness).
+    // Errors without a structured loan are always reported. Returns the report filter.
+    let private structuredReports
+        (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
+        (structuredLoans: Set<LoanId>)
+        (solution: RelationSolution)
+        =
+        let errorLoans error =
+            match error with
+            | ConflictingLoans(point, left, right) -> Some(point, [ left; right ])
+            | ConflictingAccess(point, loan, _)
+            | InvalidatedLiveBacking(point, loan, _) -> Some(point, [ loan ])
+            | _ -> None
+
+        let firstStructuredConflict =
+            solution.ConflictWitnesses
+            |> List.filter (fun (_, loan, _) -> issues |> Seq.exists (fun (issue, _) -> issue.Loan = loan))
+            |> List.map (fun (error, _, _) -> error)
+            |> List.distinct
+            |> List.choose errorLoans
+            |> List.collect (fun (point, loans) ->
+                loans
+                |> List.filter structuredLoans.Contains
+                |> List.map (fun loan -> loan, point))
+            |> List.groupBy fst
+            |> List.map (fun (loan, points) -> loan, points |> List.map snd |> List.minBy PointId.value)
+            |> Map.ofList
+
+        fun error ->
+            errorLoans error
+            |> Option.forall (fun (point, loans) ->
+                loans
+                |> List.forall (fun loan -> Map.tryFind loan firstStructuredConflict |> Option.forall ((=) point)))
+
     // Run the one relation solver and translate its ordered errors/witnesses into MIR
     // diagnostics. Loan/carrier order remains the collection order; no second solve or
     // witness search is introduced by this boundary.
@@ -131,40 +168,7 @@ module internal BorrowSolve =
                           ConflictAt = point
                           ConflictLocation = location point })
 
-            // A structured child's loan or reservation lasts until the join, so it meets
-            // every later conflicting event of the body: it is reported once, at its
-            // first conflict (the lowest point), as one conflict of the program.
-            let errorLoans error =
-                match error with
-                | ConflictingLoans(point, left, right) -> Some(point, [ left; right ])
-                | ConflictingAccess(point, loan, _)
-                | InvalidatedLiveBacking(point, loan, _) -> Some(point, [ loan ])
-                | _ -> None
-
-            // Only an error with a witness that becomes a conflict counts (a reservation
-            // has no issue to witness).
-            let witnessed =
-                solution.ConflictWitnesses
-                |> List.filter (fun (_, loan, _) -> issues |> Seq.exists (fun (issue, _) -> issue.Loan = loan))
-                |> List.map (fun (error, _, _) -> error)
-                |> List.distinct
-
-            let firstStructuredConflict =
-                witnessed
-                |> List.choose errorLoans
-                |> List.collect (fun (point, loans) ->
-                    loans
-                    |> List.filter structuredLoans.Contains
-                    |> List.map (fun loan -> loan, point))
-                |> List.groupBy fst
-                |> List.map (fun (loan, points) -> loan, points |> List.map snd |> List.minBy PointId.value)
-                |> Map.ofList
-
-            let reported error =
-                errorLoans error
-                |> Option.forall (fun (point, loans) ->
-                    loans
-                    |> List.forall (fun loan -> Map.tryFind loan firstStructuredConflict |> Option.forall ((=) point)))
+            let reported = structuredReports issues structuredLoans solution
 
             for error, loan, lastUse in solution.ConflictWitnesses do
                 match error with
