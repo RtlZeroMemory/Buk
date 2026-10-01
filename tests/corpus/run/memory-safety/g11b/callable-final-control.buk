@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Range};
+struct H { S:Span[u8]; }
+union U { Empty, Full(Span[u8]), }
+func ReadS(s:Span[u8]):u8 { return match s.GetChecked(0) { .None=>0,.Some(v)=>v, }; }
+func Identity[T](s:Span[T]):Span[T] { return s; }
+func G(change a:[u8;4], s:Span[u8]):i32 { a[0]=7; return i32.From(ReadS(s)); }
+func GT(change a:[u8;4], take s:Span[u8]):i32 { a[0]=7; return i32.From(ReadS(s)); }
+func GH(change a:[u8;4], h:H):i32 { a[0]=7; return i32.From(ReadS(h.S)); }
+func GU(change a:[u8;4], u:U):i32 { a[0]=7; return match u { .Full(s)=>i32.From(ReadS(s)),.Empty=>0, }; }
+func GA(change a:[u8;4], s:[Span[u8];1]):i32 { a[0]=7; return i32.From(ReadS(s[0])); }
+func FS(s:Span[u8], n:u8):i32 { return i32.From(ReadS(s))+i32.From(n); }
+func Start(change c:u8):usize { c=c*10+1; return 0; }
+func Tick(change c:u8):u8 { c=c*10+2; return 0; }
+export func Main():i32 { var a:[u8;4]=[42;4]; var b:[u8;4]=[7;4]; let f:func(change x:[u8;4],s:Span[u8]):i32=G; return f(change b,a.AsSpan()[0..2]); }

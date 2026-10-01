@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result};
+struct Cell { Value: i32; }
+func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; }
+func Run(in storage: Allocator): i32 fails AllocError {
+    var values = List[Cell].Create(3);
+    values.AddReserved(Cell { Value: 1 });
+    values.AddReserved(Cell { Value: 2 });
+    values.AddReserved(Cell { Value: 3 });
+    let indices: [usize; 2] = [2, 0];
+    var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, };
+    Write(selected[0], 20);
+    Write(selected[1], 22);
+    let first = match values.GetChecked(2) { .None => 0, .Some(value) => value.Value, };
+    let second = match values.GetChecked(0) { .None => 0, .Some(value) => value.Value, };
+    return first * 100 + second;
+}
+export func Main(in storage: Allocator): i32 { let n = Run() catch { _ => panic, }; return n - 1980; }
+
