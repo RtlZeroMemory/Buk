@@ -530,10 +530,11 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
         |> fun code -> Assert.Equal(42, code)
 
         // CARRIED-LOAN-CONTAINERS-001: a store of `bytes` into `self`, directly or
-        // through a retaining helper, is Write's retention, which the Writer slot does not
-        // state (SEM356 on the conformance). A store made inside a closure and a failure
-        // payload have no relation to publish, so they stay escapes (SEM351); each
-        // diagnostic names its own function, so the check pins only the quoted name.
+        // through a retaining helper or through a closure's Change capture (G2a: a
+        // closure's captures flow into each other), is Write's retention, which the Writer
+        // slot does not state (SEM356 on the conformance). A failure payload has no
+        // relation to publish, so it stays an escape (SEM351); each diagnostic names its
+        // own function, so the check pins only the quoted name.
         let slotMismatch = "SEM356", "'Write'"
         let escape = "SEM351", "' escapes into"
 
@@ -545,7 +546,7 @@ export func Main(): i32 {{ return Check() catch {{ _ => Failed, }}; }}
                   "i32"
                   "return Retain(change self, bytes);"
                   "func Retain(change destination: Sink, bytes: Span[u8]): usize fails i32 { destination.Saved = bytes; fail FaultCode; }"
-              escape,
+              slotMismatch,
               source
                   "i32"
                   "var replacement = Sink { Saved: self.Saved, Count: InitialCount }; let borrowed = Sink { Saved: bytes, Count: Capacity }; Apply(|| { replacement = borrowed; return InitialCount; }); self = replacement; fail FaultCode;"

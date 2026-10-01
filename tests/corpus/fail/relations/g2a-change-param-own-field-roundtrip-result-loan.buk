@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// Negative neighbour of run/relations/g2a-change-param-own-field-roundtrip: the result
+// borrows `borrowed`, so writing `b` while the result is live is rejected. Exit 7 if
+// accepted.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Save(change destination: Holder, borrowed: Span[u8]): Span[u8]
+{
+    var local = Holder { Saved: borrowed, Count: 0 };
+    local.Saved = destination.Saved;
+    destination = local;
+    return borrowed;
+}
+export func Main(): i32
+{
+    let a: [u8; 3] = [1, 2, 3];
+    var b: [u8; 2] = [4, 5];
+    var holder = Holder { Saved: a.AsSpan(), Count: 0 };
+    let result = Save(change holder, b.AsSpan());
+    b = [9, 9];
+    if result.Count() == 2 { return 7; }
+    return 1;
+}

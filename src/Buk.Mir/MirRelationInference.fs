@@ -68,6 +68,61 @@ module internal MirRelationInference =
         | MirBinary(nested, MirFixedArrayIndex, _) -> rootLocal nested
         | _ -> None
 
+    // How a value's joined origin reads through its operand: a process argument is
+    // static data, a pointer cast, a subview, a raw view or an element address has its
+    // operand's origin, another unary operation has it when the operation backs its
+    // result, and every other form has no operand origin (a transparent borrow or a call
+    // is read after this).
+    type private OperandOrigin =
+        | ProcessArgumentOrigin
+        | SameOrigin of MirValue
+        | UnaryOperandOrigin of MirValue
+        | NoOperandOrigin
+
+    let private operandOrigin (value: MirValue) =
+        match value.Kind with
+        | MirUnary(MirProcessArgument _, _) -> ProcessArgumentOrigin
+        | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source) -> SameOrigin source
+        | MirUnary(_, source) -> UnaryOperandOrigin source
+        | MirBinary(source,
+                    (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex | MirPointerOffset),
+                    _)
+        | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> SameOrigin source
+        | MirBinary _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> NoOperandOrigin
+
     // The root local of a store or a Change pass through an element address: an element
     // assignment lowers the element's address into a MutView local and stores through it
     // (MirLowering, field assignment), so the store lands in the array's root local, as
@@ -102,6 +157,27 @@ module internal MirRelationInference =
 
         elementRoot Set.empty
 
+    // The captures a deferred block registered by an instruction holds; every other
+    // instruction and cleanup registers none.
+    let private deferredCaptures (instruction: MirInstruction) =
+        match instruction with
+        | MirRegisterCleanup(_, MirDeferredThunk(_, captures)) -> captures
+        | MirRegisterCleanup(_,
+                             (MirStaticCleanup _ | MirIntrinsicCleanup _ | MirCallableCleanup _ | MirStaticPlaceCleanup _ | MirIntrinsicPlaceCleanup _ | MirCallablePlaceCleanup _))
+        | MirDeclareLocal _
+        | MirStoreLocal _
+        | MirSnapshotLocal _
+        | MirStoreField _
+        | MirEvaluate _
+        | MirRunCleanups _
+        | MirRetireLocal _
+        | MirStorageDead _
+        | MirReserveArgument _
+        | MirReleaseArgument _
+        | MirStorageReclaim _
+        | MirCancellationSnapshot _
+        | MirSuspendPoint _ -> []
+
     // Change writes (WC-15, BA8): a place a body passes by Change (an argument, a
     // receiver, a closure capture) or lends to a deferred block by Change may come back
     // holding any value it held, in any of its parts: BA8 bounds which values a Change
@@ -112,27 +188,25 @@ module internal MirRelationInference =
         let elementRoot = elementRootOf typeDefinitions function'
 
         let rec passed (value: MirValue) =
-            [ match value.Kind with
-              | MirPass(_, Change, _, _, nested) ->
+            [ match BorrowForms.passing value with
+              | ValuePassing.PassedArgument(_, Change, _, _, nested) ->
                   match rootLocal nested with
                   | Some local -> yield elementRoot local, nested
                   | None -> ()
-              | _ -> ()
+              | ValuePassing.PassedArgument(_, (Look | Take), _, _, _)
+              | ValuePassing.NoPassingForm -> ()
 
               for child in MirValue.children value do
                   yield! passed child ]
 
         [ for block in function'.Blocks do
               for instruction in block.Instructions do
-                  match instruction with
-                  | MirRegisterCleanup(_, MirDeferredThunk(_, captures)) ->
-                      for local, mode, typeId, _ in captures do
-                          if mode = Change then
-                              yield
-                                  local,
-                                  { Kind = MirLoadLocal local
-                                    Type = typeId }
-                  | _ -> ()
+                  for local, mode, typeId, _ in deferredCaptures instruction do
+                      if mode = Change then
+                          yield
+                              local,
+                              { Kind = MirLoadLocal local
+                                Type = typeId }
 
                   yield! MirInstruction.values instruction |> List.collect passed
 
@@ -184,30 +258,69 @@ module internal MirRelationInference =
             match value.Kind with
             | MirClosedThunk(_, captures, _, _, _) ->
                 captures
-                |> List.map (fun (_, captured) ->
-                    let mode =
-                        match captured.Kind with
-                        | MirPass(_, mode, _, _, _) -> mode
-                        | _ -> Look
-
-                    rootLocal captured, mode, captured)
+                |> List.map (fun (_, captured) -> rootLocal captured, BorrowForms.passingMode captured, captured)
                 |> captureFlows
-            | _ -> []
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirInt32Constant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirLoadLocal _
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirTransfer _
+            | MirPass _
+            | MirCall _
+            | MirCallableCall _
+            | MirInterfaceCall _
+            | MirOpaquePack _
+            | MirErasedPack _
+            | MirUnary _
+            | MirBinary _
+            | MirAtomicOperation _
+            | MirIntegerNamed _
+            | MirStructuredCallbackScope _
+            | MirProduct _
+            | MirFixedArrayValue _
+            | MirFixedArrayRepeat _
+            | MirField _
+            | MirSumCase _
+            | MirCaseTest _
+            | MirCasePayload _
+            | MirInvokeSuccess _
+            | MirInvokeFailure _
+            | MirAwait _
+            | MirScratchAllocator _ -> []
 
         [ for block in function'.Blocks do
               for instruction in block.Instructions do
                   match instruction with
                   | MirStoreField(local, _, value) -> yield elementRoot local, value
-                  | MirRegisterCleanup(_, MirDeferredThunk(_, captures)) ->
-                      yield!
-                          captures
-                          |> List.map (fun (local, mode, typeId, _) ->
-                              Some local,
-                              mode,
-                              { Kind = MirLoadLocal local
-                                Type = typeId })
-                          |> captureFlows
-                  | _ -> ()
+                  | MirRegisterCleanup _
+                  | MirDeclareLocal _
+                  | MirStoreLocal _
+                  | MirSnapshotLocal _
+                  | MirEvaluate _
+                  | MirRunCleanups _
+                  | MirRetireLocal _
+                  | MirStorageDead _
+                  | MirReserveArgument _
+                  | MirReleaseArgument _
+                  | MirStorageReclaim _
+                  | MirCancellationSnapshot _
+                  | MirSuspendPoint _ -> ()
+
+                  yield!
+                      deferredCaptures instruction
+                      |> List.map (fun (local, mode, typeId, _) ->
+                          Some local,
+                          mode,
+                          { Kind = MirLoadLocal local
+                            Type = typeId })
+                      |> captureFlows
 
                   for value in MirInstruction.values instruction |> List.collect callValues do
                       yield! closureFlows value
@@ -233,7 +346,8 @@ module internal MirRelationInference =
                       | Some(signature, _, relations, arguments, _) ->
                           yield! callFlows (signature, relations, arguments)
                       | None -> ()
-                  | _ -> () ]
+                  | Some(MirReturn _ | MirFail _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirSmallListAdd _ | MirSmallListSet _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
+                  | None -> () ]
 
     /// A body's retention (BA8), inferred for its contract: a Change parameter keeps
     /// the Take and Look inputs (not write tokens) whose values, or values derived from
@@ -494,7 +608,11 @@ module internal MirRelationInference =
         // A source extended by a callee's boundary path. A source cut at an owner is the
         // whole owner, so a callee path below it is dropped: appending it would name a
         // path the owner lacks (Std.Sync GetOrInit read `self.Ready` through
-        // `self.Value.State`), or, by a coincident name, a narrower one than was lent.
+        // `self.Value.State`), or, by a coincident name, a narrower one than was lent. A path
+        // the parameter's type does not have stops at its longest prefix that it has: a
+        // source that reaches any part of a local (an in-place source, which a whole copy
+        // of the local carries at its root) is not narrowed by a read of a field it lacks,
+        // and a cycle of such reads cannot grow the path without end.
         let extendSource (source: BoundaryPlace) (path: string list) =
             if path.IsEmpty then
                 source
@@ -503,8 +621,14 @@ module internal MirRelationInference =
 
                 match BoundarySignature.item function'.HasReceiver source function'.Parameters with
                 | Some parameter ->
-                    { source with
-                        Path = publicPath parameter.Type whole }
+                    let cut = publicPath parameter.Type whole
+
+                    let named =
+                        [ cut.Length .. -1 .. 0 ]
+                        |> List.map (fun length -> List.take length cut)
+                        |> List.find (fun prefix -> (boundaryType parameter.Type prefix).IsSome)
+
+                    { source with Path = named }
                 | None -> { source with Path = whole }
 
         // An in-place source that is a view-struct input stands for its view fields: a
@@ -522,10 +646,16 @@ module internal MirRelationInference =
 
                 match Map.tryFind typeId typeDefinitions with
                 | Some definition when viewStruct typeId && not (Set.contains typeId visiting) ->
-                    definition.Fields
-                    |> List.filter (_.Type >> mayCarryRelation Set.empty)
-                    |> List.collect (fun field -> leaves (Set.add typeId visiting) field.Type (path @ [ field.Name ]))
-                | _ -> [ path ]
+                    // A view struct without a field that can carry is its own view: it
+                    // stays one source (dropping it would lose its loan).
+                    match definition.Fields |> List.filter (_.Type >> mayCarryRelation Set.empty) with
+                    | [] -> [ path ]
+                    | fields ->
+                        fields
+                        |> List.collect (fun field ->
+                            leaves (Set.add typeId visiting) field.Type (path @ [ field.Name ]))
+                | Some _
+                | None -> [ path ]
 
             BoundarySignature.item function'.HasReceiver source function'.Parameters
             |> Option.bind (fun parameter -> boundaryType parameter.Type source.Path)
@@ -875,17 +1005,13 @@ module internal MirRelationInference =
                 match checkedPredecessorValue blocks value with
                 | Some checkedValue -> joinedOrigin checkedValue
                 | None ->
-                    match value.Kind with
-                    | MirUnary(MirProcessArgument _, _) -> Some []
-                    | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source) ->
-                        joinedOrigin source
-                    | MirUnary(_, source) when operationBacking value |> Option.isSome ->
+                    match operandOrigin value with
+                    | ProcessArgumentOrigin -> Some []
+                    | SameOrigin source -> joinedOrigin source
+                    | UnaryOperandOrigin source when operationBacking value |> Option.isSome ->
                         joinedOrigin source |> Option.bind joinedModes
-                    | MirBinary(source,
-                                (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex | MirPointerOffset),
-                                _)
-                    | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> joinedOrigin source
-                    | _ ->
+                    | UnaryOperandOrigin _
+                    | NoOperandOrigin ->
                         match value with
                         | TransparentBorrow nested -> joinedOrigin nested |> Option.bind joinedModes
                         | _ -> joinedCallValueOrigin value
@@ -1124,7 +1250,41 @@ module internal MirRelationInference =
                         _)
             | MirUnary((MirSpanNext | MirMutableSpanNext | MirListNext), source) ->
                 Some(source, OptionSemanticRoles.payloadPath)
-            | _ -> None
+            | MirUnary _
+            | MirBinary _
+            | MirConstantParameter _
+            | MirScalarConstantRecipe _
+            | MirInt32Constant _
+            | MirInt64Constant _
+            | MirUnsignedConstant _
+            | MirStringConstant _
+            | MirBooleanConstant _
+            | MirUnitConstant
+            | MirLoadLocal _
+            | MirFunctionAddress _
+            | MirInterfaceMethodAddress _
+            | MirTransfer _
+            | MirPass _
+            | MirCall _
+            | MirCallableCall _
+            | MirClosedThunk _
+            | MirInterfaceCall _
+            | MirOpaquePack _
+            | MirErasedPack _
+            | MirAtomicOperation _
+            | MirIntegerNamed _
+            | MirStructuredCallbackScope _
+            | MirProduct _
+            | MirFixedArrayValue _
+            | MirFixedArrayRepeat _
+            | MirField _
+            | MirSumCase _
+            | MirCaseTest _
+            | MirCasePayload _
+            | MirInvokeSuccess _
+            | MirInvokeFailure _
+            | MirAwait _
+            | MirScratchAllocator _ -> None
 
         let payloadTarget (target: BoundaryPlace) path =
             { target with
