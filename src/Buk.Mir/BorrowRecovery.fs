@@ -1194,8 +1194,17 @@ module internal BorrowRecovery =
             // operand that is itself a compiler-known view evaluated here (the
             // span of `(change array)[a..b]`) already is that one borrow of its
             // source; recording the subslice beside it would lend the source
-            // twice from one evaluation.
-            if (compilerKnownLoan operand).IsNone then
+            // twice from one evaluation. That operand may reach the subslice
+            // through a pass, a transfer or a checked predecessor (IE-19:
+            // `(change (change values)[0..3])[1..2]`).
+            let rec evaluated (operand: MirValue) =
+                match checkedPredecessorValue context.Blocks operand, operand.Kind with
+                | Some checkedValue, _ -> evaluated checkedValue
+                | None, MirPass(_, _, _, _, nested)
+                | None, MirTransfer(_, _, nested) -> evaluated nested
+                | None, _ -> operand
+
+            if (compilerKnownLoan (evaluated operand)).IsNone then
                 found.Add(value, prefix, selection, recoveredAt fallback at)
 
             push (operand, prefix, selection)
@@ -1291,7 +1300,11 @@ module internal BorrowRecovery =
 
             for mutationPoint in mutations do
                 recoverCallbackStores recovery local (prefix, selection, at, fallback, visiting) mutationPoint
-        | _ -> found.Add(value, prefix, selection, recoveredAt fallback at)
+        // A revisit of the same load along a definition cycle (a loop that narrows the
+        // local) adds no origin: the first visit already follows every reaching
+        // definition (FR-14).
+        | Some _, _ -> ()
+        | None, _ -> found.Add(value, prefix, selection, recoveredAt fallback at)
 
     // A closure invoked at a mutation point that stores into the local through a
     // Change capture carries, into the local, what the callee's parameter holds at
@@ -1308,6 +1321,41 @@ module internal BorrowRecovery =
         let recoveryProblem = context.Problem
         let activeFunctions = recovery.ActiveFunctions
         let pending = recovery.Pending
+        let compilerKnownLoan = compilerKnownLoan context.Boundary.Calls.Definitions
+
+        // A compiler-known view the callee took of a capture it holds (`(change right)[0..1]`
+        // in a closure capturing `change right`) is, in the caller, the same view of the
+        // captured value. A view whose other operand names a callee value (a local, a call
+        // result) cannot move to the caller.
+        let callerView (calleeGraph: BorrowStoreGraph) (captureMap: Map<LocalId, MirValue>) (origin: MirValue) =
+            let rec captured (operand: MirValue) =
+                match checkedPredecessorValue calleeGraph.BlocksById operand, operand.Kind with
+                | Some checkedValue, _ -> captured checkedValue
+                | None, MirPass(_, _, _, _, nested)
+                | None, MirTransfer(_, _, nested) -> captured nested
+                | None, MirLoadLocal local -> Map.tryFind local captureMap
+                | None, _ -> None
+
+            let rec calleeFree (value: MirValue) =
+                match value.Kind with
+                | MirLoadLocal _
+                | MirInvokeSuccess _
+                | MirInvokeFailure _
+                | MirScratchAllocator _ -> false
+                | _ -> MirValue.children value |> List.forall calleeFree
+
+            match compilerKnownLoan origin, origin.Kind with
+            | Some _, MirUnary(operation, operand) ->
+                captured operand
+                |> Option.map (fun capture ->
+                    { origin with
+                        Kind = MirUnary(operation, capture) })
+            | Some _, MirBinary(operand, operation, other) when calleeFree other ->
+                captured operand
+                |> Option.map (fun capture ->
+                    { origin with
+                        Kind = MirBinary(capture, operation, other) })
+            | _ -> None
 
         for target, captures in recovery.Graph.Environments[mutationPoint] do
             match Map.tryFind target context.Boundary.Calls.Functions with
@@ -1377,8 +1425,28 @@ module internal BorrowRecovery =
                                                     Set.add (at, local, selection) visiting
                                                 )
                                             | _ ->
-                                                RecoveryProblem.set recoveryProblem
-                                                <| Some "MIR061 callback store origin is not admitted"
+                                                match callerView calleeGraph captureMap origin with
+                                                | Some view ->
+                                                    pending.Push(
+                                                        view,
+                                                        prefix,
+                                                        originSelection @ suffix,
+                                                        Some mutationPoint,
+                                                        fallback,
+                                                        Set.add (at, local, selection) visiting
+                                                    )
+                                                | None ->
+                                                    // An origin the caller cannot name (a view
+                                                    // of a callee-local value, or of a capture
+                                                    // through a computed operand) fails closed as
+                                                    // the escape it may be.
+                                                    RecoveryProblem.setRule
+                                                        recoveryProblem
+                                                        (BorrowRecoveryFacts.violation
+                                                            context
+                                                            BorrowedResultEscape
+                                                            (BorrowRecoveryFacts.locationOf context mutationPoint))
+                                                        "MIR061 callback store origin is not admitted"
                                         | None -> ()
                             | None -> ()
                     | _ -> ()

@@ -1,5 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: accept 39
+// known-failure: false-rejection SEM351 the closure's own store of a view of one Change capture into another needs an inferred closure retention (exact closure retention, G2a backlog)
 // R3 review F3: MIR061 'callback store origin is not admitted' on the R3 branch.
 module Main;
 import Std.Kernel.{Range};

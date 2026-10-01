@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// A callable parameter that captured a borrow is stored into a returned struct: the
+// caller's transfer reading keeps the closure's loan of `a` on the result. Exit 7 if
+// accepted.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { F: func(): u8; }
+func Wrap(take f: func(): u8): Holder { return Holder { F: take f }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let s = a.AsSpan();
+    let c: func(): u8 = [copy s] || ReadS(s);
+    let h = Wrap(take c);
+    a[0] = 7;
+    let g = h.F;
+    return i32.From(g());
+}
