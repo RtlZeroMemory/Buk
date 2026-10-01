@@ -1,5 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
+// known-failure: false-rejection SEM202 G4B2C's fail-closed rule (coordinator ruling): an aggregate handed on by Take around a token read in place is SEM202 until precise aggregate lending (G4B2B) gives it a reborrow loan
 // A Take holder's token may be given away inside a Take argument.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

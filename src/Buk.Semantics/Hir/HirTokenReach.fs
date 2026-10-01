@@ -43,6 +43,25 @@ module HirTokenReach =
         | HirBinary(_, (HirFixedArrayIndex | HirFixedArrayGetChecked | HirFixedArrayGetMutChecked), _) -> true
         | _ -> false
 
+    // A write token read in place out of a named field of a local (any depth), not out of
+    // a tuple element.
+    let private heldToken typeDefinitions (expression: HirExpression) =
+        let rec heldPlace (value: HirExpression) =
+            match value.Kind with
+            | HirLocal _ -> true
+            | HirField(receiver, _) -> heldPlace receiver
+            | _ -> false
+
+        match expression.Kind with
+        | HirField(receiver, _) ->
+            HirTypeDefinition.writeToken typeDefinitions expression.Type
+            && (match kindOf typeDefinitions receiver.Type with
+                | Some(HirTuple _) -> false
+                | Some _
+                | None -> true)
+            && heldPlace receiver
+        | _ -> false
+
     let private step typeDefinitions isCopy (expression: HirExpression) : ReachStep<LocalId, HirExpression> =
         match expression.Kind with
         | HirLocal local -> ReachStep.Local local
@@ -308,11 +327,16 @@ module HirTokenReach =
           Stores =
             (statementStores @ patternStores)
             |> List.filter (fun store -> not (isCopy store.Value.Type))
-          Step = step typeDefinitions isCopy }
+          Step = step typeDefinitions isCopy
+          // A write token read in place out of a named struct field of a local (MIR's
+          // lendsHeldWriteToken without the whole-local read; tuple elements are
+          // destructured, not lent).
+          HeldToken = heldToken typeDefinitions }
 
-    // A use of a value that the downgrade decides (BorrowTokenReach's uses, at HIR): any
-    // pass of a token and the exclusive MutableSpan operations need write authority.
-    let private tokenUse typeDefinitions isCopy (expression: HirExpression) =
+    // The uses of a value that the downgrade decides (BorrowTokenReach's uses, at HIR): any
+    // pass of a token and the exclusive MutableSpan operations need write authority; a
+    // Take or Change pass is also an escape, of a token too (G4B2C).
+    let private tokenUses typeDefinitions isCopy (expression: HirExpression) =
         let writeToken = HirTypeDefinition.writeToken typeDefinitions
 
         let rec containsToken (value: HirExpression) =
@@ -320,17 +344,27 @@ module HirTokenReach =
             || (HirExpression.children value |> List.exists containsToken)
 
         match expression.Kind with
-        | HirPass(_, _, _, _, passed) when writeToken passed.Type -> Some(TokenUse.Write passed)
-        | HirPass(_, Change, _, _, passed) when containsToken passed -> Some(TokenUse.Write passed)
+        | HirPass(_, mode, _, _, passed) ->
+            let write = writeToken passed.Type || mode = Change && containsToken passed
+
+            // A value that leaves with its holder's authority (BorrowTokenReach's escapes,
+            // at HIR): a Take or Change pass and a failure value. A result is a statement.
+            let escape =
+                match mode with
+                | Take
+                | Change -> not (isCopy passed.Type)
+                | Look -> false
+
+            [ if write then
+                  TokenUse.Write passed
+              if escape then
+                  TokenUse.Escape passed ]
         | HirUnary(HirMutableSpanMut, operand)
         | HirBinary(operand, (HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirMutableSpanGetMutChecked), _)
-        | HirMutableSpanGetDisjointMutChecked(operand, _, _, _, _, _) -> Some(TokenUse.Write operand)
-        | HirBinary(operand, HirMutableSpanSlice, _) when writeToken expression.Type -> Some(TokenUse.Write operand)
-        // A value that leaves with its holder's authority (BorrowTokenReach's escapes, at
-        // HIR): a Take or Change pass and a failure value. A result is a statement.
-        | HirPass(_, (Take | Change), _, _, passed) when not (isCopy passed.Type) -> Some(TokenUse.Escape passed)
-        | HirFail(_, value, _, _) when not (isCopy value.Type) -> Some(TokenUse.Escape value)
-        | _ -> None
+        | HirMutableSpanGetDisjointMutChecked(operand, _, _, _, _, _) -> [ TokenUse.Write operand ]
+        | HirBinary(operand, HirMutableSpanSlice, _) when writeToken expression.Type -> [ TokenUse.Write operand ]
+        | HirFail(_, value, _, _) when not (isCopy value.Type) -> [ TokenUse.Escape value ]
+        | _ -> []
 
     // The MutViews a field assignment writes through: every MutView its target path
     // reads (a field's receiver, or the target itself).
@@ -359,18 +393,63 @@ module HirTokenReach =
             | TokenReach.Shared source -> Some(use'.Origin, source)
             | TokenReach.Direct -> None
 
-        let escaping (use': HirExpression) (value: HirExpression) =
-            TokenReach.escape view facts value
-            |> Option.map (fun source -> use'.Origin, source)
+        let located escape (use': HirExpression) (value: HirExpression) =
+            escape view facts value |> Option.map (fun source -> use'.Origin, source)
 
-        // A field store through a downgraded MutView, and a result that carries a
-        // caller-borrowed token out.
+        // A result leaves through the function's projected relation; a Take or Change
+        // pass and a failure value hand the value on with no relation back (handOff).
+        let escaping = located TokenReach.escape
+        let handingOff = located TokenReach.handOff
+
+        // The local and field path of a named field chain.
+        let rec fieldPath (value: HirExpression) =
+            match value.Kind with
+            | HirLocal local -> Some(local, [])
+            | HirField(receiver, field) ->
+                fieldPath receiver |> Option.map (fun (local, path) -> local, path @ [ field ])
+            | _ -> None
+
+        // The field chain a value reads in place, through its derivations.
+        let rec readPath (value: HirExpression) =
+            fieldPath value
+            |> Option.orElseWith (fun () ->
+                match step typeDefinitions isCopy value with
+                | ReachStep.Through inner -> readPath inner
+                | ReachStep.Local _
+                | ReachStep.RetiringTransfer _
+                | ReachStep.Join _
+                | ReachStep.SharedViewRead
+                | ReachStep.Fresh -> None)
+
+        // A store into a Change parameter's own storage of a token the caller still owns
+        // (F-B, BorrowTokenReach's lent store), unless it overwrites the place it reads.
+        let lentStore (target: HirExpression) (value: HirExpression) =
+            match fieldPath target with
+            | Some(local, path) when not (isCopy value.Type) ->
+                let overwrites =
+                    readPath value
+                    |> Option.exists (fun (source, sourcePath) ->
+                        source = local
+                        && List.length sourcePath >= List.length path
+                        && List.take (List.length path) sourcePath = path)
+
+                if overwrites then
+                    None
+                else
+                    TokenReach.lentStore view facts local value
+                    |> Option.map (fun source -> target.Origin, source)
+            | Some _
+            | None -> None
+
+        // A field store through a downgraded MutView or into a Change parameter's own
+        // storage, and a result that carries a caller-borrowed token out.
         let statementUses =
             statementsOf hirBody.Statements
             |> List.tryPick (function
-                | HirFieldAssignment(target, _, _) ->
+                | HirFieldAssignment(target, value, _) ->
                     storeTokens typeDefinitions target
                     |> List.tryPick (fun token -> shared target token)
+                    |> Option.orElseWith (fun () -> lentStore target value)
                 | HirReturn(_, value, _) when not (isCopy value.Type) -> escaping value value
                 | _ -> None)
 
@@ -378,7 +457,7 @@ module HirTokenReach =
         |> Option.orElseWith (fun () ->
             HirFacts.bodyExpressions hirBody
             |> List.tryPick (fun expression ->
-                tokenUse typeDefinitions isCopy expression
-                |> Option.bind (function
+                tokenUses typeDefinitions isCopy expression
+                |> List.tryPick (function
                     | TokenUse.Write value -> shared expression value
-                    | TokenUse.Escape value -> escaping expression value)))
+                    | TokenUse.Escape value -> handingOff expression value)))

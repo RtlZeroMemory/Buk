@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G4B2C item 3 (F-B), nested one level: the duplicate inside a field of the Change parameter.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func W9(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(9); } }
+func W2(s: MutableSpan[u8], t: MutableSpan[u8]) { W(s); W9(t); }
+struct Two { Span: MutableSpan[u8]; Other: MutableSpan[u8]; }
+struct OuterTwo { T: Two; }
+func F(change o: OuterTwo) { o.T.Other = o.T.Span; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var o = OuterTwo { T: Two { Span: a.AsMutableSpan(), Other: b.AsMutableSpan() } }; F(change o); W2(o.T.Span, o.T.Other); return i32.From(a[0]); }

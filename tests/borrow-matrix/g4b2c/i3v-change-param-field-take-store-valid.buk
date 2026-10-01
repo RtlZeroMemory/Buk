@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// G4B2C item 3 valid neighbour: a Take token stored into a Change parameter's field.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Two { Span: MutableSpan[u8]; Other: MutableSpan[u8]; }
+func F(change t: Two, take s: MutableSpan[u8]) { t.Other = s; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var c: [u8; 4] = [1; 4]; var t = Two { Span: c.AsMutableSpan(), Other: b.AsMutableSpan() }; var s = a.AsMutableSpan(); F(change t, take s); W(t.Other); return i32.From(a[0]); }

@@ -1592,6 +1592,29 @@ module internal BorrowIssue =
                     then
                         context.State.SameAuthorityLoans.Add(left, right)
 
+    // The owner behind each element-view temporary (G4B2C): lowering materializes the
+    // target of `arr[i] = t` (or `arr[i].F = t`) as a MutView local defined by an
+    // exclusive element operation, and a store through it lands in the indexed owner.
+    let private elementStoreOwners (origins: BorrowOriginFacts) entries =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        entries
+        |> Seq.choose (fun (_, _, instruction, _) -> instruction |> Option.bind MirInstruction.wholeDefinition)
+        |> Seq.choose (fun (local, value) ->
+            let loanValue =
+                checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
+
+            MirOperation.valueClassification typeDefinitions loanValue
+            |> Option.filter (fun use' ->
+                match use'.Classification.ExclusiveUse with
+                | ExclusiveLoanUse -> true
+                | ExclusivePartitionUse
+                | ReceiverMutationUse
+                | NoExclusiveUse -> false)
+            |> Option.bind (fun use' -> place typeDefinitions [] use'.Operand)
+            |> Option.map (fun owner -> local, owner.Root))
+        |> Map.ofSeq
+
     let internal collectLoans
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
@@ -1600,6 +1623,13 @@ module internal BorrowIssue =
         (retentions: CallRetention list)
         (backingClaimByLocal: Dictionary<LocalId, SharedClaimId * BackingId * PointId>)
         =
+        let lookParameters =
+            recovery.Function.Parameters
+            |> List.filter (fun parameter -> parameter.Mode = Look)
+            |> List.map _.LocalId
+            |> Set.ofList
+
+        let storeOwners = elementStoreOwners origins entries
         let context = loanIssueContext origins recovery state backingClaimByLocal
 
         for pointId, afterPoint, instruction, _ in entries do
@@ -1607,6 +1637,24 @@ module internal BorrowIssue =
             | Some(MirSnapshotLocal(local, value))
             | Some(MirStoreLocal(local, value)) ->
                 issueStoredLoans context pointId afterPoint (StoredInto(local, pointId)) value
+            // A held write token read in place into a field is a reborrow of its source as
+            // a whole-local store's is (G4B2C): the stored-into local carries the exclusive
+            // loan until its last use, and the store's next execution ends it, so the
+            // source cannot write while the field's copy is live. A store through an
+            // element view (`arr[i] = t`) lands in the indexed owner, which carries it. A
+            // token read through a Look parameter is a shared downgrade TokenReach rejects.
+            | Some(MirStoreField(target, _, value)) ->
+                let local = Map.tryFind target storeOwners |> Option.defaultValue target
+
+                let loanValue =
+                    checkedPredecessorValue origins.Blocks value |> Option.defaultValue value
+
+                let lookSource =
+                    place origins.Boundary.Calls.Definitions [] loanValue
+                    |> Option.exists (fun source -> lookParameters.Contains source.Root)
+
+                if not lookSource then
+                    issueHeldTokenReborrow context afterPoint (StoredInto(local, pointId)) loanValue
             | _ -> ()
 
         for retention in retentions do
