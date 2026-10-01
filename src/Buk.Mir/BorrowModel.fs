@@ -215,6 +215,7 @@ module internal BorrowModel =
           SharedLoanBackings: ResizeArray<LoanId * BackingId>
           AllocationBackingLoans: HashSet<LoanId>
           CarrierGuardIds: HashSet<LoanId>
+          HeldTokenLoans: HashSet<LoanId>
           // Loans a raw pointer's creation issued. A raw pointer's provenance is the unsafe
           // code's obligation beyond the carriers that can hold one (MirFacts
           // borrowReachableTypes): collections, owners and claims do not carry them.

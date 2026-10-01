@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// Guardrail: preserve authority and carrier lifetime across this boundary.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func W9(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(9); } }
+struct Holder { Span: MutableSpan[u8]; }
+func F(change c: Holder): Holder { return Holder { Span: c.Span }; }
+export func Main(): i32 { var a: [u8; 1] = [42]; var c = Holder { Span: a.AsMutableSpan() }; var y = F(change c); W9(y.Span); W(c.Span); return i32.From(a[0]); }

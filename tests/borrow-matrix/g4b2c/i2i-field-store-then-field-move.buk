@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
-// known-failure: wrong-code <none> base parity (review a-F2): the reborrow loan stays with the stored-into local and does not follow the token moved on into another local's field, so the source writes while the moved copy is live
+// Prior G4B2D wrong code: base parity (review a-F2): the reborrow loan stays with the stored-into local and does not follow the token moved on into another local's field, so the source writes while the moved copy is live
 // G4B2C item 2 sibling: a field copy of a held token moved on to another holder is still a reborrow of the source.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

@@ -37,6 +37,8 @@ module internal BorrowForwarding =
     type private CarrierPropagation =
         { Reissued: HashSet<PointId * Place * LoanKind * Place>
           StoreAt: Map<PointId, PointId * LocalId>
+          ElementViewStores: Set<PointId>
+          StoreOwners: Map<LocalId, LocalId>
           ForwardedAt: Dictionary<LoanId * LocalId, HashSet<PointId>>
           RetainedRoots: Set<LocalId>
           CarrierGuards: ResizeArray<Place * PointId> }
@@ -169,6 +171,7 @@ module internal BorrowForwarding =
         | _ -> captures |> List.collect valuePlaces
 
     let private carrierPropagation (context: ForwardingContext) : CarrierPropagation =
+        let storeOwners = elementStoreOwners context.Origins context.Entries
         // A store that recovers a loan through a loaded local re-issues it for its
         // own carrier (collectLoans), killed where that store executes again. The
         // loaded local's loan is not forwarded into the same carrier: its kill sits
@@ -191,13 +194,28 @@ module internal BorrowForwarding =
             |> List.choose (fun (pointId, afterPoint, instruction, _) ->
                 match afterPoint, instruction with
                 | Some after, Some(MirSnapshotLocal(local, _))
-                | Some after, Some(MirStoreLocal(local, _))
-                | Some after, Some(MirStoreField(local, _, _)) -> Some(after, (pointId, local))
+                | Some after, Some(MirStoreLocal(local, _)) -> Some(after, (pointId, local))
+                | Some after, Some(MirStoreField(local, _, _)) ->
+                    Some(after, (pointId, Map.tryFind local storeOwners |> Option.defaultValue local))
                 | _ -> None)
             |> Map.ofList
 
+        // Stores through an element view land in the indexed owner, but the
+        // reaching-store walk (storesReaching) does not see them as the owner's
+        // definitions, so a load cannot prove such a store was overwritten.
+        let elementViewStores =
+            context.Entries
+            |> List.choose (fun (pointId, _, instruction, _) ->
+                instruction
+                |> Option.bind MirInstruction.fieldStore
+                |> Option.filter (fun (local, _, _) -> storeOwners.ContainsKey local)
+                |> Option.map (fun _ -> pointId))
+            |> Set.ofList
+
         { Reissued = reissued
           StoreAt = storeAt
+          ElementViewStores = elementViewStores
+          StoreOwners = storeOwners
           ForwardedAt = Dictionary<LoanId * LocalId, HashSet<PointId>>()
           RetainedRoots =
             context.Retentions
@@ -205,7 +223,13 @@ module internal BorrowForwarding =
             |> Set.ofList
           CarrierGuards = ResizeArray<Place * PointId>() }
 
-    let private reachesLoad (context: ForwardingContext) (propagation: CarrierPropagation) (issue: LoanIssue) root at =
+    let private reachesLoad
+        (context: ForwardingContext)
+        (propagation: CarrierPropagation)
+        (issue: LoanIssue)
+        (source: Place)
+        at
+        =
         let recovery = context.Recovery
         let function' = recovery.Function
         let graphFor = graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs
@@ -214,17 +238,18 @@ module internal BorrowForwarding =
 
         let entered =
             (match Map.tryFind issue.Point storeAt with
-             | Some(store, local) when local = root -> [ store ]
+             | Some(store, local) when local = source.Root -> [ store ]
              | _ -> [])
-            @ (match forwardedAt.TryGetValue((issue.Loan, root)) with
+            @ (match forwardedAt.TryGetValue((issue.Loan, source.Root)) with
                | true, stores -> List.ofSeq stores
                | _ -> [])
 
         match entered with
         | [] -> true
+        | _ when entered |> List.exists propagation.ElementViewStores.Contains -> true
         | _ ->
             let definitions, unknown, incoming, _, _ =
-                storesReaching recovery (graphFor function') at root []
+                storesReaching recovery (graphFor function') at source.Root source.Projections
 
             unknown
             || incoming
@@ -281,38 +306,56 @@ module internal BorrowForwarding =
 
         changed
 
-    let private forwardStores (context: ForwardingContext) (propagation: CarrierPropagation) =
-        let place = place context.Origins.Boundary.Calls.Definitions
-        let canCarryBorrow = canCarryBorrow context.Recovery
-        let tracksMutableCarrier = tracksMutableCarrier context
-        let needsCarrierGuard = needsCarrierGuard context
-        let directBorrowResultValues = directBorrowResultValues context
-        let hasTransferredResult = hasTransferredResult context
-        let reachesLoad = reachesLoad context propagation
-        let retainedRoots = propagation.RetainedRoots
+    let private forwardCarrier
+        (context: ForwardingContext)
+        (propagation: CarrierPropagation)
+        (pointId: PointId)
+        (afterPoint: PointId option)
+        (issue: LoanIssue)
+        (carriers: ResizeArray<Place>)
+        (source: Place)
+        (rebased: Place)
+        =
         let reissued = propagation.Reissued
         let forwardedAt = propagation.ForwardedAt
         let carrierGuards = propagation.CarrierGuards
         let mutable changed = false
+        let heldToken = context.State.HeldTokenLoans.Contains issue.Loan
 
-        let forwardCarrier
-            (pointId: PointId)
-            (afterPoint: PointId option)
-            (issue: LoanIssue)
-            (carriers: ResizeArray<Place>)
-            (source: Place)
-            (rebased: Place)
-            =
-            let reissuedHere =
+        let reissuedHere =
+            afterPoint
+            |> Option.exists (fun point -> reissued.Contains(point, issue.Place, issue.Kind, rebased))
+
+        if
+            (heldToken || not (carriers.Contains rebased))
+            && not reissuedHere
+            && carriesLoan context issue rebased
+            && reachesLoad context propagation issue source pointId
+        then
+            if heldToken then
+                // A moved reborrow keeps its original source but gets the
+                // destination store's lifetime. Replaying the source store
+                // must not kill a token carried outside that iteration.
                 afterPoint
-                |> Option.exists (fun point -> reissued.Contains(point, issue.Place, issue.Kind, rebased))
+                |> Option.iter (fun point ->
+                    let state = context.State
+                    let loan = LoanId.create state.NextLoan
+                    state.NextLoan <- state.NextLoan + 1
+                    state.CarrierGuardIds.Add loan |> ignore
+                    state.HeldTokenLoans.Add loan |> ignore
 
-            if
-                not (carriers.Contains rebased)
-                && not reissuedHere
-                && carriesLoan context issue rebased
-                && reachesLoad issue source.Root pointId
-            then
+                    state.Issues.Add(
+                        { issue with
+                            Loan = loan
+                            Point = point },
+                        ResizeArray [ rebased ]
+                    )
+
+                    state.LoanKills.Add(loan, pointId)
+                    state.SameAuthorityLoans.Add(issue.Loan, loan)
+                    reissued.Add(point, issue.Place, issue.Kind, rebased) |> ignore
+                    changed <- true)
+            else
                 carriers.Add rebased
                 changed <- true
 
@@ -320,13 +363,41 @@ module internal BorrowForwarding =
                 | true, stores -> stores.Add pointId |> ignore
                 | _ -> forwardedAt.Add((issue.Loan, rebased.Root), HashSet [ pointId ])
 
-                if needsCarrierGuard rebased.Root then
+                if needsCarrierGuard context rebased.Root then
                     afterPoint |> Option.iter (fun point -> carrierGuards.Add(rebased, point))
 
+        changed
+
+    let private forwardStores (context: ForwardingContext) (propagation: CarrierPropagation) =
+        let place = place context.Origins.Boundary.Calls.Definitions
+        let canCarryBorrow = canCarryBorrow context.Recovery
+        let tracksMutableCarrier = tracksMutableCarrier context
+        let directBorrowResultValues = directBorrowResultValues context
+        let hasTransferredResult = hasTransferredResult context
+        let retainedRoots = propagation.RetainedRoots
+        let mutable changed = false
+
         for pointId, afterPoint, instruction, _ in context.Entries do
-            match instruction |> Option.bind MirInstruction.wholeDefinition with
-            | Some(target, value) when
+            let stored =
+                match instruction |> Option.bind MirInstruction.store with
+                | Some(MirInstructionStore.WholeLocal(target, value))
+                | Some(MirInstructionStore.SnapshotLocal(target, value)) -> Some(target, [], value, true)
+                | Some(MirInstructionStore.Field(target, path, value)) ->
+                    let owner = Map.tryFind target propagation.StoreOwners |> Option.defaultValue target
+
+                    let path =
+                        if owner = target then
+                            path |> List.map (snd >> FieldProjection)
+                        else
+                            []
+
+                    Some(owner, path, value, false)
+                | None -> None
+
+            match stored with
+            | Some(target, targetPath, value, wholeStore) when
                 (tracksMutableCarrier target
+                 || context.State.HeldTokenLoans.Count > 0
                  || not retainedRoots.IsEmpty
                  || hasTransferredResult value)
                 && (canCarryBorrow Set.empty value.Type
@@ -337,7 +408,7 @@ module internal BorrowForwarding =
                 for nested, prefix, selection, _ in directBorrowResultValues pointId value do
                     match forwardingSource context nested prefix selection with
                     | Some(source, carrierPrefix, preservePayloadDependencies) ->
-                        for issue, carriers in context.State.Issues do
+                        for issue, carriers in context.State.Issues |> Seq.toList do
                             for carrier in carriers |> Seq.toList do
                                 // A mutable target is otherwise re-issued its loans by
                                 // recovery at the store; loans a retention put on the
@@ -346,19 +417,37 @@ module internal BorrowForwarding =
                                     preservePayloadDependencies
                                     || context.State.AllocationBackingLoans.Contains issue.Loan
 
+                                let heldToken = context.State.HeldTokenLoans.Contains issue.Loan
+
                                 if
                                     carrier.Root = source.Root
                                     && retainedBacking
-                                    && (tracksMutableCarrier target
-                                        || retainedRoots.Contains carrier.Root
-                                        || hasTransferredResult value)
+                                    && (heldToken
+                                        || (wholeStore
+                                            && (tracksMutableCarrier target
+                                                || retainedRoots.Contains carrier.Root
+                                                || hasTransferredResult value)))
                                 then
                                     let path = selectedCarrier carrierPrefix source.Projections carrier.Projections
 
                                     match path with
                                     | Some path ->
-                                        let rebased = { Root = target; Projections = path }
-                                        forwardCarrier pointId afterPoint issue carriers source rebased
+                                        let rebased =
+                                            { Root = target
+                                              Projections = targetPath @ path }
+
+                                        if
+                                            forwardCarrier
+                                                context
+                                                propagation
+                                                pointId
+                                                afterPoint
+                                                issue
+                                                carriers
+                                                source
+                                                rebased
+                                        then
+                                            changed <- true
                                     | None -> ()
                     | None -> ()
             | Some _
@@ -372,13 +461,25 @@ module internal BorrowForwarding =
             | Some(target, ({ Kind = MirTransfer(true, _, _) } as value)) ->
                 match place [] value with
                 | Some source ->
-                    for issue, carriers in context.State.Issues do
+                    for issue, carriers in context.State.Issues |> Seq.toList do
                         for carrier in carriers |> Seq.toList do
                             if carrier.Root = source.Root then
                                 selectedCarrier [] source.Projections carrier.Projections
                                 |> Option.iter (fun path ->
                                     let rebased = { Root = target; Projections = path }
-                                    forwardCarrier pointId afterPoint issue carriers source rebased)
+
+                                    if
+                                        forwardCarrier
+                                            context
+                                            propagation
+                                            pointId
+                                            afterPoint
+                                            issue
+                                            carriers
+                                            source
+                                            rebased
+                                    then
+                                        changed <- true)
                 | None -> ()
             | Some _
             | None -> ()
@@ -407,7 +508,7 @@ module internal BorrowForwarding =
                             && not (reissued.Contains(retention.IssuePoint, issue.Place, issue.Kind, retention.Target))
                             && carriers
                                |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)
-                            && reachesLoad issue source.Root retention.Point
+                            && reachesLoad issue source retention.Point
                         then
                             carriers.Add retention.Target
                             changed <- true

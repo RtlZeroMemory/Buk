@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func W9(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(9); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Inner { S: MutableSpan[u8]; } struct Wrap { H: Inner; }
+func F(change c: Holder) { var a2: [u8; 1] = [1]; var a3: [u8; 1] = [1]; var x = Wrap { H: Inner { S: a2.AsMutableSpan() } }; x.H.S = c.Span; var y = x.H.S; W(c.Span); W9(y); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var c = Holder { Span: a.AsMutableSpan() }; F(change c); return i32.From(a[0]); }

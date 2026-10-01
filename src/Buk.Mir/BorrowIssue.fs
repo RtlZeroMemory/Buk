@@ -920,6 +920,7 @@ module internal BorrowIssue =
         (context: LoanIssueContext)
         afterPoint
         (storedIn: LoanCarrier)
+        carrierPath
         (loanValue: MirValue)
         =
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
@@ -936,6 +937,7 @@ module internal BorrowIssue =
                 let loan = LoanId.create state.NextLoan
                 state.NextLoan <- state.NextLoan + 1
                 carrierGuardIds.Add loan |> ignore
+                state.HeldTokenLoans.Add loan |> ignore
 
                 issues.Add(
                     { Loan = loan
@@ -943,7 +945,7 @@ module internal BorrowIssue =
                       Place = source
                       Kind = ExclusiveLoan
                       Point = issuePoint },
-                    ResizeArray [ LoanCarrier.at storedIn [] ]
+                    ResizeArray [ LoanCarrier.at storedIn carrierPath ]
                 )
 
                 LoanCarrier.kill storedIn
@@ -1556,7 +1558,7 @@ module internal BorrowIssue =
 
         issueScratchBackingLoans context pointId afterPoint storedIn value
 
-        issueHeldTokenReborrow context afterPoint storedIn loanValue
+        issueHeldTokenReborrow context afterPoint storedIn [] loanValue
 
         match loanValue.Kind with
         | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
@@ -1595,7 +1597,7 @@ module internal BorrowIssue =
     // The owner behind each element-view temporary (G4B2C): lowering materializes the
     // target of `arr[i] = t` (or `arr[i].F = t`) as a MutView local defined by an
     // exclusive element operation, and a store through it lands in the indexed owner.
-    let private elementStoreOwners (origins: BorrowOriginFacts) entries =
+    let internal elementStoreOwners (origins: BorrowOriginFacts) entries =
         let typeDefinitions = origins.Boundary.Calls.Definitions
 
         entries
@@ -1643,7 +1645,7 @@ module internal BorrowIssue =
             // source cannot write while the field's copy is live. A store through an
             // element view (`arr[i] = t`) lands in the indexed owner, which carries it. A
             // token read through a Look parameter is a shared downgrade TokenReach rejects.
-            | Some(MirStoreField(target, _, value)) ->
+            | Some(MirStoreField(target, path, value)) ->
                 let local = Map.tryFind target storeOwners |> Option.defaultValue target
 
                 let loanValue =
@@ -1654,7 +1656,13 @@ module internal BorrowIssue =
                     |> Option.exists (fun source -> lookParameters.Contains source.Root)
 
                 if not lookSource then
-                    issueHeldTokenReborrow context afterPoint (StoredInto(local, pointId)) loanValue
+                    let carrierPath =
+                        if local = target then
+                            path |> List.map (snd >> FieldProjection)
+                        else
+                            []
+
+                    issueHeldTokenReborrow context afterPoint (StoredInto(local, pointId)) carrierPath loanValue
             | _ -> ()
 
         for retention in retentions do

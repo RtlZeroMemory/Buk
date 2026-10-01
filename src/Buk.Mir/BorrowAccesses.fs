@@ -370,7 +370,10 @@ module internal BorrowAccesses =
         let storeKills =
             issues
             |> Seq.choose (fun (issue, carriers) ->
-                if carrierGuardIds.Contains issue.Loan then
+                if
+                    carrierGuardIds.Contains issue.Loan
+                    && not (state.HeldTokenLoans.Contains issue.Loan)
+                then
                     None
                 elif state.SourceGuards.Contains issue.Loan then
                     let root = issue.Place.Root
