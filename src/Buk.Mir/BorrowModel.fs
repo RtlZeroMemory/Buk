@@ -358,7 +358,7 @@ module internal BorrowModel =
           ViewTypes = relationCatalog.ViewTypes
           BorrowTypes = relationCatalog.RelationTypes
           RelationCatalog = relationCatalog
-          CallableTypes = callableReachableTypes ignore typeDefinitions fixedArrays
+          CallableTypes = relationCatalog.CallableTypes
           CanHoldCallable =
             let holders =
                 System.Collections.Concurrent.ConcurrentDictionary<TypeId, Set<TypeId>>()

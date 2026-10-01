@@ -237,7 +237,6 @@ module internal BorrowExports =
             recovery.Builtins
             origins.Boundary.Calls.Definitions
             origins.Boundary.FixedArrays
-            recovery.MutableLocals
             (inferenceCall origins)
             (BorrowCalls.initializerStorageBacking origins)
             false
@@ -325,9 +324,14 @@ module internal BorrowExports =
         if contractState = Some Unavailable then
             RecoveryProblem.set recoveryProblem
             <| Some $"MIR062 relation contract of function#{FunctionId.value function'.FunctionId} was not produced"
-        elif canCarryBorrow Set.empty function'.ResultType && not returned.IsEmpty then
+        elif
+            (canCarryBorrow Set.empty function'.ResultType
+             || recovery.CallableTypes.Contains function'.ResultType)
+            && not returned.IsEmpty
+        then
             // Retention is checked store by store (rejectUnretainedStore in forwardLoans);
             // the result relations are compared here, never skipped for an empty contract.
+            // A callable result carries its closure's environment (RR-10).
             let declared =
                 RelationDescriptor.relations function'.Relations
                 |> List.filter (RelationDescriptor.isRetention >> not)
