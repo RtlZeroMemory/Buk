@@ -1213,8 +1213,32 @@ type BorrowRelationNativeTests() =
         "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Rewrite(change holder: Holder, replacement: TestView): TestView { holder.Item = replacement; return holder.Item; } export func Main(): i32 { return 42; }"
         |> assertSummaryRejected
 
-        "module Main; union E { Bad } view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Rewrite(change holder: Holder): i32 fails E { holder.Item = TestView { Value: 1 }; fail E.Bad; } func Hidden(change holder: Holder): TestView { let ignored = Rewrite(change holder) catch { .Bad => 0, }; return holder.Item; } export func Main(): i32 { return 42; }"
-        |> assertSummaryRejected
+        // A Change pass is an in-place write into the whole local (G2a, WC-15): after
+        // Rewrite, `holder` holds only values it held or values Rewrite retains (none),
+        // so the returned field borrows `holder` alone and the summary is reducible.
+        // Before G2a a Change-passed local had no origin and this was rejected as
+        // irreducible (MIR062); a caller still cannot use the result past a later Change
+        // of the holder (tests/corpus/fail/relations/g2a-hidden-change-result-loan.buk).
+        let hiddenRelations =
+            "module Main; union E { Bad } view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Rewrite(change holder: Holder): i32 fails E { holder.Item = TestView { Value: 1 }; fail E.Bad; } func Hidden(change holder: Holder): TestView { let ignored = Rewrite(change holder) catch { .Bad => 0, }; return holder.Item; } export func Main(): i32 { return 42; }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> fun verified -> Helpers.admittedRelations builtins verified "Hidden"
+            |> RelationDescriptor.relations
+
+        Assert.NotEmpty hiddenRelations
+
+        for relation in hiddenRelations do
+            match relation with
+            | ExclusiveBorrow(target, sources) ->
+                Assert.Equal(ResultRoot, target.Root)
+                Assert.All(sources, (fun source -> Assert.Equal(ParameterRoot 0, source.Root)))
+            | other -> failwith $"unexpected Hidden relation: {other}"
 
         "module Main; view struct TestView { Value: i32; } view struct Pair { Left: TestView; Right: TestView; } func Duplicate(change source: TestView): Pair { return Pair { Left: source, Right: source }; } export func Main(): i32 { return 42; }"
         |> assertSummaryRejected

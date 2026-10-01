@@ -605,6 +605,29 @@ module internal MirRelationInference =
                     | None -> path
             | _ -> path
 
+        // A path cut at the first name its type has as neither a field nor a case (a type
+        // without a definition keeps the rest, as publicPath keeps it).
+        let rec namedPath typeId path =
+            checkWork ()
+
+            match path, Map.tryFind typeId typeDefinitions with
+            | [], _ -> []
+            | name :: rest, Some definition ->
+                match definition.Fields |> List.tryFind (fun field -> field.Name = name) with
+                | Some field -> name :: namedPath field.Type rest
+                | None ->
+                    match
+                        definition.Cases
+                        |> List.tryFind (fun case -> case.Name = name && case.Fields.Length = 1)
+                    with
+                    | Some case ->
+                        match rest with
+                        | fieldName :: fieldRest when fieldName = case.Fields.Head.Name ->
+                            name :: fieldName :: namedPath case.Fields.Head.Type fieldRest
+                        | _ -> name :: namedPath case.Fields.Head.Type rest
+                    | None -> []
+            | _, None -> path
+
         // A source extended by a callee's boundary path. A source cut at an owner is the
         // whole owner, so a callee path below it is dropped: appending it would name a
         // path the owner lacks (Std.Sync GetOrInit read `self.Ready` through
@@ -621,14 +644,8 @@ module internal MirRelationInference =
 
                 match BoundarySignature.item function'.HasReceiver source function'.Parameters with
                 | Some parameter ->
-                    let cut = publicPath parameter.Type whole
-
-                    let named =
-                        [ cut.Length .. -1 .. 0 ]
-                        |> List.map (fun length -> List.take length cut)
-                        |> List.find (fun prefix -> (boundaryType parameter.Type prefix).IsSome)
-
-                    { source with Path = named }
+                    { source with
+                        Path = publicPath parameter.Type whole |> namedPath parameter.Type }
                 | None -> { source with Path = whole }
 
         // An in-place source that is a view-struct input stands for its view fields: a

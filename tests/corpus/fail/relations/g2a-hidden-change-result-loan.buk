@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// Twin of tests/borrow-matrix/g2a/caller-hidden-change-result-loan.buk. `Hidden(change
+// holder)` (base: rejected as irreducible, MIR062) returns an exclusive borrow of
+// `holder`, so a later Change of `holder` while the result is live is rejected. Exit 7
+// if accepted.
+module Main;
+union E { Bad }
+view struct TestView { Value: i32; }
+view struct Holder { Item: TestView; }
+func Rewrite(change holder: Holder): i32 fails E { holder.Item = TestView { Value: 1 }; fail E.Bad; }
+func Hidden(change holder: Holder): TestView { let ignored = Rewrite(change holder) catch { .Bad => 0, }; return holder.Item; }
+export func Main(): i32
+{
+    var holder = Holder { Item: TestView { Value: 5 } };
+    let item = Hidden(change holder);
+    holder.Item = TestView { Value: 9 };
+    if item.Value == 1 { return 7; }
+    return 1;
+}

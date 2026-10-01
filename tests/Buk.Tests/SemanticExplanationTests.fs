@@ -37,18 +37,18 @@ type SemanticExplanationTests() =
       InlineData("local-changed-origin", false);
       InlineData("local-call-origin", false);
       InlineData("local-field-origin", false);
-      InlineData("local-callback-origin", true);
-      InlineData("nested-callback-origin", true);
+      InlineData("local-callback-origin", false);
+      InlineData("nested-callback-origin", false);
       InlineData("nested-callback-independent", false);
-      InlineData("nested-return-origin", true);
+      InlineData("nested-return-origin", false);
       InlineData("nested-return-independent", false);
-      InlineData("callback-index-origin", true);
+      InlineData("callback-index-origin", false);
       InlineData("callback-index-independent", false);
       InlineData("local-callback-independent", false);
       InlineData("local-callback-scalar", false);
       InlineData("local-uninvoked", false);
       InlineData("local-field-overwritten", false);
-      InlineData("callback-alias", true);
+      InlineData("callback-alias", false);
       InlineData("callback-alias-overwritten", false);
       InlineData("callback-alias-scalar", false);
       InlineData("local-independent", false);
@@ -142,7 +142,13 @@ type SemanticExplanationTests() =
         // CARRIED-LOAN-CONTAINERS-001: a store of a Look input into the Change
         // destination is the body's retention, published as `backed_by(destination,
         // input)`; the returned relation still authorizes nothing. A Change source
-        // (`incoming`) and a store made inside a closure stay rejected.
+        // (`incoming`) stays rejected. A closure's captures flow into each other (G2a):
+        // a closure that captures `borrowed` beside a Change capture of a local that
+        // reaches `destination` publishes the same retention, whether or not its body
+        // stores `borrowed` (an upper bound, sound for callers; exact closure retention
+        // is backlog). Before G2a the five closure shapes that store `borrowed` were
+        // rejected (MIR061: a closure store had no relation to publish); the published
+        // retention now protects callers (tests/corpus/fail/relations/g2a-callback-store-*).
         let retainedInput =
             match shape with
             | "whole"
@@ -156,6 +162,18 @@ type SemanticExplanationTests() =
             | "local-changed-origin"
             | "local-field-origin"
             | "local-call-origin"
+            | "local-callback-origin"
+            | "nested-callback-origin"
+            | "nested-callback-independent"
+            | "nested-return-origin"
+            | "nested-return-independent"
+            | "callback-index-origin"
+            | "callback-index-independent"
+            | "local-callback-scalar"
+            | "local-uninvoked"
+            | "callback-alias"
+            | "callback-alias-overwritten"
+            | "callback-alias-scalar"
             // Retention inference does not follow the field overwrite: the published
             // retention is an upper bound (sound for callers; backlog).
             | "local-field-overwritten" -> Some 1
