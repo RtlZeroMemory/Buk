@@ -122,12 +122,26 @@ module internal MirLowering =
                                 OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId))
                 typeId
 
+        // A builtin view application (`View`, `MutView`, `Span`, `MutableSpan`): it borrows
+        // its referent and owns nothing.
+        let isBuiltinView typeId =
+            Map.tryFind typeId typeApplications
+            |> Option.exists (fun application ->
+                application.TemplateTypeId = builtins.View
+                || application.TemplateTypeId = builtins.MutView
+                || application.TemplateTypeId = builtins.Span
+                || application.TemplateTypeId = builtins.MutableSpan)
+
         // Lowering's unknown policy: an unresolved or undefined type requires cleanup,
-        // unless it is Copy (a scalar, a Copy builtin application, a Copy-bounded parameter).
-        let requiresCleanup typeId =
+        // unless it is Copy (a scalar, a Copy builtin application, a Copy-bounded parameter)
+        // or, when `viewsOwnNothing`, a builtin view application.
+        let requiresCleanupWith viewsOwnNothing typeId =
+            let ownsNothing typeId = viewsOwnNothing && isBuiltinView typeId
+
             unresolvedTypes.Contains typeId
             || (not (Map.containsKey typeId typeDefinitions)
-                && not (Map.containsKey typeId fixedArrays))
+                && not (Map.containsKey typeId fixedArrays)
+                && not (ownsNothing typeId))
             || OwnershipObligations.requiresCleanup
                 UnknownRequiresCleanup
                 (OwnershipObligations.isCopyScalar builtins)
@@ -138,9 +152,11 @@ module internal MirLowering =
                         match Map.tryFind typeId fixedArrays with
                         | Some array ->
                             Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
-                        | None when isCopy typeId -> Some(CleanupAggregate(false, []))
+                        | None when isCopy typeId || ownsNothing typeId -> Some(CleanupAggregate(false, []))
                         | None -> None)
                 typeId
+
+        let requiresCleanup = requiresCleanupWith false
 
         let isBorrowedType typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
@@ -692,20 +708,14 @@ module internal MirLowering =
                     { Kind = MirCall(functionId, arguments)
                       Type = targetType }
 
-        // A MoveOnly value that only borrows: an exclusive view or a view struct holding
-        // one. It owns nothing, so moving it into a carrier needs no disposal.
+        // A MoveOnly value that carries a borrow and has no disposal obligation (an exclusive
+        // view, or a type whose parts are views and Copy values): moving it into a carrier
+        // that a Look consumer leaves behind drops nothing. A type with an owning part, or
+        // whose cleanup is unknown (an application without a definition), gets no carrier.
         let borrowedMoveOnly typeId =
-            let template = Map.tryFind typeId typeApplications |> Option.map _.TemplateTypeId
-
-            let viewDefinition definitionId =
-                match Map.tryFind definitionId typeDefinitions |> Option.map _.Kind with
-                | Some(HirMutView _ | HirMutableSpan _ | HirViewStruct) -> true
-                | _ -> false
-
             not (isCopy typeId)
-            && (template = Some builtins.MutView
-                || template = Some builtins.MutableSpan
-                || (typeId :: Option.toList template) |> List.exists viewDefinition)
+            && carriesView typeId
+            && not (requiresCleanupWith true typeId)
 
         // Earlier operands snapshot ordinary Copy values for sequencing and move
         // borrowed MoveOnly results into a carrier; final operands only fill the

@@ -315,22 +315,23 @@ module internal BorrowArguments =
     // closure literal carries the loans of the places it captures, whatever mode passes
     // it (BA2, R2 SCOPE-SPAWN-CAPTURE-001): a view captured beside a Change capture of
     // its source meets it. A raw pointer's loans are the unsafe code's obligation
-    // (RawPointerLoans). An argument held in the carrier lowering moved an invoke's MoveOnly
-    // result into (an exclusive checked subslice, a borrowing call's result) carries no loan
-    // from before the call: its loans are the ones its evaluation created (createdFacts).
+    // (RawPointerLoans). A carrier lowering moved an invoke's MoveOnly result into (an
+    // exclusive checked subslice, a borrowing call's result), whether it is the whole
+    // argument or a payload of one, is evaluated by this argument: the loans it holds are
+    // the argument's created facts (createdFacts follows the temporary to the invoke and
+    // its inputs), so they are not counted again as carried.
     let private carriedFacts (context: ArgumentFactContext) index (argument: MirValue) =
-        let resultCarrier =
-            MirValue.argumentWindowRoot argument
-            |> Option.filter (fun local -> not (Map.containsKey local context.Origins.Snapshots))
-            |> Option.bind (fun local -> Map.tryFind local context.Origins.ArgumentTemporaries)
-            |> Option.exists (fun stored ->
-                match BorrowForms.call stored with
-                | ValueCall.InvokedCall _ -> true
-                | ValueCall.DirectCall _
-                | ValueCall.InterfaceCall _
-                | ValueCall.CallableCall _
-                | ValueCall.ScopeCall _
-                | ValueCall.NotACall -> false)
+        let resultCarrier (place: Place) =
+            not (Map.containsKey place.Root context.Origins.Snapshots)
+            && Map.tryFind place.Root context.Origins.ArgumentTemporaries
+               |> Option.exists (fun stored ->
+                   match BorrowForms.call stored with
+                   | ValueCall.InvokedCall _ -> true
+                   | ValueCall.DirectCall _
+                   | ValueCall.InterfaceCall _
+                   | ValueCall.CallableCall _
+                   | ValueCall.ScopeCall _
+                   | ValueCall.NotACall -> false)
 
         let captured =
             captureDependencies context.Recovery context.Origins argument
@@ -340,12 +341,13 @@ module internal BorrowArguments =
                 | CopiedCallablePlace _ -> None)
 
         if
-            not resultCarrier
-            && (not captured.IsEmpty
-                || carriesImportedLoan context.Recovery context.State.Issues argument)
+            not captured.IsEmpty
+            || carriesImportedLoan context.Recovery context.State.Issues argument
         then
             let observed =
-                valuePlaces context.Origins.Boundary.Calls.Definitions argument @ captured
+                (valuePlaces context.Origins.Boundary.Calls.Definitions argument
+                 |> List.filter (resultCarrier >> not))
+                @ captured
 
             context.State.Issues
             |> Seq.filter (fun (issue, carriers) ->
