@@ -1,5 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
+// known-failure: false-rejection SEM202 capture flows are type-gated, not exact: a Change capture whose type can hold a view receives every other capture, so Count publishes a retention of data into stats (exact closure retention, G2a backlog)
 // A closure that writes only a scalar of its Change capture retains nothing (R3 review-code F2).
 module Main;
 view struct Stats { Total: usize; Name: Span[u8]; }

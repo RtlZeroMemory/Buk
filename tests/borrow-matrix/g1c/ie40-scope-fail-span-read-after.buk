@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Thread
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM351 IE-40 open (G2a): since c1e2b386 this valid program is rejected as a closure escape (SEM351); was MIR062 (relation contract not produced) on 97e8287d
+// known-failure: false-rejection SEM351 IE-40 open: the closure body's `fail a.AsSpan()` is rejected as a closure escape (SEM351) because a closure's failure cannot state a relation to its captures; not local-value relation inference (triaged by G2a, routed to the coordinator)
 // IE-40 control: the body fails with a Span into a captured array; the outcome's events
 // are released before the parent writes the array.
 module Main;
