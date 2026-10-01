@@ -1,3 +1,56 @@
+# G2a hand-off 5 (2026-10-02, finisher 4; stopped at the token budget after the review round)
+
+Branch `slice/borrow-fix-g2a`, rebased onto origin/main 03a74854 (G4B2D; clean). The commit carrying this file
+is pushed as the NEW remote branch `slice/borrow-fix-g2a-r4`. Not landed. Scratch: `F:\Buk-worktrees\borrow-fix-g2a-scratch\f5-*`.
+Compiler copies: candidate `f5-cand3-bukc` (= head before this hand-off, 7547f1f5), base of 03a74854 `f5-base03a7-bukc`
+(built in the scratch worktree `base-8f81-src`, now detached at 03a74854).
+
+## The 16 smoke failures: all fixed (smoke + ArchitectureGate 1369/1369 on 7547f1f5, `f5-smoke2.log`)
+1. MIR062 "not produced" x13 (SemanticExplanation x11, MirBorrow x2): `MirRelationInference.extendSource` grew
+   in-place source paths without end (`dest.Saved.Saved...`), so the local-fact loop hit its pass limit.
+   Fix: new `namedPath` (a path stops at the first name a DEFINED type lacks; undefined types keep the rest, as
+   publicPath). Side effect: Std.Sync `Once.GetOrInit` relation p0/["Ready"] (a bogus path) -> p0 whole (wider,
+   reviewer (a) confirmed). The SemanticExplanation closure shapes then exposed G2a's capture-flow semantics:
+   5 closure-store shapes admitted with backed_by(destination, borrowed) (base MIR061), 7 read-only ones publish
+   an upper-bound retention; tests updated with old-outcome comments (coordinator conditions (1),(3),(4)).
+2. FactProducerGate: explicit arms (BorrowRecovery top-level `calleeFree`/`callerView`; MirRelationInference
+   `deferredCaptures`, `operandOrigin`/`OperandOrigin`, `BorrowForms.passing`/`passingMode`, explicit
+   instruction/terminator/DerivedView arms); allowlist removed changed, changesArgument, elementRoot,
+   hasCanonicalDisjointOperation, unresolved; shrunk mutable 4->1, storageView 2->1.
+3. BorrowRelationNative: `inPlaceSources.leaves` keeps a view struct without carrying fields as one source
+   (1213 rejected again as on base). The `Hidden(change holder)` case (1216) is now reducible (ExclusiveBorrow of
+   p0; base MIR062): test rewritten with a comment; caller probe rejected (condition (2) met).
+4. NativeIoCopy S03 closure case SEM351 -> SEM356 (coordinator accepted; reviewer (a) confirmed).
+New cases: corpus run/fail relations g2a-change-param-own-field-roundtrip*, g2a-callback-store-*-caller(-valid),
+g2a-hidden-change-result-loan; matrix g2a/smoke-*, g2a/caller-* (9 cases ok on cand3, `f5-new-run`).
+Std .bki compare (base03a7 vs cand3, `bki-f5b03` vs `bki-f5c3`): only Std.Sync Once.GetOrInit relation (above).
+
+## Review round (done; reports `review-f5-{a-rules,b-code,c-tests}.md`): a BLOCKED, b clear, c BLOCKED
+Blocking, NOT fixed yet:
+- B1 (c F1) regression: `tests/corpus/{run,fail}/memory-safety/generic-callable-result-wrapper.buk` ->
+  internal MIR062 function#193 (also on f4-cand2 and f5-cand1, so it predates finisher 4; callable-only path or
+  the generic application read). Probe `f6-gw2/gw.buk`. Add matrix twins.
+- B2 (a F2 = c F2) regression: closure capturing a view-struct parameter by copy -> internal MIR061 "forwarded
+  relation cannot weaken its source loan" (`closureFacts` publishes the captured view struct whole; fix: expand
+  through `inPlaceSources` like in-place sources). Probes rev-a-opus55\pk17n, rev-c-opus/p1..p3 rr10l/rr10n.
+- B3 (a F1) pre-existing wrong code in WC-15: in-place sources are projected by a callee boundary path
+  (extendSource via joinedCallOrigins.boundaryOrigins and projectFacts/callFacts). Repro rev-a-opus55\pk22n,
+  probes q22 q23 q26 s02 s03 (exit 7 on base and cand). Fix: carry in-place sources unprojected.
+Major (should do): c F3 caller false-rejection cases as known-failure + list in commit (condition (3));
+c F4 corpus twins for rr10e/rr10f(+valid)/rr10g/ie17-*; c F5 FR-14 loop rejected neighbours (rev-c-opus/p5).
+
+## Ladder state
+`f5-ladder.sh` (background, gated) was running at hand-off: smoke done (green); corpus `f5-corpus.log` (in
+progress; already shows generic-callable-result-wrapper failing), then base snapshot `f5-snap-base03a7`, after
+snapshot `f5-snap-after` (cand3), store run `f5-store`. All on 7547f1f5 compilers; rerun corpus/smoke/store and
+the after snapshot + compare against `f5-snap-base03a7` after fixing B1-B3.
+
+## Remaining steps
+Fix B1-B3 (+ cases), majors above; build; relations corpus subset; whole corpus; smoke set (all additions);
+ArchitectureGate; store run 0 stale; format; after snapshot + compare vs f5-snap-base03a7, classify; no second
+review round per brief unless the coordinator says otherwise (blocking fixes only); land (squash, rebase, push
+main alone, push branch fast-forward or new name); update only the G2a row of the Execution status table.
+
 # G2a hand-off 4 (2026-10-02, finisher 3; stopped at the token budget on a red smoke set)
 
 Branch: local `slice/borrow-fix-g2a`, pushed as the NEW remote branch `slice/borrow-fix-g2a-r3`

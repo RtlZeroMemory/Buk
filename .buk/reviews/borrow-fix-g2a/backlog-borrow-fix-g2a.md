@@ -6,4 +6,11 @@
 - IE-40 (g1c marks): closure failure cannot state a relation to captures; not local-value inference; to the coordinator. Source: HANDOFF.md.
 - BA11 (after the round): interface slots reading Take callable inputs as transfers; the three ba11-* probes are correctly rejected today through the caller's transfer reading. Source: HANDOFF.md.
 - Duplicate SEM202 at one position (a named loan and an anonymous one on the same place) in the WC-15 / RR-10 / cl-g4 fail cases; correct verdict, noisy report. Source: f3-rel-corpus.log.
+- namedPath is a third type-path walker beside boundaryType/publicPath; unify with a stop policy. Source: review-f5-b-code.md F1.
+- operandOrigin is not the single owner: `origin` and DerivedView repeat its arms. Source: review-f5-b-code.md F2.
+- Exact closure retention: capture flows publish upper-bound retentions (7 SemanticExplanation shapes; caller false rejections rev-c-opus/p1/caller-*). Source: review-f5-b-code.md F3, review-f5-c-tests.md F3.
+- storedValues/storeCounts/wholeStores computed three times. Source: review-f5-b-code.md F4.
+- Deferred store into a Change parameter case (rev-b-opus-probes/p11). Source: review-f5-b-code.md.
+- `return arr[0].A` on a local array of view structs: MIR062 on base and cand (FR-25/G5). Source: review-f5-a-rules.md F3.
+- Pin Hidden exactly; hidden-valid neighbour; rr10i/rr10k respellings; -neighbour names for rewritten files; exclusive WC-15 case through inference. Source: review-f5-c-tests.md F6.
 - G10R2 generic/source-free closure probes (`F:\Buk-worktrees\borrow-fix-g10r2-scratch\review-rules-sol\probes3\generic-closure-*.buk`, `sf-closure-*`): MIR061 scratch backing / MIR019, to G10B / G5. Source: HANDOFF.md.
