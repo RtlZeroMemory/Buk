@@ -347,10 +347,10 @@ module internal MirRelationInference =
             || catalog.AllocationBackedTypes.Contains typeId
             || catalog.CallableTypes.Contains typeId
 
-        // A type that carries relations only through a callable it can hold: a supplied
-        // value of it is independent (only a closure literal carries its captures), and
-        // a result of it that carries none states no fact, as before RR-10, so an
-        // interface slot that states none still covers it.
+        // A type that carries relations only through a callable it can hold: an input's
+        // value of it carries no facts (only a closure literal carries its captures,
+        // factsCore), and a result of it that carries none states no fact, as before
+        // RR-10, so an interface slot that states none still covers it.
         let callableOnly typeId =
             catalog.CallableTypes.Contains typeId
             && typeId <> builtins.StringView
@@ -609,19 +609,9 @@ module internal MirRelationInference =
         let writeTokens =
             MirParameterPassing.writeTokens typeDefinitions (function'.Parameters |> List.map _.Type)
 
-        // A callable-only parameter is independent on entry: a supplied callable's
-        // environment is not read as a source of the result (CallableContract.sources;
-        // stating it is BA11's).
-        let independentCallableParameters =
-            function'.Parameters
-            |> List.filter (_.Type >> callableOnly)
-            |> List.map _.LocalId
-            |> Set.ofList
-
         let mutable origins =
             Seq.zip function'.Parameters writeTokens
             |> Seq.indexed
-            |> Seq.filter (fun (_, (parameter, _)) -> not (independentCallableParameters.Contains parameter.LocalId))
             |> mapWithWork checkWork (fun (index, (parameter, writeToken)) ->
                 let root = BoundarySignature.indexRoot function'.HasReceiver index
 
@@ -775,19 +765,17 @@ module internal MirRelationInference =
         let partialFlows =
             partialRetentionFlows builtins typeDefinitions (mayCarryRelation Set.empty) resolveCall function'
 
-        let inPlaceFlows = partialFlows @ changeWriteFlows typeDefinitions function'
+        // A place whose type carries no relation has no part that a Change write could
+        // rearrange a borrow into (`change self.Value.Poisoned`).
+        let inPlaceFlows =
+            partialFlows
+            @ (changeWriteFlows typeDefinitions function'
+               |> List.filter (fun (_, place) -> mayCarryRelation Set.empty place.Type))
 
         // A Change write only rearranges what its place held, so it never makes an owned
         // local borrow; a value stored in place does.
         let flowTargets = partialFlows |> List.map fst |> Set.ofList
         let parameterLocals = function'.Parameters |> List.map _.LocalId |> Set.ofList
-
-        // An independent callable parameter the body never rewrites holds only its entry
-        // value, which carries nothing.
-        ownedLocals <-
-            Set.difference
-                independentCallableParameters
-                (wholeStores @ inPlaceFlows |> List.map fst |> Set.ofList)
 
         let mutable changed = true
 
@@ -1044,7 +1032,13 @@ module internal MirRelationInference =
                 |> Option.map (fun origin -> local, [ { Root = ResultRoot; Path = [] }, origin ]))
             |> Map.ofList
 
-        let mutable localFacts = writtenParameterEntries
+        // A callable-only parameter's entry value carries no facts (factsCore).
+        let mutable localFacts =
+            writtenParameterEntries
+            |> Map.filter (fun local _ ->
+                function'.Parameters
+                |> List.exists (fun parameter -> parameter.LocalId = local && callableOnly parameter.Type)
+                |> not)
 
         let mutable retainedFacts =
             Map.empty<LocalId, (BoundaryPlace * InferredBorrowOrigin) list>
@@ -1081,19 +1075,23 @@ module internal MirRelationInference =
             |> List.sort
 
         // A read of a local with facts: its whole-store facts projected to the read path,
-        // and its in-place sources on the read's target whatever the path. None when the
-        // local has neither, so the read falls back to its value.
-        let localRead target (source: Place) stored retained =
+        // and its in-place sources on the read's target whatever the path, both derived
+        // through the read as `joinedOrigin` derives them (a copied descriptor is backing,
+        // a shared view Look). None when the local has neither, so the
+        // read falls back to its value.
+        let localRead target (value: MirValue) (source: Place) stored retained =
             match Map.tryFind source.Root stored, Map.tryFind source.Root retained with
             | None, None -> None
             | whole, inPlace ->
                 originProjectionNames source
                 |> Option.map (fun path ->
-                    projectFacts target path (whole |> Option.defaultValue [])
+                    (projectFacts target path (whole |> Option.defaultValue [])
+                     |> List.map (fun (nested, (boundary, mode)) -> nested, (boundary, joinedMode value mode)))
                     @ (inPlace
                        |> Option.defaultValue []
                        |> List.collect (fun (boundary, mode) ->
-                           inPlaceSources boundary |> List.map (fun boundary -> target, (boundary, mode))))
+                           inPlaceSources boundary
+                           |> List.map (fun boundary -> target, (boundary, joinedMode value mode))))
                     |> List.distinct
                     |> List.sort)
                 |> Some
@@ -1128,7 +1126,9 @@ module internal MirRelationInference =
                 Some(source, OptionSemanticRoles.payloadPath)
             | _ -> None
 
-        let payloadTarget (target: BoundaryPlace) path = { target with Path = target.Path @ path }
+        let payloadTarget (target: BoundaryPlace) path =
+            { target with
+                Path = target.Path @ path }
 
         // A derived view borrows what its operand borrows: the operand's origins when they
         // are known, else its facts (a local joined from a constructor or a payload has
@@ -1138,9 +1138,7 @@ module internal MirRelationInference =
             | Some sources -> Some(sources |> List.map (fun origin -> viewTarget, origin))
             | None ->
                 read { Root = ResultRoot; Path = [] } source
-                |> Option.map (
-                    List.map (fun (_, origin: BoundaryPlace * InferredBorrowOrigin) -> viewTarget, origin)
-                )
+                |> Option.map (List.map (fun (_, origin: BoundaryPlace * InferredBorrowOrigin) -> viewTarget, origin))
 
         let rec facts target (value: MirValue) =
             checkWork ()
@@ -1148,7 +1146,7 @@ module internal MirRelationInference =
             match place [] value with
             | Some source when Set.contains source.Root unresolvedFactLocals -> None
             | Some source ->
-                localRead target source localFacts retainedFacts
+                localRead target value source localFacts retainedFacts
                 |> Option.defaultWith (fun () -> factsCore target value)
             | None -> factsCore target value
 
@@ -1167,7 +1165,11 @@ module internal MirRelationInference =
             | Some call -> callFacts target call
             | None ->
                 match joinedOrigin value with
-                | Some sources when mayCarryRelation Set.empty value.Type ->
+                // A callable-only value with an origin is (part of) an input: its
+                // environment is not a source of what carries it (CallableContract.sources;
+                // stating that transfer is BA11's). Only a closure literal carries its
+                // captures (RR-10, closureFacts).
+                | Some sources when mayCarryRelation Set.empty value.Type && not (callableOnly value.Type) ->
                     let target = operationBackingTarget target value
                     Some(sources |> List.map (fun source -> target, source))
                 | Some _ -> Some []
@@ -1332,7 +1334,7 @@ module internal MirRelationInference =
             match place [] value with
             | Some source when Set.contains source.Root unresolvedSourceLocals -> None
             | Some source ->
-                localRead target source sourceFactsByLocal retainedSourceFacts
+                localRead target value source sourceFactsByLocal retainedSourceFacts
                 |> Option.defaultWith (fun () -> sourceFactsCore target value)
             | None -> sourceFactsCore target value
 
@@ -1471,8 +1473,7 @@ module internal MirRelationInference =
 
             let unresolved =
                 wholeStores @ inPlaceFlows
-                |> List.choose (fun (local, value) ->
-                    if (sourceFacts root value).IsNone then Some local else None)
+                |> List.choose (fun (local, value) -> if (sourceFacts root value).IsNone then Some local else None)
                 |> Set.ofList
                 |> Set.union unresolvedSourceLocals
 
