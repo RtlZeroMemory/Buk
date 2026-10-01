@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+module Main;
+struct P { X: i32; }
+func Write(item: MutView[P], value: i32) { item.X = value; }
+func Through(items: [MutView[P]; 2]) { Write(items[0], 42); }
+export func Main(): i32 {
+    var a: [P; 2] = [P { X: 0 }; 2];
+    var m = a.AsMutableSpan();
+    let indices: [usize; 2] = [0, 1];
+    var sel = m.GetDisjointMut(indices) catch { .OutOfBounds => trap, .Duplicate => trap, };
+    Through(sel);
+    return a[0].X;
+}

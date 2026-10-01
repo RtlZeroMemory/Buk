@@ -692,11 +692,16 @@ module internal MirLowering =
                     { Kind = MirCall(functionId, arguments)
                       Type = targetType }
 
-        let rec snapshotValue origin (block: BlockDraft) (value: MirValue) =
+        // Earlier operands snapshot ordinary Copy values for sequencing; final
+        // operands only fill the carrier gap for already evaluated checked results.
+        let rec snapshotValue sequenceOrdinary origin (block: BlockDraft) (value: MirValue) =
             match value.Kind with
             | MirPass(index, (Look | Take as mode), false, None, passed) when isCopy passed.Type ->
                 { value with
-                    Kind = MirPass(index, mode, false, None, snapshotValue origin block passed) }
+                    Kind = MirPass(index, mode, false, None, snapshotValue sequenceOrdinary origin block passed) }
+            | MirTransfer(false, cleanup, nested) when isCopy value.Type && carriesView value.Type ->
+                { value with
+                    Kind = MirTransfer(false, cleanup, snapshotValue sequenceOrdinary origin block nested) }
             | MirPass _
             | MirTransfer _
             | MirInt32Constant _
@@ -708,16 +713,25 @@ module internal MirLowering =
             // snapshot. Keep its identity visible to primitive admission.
             | MirInterfaceMethodAddress _
             | MirSumCase(_, _, [])
-            | MirUnitConstant
-            | MirInvokeSuccess _ -> value
-            | _ when isCopy value.Type && value.Type <> builtins.Allocator ->
+            | MirUnitConstant -> value
+            // A checked result is already evaluated, but a borrowed Copy result
+            // needs a carrier so its backing stays live through later operands.
+            | MirInvokeSuccess _ when not (isCopy value.Type && carriesView value.Type) -> value
+            | _ when
+                isCopy value.Type
+                && value.Type <> builtins.Allocator
+                && (sequenceOrdinary
+                    || (match value.Kind with
+                        | MirInvokeSuccess _ -> true
+                        | _ -> false))
+                ->
                 let local = allocateLocal ()
                 addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
                 addSourceInstruction origin block (MirSnapshotLocal(local, value))
 
                 { Kind = MirLoadLocal local
                   Type = value.Type }
-            | MirLoadLocal _ when unresolvedTypes.Contains value.Type ->
+            | MirLoadLocal _ when sequenceOrdinary && unresolvedTypes.Contains value.Type ->
                 let local = allocateLocal ()
                 addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
                 addSourceInstruction origin block (MirSnapshotLocal(local, value))
@@ -730,7 +744,7 @@ module internal MirLowering =
             captures
             |> List.map (fun capture ->
                 match capture.Kind with
-                | MirPass(_, Take, false, None, _) -> snapshotValue origin block capture
+                | MirPass(_, Take, false, None, _) -> snapshotValue true origin block capture
                 | _ -> capture)
 
         let rec sequenceValue origin (block: BlockDraft) (value: MirValue) =
@@ -827,7 +841,7 @@ module internal MirLowering =
                 success,
                 { Kind = MirInvokeSuccess block.Id
                   Type = value.Type }
-            | _ -> block, snapshotValue origin block value
+            | _ -> block, snapshotValue true origin block value
 
         let rec lowerExpressions block expressions =
             lowerExpressionsWithPassing [] block expressions
@@ -921,7 +935,11 @@ module internal MirLowering =
                         | _ -> false
 
                     let block, sequenced =
-                        if rest.IsEmpty || keepLentPlace then
+                        if rest.IsEmpty && not keepLentPlace && isCopy value.Type && carriesView value.Type then
+                            // A checked result needs a carrier at call entry. Ordinary
+                            // operands already expose their existing loan facts.
+                            block, snapshotValue false expression.Origin block value
+                        elif rest.IsEmpty || keepLentPlace then
                             block, value
                         else
                             sequenceValue expression.Origin block value
@@ -2590,7 +2608,7 @@ module internal MirLowering =
                     | HirMutableSpanSlice
                     | HirSpanFromRaw _
                     | HirMutableSpanFromRaw _
-                    | HirSpanGetChecked when not block.Terminator.IsSome -> snapshotValue leftOrigin block left
+                    | HirSpanGetChecked when not block.Terminator.IsSome -> snapshotValue true leftOrigin block left
                     | _ -> left
 
                 let block, right =

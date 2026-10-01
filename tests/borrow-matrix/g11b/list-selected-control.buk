@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Control: both checked elements of List GetDisjointMut's result written in one expression.
+module Main;
+import Std.Kernel.{DisjointIndexError, Option};
+struct Cell { Value: i32; }
+func WriteN(item: MutView[Cell], n: i32): i32 { item.Value = n; return n; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[Cell].Create(3);
+    values.AddReserved(Cell { Value: 1 });
+    values.AddReserved(Cell { Value: 2 });
+    values.AddReserved(Cell { Value: 3 });
+    let indices: [usize; 2] = [2, 0];
+    var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, };
+    return WriteN(selected[0], 20) + WriteN(selected[1], 22);
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }

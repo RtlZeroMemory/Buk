@@ -61,6 +61,7 @@ module internal BorrowRecovery =
     /// imported loans it expands, and its bounded cache and loan counter.
     type private SourceExpansion =
         { OwnsStorage: Place -> bool
+          NamesPlace: Place -> bool
           Imported: (LoanIssue * ResizeArray<Place>) list
           State: BorrowForwardingState }
 
@@ -222,6 +223,9 @@ module internal BorrowRecovery =
                 matching
                 |> List.fold
                     (fun (sources, dependencies, complete) (issue, carriers: ResizeArray<Place>) ->
+                        // The carrier's selection forwarded onto the loan's place, where
+                        // that names a place (a List has no element places): otherwise the
+                        // loan's whole place, which contains it.
                         let forwarded =
                             carriers
                             |> Seq.tryPick (fun carrier ->
@@ -233,6 +237,7 @@ module internal BorrowRecovery =
                                                 @ List.skip carrier.Projections.Length source.Projections }
                                 else
                                     None)
+                            |> Option.filter expansion.NamesPlace
                             |> Option.defaultValue issue.Place
 
                         let nested, nestedDependencies, nestedComplete =
@@ -253,9 +258,11 @@ module internal BorrowRecovery =
     // A loan of a place that owns storage (a collection, owner or claim that carries
     // the loans of what it holds, CARRIED-LOAN-CONTAINERS-001) borrows that storage
     // as well as inheriting what it carries; a loan of a view carrier only reborrows
-    // what the view carries (`ownsStorage`).
+    // what the view carries (`ownsStorage`). `namesPlace` says whether a forwarded
+    // selection has a type at its place.
     let internal expandLoanSources
         (ownsStorage: Place -> bool)
+        (namesPlace: Place -> bool)
         (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
         (imported: (LoanIssue * ResizeArray<Place>) list)
         (guards: (LoanIssue * ResizeArray<Place>) list)
@@ -270,6 +277,7 @@ module internal BorrowRecovery =
 
         let expansion: SourceExpansion =
             { OwnsStorage = ownsStorage
+              NamesPlace = namesPlace
               Imported = imported
               State = state }
 

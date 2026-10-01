@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM125
+// known-failure: wrong-code <none> a checked exclusive MutableSpan subslice (MoveOnly) of a List span in a non-last argument has no carrier through later operands, so a later Change of the List is accepted (G11B review a F1; backlog)
+// The List form of the exclusive respelling: Touch may reallocate the List the subslice points into.
+module Main;
+import Std.Kernel.{Option, Range};
+func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func FML(x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+func Touch(change v: List[u8]): u8 { return 0; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[u8].Create(2);
+    values.AddReserved(42);
+    values.AddReserved(42);
+    var m = values.AsMutableSpan();
+    return FML((change m)[0..1], Touch(change values));
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }

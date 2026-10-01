@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+module Main;
+import Std.Kernel.{Range};
+import Lib.{FS};
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    return FS(a.AsSpan()[0..2], match true { true => Bump(change a), false => 0, }, 0);
+}

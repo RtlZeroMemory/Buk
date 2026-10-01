@@ -1,0 +1,2 @@
+module Lib;
+export func Identity[T](s: Span[T]): Span[T] { return s; }

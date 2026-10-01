@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM125
+// known-failure: wrong-code <none> a checked exclusive MutableSpan subslice (MoveOnly) in a non-last argument has no carrier through later operands, so its source loan is not live across a later Change of the root (G11B review a F1; backlog)
+// The exclusive respelling of the G11B finding: `(change m)[0..2]` with a later argument that changes `a`.
+module Main;
+import Std.Kernel.{Option, Range};
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func FMW(take x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    return FMW((change m)[0..2], Bump(change a));
+}

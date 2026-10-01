@@ -523,7 +523,14 @@ module internal BorrowForwarding =
             |> Seq.toList
 
         let forwardedNextLoan, forwardingProblem =
-            expandLoanSources (ownsStorage context) issues imported guards state.NextLoan recoveryProblem.Problem
+            expandLoanSources
+                (ownsStorage context)
+                (placeType context >> Option.isSome)
+                issues
+                imported
+                guards
+                state.NextLoan
+                recoveryProblem.Problem
 
         state.NextLoan <- forwardedNextLoan
         RecoveryProblem.set recoveryProblem <| forwardingProblem

@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM125
+// A slice of a slice of a stored slice; a later argument changes the root.
+module Main;
+import Std.Kernel.{Range};
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 0, .Some(x) => x, }; }
+func FS(x: Span[u8], n: u8): i32 { return i32.From(ReadS(x)) + i32.From(n); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let s = a.AsSpan()[0..3];
+    return FS(s[1..3][0..1], Bump(change a));
+}

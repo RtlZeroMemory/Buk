@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125
+module Main;
+import Std.Kernel.{Range};
+interface Reader { func Read(self, x:Span[u8], n:u8):i32; }
+struct R { Bias:i32; }
+conform R to Reader { func Read(self, x:Span[u8], n:u8):i32 { return i32.From(ReadS(x)) + i32.From(n) + self.Bias; } }
+func Via[T](r:T, x:Span[u8], n:u8):i32 requires T:Reader { return r.Read(x,n); }
+func Bump(change a:[u8;4]):u8 { a[0]=7; return 0; }
+func Identity[T](s:Span[T]):Span[T] { return s; }
+export func Main():i32 { var a:[u8;4]=[42;4]; let r=R{Bias:0}; return r.Read(a.AsSpan()[0..2], Bump(change a)); }
+func ReadS(s:Span[u8]):u8 { return match s.GetChecked(0) { .None=>0,.Some(v)=>v, }; }
