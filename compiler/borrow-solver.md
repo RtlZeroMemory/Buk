@@ -1302,9 +1302,10 @@ until Scope joins the child, after the scope body returns: an exclusive one has
 no completion, and a shared one is used by every later access, loan or
 reservation of an overlapping place in the body, not only by later uses of the
 captured place. A Take-captured value hands the child the loans it carries,
-which the child holds the same way. Every other closure literal accesses its
-captures where it is evaluated (BA2), whatever then holds the closure (an
-argument, a stored local, a wrapper call or a Runtime Scope child,
+which the child holds the same way. A closure stored into a carrier holds its
+Look and Change captures through capture loans issued at the store. Every other
+closure literal accesses its captures where it is evaluated (BA2), whatever
+then holds the closure (an argument, a wrapper call or a Runtime Scope child,
 `MirScopeSpawn`, whose direct work completes inside Spawn): a Look capture
 reads its place there, a Change capture writes it and a Take capture moves it,
 so a loan of the place that is live across that point conflicts, including one

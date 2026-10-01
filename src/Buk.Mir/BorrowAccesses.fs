@@ -1531,9 +1531,10 @@ module internal BorrowAccesses =
     // (BA2), whatever then holds the closure: an argument, a stored local, a Runtime
     // Scope child (MirScopeSpawn) or a wrapper call. A Look capture reads its place, a
     // Change capture writes it and a Take capture moves it, so a loan of the place live
-    // across that point meets the capture. A structured child's work is the exception:
-    // its Look and Change captures are held by the child reservation from its start
-    // until the join (addStructuredChildReservations), which is their one owner.
+    // across that point meets the capture. Two other owners hold Look and Change
+    // captures instead: a structured child's reservation, from its start until the
+    // join (addStructuredChildReservations), and the capture loans of a closure stored
+    // into a carrier (BorrowIssue.issueCaptureDependencies), issued at the store.
     let private addCallAndCaptureAccesses (rules: CallAccessRules) pointId (value: MirValue) =
         let origins = rules.Pass.Origins
         let typeDefinitions = origins.Boundary.Calls.Definitions
@@ -1550,8 +1551,10 @@ module internal BorrowAccesses =
                       Place = source
                       Kind = kind })
 
+        let structuredWork = rules.StructuredWork.Contains value
+
         let captureAccess kind passed =
-            if not (rules.StructuredWork.Contains value) then
+            if not structuredWork && not (rules.Pass.State.LoanedClosures.Contains value) then
                 addAccess kind passed
 
         match value.Kind with
@@ -1561,10 +1564,13 @@ module internal BorrowAccesses =
             for _, capture in captures do
                 match capture.Kind with
                 // A directly held write token captured by Look lends its referent
-                // exclusively (OD2b): the capture writes the token's place.
+                // exclusively (OD2b): the capture writes the token's place where the
+                // closure is built, stored or not, beside a stored closure's exclusive
+                // capture loan (BR-80).
                 | MirPass(_, Look, _, _, passed) ->
                     match captureAuthority typeDefinitions Look passed with
-                    | Change -> captureAccess WriteAccess passed
+                    | Change when not structuredWork -> addAccess WriteAccess passed
+                    | Change -> ()
                     | Look
                     | Take -> captureAccess ReadAccess passed
                 | MirPass(_, Change, _, _, passed) -> captureAccess WriteAccess passed

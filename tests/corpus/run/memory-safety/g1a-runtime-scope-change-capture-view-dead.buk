@@ -4,22 +4,22 @@
 // Neighbour of WC-14: the span of the array is read before the Runtime Scope child that
 // writes the array is spawned, so no loan of it is live at the spawn.
 module Main;
-import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child};
 func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
 func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
-export func Main(in storage: Allocator): i32
+func Defer(take child: Child[i32, i32]): i32 { child.DeferToScope(); return 1; }
+func Serve[C](runtime: Runtime[C]): i32 fails i32
 {
-    return RuntimeHost.Run(Config(), |runtime| {
-        var values: [i32; 2] = [41, 0];
-        let span = values.AsSpan();
-        let first = First(span);
-        use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
-        let result = match scope.Spawn(|| { values[0] = 5; return 1; }) {
-            .Started(child) => match await child.Join() { .Completed(value) => value, _ => 0, },
-            .Capacity(work) => 0,
-        };
-        use outcome = await scope.Finish();
-        if result != 1 { fail 1; }
-        return first + result;
-    }, in: storage) catch { _ => 0, };
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    let first = First(span);
+    use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+    let result = match scope.Spawn(|| { values[0] = 5; return 1; }) {
+        .Started(child) => Defer(take child),
+        .Capacity(work) => 0,
+    };
+    let r = first + result;
+    use outcome = await scope.Finish();
+    return r;
 }
+export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }

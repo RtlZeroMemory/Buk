@@ -148,6 +148,7 @@ module internal MirBorrow =
           LocalTypes = localTypes
           StructuredReservations = ResizeArray<ChangeReservation>()
           StructuredSharedLoans = HashSet<LoanId>()
+          LoanedClosures = HashSet<MirValue>(HashIdentity.Reference)
           SharedStrongClaims = ResizeArray<SharedStrongClaim>()
           NextLoan = 0 }
 

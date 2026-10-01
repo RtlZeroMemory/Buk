@@ -227,6 +227,10 @@ module internal BorrowModel =
           LocalTypes: Map<LocalId, TypeId>
           StructuredReservations: ResizeArray<ChangeReservation>
           StructuredSharedLoans: HashSet<LoanId>
+          // The closure literals (by reference) whose Look and Change captures a
+          // stored carrier holds through capture loans; their captures need no access
+          // where the literal is evaluated.
+          LoanedClosures: HashSet<MirValue>
           SharedStrongClaims: ResizeArray<SharedStrongClaim>
           mutable NextLoan: int }
 

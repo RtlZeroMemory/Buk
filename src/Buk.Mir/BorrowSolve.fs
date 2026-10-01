@@ -24,6 +24,7 @@ module internal BorrowSolve =
         (pointIds: Dictionary<BlockId * int, PointId>)
         (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
         (unprovenIndexSources: ResizeArray<Place>)
+        (structuredLoans: Set<LoanId>)
         (input: RelationInput)
         =
         let mutable problem = None
@@ -130,13 +131,48 @@ module internal BorrowSolve =
                           ConflictAt = point
                           ConflictLocation = location point })
 
+            // A structured child's loan or reservation lasts until the join, so it meets
+            // every later conflicting event of the body: it is reported once, at its
+            // first conflict (the lowest point), as one conflict of the program.
+            let errorLoans error =
+                match error with
+                | ConflictingLoans(point, left, right) -> Some(point, [ left; right ])
+                | ConflictingAccess(point, loan, _)
+                | InvalidatedLiveBacking(point, loan, _) -> Some(point, [ loan ])
+                | _ -> None
+
+            // Only an error with a witness that becomes a conflict counts (a reservation
+            // has no issue to witness).
+            let witnessed =
+                solution.ConflictWitnesses
+                |> List.filter (fun (_, loan, _) -> issues |> Seq.exists (fun (issue, _) -> issue.Loan = loan))
+                |> List.map (fun (error, _, _) -> error)
+                |> List.distinct
+
+            let firstStructuredConflict =
+                witnessed
+                |> List.choose errorLoans
+                |> List.collect (fun (point, loans) ->
+                    loans
+                    |> List.filter structuredLoans.Contains
+                    |> List.map (fun loan -> loan, point))
+                |> List.groupBy fst
+                |> List.map (fun (loan, points) -> loan, points |> List.map snd |> List.minBy PointId.value)
+                |> Map.ofList
+
+            let reported error =
+                errorLoans error
+                |> Option.forall (fun (point, loans) ->
+                    loans
+                    |> List.forall (fun loan -> Map.tryFind loan firstStructuredConflict |> Option.forall ((=) point)))
+
             for error, loan, lastUse in solution.ConflictWitnesses do
                 match error with
                 | ConflictingLoans(point, left, right) ->
-                    if loan = left || loan = right then
+                    if (loan = left || loan = right) && reported error then
                         addConflict error point loan lastUse
                 | ConflictingAccess(point, candidate, _)
-                | InvalidatedLiveBacking(point, candidate, _) when candidate = loan ->
+                | InvalidatedLiveBacking(point, candidate, _) when candidate = loan && reported error ->
                     addConflict error point loan lastUse
                 | _ -> ()
 
@@ -293,6 +329,10 @@ module internal BorrowSolve =
                     pointIds
                     issues
                     unprovenIndexSources
+                    (structuredReservations
+                     |> Seq.map _.Loan
+                     |> Seq.append state.StructuredSharedLoans
+                     |> Set.ofSeq)
                     { Points = pointIds.Values |> Seq.toList
                       Edges = edges
                       Loans =
