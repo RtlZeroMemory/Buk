@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Valid neighbour: the closure in the returned struct runs before the array is written.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct K { Run: func(): u8; }
+func Mk(s: Span[u8]): K { return K { Run: [copy s] || ReadS(s) }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let k = Mk(a.AsSpan());
+    let run = k.Run;
+    let v = run();
+    a[0] = 7;
+    return i32.From(v);
+}
