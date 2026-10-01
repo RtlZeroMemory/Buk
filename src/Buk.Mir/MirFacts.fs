@@ -81,33 +81,6 @@ module internal MirFacts =
         |> Set.ofList
         |> Set.union (body.Interfaces |> List.map _.SelfTypeId |> Set.ofList)
 
-    let storageReachableTypes
-        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (fixedArrays: Map<TypeId, MirFixedArray>)
-        (effectiveTypes: MirTypeDefinition list)
-        =
-        SemanticTypeGraph.typesReaching
-            (Seq.append typeDefinitions.Keys fixedArrays.Keys)
-            (fun typeId ->
-                match Map.tryFind typeId typeDefinitions with
-                | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
-                | Some definition ->
-                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
-                    |> List.map _.Type
-                | None when
-                    fixedArrays.ContainsKey typeId
-                    && not (ConstantExtent.isZero fixedArrays[typeId].Length)
-                    ->
-                    [ fixedArrays[typeId].ElementTypeId ]
-                | None -> [])
-            (effectiveTypes
-             |> Seq.choose (fun definition ->
-                 match definition.Kind with
-                 | MirBox _
-                 | MirList _
-                 | MirOwnedArray _ -> Some definition.TypeId
-                 | _ -> None))
-
     let boundaryDefinition (facts: MirBoundaryTypeFacts) typeId =
         Map.tryFind typeId facts.Definitions
         |> Option.orElseWith (fun () ->
@@ -241,6 +214,35 @@ module internal MirFacts =
         | MirAtomic payload -> BuiltinRepresentation(BuiltinTypeIdentity.Atomic, [ payload ])
         | MirRawPointer(pointer, payload) ->
             BuiltinRepresentation(OwnershipObligations.pointerIdentity pointer, [ payload ])
+
+    let storageReachableTypes
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        (effectiveTypes: MirTypeDefinition list)
+        =
+        SemanticTypeGraph.typesReaching
+            (Seq.append typeDefinitions.Keys fixedArrays.Keys)
+            (fun typeId ->
+                match Map.tryFind typeId typeDefinitions with
+                | Some { Kind = MirSmallList(payload, _, _) } -> [ payload ]
+                | Some definition ->
+                    definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                    |> List.map _.Type
+                | None when
+                    fixedArrays.ContainsKey typeId
+                    && not (ConstantExtent.isZero fixedArrays[typeId].Length)
+                    ->
+                    [ fixedArrays[typeId].ElementTypeId ]
+                | None -> [])
+            (effectiveTypes
+             |> Seq.choose (fun definition ->
+                 if
+                     ownershipRepresentation definition.Kind definition.InlineOpaque
+                     |> OwnershipObligations.storageOwnerRoot
+                 then
+                     Some definition.TypeId
+                 else
+                     None))
 
     let private storedMembers (definition: MirTypeDefinition) =
         definition.Fields @ (definition.Cases |> List.collect _.Fields)

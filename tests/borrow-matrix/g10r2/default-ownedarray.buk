@@ -1,0 +1,7 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM150
+module Main;
+interface Wrap { func Make(self, take value: Box[OwnedArray[u8]]): Box[OwnedArray[u8]] { return value; } }
+struct P { Tag: u8; }
+conform P to Wrap {}
+export func Main(): i32 { return 42; }

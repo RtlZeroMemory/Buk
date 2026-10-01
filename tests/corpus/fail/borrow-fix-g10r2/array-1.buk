@@ -1,0 +1,7 @@
+// corpus: fail
+// expect-error: SEM150
+// deps: Std.Kernel, Std.Memory
+module Main;
+type Payload = [OwnedArray[u8]; 1];
+func Identity(take value: Box[Payload]): Box[Payload] { return value; }
+export func Main(): i32 { return 42; }

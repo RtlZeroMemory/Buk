@@ -1,0 +1,6 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+module Main; type Payload = (u8, u8);
+func Pass(take x: Box[Payload]): Box[Payload] { return take x; }
+export func Main(): i32 { return 42; }

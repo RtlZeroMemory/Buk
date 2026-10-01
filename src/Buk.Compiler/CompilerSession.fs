@@ -279,12 +279,21 @@ type internal CompilerSession
             "Diagnostics:entry"
             (fun () ->
                 this.Typecheck()
-                |> Result.map (function
-                    | Ok _ -> []
+                |> Result.bind (function
+                    // Bind asks for Diagnostics only on this source-error branch. Stop here
+                    // before entering HIR/MIR so that query dependency cannot cycle.
                     | Error diagnostics ->
                         diagnostics
                         |> List.map (Diagnostics.localize snapshot.Sources)
-                        |> Diagnostics.order))
+                        |> Diagnostics.order
+                        |> Ok
+                    | Ok _ ->
+                        // Build admits completed imported HIR and every MIR transition. Reuse
+                        // that spine; its source errors are already localized at their boundary.
+                        match this.Mir() with
+                        | Ok _ -> Ok []
+                        | Error(UserDiagnostics diagnostics) -> Ok(Diagnostics.order diagnostics)
+                        | Error failure -> Error failure))
             (Diagnostics.order
              >> List.map Diagnostics.render
              >> String.concat "\n"
@@ -322,7 +331,11 @@ type internal CompilerSession
                         |> Result.bind (fun prepared ->
                             ConsumerBinding.lowerHir prepared program
                             |> Result.mapError (function
-                                | ImportedCompletionDiagnostics diagnostics -> UserDiagnostics diagnostics
+                                | ImportedCompletionDiagnostics diagnostics ->
+                                    diagnostics
+                                    |> List.map (Diagnostics.localize snapshot.Sources)
+                                    |> Diagnostics.order
+                                    |> UserDiagnostics
                                 | ImportedCompletionInvalid problem -> InfrastructureFailure problem))))
             Hir.fingerprint
 

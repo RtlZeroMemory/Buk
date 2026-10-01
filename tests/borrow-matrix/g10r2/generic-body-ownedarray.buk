@@ -1,0 +1,5 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM150
+module Main;
+func Hold[T](take value: T, in storage: Allocator): i32 { let b = Box[T].Create(take value) catch { _ => trap, }; return 42; }
+export func Main(in storage: Allocator): i32 { let a = OwnedArray[u8].Create(2, |i| 1) catch { _ => trap, }; return Hold(take a); }

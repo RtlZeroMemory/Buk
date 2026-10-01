@@ -112,6 +112,27 @@ module internal BoundFlow =
         | BoundPanic
         | BoundTrap -> []
 
+    // Structural statement roots for type demands. Expression children remain
+    // owned by expressionChildren, including closure and nested control operands.
+    let rec statementExpressions statement =
+        match statement with
+        | BoundLocalDeclaration(_, _, value, _)
+        | BoundAssignment(_, value, _)
+        | BoundExpressionStatement(value, _)
+        | BoundReturn(_, value, _)
+        | BoundUse(_, _, _, value, _) -> [ value ]
+        | BoundFieldAssignment(target, value, _) -> [ target; value ]
+        | BoundIf(condition, yes, no, _) ->
+            condition
+            :: (List.collect statementExpressions yes @ List.collect statementExpressions no)
+        | BoundWhile(condition, body, _) -> condition :: List.collect statementExpressions body
+        | BoundLoop(body, _)
+        | BoundAwaitFor(body, _)
+        | BoundBlock(body, _) -> List.collect statementExpressions body
+        | BoundBreak _
+        | BoundContinue _
+        | BoundDefer _ -> []
+
     // Demand collectors: each form contributes its own targets and every
     // operand is reached through expressionChildren, so a call nested under a
     // callable call, a list operation or a box creation is demanded as well.

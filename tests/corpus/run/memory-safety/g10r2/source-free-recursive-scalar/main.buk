@@ -1,0 +1,6 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+module Main;
+import Lib.{Hold};
+export func Main(in storage: Allocator): i32 { return Hold(1, true); }

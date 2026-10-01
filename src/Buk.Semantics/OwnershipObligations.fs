@@ -131,6 +131,14 @@ module OwnershipObligations =
         | BuiltinTypeIdentity.SmallList -> BuiltinOwnership.InlineCollection
         | BuiltinTypeIdentity.SmallListIterator -> BuiltinOwnership.InlineIterator
 
+    /// Storage reclaim belongs to a builtin root, not to every allocation-backed claim.
+    let storageOwnerRoot representation =
+        match representation with
+        | BuiltinRepresentation(identity, _) -> builtinOwnership identity = BuiltinOwnership.StorageOwner
+        | DeclaredRepresentation
+        | OpaqueRepresentation _
+        | ErasedRepresentation -> false
+
     /// Whether a builtin application's root is MoveOnly: the representation tables' flag.
     let builtinMoveOnlyRoot identity =
         match builtinOwnership identity with

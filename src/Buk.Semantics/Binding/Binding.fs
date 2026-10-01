@@ -348,6 +348,8 @@ module Binding =
                     { Context = currentContext
                       ResolvingTypeDepth = 0
                       NormalizationSites = Stack<TextRange>()
+                      TypeApplicationOrigins = Dictionary<TypeId, TextRange>()
+                      FunctionApplicationOrigins = Dictionary<FunctionId, TextRange>()
                       DefaultNoopEvidence = None
                       CheckInferenceWork = checkInferenceWork
                       Tree = tree
@@ -1251,6 +1253,21 @@ module Binding =
                                       |> Seq.map DeclarationContracts.definitionForErased ]
                                 |> Seq.map (fun definition -> definition.TypeId, definition)
                                 |> Map.ofSeq
+
+                            errors.AddRange(
+                                TypeDefinitions.boxPayloadProblems
+                                    tree.FileId
+                                    (TypeDefinitions.storageReachableTypes
+                                        definitionsById
+                                        (fixedArrays |> Seq.map (fun array -> array.TypeId, array) |> Map.ofSeq))
+                                    (definitionsById.Values
+                                     |> Seq.map (fun definition ->
+                                         definition.TypeId,
+                                         OwnershipObligations.semanticRepresentation
+                                             definition.Kind
+                                             definition.InlineOpaque))
+                                    declarationState.TypeApplicationOrigins
+                            )
 
                             let closureEnvironmentTemplates =
                                 Seq.append

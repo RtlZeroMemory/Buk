@@ -102,6 +102,23 @@ module private OwnershipAgreementFixtures =
 [<Trait("Slice", "semantics")>]
 type OwnershipAgreementTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``storage roots agree with the canonical ownership class in every layer``() =
+        let semantic = cases<SemanticTypeKind> "" "Type"
+        let mir = cases<MirTypeKind> "Mir" ""
+
+        for KeyValue(name, kind) in semantic do
+            let semanticRoot =
+                OwnershipObligations.semanticRepresentation kind false
+                |> OwnershipObligations.storageOwnerRoot
+
+            let mirRoot =
+                MirFacts.ownershipRepresentation mir[name] false
+                |> OwnershipObligations.storageOwnerRoot
+
+            Assert.Equal(semanticRoot, mirRoot)
+            Assert.Equal(List.contains name [ "Box"; "List"; "OwnedArray" ], semanticRoot)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
     member _.``every builtin identity has one ownership class``() =
         for identity, spelling in BuiltinTypeIdentity.all do
             // The match is exhaustive in the compiler; this pins the classes the audit named.

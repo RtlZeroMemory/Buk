@@ -181,16 +181,53 @@ export func Main(): i32 {
 
         let bound = Helpers.bind source |> Helpers.get
         let builtins = Helpers.builtins bound.Module.Context
+        let complete = Hir.lower bound
 
-        let result =
-            bound
-            |> Hir.lower
+        let admit hir =
+            hir
             |> Hir.verify builtins
             |> Result.map (Pipeline.lower builtins)
             |> Result.bind MirText.instantiate
             |> Result.bind MirText.specialize
             |> Result.bind MirText.primitive
             |> Result.bind MirText.codegenReady
+
+        admit complete |> Helpers.get |> ignore
+
+        // Binding now completes concrete body types. Remove precisely this nested
+        // application's facts to preserve the unresolved-cleanup fault injection.
+        let templates =
+            complete.TypeTemplates
+            |> List.filter (fun template -> template.Definition.Name = "Wrapper" || template.Definition.Name = "Choice")
+            |> List.map (fun template -> template.Definition.TypeId)
+            |> Set.ofList
+
+        Assert.Equal(2, templates.Count)
+
+        let token =
+            complete.Types |> List.find (fun definition -> definition.Name = "Token")
+
+        let applications =
+            complete.TypeApplications
+            |> List.filter (fun application ->
+                application.Concrete
+                && templates.Contains application.TemplateTypeId
+                && application.Arguments = [ token.TypeId ])
+
+        Assert.Equal(2, applications.Length)
+        Assert.Equal<Set<TypeId>>(templates, applications |> List.map _.TemplateTypeId |> Set.ofList)
+        let removed = applications |> List.map _.TypeId |> Set.ofList
+
+        let unresolved =
+            { complete with
+                Types =
+                    complete.Types
+                    |> List.filter (fun definition -> not (removed.Contains definition.TypeId))
+                TypeApplications =
+                    complete.TypeApplications
+                    |> List.filter (fun application -> not (removed.Contains application.TypeId)) }
+
+        let result = admit unresolved
 
         match result with
         | Error problem -> Assert.True(problem.StartsWith("MIR055") || problem.StartsWith("MIR016"), problem)

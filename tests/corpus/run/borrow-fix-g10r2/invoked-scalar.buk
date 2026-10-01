@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 42
+// deps: Std.Kernel, Std.Memory
+module Main;
+struct Payload { Value: i32; }
+interface Wrap { func Make(self, take value: Box[Payload]): Box[Payload] { return value; } }
+struct P { Tag: u8; }
+conform P to Wrap {}
+export func Main(in storage: Allocator): i32 { let p = P { Tag: 1 }; let b = Box[Payload].Create(Payload { Value: 42 }) catch { _ => trap, }; let result = p.Make(take b); return result.Get().Value; }

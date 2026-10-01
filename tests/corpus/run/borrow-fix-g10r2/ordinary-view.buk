@@ -1,0 +1,6 @@
+// corpus: run
+// expect-exit: 42
+// deps: Std.Kernel, Std.Memory
+module Main;
+func Identity(take value: Box[Span[u8]]): Box[Span[u8]] { return value; }
+export func Main(): i32 { return 42; }

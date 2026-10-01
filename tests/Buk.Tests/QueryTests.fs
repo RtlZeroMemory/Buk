@@ -6,10 +6,119 @@ open System.Threading
 open Buk.Base
 open Buk.Compiler
 open Buk.Semantics
+open Buk.SourceSyntax
 open Xunit
 
 [<Trait("Slice", "query")>]
 type QueryTests() =
+    [<Theory; Trait("Category", "Query")>]
+    [<InlineData("ownedarray", true, false)>]
+    [<InlineData("ownedarray", true, true)>]
+    [<InlineData("scalar", false, false)>]
+    [<InlineData("scalar", false, true)>]
+    [<InlineData("recursive-scalar", false, false)>]
+    [<InlineData("recursive-scalar", false, true)>]
+    member _.``completed diagnostics agree with source free Box package build``
+        (name: string, rejected: bool, composite: bool)
+        =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let fixture =
+            Path.Combine(repository, "tests", "borrow-matrix", "g10r2", "source-free-" + name)
+
+        let source = File.ReadAllText(Path.Combine(fixture, "main.buk"))
+        let root = Helpers.tempSourcePackage source
+
+        if composite then
+            File.WriteAllText(
+                Path.Combine(root, "src", "0-extra.buk"),
+                "module Extra; func Value(): i32 { return 41; }\n"
+            )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        let library = Path.Combine(root, "library")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        File.Copy(Path.Combine(fixture, "lib.buk"), Path.Combine(library, "src", "lib.buk"))
+
+        let dependencies packageRoot =
+            [ "Std.Kernel"; "Std.Memory" ]
+            |> List.map (fun package ->
+                let path =
+                    Path.GetRelativePath(packageRoot, Path.Combine(repository, "lib", package)).Replace('\\', '/')
+
+                $"{package.Replace('.', '_')} = {{ path = \"{path}\" }}\n")
+            |> String.concat ""
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"Query.BoxLib\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\n"
+            + dependencies library
+        )
+
+        File.AppendAllText(manifest, "\n[dependencies]\n" + dependencies root + "boxlib = { path = \"library\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let result = Service.build manifest (Path.Combine(root, "out"))
+
+        let built =
+            match result with
+            | Error(UserDiagnostics diagnostics) ->
+                Assert.True(rejected)
+                let diagnostic = Assert.Single diagnostics
+                Assert.Equal("SEM150", diagnostic.Id)
+                let sources = Service.rootDiagnosticSource manifest
+                let file = Diagnostics.lookup sources diagnostic.FileId.Value |> Option.get
+                Assert.Equal((5, 117), Text.lineAndColumn diagnostic.Range.Value.Start file.Content)
+
+                diagnostics
+                |> List.map (fun value -> value.Id, value.Range.Value.Start, value.Range.Value.Length)
+            | Ok artifact ->
+                Assert.False(rejected)
+                Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+                []
+            | Error failure -> failwithf "source free Box build failed: %A" failure
+
+        let report = Service.semanticReport "check" manifest |> Helpers.get
+
+        if rejected then
+            Assert.Equal(Some "src/main.buk", (Assert.Single report.Diagnostics).File)
+
+        let facts =
+            report.Diagnostics
+            |> List.map (fun value -> value.Id, value.Range.Value.Start, value.Range.Value.Length)
+
+        Assert.Equal<(string * int * int) list>(built, facts)
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``completed diagnostics retain source first errors and MIR work limits``() =
+        let root = Helpers.tempPackage 42
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let limits =
+            { QueryLimits.defaults with
+                MaxMirWork = 0 }
+
+        match Service.entryTypecheckRequest manifest CancellationToken.None limits with
+        | Error(CompilationCapacity capacity) ->
+            Assert.Equal("mir-work", capacity.Limit)
+            Assert.Equal(1L, capacity.Observed)
+            Assert.Contains("InstantiateMir", capacity.Key)
+        | other -> failwithf "expected diagnostic MIR capacity, got %A" other
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; export func Main(): i32 { return absent; }"
+        )
+
+        let diagnostics =
+            Service.entryTypecheckRequest manifest CancellationToken.None limits
+            |> Helpers.get
+
+        Assert.Equal("SEM015", (Assert.Single diagnostics).Id)
+
     [<Fact; Trait("Category", "Query")>]
     member _.``type reachability admits roots before graph construction``() =
         let mutable rootsRead = 0
@@ -1294,6 +1403,7 @@ type QueryTests() =
         Assert.Single memberParse |> ignore
         Assert.Contains(memberParse.Head.Key, byKey["ParsePackage"].Dependencies)
         Assert.Contains("TypecheckBody:Main", byKey["Diagnostics:entry"].Dependencies)
+        Assert.Contains("CodegenReadyMir:Main", byKey["Diagnostics:entry"].Dependencies)
         Assert.Contains("VerifyHir:Main", byKey["MirGeneric:Main"].Dependencies)
         Assert.Contains("PrimitiveMir:Main", byKey["CodegenReadyMir:Main"].Dependencies)
 

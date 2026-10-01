@@ -1,0 +1,8 @@
+// corpus: run
+// expect-exit: 42
+// deps: Std.Kernel, Std.Memory
+module Main;
+interface Wrap { func Make(self, take value: Box[Shared[u8]]): Box[Shared[u8]] { return take value; } }
+struct P { Tag: u8; }
+conform P to Wrap {}
+export func Main(): i32 { return 42; }

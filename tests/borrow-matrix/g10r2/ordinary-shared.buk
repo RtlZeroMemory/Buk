@@ -1,0 +1,5 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+func Identity(take value: Box[Shared[u8]]): Box[Shared[u8]] { return take value; }
+export func Main(): i32 { return 42; }

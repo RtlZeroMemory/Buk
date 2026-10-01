@@ -35,6 +35,10 @@ module internal DeclarationCompletion =
           // normalization failure is reported at the innermost one; with none it is
           // package-level, never a guessed position.
           NormalizationSites: Stack<TextRange>
+          // First real source demand for a completed application, retained until
+          // final type admission; synthetic/imported origins never fabricate one.
+          TypeApplicationOrigins: Dictionary<TypeId, TextRange>
+          FunctionApplicationOrigins: Dictionary<FunctionId, TextRange>
           // Actual call values distinguish closure resources from their callable
           // type. The retained body adapter sets and clears this same evidence.
           mutable DefaultNoopEvidence: BoundExpression list option
@@ -482,7 +486,17 @@ module internal DeclarationCompletion =
         // Adopt the context first, then retain every discovered application.
         state.Context <- outcome.Context
 
+        let applications = DeclarationIndex.applications state.SourceApplications
+        let firstApplication = applications.Count
         DeclarationIndex.adoptApplications state.SourceApplications state.TypeCatalog state.Normalization state.Builtins
+
+        if state.NormalizationSites.Count > 0 then
+            let origin = state.NormalizationSites.Peek()
+
+            if not (SyntheticOrigin.isSynthetic origin) then
+                for index in firstApplication .. applications.Count - 1 do
+                    state.TypeApplicationOrigins.TryAdd(applications[index].TypeId, origin)
+                    |> ignore
 
         for failure in outcome.Failures do
             state.Errors.Add(
@@ -500,6 +514,16 @@ module internal DeclarationCompletion =
 
         outcome.Value
 
+    let finishTypeNormalization state outcome =
+        let typeId: TypeId = finishNormalization state outcome
+
+        if state.NormalizationSites.Count > 0 then
+            let origin = state.NormalizationSites.Peek()
+
+            if not (SyntheticOrigin.isSynthetic origin) then
+                state.TypeApplicationOrigins.TryAdd(typeId, origin) |> ignore
+
+        typeId
 
     // Rebase interface recipes through the shared type/constant substitution owner.
     // This includes associated-selection subjects and nested argument identities.
@@ -923,7 +947,7 @@ module internal DeclarationCompletion =
 
     and requestApplicationCore (state: State) template arguments =
         TypeNormalization.requestApplication state.Normalization state.Context template arguments
-        |> (finishNormalization state)
+        |> (finishTypeNormalization state)
 
     and resolveTypeWithConstraints
         (state: State)
@@ -2882,7 +2906,7 @@ module internal DeclarationCompletion =
 
     and substituteType (state: State) substitution visiting typeId =
         TypeNormalization.substitute state.Normalization state.Context substitution visiting typeId
-        |> (finishNormalization state)
+        |> (finishTypeNormalization state)
 
     and materializeApplication (state: State) application =
         if not (TypeDefinitions.hasApplication state.ApplicationDefinitions application.TypeId) then
@@ -4429,35 +4453,46 @@ module internal DeclarationCompletion =
         (template: FunctionHeader)
         arguments
         =
-        match (validateGenericArguments state bindInitializer) useRange availableConstraints template arguments with
-        | Error problem -> Error problem
-        | Ok _ ->
-            match FunctionApplications.tryHeader state.FunctionApplications (template.FunctionId, arguments) with
-            | true, application -> Ok application
-            | _ ->
-                let functionId, next = SemanticContext.addFunction state.Context
-                state.Context <- next
-                let bodyId, next = SemanticContext.addBody state.Context
-                state.Context <- next
+        atNormalizationSite state useRange (fun () ->
+            match
+                (validateGenericArguments state bindInitializer) useRange availableConstraints template arguments
+            with
+            | Error problem -> Error problem
+            | Ok _ ->
+                match FunctionApplications.tryHeader state.FunctionApplications (template.FunctionId, arguments) with
+                | true, application -> Ok application
+                | _ ->
+                    let functionId, next = SemanticContext.addFunction state.Context
+                    state.Context <- next
+                    let bodyId, next = SemanticContext.addBody state.Context
+                    state.Context <- next
 
-                let application = (appliedHeader state) template arguments functionId bodyId
+                    let application = (appliedHeader state) template arguments functionId bodyId
 
-                let scopedResultEscapes =
-                    (scopedCallable state bindInitializer) application.ResultType
-                    && not (
-                        template.Syntax.DeclarationOnly
-                        && (scopedCarrier state bindInitializer) application.ResultType
-                    )
+                    let scopedResultEscapes =
+                        (scopedCallable state bindInitializer) application.ResultType
+                        && not (
+                            template.Syntax.DeclarationOnly
+                            && (scopedCarrier state bindInitializer) application.ResultType
+                        )
 
-                FunctionApplications.finishSourceApplication
-                    state.Tree
-                    state.FunctionApplications
-                    template
-                    arguments
-                    functionId
-                    bodyId
-                    application
-                    scopedResultEscapes
+                    FunctionApplications.finishSourceApplication
+                        state.Tree
+                        state.FunctionApplications
+                        template
+                        arguments
+                        functionId
+                        bodyId
+                        application
+                        scopedResultEscapes
+            |> Result.map (fun application ->
+                useRange
+                |> Option.filter (SyntheticOrigin.isSynthetic >> not)
+                |> Option.iter (fun origin ->
+                    state.FunctionApplicationOrigins.TryAdd(application.FunctionId, origin)
+                    |> ignore)
+
+                application))
 
     and requestFunctionApplication
         (state: State)
@@ -6442,6 +6477,25 @@ module internal DeclarationCompletion =
             List.zip caller.Template.GenericParameters caller.Arguments
             |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
             |> Map.ofList
+
+        // MIR specialization must not be the first phase to discover a concrete
+        // body type. Keep open template types open, but demand the applied body's
+        // types here so final semantic admission sees body-only applications.
+        let origin =
+            match state.FunctionApplicationOrigins.TryGetValue caller.FunctionId with
+            | true, origin -> Some origin
+            | false, _ when not (SyntheticOrigin.isSynthetic caller.Template.Syntax.Range) ->
+                Some caller.Template.Syntax.Range
+            | false, _ -> None
+
+        atNormalizationSite state origin (fun () ->
+            let rec demand (value: BoundExpression) =
+                substituteType substitution Set.empty value.Type |> ignore
+                BoundFlow.expressionChildren value |> List.iter demand
+
+            template.Body.Statements
+            |> List.collect BoundFlow.statementExpressions
+            |> List.iter demand)
 
         let availableConstraints =
             caller.Template.Constraints

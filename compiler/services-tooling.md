@@ -265,8 +265,10 @@ removed; the message says what was already removed.
 the package through the build's own route: the dependency libraries compile and
 load with their closure, the package's imports select their declarations, and
 the package binds against those prepared imports. `facts check` and `build`
-therefore report the same binding and entry diagnostics, including for names a
-dependency exports only from target-selected sources. The command exits 1 when
+therefore report the same source diagnostics through binding, entry validation,
+completed imported HIR and MIR admission, including their member-file positions.
+Names exported only from target-selected dependency sources use that same route.
+The command exits 1 when
 the report holds an error-severity diagnostic, and 0 otherwise.
 
 `ffi bindgen` routes by its input: a path ending in `.toml` (any case) is a Buk

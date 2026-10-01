@@ -1,0 +1,5 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM150
+module Main;
+func Identity(take value: Box[SmallList[OwnedArray[u8], 2]]): Box[SmallList[OwnedArray[u8], 2]] { return value; }
+export func Main(): i32 { return 42; }

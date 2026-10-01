@@ -89,6 +89,8 @@ module ImportedGenericHir =
             SemanticTypeCatalog.registerConstantArgument typeCatalog argument
 
         let normalizationFailures = ResizeArray<string>()
+        let typeOrigins = Dictionary<TypeId, TextRange>()
+        let mutable currentOrigin: TextRange option = None
 
         let genericParameters =
             (hir.TypeTemplates |> List.collect _.Parameters)
@@ -360,8 +362,21 @@ module ImportedGenericHir =
             outcome.Value
 
         let substituteType substitution root =
-            TypeNormalization.substitute normalization applicationContext substitution Set.empty root
-            |> finishNormalization
+            let firstApplication = generatedTypeApplications.Count
+
+            let typeId =
+                TypeNormalization.substitute normalization applicationContext substitution Set.empty root
+                |> finishNormalization
+
+            currentOrigin
+            |> Option.filter (SyntheticOrigin.isSynthetic >> not)
+            |> Option.iter (fun origin ->
+                typeOrigins.TryAdd(typeId, origin) |> ignore
+
+                for index in firstApplication .. generatedTypeApplications.Count - 1 do
+                    typeOrigins.TryAdd(generatedTypeApplications[index].TypeId, origin) |> ignore)
+
+            typeId
 
         for application in hir.TypeApplications do
             match Map.tryFind application.TemplateTypeId typeTemplates with
@@ -685,8 +700,6 @@ module ImportedGenericHir =
         for body in hir.Bodies @ (hir.FunctionTemplates |> List.map _.Body) do
             for target, origin in Hir.bodyCallSites body do
                 origins.TryAdd(target, origin) |> ignore
-
-        let mutable currentOrigin: TextRange option = None
 
         let inheritOrigin (functionId: FunctionId) =
             currentOrigin
@@ -1105,6 +1118,56 @@ module ImportedGenericHir =
                 FixedArrays = hir.FixedArrays @ (generatedFixedArrays |> Seq.toList) }
             |> Hir.extendPrimitiveAuthority
             |> Result.mapError ImportedCompletionInvalid
-            |> Result.map (fun completed ->
-                { Hir = completed
-                  Context = applicationContext })
+            |> Result.bind (fun completed ->
+                // Imported capsules close their body types after source binding.
+                // Read the existing HIR type-universe adapter, then apply the same
+                // temporary Box payload admission as the semantic boundary.
+                let builtins = SemanticContext.builtins applicationContext
+                let authority = HirAuthority.checkAuthority (builtins, completed)
+
+                let types, _ =
+                    HirTypes.prepareTypes (
+                        authority.AllBodies,
+                        builtins,
+                        authority.CExports,
+                        authority.PrimitiveTemplateIds,
+                        completed
+                    )
+
+                let storage =
+                    SemanticTypeGraph.typesReaching
+                        (Seq.append types.TypeDefinitions.Keys types.FixedArrays.Keys)
+                        (fun typeId ->
+                            match Map.tryFind typeId types.TypeDefinitions with
+                            | Some { Kind = HirSmallList(payload, _, _) } -> [ payload ]
+                            | Some definition ->
+                                definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                |> List.map _.Type
+                            | None when
+                                types.FixedArrays.ContainsKey typeId
+                                && not (ConstantExtent.isZero types.FixedArrays[typeId].Length)
+                                ->
+                                [ types.FixedArrays[typeId].ElementTypeId ]
+                            | None -> [])
+                        (types.TypeDefinitions.Values
+                         |> Seq.filter (fun definition ->
+                             HirTypeDefinition.ownershipRepresentation definition.Kind definition.InlineOpaque
+                             |> OwnershipObligations.storageOwnerRoot)
+                         |> Seq.map _.TypeId)
+
+                let problems =
+                    TypeDefinitions.boxPayloadProblems
+                        program.Module.FileId
+                        storage
+                        (types.TypeDefinitions.Values
+                         |> Seq.map (fun definition ->
+                             definition.TypeId,
+                             HirTypeDefinition.ownershipRepresentation definition.Kind definition.InlineOpaque))
+                        typeOrigins
+
+                if problems.IsEmpty then
+                    Ok
+                        { Hir = completed
+                          Context = applicationContext }
+                else
+                    Error(ImportedCompletionDiagnostics problems))

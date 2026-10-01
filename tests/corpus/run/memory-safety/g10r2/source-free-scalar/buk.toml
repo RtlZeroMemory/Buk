@@ -1,0 +1,5 @@
+[package]
+name = "g10r2parityscalar"
+kind = "executable"
+root = "."
+entry = "main.buk"

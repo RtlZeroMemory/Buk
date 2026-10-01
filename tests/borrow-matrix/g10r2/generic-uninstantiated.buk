@@ -1,0 +1,5 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+func Hold[T](take value: T, in storage: Allocator): i32 { let b = Box[T].Create(take value) catch { _ => trap, }; return 42; }
+export func Main(): i32 { return 42; }

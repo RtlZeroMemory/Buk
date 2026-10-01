@@ -1,0 +1,5 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+import Lib.{Hold};
+export func Main(in storage: Allocator): i32 { let v = 1; return Hold(take v); }

@@ -1,0 +1,5 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM150
+module Main; union Payload { Full(OwnedArray[u8]), Empty }
+func Pass(take x: Box[Payload]): Box[Payload] { return take x; }
+export func Main(): i32 { return 42; }

@@ -1,0 +1,6 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM150
+module Main;
+type Payload = [OwnedArray[u8]; 1];
+func Identity(take value: Box[Payload]): Box[Payload] { return value; }
+export func Main(): i32 { return 42; }

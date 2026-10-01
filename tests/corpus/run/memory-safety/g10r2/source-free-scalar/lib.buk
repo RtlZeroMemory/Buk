@@ -1,0 +1,2 @@
+module Lib;
+export func Hold[T](take value: T, in storage: Allocator): i32 { let b = Box[T].Create(take value) catch { _ => trap, }; return 42; }

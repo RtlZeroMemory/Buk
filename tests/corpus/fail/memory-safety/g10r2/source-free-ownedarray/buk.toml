@@ -1,0 +1,5 @@
+[package]
+name = "g10r2parityownedarray"
+kind = "executable"
+root = "."
+entry = "main.buk"

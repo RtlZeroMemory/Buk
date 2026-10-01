@@ -1,0 +1,5 @@
+[package]
+name = "g10r2parityrecursive-scalar"
+kind = "executable"
+root = "."
+entry = "main.buk"

@@ -1,0 +1,6 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+module Main; union Payload { Full(u8), Empty }
+func Pass(take x: Box[Payload]): Box[Payload] { return take x; }
+export func Main(): i32 { return 42; }
