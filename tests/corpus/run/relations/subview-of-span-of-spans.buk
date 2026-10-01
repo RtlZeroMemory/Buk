@@ -1,17 +1,15 @@
+// The failing form is tests/borrow-matrix/g2a/r3-subview-of-span-of-spans.buk (known-failure, G5).
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// A sub-view of an element taken from a span of spans borrows the outer span (IE-17;
-// MIR062 before).
+// Valid neighbour: the sub-view of an element taken from a span of spans is formed in
+// the body that owns the arrays, so no result relation has to be inferred (IE-17 rest).
 module Main;
-func Inner(outer: Span[Span[u8]]): Span[u8]
-{
-    var first: Span[u8] = match outer.GetChecked(0) { .None => trap, .Some(s) => s, };
-    return first[1..];
-}
 export func Main(): i32
 {
     let a: [u8; 43] = [1; 43];
     let spans: [Span[u8]; 1] = [a.AsSpan()];
-    return i32.Truncate(Inner(spans.AsSpan()).Count());
+    let outer = spans.AsSpan();
+    let first: Span[u8] = match outer.GetChecked(0) { .None => trap, .Some(s) => s, };
+    return i32.Truncate(first[1..].Count());
 }

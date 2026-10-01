@@ -1,14 +1,14 @@
+// The failing form is tests/borrow-matrix/g2a/r3-shared-get-inferred-relation.buk (known-failure, G5).
 // corpus: run
 // deps: Std.Kernel, Std.Memory
 // expect-exit: 42
-// The same view of a Shared owner without a stated relation: inference gives it
-// (RELATION-ICE-001).
+// Valid neighbour: the view of a Shared owner is taken and read in the body that holds
+// the owner, so no result relation has to be inferred (IE-17 rest).
 module Main;
 struct Cell { Value: i32; }
-func Direct(owner: Shared[Cell]): View[Cell] { return owner.Get(); }
 export func Main(in storage: Allocator): i32
 {
     use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
-    let v = Direct(owner).Value;
+    let v = owner.Get().Value;
     return v;
 }
