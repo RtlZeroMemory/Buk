@@ -123,21 +123,16 @@ module InferredBorrowOrigin =
         else
             source, origin
 
-    /// Change sources give an exclusive result (one upper-bound list when return paths
-    /// borrow different ones, RE1) unless the body may store a borrow into a place or
-    /// pass a place by Change, which could replace the source of what it returns; a
-    /// concurrency primitive that permits it and the canonical disjoint helper are the
-    /// admitted exceptions.
-    let exclusiveAdmitted changes permitted = not changes || permitted
-
-    /// The relations one result path's inferred origins give, shared by HIR and MIR
-    /// inference: backing alone is backing; Look alone a shared borrow; Change alone
-    /// an exclusive borrow when `exclusiveAdmitted`; Take of a borrow-free value
-    /// alone is owned. Independent backing and transfer sources add backing facts
-    /// beside an access relation (BA1).
+    /// The relations one result path's inferred origins give: backing alone is
+    /// backing; Look alone a shared borrow; Change alone an exclusive borrow (one
+    /// upper-bound list when return paths borrow different ones, RE1; the inference
+    /// joins every value a local can hold, so a store or a Change pass in the body
+    /// adds its sources instead of hiding them); Take of a borrow-free value alone is
+    /// owned. Independent backing and transfer sources add backing facts beside an
+    /// access relation (BA1).
     /// `addressBacked` says whether the path's type holds an address, which then
     /// backs a borrow too. None for an incompatible mix.
-    let relationsOf exclusiveAdmitted addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
+    let relationsOf addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
         let transferred, others =
             sources |> List.distinct |> List.partition (snd >> (=) TransferOrigin)
 
@@ -149,7 +144,7 @@ module InferredBorrowOrigin =
                 Some []
             elif origins |> List.forall (snd >> (=) (AccessOrigin Look)) then
                 Some [ SharedBorrow(target, accessSources) ]
-            elif exclusiveAdmitted && origins |> List.forall (snd >> (=) (AccessOrigin Change)) then
+            elif origins |> List.forall (snd >> (=) (AccessOrigin Change)) then
                 Some [ ExclusiveBorrow(target, accessSources) ]
             elif
                 explicitBacking.IsEmpty
@@ -207,7 +202,6 @@ module InferredBorrowOrigin =
     /// owned result without facts; otherwise each target's `relationsOf` over its
     /// origins, Take origins read by `transferredOn`. None for an incompatible mix.
     let inferredRelations
-        exclusiveAdmitted
         (addressBacked: BoundaryPlace -> bool)
         (pathCarries: BoundaryPlace -> bool)
         result
@@ -224,7 +218,7 @@ module InferredBorrowOrigin =
                     |> Option.bind (fun accumulated ->
                         sources
                         |> List.map (snd >> transferredOn (pathCarries target))
-                        |> relationsOf exclusiveAdmitted (addressBacked target) target
+                        |> relationsOf (addressBacked target) target
                         |> Option.map (fun added -> added @ accumulated)))
                 (Some [])
 
@@ -1543,13 +1537,36 @@ module CallableContract =
     /// Whether a callable value whose relations are `actualRelations` may stand where
     /// `required` is expected, comparing completed EL1 readings (RE3). A required
     /// contract that states a shared borrow of a writable result path admits nothing:
-    /// its callers would keep reading a source that an exclusive result borrows.
+    /// its callers would keep reading a source that an exclusive result borrows. While
+    /// the result's shape is not known (a generic result type, checked once for every
+    /// instantiation), a path the supplied value borrows exclusively counts as writable,
+    /// so a shared requirement on it is not admitted either.
     let admits (classifier: BorrowClassifier) (required: CallableContract) actualRelations =
-        BodylessReading.sharedOnWritable
-            classifier.BorrowShape
-            (RelationDescriptor.relations required.Relations)
-            required.ResultType
-        |> Option.forall List.isEmpty
+        let stated = RelationDescriptor.relations required.Relations
+
+        let overlaps (left: BoundaryPlace) (right: BoundaryPlace) =
+            let shared = min left.Path.Length right.Path.Length
+
+            left.Root = right.Root
+            && List.take shared left.Path = List.take shared right.Path
+
+        let sharedOnWritable =
+            match BodylessReading.sharedOnWritable classifier.BorrowShape stated required.ResultType with
+            | Some targets -> targets
+            | None ->
+                let exclusive =
+                    RelationDescriptor.relations actualRelations
+                    |> List.choose (function
+                        | ExclusiveBorrow({ Root = ResultRoot } as target, _) -> Some target
+                        | _ -> None)
+
+                stated
+                |> List.choose (function
+                    | SharedBorrow({ Root = ResultRoot } as target, _) when exclusive |> List.exists (overlaps target) ->
+                        Some target
+                    | _ -> None)
+
+        sharedOnWritable.IsEmpty
         && RelationDescriptor.satisfies
             (BoundarySignature.create false (Some required.Invocation) required.ParameterModes)
             (BorrowClassifier.holdsNoView classifier false required.ParameterTypes)
