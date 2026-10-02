@@ -1,0 +1,23 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g10b2b/g10b2b-downgrade-local-inner-valid.buk.
+// G10B2B: a Weak downgraded from a local Shared is backed by the allocator the Shared lives in
+// (was MIR062); the caller keeps the Weak inside the scratch block it allocated in.
+module Main;
+func Make(in storage: Allocator): Weak[u32]
+{
+    use shared = Shared[u32].Create(7, in: storage) catch { _ => panic, };
+    use weak = shared.Downgrade();
+    return take weak;
+}
+export func Main(in storage: Allocator): i32
+{
+    var r: i32 = 0;
+    scratch 256 as temp
+    {
+        use kept = Make(in: temp);
+        r = 42;
+    }
+    return r;
+}

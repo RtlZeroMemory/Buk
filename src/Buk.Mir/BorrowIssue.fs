@@ -164,7 +164,8 @@ module internal BorrowIssue =
 
     // Every retention of one body's calls (CARRIED-LOAN-CONTAINERS-001): a target
     // argument whose type can hold a borrow or a callable keeps each source argument
-    // that can hold one. A call's retentions are its contract's
+    // that can hold one, or an allocator argument, whose scratch block's storage the
+    // target then keeps (G10B2B: issueScratchBackingLoans issues it). A call's retentions are its contract's
     // (RelationDescriptor.retentions: stated, inferred, or a mutator's); a foreign or
     // runtime-link import, which no verification covers, keeps every Take and Look
     // argument in every Change argument unless its contract states retention (BA1:
@@ -228,7 +229,7 @@ module internal BorrowIssue =
                     BoundarySignature.item signature.HasReceiver source arguments
                 with
                 | Some targetPlace, Some value when
-                    canHold value.Type
+                    (canHold value.Type || value.Type = recovery.Builtins.Allocator)
                     && (BoundarySignature.item signature.HasReceiver target arguments
                         |> Option.exists (fun argument -> canHold argument.Type))
                     ->

@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g10b2b/g10b2b-param-allocator-inner-target-valid.buk.
+// Valid neighbour (G10B2B): Fill retains the scratch allocator in a List declared inside the
+// same scratch block; both die with the block.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Fill(change out: List[u32], in storage: Allocator) { var values = List[u32].Create(4, in: storage) catch { _ => panic, }; values.AddReserved(42); out = values; }
+export func Main(in storage: Allocator): i32
+{
+    var r: u32 = 0;
+    scratch 256 as temp
+    {
+        var inner = List[u32].Create(1, in: temp) catch { _ => panic, };
+        Fill(change inner, in: temp);
+        r = Head(inner.AsSpan());
+    }
+    return i32.Truncate(r);
+}
