@@ -446,7 +446,9 @@ type SemanticFoundationOwnershipTests() =
                  "SEM123")>]
     [<InlineData("module Main; func Consume(take value: i32): i32 { return value; } export func Main(): i32 { var value = 42; let consumed = Consume(take value); while false { value = 42; } return value; }",
                  "SEM117")>]
-    [<InlineData("module Main; struct Cell { Value: i32; } func Consume(take value: i32): i32 { return value; } export func Main(): i32 { let cell = Cell { Value: 42 }; return Consume(cell.Value); }",
+    // A named non-Copy field needs `take` (language/ownership.md); a bare Copy field satisfies Take
+    // and stays live (BORROW-FIX-G6B, RR-27), so the field here is MoveOnly.
+    [<InlineData("module Main; @move_only struct Inner { V: i32; } struct Cell { Value: Inner; } func Consume(take value: Inner): i32 { return value.V; } export func Main(): i32 { let cell = Cell { Value: Inner { V: 42 } }; return Consume(cell.Value); }",
                  "SEM124")>]
     [<InlineData("module Main; func Both(change left: i32, change right: i32): i32 { return left + right; } export func Main(): i32 { var value = 21; return Both(change value, change value); }",
                  "SEM125")>]
