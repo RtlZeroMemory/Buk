@@ -434,10 +434,6 @@ module internal FactProducerGateAllowlist =
           1,
           "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
           "src/Buk.Mir/MirRelationInference.fs",
-          "originMode",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/MirRelationInference.fs",
           "owned",
           1,
           "open question: an owned value has no relation (audit MRI 564, same as HR 828)"

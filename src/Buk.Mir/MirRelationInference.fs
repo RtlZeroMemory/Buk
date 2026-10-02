@@ -474,6 +474,16 @@ module internal MirRelationInference =
     // A view of its operand's own storage (an array's span, a list's iterator, a Shared
     // owner's Get): through a Take input it has no origin (BA1,
     // InferredBorrowOrigin.deriveStorageView), so the loan check reports its escape.
+    /// Whether a value of this type lends only shared whatever its source's mode: a
+    /// builtin view or span, which inference derives as a Look origin (joinedMode). The
+    /// P3c completion of a Copy input reads the same rule (MirSummaryScheduler).
+    let internal lendsShared (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId typeDefinitions with
+        | Some { Kind = MirView _ }
+        | Some { Kind = MirSpan _ } -> true
+        | Some _
+        | None -> false
+
     let private storageView (value: MirValue) =
         match value.Kind with
         | MirUnary((MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirOwnedArrayAsPointer | MirListIntoIter | MirSmallListIntoIter | MirSharedGet),
@@ -733,6 +743,14 @@ module internal MirRelationInference =
                     match definition.Kind with
                     | MirOpaque _ -> true
                     | _ -> false))
+
+        // A product field's target: the field's path, except inside an opaque result.
+        let fieldTarget target name =
+            if opaqueResultTarget target then
+                target
+            else
+                { target with
+                    Path = target.Path @ [ name ] }
 
         let projectionNames projections =
             projections
@@ -1045,11 +1063,12 @@ module internal MirRelationInference =
                 match operationBacking value with
                 | Some _ -> BackingOrigin
                 | None ->
-                    match Map.tryFind value.Type typeDefinitions with
-                    | Some { Kind = MirView _ }
-                    | Some { Kind = MirSpan _ } -> AccessOrigin Look
-                    | _ when copiedRawDescriptor value -> BackingOrigin
-                    | _ -> mode
+                    if lendsShared typeDefinitions value.Type then
+                        AccessOrigin Look
+                    elif copiedRawDescriptor value then
+                        BackingOrigin
+                    else
+                        mode
 
             InferredBorrowOrigin.derive derived mode
 
@@ -1447,8 +1466,6 @@ module internal MirRelationInference =
             | MirClosedThunk(_, captures, _, _, _) -> closureFacts facts target captures
             | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source)
             | MirBinary(source, MirPointerOffset, _) -> facts target source
-            // An awaited value is its awaited call's value; a checked operation's success is
-            // the operation's value (RR-15, IE-17).
             | MirTransfer(_, _, nested)
             | MirPass(_, _, _, _, nested)
             | MirErasedPack(_, _, nested)
@@ -1465,14 +1482,8 @@ module internal MirRelationInference =
                         |> Option.bind (fun accumulated ->
                             Map.tryFind field fieldNames
                             |> Option.bind (fun name ->
-                                let target =
-                                    if opaqueResultTarget target then
-                                        target
-                                    else
-                                        { target with
-                                            Path = target.Path @ [ name ] }
-
-                                facts target nested |> Option.map (fun nestedFacts -> accumulated @ nestedFacts))))
+                                facts (fieldTarget target name) nested
+                                |> Option.map (fun nestedFacts -> accumulated @ nestedFacts))))
                     (Some [])
             | MirFixedArrayValue values ->
                 values
@@ -1632,14 +1643,7 @@ module internal MirRelationInference =
                         |> Option.bind (fun accumulated ->
                             Map.tryFind field fieldNames
                             |> Option.bind (fun name ->
-                                let target =
-                                    if opaqueResultTarget target then
-                                        target
-                                    else
-                                        { target with
-                                            Path = target.Path @ [ name ] }
-
-                                sourceFacts target nested
+                                sourceFacts (fieldTarget target name) nested
                                 |> Option.map (fun nestedFacts -> accumulated @ nestedFacts))))
                     (Some [])
             | MirFixedArrayValue values ->

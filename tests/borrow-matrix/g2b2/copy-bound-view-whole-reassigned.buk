@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2b-2 boundary: the shared view of x's storage keeps the place x loaned, so reassigning the
+// whole of x while the view lives conflicts (review a F1).
+module Main;
+interface Peek { func Peek(self): Span[u8]; }
+struct Four
+{
+    Arr: [u8; 4];
+    func Peek(self): Span[u8] { return self.Arr.AsSpan(); }
+}
+conform Four to Peek;
+func G[T](change slot: T): Span[u8] requires T: Copy, T: Peek { return slot.Peek(); }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var x = Four { Arr: [42; 4] };
+    let v = G(change x);
+    x = Four { Arr: [7; 4] };
+    return i32.From(ReadS(v));
+}

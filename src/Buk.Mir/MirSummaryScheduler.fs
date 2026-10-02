@@ -387,37 +387,35 @@ module internal MirSummaryScheduler =
             |> Result.map Some
             |> Result.mapError (fun _ -> "reading is not canonical")
 
-    // P3c, the forwarded dependency of a Copy value of parameter type: an input whose
-    // template type is a `requires T: Copy` parameter reaches the result only as a copy
-    // of its value, and a Copy value holds no writable borrow. Whatever its mode, it
-    // lends a read-only result what its value carries, shared, as body inference records
-    // the same copy in a non-generic body; a Change input is no exclusive source of it.
-    // A result with a writable path keeps the exclusive reading: a bound method on the
-    // input may lend that path from the input's own storage.
-    let private copyForwarded (classifier: BorrowClassifier) (template: MirFunctionTemplate) resultType =
+    // P3c, the forwarded dependency of a Copy value of parameter type: a Change input
+    // whose template type is a `requires T: Copy` parameter and whose substituted type is
+    // a builtin view or span reaches the result only as a copy of its value, which lends
+    // only shared (MirRelationInference.lendsShared, the rule body inference applies to
+    // the same copy in the instance body), so it lends a read-only result shared, not
+    // exclusively. A result with a writable path keeps the exclusive reading: a bound
+    // method on the input may lend that path from the input's own storage.
+    let private copyForwarded
+        (classifier: BorrowClassifier)
+        typeDefinitions
+        (template: MirFunctionTemplate)
+        substituted
+        =
         let function' = template.Function
+        let templateTypes = function'.Parameters |> List.map _.Type
 
         let readOnlyResult =
-            BodylessReading.borrowedPaths classifier.BorrowShape resultType
+            BodylessReading.borrowedPaths classifier.BorrowShape (substituted function'.ResultType)
             |> Option.exists (List.forall (snd >> not))
 
-        let copyRoots =
-            function'.Parameters
-            |> List.indexed
-            |> List.choose (fun (index, parameter) ->
-                if GenericBounds.provesCopy template.Constraints parameter.Type then
-                    match function'.HasReceiver, index with
-                    | true, 0 -> Some ReceiverRoot
-                    | true, index -> Some(ParameterRoot(index - 1))
-                    | false, index -> Some(ParameterRoot index)
-                else
-                    None)
-            |> Set.ofList
+        let forwardsCopy (source: BodylessSource) =
+            BoundarySignature.item function'.HasReceiver { source.Place with Path = [] } templateTypes
+            |> Option.exists (fun templateType ->
+                GenericBounds.provesCopy template.Constraints templateType
+                && MirRelationInference.lendsShared typeDefinitions (substituted templateType))
 
         fun (source: BodylessSource) ->
             match source.Authority with
-            | ExclusiveSource when readOnlyResult && copyRoots.Contains source.Place.Root ->
-                { source with Authority = SharedSource }
+            | ExclusiveSource when readOnlyResult && forwardsCopy source -> { source with Authority = SharedSource }
             | SharedSource
             | ExclusiveSource
             | WriteTokenSource
@@ -433,6 +431,7 @@ module internal MirSummaryScheduler =
     /// this one value. Error when the application does not match its template.
     let internal applicationRelations
         (classifier: BorrowClassifier)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (substitute: Map<TypeId, TypeId> -> TypeId -> TypeId)
         (template: MirFunctionTemplate)
         (application: MirFunctionApplication)
@@ -457,7 +456,7 @@ module internal MirSummaryScheduler =
             completedReading
                 classifier
                 function'
-                (copyForwarded classifier template (substituted function'.ResultType))
+                (copyForwarded classifier typeDefinitions template substituted)
                 (function'.Parameters |> List.map (_.Type >> substituted))
                 (substituted function'.ResultType)
                 stated
@@ -465,9 +464,13 @@ module internal MirSummaryScheduler =
 
     // The boundary places a member's facts can name (RR-13): each input root and the
     // result root, with every borrowed path of their types and its prefixes (a type whose
-    // borrows are not known yet counts its root only). A fact pairs a result or Change
-    // place with an input place, so a component's facts number at most the square of
-    // its members' places, which bounds the height of its lattice.
+    // borrows are not known yet counts its root only). A fact pairs a result place with
+    // an input place (shared or exclusive, and backing), or a Change input with a Look or
+    // Take input it retains; result and input places are disjoint, so a member's facts
+    // number at most 3RI + CL + 1 <= its places squared, and a component's at most the
+    // square of its members' places summed: an iterate that changes adds a fact or raises
+    // one, which bounds the height of its lattice (an underestimate only costs precision:
+    // the exhausted component takes its checked ceiling).
     let private latticePaths (program: RelationProgram) (function': MirFunction) =
         let places typeId =
             BodylessReading.borrowedPaths program.Classifier.BorrowShape typeId
@@ -1254,7 +1257,7 @@ module internal MirSummaryScheduler =
                     { template with
                         Function = Map.find application.TemplateFunctionId current }
 
-                applicationRelations program.Classifier program.Substitute template application
+                applicationRelations program.Classifier program.TypeDefinitions program.Substitute template application
                 |> Result.defaultValue application.Relations
             | None -> application.Relations
 
@@ -1302,7 +1305,7 @@ module internal MirSummaryScheduler =
             let paths =
                 members |> List.sumBy (fun id -> latticePaths program (Map.find id current))
 
-            let budget = passBudget members.Length paths
+            let budget = passBudget paths
 
             for id in inferred do
                 let function' = Map.find id current
@@ -1404,10 +1407,10 @@ module internal MirSummaryScheduler =
             |> Map.ofSeq }
 
     /// P3, P3b and P3c with the schedule's pass budget: a component whose members name
-    /// `paths` boundary places in all (latticePaths) may iterate paths x paths + 1 times,
-    /// the height of its lattice plus the confirming pass (RR-13).
+    /// `places` boundary places in all (latticePaths) may iterate places x places + 1
+    /// times, a bound of its lattice height plus the confirming pass (RR-13).
     let internal produce builtins body =
-        produceWithBudget (fun _ paths -> paths * paths + 1) builtins body
+        produceWithBudget (fun places -> places * places + 1) builtins body
 
     /// P6 at SemanticGeneric: every body-bearing function and template has exactly one
     /// contract state, and a Verified relation or access contract equals its body's
