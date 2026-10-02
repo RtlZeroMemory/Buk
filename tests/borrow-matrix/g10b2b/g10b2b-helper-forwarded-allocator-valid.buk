@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Valid neighbour of g10b2b-helper-own-scratch-retained-escapes: Wrap forwards its caller's
+// allocator, which its inferred contract retains.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(): u32 { var z: [u32; 64] = [7; 64]; var i: usize = 0; var s: u32 = 0; while i < 64 { z[i] = 7; s = s + z[i]; i = i + 1; } return s; }
+func Fill(change out: List[u32], in storage: Allocator) { var values = List[u32].Create(4, in: storage) catch { _ => panic, }; values.AddReserved(42); out = values; }
+func Wrap(change out: List[u32], in storage: Allocator) { Fill(change out, in: storage); }
+export func Main(in storage: Allocator): i32 { var outer = List[u32].Create(1) catch { _ => panic, }; Wrap(change outer); let c = Clobber(); return i32.Truncate(Head(outer.AsSpan())); }

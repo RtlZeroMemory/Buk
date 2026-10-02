@@ -1409,12 +1409,15 @@ module internal BorrowForwarding =
             |> List.distinctBy (fun (target, _, value, _) -> target, value)
 
         // An allocation-backed owner carries its allocation's backing loans (G10B2): a
-        // scratch allocation stored into a Change parameter escapes the block.
+        // scratch allocation stored into a Change parameter escapes the block. A retained
+        // allocator argument is checked too (G10B2B): a body's own scratch allocator
+        // retained into a Change parameter escapes it.
         for target, point, value, destination in escapingStore @ retainedStores do
             if
                 canCarryBorrow Set.empty value.Type
                 || recovery.CallableTypes.Contains value.Type
                 || recovery.AllocationBackedTypes.Contains value.Type
+                || value.Type = recovery.Builtins.Allocator
             then
                 rejectUnretainedStore check target point value destination
 
