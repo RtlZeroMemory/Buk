@@ -1,0 +1,23 @@
+// Twin of tests/borrow-matrix/g5/vs-owned-box-and-span-discharged.buk.
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// G5: a view struct holding a lent span and an owned struct with a List reclaims the nested List.
+module Main;
+import Std.Kernel.{Option};
+struct Inner { P: List[i32]; }
+view struct VB { S: Span[i32]; I: Inner; }
+func Make(s: Span[i32], in storage: Allocator): VB
+{
+    var p = List[i32].Create(4) catch { _ => trap, };
+    p.AddReserved(41);
+    return VB { S: s, I: Inner { P: p } };
+}
+export func Main(in storage: Allocator): i32
+{
+    let a: [i32; 2] = [1; 2];
+    let v = Make(a.AsSpan());
+    let first = match v.I.P.GetChecked(0) { .Some(x) => x, .None => 0, };
+    let second = match v.S.GetChecked(0) { .Some(x) => x, .None => 0, };
+    return first + second;
+}

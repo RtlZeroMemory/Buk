@@ -1,0 +1,18 @@
+// Twin of tests/borrow-matrix/g5/ie38-guard-closure-captures-payload.buk.
+// corpus: run
+// expect-exit: 42
+// IE-38: a closure in a match guard captures a payload binding by Look; the backend had no
+// address for a case payload (LLVM002 "verified Change argument is not an addressable place").
+module Main;
+union U { A(i32), B }
+func Check(f: func(): bool): bool { return f(); }
+export func Main(): i32
+{
+    let u: U = .A(42);
+    return match u
+    {
+        .A(v) if Check(|| v == 42) => v,
+        .A(_) => 1,
+        .B => 2,
+    };
+}

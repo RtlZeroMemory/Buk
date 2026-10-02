@@ -1,0 +1,17 @@
+// Twin of tests/borrow-matrix/g5/ie38-guard-closure-captures-param-payload.buk.
+// corpus: run
+// expect-exit: 42
+// IE-38 respelling: the matched union is a Look parameter (a by-address view receiver).
+module Main;
+union U { A(i32), B }
+func Check(f: func(): bool): bool { return f(); }
+func Pick(u: U): i32
+{
+    return match u
+    {
+        .A(v) if Check(|| v == 42) => v,
+        .A(_) => 1,
+        .B => 2,
+    };
+}
+export func Main(): i32 { return Pick(.A(42)); }
