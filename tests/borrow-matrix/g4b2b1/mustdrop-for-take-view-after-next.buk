@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: reject SEM202
-// known-failure: wrong-code <none> left for G4B2B-2: a consuming Next moves a MustDrop element out of the buffer while a shared view of the array stays readable, so the view observes the released element (use after free; base behaviour, census S1 follow-up)
 // WC-13 (G4B2B-1 lander probe): consuming iteration of MustDrop elements; the body releases the moved-out element, then reads it through a live view of the array.
 module Main;
 func First(l: List[i32]): i32 { return match l.AsSpan().GetChecked(0) { .None => 9, .Some(x) => x, }; }

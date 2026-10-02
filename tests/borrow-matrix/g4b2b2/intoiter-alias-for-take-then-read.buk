@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// WC-13 (G4B2B-2): the IntoIter local is passed on through a function result into a second local, which `for x in take` consumes; the backing is released at the latest at the loop exit, so the view read after is a use after free.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func Pass(take a: OwnedArray[i32]): OwnedArray[i32] { return a; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = Make(in: storage);
+    let v = arr.AsSpan();
+    var it = arr.IntoIter();
+    var b = Pass(take it);
+    for x in take b { }
+    return Head(v);
+}

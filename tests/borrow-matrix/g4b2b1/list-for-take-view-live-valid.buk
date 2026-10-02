@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM202 base parity, left for G4B2B-2: a List's move into its consuming iterator is not a stable backing move (stableBackingMoves follows only OwnedArray)
 // WC-13 (G4B2B-1) valid control, List twin: the view of the list is read inside `for x in take list`.
 module Main;
 func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }

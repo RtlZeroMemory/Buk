@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b2/intoiter-chain-eat-then-read.buk.
+// WC-13 (G4B2B-2): an iterator of an iterator; consuming the second releases the array backing both carried, so reading the view after is a use after free (the backing is followed transitively).
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func Eat[T](take t: T) { }
+export func Main(in storage: Allocator): i32
+{
+    var arr = Make(in: storage);
+    let v = arr.AsSpan();
+    var it = arr.IntoIter();
+    var it2 = it.IntoIter();
+    Eat(take it2);
+    return Head(v);
+}

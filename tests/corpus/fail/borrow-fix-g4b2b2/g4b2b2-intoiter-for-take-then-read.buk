@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b1/intoiter-for-take-then-read.buk.
+// WC-13 (G4B2B-1 review respelling): an explicit IntoIter local consumed by `for x in take it`; the hidden iterator's reclaim at the loop exit frees the array's backing, so the view read after the loop is a use after free.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = Make(in: storage);
+    let v = arr.AsSpan();
+    var it = arr.IntoIter();
+    for x in take it { }
+    return Head(v);
+}

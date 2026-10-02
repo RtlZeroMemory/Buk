@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b2/list-intoiter-change-pass-then-read.buk.
+// WC-13 (G4B2B-2), List twin: a user function replaces the list's iterator through `change it`, freeing the list backing it owned; reading the view after is a use after free.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(42); return l; }
+func Reset(change it: List[i32], in storage: Allocator) { var l = Make(in: storage); it = l.IntoIter(); }
+export func Main(in storage: Allocator): i32
+{
+    var list = Make(in: storage);
+    let v = list.AsSpan();
+    var it = list.IntoIter();
+    Reset(change it, in: storage);
+    return Head(v);
+}
