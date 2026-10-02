@@ -1484,7 +1484,7 @@ module internal BorrowIssue =
                 |> Option.isSome
 
             let recovered =
-                recoverBorrowValues
+                recoverAllocationBacking
                     recovery
                     scratchCall
                     (Set.singleton recovery.Function.FunctionId)
