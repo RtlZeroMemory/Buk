@@ -1,0 +1,32 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G11C: a catch-wrapped exclusive subslice result beside a later argument that changes another array (base: a false SEM125)
+module Main;
+import Std.Kernel.{Option, Range};
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func Id(take x: MutableSpan[u8]): MutableSpan[u8] { return x; }
+func FML(x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+func FMW(take x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+func Wrap(take x: MutableSpan[u8]): Option[MutableSpan[u8]] { return .Some(x); }
+func FO(take o: Option[MutableSpan[u8]], n: u8): i32 { return match o { .None => 9, .Some(x) => i32.From(At(x)) + i32.From(n), }; }
+func Pair(take x: MutableSpan[u8]): (MutableSpan[u8], u8) { return (x, 0); }
+func FT(take t: (MutableSpan[u8], u8), n: u8): i32 { let (x, k) = t; return i32.From(At(x)) + i32.From(n) + i32.From(k); }
+view struct VH { S: MutableSpan[u8]; }
+func MkVH(take x: MutableSpan[u8]): VH { return VH { S: x }; }
+func FV(take h: VH, n: u8): i32 { return i32.From(At(h.S)) + i32.From(n); }
+func Peek(a: [u8; 4]): u8 { return a[1] - 42; }
+enum E { Bad }
+func SubF(change a: [u8; 4], k: u8): MutableSpan[u8] fails E { if k == 9 { fail .Bad; } return a.AsMutableSpan(); }
+func SubL(change m: MutableSpan[u8], k: u8): MutableSpan[u8] fails E { if k == 9 { fail .Bad; } return (change m)[0..2]; }
+func SubN(change m: MutableSpan[u8], k: u8): MutableSpan[u8] { return (change m)[0..2]; }
+func WrapF(change m: MutableSpan[u8], k: u8): Option[MutableSpan[u8]] fails E { if k == 9 { fail .Bad; } return .Some((change m)[0..2]); }
+func WrapN(change m: MutableSpan[u8]): Option[MutableSpan[u8]] { return .Some((change m)[0..2]); }
+func Pick[T](take x: T): T { return x; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    return FML(SubL(change m, 0) catch { _ => trap, }, Bump(change b));
+}

@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM125
+// G11C: a GetDisjointMut selection stays borrowed from its List across a Touch that writes the List.
+module Main;
+import Std.Kernel.{Range, Option, DisjointIndexError, CapacityError, Never, Rejected, Result};
+struct Cell { Value: i32; }
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+func Peek(a: [u8; 4]): u8 { return 0; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 0, .Some(x) => x, }; }
+func FS(x: Span[u8], n: u8): i32 { return i32.From(ReadS(x)) + i32.From(n); }
+func FM(x: MutableSpan[u8], n: u8): i32 { return i32.From(n) + 42; }
+func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; }
+func WriteN(item: MutView[Cell], n: i32): i32 { item.Value = n; return n; }
+func Touch(change values: List[Cell]): i32 { values.AddReserved(Cell { Value: 9 }); return 0; }
+func Run(in storage: Allocator): i32 fails AllocError { var values = List[Cell].Create(4); values.AddReserved(Cell { Value: 1 }); values.AddReserved(Cell { Value: 2 }); values.AddReserved(Cell { Value: 3 }); let indices: [usize; 2] = [2, 0]; var selected = values.GetDisjointMut(indices) catch { .OutOfBounds => panic, .Duplicate => panic, }; WriteN(selected[0], 1); Touch(change values); return WriteN(selected[1], 42); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => panic, }; }

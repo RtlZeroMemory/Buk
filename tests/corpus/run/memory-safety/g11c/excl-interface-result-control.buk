@@ -1,0 +1,38 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// G11C: the exclusive subslice passes through an interface method's result beside a later argument that changes another array (matrix twin tests/borrow-matrix/g11c/excl-interface-result-control.buk).
+module Main;
+import Std.Kernel.{Option, Range};
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func Id(take x: MutableSpan[u8]): MutableSpan[u8] { return x; }
+func FML(x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+func FMW(take x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+func Wrap(take x: MutableSpan[u8]): Option[MutableSpan[u8]] { return .Some(x); }
+func FO(take o: Option[MutableSpan[u8]], n: u8): i32 { return match o { .None => 9, .Some(x) => i32.From(At(x)) + i32.From(n), }; }
+func Pair(take x: MutableSpan[u8]): (MutableSpan[u8], u8) { return (x, 0); }
+func FT(take t: (MutableSpan[u8], u8), n: u8): i32 { let (x, k) = t; return i32.From(At(x)) + i32.From(n) + i32.From(k); }
+view struct VH { S: MutableSpan[u8]; }
+func MkVH(take x: MutableSpan[u8]): VH { return VH { S: x }; }
+func FV(take h: VH, n: u8): i32 { return i32.From(At(h.S)) + i32.From(n); }
+struct P { X: u8; }
+func BumpP(change a: [P; 4]): u8 { a[0].X = 7; return 0; }
+func ReadP(v: MutView[P]): i32 { let y: u8 = v.X; return i32.From(y); }
+func FOV(take o: Option[MutView[P]], n: u8): i32 { return match o { .None => 9, .Some(x) => ReadP(x) + i32.From(n), }; }
+enum E { Bad }
+func SubF(change a: [u8; 4], k: u8): MutableSpan[u8] fails E { if k == 9 { fail .Bad; } return a.AsMutableSpan(); }
+interface Slicer { func Cut(self, take x: MutableSpan[u8]): MutableSpan[u8]; }
+struct S0 { Z: u8; }
+conform S0 to Slicer { func Cut(self, take x: MutableSpan[u8]): MutableSpan[u8] { return x; } }
+func ViaI[T](t: T, change a: [u8; 4], change x: MutableSpan[u8]): i32 requires T: Slicer { return FML(t.Cut((change x)[0..2]), Bump(change a)); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var pa: [P; 4] = [P { X: 42 }; 4];
+    var pb: [P; 4] = [P { X: 42 }; 4];
+    var m = a.AsMutableSpan();
+    var pm = pa.AsMutableSpan();
+    return FML(S0 { Z: 0 }.Cut((change m)[0..2]), Bump(change b));
+}

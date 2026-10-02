@@ -1,8 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
 // Twin of the nested exclusive subslice: the array stays exclusively loaned while it
 // is live.
 module Main;

@@ -1,0 +1,42 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 6
+// G11C: the final operand after a taken carrier propagates a typed failure; the carrier's transfer follows it (the MIR056 exit shape) (matrix twin tests/borrow-matrix/g11c/carrier-final-propagates-failure.buk).
+module Main;
+import Std.Kernel.{Option, Range};
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+func Peek(a: [u8; 4]): u8 { return a[1] - 42; }
+func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func AtS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func FML(x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+func FMW(take x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
+func WO(take s: MutableSpan[u8]): Option[MutableSpan[u8]] { return .Some(s); }
+func TO(take o: Option[MutableSpan[u8]], n: u8): i32 { return match o { .Some(s) => i32.From(At(s)) + i32.From(n), .None => 0, }; }
+func TOA(take o: Option[MutableSpan[u8]], change a: [u8; 4]): i32 { a[1] = 1; return match o { .Some(s) => i32.From(At(s)), .None => 0, }; }
+func TOL(take o: Option[MutableSpan[u8]], a: [u8; 4]): i32 { return match o { .Some(s) => i32.From(At(s)) + i32.From(a[3]) - 42, .None => 0, }; }
+func FMA(x: MutableSpan[u8], change a: [u8; 4]): i32 { a[1] = 1; return i32.From(At(x)); }
+func FMLA(x: MutableSpan[u8], a: [u8; 4]): i32 { return i32.From(At(x)) + i32.From(a[3]) - 42; }
+func FMM(x: MutableSpan[u8], change y: MutableSpan[u8]): i32 { return i32.From(At(x)) + i32.From(At(y)) - 42; }
+func TOM(take o: Option[MutableSpan[u8]], change y: MutableSpan[u8]): i32 { return match o { .Some(s) => i32.From(At(s)) + i32.From(At(y)) - 42, .None => 0, }; }
+func TOS(take o: Option[MutableSpan[u8]], s2: Span[u8]): i32 { return match o { .Some(s) => i32.From(At(s)) + i32.From(AtS(s2)) - 42, .None => 0, }; }
+func TOO(take o: Option[MutableSpan[u8]], take p: Option[MutableSpan[u8]]): i32 { return match o { .Some(s) => match p { .Some(t) => i32.From(At(s)) + i32.From(At(t)) - 42, .None => 1, }, .None => 0, }; }
+func Mark(change c: [u8; 4], v: u8): u8 { c[0] = c[0] * 10 + v; return c[0]; }
+func T3(take o: Option[MutableSpan[u8]], x: u8, y: u8): i32 { return match o { .Some(s) => i32.From(y) + i32.From(At(s)) - 42, .None => 0, }; }
+func F3(x: MutableSpan[u8], p: u8, q: u8): i32 { return i32.From(q) + i32.From(At(x)) - 42; }
+enum E { Bad }
+func Fl(k: u8): u8 fails E { if k == 9 { fail .Bad; } return k; }
+func FlS(change b: [u8; 4], k: u8): MutableSpan[u8] fails E { if k == 9 { fail .Bad; } return (change b)[0..2]; }
+func TOW(take o: Option[MutableSpan[u8]], take s: MutableSpan[u8]): i32 { return match o { .Some(x) => i32.From(At(x)) + i32.From(At(s)) - 42, .None => 0, }; }
+func G3(k: u8, take o: Option[MutableSpan[u8]], n: u8): i32 { return match o { .Some(s) => i32.From(At(s)) + i32.From(n) + i32.From(k), .None => 0, }; }
+func LOO(take o: Option[MutableSpan[u8]], p: Option[MutableSpan[u8]]): i32 { return match o { .Some(s) => i32.From(At(s)), .None => 0, }; }
+func AtO(take o: Option[MutableSpan[u8]]): u8 { return match o { .Some(s) => At(s) - 42, .None => 9, }; }
+func Inner(k: u8, change a: [u8; 4], change c: [u8; 4]): i32 fails E { var m = a.AsMutableSpan(); return TO(WO((change m)[0..2]), Fl(k)); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var c: [u8; 4] = [0; 4];
+    var m = a.AsMutableSpan();
+    var n = b.AsMutableSpan();
+    return Inner(9, change a, change c) catch { _ => 6, };
+}

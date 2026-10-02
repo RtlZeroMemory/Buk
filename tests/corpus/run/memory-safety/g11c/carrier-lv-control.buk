@@ -1,0 +1,29 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// G11C: a view struct result holding the exclusive subslice of a, looked at by the call, beside a later argument that changes another array (matrix twin tests/borrow-matrix/g11c/carrier-lv-control.buk).
+module Main;
+import Std.Kernel.{Option, Range};
+struct Holder { S: MutableSpan[u8]; }
+view struct VH { S: MutableSpan[u8]; }
+func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
+func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func WH(take s: MutableSpan[u8]): Holder { return Holder { S: s }; }
+func WV(take s: MutableSpan[u8]): VH { return VH { S: s }; }
+func WO(take s: MutableSpan[u8]): Option[MutableSpan[u8]] { return .Some(s); }
+func WT(take s: MutableSpan[u8]): (MutableSpan[u8], u8) { return (s, 0); }
+func TH(take h: Holder, n: u8): i32 { return i32.From(At(h.S)) + i32.From(n); }
+func LH(h: Holder, n: u8): i32 { return i32.From(n) + 42; }
+func TV(take h: VH, n: u8): i32 { return i32.From(At(h.S)) + i32.From(n); }
+func LV(h: VH, n: u8): i32 { return i32.From(n) + 42; }
+func TO(take o: Option[MutableSpan[u8]], n: u8): i32 { return match o { .Some(s) => i32.From(At(s)) + i32.From(n), .None => 0, }; }
+func LO(o: Option[MutableSpan[u8]], n: u8): i32 { return i32.From(n) + 42; }
+func TT(take t: (MutableSpan[u8], u8), n: u8): i32 { return 42 + i32.From(n); }
+func LT(t: (MutableSpan[u8], u8), n: u8): i32 { return 42 + i32.From(n); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    return LV(WV((change m)[0..2]), Bump(change b));
+}

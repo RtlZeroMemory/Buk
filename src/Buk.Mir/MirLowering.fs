@@ -122,12 +122,26 @@ module internal MirLowering =
                                 OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId))
                 typeId
 
+        // A builtin view application (`View`, `MutView`, `Span`, `MutableSpan`): it borrows
+        // its referent and owns nothing.
+        let isBuiltinView typeId =
+            Map.tryFind typeId typeApplications
+            |> Option.exists (fun application ->
+                application.TemplateTypeId = builtins.View
+                || application.TemplateTypeId = builtins.MutView
+                || application.TemplateTypeId = builtins.Span
+                || application.TemplateTypeId = builtins.MutableSpan)
+
         // Lowering's unknown policy: an unresolved or undefined type requires cleanup,
-        // unless it is Copy (a scalar, a Copy builtin application, a Copy-bounded parameter).
-        let requiresCleanup typeId =
+        // unless it is Copy (a scalar, a Copy builtin application, a Copy-bounded parameter)
+        // or, when `viewsOwnNothing`, a builtin view application.
+        let requiresCleanupWith viewsOwnNothing typeId =
+            let ownsNothing typeId = viewsOwnNothing && isBuiltinView typeId
+
             unresolvedTypes.Contains typeId
             || (not (Map.containsKey typeId typeDefinitions)
-                && not (Map.containsKey typeId fixedArrays))
+                && not (Map.containsKey typeId fixedArrays)
+                && not (ownsNothing typeId))
             || OwnershipObligations.requiresCleanup
                 UnknownRequiresCleanup
                 (OwnershipObligations.isCopyScalar builtins)
@@ -138,9 +152,11 @@ module internal MirLowering =
                         match Map.tryFind typeId fixedArrays with
                         | Some array ->
                             Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
-                        | None when isCopy typeId -> Some(CleanupAggregate(false, []))
+                        | None when isCopy typeId || ownsNothing typeId -> Some(CleanupAggregate(false, []))
                         | None -> None)
                 typeId
+
+        let requiresCleanup = requiresCleanupWith false
 
         let isBorrowedType typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
@@ -692,8 +708,23 @@ module internal MirLowering =
                     { Kind = MirCall(functionId, arguments)
                       Type = targetType }
 
-        // Earlier operands snapshot ordinary Copy values for sequencing; final
-        // operands only fill the carrier gap for already evaluated checked results.
+        // A MoveOnly value that carries a borrow and has no disposal obligation (an exclusive
+        // view, or a type whose parts are views and Copy values): moving it into a carrier
+        // that a Look consumer leaves behind drops nothing. A type with an owning part, or
+        // whose cleanup is unknown (an application without a definition), gets no carrier.
+        let borrowedMoveOnly typeId =
+            not (isCopy typeId)
+            && carriesView typeId
+            && not (requiresCleanupWith true typeId)
+
+        // The number of borrowed MoveOnly results moved into a carrier so far; an operand
+        // that raised it was moved into one.
+        let mutable resultCarriers = 0
+
+        // Earlier operands snapshot ordinary Copy values for sequencing and move
+        // borrowed MoveOnly results into a carrier; a final operand only fills the
+        // carrier gap for an already evaluated Copy checked result, unless it follows
+        // a carrier (then `lowerOperands` sequences it in full).
         let rec snapshotValue sequenceOrdinary origin (block: BlockDraft) (value: MirValue) =
             match value.Kind with
             | MirPass(index, (Look | Take as mode), false, None, passed) when isCopy passed.Type ->
@@ -714,8 +745,18 @@ module internal MirLowering =
             | MirInterfaceMethodAddress _
             | MirSumCase(_, _, [])
             | MirUnitConstant -> value
-            // A checked result is already evaluated, but a borrowed Copy result
-            // needs a carrier so its backing stays live through later operands.
+            // A checked result is already evaluated, but a borrowed result needs a
+            // carrier so its backing stays live through later operands: a Copy one is
+            // snapshotted below, a MoveOnly one (an exclusive `MutableSpan`) is moved
+            // into a temporary that the consumer then takes.
+            | MirInvokeSuccess _ when borrowedMoveOnly value.Type ->
+                resultCarriers <- resultCarriers + 1
+                let local = allocateLocal ()
+                addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
+                addSourceInstruction origin block (MirStoreLocal(local, value))
+
+                { Kind = MirLoadLocal local
+                  Type = value.Type }
             | MirInvokeSuccess _ when not (isCopy value.Type && carriesView value.Type) -> value
             | _ when
                 isCopy value.Type
@@ -761,11 +802,21 @@ module internal MirLowering =
 
             match value.Kind with
             | MirPass(index, (Look | Take as mode), false, None, passed) ->
-                let block, passed = sequenceValue origin block passed
+                let carriersBefore = resultCarriers
+                let block, (sequenced: MirValue) = sequenceValue origin block passed
+
+                // A Take of the carrier this operand's result was just moved into retires it.
+                let retires =
+                    mode = Take
+                    && resultCarriers > carriersBefore
+                    && (match passed.Kind, sequenced.Kind with
+                        | MirLoadLocal _, _ -> false
+                        | _, MirLoadLocal _ -> true
+                        | _ -> false)
 
                 block,
                 { value with
-                    Kind = MirPass(index, mode, false, None, passed) }
+                    Kind = MirPass(index, mode, retires, None, sequenced) }
             | MirProduct(typeId, fields) when not (isCopy value.Type) ->
                 let block, values = sequence (fields |> List.map snd)
 
@@ -814,15 +865,23 @@ module internal MirLowering =
                 block.Terminator <- Some(MirInvokeNoPanic(target, arguments, success.Id))
 
                 success,
-                { Kind = MirInvokeSuccess block.Id
-                  Type = value.Type }
+                snapshotValue
+                    true
+                    origin
+                    success
+                    { Kind = MirInvokeSuccess block.Id
+                      Type = value.Type }
             | MirCallableCall(callable, arguments) when not (isCopy value.Type) ->
                 let success = createBlock ()
                 block.Terminator <- Some(MirCallableInvoke(callable, arguments, success.Id, None, None))
 
                 success,
-                { Kind = MirInvokeSuccess block.Id
-                  Type = value.Type }
+                snapshotValue
+                    true
+                    origin
+                    success
+                    { Kind = MirInvokeSuccess block.Id
+                      Type = value.Type }
             | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) when not (isCopy value.Type) ->
                 let success = createBlock ()
 
@@ -839,8 +898,12 @@ module internal MirLowering =
                     )
 
                 success,
-                { Kind = MirInvokeSuccess block.Id
-                  Type = value.Type }
+                snapshotValue
+                    true
+                    origin
+                    success
+                    { Kind = MirInvokeSuccess block.Id
+                      Type = value.Type }
             | _ -> block, snapshotValue true origin block value
 
         let rec lowerExpressions block expressions =
@@ -862,6 +925,12 @@ module internal MirLowering =
         // any alias, is a conflict. `mayWriteRoot` only chooses the snapshot; the window
         // is what makes a kept place sound.
         and lowerExpressionsWithLending passing lending block expressions =
+            lowerOperands passing lending false block expressions
+
+        // `carried`: an earlier operand's result was moved into a carrier that the consumer
+        // takes. That transfer must follow every operand that can exit (MIR056, the rule
+        // SEM173 states for source transfers), so the final operand is then sequenced too.
+        and lowerOperands passing lending carried block expressions =
             let rec addressable (value: MirValue) =
                 match value.Kind with
                 | MirLoadLocal _ -> true
@@ -934,8 +1003,12 @@ module internal MirLowering =
                                 | None -> true)
                         | _ -> false
 
+                    let carriersBefore = resultCarriers
+
                     let block, sequenced =
-                        if rest.IsEmpty && not keepLentPlace && isCopy value.Type && carriesView value.Type then
+                        if rest.IsEmpty && carried && not keepLentPlace then
+                            sequenceValue expression.Origin block value
+                        elif rest.IsEmpty && not keepLentPlace && isCopy value.Type && carriesView value.Type then
                             // A checked result needs a carrier at call entry. Ordinary
                             // operands already expose their existing loan facts.
                             block, snapshotValue false expression.Origin block value
@@ -956,7 +1029,9 @@ module internal MirLowering =
                             []
 
                     let reservedAt = block.Instructions.Count
-                    let restBlock, values = lowerExpressionsWithLending passing lending block rest
+
+                    let restBlock, values =
+                        lowerOperands passing lending (carried || resultCarriers > carriersBefore) block rest
 
                     if not windows.IsEmpty then
                         if
