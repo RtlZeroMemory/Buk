@@ -1,0 +1,12 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// MakeShared[T] with a payload struct that holds a @cleanup field: the release discharges the field by its Close.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+struct S { H: Handle; }
+func MakeShared[T](take v: T, in storage: Allocator): i32
+{
+    use s = Shared[T].Create(take v) catch { _ => panic, };
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return MakeShared(take S { H: Handle { Value: 1 } }, in: storage); }

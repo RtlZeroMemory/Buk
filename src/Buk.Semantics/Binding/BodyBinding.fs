@@ -10849,13 +10849,17 @@ module internal BodyBinding =
                               Facts = [ "proof", "unit-fallthrough"; "function", header.Name ] }
                     | _ -> ()
 
-                    if not (BoundFlow.sequenceDivergesWithFacts isNeverType statements) then
+                    // Fallthrough is decided before the implicit Unit return completes the
+                    // body: that synthetic return carries no owner check of its own.
+                    let fallsThrough = not (BoundFlow.sequenceDivergesWithFacts isNeverType statements)
+
+                    if fallsThrough then
                         validateChangeRestoredAtEnd header.Syntax.Range
 
                     let statements =
                         completeBodyStatements header.Name header.ResultType header.Syntax.Range statements
 
-                    if not (BoundFlow.sequenceDivergesWithFacts isNeverType statements) then
+                    if fallsThrough then
                         validatePatternOwners bodyState.PatternOwners None header.Syntax.Range
 
                         parameters

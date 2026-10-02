@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3/wc09-generic-box-let.buk.
+// WC-09 (BL/fx03) with a payload that has an exact cleanup: the Box reclaim discharges it by running Close (the backend's owned-value discharge; LLVM checked), so the instance is sound.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+func Wrap[T](take v: T, in storage: Allocator): i32
+{
+    let b = Box[T].Create(take v) catch { _ => panic, };
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Wrap(take Handle { Value: 42 }, in: storage); }

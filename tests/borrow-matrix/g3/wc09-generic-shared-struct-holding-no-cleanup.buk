@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM165
+// known-failure: internal-error MIR055 WC-09 fail-closed: a MustDrop payload without cleanup in a generic Box/Shared awaits the generic cleanup model (GENERIC-PANIC-EDGE-001, decision BF-G3, proposed)
+// WC-09 (MakeShared[T]): a Shared payload struct that holds a MustDrop field without cleanup; was accepted with the obligation lost.
+module Main;
+@must_drop struct H2 { Value: i32; }
+struct S { H: H2; }
+func MakeShared[T](take v: T, in storage: Allocator): i32
+{
+    use s = Shared[T].Create(take v) catch { _ => panic, };
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return MakeShared(take S { H: H2 { Value: 1 } }, in: storage); }

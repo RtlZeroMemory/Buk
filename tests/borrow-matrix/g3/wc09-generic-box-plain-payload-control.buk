@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Control: a generic Box[T] of a payload without cleanup, directly and in a generic struct field, stays accepted.
+module Main;
+struct P { Value: i32; }
+struct Holder[T] { B: Box[T]; N: i32; }
+func Wrap[T](take v: T, in storage: Allocator): i32
+{
+    let h = Holder[T] { B: Box[T].Create(take v) catch { _ => panic, }, N: 40 };
+    let b = Box[i32].Create(2) catch { _ => panic, };
+    return h.N + 2;
+}
+export func Main(in storage: Allocator): i32 { return Wrap(take P { Value: 1 }, in: storage); }

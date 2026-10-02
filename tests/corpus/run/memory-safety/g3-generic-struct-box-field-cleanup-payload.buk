@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3/wc09-generic-struct-box-field-cleanup-control.buk.
+// Control: the same generic struct field with a payload that has an exact cleanup is discharged by Close.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+struct Holder[T] { B: Box[T]; N: i32; }
+func W[T](take v: T, in storage: Allocator): i32
+{
+    let h = Holder[T] { B: Box[T].Create(take v) catch { _ => panic, }, N: 42 };
+    return h.N;
+}
+export func Main(in storage: Allocator): i32 { return W(take Handle { Value: 1 }, in: storage); }

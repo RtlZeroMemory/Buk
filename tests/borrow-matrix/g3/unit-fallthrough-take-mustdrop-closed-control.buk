@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Control: the same Unit body that closes its parameter stays accepted.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+func Drop(take x: Handle) { x.Close(); }
+export func Main(): i32
+{
+    Drop(Handle { Value: 1 });
+    return 42;
+}

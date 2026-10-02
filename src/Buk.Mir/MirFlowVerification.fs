@@ -636,6 +636,48 @@ module internal MirFlowVerification =
         let requiresRegisteredCleanup typeId =
             isMustDrop typeId && not (isStorageOwner typeId)
 
+        // A Box storage reclaim and the last Shared release discharge their payload by the
+        // backend's owned-value discharge: a type with an exact cleanup runs it; otherwise its
+        // stored members (fields, cases, fixed-array elements, a Box or opaque payload) are
+        // discharged in turn. A List or OwnedArray payload is discharged by the discharge its
+        // creation proved, and a nested Shared or Weak by its release. The walk loses an
+        // obligation exactly when it reaches a MustDrop root without an exact cleanup: that
+        // owner must be consumed explicitly, and no discharge can do it (WC-09). Exactness is
+        // the set of cleanup functions present in MIR, which the backend's cleanup targets
+        // share; a generic owner's cleanup that nothing else specializes is absent, so it
+        // fails closed here too. The backend skips a cleanup on a storage-owning type, which
+        // SEM150 keeps out of Box payloads and MustDrop declarations.
+        let dischargeLosesObligation root =
+            let rec loses visiting typeId =
+                if Set.contains typeId visiting || exactCleanupOwners.Contains typeId then
+                    false
+                else
+                    let visiting = Set.add typeId visiting
+
+                    match Map.tryFind typeId fixedArrays with
+                    | Some array -> loses visiting array.ElementTypeId
+                    | None ->
+                        match Map.tryFind typeId typeDefinitions with
+                        | None -> false
+                        | Some definition ->
+                            match definition.Kind with
+                            | MirBox payload -> loses visiting payload
+                            | MirOpaque representation -> definition.MustDropRoot || loses visiting representation
+                            | MirList _
+                            | MirOwnedArray _
+                            | MirShared _
+                            | MirWeak _
+                            | MirErasedInterface _
+                            | MirCallable _
+                            | MirSmallList _
+                            | MirSmallListIterator _ -> false
+                            | _ ->
+                                definition.MustDropRoot
+                                || (definition.Fields @ (definition.Cases |> List.collect _.Fields)
+                                    |> List.exists (fun field -> loses visiting field.Type))
+
+            isMustDrop root && loses Set.empty root
+
         let ownsStorage typeId = storageReachableTypes.Contains typeId
 
         // The MIR reading of the binder's retire rule (canImplicitlyRetire): an old
@@ -1596,6 +1638,9 @@ module internal MirFlowVerification =
 
                 let verifyStorageCreate blockId assigned facts available payloadType boxType arguments =
                     match typeDefinitions[boxType].Kind with
+                    | MirShared _ when dischargeLosesObligation payloadType ->
+                        Error "MIR055 Shared release cannot discharge a MustDrop payload without cleanup",
+                        Error "MIR055 Shared release cannot discharge a MustDrop payload without cleanup"
                     | MirBox _
                     | MirShared _ ->
                         verifyInvokeArguments
@@ -2375,6 +2420,9 @@ module internal MirFlowVerification =
                                 match retireOwnedLocal available local with
                                 | Ok after -> available <- after
                                 | Error error -> setProblem flowState <| Some error
+                            | MirStorageReclaim place when dischargeLosesObligation place.Type ->
+                                setProblem flowState
+                                <| Some "MIR055 storage reclaim cannot discharge a MustDrop payload without cleanup"
                             | MirStorageReclaim { Root = local
                                                   FieldPath = []
                                                   Type = typeId } when

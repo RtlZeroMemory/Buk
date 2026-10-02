@@ -1,0 +1,23 @@
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-verdict: accept 42
+// The implicit discharge runs the payload's exact cleanup: Close stores 42 into a retained flag (1 when Close is skipped).
+module Main;
+import Std.Sync.{LoadOrder, StoreOrder};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Handle
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self)
+    {
+        return match self { Handle { F: f } => Mark(take f), };
+    }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hit.Store(42, StoreOrder.Release); f.Release(); }
+func Wrap[T](take v: T, in storage: Allocator): i32 { use s = Shared[T].Create(take v) catch { _ => panic, }; return 0; }
+func Run(take f: Shared[Flag], in storage: Allocator): i32 { return Wrap(take Handle { F: take f }, in: storage); }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(1) }) catch { _ => panic, };
+    let r = Run(flag.Retain(), in: storage);
+    return flag.Get().Hit.Load(LoadOrder.Acquire) + r;
+}

@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM166
+// Control: the non-generic Box of a MustDrop payload is SEM166 in the binder.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+func Wrap(take v: Handle, in storage: Allocator): i32
+{
+    let b = Box[Handle].Create(take v) catch { _ => panic, };
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Wrap(take Handle { Value: 42 }, in: storage); }

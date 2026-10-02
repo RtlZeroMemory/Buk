@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM170
+// known-failure: internal-error MIR055 IE-12/IE-36: a generic body that drops a MustDrop T awaits the generic cleanup model (GENERIC-PANIC-EDGE-001, decision BF-G3, proposed)
+// IE-12 (BL/gp01).
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Pass[T](flag: bool, take value: T): T { if flag { panic; } return value; }
+export func Main(): i32
+{
+    use c = Pass(false, Cell { Value: 42 });
+    return c.Value;
+}

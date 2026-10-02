@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM170
+// Twin of tests/borrow-matrix/g3/unit-fallthrough-take-mustdrop-branch.buk.
+// Boundary: a Unit body that closes the parameter on one branch only.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+func Drop(flag: bool, take x: Handle) { if flag { x.Close(); return; } }
+export func Main(): i32
+{
+    Drop(true, Handle { Value: 1 });
+    return 42;
+}
