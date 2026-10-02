@@ -1,5 +1,6 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 42
+// known-failure: internal-error MIR061 scratch backing source is not resolved: scratchAllocatorOwners is asked for an allocator local of another graph (a callee or application body), same on base (G5)
 // Source-free twin of g10b-generic-closure-scalar (G10R2 probe routed to G10B).
 module Main;
 import Lib.{Hold};

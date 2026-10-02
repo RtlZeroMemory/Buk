@@ -81,8 +81,7 @@ module internal BorrowExports =
           Entries: (PointId * PointId option * MirInstruction option * MirValue list) list
           CallerOrigins: Map<LocalId, BoundaryPlace> }
 
-    let private canCarryBorrow (recovery: BorrowRecoveryFacts) (_: Set<TypeId>) typeId =
-        typeId = recovery.Builtins.StringView || recovery.BorrowTypes.Contains typeId
+    let private canCarryBorrow (recovery: BorrowRecoveryFacts) (_: Set<TypeId>) typeId = canCarryView recovery typeId
 
     let private appendPath typeDefinitions typeId names (place': Place) =
         appendProjections typeDefinitions typeId names place'.Projections

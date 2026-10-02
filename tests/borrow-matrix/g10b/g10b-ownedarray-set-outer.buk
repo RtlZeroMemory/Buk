@@ -1,15 +1,16 @@
-// deps: Std.Kernel
+// deps: Std.Kernel, Std.Memory
 // expect-verdict: reject SEM351|SEM329|SEM202
 // A scratch-allocated List replaces an element of an OwnedArray declared outside the block.
 module Main;
-import Std.Kernel.{BoundsError, Rejected};
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
 func Measure(in storage: Allocator): i32
 {
     var outer = OwnedArray[List[u32]].Create(2, |index| List[u32].Create(1) catch { _ => panic, }) catch { _ => panic, };
     scratch 128 as temp
     {
         let values = List[u32].Create(4, in: temp) catch { _ => panic, };
-        outer.Set(0, take values) catch { _ => panic, };
+        let old = outer.Set(0, take values) catch { _ => panic, };
     }
     return 42;
 }

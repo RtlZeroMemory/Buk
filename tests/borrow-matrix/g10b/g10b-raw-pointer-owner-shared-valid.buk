@@ -1,0 +1,111 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// The Std.Runtime Channel.Create shape (G10B): an allocation-backed aggregate holds a raw
+// pointer from OwnedArray.StablePointer and moves into Shared.Create/Retain. A raw pointer's
+// loan is the unsafe code's obligation: an owner or claim never carries it (ruling B3).
+module Main;
+
+import Std.Kernel.{Discharge, Option};
+
+struct Slot[T]
+{
+    Value: Option[T];
+    Discharge: noalloc no_panic no_trap func(take T);
+}
+
+func CloseSlot[T](take slot: Slot[T])
+{
+    return match slot
+    {
+        Slot { Value: value, Discharge: discharge } => CloseValue[T](take value, discharge),
+    };
+}
+
+func CloseValue[T](take value: Option[T], func discharge(take T) [noalloc, no_panic, no_trap])
+{
+    return match value
+    {
+        .None => Nothing(),
+        .Some(item) => discharge(take item),
+    };
+}
+
+func Nothing() { }
+
+enum SlotDischarge[T] { Value }
+
+conform[T] SlotDischarge[T] to Discharge[Slot[T]]
+{
+    func Discharge(take slot: Slot[T]) [noalloc, no_panic, no_trap]
+    {
+        CloseSlot[T](take slot);
+    }
+}
+
+@must_drop struct Control[T]
+{
+    Slots: MutPtr[Slot[T]];
+    Storage: OwnedArray[Slot[T]];
+    Capacity: usize;
+    Discharge: noalloc no_panic no_trap func(take T);
+
+    @cleanup func Close(take self)
+    {
+        return match self
+        {
+            Control { Slots: slots, Storage: storage, Capacity: capacity, Discharge: discharge } => Drop[T](take storage),
+        };
+    }
+}
+
+func Drop[T](take storage: OwnedArray[Slot[T]])
+{
+    storage.DischargeRemaining();
+}
+
+@move_only @must_drop struct Ends[T]
+{
+    A: Shared[Control[T]];
+    B: Shared[Control[T]];
+
+    @cleanup func Release(take self)
+    {
+        return match self
+        {
+            Ends { A: a, B: b } => ReleaseBoth[T](take a, take b),
+        };
+    }
+}
+
+func ReleaseBoth[T](take a: Shared[Control[T]], take b: Shared[Control[T]])
+{
+    a.Release();
+    b.Release();
+}
+
+func Make[T,D](capacity: usize, using messageDischarge: D, in storage: Allocator): Ends[T] fails AllocError requires D: Discharge[T]
+{
+    let discharge = SlotDischarge[T].Value;
+    let dischargeValue: noalloc no_panic no_trap func(take T) = |take value| D.Discharge(take value);
+    var slots = OwnedArray[Slot[T]].Create(
+        capacity,
+        |index| Slot[T] {
+            Value: Option[T].None,
+            Discharge: dischargeValue,
+        },
+        discharge: discharge,
+    );
+    let pointer = unsafe "probe"
+    {
+        slots.StablePointer()
+    };
+    use control = Control[T] { Slots: pointer, Storage: take slots, Capacity: capacity, Discharge: dischargeValue };
+    use a = Shared[Control[T]].Create(take control);
+    use b = a.Retain();
+    return Ends[T] { A: take a, B: take b };
+}
+
+export func Main(): i32
+{
+    return 42;
+}

@@ -1,7 +1,7 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM351|SEM329|SEM202
-// A scratch-allocated OwnedArray moves into a List declared outside the block (the name is
-// historical: Box payloads holding storage are SEM150, so the owner is an OwnedArray).
+// A scratch-allocated OwnedArray moves into a List declared outside the block (the name
+// predates SEM150 for Box payloads holding storage, so the owner is an OwnedArray).
 module Main;
 import Std.Kernel.{Rejected};
 func Measure(in storage: Allocator): i32

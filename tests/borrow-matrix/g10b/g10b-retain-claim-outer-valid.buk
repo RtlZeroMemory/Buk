@@ -14,4 +14,9 @@ func Make(in storage: Allocator): Shared[u32]
         return take claim;
     }
 }
-export func Main(in storage: Allocator): i32 { use kept = Make(); return i32.Truncate(kept.Get()); }
+export func Main(in storage: Allocator): i32
+{
+    use kept = Make();
+    if kept.Get() == 42 { return 42; }
+    return 1;
+}
