@@ -1,0 +1,22 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix/g10b2b/g10b2b-downgrade-local-scratch-escapes.buk.
+// G10B2B: Make's Weak is backed by its allocator parameter; returning the Weak made in a scratch
+// allocator from that scratch block escapes it.
+module Main;
+func Make(in storage: Allocator): Weak[u32]
+{
+    use shared = Shared[u32].Create(7, in: storage) catch { _ => panic, };
+    use weak = shared.Downgrade();
+    return take weak;
+}
+func Leak(in storage: Allocator): Weak[u32]
+{
+    scratch 256 as temp
+    {
+        use w = Make(in: temp);
+        return take w;
+    }
+}
+export func Main(in storage: Allocator): i32 { use kept = Leak(); return 42; }

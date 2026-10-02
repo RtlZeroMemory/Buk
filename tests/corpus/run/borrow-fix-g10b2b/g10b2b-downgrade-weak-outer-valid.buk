@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g10b/g10b-downgrade-weak-outer-valid.buk.
+// G10B2B (was MIR062): the claim lives in the caller's allocator, so its weak reference may leave
+// the scratch block of the helper.
+module Main;
+func Make(in storage: Allocator): Weak[u32]
+{
+    scratch 128 as temp
+    {
+        use work = Shared[u32].Create(1, in: temp) catch { _ => panic, };
+        let extra = work.Get();
+        use shared = Shared[u32].Create(7 + extra, in: storage) catch { _ => panic, };
+        use weak = shared.Downgrade();
+        return take weak;
+    }
+}
+export func Main(in storage: Allocator): i32 { use kept = Make(); return 42; }

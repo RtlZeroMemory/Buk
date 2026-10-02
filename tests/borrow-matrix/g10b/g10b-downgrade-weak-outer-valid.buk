@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 42
-// known-failure: internal-error MIR062 a function with an allocator parameter that returns shared.Downgrade() reports its relation contract was not produced, also without a scratch block and on base (G10B2B)
 // Control of g10b-downgrade-weak-escapes: the claim lives in the caller's allocator, so its weak
 // reference may leave the scratch block.
 module Main;

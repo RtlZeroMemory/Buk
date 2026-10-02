@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// G10B2B: the Weak's backing follows the allocator through a forwarding helper (was MIR062); the
+// caller's own allocator outlives it.
+module Main;
+func Make(in storage: Allocator): Weak[u32]
+{
+    use shared = Shared[u32].Create(7, in: storage) catch { _ => panic, };
+    use weak = shared.Downgrade();
+    return take weak;
+}
+func Leak(in storage: Allocator): Weak[u32]
+{
+    use w = Make(in: storage);
+    return take w;
+}
+export func Main(in storage: Allocator): i32 { use kept = Leak(); return 42; }

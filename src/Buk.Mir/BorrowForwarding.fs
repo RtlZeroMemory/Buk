@@ -927,14 +927,20 @@ module internal BorrowForwarding =
                     | MirBinary(_, (MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut), _) -> true
                     | _ -> false)
 
-        // The allocation backing of a parameter's allocator is no retained borrow:
-        // the caller supplies that allocator and answers for its lifetime (the
-        // caller-side rule is the scratch backing loan; retention of it into an
-        // outer owner is RR-11's open remainder).
+        // Only a writable parameter's storage outlives the call; a local's field
+        // store keeps its older rule (a direct view or a carried loan escapes).
+        let writable = writableParameter target
+
+        // The allocation backing of a parameter's allocator outlives the body: the
+        // caller supplies that allocator. A local may hold an owner allocated there; a
+        // writable parameter only when the contract retains the allocator (G10B2B:
+        // inferRetentions states it, and the caller's callRetentions issues its
+        // scratch allocator's backing into the target).
         let parameterAllocationBacking (issue: LoanIssue) =
             check.Context.State.AllocationBackingLoans.Contains issue.Loan
             && (function'.Parameters
                 |> List.exists (fun parameter -> parameter.LocalId = issue.Place.Root))
+            && (not writable || retainedSource target issue.Place)
 
         let storesCarriedLoan =
             issues
@@ -950,7 +956,9 @@ module internal BorrowForwarding =
                     || not (referentPlace issue.Place && retainedSource target issue.Place)))
 
         // A Change parameter that carries the allocation backing of a local allocator (a
-        // scratch block's) outlives that allocation (G10B2): the store or retention that
+        // scratch block's) outlives that allocation (G10B2), and one carrying a parameter
+        // allocator's backing its contract does not retain breaks that contract
+        // (G10B2B): the store or retention that
         // put an owner allocated there into the parameter escapes.
         let storesLocalAllocation =
             issues
@@ -988,10 +996,6 @@ module internal BorrowForwarding =
                 |> List.distinctBy (fun retention -> retention.Point, retention.Value)
                 |> List.exists (fun retention ->
                     unretained check (Set.add local visited) target retention.Point retention.Value))
-
-        // Only a writable parameter's storage outlives the call; a local's field
-        // store keeps its older rule (a direct view or a carried loan escapes).
-        let writable = writableParameter target
 
         (writable && storesIncomingBorrow)
         || storesDirectBorrow

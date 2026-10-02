@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM351|SEM329|SEM202
-// known-failure: wrong-code <none> a body that stores a value backed by its allocator parameter into a Change parameter states no retention of that allocator, so the caller does not see its scratch allocator kept by the outer List (G10B2B: the "target retains storage" fact, then BorrowForwarding's parameterAllocationBacking exemption removed)
 // The helper allocates in the allocator it is handed and stores the List into the caller's
 // outer List; the caller hands it a scratch allocator.
 module Main;

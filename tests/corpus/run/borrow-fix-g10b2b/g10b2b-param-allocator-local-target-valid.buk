@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g10b2b/g10b2b-param-allocator-local-target-valid.buk.
+// Valid neighbour (G10B2B): an owner allocated in the allocator parameter and stored into a local
+// is no retention; the body returns a scalar, so the scratch caller keeps nothing.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Local(in storage: Allocator): u32
+{
+    var held = List[u32].Create(1, in: storage) catch { _ => panic, };
+    var values = List[u32].Create(4, in: storage) catch { _ => panic, };
+    values.AddReserved(42);
+    held = values;
+    return Head(held.AsSpan());
+}
+export func Main(in storage: Allocator): i32
+{
+    var r: u32 = 0;
+    scratch 256 as temp { r = Local(in: temp); }
+    return i32.Truncate(r);
+}
