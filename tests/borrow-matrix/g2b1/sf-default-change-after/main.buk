@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2b-1: the library default's result is read in main after a change of the receiver.
+module Main;
+import Lib.{Lending};
+struct H { A: [i32; 1]; }
+conform H to Lending { func Get(self): Span[i32] { return self.A.AsSpan(); } }
+func Bump(change h: H) { h.A[0] = 7; }
+export func Main(): i32 { var h = H { A: [42] }; let s = h.Again(); Bump(change h); return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }

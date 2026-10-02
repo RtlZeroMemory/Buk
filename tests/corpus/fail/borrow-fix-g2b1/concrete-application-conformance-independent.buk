@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM356 @ 15:30
+// G2b-1: a concrete conformance of a generic type's application (Cur[i32]) binds a borrowing inherent Next to an .Independent slot (base: accepted).
+// Matrix twin: tests/borrow-matrix/g2b1/concrete-application-conformance-independent.buk.
+module Main;
+union Option[T] { None, Some(T) }
+view struct TestView { Value: i32; }
+interface Iterator
+{
+    type Item;
+    relation ItemRelation = .Independent;
+    func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)];
+}
+struct Cur[T] { Arr: [T; 1]; func Next(change self): Option[Span[T]] { return Option[Span[T]].Some(self.Arr.AsSpan()); } }
+conform Cur[i32] to Iterator { type Item = Span[i32]; relation ItemRelation = .Independent; }
+func Drain[I](change it: I): i32 requires I: Iterator { return match it.Next() { .None => 1, .Some(_) => 42, }; }
+export func Main(): i32 { var c = Cur[i32] { Arr: [42] }; return Drain(change c); }

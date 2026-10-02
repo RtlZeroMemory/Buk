@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2b-1 (consumer of the completed default slot): the default body's completed slot result outlives an assignment of its receiver.
+module Main;
+interface Lending {
+    func Get(self): Span[i32];
+    func Again(self): Span[i32] { return self.Get(); }
+}
+struct H { A: [i32; 1]; }
+conform H to Lending { func Get(self): Span[i32] { return self.A.AsSpan(); } }
+func Read(s: Span[i32]): i32 { return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }
+export func Main(): i32 { var h = H { A: [42] }; let s = h.Again(); h = H { A: [7] }; return Read(s); }

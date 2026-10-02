@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM358 @ 10:81
+// G2b-1: a default body returns a view of its Look array parameter while its slot states the result borrows only self.
+// Matrix twin: tests/borrow-matrix/g2b1/default-body-parameter-view-stated-self.buk.
+module Main;
+interface HasView
+{
+    func View(self): Span[u8];
+    func Of(self, a: [u8; 4]): Span[u8] [relation result = .SharedFrom(self)] { return a.AsSpan(); }
+}
+export func Main(): i32 { return 42; }

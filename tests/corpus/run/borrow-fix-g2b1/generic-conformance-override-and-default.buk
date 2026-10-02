@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// G2b-1: a generic conformance with an inherent override and a used default body.
+// Matrix twin: tests/borrow-matrix/g2b1/generic-conformance-override-and-default.buk.
+module Main;
+interface Lending { func Get(self): Span[i32]; func Again(self): Span[i32] { return self.Get(); } func Third(self): Span[i32] { return self.Again(); } }
+struct H[T] { A: [i32; 1]; B: [i32; 1]; Tag: T; func Get(self): Span[i32] { return self.A.AsSpan(); } func Again(self): Span[i32] { return self.B.AsSpan(); } }
+conform[T] H[T] to Lending { }
+func Use[L](l: L): i32 requires L: Lending { let s = l.Third(); return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }
+export func Main(): i32 { let h = H[i32] { A: [1], B: [42], Tag: 0 }; return Use(h); }

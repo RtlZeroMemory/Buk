@@ -1,0 +1,5 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+interface Lending { func Get(self): Span[i32]; func Again(self): Span[i32] { return self.Get(); } }
+export func Main(): i32 { return 42; }

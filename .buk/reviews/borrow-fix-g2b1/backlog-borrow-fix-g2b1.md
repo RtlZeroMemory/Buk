@@ -1,0 +1,10 @@
+# Backlog of BORROW-FIX-G2B1 (non-blocking review findings)
+
+- RE3 row in development/decision-log.md still says bodyless only; owner/coordinator note for the default-body extension (borrowing.md, generics-interfaces.md amended). (.buk/reviews/borrow-fix-g2b1/review-a.md N1)
+- A default-body slot whose result is built over Self keeps its stated facts (no EL1 reading) because demanding the type mid-completion cycles (SEM325); the bodyless form with such a result already fails SEM325 on base. Owner: DeclarationCompletion EL1 should classify the result lazily, after interface completion. (review-b.md F1, review-a.md N2)
+- SEM356 for a binding whose template is imported from a .bki is located at main.buk:1:1 with a "closure" message; locate at the consumer's conformance. (review-a.md N3)
+- Imported non-generic binding targets (u03/u04) skip the members leg (rejected later with SEM202; pre-existing). (review-a.md N4)
+- Three g2b1 negatives (default-body-forwards-independent-slot, default-body-parameter-view-stated-self, generic-member-exceeds-access-ceiling) are pins unchanged from base. (review-c.md N2)
+- Some matrix files lack a final newline. (review-c.md N4)
+- No focused MirBorrowTests case for the binding lookup. (review-c.md N5)
+- Writable default with two change sources now SEM355 (base SEM356): diagnostic change, not a new false rejection. (review-a.md)

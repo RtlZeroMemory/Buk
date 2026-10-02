@@ -1,0 +1,18 @@
+// corpus: run
+// expect-exit: 42
+// G2b-1: a change-self default returns an adapter over Self whose type requires the interface; the slot is not read
+// during the interface's completion (no SEM325), as on base.
+// Matrix twin: tests/borrow-matrix/g2b1/default-adapter-over-self-requires.buk.
+module Main;
+interface Walk
+{
+    func Step(change self): i32;
+    func Twice(change self, tag: i32): Wrapper[Self]
+    {
+        return Wrapper[Self] { Tag: tag + self.Step() };
+    }
+}
+struct Wrapper[W] requires W: Walk { Tag: i32; }
+struct Counter { Value: i32; }
+conform Counter to Walk { func Step(change self): i32 { self.Value = self.Value + 1; return self.Value; } }
+export func Main(): i32 { var c = Counter { Value: 0 }; let w = c.Twice(41); return w.Tag; }

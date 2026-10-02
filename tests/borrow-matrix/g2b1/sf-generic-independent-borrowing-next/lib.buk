@@ -1,0 +1,9 @@
+module Lib;
+export union Option[T] { None, Some(T) }
+export view struct TestView { Value: i32; }
+export interface Iterator
+{
+    type Item;
+    relation ItemRelation = .Independent;
+    func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)];
+}

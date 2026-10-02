@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM356
+// G2b-1: a default body forwards self's slot view while its slot applies an associated relation preset to .Independent.
+module Main;
+interface Lending
+{
+    relation R = .Independent;
+    func Get(self): Span[i32];
+    func Again(self): Span[i32] [applies(Self.R, result, self)] { return self.Get(); }
+}
+export func Main(): i32 { return 42; }

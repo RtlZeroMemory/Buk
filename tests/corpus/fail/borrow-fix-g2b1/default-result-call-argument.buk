@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125 @ 15:57
+// G2b-1 (consumer of the completed default slot): the default's result is passed beside a change of its receiver.
+// Matrix twin: tests/borrow-matrix/g2b1/default-result-call-argument.buk.
+module Main;
+interface Lending {
+    func Get(self): Span[i32];
+    func Again(self): Span[i32] { return self.Get(); }
+}
+struct H { A: [i32; 1]; }
+conform H to Lending { func Get(self): Span[i32] { return self.A.AsSpan(); } }
+func Read(s: Span[i32]): i32 { return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }
+func Both(change h: H, s: Span[i32]): i32 { h.A[0] = 7; return Read(s); }
+export func Main(): i32 { var h = H { A: [42] }; return Both(change h, h.Again()); }

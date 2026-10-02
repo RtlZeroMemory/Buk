@@ -1,0 +1,24 @@
+// corpus: run
+// expect-exit: 42
+// G2b-1: a generic conformance stating .ExclusiveLend for a member that lends self exclusively refines its slot.
+// Matrix twin: tests/borrow-matrix/g2b1/generic-exclusive-lend-next.buk.
+module Main;
+
+union Option[T] { None, Some(T) }
+view struct TestView { Value: i32; }
+
+interface Iterator
+{
+    type Item;
+    relation ItemRelation = .Independent;
+    func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)];
+}
+struct Cursor[T] { Current: TestView; Tag: T; func Next(change self): Option[TestView] [borrows(result.Some, self), backed_by(result.Some, self), invalidated_by(result.Some, next_change(self))] { return Option[TestView].Some(self.Current); } }
+
+conform[T] Cursor[T] to Iterator { type Item = TestView; relation ItemRelation = .ExclusiveLend; }
+
+export func Main(): i32
+{
+    var c = Cursor[i32] { Current: TestView { Value: 42 }, Tag: 1 };
+    return match c.Next() { .None => 1, .Some(v) => v.Value, };
+}

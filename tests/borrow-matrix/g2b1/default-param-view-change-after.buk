@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2b-1 (consumer of the completed default slot): the rr43b default's result borrows its array argument, which is changed before the read.
+module Main;
+interface HasView
+{
+    func View(self): Span[i32];
+    func Of(self, a: [i32; 4]): Span[i32] { return a.AsSpan(); }
+}
+struct H { B: [i32; 4]; }
+func Read(s: Span[i32]): i32 { return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }
+conform H to HasView { func View(self): Span[i32] { return self.B.AsSpan(); } }
+export func Main(): i32 { let h = H { B: [1, 2, 3, 4] }; var arr: [i32; 4] = [42, 0, 0, 0]; let s = h.Of(arr); arr[0] = 7; return Read(s); }

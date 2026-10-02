@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Minimal a4-76: an interface whose unstated default body returns another slot's view of self;
+// no conformance, no call.
+// Matrix twin: tests/borrow-matrix/g2b1/rr43a-default-body-returns-view.buk.
+module Main;
+interface HasView
+{
+    func View(self): Span[u8];
+    func First(self): Span[u8] { return self.View(); }
+}
+export func Main(): i32 { return 42; }

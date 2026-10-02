@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM356
+// G2b-1: the generic .Forwarded conformance with a borrowing Next is in the library (base: MIR027).
+module Main;
+import Lib.{Option, TestView, Cursor};
+export func Main(): i32
+{
+    var c = Cursor[i32] { Current: TestView { Value: 42 }, Tag: 1 };
+    return match c.Next() { .None => 1, .Some(v) => v.Value, };
+}

@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 15:109
+// G2b-1 (consumer of the completed default slot): a closure capturing the default's result is called after a change of its receiver.
+// Matrix twin: tests/borrow-matrix/g2b1/default-result-closure-capture.buk.
+module Main;
+interface Lending {
+    func Get(self): Span[i32];
+    func Again(self): Span[i32] { return self.Get(); }
+}
+struct H { A: [i32; 1]; }
+conform H to Lending { func Get(self): Span[i32] { return self.A.AsSpan(); } }
+func Read(s: Span[i32]): i32 { return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }
+func Bump(change h: H) { h.A[0] = 7; }
+export func Main(): i32 { var h = H { A: [42] }; let s = h.Again(); let f: scoped func(): i32 = || Read(s); Bump(change h); return f(); }

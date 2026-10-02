@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM358
+// G2b-1: a default body returns a view of its Look array parameter while its slot states the result borrows only self.
+module Main;
+interface HasView
+{
+    func View(self): Span[u8];
+    func Of(self, a: [u8; 4]): Span[u8] [relation result = .SharedFrom(self)] { return a.AsSpan(); }
+}
+export func Main(): i32 { return 42; }

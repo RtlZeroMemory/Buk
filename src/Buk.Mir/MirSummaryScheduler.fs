@@ -529,6 +529,14 @@ module internal MirSummaryScheduler =
             expected
             function'.Relations
 
+    // An application's function: its template's body under the application's identity and
+    // relation contract (P3b's members, the verifier's and P6's binding targets read it).
+    let private applicationMember (template: MirFunction) (application: MirFunctionApplication) relations =
+        { template with
+            FunctionId = application.FunctionId
+            BodyId = application.BodyId
+            Relations = relations }
+
     let private associatedRelations
         (classifier: BorrowClassifier)
         (interfaces: Map<InterfaceId, MirInterface>)
@@ -1192,10 +1200,7 @@ module internal MirSummaryScheduler =
                     | Some template ->
                         Map.add
                             application.FunctionId
-                            { template with
-                                FunctionId = application.FunctionId
-                                BodyId = application.BodyId
-                                Relations = applicationContract application }
+                            (applicationMember template application (applicationContract application))
                             functions
                     | None -> functions)
                 current
@@ -1361,10 +1366,7 @@ module internal MirSummaryScheduler =
                     | Some template ->
                         Map.add
                             application.FunctionId
-                            { template with
-                                FunctionId = application.FunctionId
-                                BodyId = application.BodyId
-                                Relations = application.Relations }
+                            (applicationMember template application application.Relations)
                             functions
                     | None -> functions)
                 (owned
@@ -1453,10 +1455,21 @@ module internal MirSummaryScheduler =
             |> List.map (fun function' -> function'.FunctionId, function')
             |> Map.ofList
 
-        let applicationTemplates =
-            body.FunctionApplications
-            |> List.map (fun application -> application.FunctionId, application.TemplateFunctionId)
-            |> Map.ofList
+        // A binding target is an owned body, or an application of an owned template whose
+        // contract was produced (a generic conformance binds its member's application): that
+        // member is the template's body under the application's contract, which the verifier
+        // checks, and a violation is located at the template. A member that is the default
+        // or an application of it is the template the default leg checks.
+        let bindingMember target =
+            match Map.tryFind target functions with
+            | Some member' -> Some(member', target)
+            | None ->
+                body.FunctionApplications
+                |> List.tryFind (fun application -> application.FunctionId = target)
+                |> Option.bind (fun application ->
+                    Map.tryFind application.TemplateFunctionId functions
+                    |> Option.map (fun template ->
+                        applicationMember template application application.Relations, template.FunctionId))
 
         let methods =
             body.Interfaces
@@ -1482,12 +1495,10 @@ module internal MirSummaryScheduler =
             |> List.collect (fun conformance ->
                 conformance.MethodBindings
                 |> List.choose (fun { Slot = slot; Target = target } ->
-                    match Map.tryFind slot methods, Map.tryFind target functions with
-                    | Some(interfaceId, method'), Some member' when
+                    match Map.tryFind slot methods, bindingMember target with
+                    | Some(interfaceId, method'), Some(member', located) when
                         interfaceId = conformance.InterfaceId
-                        && method'.DefaultImplementation <> Some target
-                        && (method'.DefaultImplementation.IsNone
-                            || Map.tryFind target applicationTemplates <> method'.DefaultImplementation)
+                        && method'.DefaultImplementation <> Some located
                         ->
                         MirContracts.effectiveMethodRelations conformance.AssociatedRelations method'
                         |> Option.bind (fun expected ->
@@ -1504,7 +1515,7 @@ module internal MirSummaryScheduler =
                                 Some method'.Relations
                             else
                                 None)
-                        |> Option.map (fun _ -> violation ConformanceRelationNotRefined target None)
+                        |> Option.map (fun _ -> violation ConformanceRelationNotRefined located None)
                     | _ -> None))
 
         // A forwarded associated relation that P3b could not derive from the members: the
@@ -1514,8 +1525,8 @@ module internal MirSummaryScheduler =
             |> List.filter forwarded
             |> List.choose (fun conformance ->
                 conformance.MethodBindings
-                |> List.tryFind (fun binding -> Map.containsKey binding.Target functions)
-                |> Option.map (fun binding -> violation ConformanceRelationNotRefined binding.Target None))
+                |> List.tryPick (fun binding -> bindingMember binding.Target)
+                |> Option.map (fun (_, located) -> violation ConformanceRelationNotRefined located None))
 
         let defaults =
             methods

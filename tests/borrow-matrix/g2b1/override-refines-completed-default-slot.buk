@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G2b-1 (consumer of the completed default slot): a conformance override returning a view of its parameter refines the completed slot.
+module Main;
+interface HasView
+{
+    func View(self): Span[i32];
+    func Of(self, a: [i32; 4]): Span[i32] { return a.AsSpan(); }
+}
+struct H { B: [i32; 4]; }
+func Read(s: Span[i32]): i32 { return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }
+conform H to HasView { func View(self): Span[i32] { return self.B.AsSpan(); } func Of(self, a: [i32; 4]): Span[i32] { return a.AsSpan(); } }
+export func Main(): i32 { let h = H { B: [1, 2, 3, 4] }; let arr: [i32; 4] = [42, 0, 0, 0]; let s = h.Of(arr); return Read(s); }

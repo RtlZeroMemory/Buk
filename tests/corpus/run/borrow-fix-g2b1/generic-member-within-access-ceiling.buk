@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+// G2b-1 control: a generic conformance's member that stays inside its slot's access ceiling.
+// Matrix twin: tests/borrow-matrix/g2b1/generic-member-within-access-ceiling.buk.
+module Main;
+struct Config { Value: i32; }
+struct State { Config: Config; Counter: i32; }
+interface StateOps { func Bump(change state: State) [access change state.Counter]; }
+struct Ops[T] { Tag: T; }
+conform[T] Ops[T] to StateOps { func Bump(change state: State) { state.Counter = state.Counter + 1; } }
+func Run[O](change state: State): i32 requires O: StateOps { O.Bump(change state); return state.Counter; }
+export func Main(): i32 { var state = State { Config: Config { Value: 0 }, Counter: 41 }; return Run[Ops[i32]](change state); }

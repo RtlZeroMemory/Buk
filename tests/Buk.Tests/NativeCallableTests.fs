@@ -937,7 +937,7 @@ path = "vendor/counter{extension}"
                  "SEM191")>]
     [<InlineData("type Work = func(): i32 suspends; interface Reader { func Read(self, callback: Work): i32 { return 11; } } struct Owner { func Read(self, callback: Work): i32 { return await callback(); } } conform Owner to Reader;",
                  "SEM233")>]
-    [<InlineData("interface Reader { func Read(self): Span[u8] { panic; } } struct Owner { Bytes: [u8; 1]; func Read(self): Span[u8] { return self.Bytes.AsSpan(); } } conform Owner to Reader;",
+    [<InlineData("interface Reader { func Read(self, other: Span[u8]): Span[u8] [relation result = .SharedFrom(self)] { panic; } } struct Owner { Bytes: [u8; 1]; func Read(self, other: Span[u8]): Span[u8] { return other; } } conform Owner to Reader;",
                  "SEM356")>]
     member _.``S04 incompatible settled callable contracts cannot fall back to defaults``
         (declarations: string, diagnostic: string)

@@ -1,0 +1,22 @@
+// expect-verdict: reject SEM356
+// G2b-1 control: the non-generic twin of generic-forwarded-owned-next.
+module Main;
+
+union Option[T] { None, Some(T) }
+view struct TestView { Value: i32; }
+
+interface Iterator
+{
+    type Item;
+    relation ItemRelation = .Independent;
+    func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)];
+}
+struct Cursor { Current: TestView; Tag: i32; func Next(change self): Option[TestView] { return Option[TestView].Some(TestView { Value: 42 }); } }
+
+conform Cursor to Iterator { type Item = TestView; relation ItemRelation = .Forwarded; }
+
+export func Main(): i32
+{
+    var c = Cursor { Current: TestView { Value: 42 }, Tag: 1 };
+    return match c.Next() { .None => 1, .Some(v) => v.Value, };
+}

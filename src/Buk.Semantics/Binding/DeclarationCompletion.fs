@@ -2334,10 +2334,32 @@ module internal DeclarationCompletion =
                                 | _ -> false))
 
                     // EL1 (decision RE3): stated result facts must be valid, and the default reading
-                    // completes the undescribed borrowed paths into the stored slot descriptor. Only a
-                    // path without a reading needs an annotation (SEM355, listing the fixes).
+                    // completes the undescribed borrowed paths into the stored slot descriptor, for a
+                    // bodyless slot and for one with a default body alike (the default body and every
+                    // member refine the completed slot). Only a path without a reading needs an
+                    // annotation (SEM355, listing the fixes). A default body whose result type is
+                    // built over Self (an adapter such as MapIterator[Self, …], whose completion may
+                    // require this interface) is not read here: demanding that type during the
+                    // interface's completion cycles, and its slot stays as stated, so the default
+                    // body that borrows into it is rejected (SEM356), never admitted.
+                    let rec overSelf visiting typeId =
+                        typeId = header.SelfTypeId
+                        || (not (Set.contains typeId visiting)
+                            && (let visiting = Set.add typeId visiting
+
+                                (match
+                                    (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId
+                                 with
+                                 | true, application -> application.Arguments |> List.exists (overSelf visiting)
+                                 | false, _ -> false)
+                                || (Map.tryFind typeId fixedArrays
+                                    |> Option.exists (fun array -> overSelf visiting array.ElementTypeId))))
+
                     let relationResult =
-                        if syntax.DeclarationOnly && carriesBorrow Set.empty resultType then
+                        if
+                            (syntax.DeclarationOnly || not (overSelf Set.empty resultType))
+                            && carriesBorrow Set.empty resultType
+                        then
                             match relationResult with
                             | Ok(relations, applications, accesses) ->
                                 let resultFacts =

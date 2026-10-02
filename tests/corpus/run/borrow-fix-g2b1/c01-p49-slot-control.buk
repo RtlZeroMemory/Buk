@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Matrix twin: tests/borrow-matrix/g2b1/c01-p49-slot-control.buk.
+module Main;
+interface Lending {
+    func Get(self): Span[i32];
+}
+struct H { A: [i32; 1]; }
+conform H to Lending { func Get(self): Span[i32] { return self.A.AsSpan(); } }
+export func Main(): i32 { let h = H { A: [42] }; let s = h.Get(); return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }

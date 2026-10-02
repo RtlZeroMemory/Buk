@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// G2b-1 (consumer of the completed default slot): positive twin of default-result-generic-caller-change-after.
+// Matrix twin: tests/borrow-matrix/g2b1/default-result-generic-caller.buk.
+module Main;
+interface Lending {
+    func Get(self): Span[i32];
+    func Again(self): Span[i32] { return self.Get(); }
+}
+struct H { A: [i32; 1]; }
+conform H to Lending { func Get(self): Span[i32] { return self.A.AsSpan(); } }
+func Read(s: Span[i32]): i32 { return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }
+func Via[T](x: T): Span[i32] requires T: Lending { return x.Again(); }
+export func Main(): i32 { let h = H { A: [42] }; let s = Via[H](h); return Read(s); }

@@ -1,0 +1,6 @@
+// expect-verdict: reject SEM356
+// G2b-1: a library generic conformance member exceeds its slot's access ceiling.
+module Main;
+import Lib.{Config, State, StateOps, Ops};
+func Run[O](change state: State): i32 requires O: StateOps { O.Bump(change state); return state.Config.Value; }
+export func Main(): i32 { var state = State { Config: Config { Value: 0 }, Counter: 41 }; return Run[Ops[i32]](change state); }

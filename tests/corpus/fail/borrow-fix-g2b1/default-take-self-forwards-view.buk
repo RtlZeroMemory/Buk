@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM355 @ 9:10
+// G2b-1 (consumer of the completed default slot): a take-self default returning a view: the slot reads as for its bodyless twin and has no source that could back the result (SEM355 at the slot).
+// Matrix twin: tests/borrow-matrix/g2b1/default-take-self-forwards-view.buk.
+module Main;
+interface Lending {
+    func Get(self): Span[i32];
+    func Gone(take self): Span[i32] { return self.Get(); }
+}
+struct H { A: [i32; 1]; }
+conform H to Lending { func Get(self): Span[i32] { return self.A.AsSpan(); } }
+export func Main(): i32 { let h = H { A: [42] }; let s = h.Gone(); return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }

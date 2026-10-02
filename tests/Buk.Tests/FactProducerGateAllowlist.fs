@@ -1220,7 +1220,7 @@ module internal FactProducerGateAllowlist =
           "src/Buk.Mir/MirSummaryScheduler.fs",
           "refinementViolations",
           1,
-          "over the ceiling (top 172 lines); split by the follow-up"
+          "over the ceiling (top 181 lines); split by the follow-up"
           "src/Buk.Mir/MirFlowVerification.fs",
           "verifyFunction",
           1,

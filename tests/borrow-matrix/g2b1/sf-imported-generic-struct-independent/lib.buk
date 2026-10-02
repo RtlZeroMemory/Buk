@@ -1,0 +1,11 @@
+module Lib;
+export union Option[T] { None, Some(T) }
+export view struct TestView { Value: i32; }
+export struct Cursor[T]
+{
+    Current: TestView;
+    Tag: T;
+    export func Next(change self): Option[TestView]
+        [borrows(result.Some, self), backed_by(result.Some, self), invalidated_by(result.Some, next_change(self))]
+    { return Option[TestView].Some(self.Current); }
+}

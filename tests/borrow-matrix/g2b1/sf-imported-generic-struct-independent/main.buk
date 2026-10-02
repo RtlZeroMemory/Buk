@@ -1,0 +1,13 @@
+// expect-verdict: reject SEM356
+// G2b-1: the generic struct and its borrowing Next come from the library; the .Independent conformance is in main (base: accepted).
+module Main;
+import Lib.{Option, TestView, Cursor};
+interface Iterator
+{
+    type Item;
+    relation ItemRelation = .Independent;
+    func Next(change self): Option[Self.Item] [applies(Self.ItemRelation, result.Some, self)];
+}
+func Two[I](change it: I): i32 requires I: Iterator { let a = it.Next(); let b = it.Next(); return match a { .None => 1, .Some(_) => match b { .None => 2, .Some(_) => 42, }, }; }
+conform[T] Cursor[T] to Iterator { type Item = TestView; relation ItemRelation = .Independent; }
+export func Main(): i32 { var c = Cursor[i32] { Current: TestView { Value: 42 }, Tag: 1 }; return Two(change c); }

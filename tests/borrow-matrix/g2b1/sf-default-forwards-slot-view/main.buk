@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G2b-1 source-free twin of c01-p47: the interface's unstated default body forwards its slot's view; the completed
+// slot crosses the .bki and a conformance in main uses the default.
+module Main;
+import Lib.{Lending};
+struct H { A: [i32; 1]; }
+conform H to Lending { func Get(self): Span[i32] { return self.A.AsSpan(); } }
+export func Main(): i32 { let h = H { A: [42] }; let s = h.Again(); return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }

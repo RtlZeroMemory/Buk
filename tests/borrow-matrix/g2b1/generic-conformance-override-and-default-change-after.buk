@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2b-1: negative twin: the default's result is read after a change of the receiver.
+module Main;
+interface Lending { func Get(self): Span[i32]; func Bump(change self); func Again(self): Span[i32] { return self.Get(); } func Third(self): Span[i32] { return self.Again(); } }
+struct H[T] { A: [i32; 1]; B: [i32; 1]; Tag: T; func Get(self): Span[i32] { return self.A.AsSpan(); } func Bump(change self) { self.B = [7]; } func Again(self): Span[i32] { return self.B.AsSpan(); } }
+conform[T] H[T] to Lending { }
+func Use[L](change l: L): i32 requires L: Lending { let s = l.Third(); l.Bump(); return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }
+export func Main(): i32 { var h = H[i32] { A: [1], B: [42], Tag: 0 }; return Use(change h); }

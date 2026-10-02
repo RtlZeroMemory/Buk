@@ -110,9 +110,14 @@ meant this; `ExclusiveBorrow` takes the same kind of set, so "exclusive from
 place stay a conjunctive claim and conflict; only one set states alternatives.
 
 Body-bearing declarations infer a reducible public summary unless source pins
-it. Bodyless interface methods and callable types read their missing facts by
-one default reading (decision EL1), applied to each borrowed path of the result
-(the result, each field, each sum payload):
+it. Interface methods and callable types read their missing facts by one default
+reading (decision EL1), applied to each borrowed path of the result (the result,
+each field, each sum payload). An interface method with a default body is a slot
+like a bodyless one: it reads the same way, and its default body must refine the
+completed slot. The one exception is a default body whose result type is built
+over `Self` (an adapter such as `MapIterator[Self, …]`): its slot keeps the facts
+it states, so a default body that borrows into such a result needs them stated.
+The reading:
 
 - the sources are the parameters that can lend, plus a callable's environment
   by invocation mode (shared for Look, exclusive for Change, none for `take`);
