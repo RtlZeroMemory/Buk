@@ -143,21 +143,21 @@ Owner lines are at `4a212765` and move with edits; the Claude report's table
 | AX-C02 (DQ-07, DQ-15 family) | a source-free (`.bki`-only) instance's SEM125 has range 0/0 and names "a closure" | A (in-process `.bki`-only driver) | `AX/c02-token-twice-source-free/` | `MirSourceDiagnostics.ruleDiagnosticsWith`; template origin through `MirMaterialization` | G7 | open |
 | AX-C03 | SEM125 always advises "evaluate the argument in a separate statement", also where the loan is already let-bound and hoisting cannot help | A | `AX/c03-p22`, `c03-p23` | `MirSourceDiagnostics` (ArgumentBorrowConflict), `BorrowArguments` facts | G7 | open |
 | RR-19 | a view field store into an older holder: SEM351 | O | `RR/rr19a`, `rr19b` | `BorrowIssue.collectLoans` (`MirStoreField`) | Q | queued outside this round |
-| RR-20 | a `take self` slot cannot state `[backed_by(result, self)]`: SEM355 | O | `RR/rr20` | `DeclarationCompletion.fs` slot sources (Look and Change only) | G6 | open |
+| RR-20 | a `take self` slot cannot state `[backed_by(result, self)]`: SEM355 | O | `RR/rr20` | `DeclarationCompletion.fs` slot sources (Look and Change only) | G6 | fixed (G6B) |
 | RR-21 | flow-insensitive downgrade rejects a write before a downgraded store (M8) | O | `RR/rr21` | `Base/TokenReach.fs` `solve` | Q | queued outside this round |
 | RR-22 | `Inc(change mv.X)` on a `MutView` parameter: SEM122 | O | `RR/rr22` | `ArgumentBinding.mutableLocal`; only after RR-03 | G9 (last) | fixed: `c30188a0`, G9 cases pass on main (26/26) |
 | RR-23 | a reborrow of a token local stays rooted through a whole store | O | `RR/rr23` | `BorrowIssue`/`BorrowPlaces` | Q | queued outside this round |
 | RR-24 | a Copy read out of a `use` owner: SEM171 | O | `RR/rr24` | `BodyBinding.fs` `armedLocals` | G4a | fixed: `2c62dbd8`; G4a/G9 cases pass on main (87/87) |
 | RR-25 | a helper spawning into a `change scope` without the same `fails E`: SEM039 | O | `RR/rr25` | `ConcurrencyBinding.structuredSpawn` | G1b | fixed |
 | RR-26 | straight-line `var i` pair `Two(change a[i], change a[i + 1])`: SEM125 | O | `RR/rr26` | `BorrowAffine` | Q | queued outside this round |
-| RR-27 | `i32.From(h.X)` on a Change parameter: SEM124 | O | `RR/rr27` | `ArgumentBinding.fs` (about :214) | G6 | open |
+| RR-27 | `i32.From(h.X)` on a Change parameter: SEM124 | O | `RR/rr27` | `ArgumentBinding.fs` (about :214) | G6 | fixed (G6B) |
 | RR-28 (B2) | `defer { out = buffer[0]; }` with a constant in-bounds index: SEM168 | O | `RR/rr28` | effect table (panic-free rule) | Q (after BA13) | open |
 | RR-29 (PP-16 refuted) | the template itself is checked for Look-before-Change; BA9(14) says per instance | O | `RR/rr29` | `BorrowArguments.checker`/`lentAuthority`; the ruling text | D (BA12); hint in G7 | open |
 | RR-30 (DQ-01, DQ-02, DQ-14) | "Box" wording for a List; `Pick(take arr, arr)` SEM117 (DQ-14, S2 regression); SEM168 names no operation; affine SEM202 floods at the header | O | `RR/rr30a`, `rr30b` | `BodyBinding.fs` `isBox` arm; DQ owners | G7 | open |
 | RR-31 | `for x in hs { let t = x.Span; t.Count() }`: SEM206 | O | `RR/rr31` | binder alias of a token field of a View item | G6 | open |
 | RR-44 | a forged capsule relation fails closed as a user SEM358 at the consumer's `main.buk:1:1` | O | Claude scratch (`a4-summaries/hand/h3`) | capsule re-verification reporting | G7 | open |
 | RR-45 | `IdS(Call(\|\| b.Bytes.AsSpan()))`: SEM354 (the only non-ok family of 7,400 generated programs) | O | `RR/rr45` | SEM354 computed-argument check | Q | queued outside this round |
-| FR-11, FR-12, FR-13, OOS-02 | `Eat(take a.AsSpan()[0..2])`; grouped receivers; `state.Bytes.AsMutableSpan()` on a Change parameter; `[access …]` after a result type does not parse | B | `BL/f18`, `f19a` | `Syntax.splitEffects`, member resolution | G6 | open |
+| FR-11, FR-12, FR-13, OOS-02 | `Eat(take a.AsSpan()[0..2])`; grouped receivers; `state.Bytes.AsMutableSpan()` on a Change parameter; `[access …]` after a result type does not parse | B | `BL/f18`, `f19a` | `Syntax.splitEffects`, member resolution | G6 | fixed (G6B) |
 | FR-14, FR-25 | in-place narrowing in a loop returned: SEM351; a view through an element index: located SEM124 | B | `BL/ri02` | `MirRelationInference`, `BorrowRecovery` | G2a | FR-14 fixed; FR-25 (binder SEM124) to G5 |
 | FR-15, FR-16 | an opaque view wrapper returned by a conformance member; a union coerced to a callable type | B | backlog rows | refinement (P6) | G2b (capacity) | open |
 | FR-27 | `take p with {…}` moving two or more non-Copy fields: SEM118 | O (A7) | Claude scratch (`a7-rulings`) | with-update transfer (binder) | G3 (after BA14) | open (G3b) |

@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// RR-20 respelling: a take self slot whose result is a MutableSpan; the Take receiver
+// carries its write authority into the result (BA1), and the write reaches the array.
+module Main;
+interface IntoMut { func Into(take self): MutableSpan[u8]; }
+struct M { S: MutableSpan[u8]; }
+conform M to IntoMut { func Into(take self): MutableSpan[u8] { return self.S; } }
+func Fill[T](take t: T) requires T: IntoMut
+{
+    let s = t.Into();
+    unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(42); }
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [1; 4];
+    Fill(M { S: a.AsMutableSpan() });
+    return i32.From(a[0]);
+}

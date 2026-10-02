@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g6b/rr20-take-self-slot-backed-by.buk (G6B).
+// RR-20: a take self slot states [backed_by(result, self)] (BA1 exact atom): the Take
+// receiver is a transfer source of the slot.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+interface IntoSpan { func Into(take self): Span[u8] [backed_by(result, self)]; }
+struct Bytes { S: Span[u8]; }
+conform Bytes to IntoSpan { func Into(take self): Span[u8] { return self.S; } }
+func Unwrap[T](take t: T): i32 requires T: IntoSpan { return First(t.Into()); }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    return Unwrap(Bytes { S: a.AsSpan() });
+}

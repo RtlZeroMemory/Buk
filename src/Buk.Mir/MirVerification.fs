@@ -955,7 +955,12 @@ module internal MirVerification =
                   Calls = callFacts
                   Substitution = substitutionCatalog
                   OpaqueTypes = opaqueTypes
-                  InterfaceMethods = interfaceMethods }
+                  InterfaceMethods = interfaceMethods
+                  UnavailableRelations =
+                    contractStates
+                    |> Map.filter (fun _ states -> states.RelationState = Unavailable)
+                    |> Map.keys
+                    |> Set.ofSeq }
 
             let invalidInterfaceMetadata =
                 MirContracts.invalidInterfaceMetadata

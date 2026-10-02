@@ -1,6 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM355
-// G2b-1 (consumer of the completed default slot): a take-self default returning a view: the slot reads as for its bodyless twin and has no source that could back the result (SEM355 at the slot).
+// expect-verdict: reject SEM351
+// G2b-1 (consumer of the completed default slot): a take-self default returning a view: since G6B (RR-20) the take receiver is a transfer source of the slot, so the slot reads as backed by what self carried, and the default body, which returns a view of the taken self's own storage, escapes (SEM351 at the return).
 module Main;
 interface Lending {
     func Get(self): Span[i32];

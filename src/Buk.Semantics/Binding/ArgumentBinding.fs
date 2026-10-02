@@ -24,6 +24,10 @@ type internal ArgumentAuthority =
     | ArgumentScopedChange of markerSupplied: bool
     | ArgumentCopyName of Token * TypeId
     | ArgumentFieldTake
+    // An unmarked Take argument naming a field of a local: a copy when the field is Copy.
+    | ArgumentCopyField
+    // `take` of a bracket expression: a slice is a fresh view value; an element is not.
+    | ArgumentIndexedTake
 
 [<RequireQualifiedAccess>]
 module internal ArgumentBinding =
@@ -185,14 +189,7 @@ module internal ArgumentBinding =
         | Take, Some Change -> Error(diagnostic "SEM121" tree (expressionRange syntax) "Take argument uses 'change'")
         | Take, Some Take ->
             match operand with
-            | BracketExpression _ ->
-                Error(
-                    diagnostic
-                        "SEM124"
-                        tree
-                        (expressionRange operand)
-                        "indexed elements cannot be taken out of their owner"
-                )
+            | BracketExpression _ -> Ok ArgumentIndexedTake
             | NameExpression token when state.Locals.ContainsKey token.Text ->
                 let local = state.Locals[token.Text]
 
@@ -220,10 +217,9 @@ module internal ArgumentBinding =
                 // A qualified enum case/constant is a value, not a field transfer.
                 // Ordinary expression binding still validates its semantic owner.
                 Ok(ArgumentPass(Take, false))
-            | MemberExpression _ ->
-                Error(
-                    diagnostic "SEM124" tree (expressionRange operand) "field transfer requires Phase 3 place analysis"
-                )
+            // An unmarked field of a local is a copy when its type is Copy; the
+            // driver decides from the bound field type (copiedField).
+            | MemberExpression _ -> Ok ArgumentCopyField
             | NameExpression token ->
                 match state.Locals.TryGetValue token.Text with
                 | true, local when not local.Available ->
@@ -259,6 +255,24 @@ module internal ArgumentBinding =
             Ok(Take, false)
         else
             Error(diagnostic "SEM120" tree token.Range $"Take argument '{token.Text}' requires explicit 'take'")
+
+    // An unmarked field argument passes a copy; a non-Copy field would be a field
+    // transfer, which needs `take` and its single-field owner.
+    let copiedField tree operand (value: BoundExpression) copy =
+        if copy then
+            Ok value
+        else
+            Error(diagnostic "SEM124" tree (expressionRange operand) "field transfer requires Phase 3 place analysis")
+
+    // `take x[a..b]` passes the fresh view the slice builds; `take x[i]` would move an
+    // element out of its owner.
+    let indexedTake tree operand slice =
+        if slice then
+            Ok(Take, false)
+        else
+            Error(
+                diagnostic "SEM124" tree (expressionRange operand) "indexed elements cannot be taken out of their owner"
+            )
 
     let fieldTake tree (state: BodyBindingState) operand (root: Token option) =
         match root with

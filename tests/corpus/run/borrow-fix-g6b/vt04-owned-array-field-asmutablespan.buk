@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g6b/vt04-owned-array-field-asmutablespan.buk (G6B).
+// FR-13: `state.Bytes.AsMutableSpan()` on a field of a Change parameter selects the
+// collection's AsMutableSpan (the probe's `Create(42, 0)` is respelled with an
+// initializer closure, the OwnedArray.Create contract).
+module Main;
+struct State { Bytes: OwnedArray[u8]; }
+func Touch(change state: State): i32
+{
+    let m = state.Bytes.AsMutableSpan();
+    return i32.Truncate(m.Count());
+}
+export func Main(in storage: Allocator): i32
+{
+    var state = State { Bytes: OwnedArray[u8].Create(42, |i| 0) catch { _ => panic, } };
+    return Touch(change state);
+}

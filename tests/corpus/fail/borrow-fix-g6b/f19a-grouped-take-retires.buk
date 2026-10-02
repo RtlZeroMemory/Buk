@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM117
+// Mirror of tests/borrow-matrix/g6b/f19a-grouped-take-retires.buk (G6B).
+// FR-12 neighbour: the grouped `take (values)` retires the owner like `take values`, so
+// a later use is a retired binding.
+module Main;
+func Sum(take values: List[u32]): i32
+{
+    var n = 0;
+    for v in take (values) { n = n + 1; }
+    return n + i32.Truncate(values.Count());
+}
+export func Main(in storage: Allocator): i32 { return Sum(take (List[u32].Create(2) catch { _ => panic, })); }

@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix/g6b/rr20-take-param-own-storage.buk (G6B).
+// RR-20 neighbour: the same escape through a Take parameter of an interface slot.
+module Main;
+struct Own { A: [u8; 4]; }
+interface IntoSpan { func Into(self, take o: Own): Span[u8]; }
+struct K { X: u8; }
+conform K to IntoSpan { func Into(self, take o: Own): Span[u8] { return o.A.AsSpan(); } }
+export func Main(): i32 { return 42; }

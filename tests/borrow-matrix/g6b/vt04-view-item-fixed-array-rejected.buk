@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// FR-13 neighbour (PlaceBinding.mutableReceiver): a fixed-array field of a View item rebound by var
+// cannot lend a MutableSpan (base: internal HIR058).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+struct State { A: [u8; 4]; }
+func Put(s: MutableSpan[u8]) { unsafe "i" { s.AsPointer().Offset(0).Write(20); } }
+func Touch(states: Span[State]) { for x in states { var y = x; Put(y.A.AsMutableSpan()); } }
+export func Main(): i32 { let states: [State; 1] = [State { A: [1; 4] }]; Touch(states.AsSpan()); return 42; }

@@ -239,6 +239,16 @@ module internal PlaceBinding =
         | Some(ViewType _) -> true
         | _ -> false
 
+    // A general member receiver is mutable when its syntax roots in a mutable binding
+    // and no field step on the way crosses a shared View (a View's fields are read-only
+    // however the binding that holds the View is spelled).
+    let mutableReceiver (state: BodyBindingState) tryDefinition receiverSyntax (receiver: BoundExpression) =
+        mutableSyntax state receiverSyntax
+        && not (
+            receiver :: (fieldReceivers receiver |> Seq.toList)
+            |> List.exists (fun owner -> tryDefinition owner.Type |> sharedViewBoundary)
+        )
+
     let emptyCaseReplacement (definition: SemanticTypeDefinition option) =
         definition
         |> Option.exists (fun definition ->

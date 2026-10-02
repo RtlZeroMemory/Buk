@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g6b/vt04-look-parameter-rejected.buk (G6B).
+// FR-13 neighbour: a field of a Look parameter is not mutable backing for AsMutableSpan.
+module Main;
+struct State { Bytes: OwnedArray[u8]; }
+func Touch(state: State): i32
+{
+    let m = state.Bytes.AsMutableSpan();
+    return i32.Truncate(m.Count());
+}
+export func Main(in storage: Allocator): i32
+{
+    let state = State { Bytes: OwnedArray[u8].Create(42, |i| 0) catch { _ => panic, } };
+    return Touch(state);
+}

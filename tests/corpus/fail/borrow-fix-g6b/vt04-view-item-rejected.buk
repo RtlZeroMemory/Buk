@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM105
+// Mirror of tests/borrow-matrix/g6b/vt04-view-item-rejected.buk (G6B).
+// FR-13 neighbour: a field reached through a shared View (a loop item over a Span) is
+// read-only, even when the item is rebound by var.
+module Main;
+struct State { Bytes: OwnedArray[u8]; }
+func Touch(states: Span[State]): usize
+{
+    var n: usize = 0;
+    for x in states { var y = x; let m = y.Bytes.AsMutableSpan(); n = n + m.Count(); }
+    return n;
+}
+export func Main(in storage: Allocator): i32
+{
+    let states: [State; 1] = [State { Bytes: OwnedArray[u8].Create(42, |i| 0) catch { _ => panic, } }];
+    return i32.Truncate(Touch(states.AsSpan()));
+}

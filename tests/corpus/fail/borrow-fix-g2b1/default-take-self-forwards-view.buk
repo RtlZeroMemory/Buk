@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM355 @ 9:10
-// G2b-1 (consumer of the completed default slot): a take-self default returning a view: the slot reads as for its bodyless twin and has no source that could back the result (SEM355 at the slot).
+// expect-error: SEM351 @ 9:39
+// G2b-1 (consumer of the completed default slot): a take-self default returning a view: since G6B (RR-20) the take receiver is a transfer source of the slot, so the slot reads as backed by what self carried, and the default body, which returns a view of the taken self's own storage, escapes (SEM351 at the return).
 // Matrix twin: tests/borrow-matrix/g2b1/default-take-self-forwards-view.buk.
 module Main;
 interface Lending {
