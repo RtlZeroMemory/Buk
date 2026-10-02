@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g6b/vt04-two-field-spans-rejected.buk (G6B).
+// FR-13 neighbour: two live MutableSpans of the same field are exclusive conflicts.
+module Main;
+struct State { Bytes: OwnedArray[u8]; }
+func Put(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(1); } }
+export func Main(in storage: Allocator): i32
+{
+    var state = State { Bytes: OwnedArray[u8].Create(2, |i| 0) catch { _ => panic, } };
+    let m1 = state.Bytes.AsMutableSpan();
+    let m2 = state.Bytes.AsMutableSpan();
+    Put(m1);
+    Put(m2);
+    return 42;
+}

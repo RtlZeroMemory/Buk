@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// RR-27 neighbour (valid twin of copy-view-field-backing-rejected): the span is read
+// before the array is written.
+module Main;
+struct H { S: Span[u8]; }
+func Keep(take s: Span[u8]): Span[u8] { return s; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = H { S: a.AsSpan() };
+    let s = Keep(h.S);
+    let v = Head(s);
+    a[0] = 1;
+    return i32.From(v);
+}

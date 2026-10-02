@@ -2550,7 +2550,14 @@ module internal DeclarationCompletion =
                                           yield
                                               { Place = { Root = ReceiverRoot; Path = [] }
                                                 Authority = ExclusiveSource }
-                                      | _ -> ()
+                                      // A Take receiver is a transfer source (BA1): Self may carry
+                                      // any borrow, so it can back a writable path; the result keeps
+                                      // what self carried, never self's own storage.
+                                      | Some Take ->
+                                          yield
+                                              { Place = { Root = ReceiverRoot; Path = [] }
+                                                Authority = TransferSource true }
+                                      | None -> ()
 
                                       for index, parameter in syntax.Parameters |> List.indexed do
                                           match explicitParameterTypes |> List.tryItem index with

@@ -1,0 +1,20 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// FR-13 respelling: List and OwnedArray fields of a var local through AsMutableSpan and
+// Mut; the write through the span reaches the field in place.
+module Main;
+import Std.Kernel.{Rejected};
+struct State { Items: List[u8]; Bytes: OwnedArray[u8]; }
+func Put(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(20); } }
+export func Main(in storage: Allocator): i32
+{
+    var items = List[u8].Create(2) catch { _ => panic, };
+    items.Add(1) catch { _ => panic, };
+    let bytes = OwnedArray[u8].Create(2, |i| 0) catch { _ => panic, };
+    var state = State { Items: items, Bytes: bytes };
+    Put(state.Items.AsMutableSpan());
+    Put(state.Bytes.Mut());
+    let a = match state.Items.AsSpan().GetChecked(0) { .None => 0, .Some(v) => v, };
+    let b = match state.Bytes.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, };
+    return i32.From(a) + i32.From(b) + 2;
+}

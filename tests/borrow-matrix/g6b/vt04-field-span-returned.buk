@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// FR-13 consumer: a field's AsMutableSpan returned from a Change-parameter helper; the
+// write through it reaches the field.
+module Main;
+struct State { Bytes: OwnedArray[u8]; }
+func Bytes(change state: State): MutableSpan[u8] { return state.Bytes.AsMutableSpan(); }
+export func Main(in storage: Allocator): i32
+{
+    var state = State { Bytes: OwnedArray[u8].Create(2, |i| 0) catch { _ => panic, } };
+    let m = Bytes(change state);
+    unsafe "index 0 is within the span" { m.AsPointer().Offset(0).Write(42); }
+    let b = match state.Bytes.AsSpan().GetChecked(0) { .None => 9, .Some(v) => v, };
+    return i32.From(b);
+}

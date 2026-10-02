@@ -3663,17 +3663,18 @@ module internal BodyBinding =
                                         | _ -> None)
                                 | _ -> None
 
+                            let authority =
+                                ArgumentBinding.authority
+                                    bodyTree
+                                    bodyState
+                                    name
+                                    index
+                                    expectedMode
+                                    mutableViewBoundary
+                                    syntax
+
                             let selected =
-                                match
-                                    ArgumentBinding.authority
-                                        bodyTree
-                                        bodyState
-                                        name
-                                        index
-                                        expectedMode
-                                        mutableViewBoundary
-                                        syntax
-                                with
+                                match authority with
                                 | Error problem -> Error problem
                                 | Ok(ArgumentPass(mode, retires)) -> Ok(mode, retires)
                                 | Ok(ArgumentScopedChange markerSupplied) ->
@@ -3693,9 +3694,17 @@ module internal BodyBinding =
                                         bodyState
                                         operand
                                         (wholeOwnerFieldRoot operand |> Option.map fst)
+                                | Ok ArgumentCopyField -> Ok(Take, false)
+                                | Ok ArgumentIndexedTake ->
+                                    ArgumentBinding.indexedTake bodyTree operand (RangeBinding.isSliceSyntax operand)
 
                             selected
                             |> Result.bind (fun (mode, retires) -> bind mode retires)
+                            |> Result.bind (fun value ->
+                                match authority with
+                                | Ok ArgumentCopyField ->
+                                    ArgumentBinding.copiedField bodyTree operand value (isCopy value.Type)
+                                | _ -> Ok value)
                             |> Result.map (ArgumentBinding.retireExplicit bodyState expectedMode syntax)
 
                         // A selected slot owns its expected type; the enclosing
@@ -7518,7 +7527,8 @@ module internal BodyBinding =
                         let receiver, mutableReceiver =
                             match viewedStorageOwner receiver.Type methodName.Text arguments with
                             | Some owner -> PlaceBinding.readView receiver owner, false
-                            | None -> receiver, PlaceBinding.mutableSyntax bodyState receiverSyntax
+                            | None ->
+                                receiver, PlaceBinding.mutableReceiver bodyState tryDefinition receiverSyntax receiver
 
                         let unary operation resultType =
                             if arguments.IsEmpty then

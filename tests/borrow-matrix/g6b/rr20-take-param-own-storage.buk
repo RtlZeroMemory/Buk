@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351|SEM356
+// known-failure: internal-error MIR027 a conformance member that returns a view of a Take input's own storage reaches the MIR027 verifier before its SEM351 (same on base; open)
+// RR-20 twin on base: the same escape through a Take parameter of an interface slot.
+module Main;
+struct Own { A: [u8; 4]; }
+interface IntoSpan { func Into(self, take o: Own): Span[u8]; }
+struct K { X: u8; }
+conform K to IntoSpan { func Into(self, take o: Own): Span[u8] { return o.A.AsSpan(); } }
+export func Main(): i32 { return 42; }

@@ -3097,7 +3097,8 @@ module Parser =
                                 || token.Text = "generation_bound"
                                 || token.Text = "no_suspend_while_live"
                                 || token.Text = "crossing_requirement"
-                                || token.Text = "disjoint")))
+                                || token.Text = "disjoint"
+                                || token.Text = "access")))
                     ->
                     Some { type' with Arguments = [] }, type'.Arguments
                 | value -> value, []

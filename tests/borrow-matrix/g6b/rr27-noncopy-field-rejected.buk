@@ -1,0 +1,12 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM124
+// RR-27 neighbour: an unmarked non-Copy field is not a copy; passing it to a Take
+// parameter stays a located field-transfer rejection.
+module Main;
+struct H { L: List[u8]; X: u8; }
+func Keep(take l: List[u8]): i32 { return i32.Truncate(l.Count()); }
+export func Main(in storage: Allocator): i32
+{
+    let h = H { L: List[u8].Create(2) catch { _ => panic, }, X: 1 };
+    return Keep(h.L) + 42;
+}
