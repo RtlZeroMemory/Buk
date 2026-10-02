@@ -1,0 +1,29 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 42
+// G1b Runtime verification of the parameter-slot shape: a helper's child Look-captures the
+// helper's by-value span parameter (its own slot), then the stack is clobbered. The direct
+// work completes inside Spawn, so the slot is read while live: 42.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Defer(take child: Child[i32, i32]): i32 { child.DeferToScope(); return 1; }
+func Clobber(n: i32): i32 { var x: [i32; 64] = [n; 64]; x[1] = n + 1; return x[1] + x[63]; }
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func SpawnRead(change scope: Scope[i32], change seen: i32, values: Span[i32]): i32
+{
+    return match scope.Spawn(|| { seen = First(values); return 1; }) {
+        .Started(child) => Defer(take child),
+        .Capacity(work) => 0,
+    };
+}
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var seen = 0;
+    let array: [i32; 2] = [42, 0];
+    use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+    let r = SpawnRead(change scope, change seen, array.AsSpan());
+    let junk = Clobber(7) + Clobber(9);
+    use outcome = await scope.Finish();
+    return seen + r - 1;
+}
+export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }

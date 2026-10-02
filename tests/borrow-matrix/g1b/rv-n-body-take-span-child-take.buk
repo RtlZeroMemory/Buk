@@ -1,0 +1,30 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 42
+// Neighbour of rv-body-take-span-child-look: the child takes the body's span by value; only its incoming borrow (the caller's array) is lent.
+// Neighbour of p02: the child takes the body's span capture by value.
+module Main;
+import Std.Kernel.{Discharge};
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 30000000 { acc = acc + n; i = i + 1; } return acc; }
+func SlowStore(change target: i32, value: i32) { let s = Slow(0); target = s + value; }
+func SlowSpan(change target: i32, values: Span[i32]) { let s = Slow(0); target = s + match values.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Clobber(n: i32): i32 { var x: [i32; 256] = [n; 256]; x[1] = n + 1; return x[1] + x[255]; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var seen = 0;
+    let array: [i32; 2] = [42, 0];
+    let span = array.AsSpan();
+    Consume(take Scope[i32](1, [take span, change seen] |scope| {
+        match scope.Spawn([take span, change seen] || SlowSpan(change seen, span)) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

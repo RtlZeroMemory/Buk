@@ -1,0 +1,37 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM351 @ 16:1
+// Mirror of tests/borrow-matrix/g1b/helper-forward-span-of-helper-local.buk (G1b).
+// RR-09 respelling through a second helper: Outer passes a span of its own local array to
+// Inner, whose child captures the span; the scope then carries a loan of Outer's frame
+// past Outer's return.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Inner(change scope: ThreadScope[i32], change seen: i32, values: Span[i32]) fails i32
+{
+    match scope.Spawn(|| Store(change seen, First(values))) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+}
+func Outer(change scope: ThreadScope[i32], change seen: i32) fails i32
+{
+    let local: [i32; 2] = [42, 0];
+    Inner(change scope, change seen, local.AsSpan());
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var seen = 0;
+    Consume(take Scope[i32](1, |scope| {
+        Outer(change scope, change seen);
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

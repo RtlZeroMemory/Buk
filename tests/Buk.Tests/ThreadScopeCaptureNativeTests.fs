@@ -41,7 +41,11 @@ type ThreadScopeCaptureNativeTests() =
                 $"module Main; import Std.Thread.{{Scope}}; import Std.Thread.{{ThreadScopeOutcome}}; func Set(change value: i32) {{ value = 41; }} func Ignore() {{ return; }} func Within(func change action() fails i32) fails i32 {{ action(); }} func Consume(take outcome: ThreadScopeOutcome[i32]) {{ use events = outcome.IntoEvents(); return; }} func Run(in storage: Allocator): i32 fails AllocError {{ var value = 0; Consume(take Scope[i32](1, |scope| Within({captures} || match scope.Spawn(|| Set(change value)) {{ .Started => Ignore(), .NotStarted(failure) => Discard(take failure.Work), .Capacity(failure) => Discard(take failure.Work), }}), in: storage)); return value + 1; }} export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 0, }}; }} func Discard[T,E](func take work(): T fails E) {{ use rejected = take work; return; }}"
 
         match result with
-        | Ok artifact when admitted -> Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        // A closure that spawns on a scope it captured (not received as a Scope body) is
+        // SEM351 since G1b, fail-closed even when the borrowed place outlives the join
+        // (backlog-borrow-fix-g1b; g1b/rv-lost-apply-closure-run-local).
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) when admitted ->
+            Assert.Contains(diagnostics, fun value -> value.Id = "SEM351")
         | Error(Buk.Compiler.UserDiagnostics diagnostics) when not admitted ->
             Assert.Contains(diagnostics, fun value -> value.Id = "SEM202")
         | result -> failwithf "unexpected scoped receiver capture result: %A" result

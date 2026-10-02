@@ -224,6 +224,13 @@ module internal MirBorrow =
               Blocks = blocks
               StoreCounts = storeCounts
               MutableLocals = mutableLocals
+              ScopeBodyCaptures =
+                if program.ScopeBodies.Contains function'.FunctionId then
+                    Map.tryFind function'.FunctionId program.ClosureCaptures
+                    |> Option.defaultValue Set.empty
+                    |> Some
+                else
+                    None
               PointIds = pointIds
               Problem = recoveryProblem }
 

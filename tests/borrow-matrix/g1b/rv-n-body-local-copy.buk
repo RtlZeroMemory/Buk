@@ -1,0 +1,29 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 42
+// Review (c) p05: the child copies a body local; nothing is borrowed.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 30000000 { acc = acc + n; i = i + 1; } return acc; }
+func Clobber(n: i32): i32 { var x: [i32; 64] = [n; 64]; x[1] = n + 1; return x[1] + x[63]; }
+func SlowStore(change target: i32, value: i32) { target = Slow(0) + value; }
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var seen = 0;
+    Consume(take Scope[i32](1, |scope| {
+        let local = 42;
+        match scope.Spawn([copy local, change seen] || SlowStore(change seen, local)) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        let junk = Clobber(7) + Clobber(9);
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

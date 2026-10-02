@@ -1313,7 +1313,21 @@ until Scope joins the child, after the scope body returns: an exclusive one has
 no completion, and a shared one is used by every later access, loan or
 reservation of an overlapping place in the body, not only by later uses of the
 captured place. A Take-captured value hands the child the loans it carries,
-which the child holds the same way. A closure stored into a carrier holds its
+which the child holds the same way. Because Scope joins after the scope body
+returns, the child outlives the function that starts it: every place the child
+borrows (a Look or Change capture's place, the loans a capture carries, a
+Take-captured parameter value's incoming borrow) must be a Look or Change capture
+(or the incoming borrow of any capture) of a Std.Thread scope body that starts the
+child on its own scope parameter (the fact `MirFacts.structuredScopeBodies`, which
+follows a closure literal only through locals stored once and read once; the rule
+`BorrowAccesses.rejectEscapingChildBorrows`). A body-local, a Take or copy capture of
+the body (a value in the body's frame), or a helper's local or by-value parameter
+escapes (SEM351, G1b). Fail-closed, also SEM351: a helper that receives the scope and
+starts a child borrowing any of its parameters (no boundary relation yet says that a
+scope retains a helper's parameter), and a closure that starts a child on a scope it
+did not receive as a Scope body (an inner body on the outer scope, a closure run
+through a wrapper), even when the borrowed place outlives the join. Runtime Scope children (`MirScopeSpawn`) are not covered: their
+direct work completes inside Spawn. A closure stored into a carrier holds its
 Look and Change captures through capture loans issued at the store. Every other
 closure literal accesses its captures where it is evaluated (BA2), whatever
 then holds the closure (an argument, a wrapper call or a Runtime Scope child,

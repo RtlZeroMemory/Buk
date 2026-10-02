@@ -67,9 +67,13 @@ type ThreadBoundaryTests() =
         match
             RuntimeSupport.buildThread
                 "thread-scope-overlap"
-                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change value: i32) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change value: i32, change scope: ThreadScope[i32]) fails i32 { match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Scope[i32](1, |scope| Body(change value, change scope), in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change value: i32) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Scope[i32](1, |scope| { match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM202" "'Body'" diagnostics
+        // The scope body itself spawns: a helper receiving the scope and `change value` is
+        // SEM351 since G1b (fail-closed; tests/corpus/fail/memory-safety/g1b-rr09b-*). Inside
+        // the body the diagnostic names the scope body closure.
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            RuntimeSupport.expectUserRule "SEM202" "a closure" diagnostics
         | result -> failwithf "expected live scoped mutation rejection, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "BorrowCore")>]
@@ -77,9 +81,11 @@ type ThreadBoundaryTests() =
         match
             RuntimeSupport.buildThread
                 "thread-scope-overlapping-siblings"
-                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change value: i32) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change value: i32, change scope: ThreadScope[i32]) fails i32 { match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Scope[i32](2, |scope| Body(change value, change scope), in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Set(change value: i32) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Scope[i32](2, |scope| { match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; match scope.Spawn(|| Set(change value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         with
-        | Error(Buk.Compiler.UserDiagnostics diagnostics) -> RuntimeSupport.expectUserRule "SEM202" "'Body'" diagnostics
+        // The scope body itself spawns (a helper receiving the scope is SEM351 since G1b).
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            RuntimeSupport.expectUserRule "SEM202" "a closure" diagnostics
         | result -> failwithf "expected overlapping scoped siblings rejection, got %A" result
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "BorrowCore")>]
@@ -87,12 +93,13 @@ type ThreadBoundaryTests() =
         match
             RuntimeSupport.buildThread
                 "thread-scope-look-conflict"
-                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Read(value: i32) { let observed = value; return; } func Set(change value: i32) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Body(change value: i32, change scope: ThreadScope[i32]) fails i32 { match scope.Spawn([value] || Read(value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Scope[i32](1, |scope| Body(change value, change scope), in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
+                "module Main; import Std.Thread.{Scope}; import Std.Thread.{ThreadScope, ThreadScopeOutcome}; func Read(value: i32) { let observed = value; return; } func Set(change value: i32) { value = 42; } func Ignore() { return; } func Consume(func take work() fails i32) { work() catch { _ => Ignore(), }; } func ConsumeOutcome(take outcome: ThreadScopeOutcome[i32]): i32 { use events = outcome.IntoEvents(); return 0; } func Run(in storage: Allocator): i32 fails AllocError { var value = 0; return ConsumeOutcome(take Scope[i32](1, |scope| { match scope.Spawn([value] || Read(value)) { .Started => Ignore(), .NotStarted(failure) => Consume(take failure.Work), .Capacity(failure) => Consume(take failure.Work), }; Set(change value); }, in: storage)); } export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"
         with
         | Error(Buk.Compiler.UserDiagnostics [ diagnostic ]) ->
             Assert.Equal("SEM202", diagnostic.Id)
 
-            Assert.Equal("'value' is changed here while a borrow of it is still live", diagnostic.Message)
+            // Inside the scope body the message names the closure environment ('scope').
+            Assert.Equal("'scope' is changed here while a borrow of it is still live", diagnostic.Message)
         | result -> failwithf "expected shared scoped mutation rejection, got %A" result
 
     [<Fact; Trait("Category", "Backend")>]

@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g1b/runtime-v-helper-local-change-read-after.buk (G1b).
+// G1b Runtime verification: a helper's child Change-captures the helper's own local and
+// the helper reads it right after Spawn. The direct work completed inside Spawn, so the
+// helper observes the child's write: 42.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Defer(take child: Child[i32, i32]): i32 { child.DeferToScope(); return 1; }
+func Clobber(n: i32): i32 { var x: [i32; 64] = [n; 64]; x[1] = n + 1; return x[1] + x[63]; }
+func SpawnLocal(change scope: Scope[i32]): i32
+{
+    var local = 0;
+    let r = match scope.Spawn(|| { local = 41; return 1; }) {
+        .Started(child) => Defer(take child),
+        .Capacity(work) => 0,
+    };
+    return local + r;
+}
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+    let r = SpawnLocal(change scope);
+    let junk = Clobber(7);
+    use outcome = await scope.Finish();
+    return r;
+}
+export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }

@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g1b/named-work-n-parent-local.buk (G1b).
+// Neighbour of the aggregate respelling: the child writes an element of an array of the
+// function that owns the Scope call, read after the join. (The file name is that of a
+// dropped named-work spelling: ThreadScope.Spawn binds only a closure literal, SEM031.)
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var array: [i32; 2] = [0, 0];
+    Consume(take Scope[i32](1, |scope| {
+        match scope.Spawn(|| { array[1] = 42; }) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+    }, in: storage));
+    return array[1];
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

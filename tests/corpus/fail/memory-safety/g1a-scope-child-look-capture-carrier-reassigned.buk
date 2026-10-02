@@ -1,9 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM202
+// expect-error: SEM351
 // R2b review a F1: a child Look-captures a span local; the scope body then reassigns
-// that local before the join. The child reserves the captured local itself, not only
-// the array its loan names.
+// that local before the join. Since G1b the Look capture of a body-local is itself the
+// escape (the child would read the body's frame after the body returns): SEM351.
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};

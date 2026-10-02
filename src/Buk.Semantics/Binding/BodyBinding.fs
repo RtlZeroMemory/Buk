@@ -6860,22 +6860,28 @@ module internal BodyBinding =
                             target.ConcurrencyPrimitive = Some RuntimeScopeSpawn
                             || target.ConcurrencyPrimitive = Some StructuredChildStart)
                         ->
+                        let structured =
+                            match bodyResolveOwnedFunction true receiverType methodName with
+                            | Ok(Some target) when target.ConcurrencyPrimitive = Some StructuredChildStart ->
+                                ConcurrencyBinding.structuredCallback bodyTree range receiverType tryDefinition target
+                                |> Result.map (fun (requirements, expectedWork) ->
+                                    Some(target, expectedWork), requirements)
+                            | Ok _ -> Ok(None, ConcurrencyBinding.scopedCallback bodyState.AmbientFailureType)
+                            | Error problem -> Error problem
+
                         bindWithoutExpected bindExpression receiverSyntax
                         |> Result.bind (fun receiver ->
-                            bindRepeatedCallback
-                                range
-                                (ConcurrencyBinding.scopedCallback bodyState.AmbientFailureType)
-                                arguments
-                            |> Result.bind (fun work ->
-                                let resultType, failureType =
-                                    match work.Kind with
-                                    | BoundClosedThunk(_, _, resultType, failureType) -> resultType, failureType
-                                    | _ -> invalidOp "Scope.Spawn did not bind closed work"
+                            structured
+                            |> Result.bind (fun (structuredTarget, requirements) ->
+                                bindRepeatedCallback range requirements arguments
+                                |> Result.bind (fun work ->
+                                    let resultType, failureType =
+                                        match work.Kind with
+                                        | BoundClosedThunk(_, _, resultType, failureType) -> resultType, failureType
+                                        | _ -> invalidOp "Scope.Spawn did not bind closed work"
 
-                                match bodyResolveOwnedFunction true receiverType methodName with
-                                | Ok(Some target) when target.ConcurrencyPrimitive = Some StructuredChildStart ->
-                                    ConcurrencyBinding.structuredWorkType bodyTree range receiverType work.Type target
-                                    |> Result.bind (fun expectedWork ->
+                                    match structuredTarget with
+                                    | Some(target, expectedWork) ->
                                         ConcurrencyBinding.structuredSpawn
                                             bodyTree
                                             range
@@ -6885,16 +6891,15 @@ module internal BodyBinding =
                                             failureType
                                             expectedWork
                                             (tryDefinition expectedWork)
-                                            target)
-                                | Ok _ ->
-                                    requireThreadOutcomeSend "Scope.Spawn" range resultType failureType
-                                    |> Result.bind (fun () ->
-                                        bodyResolveOwnedGenericApplication
-                                            receiverType
-                                            methodName
-                                            [ resultType; work.Type ])
-                                    |> Result.bind (ConcurrencyBinding.runtimeSpawn bodyTree range receiver work)
-                                | Error problem -> Error problem))
+                                            target
+                                    | None ->
+                                        requireThreadOutcomeSend "Scope.Spawn" range resultType failureType
+                                        |> Result.bind (fun () ->
+                                            bodyResolveOwnedGenericApplication
+                                                receiverType
+                                                methodName
+                                                [ resultType; work.Type ])
+                                        |> Result.bind (ConcurrencyBinding.runtimeSpawn bodyTree range receiver work))))
                     | _ when
                         (FiniteScalarBinding.integerNamed methodName.Text |> Option.isSome
                          && NumericBinding.isInteger builtins receiverType)

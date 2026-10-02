@@ -1,0 +1,33 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 42
+// Neighbour of the nested respelling: the inner Scope's child Change-captures a local of
+// the function that owns the inner Scope call; the inner scope joins it before that
+// function returns.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Inner(change seen: i32, in storage: Allocator) fails i32
+{
+    var local = 0;
+    Consume(take Scope[i32](1, |inner| {
+        match inner.Spawn(|| Store(change local, 42)) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+    }, in: storage)) catch { _ => Ignore(), };
+    seen = local;
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var seen = 0;
+    Consume(take Scope[i32](1, |scope| {
+        Inner(change seen, in: storage);
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

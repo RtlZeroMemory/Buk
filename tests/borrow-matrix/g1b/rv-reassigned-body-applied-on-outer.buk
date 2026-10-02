@@ -1,0 +1,45 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: reject SEM351
+// Review (a) F1: a closure stored in a local that is reassigned before reaching Scope runs on the outer scope; it is no scope body (wrong code on the base).
+// litA is stored in a local that later reaches an inner Scope (after reassignment), so the
+// flow-insensitive fact classifies litA as a scope body; litA actually runs on the OUTER
+// scope (via Apply) and its child borrows an outer-body local that dies before the join.
+module Main;
+import Std.Kernel.{Discharge};
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 30000000 { acc = acc + n; i = i + 1; } return acc; }
+func SlowStore(change target: i32, value: i32) { let s = Slow(0); target = s + value; }
+func SlowArr(change target: i32, values: [i32; 64]) { let s = Slow(0); target = s + values[3]; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Clobber(n: i32): i32 { var x: [i32; 256] = [n; 256]; x[1] = n + 1; return x[1] + x[255]; }
+func Apply(change scope: ThreadScope[i32], func take body(change ThreadScope[i32]) fails i32) fails i32 { body(change scope); }
+enum BodyDischarge { Policy }
+conform BodyDischarge to Discharge[scoped func take(change ThreadScope[i32]) fails i32]
+{
+    func Discharge(take value: scoped func take(change ThreadScope[i32]) fails i32) [noalloc, no_panic, no_trap] { use r = take value; return; }
+}
+func Run(using policy: BodyDischarge, in storage: Allocator): i32 fails AllocError
+{
+    var seen = 0;
+    var junk = 0;
+    Consume(take Scope[i32](1, |outer| {
+        var local: [i32; 64] = [42; 64];
+        var body: scoped func take(change ThreadScope[i32]) fails i32 = |s| {
+            match s.Spawn(|| SlowArr(change seen, local)) {
+                .Started => Ignore(),
+                .NotStarted(failure) => Discard(take failure.Work),
+                .Capacity(failure) => Discard(take failure.Work),
+            };
+        };
+        Apply(change outer, take body) catch { _ => Ignore(), };
+        body = |s| { Ignore(); };
+        Consume(take Scope[i32](1, take body, in: storage)) catch { _ => Ignore(), };
+        local[3] = 1;
+    }, in: storage));
+    junk = Clobber(7) + Clobber(9);
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { let policy = BodyDischarge.Policy; return Run(policy: policy) catch { _ => 0, }; }

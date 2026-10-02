@@ -1,0 +1,32 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM351 @ 16:1
+// Mirror of tests/borrow-matrix/g1b/rr09a-n-helper-parent-backed.buk (G1b).
+// RR-09 respelling: the helper's child Change-captures the helper's Change parameter. The
+// caller's loan of `seen` ends when the helper returns while the child still writes it
+// (RR-09b is the race this permits); no boundary relation carries a Change input into
+// the Change scope (BA8), so the child's borrow escapes the helper (fail-closed).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Helper(change scope: ThreadScope[i32], change seen: i32) fails i32
+{
+    match scope.Spawn(|| Store(change seen, 42)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var seen = 0;
+    Consume(take Scope[i32](1, |scope| {
+        Helper(change scope, change seen);
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

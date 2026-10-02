@@ -1,0 +1,34 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM351 @ 18:9
+// Mirror of tests/borrow-matrix/g1b/nested-inner-body-local-on-outer-scope.buk (G1b).
+// WC-08 respelling with nested scopes: the inner Scope's body spawns a child on the OUTER
+// scope that Look-captures an inner-body local; the outer scope joins it after the inner
+// body (and the outer body) have returned.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func SpawnOn(change scope: ThreadScope[i32], change seen: i32, in storage: Allocator) fails i32
+{
+    Consume(take Scope[i32](1, |inner| {
+        let local = 42;
+        match scope.Spawn(|| Store(change seen, local)) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+    }, in: storage)) catch { _ => Ignore(), };
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var seen = 0;
+    Consume(take Scope[i32](1, |scope| {
+        SpawnOn(change scope, change seen, in: storage);
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

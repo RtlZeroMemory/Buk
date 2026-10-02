@@ -2,7 +2,8 @@
 // expect-verdict: reject SEM202
 // WC-11: a structured child shared reservation ends before the join (R2b hole 2).
 // A child captures a span the scope body made of the array: the child's reservation
-// lends the array until Scope joins the child, so the body may not write it first.
+// lends the array until Scope joins the child, so the body may not write it first. The
+// child takes the span (G1b: a Look capture of the body-local would be SEM351).
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
@@ -15,7 +16,7 @@ func Run(in storage: Allocator): i32 fails AllocError
     var values: [i32; 2] = [41, 0];
     Consume(take Scope[i32](1, |scope| {
         let span = values.AsSpan();
-        match scope.Spawn(|| { let seen = First(span); return; }) {
+        match scope.Spawn([take span] || { let seen = First(span); return; }) {
             .Started => Ignore(),
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),

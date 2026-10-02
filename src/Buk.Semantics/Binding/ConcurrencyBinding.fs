@@ -167,15 +167,29 @@ module internal ConcurrencyBinding =
                   Origin = range }
         | _ -> Error(diagnostic "SEM306" tree range "Thread.Spawn lacks its callable parameter")
 
-    // Check shape and receiver identity before the driver demands the expected
-    // work definition. A malformed signature must not trigger that demand.
-    let structuredWorkType tree range receiverType workType (target: FunctionHeader) =
-        let expectedWork =
-            target.ParameterTypes |> List.tryItem 1 |> Option.defaultValue workType
+    // Check shape and receiver identity before demanding the expected work
+    // definition; a malformed signature must not trigger that demand. The work
+    // literal is bound against the expected contract's failure type (RR-25), never
+    // the spawning function's own: a helper without `fails` still spawns
+    // `ThreadScope[E]` work that fails E.
+    let structuredCallback
+        tree
+        range
+        receiverType
+        (definitionOf: TypeId -> SemanticTypeDefinition option)
+        (target: FunctionHeader)
+        =
+        let differs () =
+            Error(diagnostic "SEM039" tree range "structured Scope.Spawn work contract differs")
 
         match target.ParameterTypes with
-        | [ scopeType; _ ] when scopeType = receiverType -> Ok expectedWork
-        | _ -> Error(diagnostic "SEM039" tree range "structured Scope.Spawn work contract differs")
+        | [ scopeType; expectedWork ] when scopeType = receiverType ->
+            match definitionOf expectedWork with
+            | Some { Kind = CallableType contract } when contract.ParameterTypes = [] ->
+                Ok(scopedCallback contract.FailureType, expectedWork)
+            | Some _
+            | None -> differs ()
+        | _ -> differs ()
 
     let structuredSpawn
         tree

@@ -302,6 +302,47 @@ module internal MirValue =
         | MirAwait _
         | MirScratchAllocator _ -> None
 
+    /// Where a callable value comes from, through passing and transfer wrappers: the body
+    /// function of the closure literal it is (Choice1Of2), or the local it reads
+    /// (Choice2Of2). Any other value is no closure literal's.
+    let rec closureSource (value: MirValue) =
+        match value.Kind with
+        | MirClosedThunk(target, _, _, _, _) -> Some(Choice1Of2 target)
+        | MirLoadLocal local -> Some(Choice2Of2 local)
+        | MirPass(_, _, _, _, nested)
+        | MirTransfer(_, _, nested) -> closureSource nested
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirField _
+        | MirCasePayload _
+        | MirCall _
+        | MirCallableCall _
+        | MirInterfaceCall _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> None
+
     // Type IDs carried by a value besides nested values and value.Type. Instantiated
     // liveness must keep Discharge address subject/payload or MIR078 drops them.
     let typeOperands (value: MirValue) =
@@ -624,6 +665,37 @@ module MirTerminator =
         | MirTrap
         | MirGoto _
         | MirUnreachable -> []
+
+    /// The function and arguments of a terminator's direct invoke; any other terminator
+    /// invokes no named function directly.
+    let directInvoke =
+        function
+        | MirInvoke(target, arguments, _, _)
+        | MirInvokeNoPanic(target, arguments, _)
+        | MirInvokePanic(target, arguments, _, _)
+        | MirInvokeFailurePanic(target, arguments, _, _, _) -> Some(target, arguments)
+        | MirReturn _
+        | MirFail _
+        | MirBranch _
+        | MirTryResult _
+        | MirInterfaceInvoke _
+        | MirInterfaceInvokeNoPanic _
+        | MirInterfaceInvokePanic _
+        | MirInterfaceInvokeFailurePanic _
+        | MirBoxCreate _
+        | MirSystemBoxAllocate _
+        | MirCallableInvoke _
+        | MirListReserve _
+        | MirSystemListReserve _
+        | MirSmallListAdd _
+        | MirSmallListSet _
+        | MirCheckedBinary _
+        | MirCheckedBinaryFailure _
+        | MirCheckedRefCount _
+        | MirPanic
+        | MirTrap
+        | MirGoto _
+        | MirUnreachable -> None
 
     // The canonical control-flow successors of a terminator, exhaustive over MirTerminator (BA3).
     let successors =

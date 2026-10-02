@@ -1,0 +1,38 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM351 @ 19:1
+// Mirror of tests/borrow-matrix/g1b/wc-helper-span-param-slot-look.buk (G1b).
+// G1b wrong-code class found by the writer: a helper's child Look-captures the helper's
+// by-value span parameter, i.e. the address of the helper's own parameter slot. With a slow
+// child and a clobbered stack it crashed (0xC0000005) once the RR-25 fix let it bind (on
+// the base it is SEM039: the helper has no `fails`). The helper's parameter is
+// no capture of the scope body, so the child's borrow escapes the helper: SEM351.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 30000000 { acc = acc + n; i = i + 1; } return acc; }
+func SlowRead(change target: i32, values: Span[i32]) { let s = Slow(0); target = s + match values.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Clobber(n: i32): i32 { var x: [i32; 64] = [n; 64]; x[1] = n + 1; return x[1] + x[63]; }
+func Helper(change scope: ThreadScope[i32], change seen: i32, values: Span[i32])
+{
+    match scope.Spawn(|| SlowRead(change seen, values)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var seen = 0;
+    var junk = 0;
+    let array: [i32; 2] = [42, 0];
+    Consume(take Scope[i32](1, |scope| {
+        Helper(change scope, change seen, array.AsSpan());
+        junk = Clobber(7) + Clobber(9) + Clobber(11);
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

@@ -1,0 +1,30 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g1b/loop-n-parent-local-look-capture.buk (G1b).
+// Neighbour of the loop respelling: every child Look-captures a local of the function that
+// owns the Scope call.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func Read(value: i32) { let unused = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let shared = 42;
+    Consume(take Scope[i32](2, |scope| {
+        var i = 0;
+        while i < 2 {
+            match scope.Spawn(|| Read(shared)) {
+                .Started => Ignore(),
+                .NotStarted(failure) => Discard(take failure.Work),
+                .Capacity(failure) => Discard(take failure.Work),
+            };
+            i = i + 1;
+        }
+    }, in: storage));
+    return shared;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

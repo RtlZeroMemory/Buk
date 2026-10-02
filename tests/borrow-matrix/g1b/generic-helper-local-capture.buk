@@ -1,0 +1,30 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: reject SEM351
+// known-failure: internal-error HIR058 the HIR verifier requires a structured child's failure type to prove Send, which a generic helper's E cannot (follow-up G1C2, not G1b)
+// RR-09a respelling: a generic helper (over the scope's failure type) spawns a child that
+// Look-captures the helper's own local.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Helper[E](change scope: ThreadScope[E], change seen: i32) fails E
+{
+    let local = 42;
+    match scope.Spawn(|| Store(change seen, local)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var seen = 0;
+    Consume(take Scope[i32](1, |scope| {
+        Helper(change scope, change seen);
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

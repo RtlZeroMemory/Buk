@@ -1416,6 +1416,93 @@ module internal MirFacts =
         |> Seq.map (fun entry -> entry.Key, entry.Value)
         |> Map.ofSeq
 
+    /// The closure bodies a structured callback scope (Std.Thread `Scope`) runs as its
+    /// body (G1b): each closure literal whose value reaches the body argument of a call of
+    /// a `StructuredCallbackScope` primitive, directly or through the locals it is stored
+    /// in. Scope joins every child after its body returns and holds the body closure, so
+    /// its captures, until then: only such a body's captures outlive a child it starts on
+    /// its own scope parameter.
+    let internal structuredScopeBodies
+        (checkWork: unit -> unit)
+        (functions: Map<FunctionId, MirFunction>)
+        (imports: Map<FunctionId, MirImportedFunction>)
+        =
+        let scopePrimitive target =
+            match Map.tryFind target functions with
+            | Some callee -> callee.ConcurrencyPrimitive = Some StructuredCallbackScope
+            | None ->
+                Map.tryFind target imports
+                |> Option.exists (fun callee -> callee.ConcurrencyPrimitive = Some StructuredCallbackScope)
+
+        // Scope fails (AllocError), so its call is an invoke. Only its body argument can be
+        // a closure literal (the discharge is a function address). A literal not found
+        // this way is no scope body: its children then fail closed (SEM351). A local is
+        // followed only when it is stored once and read once (by the path to this
+        // argument): a local reassigned, or also read elsewhere (a branch handing the same
+        // closure to another callee), may hold a closure that runs outside this scope.
+        seq {
+            for function' in Map.values functions do
+                let stores =
+                    function'.Blocks
+                    |> List.collect _.Instructions
+                    |> List.choose MirInstruction.wholeDefinition
+
+                let reads =
+                    let pending =
+                        Stack<MirValue>(
+                            function'.Blocks
+                            |> List.collect (fun block ->
+                                (block.Instructions |> List.collect MirInstruction.values)
+                                @ MirTerminator.blockValues block.Terminator)
+                        )
+
+                    let counts = Dictionary<LocalId, int>()
+
+                    // Every load of a local: the leaf a closure source resolves to (a pass
+                    // or transfer around it has the load as its child, counted there).
+                    while pending.Count > 0 do
+                        checkWork ()
+                        let value = pending.Pop()
+                        let children = MirValue.children value
+
+                        match MirValue.closureSource value with
+                        | Some(Choice2Of2 local) when List.isEmpty children ->
+                            counts[local] <-
+                                match counts.TryGetValue local with
+                                | true, count -> count + 1
+                                | false, _ -> 1
+                        | Some _
+                        | None -> ()
+
+                        children |> List.iter pending.Push
+
+                    counts
+
+                let single local =
+                    (stores |> List.filter (fst >> (=) local) |> List.length) = 1
+                    && (match reads.TryGetValue local with
+                        | true, count -> count = 1
+                        | false, _ -> false)
+
+                let rec closures visited (value: MirValue) =
+                    match MirValue.closureSource value with
+                    | Some(Choice1Of2 target) -> [ target ]
+                    | Some(Choice2Of2 local) when not (Set.contains local visited) && single local ->
+                        stores
+                        |> List.filter (fst >> (=) local)
+                        |> List.collect (snd >> closures (Set.add local visited))
+                    | Some(Choice2Of2 _)
+                    | None -> []
+
+                for block in function'.Blocks do
+                    match block.Terminator |> Option.bind MirTerminator.directInvoke with
+                    | Some(target, arguments) when scopePrimitive target ->
+                        yield! arguments |> List.collect (closures Set.empty)
+                    | Some _
+                    | None -> ()
+        }
+        |> Set.ofSeq
+
     // Index the current function before issuing any loan or relation identities.
     // These facts describe this body only and are rebuilt after every transform.
     let cleanupFunctionSafe (input: MirTypeFacts) (facts: MirCallFacts) _ functionId =

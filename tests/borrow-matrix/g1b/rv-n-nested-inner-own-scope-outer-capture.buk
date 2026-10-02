@@ -1,0 +1,39 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 42
+// Review (a) p06: nested scopes, the inner child on the inner scope borrows an outer-body local through the inner body's Look capture.
+// Nested: the inner body's child (on the inner scope) borrows an outer-body local captured by the inner body.
+module Main;
+import Std.Kernel.{Discharge};
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 30000000 { acc = acc + n; i = i + 1; } return acc; }
+func SlowStore(change target: i32, value: i32) { let s = Slow(0); target = s + value; }
+func SlowArr(change target: i32, values: [i32; 64]) { let s = Slow(0); target = s + values[3]; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Clobber(n: i32): i32 { var x: [i32; 256] = [n; 256]; x[1] = n + 1; return x[1] + x[255]; }
+func Apply(change scope: ThreadScope[i32], func take body(change ThreadScope[i32]) fails i32) fails i32 { body(change scope); }
+enum BodyDischarge { Policy }
+conform BodyDischarge to Discharge[scoped func take(change ThreadScope[i32]) fails i32]
+{
+    func Discharge(take value: scoped func take(change ThreadScope[i32]) fails i32) [noalloc, no_panic, no_trap] { use r = take value; return; }
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var seen = 0;
+    Consume(take Scope[i32](1, |outer| {
+        let local = 42;
+        var got = 0;
+        Consume(take Scope[i32](1, |inner| {
+            match inner.Spawn(|| SlowStore(change got, local)) {
+                .Started => Ignore(),
+                .NotStarted(failure) => Discard(take failure.Work),
+                .Capacity(failure) => Discard(take failure.Work),
+            };
+        }, in: storage)) catch { _ => Ignore(), };
+        seen = got;
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

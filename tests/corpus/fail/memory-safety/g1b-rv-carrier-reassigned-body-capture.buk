@@ -1,0 +1,31 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM351 @ 27:9
+// Mirror of tests/borrow-matrix/g1b/rv-carrier-reassigned-body-capture.buk (G1b).
+// Respelling of g1a/r2b-a-f1 with the span local in Run: the scope body captures it by
+// address and the child Look-captures the body's capture (held, so G1b's rule passes it).
+// The body's reassignment stores a new view into the captured place, which is SEM351 at
+// the store (the closure-store escape rule, not G1b), before any reservation conflict.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Ignore() { return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values: [i32; 2] = [41, 0];
+    var other: [i32; 2] = [1, 1];
+    var span = values.AsSpan();
+    Consume(take Scope[i32](1, |scope| {
+        match scope.Spawn(|| { let seen = First(span); return; }) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+        span = other.AsSpan();
+    }, in: storage));
+    return values[0] + other[0];
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

@@ -1,7 +1,7 @@
 // deps: Std.Kernel, Std.Thread
-// expect-verdict: reject SEM202
+// expect-verdict: reject SEM351
 // R2b review a F1: a child Look-captures a span local; the body reassigns it before the
-// join.
+// join. Since G1b the Look capture of a body-local is itself the escape: SEM351.
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};

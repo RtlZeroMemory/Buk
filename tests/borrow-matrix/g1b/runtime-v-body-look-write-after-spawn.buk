@@ -1,0 +1,23 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 42
+// G1b Runtime verification: the scope body's child Look-captures `values`; the body writes
+// `values` after Spawn and before Finish. The child read happened inside Spawn: 42.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func Defer(take child: Child[i32, i32]): i32 { child.DeferToScope(); return 1; }
+func Clobber(n: i32): i32 { var x: [i32; 64] = [n; 64]; x[1] = n + 1; return x[1] + x[63]; }
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var values: [i32; 2] = [41, 0];
+    var seen = 0;
+    use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+    let r = match scope.Spawn(|| { seen = values[0] + 1; return 1; }) {
+        .Started(child) => Defer(take child),
+        .Capacity(work) => 0,
+    };
+    values[0] = 7;
+    use outcome = await scope.Finish();
+    return seen + r - 1;
+}
+export func Main(in storage: Allocator): i32 { return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }

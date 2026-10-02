@@ -674,6 +674,115 @@ module internal BorrowAccesses =
         |> Seq.map fst
         |> Seq.toList
 
+    // G1b (RR-09, WC-08): Scope joins a structured child only after the scope body
+    // returns, so the child outlives the function that starts it. A place the child
+    // borrows (a Look or Change capture, which holds the captured place's address, the
+    // loans a capture carries, and a Take-captured parameter value's incoming borrow)
+    // outlives that function only when it is a Look or Change capture of the scope body
+    // that starts the child on its own scope parameter (or the incoming borrow of any of
+    // its captures): the scope's caller holds the body closure, and so the places its
+    // by-address captures name, until the join. A Take or copy capture lives in the
+    // body's frame. Any other borrowed place (a local, a parameter of a
+    // helper the scope is passed to, a capture of a body starting a child on an outer
+    // scope) escapes (SEM351): a boundary relation cannot carry it to the caller.
+    let private rejectEscapingChildBorrows
+        (accessPass: AccessPass)
+        pointId
+        (scope: MirValue)
+        (work: MirValue)
+        captures
+        =
+        let recovery = accessPass.Recovery
+        let state = accessPass.State
+        let place = place accessPass.Origins.Boundary.Calls.Definitions
+        let carrying = carrying accessPass
+
+        let parameters = recovery.Function.Parameters |> List.map _.LocalId |> Set.ofList
+
+        let canCarry typeId =
+            typeId = recovery.Builtins.StringView
+            || recovery.BorrowTypes.Contains typeId
+            || recovery.CallableTypes.Contains typeId
+
+        // Only a Look or Change capture holds the address of the caller's place. A Take
+        // (or copy) capture is a value in the body's own frame, which dies before the
+        // join: only its incoming borrow (the caller's place it lends) outlives the body.
+        let byAddress =
+            recovery.Function.Parameters
+            |> List.filter (fun parameter ->
+                match parameter.Mode with
+                | Look
+                | Change -> true
+                | Take -> false)
+            |> List.map _.LocalId
+            |> Set.ofList
+
+        let held =
+            match recovery.ScopeBodyCaptures, place [] scope with
+            | Some bodyCaptures, Some scopePlace when
+                parameters.Contains scopePlace.Root
+                && not (bodyCaptures.Contains scopePlace.Root)
+                ->
+                fun (borrowed: Place, incoming) ->
+                    bodyCaptures.Contains borrowed.Root
+                    && (incoming || byAddress.Contains borrowed.Root)
+            | Some _, _
+            | None, _ -> fun _ -> false
+
+        // The caller supplies a parameter's allocator and answers for its lifetime (as
+        // for a store into a Change parameter, BorrowForwarding).
+        let carried captured =
+            carrying captured
+            |> List.filter (fun issue ->
+                not (
+                    state.AllocationBackingLoans.Contains issue.Loan
+                    && parameters.Contains issue.Place.Root
+                ))
+            |> List.map (fun issue -> issue.Place, false)
+
+        // A taken value lends what it carries, and a parameter's value its incoming
+        // borrow (flagged true); a Look or Change capture also borrows the captured place
+        // itself, by its address.
+        let taken (value: MirValue) =
+            place [] value
+            |> Option.map (fun captured ->
+                (if canCarry value.Type && parameters.Contains captured.Root then
+                     [ captured, true ]
+                 else
+                     [])
+                @ carried captured)
+            |> Option.defaultValue []
+
+        let borrowed (capture: MirValue) =
+            match BorrowForms.passing capture with
+            | ValuePassing.PassedArgument(_, (Look | Change), _, _, passed) ->
+                place [] passed
+                |> Option.map (fun captured -> (captured, false) :: carried captured)
+                |> Option.defaultValue []
+            | ValuePassing.PassedArgument(_, Take, _, _, passed) -> taken passed
+            | ValuePassing.NoPassingForm -> []
+
+        // A closure literal's captures, or a named closure taken whole (its captures
+        // were loaned where it was stored, and it carries those loans).
+        let borrowedPlaces =
+            match captures with
+            | Some captures -> captures |> List.collect (snd >> borrowed)
+            | None -> taken work
+
+        // The trusted Spawn declaration's own body hands its parameters to the primitive:
+        // that is the primitive's definition, and every use is checked where it is bound.
+        let primitiveDefinition =
+            recovery.Function.ConcurrencyPrimitive = Some StructuredChildStart
+
+        if not primitiveDefinition && borrowedPlaces |> List.exists (held >> not) then
+            RecoveryProblem.setRule
+                recovery.Problem
+                (BorrowRecoveryFacts.violation
+                    recovery
+                    BorrowedResultEscape
+                    (BorrowRecoveryFacts.locationOf recovery pointId))
+                "MIR061 a structured child borrows a place that does not outlive the scope's join"
+
     // A structured child start reserves each place its closure captures, until Scope
     // joins the child. Returns the closures the starts hand to their children (by
     // reference): their captures have this one owner, so the closure-literal capture
@@ -690,8 +799,9 @@ module internal BorrowAccesses =
 
             for value in roots |> List.collect values do
                 match value.Kind with
-                | MirBinary(_, MirStructuredChildStart _, ({ Kind = MirClosedThunk(_, captures, _, _, _) } as work)) ->
+                | MirBinary(scope, MirStructuredChildStart _, ({ Kind = MirClosedThunk(_, captures, _, _, _) } as work)) ->
                     structuredWork.Add work |> ignore
+                    rejectEscapingChildBorrows accessPass pointId scope work (Some captures)
 
                     for _, capture in captures do
                         match capture.Kind with
@@ -740,6 +850,8 @@ module internal BorrowAccesses =
                                     then
                                         reserve false issue.Place |> ignore)
                         | _ -> ()
+                | MirBinary(scope, MirStructuredChildStart _, work) ->
+                    rejectEscapingChildBorrows accessPass pointId scope work None
                 | _ -> ()
 
         structuredWork

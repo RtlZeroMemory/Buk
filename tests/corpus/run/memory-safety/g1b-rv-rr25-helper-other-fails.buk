@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g1b/rv-rr25-helper-other-fails.buk (G1b).
+// Review (c) p14: RR-25 with a helper declaring fails AllocError; the child gets the scope's i32 failure type (SEM137 on the base).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 30000000 { acc = acc + n; i = i + 1; } return acc; }
+func Clobber(n: i32): i32 { var x: [i32; 64] = [n; 64]; x[1] = n + 1; return x[1] + x[63]; }
+func SlowStore(change target: i32, value: i32) { target = Slow(0) + value; }
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Check(value: i32) fails i32 { if value != 42 { fail value; } }
+func Helper(change scope: ThreadScope[i32]) fails AllocError
+{
+    let local = 42;
+    match scope.Spawn([copy local] || Check(local)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    Consume(take Scope[i32](1, |scope| {
+        Helper(change scope) catch { _ => Ignore(), };
+    }, in: storage));
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
