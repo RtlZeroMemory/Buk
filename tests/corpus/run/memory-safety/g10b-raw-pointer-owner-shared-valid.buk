@@ -5,6 +5,7 @@
 // The Std.Runtime Channel.Create shape (G10B): an allocation-backed aggregate holds a raw
 // pointer from OwnedArray.StablePointer and moves into Shared.Create/Retain. A raw pointer's
 // loan is the unsafe code's obligation: an owner or claim never carries it (ruling B3).
+// Compile-only: Main does not call the generic Make, whose body the borrow checker still checks.
 module Main;
 
 import Std.Kernel.{Discharge, Option};

@@ -254,23 +254,13 @@ module internal BorrowForwarding =
             || incoming
             || definitions |> List.exists (fun (store, _, _) -> List.contains store entered)
 
-    // A raw pointer's loan reaches only carriers that can hold a view (the raw pointer).
-    // A carrier that holds no view but is allocation-backed carries only allocation
-    // backing loans: backing is not a view loan (G10B, ruling B3), so an owner or claim
-    // never becomes the carrier of a view or raw pointer loan through forwarding.
+    // A raw pointer's loan reaches only carriers that can hold a view (the raw pointer):
+    // collections, owners and claims that are only allocation-backed never carry it
+    // (G10B, ruling B3). Every other loan, a closure's capture loans included, follows
+    // any carrier.
     let private carriesLoan (context: ForwardingContext) (issue: LoanIssue) (carrier: Place) =
-        let recovery = context.Recovery
-        let carrierType = placeType context carrier
-        let carriesView = carrierType |> Option.exists (canCarryView recovery)
-
-        let backingOnly =
-            not carriesView
-            && carrierType |> Option.exists recovery.AllocationBackedTypes.Contains
-
-        if backingOnly then
-            context.State.AllocationBackingLoans.Contains issue.Loan
-        else
-            not (context.State.RawPointerLoans.Contains issue.Loan) || carriesView
+        not (context.State.RawPointerLoans.Contains issue.Loan)
+        || (placeType context carrier |> Option.exists (canCarryView context.Recovery))
 
     // A stored value that holds closures carries the loans its captured places and
     // its copied closure-holding places carry (BA2), wherever it holds them. A
