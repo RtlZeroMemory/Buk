@@ -57,6 +57,7 @@ pwsh ./tools/borrow-matrix.ps1 run -Selection pairs -Twins       # the generated
 pwsh ./tools/borrow-matrix.ps1 run -Selection triples -Twins     # the broad run: C x K x W with every twin (about 5,900 cases)
 pwsh ./tools/borrow-matrix.ps1 run -Selection slice:C=split,U=after   # a fix's acceptance slice
 pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/corpus/fail/memory-safety -Output .buk/snap-before
+pwsh ./tools/borrow-matrix.ps1 snapshot -Path <new cases> -Bukc <base>\bukc.exe -Output .buk/snap-base  # a copied base compiler
 pwsh ./tools/borrow-matrix.ps1 compare -Baseline .buk/snap-before/snapshot.json -Output .buk/snap-after/snapshot.json
 pwsh ./tools/borrow-matrix.ps1 selftest                         # no compiler needed
 pwsh ./tools/buk.ps1 test -Filter "Category=BorrowMatrixSample" # the S3 sample, in-process
@@ -65,10 +66,29 @@ pwsh ./tools/buk.ps1 test -Filter "Category=BorrowMatrixSample" # the S3 sample,
 Every run is on demand: there is no scheduled or CI run. The whole matrix is
 the audit store (`run`), the pairwise set with its twins and the broad
 `triples -Twins` run; `-Selection full` (about 96,000 combinations) is for a
-deliberate measurement only. From the command line a case costs about seven
-seconds of thread time (a bukc process start, JIT and Std.Kernel's
-re-verification): the pairwise set takes about two minutes, the broad run
-several hours.
+deliberate measurement only.
+
+**Two engines, one judge.** `run` and `snapshot` build in-process by default:
+they write `plan.json` (the cases, the case limit and `-Jobs`) into the run
+directory and start this checkout's test assembly on it (`dotnet test
+--filter Category=BorrowMatrixEngine` with `BUK_BORROW_MATRIX_RUN` naming the
+run directory; its output is `engine.log`). `BorrowMatrixEngineRunTests` runs
+each case's bukc commands (grant, build, explain borrow) through the owners
+`bukc` dispatches them to, renders their output as `bukc` does, and reads it as
+the command-line worker reads `bukc`'s, so both engines record the same
+outcome. With `-Bukc <path>` the cases build through that compiler's command
+line in worker processes: the route for a compiler other than the checkout's
+build, such as the copied base compiler with which a writer snapshots new
+cases (it has no test assembly). Both engines read a compiler's output by the
+same rules into the same outcome record (`BorrowMatrixToolTests` checks it with
+the real compiler and with a fake one that fails, faults and hangs); the runner
+alone classifies the outcomes. In-process compiles run on threads with bukc's
+command stack (`Program.CommandStackBytes`), so a compile that overflows the
+stack from the command line overflows in-process too (it ends the engine and
+fails the run). A case costs about seven seconds of thread time from the command
+line (a bukc process start, JIT and Std.Kernel's re-verification) and about
+two in-process (the compiler's own per-case work: the authority grant, the
+dependency resolution and the build); see [the measurements](#engine-measurements).
 
 A snapshot records, per case, the outcome, the exit code and every diagnostic's
 ID, position, message, related spans and notes, and for an accepted case under
@@ -78,9 +98,11 @@ snapshot records its SVC007 refusal). `compare` exits 1 when a case differs.
 
 A run writes `results.json` and `report.md` into its directory (default
 `.buk/borrow-matrix/<timestamp>`) and exits 1 when a case has an internal error,
-a tool error or a stale known-failure mark (`-FailOn` names other classes). `-Jobs` sets the worker processes (default
-half the hardware threads, at most 8); each worker has its own compiler cache
-under `.buk/borrow-matrix/cache`, never the user's cache.
+a tool error or a stale known-failure mark (`-FailOn` names other classes). `-Jobs` sets the workers (default
+half the hardware threads, at most 8): parallel compiles in-process, which reuse
+libraries through the compiler's in-memory memo and attach no persistent cache,
+or worker processes on the command line, each with its own compiler cache under
+`.buk/borrow-matrix/cache`. Neither engine touches the user's cache.
 
 Selections of the generator: `pairs` (all-pairs over the six dimensions C, K,
 W, X, U and B), `triples` (the full C × K × W product, the other three
@@ -140,14 +162,14 @@ why. A compiler that hangs on every case so costs at most three case limits
 (about one in-process, where the workers time out together), not one per
 case.
 
-The run of an accepted program has its own limit (60 s from the command line,
-two minutes in-process); a program that does not exit in time is wrong code.
+The run of an accepted program has its own limit (60 s in both engines); a
+program that does not exit in time is wrong code.
 The report and the test output name the slowest compile beside the limit.
 
 `borrow-matrix.ps1 plan -Output <new directory>` writes the cases and
 `plan.json` (the base commit, the seed, the generator and runner revisions,
 every selection and case). The test builds and runs every case in-process, as
-the corpus runner does (about one second of thread time per case against
+the corpus runner does (about two seconds of thread time per case against
 seven from the command line), and writes each outcome in this runner's worker
 format; `borrow-matrix.ps1 classify -Output <directory>` then classifies them,
 writes `results.json` and `report.md` (with the compiler identity: a digest of
@@ -170,6 +192,24 @@ pwsh ./tools/buk.ps1 test -Filter "Category=BorrowMatrixSample"
 
 Measured on this machine (16 hardware threads): 417 cases built and run in
 about 100 s with 8 in-process workers; about two minutes for the test alone.
+
+### Engine measurements
+
+Measured on 2 October 2026 on this machine (16 hardware threads) with one
+compiler build for both engines, while other lanes kept the machine at 100%
+load (so the absolute times are pessimistic; the ratio is the point):
+
+| Run | Cases | Command line (`-Bukc`) | In-process |
+| --- | ---: | ---: | ---: |
+| `snapshot` of the ladder scope (the store, the three probe sets of the borrow assessments, corpus `memory-safety`), 8 jobs | 3,534 | 50.1 min | 16.5 min |
+| `run` of the store, 8 jobs | 1,779 | 16.2 min | 9.5 min |
+| `run` of the store, 12 jobs | 1,779 | | 7.7 min |
+
+The two snapshots compare equal (`compare`: all 3,534 cases), and the store
+runs give every case the same class in both engines (1,779 cases, 0 differ).
+A Std-dependent case takes about 2.4 s in-process even with one job, and a
+case without dependencies about 1.2 s; that time is the compiler's per-case
+work, not the engine's.
 
 ## Case format
 
@@ -210,7 +250,7 @@ The audit's own expectation text is kept as `// Audit expectation: …`.
 | `wrong-code` | accepted although it must be rejected, or ran to another exit code (P1) |
 | `false-rejection` | rejected although it must build (P3) |
 | `wrong-diagnostic` | rejected with an ID outside the expected set (a misleading diagnostic, or a program invalid for another reason) |
-| `internal-error` | bukc exit 2, 3, 4, 5 or 64, or `internal compiler error` or `infrastructure:` text, whatever the expectation (P2) |
+| `internal-error` | bukc exit 2, 3, 4, 5 or 64, `internal compiler error` or `infrastructure:` text, a diagnostic of category `Infrastructure` or `Invariant`, or a failed build that lists no diagnostic, whatever the expectation (P2) |
 | `twin-mismatch` | a metamorphic or source-free twin whose verdict (accepted with its exit code, or rejected) differs from its base case's |
 | `unsupported` | the case states no verdict the oracle can check; the reason is in its header |
 | `no-verdict` | the case has no `expect-verdict` (a corpus file in a snapshot) |

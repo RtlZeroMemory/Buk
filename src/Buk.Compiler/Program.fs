@@ -11,7 +11,10 @@
 // path:line:column with a source excerpt when the diagnostics' source is known: a
 // dependency failure carries its package source, and a request root's source is re-resolved
 // from the command's manifest only when a failure needs it. Measure routes write opt-in
-// nested timing JSON without changing ordinary build keys or admission.
+// nested timing JSON without changing ordinary build keys or admission. Every command runs on
+// a thread of CommandStackBytes, the one stack size of a compile, which the borrow-matrix
+// engine also gives its in-process compiles; failureDocument and failureLines render a failure
+// for that engine as this file prints it.
 namespace Buk.Compiler
 
 open System
@@ -37,8 +40,8 @@ module Program =
         "note: a compiler check failed without a source diagnostic; this is a bukc bug whether or not the program is valid. Please report it with the source that triggered it."
 
     // Human output names files relative to the working directory when they lie beneath it.
-    let private displayPath (path: string) =
-        let relative = Path.GetRelativePath(Environment.CurrentDirectory, path)
+    let private displayPath (workingDirectory: string) (path: string) =
+        let relative = Path.GetRelativePath(workingDirectory, path)
 
         if
             Path.IsPathRooted relative
@@ -169,23 +172,35 @@ module Program =
 
     // `rootSource` is consulted only for root UserDiagnostics that name a file, so successful
     // runs and project-level failures never reload the workspace.
-    let private printFailure format (rootSource: unit -> DiagnosticSource list) failure =
-        let sources =
-            match failure with
-            | PackageDiagnostics(sources, _) -> lookup sources
-            | UserDiagnostics diagnostics when diagnostics |> List.exists _.FileId.IsSome -> lookup (rootSource ())
-            | _ -> lookup []
+    let private failureSources (rootSource: unit -> DiagnosticSource list) failure =
+        match failure with
+        | PackageDiagnostics(sources, _) -> lookup sources
+        | UserDiagnostics diagnostics when diagnostics |> List.exists _.FileId.IsSome -> lookup (rootSource ())
+        | _ -> lookup []
 
+    /// The stderr document of one compiler failure under `--diagnostics json`; `rootSource`
+    /// gives the command's root package sources.
+    let failureDocument rootSource failure =
+        failureJson (failureSources rootSource failure) failure
+
+    /// The human stderr lines of one compiler failure for a command run in `workingDirectory`.
+    let failureLines workingDirectory rootSource failure =
+        let sources = failureSources rootSource failure
+
+        let display fileId =
+            sources fileId
+            |> Option.map (fun source ->
+                { source with
+                    SourceFile = displayPath workingDirectory source.SourceFile })
+
+        humanFailure display failure
+
+    let private printFailure format rootSource failure =
         match format with
-        | CommandLine.DiagnosticFormat.Json -> Console.Error.WriteLine(failureJson sources failure)
+        | CommandLine.DiagnosticFormat.Json -> Console.Error.WriteLine(failureDocument rootSource failure)
         | CommandLine.DiagnosticFormat.Human ->
-            let display fileId =
-                sources fileId
-                |> Option.map (fun source ->
-                    { source with
-                        SourceFile = displayPath source.SourceFile })
-
-            humanFailure display failure |> List.iter Console.Error.WriteLine
+            failureLines Environment.CurrentDirectory rootSource failure
+            |> List.iter Console.Error.WriteLine
 
         exitCode failure
 
@@ -400,11 +415,42 @@ module Program =
             let name = String.concat " " path
             invalidOp $"command table admits '{name}' without a dispatch route"
 
-    [<EntryPoint>]
-    let main arguments =
+    /// The stack reserve of the thread that runs a bukc command: 1.5 MiB, the main-thread reserve
+    /// of bukcs Windows apphost (its PE header). Every command runs on a thread of this size, and
+    /// in-process hosts (the borrow-matrix engine) give each compile one, so the stack depth at
+    /// which a compile overflows is the same in every host and on every platform.
+    [<Literal>]
+    let CommandStackBytes = 1572864
+
+    let private dispatch arguments =
         match CommandLine.parse arguments with
         | CommandLine.Help ->
             Console.WriteLine CommandLine.usage
             0
         | CommandLine.UsageError(message, format) -> usageError format message
         | CommandLine.Run invocation -> run invocation
+
+    [<EntryPoint>]
+    let main arguments =
+        let status = ref (Ok 0)
+
+        let command =
+            Threading.Thread(
+                (fun () ->
+                    status.Value <-
+                        try
+                            Ok(dispatch arguments)
+                        with error ->
+                            Error(Runtime.ExceptionServices.ExceptionDispatchInfo.Capture error)),
+                CommandStackBytes
+            )
+
+        command.Start()
+        command.Join()
+
+        // An exception leaves the command as it would leave main: rethrown on the caller's thread.
+        match status.Value with
+        | Ok code -> code
+        | Error error ->
+            error.Throw()
+            UsageExitCode

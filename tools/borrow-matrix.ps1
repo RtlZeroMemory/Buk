@@ -26,28 +26,43 @@
 #             (a case without an outcome is a tool error);
 #   selftest  checks the header grammar (known-failure marks included), the
 #             verdict classes, the twin comparison, the base seed, classify on
-#             synthetic outcomes and the case limit with a fake compiler that
-#             never exits, without a real compiler.
+#             synthetic outcomes, the case limit with a fake compiler that
+#             never exits and the judgement of failed builds with fake
+#             compilers, without a real compiler.
 # Why and how: tests/borrow-matrix/README.md is the format reference. A case is
 # one .buk file (package `probe`, entry src/main.buk), a directory holding
 # main.buk and lib.buk (a source-free case: lib.buk is module Lib of a separate
 # library package that main.buk imports through its .bki), or a corpus package
 # directory (one holding a buk.toml; snapshot only). Each case builds in its own
-# package with `bukc build --diagnostics json`; the resolved-authority grants a
-# build names (PRJ032) are issued and the build repeated. Workers are separate
-# pwsh processes, each with a private BUK_CACHE_DIR and BUK_CACHE_KEY_DIR under
-# the run directory's parent, so the user's real cache is never read or
+# package as `bukc build --diagnostics json` builds it; the resolved-authority
+# grants a build names (PRJ032) are issued and the build repeated. Command-line
+# workers are separate pwsh processes, each with a private BUK_CACHE_DIR and
+# BUK_CACHE_KEY_DIR under .buk/borrow-matrix/cache; the in-process engine
+# attaches no persistent cache. So the user's real cache is never read or
 # written. Every internal error (bukc exit 2, 3, 4, 5 or 64, `internal compiler
-# error` or `infrastructure:` text) is its own class whatever the expectation,
+# error` or `infrastructure:` text, a diagnostic of category Infrastructure or
+# Invariant, or a failed build without a diagnostic) is its own class whatever the expectation,
 # and `run` exits 1 when any case has one (oracle 5 of the audit's section 6.3).
 # A compile over the case limit ($CaseSeconds) is one: bukc's process tree is
 # killed by PID. A known-failure mark keeps a case with a known outside failure
 # from failing a run while it still fails that way, and fails the run once it
 # does not.
-# `run` and `snapshot` build through the bukc command line; a plan's cases are
-# built by the in-process engine of the test suite, which writes the outcome
-# format of this file's worker, so this file stays the one owner of the case
-# format, the oracle and the classes.
+# `run`, `snapshot` and a plan's cases are built by the in-process engine of the
+# test suite (BorrowMatrixEngine in tests/Buk.Tests/BorrowMatrixToolTests.fs):
+# `run` and `snapshot` write the plan of their cases into the run directory and
+# start the checkout's test assembly on it (`dotnet test --filter
+# Category=BorrowMatrixEngine`, BUK_BORROW_MATRIX_RUN naming the run directory,
+# its output in engine.log), about two to three times faster than a bukc process
+# per case (about 2 s of thread time per case against 7; see the README). With -Bukc (a compiler binary other than the checkout's build, such as a
+# copied base compiler) the cases build through that compiler's command line in
+# worker processes. Both engines build, run and record each case alike, in the
+# outcome format of this file's worker, and this file stays the one owner of the
+# case format, the plan, the case limit, the oracle and the classes.
+# Usage (coordinator): `run -Path tests/borrow-matrix` (the store) and
+# `snapshot -Path <scope> -Output <dir>` build in-process from the checkout's
+# build (`pwsh ./tools/buk.ps1 build` first); `snapshot -Bukc <base>\bukc.exe`
+# snapshots new cases with a copied base compiler; `compare -Baseline <a>
+# -Output <b>` lists the differences.
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
@@ -229,7 +244,7 @@ function Select-MatrixCases($Cases, $Holes) {
 
 # The time limit of one case's compile, in seconds, in both engines: its grants,
 # its build and (for a snapshot) its explanation together. The in-process engine
-# of BorrowMatrixSampleTests reads it from plan.json (caseSeconds). A compile over
+# reads it from plan.json (caseSeconds). A compile over
 # the limit is an internal error whose failure starts `timed out after N s`; the
 # run of an accepted program has its own limit (a hang there is wrong code).
 # Measured on 2026-09-27 (16 hardware threads, 8 workers, the machine fully
@@ -357,6 +372,7 @@ function ConvertTo-CaseDiagnostics([string] $CaseDirectory, $Document) {
 }
 
 $InternalText = 'internal compiler error|infrastructure:'
+$InternalCategories = @('Infrastructure', 'Invariant')
 
 # The outcome of a case without a verdict: a tool error, or an internal error.
 function New-FailedOutcome([string] $Kind, [string] $Failure, $Seconds) {
@@ -415,16 +431,22 @@ function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environ
     $outcome.bukcExit = $build.exitCode
     if ($document) { $outcome.diagnostics = @(ConvertTo-CaseDiagnostics $Directory $document) }
     $text = "$($build.stdout)`n$($build.stderr)"
-    if (($build.exitCode -notin @(0, 1)) -or ($text -match $InternalText) -or ($build.exitCode -eq 1 -and (-not $document -or $document.failure -cne 'diagnostics'))) {
+    $listed = @(Get-DocumentDiagnostics $document)
+    # A diagnostic of the compiler's own failure categories, or a failed build that lists no
+    # diagnostic, reports a failure of the compiler rather than of the program.
+    $compilerFault = @($listed | Where-Object { $_.category -cin $InternalCategories }).Count -or ($build.exitCode -eq 1 -and $document -and -not $listed.Count)
+    if (($build.exitCode -notin @(0, 1)) -or ($text -match $InternalText) -or ($build.exitCode -eq 1 -and (-not $document -or $document.failure -cne 'diagnostics')) -or $compilerFault) {
         $outcome.kind = 'internal'
-        $listed = @(Get-DocumentDiagnostics $document)
         $first = if ($listed.Count) { "$($listed[0].id) $($listed[0].message)" } elseif ($document) { "$($document.failure): $(if ($document.PSObject.Properties.Name -contains 'message') { $document.message })" } else { $build.stderr.Trim() }
+        # A failure that names the case's files (a linker's object paths) names them under <case>, so snapshots of two runs compare.
+        $first = $first.Replace($Directory, '<case>').Replace($Directory.Replace('\', '/'), '<case>')
         $outcome.failure = "bukc exit $($build.exitCode): " + $(if ($first.Length -gt 300) { $first.Substring(0, 300) + '...' } else { $first })
         return [pscustomobject]$outcome
     }
     if ($build.exitCode -eq 1) { $outcome.kind = 'rejected'; return [pscustomobject]$outcome }
     $extension = if ($IsWindows) { '.exe' } else { '' }
-    $executable = @(Get-ChildItem -LiteralPath $out -Recurse -File | Where-Object { $_.Extension -ceq $extension } | Sort-Object FullName)
+    # A build that wrote no output directory wrote no executable.
+    $executable = @(Get-ChildItem -LiteralPath $out -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ceq $extension } | Sort-Object FullName)
     if ($executable.Count -ne 1) { $outcome.kind = 'tool-error'; $outcome.failure = "the build wrote $($executable.Count) executables, not one"; return [pscustomobject]$outcome }
     $Compile.Stop()
     $run = Invoke-Child $executable[0].FullName @() $packageDirectory $null 60
@@ -511,14 +533,24 @@ function Compare-MatrixTwins($Records) {
 
 # ---- Runs ----
 
-function Resolve-Compiler {
+# The engine of `run` and `snapshot`, and the identity of its compiler. Without
+# -Bukc the cases build in-process in this checkout's test assembly
+# (BorrowMatrixEngineRunTests), which holds this checkout's compiler build;
+# with -Bukc they build through that compiler's command line, the one route for
+# a compiler binary other than the checkout's build (a copied base compiler has
+# no test assembly, and its assemblies cannot load beside the test assembly's).
+# Both engines write the same outcome format; this file judges both.
+function Resolve-Engine {
     if (-not $Bukc) {
         $script:RepositoryRoot = $RepositoryRoot
         . (Join-Path $PSScriptRoot 'harness-state.ps1')
-        $script:Bukc = [IO.Path]::Combine($RepositoryRoot, 'src', 'Buk.Compiler', 'bin', 'Release', (Get-ReleaseTargetSuffix), $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' }))
+        $script:TestAssembly = [IO.Path]::Combine($RepositoryRoot, 'tests', 'Buk.Tests', 'bin', 'Release', (Get-ReleaseTargetSuffix), 'Buk.Tests.dll')
+        if (-not (Test-Path -LiteralPath $script:TestAssembly -PathType Leaf)) { throw "no test assembly at $script:TestAssembly; run pwsh ./tools/buk.ps1 build first" }
+        return Get-CompilerIdentity 'in-process' (Split-Path -Parent $script:TestAssembly)
     }
-    if (-not (Test-Path -LiteralPath $script:Bukc -PathType Leaf)) { throw "no compiler at $script:Bukc; run pwsh ./tools/buk.ps1 build first" }
+    if (-not (Test-Path -LiteralPath $script:Bukc -PathType Leaf)) { throw "no compiler at $script:Bukc" }
     $script:Bukc = [IO.Path]::GetFullPath($script:Bukc)
+    return Get-CompilerIdentity 'bukc' (Split-Path -Parent $script:Bukc)
 }
 
 # The compiler a run used: the directory of its assemblies (bukc's for the
@@ -545,18 +577,61 @@ function Get-RunDirectory {
 
 function Get-SafeName([string] $Id) { return ($Id -replace '[^A-Za-z0-9._-]', '.') }
 
-# Runs every case in $Cases with $Jobs worker processes and returns one record per case.
-function Invoke-MatrixRun($Cases, [string] $RunDirectory, [switch] $Explain) {
+# Writes each case's package under <run>/cases (or its tool-error outcome when the
+# case cannot be built) and returns the plan entries an engine builds; with
+# -Explain an accepted case under a memory-safety directory is also explained.
+function New-PlanEntries($Cases, [string] $RunDirectory, [switch] $Explain) {
     $caseRoot = Join-Path $RunDirectory 'cases'
-    # A reused run directory must not lend a stale outcome to a case whose worker died.
-    if (Test-Path -LiteralPath $caseRoot) { Remove-Item -LiteralPath $caseRoot -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $caseRoot | Out-Null
+    return @(foreach ($case in $Cases) {
+            $directory = Join-Path $caseRoot (Get-SafeName $case.id)
+            if (Test-Path -LiteralPath $directory) { throw "two cases share the case directory $directory" }
+            New-Item -ItemType Directory -Force -Path $directory | Out-Null
+            $manifest = $null
+            $failure = if ($case.header.problems.Count) { 'invalid header: ' + ($case.header.problems -join '; ') } else { $null }
+            if (-not $failure) { try { $manifest = New-CasePackage $case $directory } catch { $failure = $_.Exception.Message } }
+            if ($failure) {
+                [IO.File]::WriteAllText((Join-Path $directory 'outcome.json'), ((New-FailedOutcome 'tool-error' $failure $null) | ConvertTo-Json -Depth 4), $utf8)
+            }
+            [ordered]@{ id = $case.id; kind = $case.kind; path = $case.path; directory = $directory; manifest = $manifest; deps = @($case.header.deps); explain = [bool] ($Explain -and $case.id -match '(^|/)memory-safety/') }
+        })
+}
+
+# The in-process engine: writes the plan of $Cases and runs the test assembly's
+# BorrowMatrixEngineRunTests on it, which builds every case with $Jobs workers
+# and writes each outcome; its output goes to engine.log in the run directory.
+function Invoke-InProcessRun($Cases, [string] $RunDirectory, [switch] $Explain) {
+    $entries = @(New-PlanEntries $Cases $RunDirectory -Explain:$Explain)
+    $plan = [ordered]@{ schemaVersion = $PlanSchema; plan = 'run'; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; jobs = $Jobs; cases = $entries }
+    [IO.File]::WriteAllText((Join-Path $RunDirectory 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
+    $log = Join-Path $RunDirectory 'engine.log'
+    $arguments = @('test', $script:TestAssembly, '--filter', 'Category=BorrowMatrixEngine', '--results-directory', (Join-Path $RunDirectory 'test-results'), '--logger', 'console;verbosity=normal')
+    $saved = $env:BUK_BORROW_MATRIX_RUN
+    $env:BUK_BORROW_MATRIX_RUN = $RunDirectory
+    $started = [DateTime]::UtcNow
+    Push-Location -LiteralPath $RepositoryRoot
+    try { & dotnet @arguments *> $log; $exitCode = $LASTEXITCODE }
+    finally { Pop-Location; $env:BUK_BORROW_MATRIX_RUN = $saved }
+    if ($exitCode -ne 0) { throw "the in-process engine failed (dotnet test exit $exitCode); see $log" }
+    Assert-EngineRan $RunDirectory $started $log
+}
+
+# The engine names itself in engine.json when it starts; a skipped or missing test writes none,
+# and an engine.json older than the run's start is a previous run's.
+function Assert-EngineRan([string] $RunDirectory, [DateTime] $Started, [string] $Log) {
+    $engine = Get-Item -LiteralPath (Join-Path $RunDirectory 'engine.json') -ErrorAction SilentlyContinue
+    if (-not $engine -or $engine.LastWriteTimeUtc -lt $Started) { throw "the in-process engine did not run; see $Log" }
+}
+
+# The command-line engine: $Jobs worker processes run the chunks of $Cases with
+# $Bukc (Invoke-Worker).
+function Invoke-CommandLineRun($Cases, [string] $RunDirectory, [switch] $Explain) {
+    $caseRoot = Join-Path $RunDirectory 'cases'
     # Worker caches live in one place under .buk and are reused by later runs.
     $cacheRoot = Join-Path $RepositoryRoot '.buk/borrow-matrix/cache'
     $workers = [Math]::Max(1, [Math]::Min($Jobs, $Cases.Count))
     $processes = @(for ($worker = 0; $worker -lt $workers; $worker++) {
             $chunk = [ordered]@{
-                bukc = $Bukc; explain = [bool] $Explain; cache = (Join-Path $cacheRoot "worker-$worker")
+                bukc = $Bukc; explain = [bool] $Explain; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; cache =(Join-Path $cacheRoot "worker-$worker")
                 cases = @(for ($index = $worker; $index -lt $Cases.Count; $index += $workers) { [ordered]@{ path = $Cases[$index].path; kind = $Cases[$index].kind; directory = (Join-Path $caseRoot (Get-SafeName $Cases[$index].id)) } })
             }
             $chunkPath = Join-Path $RunDirectory "chunk-$worker.json"
@@ -565,6 +640,16 @@ function Invoke-MatrixRun($Cases, [string] $RunDirectory, [switch] $Explain) {
             Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -NoNewWindow -PassThru -RedirectStandardError (Join-Path $RunDirectory "worker-$worker.stderr.txt") -RedirectStandardOutput (Join-Path $RunDirectory "worker-$worker.stdout.txt")
         })
     foreach ($process in $processes) { $process.WaitForExit() }
+}
+
+# Runs every case in $Cases with the engine Resolve-Engine chose and returns one record per case.
+function Invoke-MatrixRun($Cases, [string] $RunDirectory, [switch] $Explain) {
+    $caseRoot = Join-Path $RunDirectory 'cases'
+    # A reused run directory must not lend a stale outcome to a case whose engine died.
+    if (Test-Path -LiteralPath $caseRoot) { Remove-Item -LiteralPath $caseRoot -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $caseRoot | Out-Null
+    if ($Bukc) { Invoke-CommandLineRun $Cases $RunDirectory -Explain:$Explain }
+    else { Invoke-InProcessRun $Cases $RunDirectory -Explain:$Explain }
     return @(Read-MatrixRecords $Cases $caseRoot)
 }
 
@@ -601,6 +686,8 @@ function Read-MatrixRecords($Cases, [string] $CaseRoot) {
 function Invoke-Worker {
     $chunk = Get-Content -LiteralPath $Chunk -Raw | ConvertFrom-Json -Depth 6
     $script:Bukc = $chunk.bukc
+    $script:CaseSeconds = [int] $chunk.caseSeconds
+    $script:StopAfterTimeouts = [int] $chunk.stopAfterTimeouts
     New-Item -ItemType Directory -Force -Path (Join-Path $chunk.cache 'store'), (Join-Path $chunk.cache 'key') | Out-Null
     $environment = @{ BUK_CACHE_DIR = (Join-Path $chunk.cache 'store'); BUK_CACHE_KEY_DIR = (Join-Path $chunk.cache 'key') }
     $grants = @{}
@@ -608,7 +695,7 @@ function Invoke-Worker {
     foreach ($entry in @($chunk.cases)) {
         $case = New-MatrixCase $entry.kind $entry.path
         if ($script:TimedOutCompiles -ge $StopAfterTimeouts) {
-            $outcome = New-FailedOutcome 'tool-error' "not built: the worker stopped after $StopAfterTimeouts compile(s) timed out" $null
+            $outcome = New-FailedOutcome 'tool-error' "not built: the engine stopped after $StopAfterTimeouts compile(s) timed out" $null
         }
         else {
             try { $outcome = Invoke-MatrixCase $case $entry.directory $environment $grants -Explain:($chunk.explain -and $case.id -match '(^|/)memory-safety/') }
@@ -742,12 +829,11 @@ function Invoke-RunAction {
     # `pwsh -File` passes -FailOn a,b as one string; an unknown class is refused rather than ignored.
     $failOn = @($FailOn | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     foreach ($name in $failOn) { if ($ClassNames -cnotcontains $name) { throw "unknown -FailOn class '$name'; use one of $($ClassNames -join ', ')" } }
-    Resolve-Compiler
+    $identity = Resolve-Engine
     $runDirectory = Get-RunDirectory
     New-Item -ItemType Directory -Force -Path $runDirectory | Out-Null
     $selected = Get-RunCases $runDirectory
-    $identity = Get-CompilerIdentity 'bukc' (Split-Path -Parent $Bukc)
-    Write-Host "borrow-matrix: $($selected.cases.Count) case(s), $Jobs worker(s), run directory $runDirectory"
+    Write-Host "borrow-matrix: $($selected.cases.Count) case(s), $Jobs worker(s) ($($identity.engine)), run directory $runDirectory"
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $records = Invoke-MatrixRun $selected.cases $runDirectory
     $counts = Write-MatrixReport $records $runDirectory $identity $selected.holes $selected.sources (Get-RunFacts)
@@ -831,24 +917,12 @@ function Invoke-PlanAction {
     $core = @($store | Where-Object { @($_.header.holes).Count -or -not $_.id.StartsWith($AuditPrefix, [StringComparison]::Ordinal) })
     $regressions = @($core | Where-Object { -not $_.id.StartsWith($AuditPrefix, [StringComparison]::Ordinal) }).Count
     if (-not $core.Count) { throw 'the plan has no stored case' }
-    $caseRoot = Join-Path $runDirectory 'cases'
-    $entries = @(foreach ($case in @($generated) + @($core)) {
-            $directory = Join-Path $caseRoot (Get-SafeName $case.id)
-            if (Test-Path -LiteralPath $directory) { throw "two cases share the case directory $directory" }
-            New-Item -ItemType Directory -Force -Path $directory | Out-Null
-            $manifest = $null
-            $failure = if ($case.header.problems.Count) { 'invalid header: ' + ($case.header.problems -join '; ') } else { $null }
-            if (-not $failure) { try { $manifest = New-CasePackage $case $directory } catch { $failure = $_.Exception.Message } }
-            if ($failure) {
-                [IO.File]::WriteAllText((Join-Path $directory 'outcome.json'), ((New-FailedOutcome 'tool-error' $failure $null) | ConvertTo-Json -Depth 4), $utf8)
-            }
-            [ordered]@{ id = $case.id; kind = $case.kind; path = $case.path; directory = $directory; manifest = $manifest; deps = @($case.header.deps) }
-        })
+    $entries = @(New-PlanEntries (@($generated) + @($core)) $runDirectory)
     $document = [ordered]@{
         schemaVersion = $PlanSchema; plan = 's3'; base = $commit; seed = $rotating
         generatorRevision = $selections[0].generatorRevision
         runnerRevision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
-        failOn = $PlanFailOn; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; generatedRoot = $script:GeneratedRoot; selections = $selections
+        failOn = $PlanFailOn; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; jobs = $Jobs; generatedRoot = $script:GeneratedRoot; selections = $selections
         storeCases = $core.Count; regressionCases = $regressions
         sources = @(@($selections | ForEach-Object { "generated/$($_.name) ($($_.selection), seed $($_.seed))" }) + @('tests/borrow-matrix (programs with a hole, and every program outside audit/)'))
         cases = $entries
@@ -912,14 +986,15 @@ function ConvertTo-SnapshotCase($Record) {
 }
 
 function Invoke-SnapshotAction {
-    Resolve-Compiler
+    $identity = Resolve-Engine
     $runDirectory = Get-RunDirectory
     New-Item -ItemType Directory -Force -Path $runDirectory | Out-Null
     $selected = Get-RunCases $runDirectory
-    $identity = Get-CompilerIdentity 'bukc' (Split-Path -Parent $Bukc)
-    Write-Host "borrow-matrix snapshot: $($selected.cases.Count) case(s), $Jobs worker(s), run directory $runDirectory"
+    Write-Host "borrow-matrix snapshot: $($selected.cases.Count) case(s), $Jobs worker(s) ($($identity.engine)), run directory $runDirectory"
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     $records = Invoke-MatrixRun $selected.cases $runDirectory -Explain
-    $snapshot = [ordered]@{ schemaVersion = 'buk.borrow-verdict-snapshot.v1'; compiler = $identity; sources = $selected.sources; selection = $Selection; seed = $(if ($Selection) { $Seed } else { $null }); cases = @($records | ForEach-Object { ConvertTo-SnapshotCase $_ }) }
+    Write-Host "borrow-matrix snapshot: built in $([Math]::Round($timer.Elapsed.TotalMinutes, 1)) min"
+    $snapshot =[ordered]@{ schemaVersion = 'buk.borrow-verdict-snapshot.v1'; compiler = $identity; sources = $selected.sources; selection = $Selection; seed = $(if ($Selection) { $Seed } else { $null }); cases = @($records | ForEach-Object { ConvertTo-SnapshotCase $_ }) }
     $path = Join-Path $runDirectory 'snapshot.json'
     [IO.File]::WriteAllText($path, ($snapshot | ConvertTo-Json -Depth 24), $utf8)
     Write-Host "snapshot: $path"
@@ -1045,9 +1120,7 @@ function Test-CaseLimitSelf([scriptblock] $Check) {
                 [ordered]@{ path = $file; kind = 'file'; directory = (Join-Path $run "cases/$name") }
             })
         $script:Chunk = Join-Path $run 'chunk.json'
-        [IO.File]::WriteAllText($script:Chunk, ([ordered]@{ bukc = $script:Bukc; explain = $false; cache = (Join-Path $run 'cache'); cases = $cases } | ConvertTo-Json -Depth 4), $utf8)
-        $script:CaseSeconds = 2
-        $script:StopAfterTimeouts = 1
+        [IO.File]::WriteAllText($script:Chunk, ([ordered]@{ bukc = $script:Bukc; explain = $false; caseSeconds = 2; stopAfterTimeouts = 1; cache = (Join-Path $run 'cache'); cases = $cases } | ConvertTo-Json -Depth 4), $utf8)
         $timer = [Diagnostics.Stopwatch]::StartNew()
         Invoke-Worker
         $elapsed = $timer.Elapsed.TotalSeconds
@@ -1056,7 +1129,7 @@ function Test-CaseLimitSelf([scriptblock] $Check) {
         & $Check 'limit: a compile over the case limit returns promptly' ($elapsed -lt 30)
         & $Check 'limit: a compile over the case limit is an internal error that says so' ($first.kind -ceq 'internal' -and $first.failure -ceq 'timed out after 2 s: bukc build did not finish' -and (Get-MatrixClass (ConvertFrom-Verdict 'accept 42') $first) -ceq 'internal-error')
         & $Check 'limit: the timed-out case records its compile seconds' ($first.seconds -ge 2 -and $first.seconds -lt 30)
-        & $Check 'limit: a worker builds no case after its timed-out compiles' ($second.kind -ceq 'tool-error' -and $second.failure -ceq 'not built: the worker stopped after 1 compile(s) timed out')
+        & $Check 'limit: a worker builds no case after its timed-out compiles' ($second.kind -ceq 'tool-error' -and $second.failure -ceq 'not built: the engine stopped after 1 compile(s) timed out')
     }
     finally {
         $script:CaseSeconds = $saved.CaseSeconds
@@ -1065,6 +1138,66 @@ function Test-CaseLimitSelf([scriptblock] $Check) {
         $script:Chunk = $saved.Chunk
         if (Test-Path -LiteralPath $run) { Remove-Item -LiteralPath $run -Recurse -Force }
     }
+}
+
+# The worker's judgement of a failed build, with fake compilers that print one
+# diagnostics document and exit 1: a diagnostic of the compiler's own failure
+# categories, or a failed build that lists no diagnostic, is an internal error;
+# a semantic diagnostic is a rejection.
+function Test-CompilerFaultSelf([scriptblock] $Check) {
+    $run = Join-Path ([IO.Path]::GetTempPath()) ('buk-borrow-matrix-fault-' + [guid]::NewGuid().ToString('N'))
+    $saved = $script:Bukc
+    try {
+        New-Item -ItemType Directory -Force -Path $run | Out-Null
+        $file = Join-Path $run 'case.buk'
+        [IO.File]::WriteAllText($file, "// expect-verdict: reject SEM202`nmodule Main;`n", $utf8)
+        $case = New-MatrixCase 'file' $file
+        $diagnostic = { param([string] $Id, [string] $Category) "{`"id`":`"$Id`",`"category`":`"$Category`",`"path`":null,`"message`":`"m`",`"related`":[],`"notes`":[]}" }
+        $documents = [ordered]@{
+            'no-diagnostic' = ''
+            'invariant' = (& $diagnostic 'SEM202' 'Semantic') + ',' + (& $diagnostic 'MIR900' 'Invariant')
+            'infrastructure' = (& $diagnostic 'PRJ900' 'Infrastructure')
+            'semantic' = (& $diagnostic 'SEM202' 'Semantic')
+        }
+        $kinds = @{}
+        foreach ($name in $documents.Keys) {
+            $documentPath = Join-Path $run "$name.json"
+            [IO.File]::WriteAllText($documentPath, "{`"schemaVersion`":`"buk.cli-diagnostics.v1`",`"failure`":`"diagnostics`",`"diagnostics`":[$($documents[$name])]}", $utf8)
+            if ($IsWindows) {
+                $script:Bukc = Join-Path $run "$name.cmd"
+                [IO.File]::WriteAllText($script:Bukc, "@type `"$documentPath`" 1>&2`r`n@exit /b 1`r`n", $utf8)
+            }
+            else {
+                $script:Bukc = Join-Path $run $name
+                [IO.File]::WriteAllText($script:Bukc, "#!/bin/sh`ncat '$documentPath' >&2`nexit 1`n", $utf8)
+                [IO.File]::SetUnixFileMode($script:Bukc, [IO.UnixFileMode]'UserRead, UserWrite, UserExecute')
+            }
+            $kinds[$name] = Invoke-MatrixCase $case (Join-Path $run "cases/$name") $null @{}
+        }
+        & $Check 'judge: a failed build without a diagnostic is an internal error' ($kinds['no-diagnostic'].kind -ceq 'internal' -and $kinds['no-diagnostic'].failure -ceq 'bukc exit 1: diagnostics: ')
+        & $Check 'judge: a diagnostic of category Invariant or Infrastructure is an internal error' ($kinds['invariant'].kind -ceq 'internal' -and $kinds['invariant'].failure -ceq 'bukc exit 1: SEM202 m' -and $kinds['infrastructure'].kind -ceq 'internal')
+        & $Check 'judge: a semantic diagnostic is a rejection' ($kinds['semantic'].kind -ceq 'rejected' -and $kinds['semantic'].diagnostics[0].id -ceq 'SEM202')
+    }
+    finally {
+        $script:Bukc = $saved
+        if (Test-Path -LiteralPath $run) { Remove-Item -LiteralPath $run -Recurse -Force }
+    }
+}
+
+# The guard that refuses an in-process run whose test was skipped or never started.
+function Test-EngineGuardSelf([scriptblock] $Check) {
+    $run = Join-Path ([IO.Path]::GetTempPath()) ('buk-borrow-matrix-guard-' + [guid]::NewGuid().ToString('N'))
+    try {
+        New-Item -ItemType Directory -Force -Path $run | Out-Null
+        $refused = { param([DateTime] $Started) try { Assert-EngineRan $run $Started 'engine.log'; $false } catch { $_.Exception.Message -ceq 'the in-process engine did not run; see engine.log' } }
+        & $Check 'guard: a run without engine.json is refused' (& $refused ([DateTime]::UtcNow))
+        $engine = Join-Path $run 'engine.json'
+        [IO.File]::WriteAllText($engine, '{}', $utf8)
+        [IO.File]::SetLastWriteTimeUtc($engine, [DateTime]::UtcNow.AddMinutes(-5))
+        & $Check 'guard: an engine.json older than the run is refused' (& $refused ([DateTime]::UtcNow.AddMinutes(-1)))
+        & $Check 'guard: an engine.json the run wrote is accepted' (-not (& $refused ([DateTime]::UtcNow.AddMinutes(-10))))
+    }
+    finally { if (Test-Path -LiteralPath $run) { Remove-Item -LiteralPath $run -Recurse -Force } }
 }
 
 function Invoke-SelfTest {
@@ -1147,6 +1280,8 @@ function Invoke-SelfTest {
     }
     Test-ClassifySelf $check
     Test-CaseLimitSelf $check
+    Test-CompilerFaultSelf $check
+    Test-EngineGuardSelf $check
     if ($failures.Count) { $failures | ForEach-Object { Write-Host "FAIL $_" }; exit 1 }
     Write-Host 'PASS borrow-matrix selftest'
 }
