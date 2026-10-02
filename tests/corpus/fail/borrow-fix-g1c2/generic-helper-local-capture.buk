@@ -1,0 +1,33 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM297
+// Mirror of tests/borrow-matrix/g1b/generic-helper-local-capture.buk (G1C2).
+// RR-09a respelling: a generic helper (over the scope's failure type) spawns a child that
+// Look-captures the helper's own local. A structured child's failure crosses to the
+// scope's thread, and a generic E cannot prove Send, so the spawn is rejected (G1C2;
+// HIR058 before). The concrete-E spelling is rr09a-helper-local-look-capture (SEM351).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+func Store(change target: i32, value: i32) { target = value; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Helper[E](change scope: ThreadScope[E], change seen: i32) fails E
+{
+    let local = 42;
+    match scope.Spawn(|| Store(change seen, local)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var seen = 0;
+    Consume(take Scope[i32](1, |scope| {
+        Helper(change scope, change seen);
+    }, in: storage));
+    return seen;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

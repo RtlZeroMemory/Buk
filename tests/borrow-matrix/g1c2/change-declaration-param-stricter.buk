@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM019
+// A declaration-shaped parameter `func change g(): u8` is an outer Change slot of an
+// unmarked contract (language/callables.md), so its callee may store any such callable;
+// a stricter `noalloc no_panic` field cannot be lent to it (G1C2 Change write-back rule;
+// the field route was internal HIR010 on base). Neighbour: change-field-same-ceiling.
+module Main;
+struct Holder { F: noalloc no_panic func change(): u8; }
+func Plain(func change g(): u8): u8 { return g(); }
+export func Main(): i32
+{
+    var h = Holder { F: || { return 42; } };
+    return i32.From(Plain(change h.F));
+}

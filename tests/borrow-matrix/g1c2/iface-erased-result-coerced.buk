@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM193
+// An erased interface cannot dispatch a method whose result is an owned callable (SEM193,
+// the erased-dispatch rule), so the callable coercion of its result is never reached.
+module Main;
+interface Maker { func Make(self): func take(); }
+struct M { Tag: u8; }
+conform M to Maker { func Make(self): func take() { return || { return; }; } }
+func Apply(take body: scoped func take()) { body(); }
+func Erased(value: erased Maker): i32 { Apply(value.Make()); return 42; }
+export func Main(): i32
+{
+    return Erased(M { Tag: 1 });
+}

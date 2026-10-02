@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: internal-error HIR017 the binder retypes a match value to the coerced callable contract but not its arms (same on base; G1C2 lander probe, open)
+// IE-39 consumer: a match whose arms are `func take()` call results is passed straight to
+// a `scoped func take()` parameter.
+module Main;
+func Apply(take body: scoped func take()) { body(); }
+func Make(): func take() { return || { return; }; }
+export func Main(): i32
+{
+    let flag: Option[u8] = .Some(1);
+    Apply(match flag { .Some(_) => Make(), .None => Make(), });
+    return 42;
+}

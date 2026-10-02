@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g1c2/change-field-same-ceiling.buk (G1C2).
+// Neighbour of change-field-ceiling-weaken: the Change parameter states the field's
+// ceilings, so the callee can store only a `noalloc no_panic` callable, and the pass stays
+// accepted.
+module Main;
+struct Holder { F: noalloc no_panic func change(): u8; }
+func Swap(change f: noalloc no_panic func change(): u8) { f = || { return 42; }; }
+func Plain(change g: scoped noalloc no_panic func change(): u8): u8 { return g(); }
+export func Main(): i32
+{
+    var h = Holder { F: || { return 1; } };
+    Swap(change h.F);
+    return i32.From(Plain(change h.F));
+}

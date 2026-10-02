@@ -1,7 +1,8 @@
 // deps: Std.Kernel, Std.Thread
-// expect-verdict: accept 42
-// known-failure: internal-error HIR058 the HIR verifier requires a structured child's failure type to prove Send, which a generic helper's E cannot (follow-up G1C2, not G1b)
-// Neighbour of the generic helper: its child captures nothing.
+// expect-verdict: reject SEM297
+// Neighbour of the generic helper: its child captures nothing, but the child's failure
+// type is the helper's generic E, which cannot prove Send (G1C2; HIR058 before). A
+// fail-closed rejection until a generic E can state Send.
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};

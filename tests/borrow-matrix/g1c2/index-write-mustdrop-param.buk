@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM170
+// IE-31 root (HIR046 before): an indexed write may panic (bounds) while a MustDrop Take
+// parameter is still owned; the binder now reports the write's Panic edge as it does a read.
+module Main;
+@must_drop struct Token { Value: i32; @cleanup func Close(take self) { return; } }
+func Finish(take token: Token): i32 { use retained = take token; return retained.Value; }
+func WriteThenFinish(change target: [i32; 2], take token: Token): i32
+{
+    target[0] = 5;
+    return Finish(take token) + target[0];
+}
+export func Main(): i32
+{
+    var values: [i32; 2] = [0, 0];
+    return WriteThenFinish(change values, take Token { Value: 37 });
+}

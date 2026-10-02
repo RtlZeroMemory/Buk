@@ -132,7 +132,7 @@ Owner lines are at `4a212765` and move with edits; the Claude report's table
 | IE-23 | a generic conformance with `.Forwarded` and a borrowing inherent `Next`: MIR027 | B | `BL/s1a-p18` | P3b/P6 over generic conformances | G2b | fixed (G2B1: SEM356 at the member, also source-free) |
 | IE-11 | a `no_panic` closure literal ceiling: HIR079 | B | `BL/i06a` | closure-literal ceilings | G6 | open |
 | IE-29 | a source-free generic over `I.Item`: MIR019 | O (A4 a4-42) | Claude scratch only | generic projection over associated types | Q | queued outside this round |
-| IE-31, IE-39, IE-40 (MIR062) | Runtime `Scope.Spawn` with a change-passed capture: HIR058; `Wrap(take f: func take()): func take()`: HIR026; a failing `Scope[Span[u8]]` body: MIR062 | R / O (IE-39 not reproduced in one spelling) | branch probes | HIR structured captures, HIR callable signatures, structured-body relations | G1c | open |
+| IE-31, IE-39, IE-40 (MIR062) | Runtime `Scope.Spawn` with a change-passed capture: HIR058; `Wrap(take f: func take()): func take()`: HIR026; a failing `Scope[Span[u8]]` body: MIR062 | R / O (IE-39 not reproduced in one spelling) | branch probes | HIR structured captures, HIR callable signatures, structured-body relations | G1c | IE-31, IE-39 fixed (G1C2); IE-40 open (G2a) |
 
 ### 2.3 P3: false rejections and misleading diagnostics
 

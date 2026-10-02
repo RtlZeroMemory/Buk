@@ -36,6 +36,12 @@ slot; omission, `take action`, and an immutable binding reject. A fresh lambda
 gets its modes from the expected contract: `Run(|| Update(change state))`.
 Invocation remains `action()`. A stored borrowed capture keeps its place loan
 live through subsequent uses; passing its source with Change cannot bypass it.
+Because the callee may store any value of the parameter's contract into an
+outer Change slot, that slot is invariant like any mutable place: an existing
+callable passed with `change` coerces only when its contract and the
+parameter's admit each other in both directions (scope excepted, which the
+borrow checker tracks), so a `noalloc no_panic` callable cannot be lent to a
+plain `func change action()` parameter (SEM019).
 
 Named functions coerce to matching no-capture callables. Normal closure syntax is
 inference-first:

@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// IE-39 consumer: a `func take()` call result passed straight to a `scoped func take()`
+// parameter carries the coerced contract (HIR026 before).
+module Main;
+func Apply(take body: scoped func take()) { body(); }
+func Wrap(take f: func take()): func take() { return f; }
+export func Main(): i32
+{
+    Apply(Wrap(|| { return; }));
+    return 42;
+}

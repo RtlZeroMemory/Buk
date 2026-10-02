@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 8
-// known-failure: internal-error HIR010 IE-31 open: change of a func change field is admitted by the binder and rejected by HIR010
 // IE-31 (HIR010 before): a `func change` closure stored in a struct field is passed by
 // `change` to a call that invokes it; nothing reads the captured array before the call.
 module Main;

@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error HIR026 IE-39 open: a function returning func take() has no valid HIR call signature
 // IE-39 control: a function returns the `func take()` it took, and the caller invokes
 // the result once; the array is read after the closure's last use.
 module Main;

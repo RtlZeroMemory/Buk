@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM019
+// A Look-invocation callable lent with `change` to a declaration-shaped
+// `func change` parameter, whose callee could store a Change-invocation closure into the caller's Look
+// slot, so the invariant Change slot rejects the widening (G1C2 write-back rule; accepted
+// before, NativeCallableTests "callable invocation kinds widen monotonically"). A take pass
+// still widens.
+module Main;
+func Change(func change action(): i32): i32 { return action(); }
+export func Main(): i32
+{
+    var first: scoped func(): i32 = || 42;
+    return Change(change first);
+}

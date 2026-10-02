@@ -713,7 +713,8 @@ module internal MirValueVerification =
                 | MirCall(target, arguments) ->
                     match Map.tryFind target signatures, Map.tryFind target functionRoles with
                     | Some(parameterModes, parameterTypes, resultType, None), Some parameterRoles when
-                        resultType = value.Type
+                        // A callable result may carry the contract it was coerced to (HIR026).
+                        (resultType = value.Type || callableTypeSatisfies value.Type resultType)
                         && parameterModes.Length = arguments.Length
                         && parameterTypes.Length = arguments.Length
                         && parameterRoles.Length = arguments.Length
@@ -762,7 +763,8 @@ module internal MirValueVerification =
                 | MirCallableCall(callable, arguments) ->
                     match Map.tryFind callable.Type typeDefinitions with
                     | Some { Kind = MirCallable contract } when
-                        value.Type = contract.ResultType
+                        (value.Type = contract.ResultType
+                         || callableTypeSatisfies value.Type contract.ResultType)
                         && contract.FailureType.IsNone
                         && arguments.Length = contract.ParameterTypes.Length
                         ->
@@ -2299,7 +2301,14 @@ module internal MirValueVerification =
                                     && actual.Execution = expected.Execution
                                 | _ -> false
 
-                            if List.contains value.Type expectedTypes || directBorrow || symbolicCallable then
+                            // A projected callable field may carry the contract it was coerced
+                            // to, as a local load does (HIR010).
+                            if
+                                List.contains value.Type expectedTypes
+                                || directBorrow
+                                || symbolicCallable
+                                || expectedTypes |> List.exists (callableTypeSatisfies value.Type)
+                            then
                                 verify receiver
                             else
                                 Error
@@ -2374,7 +2383,8 @@ module internal MirValueVerification =
                     match Map.tryFind predecessor invokeValues with
                     | Some(successType, _, successTarget, _) when
                         dominates successTarget currentBlock
-                        && sameGenericConstructor successType value.Type
+                        && (sameGenericConstructor successType value.Type
+                            || callableTypeSatisfies value.Type successType)
                         ->
                         Ok()
                     | actual ->

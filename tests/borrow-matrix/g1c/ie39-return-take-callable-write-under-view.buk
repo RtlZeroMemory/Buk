@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
-// known-failure: internal-error HIR026 IE-39 open: a function returning func take() has no valid HIR call signature
 // IE-39 (HIR026 before): a function returns the `func take()` it took; the returned
 // closure still writes the array it captured, so invoking it under a live span
 // conflicts.

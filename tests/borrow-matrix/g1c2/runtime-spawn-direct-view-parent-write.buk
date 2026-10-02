@@ -1,0 +1,33 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 41
+// Direct respelling of g1c/ie31-runtime-spawn-captured-view-parent-write: the work does
+// not suspend, so under today's Runtime model it completes inside Spawn and reads 41
+// before the parent's later write (compiler/borrow-solver.md).
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child, ChildOutcome};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Settle(outcome: ChildOutcome[i32,i32]): i32 { return match outcome { .Completed(v) => v, _ => 0, }; }
+func WriteThenJoin(change target: [i32; 2], take child: Child[i32,i32]): i32
+{
+    target = [5, 0];
+    return Settle(await child.Join());
+}
+func Serve[C](runtime: Runtime[C]): i32 fails i32
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1);
+    let seen = match scope.Spawn(|| First(span)) {
+        .Started(child) => await WriteThenJoin(change values, take child),
+        .Capacity(work) => 0,
+    };
+    use outcome = await scope.Finish();
+    let ignored = outcome.Count();
+    return seen;
+}
+export func Main(in storage: Allocator): i32
+{
+    let config = Config();
+    return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

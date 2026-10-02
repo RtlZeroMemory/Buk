@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// IE-39 consumer: a statically dispatched interface method's `func take()` result is
+// passed straight to a `scoped func take()` parameter (HIR026 before).
+module Main;
+interface Maker { func Make(self): func take(); }
+struct M { Tag: u8; }
+conform M to Maker { func Make(self): func take() { return || { return; }; } }
+func Apply(take body: scoped func take()) { body(); }
+export func Main(): i32
+{
+    let m = M { Tag: 1 };
+    Apply(m.Make());
+    return 42;
+}

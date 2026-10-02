@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A coerced call result inside a long loop: the LLVM coercion must not allocate a stack
+// temporary per iteration (G1C2 review: stack overflow at the default profile).
+module Main;
+func Apply(take body: scoped func take()) { body(); }
+func Wrap(take f: func take()): func take() { return f; }
+export func Main(): i32
+{
+    var i = 0;
+    while i < 2000000 {
+        Apply(Wrap(|| { return; }));
+        i = i + 1;
+    }
+    return 42;
+}

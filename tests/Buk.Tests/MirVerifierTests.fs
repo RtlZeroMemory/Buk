@@ -1896,6 +1896,69 @@ type MirVerifierTests() =
             | Error message -> Assert.Contains("MIR063", message)
             | Ok _ -> failwith "forged authenticated type reached verified MIR"
 
+    // A call result, callable-call result or projected field may carry the callable
+    // contract it was coerced to only when that contract admits its own (G1C2). Forging
+    // the scoped target contract to no_panic makes the retype inadmissible to HIR and MIR.
+    [<Theory; Trait("Category", "Callable"); Trait("Category", "HIR"); Trait("Category", "MIR")>]
+    [<InlineData("call", "HIR026 invalid call signature", "MIR003");
+      InlineData("panicking-call", "HIR026 invalid call signature", "MIR034");
+      InlineData("callable-call", "HIR079 invalid callable invocation", "MIR034");
+      InlineData("nopanic-callable-call", "HIR079 invalid callable invocation", "MIR079");
+      InlineData("field", "HIR010 invalid field projection", "MIR018")>]
+    member _.``callable coercion retypes need an admitting contract in HIR and MIR``
+        (shape: string, hirError: string, mirError: string)
+        =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let prefix =
+            "module Main; func Apply(take body: scoped func take()) { return; } func Wrap(take f: func take()): func take() { return f; } func Risky(take f: func take(), n: i32): func take() { let k = 10 / n; return f; } func Make(): func take() { return || { return; }; } struct Holder { F: func take(); } "
+
+        let main =
+            match shape with
+            | "call" -> "Apply(Wrap(|| { return; }));"
+            | "panicking-call" -> "Apply(Risky(|| { return; }, 2));"
+            | "callable-call" -> "let mk: func(): func take() = || Make(); Apply(mk());"
+            | "nopanic-callable-call" -> "let mk: no_panic func(): func take() = || || { return; }; Apply(mk());"
+            | _ -> "let h = Holder { F: || { return; } }; Apply(take h.F);"
+
+        let hir =
+            Helpers.parse (prefix + "export func Main(): i32 { " + main + " return 42; }")
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let forgeHir (program: HirProgram) =
+            { program with
+                Types =
+                    program.Types
+                    |> List.map (fun (definition: HirTypeDefinition) ->
+                        match definition.Kind with
+                        | HirCallable contract when contract.Scoped ->
+                            { definition with
+                                Kind = HirCallable { contract with NoPanic = true } }
+                        | _ -> definition) }
+
+        Assert.Equal(Error hirError, Hir.verify builtins (forgeHir hir) |> Result.map ignore)
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let forgeMir (body: UncheckedMir) =
+            { body with
+                Types =
+                    body.Types
+                    |> List.map (fun (definition: MirTypeDefinition) ->
+                        match definition.Kind with
+                        | MirCallable contract when contract.Scoped ->
+                            { definition with
+                                Kind = MirCallable { contract with NoPanic = true } }
+                        | _ -> definition) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic with
+        | Error problem -> Assert.Contains(mirError, problem)
+        | Ok _ -> failwith "MIR admitted a callable retype its contract does not admit"
+
     [<Fact; Trait("Category", "Callable")>]
     member _.``callable widening cannot invent noalloc``() =
         match

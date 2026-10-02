@@ -1205,6 +1205,26 @@ module internal BodyBinding =
                         actual
                 | _ -> false
 
+            // A Change argument also lends its slot for writing: the callee may store any
+            // value of the parameter's contract there, so the slot's contract must admit the
+            // parameter's as well (no_panic, noalloc and the other ceilings both ways). Scope
+            // is the exception: the borrow solver rejects a scoped value stored through a
+            // Change parameter (SEM351).
+            let callableArgumentAdmits writesBack requiredType actualType =
+                callableTypeSatisfies requiredType actualType
+                && (not writesBack
+                    || match
+                        tryDefinition (substituteInferenceType [] requiredType),
+                        tryDefinition (substituteInferenceType [] actualType)
+                       with
+                       | Some { Kind = CallableType parameter }, Some { Kind = CallableType slot } ->
+                           ClosureBinding.callableContractSatisfies
+                               (Map.tryFind NeverType authenticatedTypes)
+                               borrowClassifier
+                               slot
+                               { parameter with Scoped = slot.Scoped }
+                       | _ -> false)
+
             // A callable value of unknown origin whose contract has no EL1 reading cannot
             // prove it refines a stated contract: SEM357 at the coercion, with the fixing
             // annotations as hints, instead of a type mismatch.
@@ -1225,13 +1245,15 @@ module internal BodyBinding =
                 | _ -> None
 
             let coerceCallableArgument expected (value: BoundExpression) =
-                let compatible actual =
-                    actual = expected || callableTypeSatisfies expected actual
+                let compatible writesBack actual =
+                    actual = expected || callableArgumentAdmits writesBack expected actual
 
                 match value.Kind with
-                | BoundPass(index, mode, retires, cleanup, nested) when compatible value.Type || compatible nested.Type ->
+                | BoundPass(index, mode, retires, cleanup, nested) when
+                    compatible (mode = Change) value.Type || compatible (mode = Change) nested.Type
+                    ->
                     let nested =
-                        if compatible nested.Type then
+                        if compatible (mode = Change) nested.Type then
                             { nested with Type = expected }
                         else
                             nested
@@ -1239,7 +1261,7 @@ module internal BodyBinding =
                     { value with
                         Kind = BoundPass(index, mode, retires, cleanup, nested)
                         Type = expected }
-                | _ when compatible value.Type -> { value with Type = expected }
+                | _ when compatible false value.Type -> { value with Type = expected }
                 | _ ->
                     match missingReadingCoercion expected value with
                     | Some problem ->
@@ -1662,6 +1684,17 @@ module internal BodyBinding =
                                 target,
                                 PatternBinding.panicEdgeDiagnostic bodyTree range name local.Origin
                             )
+
+            // A primitive operation is a Panic edge exactly when the canonical
+            // PrimitiveEffect table says it may panic (BA4, MP1); an expression or an
+            // assigned place (an indexed write) reports it here.
+            let primitivePanicEdge (expression: BoundExpression) =
+                if
+                    BoundOperation.expressionEffect expression.Kind
+                    |> Option.exists PrimitiveEffect.mayPanic
+                then
+                    panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
+                    recordClosureTakeCandidates None expression.Origin
 
             // A Change parameter lends its place: a value that is not proven Copy may be moved
             // out only when the place is restored before every exit (decision GC4).
@@ -2904,11 +2937,17 @@ module internal BodyBinding =
                                     |> Result.bind (fun index ->
                                         PlaceBinding.validateIndex bodyTree builtins item.Range array index
                                         |> Result.map (fun () ->
-                                            PlaceBinding.index
-                                                range
-                                                (bodyRequestBuiltinApplication BuiltinMutView array.ElementTypeId)
-                                                receiver
-                                                index))))
+                                            let place =
+                                                PlaceBinding.index
+                                                    range
+                                                    (bodyRequestBuiltinApplication
+                                                        BuiltinMutView
+                                                        array.ElementTypeId)
+                                                    receiver
+                                                    index
+
+                                            primitivePanicEdge place
+                                            place))))
                 | MemberExpression(receiverSyntax, Some name, range) ->
                     bindPlace receiverSyntax
                     |> Result.bind (fun receiver ->
@@ -2988,12 +3027,7 @@ module internal BodyBinding =
                             ->
                             panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
                             recordClosureTakeCandidates None expression.Origin
-                        // A primitive operation is a Panic edge exactly when the canonical
-                        // PrimitiveEffect table says it may panic (BA4, MP1).
-                        | kind when BoundOperation.expressionEffect kind |> Option.exists PrimitiveEffect.mayPanic ->
-                            panicEdgeDiagnostics expression.Origin |> List.iter bodyState.Errors.Add
-                            recordClosureTakeCandidates None expression.Origin
-                        | _ -> ()
+                        | _ -> primitivePanicEdge expression
                     | Error _ -> ()
 
                     match result, bodyState.CapturedStates with
@@ -3579,7 +3613,10 @@ module internal BodyBinding =
                                     let value =
                                         if
                                             value.Type <> expectedArgumentType
-                                            && callableTypeSatisfies expectedArgumentType value.Type
+                                            && callableArgumentAdmits
+                                                (expectedMode = Change)
+                                                expectedArgumentType
+                                                value.Type
                                         then
                                             { value with
                                                 Type = expectedArgumentType }
@@ -6880,26 +6917,30 @@ module internal BodyBinding =
                                         | BoundClosedThunk(_, _, resultType, failureType) -> resultType, failureType
                                         | _ -> invalidOp "Scope.Spawn did not bind closed work"
 
-                                    match structuredTarget with
-                                    | Some(target, expectedWork) ->
-                                        ConcurrencyBinding.structuredSpawn
-                                            bodyTree
-                                            range
-                                            receiver
-                                            work
-                                            resultType
-                                            failureType
-                                            expectedWork
-                                            (tryDefinition expectedWork)
-                                            target
-                                    | None ->
-                                        requireThreadOutcomeSend "Scope.Spawn" range resultType failureType
-                                        |> Result.bind (fun () ->
+                                    // Both children's outcomes cross to the scope's thread:
+                                    // they must prove Send (a generic E cannot).
+                                    requireThreadOutcomeSend "Scope.Spawn" range resultType failureType
+                                    |> Result.bind (fun () ->
+                                        match structuredTarget with
+                                        | Some(target, expectedWork) ->
+                                            ConcurrencyBinding.structuredSpawn
+                                                bodyTree
+                                                range
+                                                receiver
+                                                work
+                                                resultType
+                                                failureType
+                                                expectedWork
+                                                (tryDefinition expectedWork)
+                                                target
+                                        | None ->
                                             bodyResolveOwnedGenericApplication
                                                 receiverType
                                                 methodName
-                                                [ resultType; work.Type ])
-                                        |> Result.bind (ConcurrencyBinding.runtimeSpawn bodyTree range receiver work))))
+                                                [ resultType; work.Type ]
+                                            |> Result.bind (
+                                                ConcurrencyBinding.runtimeSpawn bodyTree range receiver work
+                                            )))))
                     | _ when
                         (FiniteScalarBinding.integerNamed methodName.Text |> Option.isSome
                          && NumericBinding.isInteger builtins receiverType)

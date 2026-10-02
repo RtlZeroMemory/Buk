@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g1c2/callable-call-result-coerced.buk (G1C2).
+// IE-39 consumer: a callable invocation whose result is a `func take()` is passed to a
+// `scoped func take()` parameter (HIR079 before).
+module Main;
+func Apply(take body: scoped func take()) { body(); }
+func Make(): func take() { return || { return; }; }
+export func Main(): i32
+{
+    let mk: func(): func take() = || Make();
+    Apply(mk());
+    return 42;
+}

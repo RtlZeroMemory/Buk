@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// IE-31 negative: the callee may not re-point a `func change` field passed by change at
+// a closure over its own local (the field would outlive that local).
+module Main;
+struct Holder { F: func change(): u8; }
+func Call(func change f(): u8): u8
+{
+    var x: u8 = 3;
+    f = || { x = x + 1; return x; };
+    return f();
+}
+export func Main(): i32
+{
+    var a: u8 = 1;
+    var h = Holder { F: || { a = 7; return 1; } };
+    let n = Call(change h.F);
+    let m = Call(change h.F);
+    return i32.From(n) + i32.From(m);
+}

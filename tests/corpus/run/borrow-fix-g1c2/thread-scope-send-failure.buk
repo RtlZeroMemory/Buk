@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g1c2/thread-scope-send-failure.buk (G1C2).
+// Control: a Send failure type (a plain struct) spawns.
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+struct Local { Code: i32; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[Local]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    Consume(take Scope[Local](1, |scope| {
+        match scope.Spawn(|| Ignore()) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+    }, in: storage));
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

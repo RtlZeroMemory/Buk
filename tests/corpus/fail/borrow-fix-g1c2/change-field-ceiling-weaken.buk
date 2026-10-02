@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM019 @ 17:5
+// expect-error: SEM019 @ 18:21
+// Mirror of tests/borrow-matrix/g1c2/change-field-ceiling-weaken.buk (G1C2).
+// A Change pass lends the slot for writing: a `noalloc no_panic` callable field cannot be
+// passed to a plain `change f: func change(): u8` parameter, whose callee may store a
+// panicking closure into it (G1C2 review; accepted with a panicking no_panic field before
+// the write-back rule, internal HIR010 on base).
+module Main;
+struct Holder { F: noalloc no_panic func change(): u8; }
+func Swap(change f: func change(): u8) { f = || { panic; }; }
+func Plain(func change g(): u8): u8 { return g(); }
+export func Main(): i32
+{
+    var h = Holder { F: || { return 1; } };
+    Swap(change h.F);
+    return i32.From(Plain(change h.F));
+}

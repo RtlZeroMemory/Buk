@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
-// known-failure: internal-error HIR010 IE-31 open: change of a func change field is admitted by the binder and rejected by HIR010
 // IE-31 (HIR010 before): a closure with a Change capture stored in a struct holds its
 // capture exclusively, so reading the captured array before the closure's last call
 // conflicts.

@@ -428,10 +428,13 @@ type NativeCallableTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    // A `change` pass lends a writable slot, which is invariant (language/callables.md):
+    // widening the invocation through it is rejected (corpus
+    // fail/borrow-fix-g1c2/change-invocation-widen.buk); a take pass still widens.
     member _.``callable invocation kinds widen monotonically``() =
         let root =
             Helpers.tempSourcePackage
-                "module Main; func Change(func change action(): i32): i32 { return action(); } func Take(func take action(): i32): i32 { return action(); } export func Main(): i32 { var first: scoped func(): i32 = || 20; var second: scoped func change(): i32 = || 22; return Change(change first) + Take(take second); }"
+                "module Main; func Change(func change action(): i32): i32 { return action(); } func Take(func take action(): i32): i32 { return action(); } export func Main(): i32 { var first: scoped func change(): i32 = || 20; var second: scoped func change(): i32 = || 22; return Change(change first) + Take(take second); }"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))

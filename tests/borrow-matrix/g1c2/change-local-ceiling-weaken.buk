@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM019
+// The local respelling of change-field-ceiling-weaken: a `noalloc no_panic` callable local
+// passed to a plain Change parameter (wrong code on base: the callee stored a panicking
+// closure into it).
+module Main;
+func Swap(change f: func change(): u8) { f = || { panic; }; }
+func Safe(change g: scoped noalloc no_panic func change(): u8): u8 { return g(); }
+export func Main(): i32
+{
+    var g: noalloc no_panic func change(): u8 = || { return 1; };
+    Swap(change g);
+    return i32.From(Safe(change g));
+}

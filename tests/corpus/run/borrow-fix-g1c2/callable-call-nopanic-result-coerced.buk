@@ -1,0 +1,14 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g1c2/callable-call-nopanic-result-coerced.buk (G1C2).
+// IE-39 consumer: a non-invoke callable call (a `no_panic` callable) whose `func take()`
+// result is passed to a `scoped func take()` parameter (HIR079 on base; the MIR079 route).
+module Main;
+func Apply(take body: scoped func take()) { body(); }
+export func Main(): i32
+{
+    let mk: no_panic func(): func take() = || || { return; };
+    Apply(mk());
+    return 42;
+}

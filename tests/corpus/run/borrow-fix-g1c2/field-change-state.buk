@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 3
+// Mirror of tests/borrow-matrix/g1c2/field-change-state.buk (G1C2).
+// IE-31 consumer: three calls through `change h.F` update one captured counter, so the
+// field is passed in place, not as a copy.
+module Main;
+struct Holder { F: func change(): u8; }
+func Call(func change f(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    var count: u8 = 0;
+    var h = Holder { F: || { count = count + 1; return count; } };
+    let x = Call(change h.F);
+    let y = Call(change h.F);
+    let z = Call(change h.F);
+    return i32.From(z);
+}

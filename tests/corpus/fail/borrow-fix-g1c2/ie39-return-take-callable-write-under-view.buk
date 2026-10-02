@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g1c/ie39-return-take-callable-write-under-view.buk (G1C2).
+// IE-39 (HIR026 before): a function returns the `func take()` it took; the returned
+// closure still writes the array it captured, so invoking it under a live span
+// conflicts.
+module Main;
+func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+func Apply(take body: scoped func take()) { body(); }
+func Wrap(take f: func take()): func take() { return f; }
+export func Main(): i32
+{
+    var values: [i32; 2] = [41, 0];
+    let span = values.AsSpan();
+    Apply(Wrap(|| { values[0] = 5; }));
+    return First(span) + 1;
+}

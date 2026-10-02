@@ -1,8 +1,9 @@
 // deps: Std.Kernel, Std.Thread
-// expect-verdict: reject SEM351
-// known-failure: internal-error HIR058 the HIR verifier requires a structured child's failure type to prove Send, which a generic helper's E cannot (follow-up G1C2, not G1b)
+// expect-verdict: reject SEM297
 // RR-09a respelling: a generic helper (over the scope's failure type) spawns a child that
-// Look-captures the helper's own local.
+// Look-captures the helper's own local. A structured child's failure crosses to the
+// scope's thread, and a generic E cannot prove Send, so the spawn is rejected (G1C2;
+// HIR058 before). The concrete-E spelling is rr09a-helper-local-look-capture (SEM351).
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
