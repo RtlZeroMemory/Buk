@@ -1,0 +1,8 @@
+module Lib;
+import Std.Kernel.{From};
+import Std.Memory.Text.{String};
+export struct Wrapper[T] { Value: T; }
+export struct Report { Lines: OwnedArray[Wrapper[String]]; }
+conform Report to From[OwnedArray[Wrapper[String]]] {
+    func From(take value: OwnedArray[Wrapper[String]]): Report { return Report { Lines: take value }; }
+}

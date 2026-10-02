@@ -1,0 +1,2 @@
+module Lib;
+export func Put(change target: List[u32], take value: List[u32]) { target = value; }

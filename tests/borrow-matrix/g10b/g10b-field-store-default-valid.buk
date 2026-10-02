@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Control of g10b-field-store-outer: the stored List is allocated from the outer allocator
+// inside the scratch block, so it carries no scratch backing.
+module Main;
+import Std.Kernel.{Rejected};
+@move_only struct Holder { Items: List[u32]; }
+func Measure(in storage: Allocator): i32
+{
+    var first = List[u32].Create(1) catch { _ => panic, };
+    var holder = Holder { Items: take first };
+    scratch 128 as temp
+    {
+        var scratchValues = List[u32].Create(4, in: temp) catch { _ => panic, };
+        scratchValues.Add(1) catch { _ => panic, };
+        var values = List[u32].Create(4, in: storage) catch { _ => panic, };
+        values.Add(42) catch { _ => panic, };
+        holder.Items = take values;
+    }
+    return i32.Truncate(holder.Items.Count()) + 41;
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

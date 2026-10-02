@@ -1281,20 +1281,60 @@ type BorrowClassifier =
 /// owns or captures storage it can lend but holds no borrowed result path, or a
 /// plain value. `held` of a lender or plain value lists the payloads a value holds
 /// (a container's elements, a Box, Shared or Weak payload), None when it hides what
-/// it holds (a callable's captures, an erased interface value).
-type BorrowTypeView =
+/// it holds (a callable's captures, an erased interface value). Generic over the type
+/// identity so that projected types (stable keys) read through the same walk.
+type BorrowTypeView<'Type> =
     | BorrowLeaf of writable: bool
     | BorrowComposite of
         view: bool *
         lendsWhenEmpty: bool *
-        fields: (string * TypeId) list *
-        cases: (string * (string * TypeId) list) list *
-        held: TypeId list
-    | BorrowLender of held: TypeId list option
-    | BorrowPlain of held: TypeId list option
+        fields: (string * 'Type) list *
+        cases: (string * (string * 'Type) list) list *
+        held: 'Type list
+    | BorrowLender of held: 'Type list option
+    | BorrowPlain of held: 'Type list option
 
 [<RequireQualifiedAccess>]
 module BorrowClassifier =
+    /// Whether a value of the type can hold a view anywhere it holds values: in a
+    /// field, case, element, payload or capture. A string view, a generic parameter
+    /// (not known before substitution) and what hides what it holds can; a type met
+    /// again on the same path adds nothing new (a recursive type holds a view only
+    /// through some other member). `describe` is None only for a scalar. The one walk
+    /// behind HoldsNoView for every layer, including projected types.
+    let mayHoldViewOver
+        (isStringView: 'Type -> bool)
+        (isParameter: 'Type -> bool)
+        (fixedArrayElement: 'Type -> ('Type * bool) option)
+        (describe: 'Type -> BorrowTypeView<'Type> option)
+        : 'Type -> bool =
+        let rec mayHoldView visiting typeId =
+            let anyHolds = List.exists (mayHoldView (Set.add typeId visiting))
+
+            if isStringView typeId || isParameter typeId then
+                true
+            elif Set.contains typeId visiting then
+                false
+            else
+                match fixedArrayElement typeId with
+                | Some(_, true) -> false
+                | Some(element, false) -> anyHolds [ element ]
+                | None ->
+                    match describe typeId with
+                    | Some(BorrowLeaf _) -> true
+                    | Some(BorrowComposite(view, _, fields, cases, held)) ->
+                        view
+                        || anyHolds (List.map snd fields)
+                        || anyHolds (cases |> List.collect (snd >> List.map snd))
+                        || anyHolds held
+                    | Some(BorrowLender None)
+                    | Some(BorrowPlain None) -> true
+                    | Some(BorrowLender(Some held))
+                    | Some(BorrowPlain(Some held)) -> anyHolds held
+                    | None -> false
+
+        mayHoldView Set.empty
+
     /// The one classifier over a layer's type view, so the binder, HIR and MIR read
     /// every contract the same way. `describe` is None for a type without a
     /// definition (a scalar); `isParameter` marks a generic parameter, whose borrows
@@ -1303,7 +1343,7 @@ module BorrowClassifier =
         (stringView: TypeId)
         (isParameter: TypeId -> bool)
         (fixedArrayElement: TypeId -> (TypeId * bool) option)
-        (describe: TypeId -> BorrowTypeView option)
+        (describe: TypeId -> BorrowTypeView<TypeId> option)
         =
         let rec shape typeId =
             if typeId = stringView then
@@ -1369,40 +1409,13 @@ module BorrowClassifier =
             fixedArrayElement typeId |> Option.isNone
             && describe typeId = Some(BorrowLeaf true)
 
-        // Whether a value of the type can hold a view anywhere it holds values: in a
-        // field, case, element, payload or capture. A generic parameter can (it is not
-        // known before substitution), and so can what hides what it holds. A type met
-        // again on the same path adds nothing new (a recursive type holds a view only
-        // through some other member).
-        let rec mayHoldView visiting typeId =
-            let anyHolds = List.exists (mayHoldView (Set.add typeId visiting))
-
-            if typeId = stringView || isParameter typeId then
-                true
-            elif Set.contains typeId visiting then
-                false
-            else
-                match fixedArrayElement typeId with
-                | Some(_, true) -> false
-                | Some(element, false) -> anyHolds [ element ]
-                | None ->
-                    match describe typeId with
-                    | Some(BorrowLeaf _) -> true
-                    | Some(BorrowComposite(view, _, fields, cases, held)) ->
-                        view
-                        || anyHolds (List.map snd fields)
-                        || anyHolds (cases |> List.collect (snd >> List.map snd))
-                        || anyHolds held
-                    | Some(BorrowLender None)
-                    | Some(BorrowPlain None) -> true
-                    | Some(BorrowLender(Some held))
-                    | Some(BorrowPlain(Some held)) -> anyHolds held
-                    | None -> false
+        let mayHoldView =
+            mayHoldViewOver ((=) stringView) isParameter fixedArrayElement describe
 
         { BorrowShape = shape
           Lends = lends
           WriteToken = writeToken
-          HoldsNoView = mayHoldView Set.empty >> not }
+          HoldsNoView = mayHoldView >> not }
 
     /// Whether an input root of a signature holds no view: no value of its type
     /// (`parameterTypes`, receiver at zero) can hold one, so a value supplied for it

@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351|SEM329|SEM202
+// A scratch-allocated List leaves its block inside a struct literal stored into an outer local.
+module Main;
+@move_only struct Holder { Items: List[u32]; }
+func Measure(in storage: Allocator): i32
+{
+    var first = List[u32].Create(1) catch { _ => panic, };
+    var outside = Holder { Items: take first };
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        outside = Holder { Items: take values };
+    }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

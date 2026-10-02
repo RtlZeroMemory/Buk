@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351|SEM329|SEM202
+// Repeated appends of scratch-allocated Lists into a List declared outside the block.
+module Main;
+import Std.Kernel.{Rejected};
+func Measure(in storage: Allocator): i32
+{
+    var outer = List[List[u32]].Create(4) catch { _ => panic, };
+    scratch 256 as temp
+    {
+        var index: u32 = 0;
+        while index < 3
+        {
+            var values = List[u32].Create(2, in: temp) catch { _ => panic, };
+            outer.Add(take values) catch { _ => panic, };
+            index = index + 1;
+        }
+    }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

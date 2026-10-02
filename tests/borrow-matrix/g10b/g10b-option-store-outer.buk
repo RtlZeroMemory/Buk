@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351|SEM329|SEM202
+// A scratch-allocated List leaves its block inside an Option stored into a local declared
+// outside the block (G10B: allocation backing through a case payload).
+module Main;
+func Measure(in storage: Allocator): i32
+{
+    var outside: Option[List[u32]] = .None;
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        outside = .Some(take values);
+    }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

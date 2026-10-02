@@ -49,8 +49,7 @@ module internal BorrowForwarding =
         { Context: ForwardingContext
           RetainedFrom: Set<LocalId * LocalId> }
 
-    let private canCarryBorrow (recovery: BorrowRecoveryFacts) (_: Set<TypeId>) typeId =
-        typeId = recovery.Builtins.StringView || recovery.BorrowTypes.Contains typeId
+    let private canCarryBorrow = canCarryLoan
 
     let private borrowResultValues (context: ForwardingContext) at root =
         let recovery = context.Recovery
@@ -679,7 +678,12 @@ module internal BorrowForwarding =
         ordinary
         ((_, resultType, _, _, arguments: MirValue list) as call)
         =
-        let canCarryBorrow = canCarryBorrow context.Recovery
+        // Dropped provenance is about borrows: an allocation-backed result that holds no
+        // view takes its arguments' allocation backing by the caller default (G10B).
+        let canCarryBorrow _ typeId =
+            typeId = context.Recovery.Builtins.StringView
+            || context.Recovery.BorrowTypes.Contains typeId
+
         let carriesImportedLoan = carriesImportedLoan context.Recovery context.State.Issues
         let borrowedArguments = arguments |> List.filter carriesImportedLoan
 
