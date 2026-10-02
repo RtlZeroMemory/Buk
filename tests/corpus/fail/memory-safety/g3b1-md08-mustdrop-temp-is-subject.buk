@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM166
+// Neighbour of tests/borrow-matrix/g3b1/md08-mustdrop-temp-is-subject.buk (a known failure, G3b-2):
+// binding the `is` subject with `let` instead of `use` leaves its obligation undischarged.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+export func Main(): i32 { let c = Plain(); if c is Cell { Value: 42 } { return 42; } return 0; }

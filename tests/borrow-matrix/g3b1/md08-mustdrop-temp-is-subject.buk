@@ -1,0 +1,7 @@
+// expect-verdict: reject SEM166
+// known-failure: internal-error MIR055 pre-existing on 53fbc018: an `is` pattern on a MustDrop temporary that binds no owner (the struct's own obligation is lost); `is` subjects keep the residual-pattern cleanup semantics, so G3b-1 has no binder rule here; left to G3b-2 with md11
+// G3b-1 consumer probe: a MustDrop call result as an `is` subject.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+export func Main(): i32 { if Plain() is Cell { Value: 42 } { return 42; } return 0; }

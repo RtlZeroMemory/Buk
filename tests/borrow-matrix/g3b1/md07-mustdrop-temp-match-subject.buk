@@ -1,0 +1,6 @@
+// expect-verdict: reject SEM170
+// G3b-1 consumer probe: a MustDrop call result as a match subject whose pattern reads a Copy field.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+export func Main(): i32 { return match Plain() { Cell { Value: v } => v, }; }

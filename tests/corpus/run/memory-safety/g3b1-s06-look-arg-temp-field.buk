@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// Bind-first neighbour of tests/borrow-matrix/g3b1/s06-look-arg-temp-field.buk (a known failure, G3b-2):
+// the aggregate is a named local, so its field is passed by Look from a place.
+module Main;
+struct Box2 { V: List[u32]; }
+union Holder { Full(List[u32]), Empty }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+
+func Size(v: List[u32]): i32 { return 42; }
+export func Main(in storage: Allocator): i32 { let l = Mk(); let b = Box2 { V: l }; return Size(b.V); }

@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-verdict: reject SEM166
+// G3b-1 consumer probe: a Shared (MustDrop) call result observed by Retain.
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+func MkS(f: Shared[Flag]): Shared[Flag] { return f.Retain(); }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(42) }) catch { _ => panic, };
+    use t = MkS(flag).Retain();
+    return t.Get().Hits.Load(LoadOrder.Acquire);
+}

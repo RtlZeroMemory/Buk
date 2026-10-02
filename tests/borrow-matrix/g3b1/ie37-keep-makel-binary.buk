@@ -1,0 +1,6 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 42
+module Main;
+func MakeL(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Keep(take b: List[u32]): i32 { return 20; }
+export func Main(in storage: Allocator): i32 { return Keep(MakeL()) + 22; }

@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 42
+// known-failure: internal-error MIR046 pre-existing on 53fbc018: a non-Copy field of a computed aggregate passed by Look; G3b-1 stores an observed temporary only where the consumer's result can hold no view and the read is Copy (coordinator ruling: no implicit lifetime extension); the statement-scoped reclaim is left to G3b-2
+module Main;
+struct Box2 { V: List[u32]; }
+union Holder { Full(List[u32]), Empty }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+
+func Size(v: List[u32]): i32 { return 42; }
+export func Main(in storage: Allocator): i32 { let l = Mk(); return Size(Box2 { V: l }.V); }

@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G3b-1 boundary: the bind-first neighbour of v01: the view of a named local is kept.
+module Main;
+struct Box2 { V: List[u32]; N: i32; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func ViewB(b: Box2): Span[u32] { return b.V.AsSpan(); }
+export func Main(in storage: Allocator): i32 { let m = Mk(); let s = View(m); if s.Count() == 1 { return 42; } return 0; }

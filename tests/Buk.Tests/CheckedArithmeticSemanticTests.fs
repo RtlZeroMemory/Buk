@@ -654,7 +654,7 @@ type CheckedArithmeticSemanticTests() =
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``early generic constant keeps extent type diagnostics``() =
         let source =
-            "module Main; @must_drop struct Resource[T] { Value: i32; const Flag: bool = true or Observe(Resource[T] { Value: 0 }); @cleanup func Close(take self) { return; } } func Observe[T](item: Resource[T]): bool { return false; } func Read(values: [u8; Resource[i32].Flag]): i32 { return 42; } export func Main(): i32 { return 42; }"
+            "module Main; @must_drop struct Resource[T] { Value: i32; const Flag: bool = true or Observe(Resource[T] { Value: 0 }); @cleanup func Close(take self) { return; } } func Observe[T](take item: Resource[T]): bool { item.Close(); return false; } func Read(values: [u8; Resource[i32].Flag]): i32 { return 42; } export func Main(): i32 { return 42; }"
 
         match Helpers.bind source with
         | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM327")

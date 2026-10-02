@@ -1,0 +1,8 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b1/s07-temp-list-count.buk.
+// G3b-1 consumer probe: a storage-owning call result observed by an intrinsic read (`Count`) and by a method with Look self.
+module Main;
+func MakeL(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+export func Main(in storage: Allocator): i32 { if MakeL().Count() == 1 { return 42; } return 0; }

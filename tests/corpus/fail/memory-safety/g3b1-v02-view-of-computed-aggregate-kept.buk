@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM354
+// Twin of tests/borrow-matrix/g3b1/v02-view-of-computed-aggregate-kept.buk.
+// G3b-1 boundary: a view of a computed aggregate Look argument kept past its statement is SEM354.
+module Main;
+struct Box2 { V: List[u32]; N: i32; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func ViewB(b: Box2): Span[u32] { return b.V.AsSpan(); }
+export func Main(in storage: Allocator): i32 { let s = ViewB(Box2 { V: Mk(), N: 1 }); if s.Count() == 1 { return 42; } return 0; }

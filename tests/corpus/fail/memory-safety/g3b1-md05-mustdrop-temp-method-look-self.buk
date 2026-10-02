@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM166
+// Twin of tests/borrow-matrix/g3b1/md05-mustdrop-temp-method-look-self.buk.
+// G3b-1 consumer probe: a MustDrop call result observed as the Look receiver of a method.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } func Peek(self): i32 { return self.Value; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+export func Main(): i32 { return Plain().Peek(); }

@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 42
+module Main;
+struct Box2 { V: List[u32]; }
+union Holder { Full(List[u32]), Empty }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+
+func Peek(t: (List[u32], i32)): i32 { return 42; }
+export func Main(in storage: Allocator): i32 { let l = Mk(); return Peek((l, 1)); }

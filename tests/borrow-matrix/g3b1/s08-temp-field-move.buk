@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM124
+// G3b-1 consumer probe: moving a storage-owning field out of an aggregate temporary (return, let and Take argument).
+module Main;
+struct Box2 { V: List[u32]; W: List[u32]; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Keep(take b: List[u32]): i32 { return 14; }
+func MkBox(in storage: Allocator): Box2 { let x = Mk(); let y = Mk(); return Box2 { V: x, W: y }; }
+func Get(in storage: Allocator): List[u32] { let x = Mk(); let y = Mk(); return Box2 { V: x, W: y }.V; }
+export func Main(in storage: Allocator): i32
+{
+    let x = Mk();
+    let y = Mk();
+    let a = Box2 { V: x, W: y }.W;
+    let b = Get();
+    return Keep(take a) + Keep(take b) + Keep(MkBox().V);
+}

@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-error: SEM166
+// Twin of tests/borrow-matrix/g3b1/sh03-shared-downgrade-temp.buk.
+// G3b-1 consumer probe: a Shared (MustDrop) call result observed by Downgrade.
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+func MkS(f: Shared[Flag]): Shared[Flag] { return f.Retain(); }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(42) }) catch { _ => panic, };
+    use w = MkS(flag).Downgrade();
+    return 42;
+}

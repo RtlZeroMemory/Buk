@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-error: SEM166
+// Twin of tests/borrow-matrix/g3b1/sh01-shared-get-temp.buk.
+// G3b-1 consumer probe: a Shared (MustDrop) call result observed by Get.
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+func MkS(f: Shared[Flag]): Shared[Flag] { return f.Retain(); }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(42) }) catch { _ => panic, };
+    return MkS(flag).Get().Hits.Load(LoadOrder.Acquire);
+}

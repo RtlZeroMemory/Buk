@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G3b-1 boundary: a storage-owning temporary passed by Look inside a loop body, a `while` condition and a branch (the hidden local is reclaimed on every path).
+module Main;
+struct Box2 { V: List[u32]; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(1); return l; }
+func Size(b: Box2): i32 { if b.V.Count() == 1 { return 1; } return 0; }
+func Len(v: List[u32]): i32 { if v.Count() == 1 { return 1; } return 0; }
+export func Main(in storage: Allocator): i32
+{
+    var total = 0;
+    var i = 0;
+    while i < 20
+    {
+        total = total + Size(Box2 { V: Mk() });
+        if Len(Mk()) == 1 { total = total + 1; }
+        i = i + 1;
+    }
+    return total + Len(Mk()) + 1;
+}

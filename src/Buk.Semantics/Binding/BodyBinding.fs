@@ -1441,6 +1441,24 @@ module internal BodyBinding =
                 else
                     None
 
+            // A MustDrop value that no local place holds (a call, aggregate, match or catch
+            // result) and that a non-consuming use observes (a field read, a Look argument, a
+            // Shared read) would be dropped after the use, and plain scope exit discharges no
+            // obligation (ownership.md): SEM166 at the temporary, which the source binds with
+            // `use` or transfers instead. An `is` subject is not such a use: the pattern takes
+            // what it binds and the residual cleanup retires the rest.
+            let mustDropTemporaryProblem (value: BoundExpression) =
+                if isMustDrop value.Type && (BoundFlow.placeRoot value).IsNone then
+                    Some(
+                        diagnostic
+                            "SEM166"
+                            bodyTree
+                            value.Origin
+                            "MustDrop temporary must be bound with use or transferred before it is observed"
+                    )
+                else
+                    None
+
             let armedLocals (expression: BoundExpression) =
                 if isCopy expression.Type then
                     Set.empty
@@ -3600,6 +3618,10 @@ module internal BodyBinding =
                                                     "change cannot cross a shared View"
                                             )
                                         | _ -> Ok value
+                                    | Look, _, _ ->
+                                        mustDropTemporaryProblem value
+                                        |> Option.map Error
+                                        |> Option.defaultValue (Ok value)
                                     | _ -> Ok value)
                                 |> Result.bind (fun value ->
                                     let value =
@@ -7665,7 +7687,12 @@ module internal BodyBinding =
 
                         match definition, methodName.Text with
                         | _, _ when mutationProblem.IsSome -> Error mutationProblem.Value
-                        | _ when sharedRead.IsSome -> sharedUnary receiver.Type sharedRead.Value
+                        | _ when sharedRead.IsSome ->
+                            // A Shared is MustDrop: a Get, Retain or Downgrade of a temporary
+                            // observes it and would drop it after the read.
+                            match mustDropTemporaryProblem receiver with
+                            | Some problem -> Error problem
+                            | None -> sharedUnary receiver.Type sharedRead.Value
                         | Some { Kind = ViewType ownerType }, ("Get" | "Retain" | "Downgrade")
                         | Some { Kind = MutViewType ownerType }, ("Get" | "Retain" | "Downgrade") ->
                             match
@@ -8421,6 +8448,8 @@ module internal BodyBinding =
                     | None, _ -> Error(diagnostic "SEM038" bodyTree range "member name is missing")
                     | _, Error problem -> Error problem
                     | Some _, Ok(PrivateField name problem) -> Error problem
+                    | Some _, Ok receiver when (mustDropTemporaryProblem receiver).IsSome ->
+                        mustDropTemporaryProblem receiver |> Option.get |> Error
                     | Some name, Ok receiver ->
                         let receiverKind =
                             tryDefinition receiver.Type
