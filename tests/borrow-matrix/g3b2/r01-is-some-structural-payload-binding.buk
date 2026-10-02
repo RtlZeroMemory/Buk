@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G3b-2 review (a) F1: `is .Some(p)` on an Option temporary of a structural MustDrop payload; the binding takes the selected payload, the mismatch edge carries nothing.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Done(take c: Cell): i32 { let v = c.Value; c.Close(); return v; }
+struct Pair { A: Cell; B: Cell; }
+func DoneP(take p: Pair): i32 { return match p { Pair { A: a, B: b } => Done(take a) + Done(take b), }; }
+func MkO(): Option[Pair] { return Option[Pair].Some(Pair { A: Cell { Value: 20 }, B: Cell { Value: 22 } }); }
+export func Main(): i32 { if MkO() is .Some(p) { return DoneP(take p); } return 0; }

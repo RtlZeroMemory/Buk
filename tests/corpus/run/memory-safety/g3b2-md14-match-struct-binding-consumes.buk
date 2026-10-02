@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b2/md14-match-struct-binding-consumes.buk.
+// G3b-2 neighbour of md11: a binding arm takes the MustDrop temporary and closes it.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+func Done(take c: Cell): i32 { let v = c.Value; c.Close(); return v; }
+export func Main(): i32 { return match Plain() { c => Done(take c), }; }

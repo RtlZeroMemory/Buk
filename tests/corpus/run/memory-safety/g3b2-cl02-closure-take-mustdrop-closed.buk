@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b2/cl02-closure-take-mustdrop-closed.buk.
+// G3b-2 neighbour of cl01: the closure closes its MustDrop take parameter.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+export func Main(): i32
+{
+    let drop: func(take h: Handle) = |take h| { h.Close(); };
+    drop(Handle { Value: 1 });
+    return 42;
+}

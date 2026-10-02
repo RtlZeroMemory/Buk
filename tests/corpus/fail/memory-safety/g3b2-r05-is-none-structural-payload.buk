@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM166
+// Twin of tests/borrow-matrix/g3b2/r05-is-none-structural-payload.buk.
+// G3b-2: `is .None` on an Option temporary of a structural MustDrop payload would strand the Pair on the mismatch edge.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+struct Pair { A: Cell; B: Cell; }
+func MkO(): Option[Pair] { return Option[Pair].Some(Pair { A: Cell { Value: 20 }, B: Cell { Value: 22 } }); }
+export func Main(): i32 { if MkO() is .None { return 0; } return 42; }

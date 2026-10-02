@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G3b-2 review (a) F1: `is .Has(p)` on a user union temporary whose selected case holds a structural MustDrop payload.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Done(take c: Cell): i32 { let v = c.Value; c.Close(); return v; }
+struct Pair { A: Cell; B: Cell; }
+func DoneP(take p: Pair): i32 { return match p { Pair { A: a, B: b } => Done(take a) + Done(take b), }; }
+union U { Has(Pair), Nothing }
+func Mk(): U { return U.Has(Pair { A: Cell { Value: 20 }, B: Cell { Value: 22 } }); }
+export func Main(): i32 { if Mk() is .Has(p) { return DoneP(take p); } return 0; }

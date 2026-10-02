@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b2/u03-negated-is-closes-payload.buk.
+// G3b-2 (u02 respelling): a negated `is` on a union temporary closes the unmatched MustDrop payload once.
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+@must_drop struct Cell
+{
+    Value: i32;
+    F: Shared[Flag];
+    @cleanup func Close(take self)
+    {
+        return match self { Cell { Value: _, F: f } => Mark(take f), };
+    }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hits.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+union MaybeCell { Has(Cell), Nothing }
+func MkU(f: Shared[Flag]): MaybeCell { return MaybeCell.Has(Cell { Value: 1, F: f.Retain() }); }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(0) }) catch { _ => panic, };
+    if MkU(flag) is not .Nothing { return 40 + 2 * flag.Get().Hits.Load(LoadOrder.Acquire); }
+    return 0;
+}

@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM166
+// G3b-2 review (c): negated `is not` with a refutable struct pattern on a MustDrop temporary (MIR055 on base).
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+export func Main(): i32 { if Plain() is not Cell { Value: 1 } { return 42; } return 0; }

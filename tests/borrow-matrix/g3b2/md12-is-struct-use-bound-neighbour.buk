@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G3b-2 neighbour of md08: the MustDrop subject is bound with `use` first, so the `is` test observes a place.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+export func Main(): i32 { use c = Plain(); if c is Cell { Value: 42 } { return 42; } return 0; }

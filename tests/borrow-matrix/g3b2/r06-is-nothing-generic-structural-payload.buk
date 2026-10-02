@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM166
+// G3b-2 review (a): `is .Nothing` on a generic user union temporary instantiated with a structural MustDrop payload.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+struct Pair { A: Cell; B: Cell; }
+union Maybe[T] { Has(T), Nothing }
+func Mk(): Maybe[Pair] { return Maybe[Pair].Has(Pair { A: Cell { Value: 20 }, B: Cell { Value: 22 } }); }
+export func Main(): i32 { if Mk() is .Nothing { return 0; } return 42; }

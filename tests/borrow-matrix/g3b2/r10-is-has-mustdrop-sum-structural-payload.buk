@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM166
+// G3b-2 lander boundary: a non-negated `is .Has(p)` on a @must_drop union temporary with a structural MustDrop payload; MIR's residual cleanup admits the selected-case exemption only for a negated test (MIR055 on base).
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Done(take c: Cell): i32 { let v = c.Value; c.Close(); return v; }
+struct Pair { A: Cell; B: Cell; }
+func DoneP(take p: Pair): i32 { return match p { Pair { A: a, B: b } => Done(take a) + Done(take b), }; }
+@must_drop union U { Has(Pair), Nothing }
+func Mk(): U { return U.Has(Pair { A: Cell { Value: 20 }, B: Cell { Value: 22 } }); }
+export func Main(): i32 { if Mk() is .Has(p) { return DoneP(take p); } return 0; }
