@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2b-2 soundness boundary of the P3c copy forwarding: a bound method of a Copy input lends
+// a view of the input's own storage, so the caller's loan of x stays and writing x.Arr while
+// v lives conflicts.
+module Main;
+interface Peek { func Peek(self): Span[u8]; }
+struct Four
+{
+    Arr: [u8; 4];
+    func Peek(self): Span[u8] { return self.Arr.AsSpan(); }
+}
+conform Four to Peek;
+func G[T](change slot: T): Span[u8] requires T: Copy, T: Peek { return slot.Peek(); }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var x = Four { Arr: [42; 4] };
+    let v = G(change x);
+    x.Arr[0] = 7;
+    return i32.From(ReadS(v));
+}

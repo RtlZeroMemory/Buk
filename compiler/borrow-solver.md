@@ -511,11 +511,17 @@ site was lowered as unlent and the callee is planned by address.
 - **Producer.** `MirSummaryScheduler.produce`, called only by
   `MirAdmission.lower`, runs P3 per strongly connected component (callees
   first) from the bottom state (an owned result when the result needs a
-  contract, else no facts), within a pass budget of members x sources + 1; an
-  exhausted component takes its conservative ceiling as Explicit. It derives
-  forwarded associated relations (P3b) once a conformance's members are final
-  (a caller through that interface depends on those members) and writes every
-  application's contract from its template's at its substitution (P3c).
+  contract, else no facts), within a pass budget of places x places + 1, where
+  places counts every member's input and result roots with each borrowed field
+  path of their types and its prefixes (the lattice height: a fact pairs a
+  result or Change place with an input place; RR-13); an exhausted component
+  takes its conservative ceiling as Explicit. It derives forwarded associated
+  relations (P3b) once a conformance's members are final (a caller through that
+  interface depends on those members) and writes every application's contract
+  from its template's at its substitution (P3c). The P3c completion reads an
+  input whose template type is a `requires T: Copy` parameter as a shared
+  source of a read-only result whatever its mode: the result can only copy its
+  value, and a Copy value holds no writable borrow (RR-14, RR-15a).
   `HirRelations` keeps only type normalization and interface-constraint
   expansion; HIR holds no inferred relation.
 - **Slot adoption.** A conformance member, or an interface default body, whose

@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error MIR061 RR-15b: the awaited item is inferred now (was MIR062); the P3c completion of Pull[Cursor] reads the Change iterator as an exclusive source of a shared item (as RR-14) (G2b-2 remainder, HANDOFF)
+// known-failure: internal-error MIR061 RR-15b: the awaited item is inferred now (was MIR062); the P3c completion of Pull[Cursor] reads the Change iterator's field Items as an exclusive source of the shared item; the iterator is not a Copy value, so the item's forwarded dependency is the conformance's associated relation, not RR-14's copy rule (G2b-2 follow-up, backlog)
 // Neighbour of a6-iter-07b/10 (MIR062): the Cursor states `relation ItemRelation =
 // .StableShared` instead of forwarding its Next's inferred contract; the generic
 // Pull forwards I.Next on a direct Change parameter; the item is read before the

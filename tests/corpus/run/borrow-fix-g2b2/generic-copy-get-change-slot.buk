@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// G2b-2 RR-14 (base: MIR061): the P3c completion of a generic Copy read of a Change slot.
+// Matrix twin: tests/borrow-matrix/g2b2/rr14-generic-get-change-parameter.buk.
+module Main;
+func Get[T](change slot: T): T requires T: Copy { return slot; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    var slot = a.AsSpan();
+    let r = Get(change slot);
+    return i32.From(ReadS(r));
+}

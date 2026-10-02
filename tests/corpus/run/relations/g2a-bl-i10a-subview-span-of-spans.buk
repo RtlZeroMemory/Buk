@@ -1,18 +1,18 @@
-// The failing form is tests/borrow-matrix/g2a/bl-i10a-subview-span-of-spans.buk (known-failure, G5).
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// Valid neighbour: the helper reads the sub-view of an element of a span of spans and
-// returns a count, so its result carries no relation (IE-17 rest).
+// IE-17 rest, fixed by G2b-2 (was MIR062): the helper returns a checked sub-view of an
+// element of a span of spans; inference reads it through its checked operation.
+// Matrix twin: tests/borrow-matrix/g2a/bl-i10a-subview-span-of-spans.buk.
 module Main;
-func Inner(outer: Span[Span[u8]]): usize
+func Inner(outer: Span[Span[u8]]): Span[u8]
 {
     var first: Span[u8] = match outer.GetChecked(0) { .None => trap, .Some(s) => s, };
-    return first[1..].Count();
+    return first[1..];
 }
 export func Main(): i32
 {
     let a: [u8; 43] = [1; 43];
     let spans: [Span[u8]; 1] = [a.AsSpan()];
-    return i32.Truncate(Inner(spans.AsSpan()));
+    return i32.Truncate(Inner(spans.AsSpan()).Count());
 }

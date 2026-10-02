@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2b-2 invalid twin of rr15a: the old span Swap returns forwards its loan of a, so writing
+// a while old lives conflicts.
+module Main;
+func Swap[T](change slot: T, v: T): T requires T: Copy
+{
+    let old = slot;
+    slot = v;
+    return old;
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b: [u8; 4] = [1; 4];
+    var slot = a.AsSpan();
+    let old = Swap(change slot, b.AsSpan());
+    a[0] = 7;
+    return i32.From(ReadS(old));
+}

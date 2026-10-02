@@ -339,10 +339,12 @@ module internal MirSummaryScheduler =
     // missing reading loaned conservatively (RE1), with `stated` kept; the reading's
     // sources name each borrowed field path of a source beside it (a view-struct field is
     // its own precise source; a transfer source carries every dependency of its whole
-    // value, BA1). None when the reading adds nothing.
+    // value, BA1). `forwarded` reads an input whose value the result can only copy
+    // (copyForwarded). None when the reading adds nothing.
     let private completedReading
         (classifier: BorrowClassifier)
         (function': MirFunction)
+        (forwarded: BodylessSource -> BodylessSource)
         (parameterTypes: TypeId list)
         resultType
         stated
@@ -375,7 +377,7 @@ module internal MirSummaryScheduler =
                 function'.HasReceiver
                 (function'.Parameters |> List.map _.Mode)
                 parameterTypes
-            |> Option.map withFieldPaths
+            |> Option.map (List.map forwarded >> withFieldPaths)
 
         match BorrowClassifier.conservativeReading classifier sources stated resultType with
         | [] -> Ok None
@@ -384,6 +386,42 @@ module internal MirSummaryScheduler =
             |> RelationDescriptor.create
             |> Result.map Some
             |> Result.mapError (fun _ -> "reading is not canonical")
+
+    // P3c, the forwarded dependency of a Copy value of parameter type: an input whose
+    // template type is a `requires T: Copy` parameter reaches the result only as a copy
+    // of its value, and a Copy value holds no writable borrow. Whatever its mode, it
+    // lends a read-only result what its value carries, shared, as body inference records
+    // the same copy in a non-generic body; a Change input is no exclusive source of it.
+    // A result with a writable path keeps the exclusive reading: a bound method on the
+    // input may lend that path from the input's own storage.
+    let private copyForwarded (classifier: BorrowClassifier) (template: MirFunctionTemplate) resultType =
+        let function' = template.Function
+
+        let readOnlyResult =
+            BodylessReading.borrowedPaths classifier.BorrowShape resultType
+            |> Option.exists (List.forall (snd >> not))
+
+        let copyRoots =
+            function'.Parameters
+            |> List.indexed
+            |> List.choose (fun (index, parameter) ->
+                if GenericBounds.provesCopy template.Constraints parameter.Type then
+                    match function'.HasReceiver, index with
+                    | true, 0 -> Some ReceiverRoot
+                    | true, index -> Some(ParameterRoot(index - 1))
+                    | false, index -> Some(ParameterRoot index)
+                else
+                    None)
+            |> Set.ofList
+
+        fun (source: BodylessSource) ->
+            match source.Authority with
+            | ExclusiveSource when readOnlyResult && copyRoots.Contains source.Place.Root ->
+                { source with Authority = SharedSource }
+            | SharedSource
+            | ExclusiveSource
+            | WriteTokenSource
+            | TransferSource _ -> source
 
     /// P3c: an application's one contract (GENERIC-CALLABLE-RESULT-001): its template's
     /// contract, completed by the EL1 reading of the substituted signature for every
@@ -419,15 +457,42 @@ module internal MirSummaryScheduler =
             completedReading
                 classifier
                 function'
+                (copyForwarded classifier template (substituted function'.ResultType))
                 (function'.Parameters |> List.map (_.Type >> substituted))
                 (substituted function'.ResultType)
                 stated
             |> Result.map (Option.defaultValue function'.Relations)
 
+    // The boundary places a member's facts can name (RR-13): each input root and the
+    // result root, with every borrowed path of their types and its prefixes (a type whose
+    // borrows are not known yet counts its root only). A fact pairs a result or Change
+    // place with an input place, so a component's facts number at most the square of
+    // its members' places, which bounds the height of its lattice.
+    let private latticePaths (program: RelationProgram) (function': MirFunction) =
+        let places typeId =
+            BodylessReading.borrowedPaths program.Classifier.BorrowShape typeId
+            |> Option.map (
+                List.collect (fun (path: string list, _) ->
+                    List.init path.Length (fun count -> List.take (count + 1) path))
+                >> List.distinct
+                >> List.length
+            )
+            |> Option.defaultValue 0
+
+        1
+        + places function'.ResultType
+        + (function'.Parameters |> List.sumBy (fun parameter -> 1 + places parameter.Type))
+
     // The ceiling of a member whose component exhausted its budget: the conservative
     // reading of its own signature (decision 2 of BA6), checked like a stated contract.
     let private ceiling (program: RelationProgram) (function': MirFunction) =
-        completedReading program.Classifier function' (function'.Parameters |> List.map _.Type) function'.ResultType []
+        completedReading
+            program.Classifier
+            function'
+            id
+            (function'.Parameters |> List.map _.Type)
+            function'.ResultType
+            []
         |> Result.map (Option.defaultValue RelationDescriptor.independent)
 
     // P3b support: the contract of the calls a member returns, mapped onto the member's
@@ -1234,10 +1299,10 @@ module internal MirSummaryScheduler =
         for members in components (owned |> List.map _.FunctionId) (fun id -> Map.find id successors) do
             let inferred = members |> List.filter (stated.Contains >> not)
 
-            let sources =
-                members |> List.sumBy (fun id -> (Map.find id current).Parameters.Length + 1)
+            let paths =
+                members |> List.sumBy (fun id -> latticePaths program (Map.find id current))
 
-            let budget = passBudget members.Length sources
+            let budget = passBudget members.Length paths
 
             for id in inferred do
                 let function' = Map.find id current
@@ -1338,11 +1403,11 @@ module internal MirSummaryScheduler =
                   AccessState = if stated.Contains pair.Key then Explicit else Verified })
             |> Map.ofSeq }
 
-    /// P3, P3b and P3c with the schedule's pass budget: a component of `members` bodies
-    /// with `sources` parameters and results in all may iterate members x sources + 1 times,
-    /// the height of its lattice plus the confirming pass.
+    /// P3, P3b and P3c with the schedule's pass budget: a component whose members name
+    /// `paths` boundary places in all (latticePaths) may iterate paths x paths + 1 times,
+    /// the height of its lattice plus the confirming pass (RR-13).
     let internal produce builtins body =
-        produceWithBudget (fun members sources -> members * sources + 1) builtins body
+        produceWithBudget (fun _ paths -> paths * paths + 1) builtins body
 
     /// P6 at SemanticGeneric: every body-bearing function and template has exactly one
     /// contract state, and a Verified relation or access contract equals its body's

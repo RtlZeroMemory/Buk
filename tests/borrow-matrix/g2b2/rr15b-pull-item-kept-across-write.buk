@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
-// known-failure: internal-error MIR061 as rr15b-generic-iterator-pull (G2b-2 remainder, HANDOFF)
+// known-failure: internal-error MIR061 as rr15b-generic-iterator-pull (G2b-2 follow-up, backlog)
 // G2b-2 invalid twin of rr15b: the pulled item (a view of a) is read after a is written.
 module Main;
 import Std.Kernel.{Iterator};

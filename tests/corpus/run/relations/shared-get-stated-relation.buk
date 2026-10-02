@@ -1,14 +1,15 @@
-// The failing form is tests/borrow-matrix/g2a/r3-shared-get-stated-relation.buk (known-failure, G5).
 // corpus: run
 // deps: Std.Kernel, Std.Memory
 // expect-exit: 42
-// Valid neighbour: a helper reads a field through the view of a Shared owner and
-// returns the scalar, so its result carries no relation (IE-17 rest).
+// IE-17 rest, fixed by G2b-2 (was MIR062): the stated SharedFrom(owner) of a Shared owner's
+// Get is inferred from the body and refines the statement.
+// Matrix twin: tests/borrow-matrix/g2a/r3-shared-get-stated-relation.buk.
 module Main;
 struct Cell { Value: i32; }
-func Read(owner: Shared[Cell]): i32 { return owner.Get().Value; }
+func Direct(owner: Shared[Cell]): View[Cell] [relation result = .SharedFrom(owner)] { return owner.Get(); }
 export func Main(in storage: Allocator): i32
 {
     use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
-    return Read(owner);
+    let v = Direct(owner).Value;
+    return v;
 }

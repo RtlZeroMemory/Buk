@@ -2,7 +2,8 @@
 // deps: Std.Kernel, Std.Memory
 // expect-exit: 42
 // G2b-2 newly accepted (base: MIR062): the view of a Change Shared owner is read after another
-// Change pass of the owner; no Change operation can replace or free a Shared owner's payload.
+// Change pass of the owner to an empty-body callee, whose access summary changes nothing
+// (language/borrowing.md "Access summaries").
 // Matrix twin: tests/borrow-matrix/g2b2/shared-get-take-owner-escapes.buk.
 module Main;
 struct Cell { Value: i32; }

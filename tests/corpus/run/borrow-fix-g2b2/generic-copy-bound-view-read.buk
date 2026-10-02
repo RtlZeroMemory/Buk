@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 84
+// G2b-2: a bound method of a Copy input lends a shared view of its storage; reading the
+// input while the view lives is valid.
+// Matrix twin: tests/borrow-matrix/g2b2/copy-bound-view-read-valid.buk.
+module Main;
+interface Peek { func Peek(self): Span[u8]; }
+struct Four
+{
+    Arr: [u8; 4];
+    func Peek(self): Span[u8] { return self.Arr.AsSpan(); }
+}
+conform Four to Peek;
+func G[T](change slot: T): Span[u8] requires T: Copy, T: Peek { return slot.Peek(); }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var x = Four { Arr: [42; 4] };
+    let v = G(change x);
+    let w = i32.From(x.Arr[0]);
+    return i32.From(ReadS(v)) + w;
+}

@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2b-2 invalid twin of rr14: the P3c completion of Get[Span[u8]] forwards the copied
+// span's dependency (a shared loan of a through slot), so writing a while r lives conflicts.
+module Main;
+func Get[T](change slot: T): T requires T: Copy { return slot; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var slot = a.AsSpan();
+    let r = Get(change slot);
+    a[0] = 7;
+    return i32.From(ReadS(r));
+}

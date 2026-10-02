@@ -3,9 +3,10 @@
 // G2b-2 (the Take-owner escape this file was named for is not expressible: an unconsumed
 // Take owner is SEM170, a consumed one is local, see shared-get-local-owner-escapes):
 // the inferred view of a Change Shared owner, read after another Change pass of the owner.
-// Newly accepted (base: MIR062): the stated `.SharedFrom(owner)` form is accepted the same
-// way, and no Change operation can replace or free a Shared owner's payload (assigning it is
-// SEM149, moving it out of a Change parameter SEM118), so the view stays valid.
+// Newly accepted (base: MIR062): Touch has an empty body, so its inferred access summary
+// changes nothing (language/borrowing.md "Access summaries": the narrowest summary) and the
+// live view does not conflict, as for an array on base; the stated `.SharedFrom(owner)` form
+// is accepted the same way. Twin: shared-get-change-owner-passed-on (SEM202).
 module Main;
 struct Cell { Value: i32; }
 func Direct(change owner: Shared[Cell]): View[Cell] { return owner.Get(); }

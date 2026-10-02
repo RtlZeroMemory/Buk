@@ -1,14 +1,15 @@
-// The failing form is tests/borrow-matrix/g2a/bl-ri06-direct-shared.buk (known-failure, G5).
 // corpus: run
 // deps: Std.Kernel, Std.Memory
 // expect-exit: 42
-// Valid neighbour: the view of a Shared owner is bound to a local and read while the
-// owner is live.
+// IE-17 rest, fixed by G2b-2 (was MIR062): a Shared owner's Get returned under a stated
+// SharedFrom(owner) is a view of the owner's storage for inference.
+// Matrix twin: tests/borrow-matrix/g2a/bl-ri06-direct-shared.buk.
 module Main;
 struct Cell { Value: i32; }
+func Direct(owner: Shared[Cell]): View[Cell] [relation result = .SharedFrom(owner)] { return owner.Get(); }
 export func Main(in storage: Allocator): i32
 {
     use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
-    let cell = owner.Get();
-    return cell.Value;
+    let v = Direct(owner).Value;
+    return v;
 }

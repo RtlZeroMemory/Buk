@@ -1,6 +1,7 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error MIR061 RR-14: the P3c completion of Get[Span[u8]] reads the Change slot as an exclusive source, so the caller's exclusive loan of the carrier weakens its shared upstream loan (BorrowRecovery.forwardedSources) (G2b-2 remainder, HANDOFF)
+// Fixed by G2b-2 (was MIR061): the P3c completion reads the Copy-typed Change slot as a
+// shared source of the copied value (MirSummaryScheduler.copyForwarded).
 // Narrowing d05: a generic Copy read of a Change parameter at a span type.
 module Main;
 func Get[T](change slot: T): T requires T: Copy { return slot; }
