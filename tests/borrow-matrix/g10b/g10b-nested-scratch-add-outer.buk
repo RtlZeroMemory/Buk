@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351|SEM329|SEM202
+// Nested scratch blocks: a List from the inner scratch moves into a List of the outer scratch.
+module Main;
+import Std.Kernel.{Rejected};
+func Measure(): i32
+{
+    scratch 256 as outerTemp
+    {
+        var outer = List[List[u32]].Create(2, in: outerTemp) catch { _ => panic, };
+        scratch 128 as innerTemp
+        {
+            var values = List[u32].Create(2, in: innerTemp) catch { _ => panic, };
+            outer.Add(take values) catch { _ => panic, };
+        }
+        return i32.Truncate(outer.Count()) + 41;
+    }
+}
+export func Main(): i32 { return Measure(); }

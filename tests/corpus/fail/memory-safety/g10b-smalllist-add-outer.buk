@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-smalllist-add-outer.buk.
+// A scratch-allocated List moves into a SmallList declared outside the block.
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+func Measure(in storage: Allocator): i32
+{
+    var outer = SmallList[List[u32], 2].Create();
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        outer.Add(take values) catch { _ => panic, };
+    }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

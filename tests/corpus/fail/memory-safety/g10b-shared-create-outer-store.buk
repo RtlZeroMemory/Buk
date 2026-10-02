@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM329
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-shared-create-outer-store.buk.
+// A scratch-allocated List moves into a Shared created from the caller's allocator, which
+// leaves the scratch block.
+module Main;
+func Make(in storage: Allocator): Shared[List[u32]]
+{
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        return Shared[List[u32]].Create(take values, in: storage) catch { _ => panic, };
+    }
+}
+export func Main(in storage: Allocator): i32 { use kept = Make(); return 42; }

@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-helper-wrap-inner-valid.buk.
+// Control of g10b-helper-wrap-store-outer: the wrapped List is used inside the block.
+module Main;
+import Std.Kernel.{Rejected};
+func Wrap(take values: List[u32]): Option[List[u32]] { return .Some(take values); }
+func Measure(in storage: Allocator): i32
+{
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        values.Add(42) catch { _ => panic, };
+        let wrapped = Wrap(take values);
+        return match wrapped { .Some(_) => 42, .None => 0, };
+    }
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

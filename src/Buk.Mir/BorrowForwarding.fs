@@ -49,8 +49,7 @@ module internal BorrowForwarding =
         { Context: ForwardingContext
           RetainedFrom: Set<LocalId * LocalId> }
 
-    let private canCarryBorrow (recovery: BorrowRecoveryFacts) (_: Set<TypeId>) typeId =
-        typeId = recovery.Builtins.StringView || recovery.BorrowTypes.Contains typeId
+    let private canCarryBorrow (recovery: BorrowRecoveryFacts) (_: Set<TypeId>) typeId = canCarryView recovery typeId
 
     let private borrowResultValues (context: ForwardingContext) at root =
         let recovery = context.Recovery
@@ -255,12 +254,13 @@ module internal BorrowForwarding =
             || incoming
             || definitions |> List.exists (fun (store, _, _) -> List.contains store entered)
 
-    // A raw pointer's loan reaches only carriers that can hold a raw pointer.
+    // A raw pointer's loan reaches only carriers that can hold a view (the raw pointer):
+    // collections, owners and claims that are only allocation-backed never carry it
+    // (G10B, ruling B3). Every other loan, a closure's capture loans included, follows
+    // any carrier.
     let private carriesLoan (context: ForwardingContext) (issue: LoanIssue) (carrier: Place) =
-        let canCarryBorrow = canCarryBorrow context.Recovery
-
         not (context.State.RawPointerLoans.Contains issue.Loan)
-        || (placeType context carrier |> Option.exists (canCarryBorrow Set.empty))
+        || (placeType context carrier |> Option.exists (canCarryView context.Recovery))
 
     // A stored value that holds closures carries the loans its captured places and
     // its copied closure-holding places carry (BA2), wherever it holds them. A
@@ -679,7 +679,10 @@ module internal BorrowForwarding =
         ordinary
         ((_, resultType, _, _, arguments: MirValue list) as call)
         =
-        let canCarryBorrow = canCarryBorrow context.Recovery
+        // Dropped provenance is about borrows: an allocation-backed result that holds no
+        // view takes its arguments' allocation backing by the caller default (G10B).
+        let canCarryBorrow _ typeId = canCarryView context.Recovery typeId
+
         let carriesImportedLoan = carriesImportedLoan context.Recovery context.State.Issues
         let borrowedArguments = arguments |> List.filter carriesImportedLoan
 

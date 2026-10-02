@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Control of g10b-local-callable-claim-escapes: the claim is read and released inside.
+module Main;
+struct Counter { Value: i32; }
+func Build(): i32
+{
+    scratch 128 as temp
+    {
+        use state = Shared[Counter].Create(Counter { Value: 42 }, in: temp) catch { _ => panic, };
+        let f: func(): Shared[Counter] = || state.Retain();
+        use claim = f();
+        return claim.Get().Value;
+    }
+}
+export func Main(): i32 { return Build(); }

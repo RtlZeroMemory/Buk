@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM329 the binder's syntactic scratch rule rejects an Option declared inside the scratch block and assigned .Some(take values); the MIR backing rule accepts it (G10B2: SEM329 retirement)
+// Control of g10b-option-store-outer: the Option lives inside the scratch block.
+module Main;
+import Std.Kernel.{Rejected};
+func Measure(in storage: Allocator): i32
+{
+    scratch 128 as temp
+    {
+        var inside: Option[List[u32]] = .None;
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        values.Add(42) catch { _ => panic, };
+        inside = .Some(take values);
+        return match inside { .Some(_) => 42, .None => 0, };
+    }
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

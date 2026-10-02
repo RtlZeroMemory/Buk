@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Control of g10b-nested-scratch-add-outer: the appended List comes from the outer scratch,
+// so it lives as long as the List it joins.
+module Main;
+import Std.Kernel.{Rejected};
+func Measure(): i32
+{
+    scratch 256 as outerTemp
+    {
+        var outer = List[List[u32]].Create(2, in: outerTemp) catch { _ => panic, };
+        scratch 128 as innerTemp
+        {
+            var work = List[u32].Create(2, in: innerTemp) catch { _ => panic, };
+            work.Add(1) catch { _ => panic, };
+            var values = List[u32].Create(2, in: outerTemp) catch { _ => panic, };
+            outer.Add(take values) catch { _ => panic, };
+        }
+        return i32.Truncate(outer.Count()) + 41;
+    }
+}
+export func Main(): i32 { return Measure(); }

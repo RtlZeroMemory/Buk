@@ -1,0 +1,2 @@
+module Lib;
+export func Id[T](take x: T): T { return x; }

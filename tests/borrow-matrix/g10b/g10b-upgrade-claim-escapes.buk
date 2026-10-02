@@ -1,0 +1,20 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM351|SEM329|SEM202
+// known-failure: internal-error HIR047 returning weak.Upgrade() of a use-bound Weak is an infrastructure error (ConsumerVerification "active cleanup owner escapes return") on base and candidate, with or without a scratch block (G6, the RR-17 class: a method-call result of a use owner returned)
+// A claim upgraded from a weak reference names the scratch allocation of the source claim:
+// returning it from the scratch block escapes (G10B: the backing recovery follows Upgrade).
+module Main;
+func Make(): Option[Shared[u32]]
+{
+    scratch 128 as temp
+    {
+        use shared = Shared[u32].Create(7, in: temp) catch { _ => panic, };
+        use weak = shared.Downgrade();
+        return weak.Upgrade();
+    }
+}
+export func Main(): i32
+{
+    return match Make() { .None => 42, .Some(claim) => Keep(take claim), };
+}
+func Keep(take claim: Shared[u32]): i32 { claim.Release(); return 42; }

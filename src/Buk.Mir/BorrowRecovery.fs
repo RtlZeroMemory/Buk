@@ -471,9 +471,20 @@ module internal BorrowRecovery =
             recoveryGraphs.Add(body.FunctionId, graph)
             graph
 
+    /// Whether a value of the type can carry a view loan: a view or what can hold one.
+    let internal canCarryView (context: BorrowRecoveryFacts) typeId =
+        typeId = context.Builtins.StringView || context.BorrowTypes.Contains typeId
+
+    /// Whether a value of the type can carry a loan: a view or what can hold one, or an
+    /// allocation-backed owner, whose carrier holds the backing loan of the allocator its
+    /// storage came from (G10B). The allocation-backing recovery, the changed captures
+    /// and retention read this gate; the borrow recovery, forwarding, the exports and a
+    /// raw pointer's loan read canCarryView.
+    let internal canCarryLoan (context: BorrowRecoveryFacts) (_: Set<TypeId>) typeId =
+        canCarryView context typeId || context.AllocationBackedTypes.Contains typeId
+
     let internal changedCapturePlaces (context: BorrowRecoveryFacts) (_, captures: MirValue list) : Place list =
-        let canCarryBorrow _ typeId =
-            typeId = context.Builtins.StringView || context.BorrowTypes.Contains typeId
+        let canCarryBorrow = canCarryLoan context
 
         let place = place context.Boundary.Calls.Definitions
 
@@ -857,6 +868,10 @@ module internal BorrowRecovery =
     type private BorrowValueRecovery =
         { Facts: BorrowRecoveryFacts
           ReportsCall: MirValue -> bool
+          // Whether this recovery follows allocation backing only (the scratch backing
+          // loans): an undescribed call result is then also followed into its
+          // allocation-backed arguments (undescribedBacking).
+          AllocationBackingOnly: bool
           ActiveFunctions: Set<FunctionId>
           Graph: BorrowStoreGraph
           ReadPoint: PointId option
@@ -1014,13 +1029,67 @@ module internal BorrowRecovery =
                     (appendProjections argument.Type source.Path []))
         | None -> []
 
+    // G10B, the caller default: a contract admits allocation backing implicitly
+    // (RelationDescriptor.refines), so a call whose contract states no result fact but
+    // an owned one (an interface slot, a callable type or a template application, whose
+    // EL1 reading reads a result that holds no view as owned; a body's inference states
+    // the backing it returns) may return a value that lives in the allocation of any
+    // allocation-backed argument, a callable's captures included. The scratch backing
+    // recovery follows the result into each such argument's whole value; this lends no
+    // argument's storage.
+    // A value the recovery follows. The borrow recovery follows what can carry a view
+    // loan: an allocation-backed owner returned by a call does not borrow the call's
+    // arguments (a Shared claim retained from a Change receiver lends nothing of it).
+    // The backing recovery follows what can carry a loan, an allocation-backed owner
+    // included, and a callable, whose closure's captures can carry allocation backing.
+    let private carriesBacking (recovery: BorrowValueRecovery) typeId =
+        if recovery.AllocationBackingOnly then
+            canCarryLoan recovery.Facts Set.empty typeId
+            || recovery.Facts.CallableTypes.Contains typeId
+        else
+            canCarryView recovery.Facts typeId
+
+    let private undescribedBacking (recovery: BorrowValueRecovery) (value: MirValue) =
+        let facts = recovery.Facts
+
+        let describesResult relations =
+            RelationDescriptor.relations relations
+            |> List.exists (function
+                | SharedBorrow({ Root = ResultRoot }, _)
+                | ExclusiveBorrow({ Root = ResultRoot }, _)
+                | BackedBy({ Root = ResultRoot }, _)
+                | InvalidatedBy({ Root = ResultRoot }, _)
+                | RetainedUntil({ Root = ResultRoot }, _)
+                | GenerationBound({ Root = ResultRoot }, _) -> true
+                | Owned _
+                | SharedBorrow _
+                | ExclusiveBorrow _
+                | BackedBy _
+                | InvalidatedBy _
+                | RetainedUntil _
+                | GenerationBound _
+                | Disjoint _
+                | NoSuspendWhileLive _
+                | CrossingRequirement _ -> false)
+
+        if not recovery.AllocationBackingOnly then
+            []
+        else
+            match resultCall recovery value with
+            | Some(_, resultType, relations, _, arguments) when
+                facts.AllocationBackedTypes.Contains resultType
+                && not (describesResult relations)
+                ->
+                arguments
+                |> List.filter (fun argument -> carriesBacking recovery argument.Type)
+                |> List.map (fun argument -> [], argument, [])
+            | Some _
+            | None -> []
+
     let private recoveredAt fallback at =
         match fallback, at with
         | Some _, Some at -> DefinedAt at
         | _ -> RootOrigin
-
-    let private canCarryBorrow (context: BorrowRecoveryFacts) (_: Set<TypeId>) typeId =
-        typeId = context.Builtins.StringView || context.BorrowTypes.Contains typeId
 
     // A pointer read carries the loans of the storage its pointer reaches.
     let private recoverPointerRead (recovery: BorrowValueRecovery) (prefix, selection, at, fallback, visiting) operand =
@@ -1221,8 +1290,9 @@ module internal BorrowRecovery =
             | MirAwait _
             | MirScratchAllocator _ -> None
 
-    let rec internal recoverBorrowValues
+    let rec private recoverValues
         (context: BorrowRecoveryFacts)
+        allocationBackingOnly
         (reportsCall: MirValue -> bool)
         activeFunctions
         (graph: BorrowStoreGraph)
@@ -1233,6 +1303,7 @@ module internal BorrowRecovery =
         let recovery: BorrowValueRecovery =
             { Facts = context
               ReportsCall = reportsCall
+              AllocationBackingOnly = allocationBackingOnly
               ActiveFunctions = activeFunctions
               Graph = graph
               ReadPoint = readPoint
@@ -1273,7 +1344,7 @@ module internal BorrowRecovery =
         let context = recovery.Facts
         let compilerKnownLoan = compilerKnownLoan context.Boundary.Calls.Definitions
         let appendProjections = appendProjections context.Boundary.Calls.Definitions
-        let canCarryBorrow = canCarryBorrow context
+        let canCarryBorrow _ typeId = carriesBacking recovery typeId
         let reportsCall = recovery.ReportsCall
         let found = recovery.Found
 
@@ -1288,7 +1359,8 @@ module internal BorrowRecovery =
         let push (child, prefix, selection) =
             recovery.Pending.Push(child, prefix, selection, at, fallback, visiting)
 
-        let transfers = transferredArguments recovery value
+        let transfers =
+            transferredArguments recovery value @ undescribedBacking recovery value
 
         match compilerKnownLoan value, value.Kind with
         | None, _ when carriesOperationBacking.IsSome ->
@@ -1298,9 +1370,21 @@ module internal BorrowRecovery =
                 | OptionPayloadOperationResult -> OptionSemanticRoles.payloadPath
 
             match appendProjections value.Type path [] with
-            | Some path when selectedCarrier prefix selection path |> Option.isSome ->
-                found.Add(value, prefix, selection, recoveredAt fallback at)
-            | _ -> ()
+            | Some path ->
+                if selectedCarrier prefix selection path |> Option.isSome then
+                    found.Add(value, prefix, selection, recoveredAt fallback at)
+
+                // A retained claim, a weak reference and an upgraded claim name their
+                // source's allocation: the backing recovery follows them into it (G10B).
+                if recovery.AllocationBackingOnly then
+                    MirOperation.valueClassification context.Boundary.Calls.Definitions operatorValue
+                    |> Option.iter (fun usage ->
+                        if startsWith path selection then
+                            push (usage.Operand, prefix, List.skip path.Length selection)
+                        else
+                            selectedCarrier prefix selection path
+                            |> Option.iter (fun prefix -> push (usage.Operand, prefix, [])))
+            | None -> ()
         | _, MirUnary(MirPointerRead, operand) when canCarryBorrow Set.empty value.Type ->
             recoverPointerRead recovery (prefix, selection, at, fallback, visiting) operand
         | _, MirBinary(operand, MirMutableSpanSlice, _) ->
@@ -1477,8 +1561,9 @@ module internal BorrowRecovery =
                                           Type = parameter.Type }
 
                                     let origins =
-                                        recoverBorrowValues
+                                        recoverValues
                                             context
+                                            recovery.AllocationBackingOnly
                                             recovery.ReportsCall
                                             (Set.add target activeFunctions)
                                             calleeGraph
@@ -1533,3 +1618,12 @@ module internal BorrowRecovery =
                             | None -> ()
                     | _ -> ()
             | _ -> ()
+
+    /// The borrow values a root carries at one point (recoverValues).
+    let internal recoverBorrowValues context reportsCall activeFunctions graph at readPoint root =
+        recoverValues context false reportsCall activeFunctions graph at readPoint root
+
+    /// The allocation backing a root carries: as recoverBorrowValues, and an undescribed
+    /// call's result is also followed into its allocation-backed arguments (G10B).
+    let internal recoverAllocationBacking context reportsCall activeFunctions graph at readPoint root =
+        recoverValues context true reportsCall activeFunctions graph at readPoint root

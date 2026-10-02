@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM351|SEM329
+// Source-free twin of g10b-generic-id-claim-escapes: a library generic identity carries the
+// scratch backing of its argument into its result.
+module Main;
+import Lib.{Id};
+struct Counter { Value: i32; }
+func Build(): Shared[Counter]
+{
+    scratch 128 as temp
+    {
+        use state = Shared[Counter].Create(Counter { Value: 42 }, in: temp) catch { _ => panic, };
+        use claim = Id(state.Retain());
+        return take claim;
+    }
+}
+export func Main(): i32 { use kept = Build(); return kept.Get().Value; }

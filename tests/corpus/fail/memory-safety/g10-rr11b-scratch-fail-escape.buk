@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10/g10-rr11b-scratch-fail-escape.buk.
+// A scratch-allocated List leaves the block in a failure payload.
+module Main;
+union Failure { Bad(List[u32]) }
+func Make(): i32 fails Failure
+{
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        fail Failure.Bad(take values);
+    }
+}
+export func Main(): i32 { return Make() catch { _ => 42, }; }

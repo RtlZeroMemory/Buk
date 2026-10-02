@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// A source-free From conformance over OwnedArray[Wrapper[String]]: the projected classifier
+// follows the generic field substitution, the element and String's representation (G10B).
+module Main;
+import Std.Kernel.{From};
+import Std.Memory.Text.{String};
+import Lib.{Report, Wrapper};
+func Convert[T](take values: OwnedArray[Wrapper[String]]): T requires T: From[OwnedArray[Wrapper[String]]]
+{
+    return T.From(take values);
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let values = OwnedArray[Wrapper[String]].Create(1, |index| Wrapper[String] { Value: String.ToOwned("x") catch { _ => trap, } });
+    let r: Report = Convert(take values);
+    return i32.Truncate(r.Lines.Count()) + 41;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
