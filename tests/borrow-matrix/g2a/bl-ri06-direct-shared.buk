@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 42
-// known-failure: internal-error MIR062 IE-17 remainder: the result of the generic Std application `Shared.Get` has no completed result facts when inference reads it; internal on base too (routed to G5)
+// IE-17 remainder, fixed by G2b-2: a Shared owner's Get is a view of the owner's storage for inference (was MIR062).
 module Main;
 struct Cell { Value: i32; }
 func Direct(owner: Shared[Cell]): View[Cell] [relation result = .SharedFrom(owner)] { return owner.Get(); }

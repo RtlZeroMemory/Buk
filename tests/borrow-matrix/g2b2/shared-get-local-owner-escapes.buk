@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM351
+// known-failure: internal-error HIR047 the HIR consumer verification rejects the returned view of a `use` owner ("active cleanup owner escapes return") before the borrow check reports SEM351; infrastructure on base 47123bc3 too (not G2b-2's mechanism; backlog)
+// G2b-2 invalid twin: a view of a local Shared owner's payload is returned past the owner.
+module Main;
+struct Cell { Value: i32; }
+func Make(in storage: Allocator): View[Cell]
+{
+    use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+    return owner.Get();
+}
+export func Main(in storage: Allocator): i32
+{
+    return Make().Value;
+}

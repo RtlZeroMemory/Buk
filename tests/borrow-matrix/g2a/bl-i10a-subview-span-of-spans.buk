@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error MIR062 IE-17 remainder: a generic Std application's result (the span range index) has no completed result facts when inference reads it; internal on base too (routed to G5)
+// IE-17 remainder, fixed by G2b-2: inference reads a checked subslice through its checked operation (was MIR062).
 module Main;
 func Inner(outer: Span[Span[u8]]): Span[u8]
 {
