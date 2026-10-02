@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM329
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-tuple-store-outer.buk.
+// A scratch-allocated List leaves its block inside a tuple stored into an outer local.
+module Main;
+func Measure(in storage: Allocator): i32
+{
+    var first = List[u32].Create(1) catch { _ => panic, };
+    var outside = (take first, 1);
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        outside = (take values, 2);
+    }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

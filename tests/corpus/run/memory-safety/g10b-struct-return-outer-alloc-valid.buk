@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-struct-return-outer-alloc-valid.buk.
+// Control of g10b-struct-return: the returned List is allocated from the caller's allocator
+// inside the scratch block; only a scalar from the scratch list flows into it.
+module Main;
+import Std.Kernel.{Rejected};
+@move_only struct Holder { Items: List[u32]; }
+func Make(in storage: Allocator): Holder
+{
+    scratch 128 as temp
+    {
+        var work = List[u32].Create(4, in: temp) catch { _ => panic, };
+        work.Add(42) catch { _ => panic, };
+        var values = List[u32].Create(4, in: storage) catch { _ => panic, };
+        values.Add(u32.Truncate(work.Count())) catch { _ => panic, };
+        return Holder { Items: take values };
+    }
+}
+export func Main(in storage: Allocator): i32 { let kept = Make(); return i32.Truncate(kept.Items.Count()) + 41; }

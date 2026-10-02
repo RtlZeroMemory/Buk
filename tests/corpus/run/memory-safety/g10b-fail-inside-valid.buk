@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-fail-inside-valid.buk.
+// Control of g10b-fail-holder-escape: the failure carries a scalar; the scratch List is used
+// and dropped inside its block.
+module Main;
+import Std.Kernel.{Rejected};
+union Failure { Bad(u32) }
+func Make(): i32 fails Failure
+{
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        values.Add(42) catch { _ => panic, };
+        if values.Count() == 1 { fail Failure.Bad(42); }
+        return 0;
+    }
+}
+export func Main(): i32 { return Make() catch { .Bad(code) => i32.Truncate(code), }; }

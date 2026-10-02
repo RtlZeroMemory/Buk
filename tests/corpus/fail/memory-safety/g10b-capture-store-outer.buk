@@ -1,0 +1,20 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM329
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-capture-store-outer.buk.
+// A helper captures a scratch-allocated List by take into the closure it returns, and the
+// closure leaves the scratch block.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Capture(take values: List[u32]): func take(): u32 { return [take values] || Head(values.AsSpan()); }
+func Make(): func take(): u32
+{
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        values.Add(42) catch { _ => panic, };
+        return Capture(take values);
+    }
+}
+export func Main(): i32 { let f = Make(); return i32.Truncate(f()); }

@@ -1,0 +1,33 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-interface-claim-outer-valid.buk.
+// Control of g10b-interface-scratch-claim-escapes: the source state comes from the caller's
+// allocator, so the claim obtained through the slot may leave the scratch block.
+module Main;
+struct Counter { Value: i32; }
+interface Source { func Claim(self): Shared[Counter]; }
+@must_drop struct Owner
+{
+    State: Shared[Counter];
+    @cleanup func Close(take self) { self.State.Release(); return; }
+    func Create(take state: Shared[Counter]): Owner { return Owner { State: take state }; }
+}
+conform Owner to Source
+{
+    func Claim(self): Shared[Counter] { return self.State.Retain(); }
+}
+func ClaimThrough[S](source: S): Shared[Counter] requires S: Source { return source.Claim(); }
+func Make(in storage: Allocator): Shared[Counter]
+{
+    scratch 128 as temp
+    {
+        use work = Shared[Counter].Create(Counter { Value: 1 }, in: temp) catch { _ => panic, };
+        let extra = work.Get().Value;
+        use state = Shared[Counter].Create(Counter { Value: 41 + extra }, in: storage) catch { _ => panic, };
+        use owner = Owner.Create(state.Retain());
+        use claim = ClaimThrough(owner);
+        return take claim;
+    }
+}
+export func Main(in storage: Allocator): i32 { use kept = Make(); return kept.Get().Value; }

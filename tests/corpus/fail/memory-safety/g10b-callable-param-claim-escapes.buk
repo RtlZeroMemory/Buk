@@ -1,0 +1,18 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-callable-param-claim-escapes.buk.
+// A scratch-backed Shared claim returned through a callable parameter leaves the block.
+module Main;
+struct Counter { Value: i32; }
+func Through(func work(): Shared[Counter]): Shared[Counter] { return work(); }
+func Build(): Shared[Counter]
+{
+    scratch 128 as temp
+    {
+        use state = Shared[Counter].Create(Counter { Value: 42 }, in: temp) catch { _ => panic, };
+        use claim = Through(|| state.Retain());
+        return take claim;
+    }
+}
+export func Main(): i32 { use kept = Build(); return kept.Get().Value; }
