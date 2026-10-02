@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 9
+// IE-31 consumer: a nested `func change` field passed by change twice; each call writes
+// the captured array (42 + 1 + 1 = 44; 1 + 1 + 44 - 37 = 9).
+module Main;
+struct Holder { F: func change(): u8; }
+struct Outer { H: Holder; }
+func Call(func change f(): u8): u8 { return f(); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var o = Outer { H: Holder { F: || { a[0] = a[0] + 1; return 1; } } };
+    let n = Call(change o.H.F);
+    let m = Call(change o.H.F);
+    return i32.From(n) + i32.From(m) + i32.From(a[0]) - 37;
+}

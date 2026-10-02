@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g1c2/call-result-coerced-panicking.buk (G1C2).
+// IE-39 consumer: the coerced result of a call that may panic arrives on its invoke
+// success edge as the coerced contract.
+module Main;
+func Apply(take body: scoped func take()) { body(); }
+func Wrap(take f: func take(), n: i32): func take()
+{
+    let k = 10 / n;
+    if k > 100 { panic; }
+    return f;
+}
+export func Main(): i32
+{
+    var values: [i32; 2] = [0, 1];
+    Apply(Wrap(|| { values[0] = 41; }, 2));
+    return values[0] + values[1];
+}

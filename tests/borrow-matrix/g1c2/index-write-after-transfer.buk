@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Control of index-write-mustdrop-param: the MustDrop parameter is transferred before
+// the indexed write, so no owner is live across its Panic edge.
+module Main;
+@must_drop struct Token { Value: i32; @cleanup func Close(take self) { return; } }
+func Finish(take token: Token): i32 { use retained = take token; return retained.Value; }
+func FinishThenWrite(change target: [i32; 2], take token: Token): i32
+{
+    let v = Finish(take token);
+    target[0] = 5;
+    return v + target[0];
+}
+export func Main(): i32
+{
+    var values: [i32; 2] = [0, 0];
+    return FinishThenWrite(change values, take Token { Value: 37 });
+}

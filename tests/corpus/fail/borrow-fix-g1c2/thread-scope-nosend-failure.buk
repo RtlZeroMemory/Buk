@@ -1,0 +1,25 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Thread
+// expect-error: SEM297
+// Mirror of tests/borrow-matrix/g1c2/thread-scope-nosend-failure.buk (G1C2).
+// A structured Thread child's failure crosses to the scope's thread, so a failure type
+// that does not prove Send is rejected at the spawn (HIR058 before).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScope, ThreadScopeOutcome};
+@no_send struct Local { Code: i32; }
+func Ignore() { return; }
+func Consume(take outcome: ThreadScopeOutcome[Local]) { use events = outcome.IntoEvents(); return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    Consume(take Scope[Local](1, |scope| {
+        match scope.Spawn(|| Ignore()) {
+            .Started => Ignore(),
+            .NotStarted(failure) => Discard(take failure.Work),
+            .Capacity(failure) => Discard(take failure.Work),
+        };
+    }, in: storage));
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

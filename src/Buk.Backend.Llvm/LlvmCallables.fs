@@ -57,6 +57,29 @@ module internal LlvmCallables =
             builder.BuildStore(physical, storage) |> ignore
             builder.BuildLoad2(llvmType typeId, storage, "ffi_result_bits")
 
+    // A callable value (call result or projected field) coerced to another callable
+    // contract (MIR verifies the contracts satisfy each other; both share one layout)
+    // is read back as that type through memory, as a coerced local load is.
+    let coercedCallable (functionState: FunctionState) (resultType: LLVMTypeRef) (produced: LLVMValueRef) =
+        if
+            produced.TypeOf = resultType
+            || produced.TypeOf.Kind <> LLVMTypeKind.LLVMStructTypeKind
+            || resultType.Kind <> LLVMTypeKind.LLVMStructTypeKind
+        then
+            produced
+        else
+            let elements (typeRef: LLVMTypeRef) =
+                [ for index in 0u .. LLVM.CountStructElementTypes typeRef - 1u ->
+                      LLVM.StructGetTypeAtIndex(typeRef, index) ]
+
+            if elements produced.TypeOf <> elements resultType then
+                invalidOp "LLVM callable coercion between different layouts"
+
+            let builder = functionState.Builder
+            let storage = builder.BuildAlloca(produced.TypeOf, "coerced_callable")
+            builder.BuildStore(produced, storage) |> ignore
+            builder.BuildLoad2(resultType, storage, "coerced_callable_load")
+
     // The physical type of one parameter under its planned passing.
     let physicalParameter (llvmType: TypeId -> LLVMTypeRef) (pointerType: LLVMTypeRef) passing typeId =
         match passing with
@@ -801,6 +824,7 @@ module internal LlvmCallables =
                 )
 
             builder.BuildExtractValue(outcome, 1u, "callable_success")
+            |> coercedCallable functionState (llvmType value.Type)
         | MirCall(target, arguments) ->
             let functionValue, functionType = functions[target]
             let passing = unit.Abi.ParameterPassing[target]
@@ -846,7 +870,9 @@ module internal LlvmCallables =
                 | None, Buk.Semantics.CAbiIgnore -> (llvmType value.Type).Undef
                 | None, Buk.Semantics.CAbiDirect _ -> fromForeign imported.ResultType plan.Return called
                 | _ -> invalidOp "ABI014 invalid foreign return plan"
-            | _ -> builder.BuildCall2(functionType, functionValue, ordered |> List.toArray, "call")
+            | _ ->
+                builder.BuildCall2(functionType, functionValue, ordered |> List.toArray, "call")
+                |> coercedCallable functionState (llvmType value.Type)
         | MirInterfaceCall(subject, interfaceId, target, arguments, _) when erasedInterfaces.ContainsKey subject ->
             let interface' = interfaces[interfaceId]
 

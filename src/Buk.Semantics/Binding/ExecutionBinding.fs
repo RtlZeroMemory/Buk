@@ -502,6 +502,19 @@ module internal ExecutionBinding =
             | BoundAtomicOperation(_, _, values)
             | BoundSumCase(_, _, values)
             | BoundFixedArray values -> many values
+            // Runtime Scope.Spawn runs its closed work to completion inside Spawn
+            // (compiler/borrow-solver.md), so that work must be Direct.
+            | BoundBinary(left, BoundScopeSpawn _, ({ Kind = BoundClosedThunk(work, _, _, _) } as right)) ->
+                if Map.tryFind work publishedExecutions |> Option.exists ((<>) Direct) then
+                    inputs.Errors.Add(
+                        diagnostic
+                            "SEM231"
+                            inputs.Tree
+                            right.Origin
+                            "Runtime Scope.Spawn work runs to completion inside Spawn and cannot suspend"
+                    )
+
+                many [ left; right ]
             | BoundListReserve(left, right, _)
             | BoundBinary(left, _, right)
             | BoundCatch(left, _, right, _) -> many [ left; right ]

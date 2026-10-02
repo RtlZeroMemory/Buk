@@ -1332,7 +1332,9 @@ module internal HirExpressionVerification =
                 | Some(parameterModes, parameterTypes, resultType, declaredFailure), Some parameterRoles when
                     (Map.tryFind target callUnsafeObligations
                      |> Option.exists (fun required -> validUnsafeCall required (HirUnsafeFunction target) expression))
-                    && resultType = expression.Type
+                    // The binder's callable coercion retypes a callable result to the
+                    // contract it flows into, as it does a local.
+                    && (resultType = expression.Type || callableTypeSatisfies expression.Type resultType)
                     && declaredFailureMatches failureType declaredFailure
                     && (match failureType, failure with
                         | None, None -> true
@@ -1396,7 +1398,8 @@ module internal HirExpressionVerification =
                 match Map.tryFind callable.Type typeDefinitions with
                 | Some { Kind = HirCallable contract } when
                     validUnsafeCall contract.UnsafeCallerObligation (HirUnsafeCallable callable.Type) expression
-                    && expression.Type = contract.ResultType
+                    && (expression.Type = contract.ResultType
+                        || callableTypeSatisfies expression.Type contract.ResultType)
                     && declaredFailureMatches failureType contract.FailureType
                     && (match failureType, failure with
                         | None, None -> true
@@ -2928,7 +2931,13 @@ module internal HirExpressionVerification =
                             | HirMutView payload -> payload = fieldType && mutablePlace receiver
                             | _ -> false)
 
-                    if expectedType = Some expression.Type || directBorrow then
+                    // The binder's callable coercion retypes a projected callable field to
+                    // the contract it is passed as (as it does a local and a call result).
+                    if
+                        expectedType = Some expression.Type
+                        || directBorrow
+                        || expectedType |> Option.exists (callableTypeSatisfies expression.Type)
+                    then
                         verifyExpression locals receiver
                     else
                         Error "HIR010 invalid field projection"

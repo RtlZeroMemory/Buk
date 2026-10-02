@@ -1,8 +1,10 @@
 // deps: Std.Kernel, Std.Runtime
-// expect-verdict: reject SEM125|SEM202
-// known-failure: internal-error HIR046 IE-31 open: the binder admits a MustDrop Child live across a panic edge
-// IE-31 (HIR046 before): a Runtime Scope child captures a span of the parent's array,
-// so the parent may not pass the array by change while the child can still read it.
+// expect-verdict: reject SEM231|SEM170
+// IE-31 (HIR046 before): two rejections now (G1C2). The work suspends, and Runtime
+// Scope.Spawn runs its work to completion inside Spawn (SEM231); and WriteThenJoin's
+// indexed write may panic while it owns the MustDrop Child (SEM170, an indexed write
+// is a Panic edge like an indexed read). The Direct respelling is
+// g1c2/runtime-spawn-direct-view-parent-write.
 module Main;
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child, ChildOutcome};
 func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }

@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// IE-31 consumer: a `func take()` field moved out by take into a `scoped func take()`
+// parameter carries the coerced contract (HIR010 before).
+module Main;
+struct Holder { F: func take(); }
+func Apply(take body: scoped func take()) { body(); }
+export func Main(): i32
+{
+    var values: [i32; 2] = [0, 1];
+    let h = Holder { F: || { values[0] = 41; } };
+    Apply(take h.F);
+    return values[0] + values[1];
+}

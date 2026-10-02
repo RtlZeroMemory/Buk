@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// IE-39 consumer: a callable invocation whose result is a `func take()` is passed to a
+// `scoped func take()` parameter (HIR079 before).
+module Main;
+func Apply(take body: scoped func take()) { body(); }
+func Make(): func take() { return || { return; }; }
+export func Main(): i32
+{
+    let mk: func(): func take() = || Make();
+    Apply(mk());
+    return 42;
+}

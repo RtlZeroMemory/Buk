@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g1c2/field-look-coerced.buk (G1C2).
+// IE-31 consumer: a `func(): i32` field read by Look into a callable parameter
+// (HIR010 before).
+module Main;
+struct Holder { F: func(): i32; }
+func Call(func f(): i32): i32 { return f(); }
+export func Main(): i32
+{
+    let v = 41;
+    let h = Holder { F: || v + 1 };
+    return Call(h.F);
+}
