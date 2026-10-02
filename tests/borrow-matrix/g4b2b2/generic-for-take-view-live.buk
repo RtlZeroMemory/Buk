@@ -1,0 +1,14 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// WC-13 (G4B2B-2): an unbounded element type T is not Copy, so each step of `for x in take a` moves an element out; the body releases it and reads the array through a live view (checked once for every T).
+module Main;
+func Eat[T](take t: T) { }
+func Run[T](take a: OwnedArray[T]): i32
+{
+    let v = a.AsSpan();
+    var n = 0;
+    for x in take a { Eat(take x); if v.Count() == 2 { n = n + 2; } }
+    return n;
+}
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32 { return Run(take Make(in: storage)) + 38; }

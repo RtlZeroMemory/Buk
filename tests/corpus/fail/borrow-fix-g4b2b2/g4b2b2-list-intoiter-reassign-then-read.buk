@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b2/list-intoiter-reassign-then-read.buk.
+// WC-13 (G4B2B-2), List twin: the list moved into its consuming iterator is a stable backing move now; reassigning the iterator releases the list's backing, so reading the view after is a use after free.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(42); return l; }
+export func Main(in storage: Allocator): i32
+{
+    var list = Make(in: storage);
+    let v = list.AsSpan();
+    var it = list.IntoIter();
+    var other = Make(in: storage);
+    it = other.IntoIter();
+    return Head(v);
+}

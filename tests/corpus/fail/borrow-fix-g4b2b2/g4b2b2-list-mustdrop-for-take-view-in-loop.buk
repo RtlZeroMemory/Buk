@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b2/list-mustdrop-for-take-view-in-loop.buk.
+// WC-13 (G4B2B-2), List twin of mustdrop-for-take-view-after-next: each step moves a MustDrop element out of the list's backing and the body releases it, then reads the released element through a live view of the list (use after free).
+module Main;
+func First(l: List[i32]): i32 { return match l.AsSpan().GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func Head(sp: Span[List[i32]]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(l) => First(l), }; }
+func Drain(take l: List[i32]): i32 { return First(l); }
+func One(in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(21); return l; }
+func Outer(in storage: Allocator): List[List[i32]] { var l = List[List[i32]].Create(1) catch { _ => trap, }; let one = One(in: storage); l.AddReserved(take one); return l; }
+export func Main(in storage: Allocator): i32
+{
+    var list = Outer(in: storage);
+    let v = list.AsSpan();
+    var sum = 0;
+    for x in take list { sum = sum + Drain(take x) + Head(v) - 21; }
+    return sum + 21;
+}

@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// WC-13 (G4B2B-2) valid control: the view of an array of an unbounded T is read before `for x in take a` moves the elements out, and not after.
+module Main;
+func Eat[T](take t: T) { }
+func Run[T](take a: OwnedArray[T]): i32
+{
+    let v = a.AsSpan();
+    var n = 0;
+    if v.Count() == 2 { n = 2; }
+    for x in take a { Eat(take x); }
+    return n;
+}
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32 { return Run(take Make(in: storage)) + 40; }

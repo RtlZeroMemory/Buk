@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b2/mustdrop-change-pass-next-then-read.buk.
+// WC-13 (G4B2B-2): a callee steps the MustDrop iterator through `change it` and releases the element; the caller then reads the view of the array (use after free).
+module Main;
+func First(l: List[i32]): i32 { return match l.AsSpan().GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func Head(sp: Span[List[i32]]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(l) => First(l), }; }
+func Drain(take l: List[i32]): i32 { return First(l); }
+func One(in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(21); return l; }
+func Make(in storage: Allocator): OwnedArray[List[i32]] { return OwnedArray[List[i32]].Create(2, |i| One(in: storage)) catch { _ => trap, }; }
+func Eat[T](take t: T) { }
+func Step(change it: OwnedArray[List[i32]]): i32 { return match it.Next() { .Some(x) => Drain(take x), .None => 0, }; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = Make(in: storage);
+    let v = arr.AsSpan();
+    var it = arr.IntoIter();
+    let d = Step(change it);
+    let r = Head(v) + d;
+    Eat(take it);
+    return r;
+}

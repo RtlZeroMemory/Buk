@@ -1266,8 +1266,8 @@ module internal BorrowAccesses =
     // each with the array it moves, are the instruction's stable backing moves. Every
     // other move of an array (a call argument, a result, a fixed-array element, a
     // temporary, a captured or viewed owner) moves its backing where it happens. Each
-    // move is (the transfer, the array, the store's root when the move came through a
-    // consuming iterator).
+    // move is (the transfer, the array, (the store's root, whether the move came through
+    // a consuming iterator)).
     let private stableBackingMoves
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (captured: Set<LocalId>)
@@ -1284,6 +1284,16 @@ module internal BorrowAccesses =
                 | MirOwnedArray _ -> true
                 | _ -> false)
 
+        // A List's elements live behind its descriptor too; it moves stably only into
+        // a consuming iterator, whose release this pass follows (a SmallList's inline
+        // elements move with it).
+        let heapList (operand: MirValue) =
+            operand.Type
+            |> hasKind (fun kind ->
+                match kind with
+                | MirList _ -> true
+                | _ -> false)
+
         let viewed (path: (TypeId * FieldId) list) =
             path
             |> List.exists (fun (owner, _) ->
@@ -1294,11 +1304,11 @@ module internal BorrowAccesses =
                     | _ -> false))
 
         let rec moves (root: LocalId) throughIterator (value: MirValue) =
-            let iteratorRoot = if throughIterator then Some root else None
             let continued = moves root throughIterator
 
             match value.Kind with
-            | MirTransfer(true, _, operand) when ownedArray operand -> [ value, operand, iteratorRoot ]
+            | MirTransfer(true, _, operand) when ownedArray operand || (throughIterator && heapList operand) ->
+                [ value, operand, (root, throughIterator) ]
             | MirProduct(_, fields) -> fields |> List.collect (snd >> continued)
             | MirSumCase(_, _, payload) -> payload |> List.collect continued
             | MirOpaquePack(_, nested) -> continued nested
@@ -1306,7 +1316,7 @@ module internal BorrowAccesses =
             // `a.IntoIter()`): the iterator owns the backing until it is released. Its
             // stored value is opaque to stableOwnerSources, so the move is marked: an
             // access that moves, replaces or ends the store's root reaches the array
-            // (addIteratorBackingAccesses, WC-13).
+            // (iteratorBackingAccesses, WC-13). A List moved into one is followed too.
             | MirUnary((MirListIntoIter | MirSmallListIntoIter), nested) -> moves root true nested
             // Not followed: the array moves where the value is evaluated.
             | MirTransfer _
@@ -1976,37 +1986,81 @@ module internal BorrowAccesses =
             addTerminatorAccesses rules pointId terminator terminatorCall
             addInstructionAccesses accessPass scopedInitializers loanUses pointId instruction
 
-    // A consuming iterator owns the backing of the array a store moved into it
-    // (stableBackingMoves), but its stored value is opaque, so no owner resolution
-    // reaches the array (WC-13). Every access other than a read of the store's root
-    // local (a move, an overwrite, a Change pass to a callee, a write, the storage
-    // reclaim of a `for` loop's hidden iterator at the loop exit, its scope end) is
-    // also that access of each array a store of the root moved through an iterator
-    // (every store counts, fail-closed), except at the store that moved that array and
-    // at a compiler-known step of the iterator. Accesses that addStableOwnerAccesses
-    // derived count too (a holder's release resolved to the iterator local).
-    let private addIteratorBackingAccesses (accessPass: AccessPass) stableBackingMoves =
+    // The arrays each iterator root owns (WC-13): the arrays the stores of the root
+    // moved through a consuming iterator (stableBackingMoves), with their points, closed
+    // over the roots they name. The array an iterator was made from may be an iterator
+    // local itself (`it.IntoIter()`, `for x in take it`) or an owner a stable move
+    // filled (a temporary the array was moved into); it owns what that root's stores
+    // moved in (every store counts, fail-closed). A backing reached through a hop keeps
+    // the point of the iterator root's own store, where moving the inner owner is no
+    // release.
+    let private iteratorBackings (accessPass: AccessPass) stableBackingMoves =
         let place = place accessPass.Origins.Boundary.Calls.Definitions
-        let accesses = accessPass.Accesses
 
-        let iteratorBackings =
+        let stores =
             accessPass.Entries
             |> List.collect (fun (pointId, _, instruction, _) ->
                 stableBackingMoves instruction
-                |> List.choose (fun (_, array, iteratorRoot) ->
-                    match iteratorRoot, place [] array with
-                    | Some root, Some array -> Some(root, (pointId, array))
-                    | Some _, None
-                    | None, _ -> None))
+                |> List.choose (fun (_, array, (root, throughIterator)) ->
+                    place [] array
+                    |> Option.map (fun array -> root, (pointId, array, throughIterator))))
             |> List.groupBy fst
-            |> List.map (fun (root, backings) -> root, List.map snd backings)
+            |> List.map (fun (root, moves) -> root, List.map snd moves)
             |> Map.ofList
+
+        let rec close (seen: (PointId * Place) list) pending =
+            match pending with
+            | [] -> List.rev seen
+            | backing :: rest when List.contains backing seen -> close seen rest
+            | (storedAt, array: Place) :: rest ->
+                let further =
+                    Map.tryFind array.Root stores
+                    |> Option.defaultValue []
+                    |> List.map (fun (_, inner, _) -> storedAt, inner)
+
+                close ((storedAt, array) :: seen) (rest @ further)
+
+        stores
+        |> Map.toList
+        |> List.choose (fun (root, moves) ->
+            match moves |> List.filter (fun (_, _, throughIterator) -> throughIterator) with
+            | [] -> None
+            | iterated -> Some(root, close [] (iterated |> List.map (fun (pointId, array, _) -> pointId, array))))
+        |> Map.ofList
+
+    // The compiler-known steps (Next) of the body: the point and stepped root, and
+    // whether the step copies its element out.
+    let private iteratorSteps (accessPass: AccessPass) =
+        let typeDefinitions = accessPass.Origins.Boundary.Calls.Definitions
+        let place = place typeDefinitions
+
+        let elementCopy =
+            isDispositionCopyTypeUnder
+                accessPass.Recovery.Builtins
+                typeDefinitions
+                accessPass.Origins.Boundary.FixedArrays
+                accessPass.Recovery.CopyBound
+
+        // A step that copies its element out leaves the backing as it was; a step that
+        // moves a non-Copy element out (a MustDrop element, an owner) changes it, so
+        // a view of the array must not be read after it (WC-13).
+        let copyingStep (operand: MirValue) =
+            Map.tryFind operand.Type typeDefinitions
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | MirOwnedArray element
+                | MirList element -> elementCopy element
+                | _ -> false)
 
         let rec steppedLocals (value: MirValue) =
             let nested = MirValue.children value |> List.collect steppedLocals
 
             match value.Kind with
-            | MirUnary(MirListNext, operand) -> (place [] operand |> Option.map _.Root |> Option.toList) @ nested
+            | MirUnary(MirListNext, operand) ->
+                (place [] operand
+                 |> Option.map (fun stepped -> stepped.Root, copyingStep operand)
+                 |> Option.toList)
+                @ nested
             | MirConstantParameter _
             | MirScalarConstantRecipe _
             | MirInt32Constant _
@@ -2043,22 +2097,34 @@ module internal BorrowAccesses =
             | MirAwait _
             | MirScratchAllocator _ -> nested
 
-        let iteratorSteps =
-            accessPass.Entries
-            |> List.collect (fun (pointId, _, _, roots) ->
-                roots
-                |> List.collect values
-                |> List.collect steppedLocals
-                |> List.map (fun local -> pointId, local))
-            |> Set.ofList
+        accessPass.Entries
+        |> List.collect (fun (pointId, _, _, roots) ->
+            roots
+            |> List.collect values
+            |> List.collect steppedLocals
+            |> List.map (fun (local, copying) -> (pointId, local), copying))
 
-        // A compiler-known step of the iterator (Next) advances it without releasing
-        // the backing: its write of the root reaches no array.
+    // A consuming iterator owns the backing of the array a store moved into it
+    // (stableBackingMoves), but its stored value is opaque, so no owner resolution
+    // reaches the array (WC-13). Every access of the batch other than a read of an
+    // iterator root (a move, an overwrite, a Change pass to a callee, a write, the
+    // storage reclaim of a `for` loop's hidden iterator at the loop exit, its scope
+    // end) is also that access of each array the root owns (every store counts,
+    // fail-closed), except at the store that moved that array and at a copying step.
+    let private iteratorBackingAccesses
+        (backings: Map<LocalId, (PointId * Place) list>)
+        (steps: ((PointId * LocalId) * bool) list)
+        (batch: Access list)
+        =
+        let copyingSteps = steps |> List.filter snd |> List.map fst |> Set.ofList
+
+        // A compiler-known step of the iterator (Next) that copies its element advances
+        // it without releasing the backing: its write of the root reaches no array.
         let releasesBacking (access: Access) =
             match access.Kind with
             | ReadAccess -> false
             | WriteAccess
-            | WriteThroughAccess _ -> not (iteratorSteps.Contains((access.Point, access.Place.Root)))
+            | WriteThroughAccess _ -> not (copyingSteps.Contains((access.Point, access.Place.Root)))
             | MoveAccess
             | InvalidateAccess
             | ScopeEndAccess
@@ -2066,15 +2132,32 @@ module internal BorrowAccesses =
             | RewindAccess
             | ReleaseAccess -> true
 
-        if not iteratorBackings.IsEmpty then
-            for access in accesses |> Seq.toList do
-                match Map.tryFind access.Place.Root iteratorBackings with
-                | Some backings when releasesBacking access ->
-                    for storedAt, array in backings do
-                        if storedAt <> access.Point then
-                            accesses.Add { access with Place = array }
-                | Some _
-                | None -> ()
+        batch
+        |> List.collect (fun access ->
+            match Map.tryFind access.Place.Root backings with
+            | Some owned when releasesBacking access ->
+                owned
+                |> List.filter (fun (storedAt, _) -> storedAt <> access.Point)
+                |> List.map (fun (_, array) -> { access with Place = array })
+            | Some _
+            | None -> [])
+
+    // A step that moves its element out (a MustDrop element, an owner) moves out of
+    // the backing: no loan of the array's elements may be live across it (WC-13).
+    let private movingStepAccesses
+        (backings: Map<LocalId, (PointId * Place) list>)
+        (steps: ((PointId * LocalId) * bool) list)
+        =
+        steps
+        |> List.filter (snd >> not)
+        |> List.collect (fun ((pointId, local), _) ->
+            Map.tryFind local backings
+            |> Option.defaultValue []
+            |> List.filter (fun (storedAt, _) -> storedAt <> pointId)
+            |> List.map (fun (_, array) ->
+                { Point = pointId
+                  Place = array
+                  Kind = MoveAccess }))
 
     // An access of a stable owner also accesses the owned sources it reaches; a move
     // of a claim's only source releases that claim's shared backing. The payload an
@@ -2171,7 +2254,15 @@ module internal BorrowAccesses =
                                 accesses.Add { access with Place = source }
             | None -> ()
 
-        addIteratorBackingAccesses accessPass stableBackingMoves
+        // An iterator root's accesses, those derived above included (a holder's release
+        // resolved to the iterator local), reach the arrays it owns (WC-13).
+        let backings = iteratorBackings accessPass stableBackingMoves
+
+        if not backings.IsEmpty then
+            let steps = iteratorSteps accessPass
+            accesses.AddRange(movingStepAccesses backings steps)
+            accesses.AddRange(iteratorBackingAccesses backings steps (accesses |> Seq.toList))
+
         sharedBackingReleases
 
     let private crossingEvidence (accessPass: AccessPass) =

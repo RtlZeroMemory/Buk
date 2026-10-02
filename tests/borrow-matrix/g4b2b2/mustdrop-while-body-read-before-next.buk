@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// WC-13 (G4B2B-2): the view of the MustDrop array is read in the loop body before Next; from the second pass on it reads an element the previous Next moved out and Drain released (use after free).
+module Main;
+func First(l: List[i32]): i32 { return match l.AsSpan().GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func Head(sp: Span[List[i32]]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(l) => First(l), }; }
+func Drain(take l: List[i32]): i32 { return First(l); }
+func One(in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(21); return l; }
+func Make(in storage: Allocator): OwnedArray[List[i32]] { return OwnedArray[List[i32]].Create(2, |i| One(in: storage)) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = Make(in: storage);
+    let v = arr.AsSpan();
+    var it = arr.IntoIter();
+    var sum = 0;
+    var go = true;
+    while go { sum = Head(v); go = match it.Next() { .Some(x) => Drain(take x) == 21, .None => false, }; }
+    return sum + 21;
+}

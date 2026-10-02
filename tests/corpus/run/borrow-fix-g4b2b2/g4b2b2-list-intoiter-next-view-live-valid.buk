@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b2/list-intoiter-next-view-live-valid.buk.
+// WC-13 (G4B2B-2) valid control, List twin: the list's iterator copies i32 elements out and still owns the backing when the view is read; it is consumed after the last read.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(42); return l; }
+func Eat[T](take t: T) { }
+export func Main(in storage: Allocator): i32
+{
+    var list = Make(in: storage);
+    let v = list.AsSpan();
+    var it = list.IntoIter();
+    let first = match it.Next() { .Some(x) => x, .None => 0, };
+    let r = Head(v) + first - 42;
+    Eat(take it);
+    return r;
+}

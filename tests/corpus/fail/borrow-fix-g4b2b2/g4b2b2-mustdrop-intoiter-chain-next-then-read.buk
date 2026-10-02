@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b2/mustdrop-intoiter-chain-next-then-read.buk.
+// WC-13 (G4B2B-2): a MustDrop array behind a chained iterator (`it2 = it.IntoIter()`); it2.Next moves an element out, Drain releases it, then the view of the array is read (use after free).
+module Main;
+func First(l: List[i32]): i32 { return match l.AsSpan().GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func Head(sp: Span[List[i32]]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(l) => First(l), }; }
+func Drain(take l: List[i32]): i32 { return First(l); }
+func One(in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(21); return l; }
+func Make(in storage: Allocator): OwnedArray[List[i32]] { return OwnedArray[List[i32]].Create(2, |i| One(in: storage)) catch { _ => trap, }; }
+func Eat[T](take t: T) { }
+export func Main(in storage: Allocator): i32
+{
+    var arr = Make(in: storage);
+    let v = arr.AsSpan();
+    var it = arr.IntoIter();
+    var it2 = it.IntoIter();
+    let d = match it2.Next() { .Some(x) => Drain(take x), .None => 0, };
+    let r = Head(v) + d;
+    Eat(take it2);
+    return r;
+}
