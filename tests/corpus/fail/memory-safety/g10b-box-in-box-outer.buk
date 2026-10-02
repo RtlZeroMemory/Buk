@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-box-in-box-outer.buk.
+// A scratch-allocated OwnedArray moves into a List declared outside the block (the name
+// predates SEM150 for Box payloads holding storage, so the owner is an OwnedArray).
+module Main;
+import Std.Kernel.{Rejected};
+func Measure(in storage: Allocator): i32
+{
+    var kept = List[OwnedArray[u8]].Create(1) catch { _ => panic, };
+    scratch 128 as temp
+    {
+        let inner = OwnedArray[u8].Create(2, |index| 1, in: temp) catch { _ => panic, };
+        kept.Add(take inner) catch { _ => panic, };
+    }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

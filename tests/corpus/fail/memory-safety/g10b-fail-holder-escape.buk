@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-fail-holder-escape.buk.
+// A scratch-allocated List leaves its block inside a struct carried by a failure payload.
+module Main;
+@move_only struct Holder { Items: List[u32]; }
+union Failure { Bad(Holder) }
+func Make(): i32 fails Failure
+{
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        fail Failure.Bad(Holder { Items: take values });
+    }
+}
+export func Main(): i32 { return Make() catch { _ => 42, }; }
