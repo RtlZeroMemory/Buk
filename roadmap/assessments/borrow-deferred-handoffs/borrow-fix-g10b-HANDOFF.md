@@ -1,88 +1,81 @@
-# BORROW-FIX-G10B hand-off (2026-10-02, writer 1)
+# BORROW-FIX-G10B hand-off (2026-10-02, writer 2)
 
-Branch `slice/borrow-fix-g10b`, worktree `F:\Buk-worktrees\borrow-fix-g10b`, base
-origin/main `63ddeb94`. Stopped at the context budget at a buildable WIP commit. Scratch:
-`F:\Buk-worktrees\borrow-fix-g10b-scratch\` (base compiler copy in `base-bukc\`, taken
-before the first compiler edit; run directories `run-*`).
+Branch `slice/borrow-fix-g10b`, worktree `F:\Buk-worktrees\borrow-fix-g10b`, base origin/main
+`63ddeb94`. Writer 2 stopped at its token budget (300k) at a buildable WIP commit. Scratch:
+`F:\Buk-worktrees\borrow-fix-g10b-scratch\` (base compiler `base-bukc\`, probe helpers
+`probe.ps1` / `dbg.ps1`, corpus-mirror generator `mirror.py`, Std `.bki` scripts `bki-hash.sh`
+with `stdall\`; run directories `run-w2-*`).
 
-## State of each item
+## BLOCKER found first (fix before anything else)
 
-1. **RR-11 retention (`g10-rr11b-scratch-list-retained-outer`)**: FIXED (now SEM202);
-   mark removed. Change: one gate `BorrowRecovery.canCarryLoan` = StringView or
-   `BorrowTypes` or the new `BorrowRecoveryFacts.AllocationBackedTypes`
-   (`RelationCatalog.AllocationBackedTypes`, set in `MirBorrow.fs`). Recovery
-   (`canCarryBorrow` in BorrowRecovery), `changedCapturePlaces`, BorrowForwarding's
-   `canCarryBorrow`, and `BorrowIssue.callRetentions.canHold` read it.
-   `BorrowForwarding.callDropsProvenance` keeps the view-only predicate (local, commented):
-   widening it made MIR061 "borrowed argument forwarding is not yet admitted" for
-   `T.From(take list)` in generic code (g10b-sf-from-take-* cases); now gone.
-   Precision of the widening is NOT yet measured (no corpus, smoke or snapshot run on it).
-2. **Caller default for slot / callable / template application** (`g10b-interface-scratch-claim-escapes`,
-   `g10b-local-callable-claim-escapes`, `g10b-callable-param-claim-escapes`,
-   `g10b-generic-id-claim-escapes`, `g10b-sf-generic-id-claim-escapes`): still wrong code.
-   Not started. Starting point: `MirRelationInference.undescribedIndependent` (about line 479)
-   and the caller's recovery through `BorrowRecovery.transferredArguments` /
-   `BorrowCalls.resultTransfers` (a call's result recovers into its transfer arguments).
-   Do NOT model it as BackedBy of a Look argument (that would lend the owner's storage and
-   falsely reject `g10b-interface-claim-outer-valid`); the default must carry only the
-   arguments' allocation backing.
-3. **Projected HoldsNoView (`g10r-sf-from-take-string`)**: FIXED (accept 42), mark removed.
-   `BorrowTypeView` is now generic (`BorrowTypeView<'Type>`); the walk moved to
-   `BorrowClassifier.mayHoldViewOver` (SemanticModel.fs), `create` uses it; new
-   `ProjectionConformanceVerify.projectedHoldsNoView` reads stable keys under generic
-   substitution (fail-closed for everything it cannot place) and feeds
-   `RelationDescriptor.refines`. New sf cases `g10b-sf-from-take-list-u8`,
-   `g10b-sf-from-take-generic-wrapper`. Missing: a focused F# test with projected
-   negatives (List[Span], view struct, generic, callable) whose result changes if the
-   predicate is replaced by constant false.
-4. **G10R2 generic closure probes**: `g10b-generic-closure-scalar` (and sf twins) still
-   internal MIR061 "scratch backing source is not resolved at this result" (also on base).
-   `g10b-generic-closure-owner` is SEM150 on base and now (ok). Not analysed: decide
-   allocation backing (`BorrowIssue.scratchAllocatorOwners`, the `in storage` of a generic
-   `Box[T].Create(run())` with T a scalar) or mark for G5.
-5. **SEM329 retirement**: not started. Note `g10b-option-store-inner-valid` is a NEW binder
-   false rejection (SEM329 on an Option declared inside the scratch and assigned
-   `.Some(take values)`); keep it unmarked-failing until retirement or mark it.
+The branch breaks Std: the Std-wide build (`bash bki-hash.sh <label> <bukc> stdall`) passes with
+the base compiler (`bki-base1`) and FAILS with the candidate (`bki-cand1/build.log`):
+`lib/Std.Runtime/src/runtime.buk:1228` `Channel.Create` SEM351, an unauthenticated
+`ExclusiveLoan` of local 893 carried by local 482 at the return of `ChannelEndpoints`. It is NOT
+caused by writer 2's changes: it persists with the backing-only recovery switched off and with the
+retention-holder change reverted. Cause (hypothesis, not proven): writer 1's widened
+`BorrowRecovery.canCarryLoan` (AllocationBackedTypes) makes the GENERAL recovery/forwarding treat an
+allocation-backed aggregate (`ChannelControl[T]`, which holds a raw `Slots` pointer from
+`slots.StablePointer()` and the `OwnedArray` `Storage`) as a view carrier, so the exclusive loan
+behind the raw pointer travels through `Shared.Create(take control)` / `Retain` into the result.
+Direction: allocation-backed carriers should carry only allocation backing loans in the general
+recovery (or the widened gate should apply only where backing loans are issued and forwarded). Every
+program that imports Std.Runtime fails today, so no corpus, smoke or snapshot run is meaningful
+until this is fixed. Reproduce: `bash F:/Buk-worktrees/borrow-fix-g10b-scratch/bki-hash.sh candN
+<candidate bukc.exe> F:/Buk-worktrees/borrow-fix-g10b-scratch/stdall`.
 
-Still wrong code on the candidate (all also on base): `g10-rr11b-scratch-fail-escape`,
-`g10b-fail-holder-escape` (failure payload), `g10-rr11b-scratch-helper-store-change-param`
-and `g10b-sf-helper-store-change-param` (Take into a Change parameter: needs the inferred
-"target retains storage" fact, then remove `BorrowForwarding.unretained`'s
-`parameterAllocationBacking` exemption; see PLAN item 2 in
-`F:\Buk-worktrees\coord-20261001\g10b-preparation\PLAN.md`).
+## State of each item (verdicts from direct matrix runs `run-w2-3`..`run-w2-7`)
 
-## Cases added (tests/borrow-matrix/g10b/, none in tests/corpus yet)
+1. RR-11 retention (`g10-rr11b-scratch-list-retained-outer`): SEM202 (writer 1). Mark removed.
+2. Caller default (slot, callable value, callable parameter, template application): FIXED in the
+   scratch backing recovery only. `BorrowRecovery.recoverAllocationBacking` (used by
+   `BorrowIssue.issueScratchBackingLoans`) sets `AllocationBackingOnly`; then
+   (a) `undescribedBacking`: a call whose contract states no result fact other than `Owned` (the EL1
+   reading reads a no-view result as owned) and whose result type is allocation-backed is followed
+   into every argument that can carry backing, a callable value included (its closure captures);
+   (b) operation backing (`Retain`, `Downgrade`, `Upgrade`) is followed into its operand;
+   (c) callable types are recovery carriers (`carriesBacking`). No argument storage is lent, so
+   `g10b-interface-claim-outer-valid` stays accepted. Now ok: interface-scratch-claim-escapes (mark
+   removed), local-callable, callable-param, generic-id, sf-generic-id; valid neighbours ok. Direct
+   `shared.Retain()` returned from a scratch block was ALSO wrong code (base too); now SEM351
+   (`g10b-retain-claim-escapes`).
+3. Failure payload: FIXED. `BorrowExports.authenticateFailureBacking`: a failure value that holds no
+   view but is allocation-backed (`canCarryLoan`) and carries an allocation backing loan of a
+   non-parameter local (a scratch owner) is SEM351. `g10-rr11b-scratch-fail-escape` (mark removed)
+   and `g10b-fail-holder-escape` ok.
+4. Take into a Change parameter: FIXED for a local scratch: `MirSummaryScheduler.RetentionHolders`
+   now includes `AllocationBackedTypes`, so a body that stores a Take owner into a Change parameter
+   states the retention. `g10-rr11b-scratch-helper-store-change-param` (mark removed) and
+   `g10b-sf-helper-store-change-param` reject. NOT done: the allocator-parameter half (the
+   "target retains storage" fact, then removing `BorrowForwarding.unretained`'s
+   `parameterAllocationBacking` exemption): new case `g10b-param-allocator-store-change-param`
+   carries a `known-failure: wrong-code` mark naming G10B2. This retention change alters Std `.bki`
+   relations (Std.Memory `StringMap.Add` gains `backed|r|p0,p1`, loses `backed|r|p1`, seen before the
+   Std.Runtime failure stopped the compare): classify after the blocker is fixed.
+5. Generic closure probes (`g10b-generic-closure-scalar`, sf twins): internal MIR061 "scratch
+   backing source is not resolved", same on base. Debug: `scratchAllocatorOwners` is asked for an
+   allocator local (`LocalId 19/33`, a `Look` pass) at a point of another graph (recovery crossed
+   into a callee or application body). Not inside the backing rule itself: route to G5 and mark
+   (`known-failure: internal-error MIR061 ... (G5)`), not yet marked.
+6. SEM329 retirement and `g10b-option-store-inner-valid` (binder false rejection): G10B2, not
+   started (see the backlog's first two lines).
 
-Rejections: option/field/tuple/struct store outer, box-in-box-outer (OwnedArray into List),
-helper-wrap-store-outer, struct-return, option-return, smalllist-add-outer,
-ownedarray-set-outer, add-outer-loop, nested-scratch-add-outer, shared-create-outer-store,
-fail-holder-escape, local-callable / callable-param / generic-id claim escapes,
-capture-store-outer, sf-helper-store-change-param, sf-generic-id-claim-escapes,
-sf-wrap-store-outer. Valid neighbours: option-store-inner, field-store-default,
-helper-wrap-inner, struct-return-outer-alloc, add-outer-default, nested-scratch-add,
-fail-inside, local-callable-claim-inside, generic-id-outer, interface-claim-outer,
-sf-helper-store-inner, sf-from-take-list-u8, sf-from-take-generic-wrapper, generic-closure
-scalar/owner and sf twins. Several were repaired after the first run (imports, SEM151,
-SEM150, SEM166, SEM321); the last four edits (struct-return-outer-alloc, ownedarray-set,
-box-in-box, capture-store) have not been rerun. Expected codes are `SEM351|SEM329|SEM202`
-so they survive the binder retirement. No `known-failure` marks were added yet: before
-landing, mark every still-failing new case.
+## New cases this run (tests/borrow-matrix/g10b/)
 
-## Runs so far
+`g10b-fail-param-storage-valid`, `g10b-retain-claim-escapes`, `g10b-retain-claim-outer-valid`,
+`g10b-downgrade-weak-escapes`, `g10b-upgrade-claim-escapes`, `g10b-callable-param-claim-outer-valid`,
+`g10b-helper-store-change-param-default-valid`, `g10b-param-allocator-store-change-param` (marked).
+The last six are not yet run. Base supplement snapshot of `tests/borrow-matrix/g10b` with
+`base-bukc` NOT yet taken (the old `snap-base` read broken early versions).
 
-- Build green at the WIP commit.
-- Base snapshot of the shared scope (tests/borrow-matrix + the three probe directories)
-  with the base compiler copy was started in the background through the gate:
-  output `F:\Buk-worktrees\borrow-fix-g10b-scratch\snap-base\snapshot.json` (it read the
-  first, partly broken versions of the g10b cases; re-snapshot `tests/borrow-matrix/g10b`
-  with `-Bukc ...\base-bukc\bukc.exe` as a base supplement).
-- Last candidate run on 18 key cases: `run-g10b-4\report.md`.
-- Not run: corpus, smoke set, ArchitectureGate, store run, after snapshot/compare, format,
-  reviews.
+## Remaining steps
 
-## Found outside the slice (backlog)
-
-- HIR004 infrastructure ("ConsumerVerification HIR004 malformed statement") on base and
-  candidate for `use state = Shared[Counter].Create(Counter { Value: 41 + work.Get().Value }, in: storage)`
-  inside a scratch block after `use work = Shared[...].Create(..., in: temp)`; copies in
-  `F:\Buk-worktrees\borrow-fix-g10b-scratch\run-base-hir004\cases\`.
+1. Fix the Std.Runtime blocker; rerun the Std build and the `.bki` section compare
+   (`bki-extract.py` / `bki-sections.py` in `F:\Buk-worktrees\relation-ice-001-scratch\`).
+2. Run g10, g10b (gate; a run `run-w2-8` was queued on an intermediate binary: ignore it); mark
+   every still-failing case (generic-closure -> G5; option-store-inner-valid -> G10B2; any other).
+3. Corpus mirrors: `python mirror.py <results.json> F:/Buk-worktrees/borrow-fix-g10b/tests/corpus
+   <names...>` (writes only new files, only ok file cases).
+4. Ladder: corpus, smoke set (all notes' additions incl. ScratchStorage), ArchitectureGate, store run
+   (0 stale marks), format; base supplement + after snapshot + compare; list every lost acceptance.
+5. One review round, land, update the G10B row (and add G10B2) and RR-11's row.
