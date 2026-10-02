@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// RR-20 neighbour: the slot's result keeps only what self carried; an implementation that
+// returns a view of self's own storage (which dies with the taken receiver) is rejected.
+module Main;
+interface IntoSpan { func Into(take self): Span[u8] [backed_by(result, self)]; }
+struct Own { A: [u8; 4]; }
+conform Own to IntoSpan { func Into(take self): Span[u8] { return self.A.AsSpan(); } }
+export func Main(): i32 { return 42; }

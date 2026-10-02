@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g6b/rr20-take-self-slot-default-reading.buk (G6B).
+// RR-20 respelling: without the annotation the default reading backs the result by the
+// Take receiver, so the bodyless slot needs no fact.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+interface IntoSpan { func Into(take self): Span[u8]; }
+struct Bytes { S: Span[u8]; }
+conform Bytes to IntoSpan { func Into(take self): Span[u8] { return self.S; } }
+func Unwrap[T](take t: T): i32 requires T: IntoSpan { return i32.From(Head(t.Into())); }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    return Unwrap(Bytes { S: a.AsSpan() });
+}

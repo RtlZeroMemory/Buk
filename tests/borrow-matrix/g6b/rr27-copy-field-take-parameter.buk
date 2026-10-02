@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// RR-27: i32.From(h.X) of a Copy u8 field of a change parameter passes a copy, not a
+// field move.
+module Main;
+struct H { X: u8; Y: u8; }
+func F(change h: H): i32 { h.Y = 1; return i32.From(h.X); }
+export func Main(): i32
+{
+    var h = H { X: 42, Y: 0 };
+    return F(change h);
+}

@@ -215,3 +215,10 @@ module internal RangeBinding =
                           End = finish
                           Inclusive = inclusive
                           Range = item.Range }))
+
+    // A bracket expression with one range item builds a slice (a fresh view value),
+    // not an element place.
+    let isSliceSyntax (syntax: ExpressionSyntax) =
+        match syntax with
+        | BracketExpression(_, [ item ], _) -> (topLevelRangeOperator item.Tokens).IsSome
+        | _ -> false

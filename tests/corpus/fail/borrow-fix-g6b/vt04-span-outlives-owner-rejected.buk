@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g6b/vt04-span-outlives-owner-rejected.buk (G6B).
+// FR-13 neighbour: the span from `state.Bytes.AsMutableSpan()` borrows the field in
+// place, so consuming the owner while the span is live is rejected.
+module Main;
+struct State { Bytes: OwnedArray[u8]; }
+func Drop(take state: State) { }
+func Put(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(1); } }
+export func Main(in storage: Allocator): i32
+{
+    var state = State { Bytes: OwnedArray[u8].Create(4, |i| 0) catch { _ => panic, } };
+    let m = state.Bytes.AsMutableSpan();
+    Drop(take state);
+    Put(m);
+    return 42;
+}

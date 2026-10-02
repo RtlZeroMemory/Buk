@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// OOS-02 respelling: the access contract after a failure type parses as the effects too.
+// (A Look ceiling here is SEM201 for any fallible Change-parameter function: backlog.)
+module Main;
+enum E { Bad }
+func F(change p: [u8; 4]): i32 fails E [access change p]
+{
+    if p[1] == 0 { fail E.Bad; }
+    return i32.From(p[0]);
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    return F(change a) catch { _ => 1, };
+}

@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// FR-12: `for v in take (values)` consumes the grouped owner exactly as `take values`;
+// the sum proves both items were iterated.
+module Main;
+import Std.Kernel.{Rejected};
+func Sum(take values: List[u32]): i32
+{
+    var n: u32 = 0;
+    for v in take (values) { n = n + v; }
+    return i32.Truncate(n);
+}
+export func Main(in storage: Allocator): i32
+{
+    var l = List[u32].Create(2) catch { _ => panic, };
+    l.Add(40) catch { _ => panic, };
+    l.Add(2) catch { _ => panic, };
+    return Sum(take l);
+}

@@ -2816,8 +2816,9 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``interface result reading implies only surviving sources``() =
-        // EL1 rule 1: a take receiver is destroyed by the call, so the only source that
-        // survives is the parameter, and the slot reads as shared from it.
+        // EL1 with BA1 (RR-20): a take receiver is destroyed by the call, so it lends
+        // nothing; the slot reads as shared from the parameter, and its result is backed
+        // by the parameter and by what the taken receiver carried (a transfer source).
         let context = Helpers.semanticContext ()
         Helpers.builtins context |> ignore
 
@@ -2833,7 +2834,9 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
         let source = { Root = ParameterRoot 0; Path = [] }
 
         Assert.Equal(
-            RelationDescriptor.create [ SharedBorrow(result, [ source ]); BackedBy(result, [ source ]) ]
+            RelationDescriptor.create
+                [ SharedBorrow(result, [ source ])
+                  BackedBy(result, [ { Root = ReceiverRoot; Path = [] }; source ]) ]
             |> Helpers.get,
             (List.exactlyOne interface'.Methods).Relations
         )

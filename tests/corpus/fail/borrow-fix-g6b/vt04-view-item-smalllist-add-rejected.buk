@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g6b/vt04-view-item-smalllist-add-rejected.buk (G6B).
+// FR-13 neighbour (PlaceBinding.mutableReceiver): a SmallList field of a View item rebound by var
+// cannot be added to (base: internal HIR041).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+struct State { L: SmallList[i32, 4]; }
+func Touch(states: Span[State]) { for x in states { var y = x; y.L.Add(1) catch { _ => panic, }; } }
+export func Main(): i32 { let states: [State; 1] = [State { L: SmallList[i32, 4].Create() }]; Touch(states.AsSpan()); return 42; }

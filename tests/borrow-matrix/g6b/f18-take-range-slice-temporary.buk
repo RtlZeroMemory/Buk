@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// FR-11 (the probe gains the Range import a bounded slice needs): `take` of a range slice passes the fresh view the slice builds; only an element
+// index is a move out of its owner.
+module Main;
+import Std.Kernel.{Range};
+func Eat(take s: Span[u8]): i32 { return i32.Truncate(s.Count()); }
+export func Main(): i32
+{
+    let a: [u8; 4] = [1; 4];
+    return Eat(take a.AsSpan()[0..2]) + 40;
+}

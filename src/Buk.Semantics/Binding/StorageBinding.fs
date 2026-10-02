@@ -657,8 +657,8 @@ module internal StorageBinding =
         match definition |> Option.map _.Kind, name with
         | Some(SpanType _), ("Count" | "AsPointer")
         | Some(MutableSpanType _), ("Count" | "AsSpan" | "Iter" | "AsPointer")
-        | Some(ListType _), ("Count" | "Capacity" | "AsSpan" | "Iter")
-        | Some(OwnedArrayType _), ("Count" | "AsSpan" | "Iter")
+        | Some(ListType _), ("Count" | "Capacity" | "AsSpan" | "Iter" | "AsMutableSpan" | "Mut")
+        | Some(OwnedArrayType _), ("Count" | "AsSpan" | "Iter" | "AsMutableSpan" | "Mut")
         | Some(SmallListType _), ("Count" | "Capacity" | "Clear" | "AsSpan" | "Iter" | "AsMutableSpan" | "Mut") ->
             tryLocalUnary builtins tree range mutableReceiver definition name
         | _ -> None
@@ -729,7 +729,7 @@ module internal StorageBinding =
     // request consuming iteration and to inspect the payload cleanup obligation.
     let iterableSource =
         function
-        | PassingExpression(Take, value, _) -> value
+        | PassingExpression(Take, value, _) -> ungroupPlace value
         | source -> source
 
     // Build the existing Iterator/Next/Some control expansion from completed

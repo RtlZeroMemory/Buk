@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// FR-13 valid twin: fields of a Change parameter stay mutable receivers; the result
+// observes the span write (20), the cleared-then-added SmallList (20, count 1).
+module Main;
+import Std.Kernel.{CapacityError, Rejected};
+struct State { A: [u8; 4]; L: SmallList[i32, 4]; }
+func Put(s: MutableSpan[u8]) { unsafe "i" { s.AsPointer().Offset(0).Write(20); } }
+func Touch(change s: State) { Put(s.A.AsMutableSpan()); s.L.Clear(); s.L.Add(20) catch { _ => panic, }; }
+export func Main(): i32
+{
+    var s = State { A: [1; 4], L: SmallList[i32, 4].Create() };
+    s.L.Add(7) catch { _ => panic, };
+    Touch(change s);
+    let x = match s.L.AsSpan().GetChecked(0) { .None => 0, .Some(v) => v, };
+    return i32.From(s.A[0]) + x + i32.Truncate(s.L.Count()) + 1;
+}

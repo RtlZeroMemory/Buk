@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 17:5
+// Mirror of tests/borrow-matrix/g6b/rr27-copy-view-field-backing-rejected.buk (G6B).
+// RR-27 neighbour: the copy of a Copy Span field keeps its backing, so writing the array
+// while the returned span is live is rejected.
+module Main;
+struct H { S: Span[u8]; }
+func Keep(take s: Span[u8]): Span[u8] { return s; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let h = H { S: a.AsSpan() };
+    let s = Keep(h.S);
+    a[0] = 1;
+    return i32.From(Head(s));
+}

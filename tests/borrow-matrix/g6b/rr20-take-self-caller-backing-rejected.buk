@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// RR-20 neighbour: a take-self slot result stays backed by what self carried, so the
+// caller cannot write the array while the result is live.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+interface IntoSpan { func Into(take self): Span[u8]; }
+struct Bytes { S: Span[u8]; }
+conform Bytes to IntoSpan { func Into(take self): Span[u8] { return self.S; } }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Bytes { S: a.AsSpan() };
+    let s = b.Into();
+    a[0] = 1;
+    return i32.From(Head(s));
+}

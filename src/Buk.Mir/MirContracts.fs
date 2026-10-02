@@ -19,7 +19,12 @@ type internal MirDispatchFacts =
       Calls: MirCallFacts
       Substitution: MirSubstitutionCatalog
       OpaqueTypes: Map<TypeId, TypeId>
-      InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod> }
+      InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
+      // Bodies whose relation contract P3 did not produce: the export check
+      // (BorrowExports) rejects each with its located source error (SEM351, SEM358)
+      // or MIR062, so the conformance relation leg compares only produced contracts,
+      // as P6's refinement check does (MirSummaryScheduler.refinementViolations).
+      UnavailableRelations: Set<FunctionId> }
 
 // These results preserve eager metadata-check order; the coordinator alone selects
 // the first diagnostic after all original fact-building steps have completed.
@@ -1116,31 +1121,32 @@ module internal MirContracts =
                             | Transferred typeId -> Transferred(substituteType substitution typeId)
                             | value -> value))
                 )
-             || (effectiveMethodRelations associated method'
-                 |> Option.bind (fun expected ->
-                     match Map.tryFind target functionsById with
-                     | Some targetFunction when method'.HasReceiver && not targetFunction.HasReceiver ->
-                         RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
-                     | _ -> Some expected)
-                 |> Option.forall (fun expected ->
-                     // Map's default moves take-self into MapIterator.Source. That
-                     // Owned fact is inferred on the specialized body; the generic
-                     // slot cannot name the field. Empty slot relations still admit
-                     // those extras. Declared slot relations stay exact.
-                     not (RelationDescriptor.relations expected).IsEmpty
-                     && (Map.tryFind target functionRelations
-                         |> Option.exists (
-                             RelationDescriptor.refines
-                                 (BoundarySignature.create
-                                     (method'.HasReceiver
-                                      && (Map.tryFind target functionsById
-                                          |> Option.forall (fun targetFunction -> targetFunction.HasReceiver)))
-                                     None
-                                     method'.ParameterModes)
-                                 (targetHoldsNoView target)
-                                 expected
-                         )
-                         |> not)))
+             || (not (facts.UnavailableRelations.Contains target)
+                 && effectiveMethodRelations associated method'
+                    |> Option.bind (fun expected ->
+                        match Map.tryFind target functionsById with
+                        | Some targetFunction when method'.HasReceiver && not targetFunction.HasReceiver ->
+                            RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
+                        | _ -> Some expected)
+                    |> Option.forall (fun expected ->
+                        // Map's default moves take-self into MapIterator.Source. That
+                        // Owned fact is inferred on the specialized body; the generic
+                        // slot cannot name the field. Empty slot relations still admit
+                        // those extras. Declared slot relations stay exact.
+                        not (RelationDescriptor.relations expected).IsEmpty
+                        && (Map.tryFind target functionRelations
+                            |> Option.exists (
+                                RelationDescriptor.refines
+                                    (BoundarySignature.create
+                                        (method'.HasReceiver
+                                         && (Map.tryFind target functionsById
+                                             |> Option.forall (fun targetFunction -> targetFunction.HasReceiver)))
+                                        None
+                                        method'.ParameterModes)
+                                    (targetHoldsNoView target)
+                                    expected
+                            )
+                            |> not)))
              || ((method'.Pure || method'.NoAlloc)
                  && not (effectFunctionSafe method'.Pure Set.empty target))
              || (method'.NonBlocking && not (functionNonBlocking Set.empty target))

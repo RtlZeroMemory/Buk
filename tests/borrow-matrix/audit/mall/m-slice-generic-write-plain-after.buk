@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported binder limit (SEM124: field transfer requires Phase 3 place analysis, on a generic take of a slice expression)
+// expect-verdict: reject SEM202
 // hole: H-14
 // matrix: C=slice K=generic W=write X=plain U=after
 // Audit expectation: reject
