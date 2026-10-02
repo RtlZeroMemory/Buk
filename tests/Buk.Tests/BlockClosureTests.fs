@@ -229,7 +229,7 @@ type BlockClosureTests() =
       InlineData("func Apply(func take action()) { action(); } func Probe(choose: bool, take owner: Resource) { Apply(|| { if choose { owner.Close(); } }); }",
                  "SEM169");
       InlineData("func With(take owner: Resource, func action(take Resource)) { action(take owner); } func Probe(take owner: Resource) { With(take owner, |take item| { }); }",
-                 "HIR046");
+                 "SEM170");
       Trait("Category", "Callable")>]
     member _.``block callbacks cannot strand inferred captures or Take parameters``
         (declarations: string, expected: string)

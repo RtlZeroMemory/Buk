@@ -851,6 +851,16 @@ module internal BodyState =
                          $"MustDrop parameter '{parameter.Name}' is not consumed or transferred")
             ))
 
+    // A function or closure body that falls through ends every MustDrop Take parameter it
+    // still holds: its implicit Unit return carries no owner check of its own (SEM170).
+    let validateFallthroughTakeParameters tree state isMustDrop isCleanup (parameters: BoundParameter list) =
+        parameters
+        |> List.filter (fun parameter ->
+            parameter.Mode = Take
+            && isMustDrop parameter.Type
+            && fallthroughParameterNeedsCheck state isCleanup parameter)
+        |> validateFallthroughParameters tree state
+
     // Publish an ordinary body only after local diagnostics settle. Summary and
     // execution owners fill their facts later; preserve the existing raw defaults.
     let finishFunction (state: BodyBindingState) (header: FunctionHeader) parameters statements =

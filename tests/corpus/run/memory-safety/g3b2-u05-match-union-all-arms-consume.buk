@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b2/u05-match-union-all-arms-consume.buk.
+// G3b-2 neighbour of u04: every arm of a match on a union temporary consumes its MustDrop payload.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+union MaybeCell { Has(Cell), Nothing }
+func Done(take c: Cell): i32 { c.Close(); return 42; }
+func MkU(): MaybeCell { return MaybeCell.Has(Cell { Value: 1 }); }
+export func Main(): i32 { return match MkU() { .Nothing => 0, .Has(c) => Done(take c), }; }

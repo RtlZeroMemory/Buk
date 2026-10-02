@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM166|SEM170
+// G3b-2 (md08 respelling): an `is` struct pattern on a MustDrop temporary that binds a Copy field and tests another drops the temporary without Close.
+module Main;
+@must_drop struct Cell { Value: i32; N: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42, N: 1 }; }
+export func Main(): i32 { if Plain() is Cell { Value: v, N: 1 } { return v; } return 0; }

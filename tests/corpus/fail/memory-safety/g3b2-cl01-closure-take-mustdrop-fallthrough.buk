@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM170
+// Twin of tests/borrow-matrix/g3b2/cl01-closure-take-mustdrop-fallthrough.buk.
+// G3b-2 (closure twin of the G3a Unit fallthrough fix): a closure body that falls through with an unconsumed MustDrop take parameter.
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+export func Main(): i32
+{
+    let drop: func(take h: Handle) = |take h| { };
+    drop(Handle { Value: 1 });
+    return 42;
+}

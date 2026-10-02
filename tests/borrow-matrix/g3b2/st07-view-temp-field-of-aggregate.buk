@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: internal-error MIR015 pre-existing on 38582dcc: a view of a temporary consumed within its statement; the statement-scoped reclaim of observed temporaries is left to G3b-3 (HANDOFF)
+// G3b-2 (statement-scoped temporary, ownership.md: a computed non-Copy argument may lend within its call statement): a view of a non-Copy field of a computed aggregate within its statement.
+module Main;
+struct Box2 { V: List[u32]; N: i32; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Sum(s: Span[u32]): i32 { if s.Count() == 1 { return 42; } return 0; }
+func Pick(b: bool): i32 { if b { return 42; } return 0; }
+export func Main(in storage: Allocator): i32 { return Pick(View(Box2 { V: Mk(), N: 1 }.V).Count() == 1); }

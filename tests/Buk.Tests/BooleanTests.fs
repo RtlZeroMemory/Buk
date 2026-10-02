@@ -154,24 +154,14 @@ export func Main(): i32 {
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``transitive MustDrop residual fields reject an incomplete wrapper cleanup plan``() =
+        // The residual payload (a Wrapper holding a Resource) has no exact cleanup, so no
+        // residual cleanup can discharge the temporary subject: SEM166 at binding (G3b-2),
+        // before MIR would fail closed (MIR055).
         let source =
             "module Main; @move_only struct Token { Value: i32; } @move_only @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } struct Wrapper { Owned: Resource; } union Choice { Wanted(Token), Wrapped(Wrapper) } func Probe(): i32 { if Choice.Wrapped(Wrapper { Owned: Resource { Value: 8 } }) is not .Wanted(_) { return 0; } return 42; } export func Main(): i32 { return Probe(); }"
 
-        let bound = Helpers.bind source |> Helpers.get
-        let builtins = Helpers.builtins bound.Module.Context
-
-        let result =
-            bound
-            |> Hir.lower
-            |> Hir.verify builtins
-            |> Result.map (Pipeline.lower builtins)
-            |> Result.bind MirText.instantiate
-            |> Result.bind MirText.specialize
-            |> Result.bind MirText.primitive
-            |> Result.bind MirText.codegenReady
-
-        match result with
-        | Error problem -> Assert.Contains("MIR055", problem)
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM166")
         | Ok _ -> failwith "transitive MustDrop residual escaped without an exact wrapper cleanup"
 
     [<Fact; Trait("Category", "SemanticCore")>]
