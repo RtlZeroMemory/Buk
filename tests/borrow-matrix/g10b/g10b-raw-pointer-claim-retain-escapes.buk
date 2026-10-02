@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: reject SEM202|SEM329|SEM351
-// known-failure: wrong-code <none> a retained claim of a struct that holds a raw pointer and a scratch-allocated OwnedArray leaves the scratch block: the operation backing follow does not apply to a view-capable payload (G10B2; same on base)
 // Negative twin of g10b-raw-pointer-owner-shared-valid.
 module Main;
 @must_drop struct Control

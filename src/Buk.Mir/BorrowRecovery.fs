@@ -1072,6 +1072,21 @@ module internal BorrowRecovery =
                 | NoSuspendWhileLive _
                 | CrossingRequirement _ -> false)
 
+        // A callable call may also return a value in the allocation its closure captured
+        // (G10B2): the invoked callable is followed like an argument.
+        let invokedCallable =
+            match BorrowForms.call value with
+            | ValueCall.CallableCall(callee, _) -> [ callee ]
+            | ValueCall.InvokedCall predecessor ->
+                match Map.tryFind predecessor recovery.Graph.BlocksById |> Option.bind _.Terminator with
+                | Some(MirCallableInvoke(callee, _, _, _, _)) -> [ callee ]
+                | Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirInterfaceInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirReturn _ | MirFail _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirSmallListAdd _ | MirSmallListSet _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
+                | None -> []
+            | ValueCall.DirectCall _
+            | ValueCall.ScopeCall _
+            | ValueCall.InterfaceCall _
+            | ValueCall.NotACall -> []
+
         if not recovery.AllocationBackingOnly then
             []
         else
@@ -1080,7 +1095,7 @@ module internal BorrowRecovery =
                 facts.AllocationBackedTypes.Contains resultType
                 && not (describesResult relations)
                 ->
-                arguments
+                arguments @ invokedCallable
                 |> List.filter (fun argument -> carriesBacking recovery argument.Type)
                 |> List.map (fun argument -> [], argument, [])
             | Some _
@@ -1432,6 +1447,10 @@ module internal BorrowRecovery =
                     selectedCarrier prefix selection resultPath
                     |> Option.iter (fun prefix -> push (argument, prefix, argumentPath))
         | _ when reportsCall value -> found.Add(value, prefix, selection, recoveredAt fallback at)
+        // An allocator is where an undescribed result may live (a closure's captured
+        // scratch allocator): the backing recovery reports it (G10B2).
+        | _ when recovery.AllocationBackingOnly && value.Type = context.Builtins.Allocator ->
+            found.Add(value, prefix, selection, recoveredAt fallback at)
         | _, MirLoadLocal local when canCarryBorrow Set.empty value.Type ->
             recoverLoadedLocal recovery value local (prefix, selection, at, fallback, visiting)
         | _ when canCarryBorrow Set.empty value.Type ->
@@ -1460,10 +1479,16 @@ module internal BorrowRecovery =
         let push (child, prefix, selection) =
             pending.Push(child, prefix, selection, at, fallback, visiting)
 
+        // The backing recovery reads the whole selected value: an allocation-backed
+        // owner beside a view (a struct holding a raw pointer and an OwnedArray) keeps
+        // its allocation outside the view paths (G10B2).
         let paths =
-            typeAtPlace value.Type selection
-            |> Option.map (storedViewPaths Set.empty)
-            |> Option.defaultValue [ [] ]
+            if recovery.AllocationBackingOnly then
+                [ [] ]
+            else
+                typeAtPlace value.Type selection
+                |> Option.map (storedViewPaths Set.empty)
+                |> Option.defaultValue [ [] ]
 
         match at, paths with
         | Some _, paths when paths <> [ [] ] && not paths.IsEmpty ->

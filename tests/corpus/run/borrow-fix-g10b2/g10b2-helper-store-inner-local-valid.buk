@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g10b2/g10b2-helper-store-inner-local-valid.buk.
+// Valid neighbour (G10B2): the helper retains a scratch-allocated owner into a local of the
+// same scratch block; both die with the block.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Put(change target: List[u32], take value: List[u32]) { target = value; }
+export func Main(in storage: Allocator): i32
+{
+    var result: u32 = 0;
+    scratch 256 as temp
+    {
+        var inner = List[u32].Create(1, in: temp) catch { _ => panic, };
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        values.AddReserved(42);
+        Put(change inner, take values);
+        result = Head(inner.AsSpan());
+    }
+    return i32.Truncate(result);
+}

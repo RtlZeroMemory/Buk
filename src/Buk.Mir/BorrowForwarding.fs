@@ -949,6 +949,16 @@ module internal BorrowForwarding =
                 && (carrierGuardIds.Contains issue.Loan
                     || not (referentPlace issue.Place && retainedSource target issue.Place)))
 
+        // A Change parameter that carries the allocation backing of a local allocator (a
+        // scratch block's) outlives that allocation (G10B2): the store or retention that
+        // put an owner allocated there into the parameter escapes.
+        let storesLocalAllocation =
+            issues
+            |> Seq.exists (fun (issue, carriers) ->
+                check.Context.State.AllocationBackingLoans.Contains issue.Loan
+                && not (parameterAllocationBacking issue)
+                && carriers |> Seq.exists (fun carrier -> carrier.Root = target))
+
         // A closure stored there keeps its captured places borrowed: a Look or Change
         // capture refers to storage the store outlives. A copied closure-holding
         // place carries its closures' capture loans, unless it is a retained
@@ -988,6 +998,7 @@ module internal BorrowForwarding =
         || storesCarriedLoan
         || (writable && storesCapture)
         || (writable && storesRetainedValue ())
+        || (writable && storesLocalAllocation)
 
     let private rejectUnretainedStore (check: RetentionCheck) target pointId (value: MirValue) destination =
         let recovery = check.Context.Recovery
@@ -1169,15 +1180,20 @@ module internal BorrowForwarding =
                 | Invoked _ -> false)
         | _ -> false
 
+    // A Take argument consumes a borrowed result the callee neither transfers nor
+    // retains, or one it retains where the call's retention (callRetentions) issues
+    // the result's loans into the retaining target (G10B2: an allocation-backed owner
+    // stored by a helper into a Change parameter).
     let private argumentConsumesTake
         (directlyCarries: MirValue -> MirValue -> bool)
+        (recordedRetention: MirValue -> bool)
         (borrowed: MirValue)
         (signature: BoundarySignature)
         (relations: RelationDescriptor)
         (arguments: MirValue list)
         (failureDischarges: int -> bool)
         =
-        let doesNotTransferOrRetain argumentIndex =
+        let consumes argumentIndex argument =
             let namesInput (_, source) =
                 BoundarySignature.argumentIndex signature source = Some argumentIndex
 
@@ -1187,7 +1203,7 @@ module internal BorrowForwarding =
             let retained =
                 RelationDescriptor.retentions signature relations |> List.exists namesInput
 
-            not transfers && not retained
+            not transfers && (not retained || recordedRetention argument)
 
         arguments
         |> List.indexed
@@ -1195,7 +1211,7 @@ module internal BorrowForwarding =
             match BorrowForms.passing argument with
             | ValuePassing.PassedArgument(_, Take, _, _, nested) ->
                 directlyCarries borrowed nested
-                && doesNotTransferOrRetain index
+                && consumes index argument
                 && failureDischarges index
             | ValuePassing.PassedArgument(_, Look, _, _, _)
             | ValuePassing.PassedArgument(_, Change, _, _, _)
@@ -1204,6 +1220,7 @@ module internal BorrowForwarding =
     let private consumedByTakeAtCall
         (context: ForwardingContext)
         (directlyCarries: MirValue -> MirValue -> bool)
+        (recordedRetention: MirValue -> bool)
         (borrowed: MirValue)
         (candidate: MirValue)
         =
@@ -1227,11 +1244,19 @@ module internal BorrowForwarding =
                 || (BorrowCalls.takeFailureDispositions context.Origins candidate argumentIndex
                     |> failureDispositionsDischarge)
 
-            argumentConsumesTake directlyCarries borrowed signature relations arguments failureDischarges)
+            argumentConsumesTake
+                directlyCarries
+                recordedRetention
+                borrowed
+                signature
+                relations
+                arguments
+                failureDischarges)
 
     let private consumedByTakeAtTerminator
         (context: ForwardingContext)
         (directlyCarries: MirValue -> MirValue -> bool)
+        (recordedRetention: MirValue -> bool)
         (borrowed: MirValue)
         (terminator: MirTerminator option)
         =
@@ -1242,7 +1267,14 @@ module internal BorrowForwarding =
                 || (BorrowCalls.terminatorTakeFailureDispositionsAt context.Origins terminator argumentIndex
                     |> failureDispositionsDischarge)
 
-            argumentConsumesTake directlyCarries borrowed signature relations arguments failureDischarges)
+            argumentConsumesTake
+                directlyCarries
+                recordedRetention
+                borrowed
+                signature
+                relations
+                arguments
+                failureDischarges)
 
     // Whether every borrowing call result an entry materializes is consumed
     // exactly: stored directly, projected to a scalar, returned directly, passed
@@ -1287,16 +1319,21 @@ module internal BorrowForwarding =
                 && (terminatorCall block.Terminator
                     |> Option.exists (fun (_, _, _, _, arguments) -> argumentsConsumeByLook borrowed arguments)))
 
+        let recordedRetention argument =
+            context.Retentions
+            |> List.exists (fun retention -> retention.Point = pointId && retention.Value = argument)
+
         let consumedByTake borrowed (value: MirValue) =
             values value
-            |> List.exists (fun candidate -> consumedByTakeAtCall context directlyCarries borrowed candidate)
+            |> List.exists (fun candidate ->
+                consumedByTakeAtCall context directlyCarries recordedRetention borrowed candidate)
 
         let consumedByTerminatorTake borrowed =
             blocks
             |> Map.values
             |> Seq.exists (fun block ->
                 terminatorBlockAt block
-                && consumedByTakeAtTerminator context directlyCarries borrowed block.Terminator)
+                && consumedByTakeAtTerminator context directlyCarries recordedRetention borrowed block.Terminator)
 
         match instruction, borrowedCalls with
         | None, [ borrowed ] when initializationResult borrowed -> true
@@ -1367,10 +1404,13 @@ module internal BorrowForwarding =
                 |> Option.map (fun parameter -> parameter, retention.Point, retention.Value, "Change storage"))
             |> List.distinctBy (fun (target, _, value, _) -> target, value)
 
+        // An allocation-backed owner carries its allocation's backing loans (G10B2): a
+        // scratch allocation stored into a Change parameter escapes the block.
         for target, point, value, destination in escapingStore @ retainedStores do
             if
                 canCarryBorrow Set.empty value.Type
                 || recovery.CallableTypes.Contains value.Type
+                || recovery.AllocationBackedTypes.Contains value.Type
             then
                 rejectUnretainedStore check target point value destination
 
