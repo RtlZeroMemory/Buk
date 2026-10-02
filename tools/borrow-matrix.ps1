@@ -438,6 +438,8 @@ function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environ
     if (($build.exitCode -notin @(0, 1)) -or ($text -match $InternalText) -or ($build.exitCode -eq 1 -and (-not $document -or $document.failure -cne 'diagnostics')) -or $compilerFault) {
         $outcome.kind = 'internal'
         $first = if ($listed.Count) { "$($listed[0].id) $($listed[0].message)" } elseif ($document) { "$($document.failure): $(if ($document.PSObject.Properties.Name -contains 'message') { $document.message })" } else { $build.stderr.Trim() }
+        # A failure that names the case's files (a linker's object paths) names them under <case>, so snapshots of two runs compare.
+        $first = $first.Replace($Directory, '<case>').Replace($Directory.Replace('\', '/'), '<case>')
         $outcome.failure = "bukc exit $($build.exitCode): " + $(if ($first.Length -gt 300) { $first.Substring(0, 300) + '...' } else { $first })
         return [pscustomobject]$outcome
     }

@@ -335,13 +335,18 @@ module internal BorrowMatrixEngine =
                 | [], Some document -> $"""{defaultArg failureKind ""}: {defaultArg (textOf document["message"]) ""}"""
                 | [], None -> build.Stderr.Trim()
 
+            // A failure that names the case's files (a linker's object paths) names them under
+            // <case>, so snapshots of two runs compare.
+            let first =
+                first.Replace(caseDirectory, "<case>").Replace(caseDirectory.Replace('\\', '/'), "<case>")
+
             Error(
                 outcome
                     "internal"
                     (Some build.ExitCode)
                     null
                     recorded
-                    (Some(shortened $"bukc exit {build.ExitCode}: {first}"))
+                    (Some $"bukc exit {build.ExitCode}: {shortened first}")
                     None
             )
         elif build.ExitCode = 1 then
@@ -783,8 +788,10 @@ type BorrowMatrixToolTests() =
 
         let borrowed = diagnostic "SEM202" DiagnosticCategory.Semantic "b is borrowed" []
 
+        let directory = Path.Combine(Path.GetTempPath(), "borrow-matrix-case")
+
         let judged failure =
-            match BorrowMatrixEngine.judgeBuild "." (BorrowMatrixEngine.buildFailure "buk.toml" failure) with
+            match BorrowMatrixEngine.judgeBuild directory (BorrowMatrixEngine.buildFailure "buk.toml" failure) with
             | Ok _ -> "accepted", 0, ""
             | Error node ->
                 node["kind"].GetValue<string>(),
@@ -798,10 +805,14 @@ type BorrowMatrixToolTests() =
               PackageDiagnostics([], [ borrowed ]), ("rejected", 1, "")
               UserDiagnostics [], ("internal", 1, "bukc exit 1: diagnostics: ")
               UserDiagnostics [ borrowed; diagnostic "MIR900" DiagnosticCategory.Invariant "broken" [] ],
-              ("internal", 1, "bukc exit 1: SEM202 b is borrowed")
+              ("internal", 1, "bukc exit 1: MIR900 broken")
               UserDiagnostics [ diagnostic "SEM202" DiagnosticCategory.Semantic "b" [ "Internal Compiler Error: x" ] ],
               ("internal", 1, "bukc exit 1: SEM202 b")
               InfrastructureFailure "disk", ("internal", 2, "bukc exit 2: infrastructure: disk")
+              InfrastructureFailure $"""LNK006 duplicate symbol in {Path.Combine(directory, "out", "probe.obj")}""",
+              ("internal",
+               2,
+               $"""bukc exit 2: infrastructure: LNK006 duplicate symbol in {Path.Combine("<case>", "out", "probe.obj")}""")
               CompilationCancelled, ("internal", 3, "bukc exit 3: cancelled: ")
               CompilerInvariantFailure "broken", ("internal", 5, "bukc exit 5: internal: broken") ]
 
