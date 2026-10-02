@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Runtime
 // expect-verdict: accept 42
-// known-failure: internal-error MIR046 pre-existing on 53fbc018: a non-Copy field of a computed aggregate passed by Look; G3b-1 stores an observed temporary only where the consumer's result can hold no view and the read is Copy (coordinator ruling: no implicit lifetime extension); the statement-scoped reclaim is left to G3b-2
+// known-failure: internal-error MIR046 pre-existing on 53fbc018: a non-Copy field of a computed aggregate passed by Look; G3b-1 stores an observed temporary only where the consumer's result can hold no view and the read is Copy (coordinator ruling: no implicit lifetime extension); the statement-scoped reclaim is left to G3b-3
 module Main;
 struct Box2 { V: List[u32]; }
 union Holder { Full(List[u32]), Empty }

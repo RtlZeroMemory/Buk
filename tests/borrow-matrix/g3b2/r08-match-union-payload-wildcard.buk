@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM166
+// G3b-2 review (c): a match on a union temporary whose arm drops the MustDrop payload with a payload wildcard (u04 covers a whole-arm wildcard).
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+union MaybeCell { Has(Cell), Nothing }
+func MkU(): MaybeCell { return MaybeCell.Has(Cell { Value: 1 }); }
+export func Main(): i32 { let z = match MkU() { .Has(_) => 42, .Nothing => 0, }; return z; }

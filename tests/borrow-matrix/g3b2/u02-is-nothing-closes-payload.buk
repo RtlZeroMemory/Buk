@@ -1,0 +1,24 @@
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-verdict: accept 42
+// G3b-2 (u02): an `is` test on a union temporary that does not match closes the MustDrop payload once (residual-pattern cleanup).
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+@must_drop struct Cell
+{
+    Value: i32;
+    F: Shared[Flag];
+    @cleanup func Close(take self)
+    {
+        return match self { Cell { Value: _, F: f } => Mark(take f), };
+    }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hits.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+union MaybeCell { Has(Cell), Nothing }
+func MkU(f: Shared[Flag]): MaybeCell { return MaybeCell.Has(Cell { Value: 1, F: f.Retain() }); }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(0) }) catch { _ => panic, };
+    if MkU(flag) is .Nothing { return 0; }
+    return 40 + 2 * flag.Get().Hits.Load(LoadOrder.Acquire);
+}

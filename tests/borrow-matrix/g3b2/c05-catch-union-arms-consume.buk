@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G3b-2 neighbour (catch consumer of the SEM166 subject rule): every catch arm takes the MustDrop payload of a union failure value.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Done(take c: Cell): i32 { let v = c.Value; c.Close(); return v; }
+union U { A(Cell), B(Cell) }
+func FailU(n: i32): i32 fails U { if n > 0 { return n; } fail U.B(Cell { Value: 42 }); }
+export func Main(): i32 { return FailU(0) catch { .A(c) => Done(take c), .B(c) => Done(take c), }; }

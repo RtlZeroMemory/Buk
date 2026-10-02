@@ -1904,23 +1904,23 @@ module internal BodyBinding =
                 else
                     None
 
+            let rec irrefutablePattern pattern =
+                match pattern with
+                | BoundBinding _
+                | BoundWildcard -> true
+                | BoundProductPattern(_, fields) -> fields |> List.forall (snd >> irrefutablePattern)
+                | BoundCasePattern _
+                | BoundScalarPattern _
+                | BoundBooleanPattern _ -> false
+
             // Where the pattern does not match, the value moved out of the field has no owner
             // left to drop it. The take is admitted only when that residue needs no drop: an
             // irrefutable pattern, or a case with irrefutable payload patterns over a union
             // whose other cases hold only Copy fields.
             let takenFieldResidueFree subjectType pattern =
-                let rec irrefutable pattern =
-                    match pattern with
-                    | BoundBinding _
-                    | BoundWildcard -> true
-                    | BoundProductPattern(_, fields) -> fields |> List.forall (snd >> irrefutable)
-                    | BoundCasePattern _
-                    | BoundScalarPattern _
-                    | BoundBooleanPattern _ -> false
-
                 match pattern with
                 | BoundCasePattern(_, caseId, children) ->
-                    List.forall irrefutable children
+                    List.forall irrefutablePattern children
                     && (tryDefinition subjectType
                         |> Option.exists (fun definition ->
                             definition.Cases
@@ -1931,7 +1931,7 @@ module internal BodyBinding =
                 | BoundWildcard
                 | BoundProductPattern _
                 | BoundScalarPattern _
-                | BoundBooleanPattern _ -> irrefutable pattern
+                | BoundBooleanPattern _ -> irrefutablePattern pattern
 
             // A pattern qualifier (`x is Kind.Case`, `x is Type { ... }`) resolves in the body's
             // module view and names the matched type by identity: the type, type template or alias
@@ -2107,6 +2107,62 @@ module internal BodyBinding =
                 | BoundCasePattern _ when not (isCopy subjectType) ->
                     completeOwnerPattern checkCleanup true subjectType pattern
                 | _ -> false
+
+            // A MustDrop temporary as an `is` or `match` subject has no place a later Close
+            // could reach, so its patterns must discharge it on every path. An `is` on a sum
+            // with no exact cleanup gets MIR's residual-pattern cleanup (the for-loop desugaring,
+            // `Make(v) is not .Have(r)`): every MustDrop payload of a case the pattern does not
+            // take is an exact cleanup owner (a payload that is not MustDrop keeps its ordinary
+            // disposal there); with irrefutable payload patterns the selected case's payloads are
+            // instead taken by the pattern or exact cleanup owners (for a @must_drop sum only on
+            // a negated test, as MIR's `remaining` admits it). Otherwise every pattern takes
+            // the complete owner cleanup-safely, and irrefutably for an `is`, whose mismatch edge
+            // binds nothing. SEM166 at the subject otherwise.
+            let patternTemporaryProblem isTest negated (subject: BoundExpression) (patterns: BoundPattern list) =
+                let exactCleanup typeId =
+                    match bodyResolveCleanup typeId with
+                    | Ok(Some _) -> true
+                    | Ok None
+                    | Error _ -> false
+
+                let residualField fieldType =
+                    not (isMustDrop fieldType) || exactCleanup fieldType
+
+                let residualCase (case: SemanticCase) =
+                    case.Fields |> List.forall (fun field -> residualField field.Type)
+
+                // The selected case's payloads leave through the pattern on the matched edge
+                // only when every payload pattern is irrefutable (MIR's `remaining`).
+                let selectedCaseTaken (case: SemanticCase) payload =
+                    List.forall irrefutablePattern payload
+                    && (PatternBinding.ownerCaseChildren case payload
+                        |> Option.exists (
+                            List.forall (fun (fieldType, nested) ->
+                                residualField fieldType || completeOwnerPattern true false fieldType nested)
+                        ))
+
+                let residualCleanup () =
+                    match isTest, patterns, tryDefinition subject.Type with
+                    | true, [ BoundCasePattern(_, selected, payload) ], Some definition when
+                        not (exactCleanup subject.Type)
+                        ->
+                        let selectedExempt = negated || not definition.MustDropRoot
+
+                        definition.Cases
+                        |> List.forall (fun case ->
+                            residualCase case
+                            || (selectedExempt && case.CaseId = selected && selectedCaseTaken case payload))
+                    | true, _, _
+                    | false, _, _ -> false
+
+                let discharges pattern =
+                    consumesCompleteOwner true subject.Type pattern
+                    && (not isTest || irrefutablePattern pattern)
+
+                if residualCleanup () || List.forall discharges patterns then
+                    None
+                else
+                    mustDropTemporaryProblem subject
 
             // An `is` pattern that decomposes an owned local subject completely moves its
             // payloads into the bindings where the pattern matches: the subject is retired
@@ -2470,6 +2526,13 @@ module internal BodyBinding =
 
                                     if not (BoundFlow.sequenceDivergesWithFacts isNeverType statements) then
                                         validateChangeRestoredAtEnd closureRange
+
+                                        BodyState.validateFallthroughTakeParameters
+                                            bodyTree
+                                            bodyState
+                                            isMustDrop
+                                            false
+                                            payloads
 
                                     let body =
                                         match resultType with
@@ -2886,7 +2949,9 @@ module internal BodyBinding =
                                                 "partial non-Copy aggregate decomposition has no residual owner"
                                         )
                                     else
-                                        Ok pattern)
+                                        match patternTemporaryProblem true negated subject [ pattern ] with
+                                        | Some problem -> Error problem
+                                        | None -> Ok pattern)
                                 |> Result.map (fun pattern ->
                                     if borrowedSubject then
                                         bodyState.Locals.Values
@@ -8544,7 +8609,9 @@ module internal BodyBinding =
                                              "sealed aggregate pattern extraction is module-owned"
                                      )
                                  else
-                                     Ok bound))
+                                     match patternTemporaryProblem true negated subject [ bound ] with
+                                     | Some problem -> Error problem
+                                     | None -> Ok bound))
                         |> Result.bind (fun pattern ->
                             if negated && (BoundFlow.patternLocals pattern |> List.isEmpty |> not) then
                                 restoreLocals before
@@ -9082,6 +9149,9 @@ module internal BodyBinding =
                                         | BoundErasedPack(_, _, nested) -> ownsFreshResult nested
                                         | _ -> true
 
+                                    let temporaryProblem =
+                                        patternTemporaryProblem false false subject (resultArms |> List.map _.Pattern)
+
                                     let boundSubject =
                                         if completeOwner && not cleanupSafeOwner then
                                             Error(
@@ -9099,6 +9169,8 @@ module internal BodyBinding =
                                                     range
                                                     "partial non-Copy aggregate decomposition has no residual owner"
                                             )
+                                        elif temporaryProblem.IsSome then
+                                            Error temporaryProblem.Value
                                         elif completeOwner then
                                             match subject.Kind with
                                             | BoundTransfer(true, _, { Kind = BoundLocal _ }) -> Ok subject
@@ -10942,12 +11014,12 @@ module internal BodyBinding =
                     if fallsThrough then
                         validatePatternOwners bodyState.PatternOwners None header.Syntax.Range
 
-                        parameters
-                        |> List.filter (fun parameter ->
-                            parameter.Mode = Take
-                            && isMustDrop parameter.Type
-                            && BodyState.fallthroughParameterNeedsCheck bodyState header.IsCleanup parameter)
-                        |> BodyState.validateFallthroughParameters bodyTree bodyState
+                        BodyState.validateFallthroughTakeParameters
+                            bodyTree
+                            bodyState
+                            isMustDrop
+                            header.IsCleanup
+                            parameters
 
                     BodyState.finishFunction bodyState header parameters statements
 

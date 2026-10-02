@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM166|SEM170
+// G3b-2 (md11 respelling): a wildcard arm of a match on a union temporary would drop a MustDrop payload.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+union MaybeCell { Has(Cell), Nothing }
+func MkU(): MaybeCell { return MaybeCell.Has(Cell { Value: 1 }); }
+export func Main(): i32 { return match MkU() { .Nothing => 0, _ => 42, }; }

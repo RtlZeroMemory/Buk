@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM166
+// Twin of tests/borrow-matrix/g3b1/md11-mustdrop-temp-match-wildcard.buk.
+// G3b-1 consumer probe: a MustDrop call result as a match subject that a wildcard arm does not consume.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+export func Main(): i32 { return match Plain() { _ => 42, }; }
