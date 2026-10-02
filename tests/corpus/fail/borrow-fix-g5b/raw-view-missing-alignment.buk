@@ -1,0 +1,7 @@
+// IE-16 (RAW-RECONSTRUCTION-DIAG-001): one located SEM397 per missing proof; twin of tests/borrow-matrix/g5b/raw-view-missing-alignment.buk.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM397 @ 6:141
+module Main;
+func Bad(values: Span[u8]): i32 { unsafe "byte storage does not prove i32 alignment" { let pointer = values.AsPointer().Reinterpret[i32](); return View.FromRaw(pointer); } }
+export func Main(): i32 { return 42; }

@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: unsupported RAW-RECONSTRUCTION-DIAG-001 names the located diagnostic (never MIR083)
+// expect-verdict: reject SEM397
 module Main;
 func First(values: Span[i32]): i32
 {

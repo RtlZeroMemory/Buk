@@ -1,0 +1,21 @@
+// Twin of tests/borrow-matrix/g5b/fromlist-temporary-call-elements.buk (HIR056: FromList of a temporary).
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Make(in storage: Allocator): List[i32] fails AllocError
+{
+    var values = List[i32].Create(2);
+    values.AddReserved(40);
+    values.AddReserved(2);
+    return values;
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let empty = OwnedArray[u8].FromList(List[u8].Create(4));
+    let a = OwnedArray[i32].FromList(Make());
+    var sum = i32.Truncate(empty.Count());
+    for value in a.AsSpan() { sum = sum + value; }
+    return sum;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

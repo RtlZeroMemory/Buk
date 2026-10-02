@@ -977,7 +977,7 @@ module internal MirFlowVerification =
         if not validAsyncPhase then
             Error(InvariantViolation "MIR051 invalid async phase metadata")
         elif rawProvenance |> Result.isError then
-            rawProvenance |> Result.mapError InvariantViolation
+            rawProvenance
         elif
             not validMustDropProvenance
             || parameterLocals.Count <> function'.Parameters.Length

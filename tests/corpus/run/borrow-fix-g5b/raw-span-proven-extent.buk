@@ -1,0 +1,23 @@
+// IE-16 (RAW-RECONSTRUCTION-DIAG-001) valid neighbour: a span rebuilt with its proven extent builds and runs; twin of tests/borrow-matrix/g5b/raw-span-proven-extent.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Sum(values: Span[i32]): i32
+{
+    unsafe "the rebuilt span covers exactly the authenticated span"
+    {
+        let rebuilt = Span.FromRaw(values.AsPointer(), values.Count());
+        var sum = 0;
+        for value in rebuilt { sum = sum + value; }
+        return sum;
+    }
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[i32].Create(2);
+    values.AddReserved(40);
+    values.AddReserved(2);
+    return Sum(values.AsSpan());
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

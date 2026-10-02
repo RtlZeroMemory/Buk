@@ -1346,6 +1346,14 @@ module internal BorrowIssue =
             // no store or callable invocation changes which allocation it is (G10B2).
             elif scratchOwners.Contains local then
                 Some [ local ]
+            // A Look parameter is never rebound, not even by a callable call whose captures
+            // the reaching-store walk cannot see: it is the caller's allocator, which no
+            // scratch block of this body backs (G5B).
+            elif
+                recovery.Function.Parameters
+                |> List.exists (fun parameter -> parameter.LocalId = local && parameter.Mode = Look)
+            then
+                Some []
             else
                 let definitions, unknown, incoming, mutations, _ =
                     storesReaching recovery graph at local []

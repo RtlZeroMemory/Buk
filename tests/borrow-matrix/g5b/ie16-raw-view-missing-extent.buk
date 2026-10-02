@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM397
+// IE-16 (rr01, RAW-RECONSTRUCTION-DIAG-001): the span may be empty, so View.FromRaw does not
+// prove its extent; base gave internal MIR083, now the located SEM397.
+module Main;
+func First(values: Span[i32]): i32
+{
+    unsafe "the span names its first initialized aligned element"
+    {
+        let value = View.FromRaw(values.AsPointer());
+        return value;
+    }
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[i32].Create(1);
+    values.AddReserved(42);
+    return First(values.AsSpan());
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

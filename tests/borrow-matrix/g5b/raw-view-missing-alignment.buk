@@ -1,0 +1,6 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM397
+// IE-16 (RAW-RECONSTRUCTION-DIAG-001) respelling; base gave internal MIR083 for the rejected forms.
+module Main;
+func Bad(values: Span[u8]): i32 { unsafe "byte storage does not prove i32 alignment" { let pointer = values.AsPointer().Reinterpret[i32](); return View.FromRaw(pointer); } }
+export func Main(): i32 { return 42; }

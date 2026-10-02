@@ -1,0 +1,7 @@
+// IE-16 (RAW-RECONSTRUCTION-DIAG-001): one located SEM397 per missing proof; twin of tests/borrow-matrix/g5b/raw-view-missing-provenance.buk.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM397 @ 6:87
+module Main;
+func Bad(pointer: Ptr[i32]): i32 { unsafe "a reason cannot mint pointer provenance" { let value = View.FromRaw(pointer); return value; } }
+export func Main(): i32 { return 42; }

@@ -1503,6 +1503,16 @@ type SourcedSuspensionConflict =
       SuspensionOrigin: TextRange option
       EnclosingFunctionOrigin: TextRange option }
 
+/// The fact a raw view or span reconstruction neither derives nor asserts, in the order
+/// Provenance checks them (RAW-RECONSTRUCTION-DIAG-001).
+type RawReconstructionGap =
+    | MissingProvenance
+    | MissingBacking
+    | MissingInitialization
+    | MissingAlignment
+    | MissingChangeAccess
+    | MissingExtent
+
 /// A user-caused MIR rule that its producer reports without a borrow or suspension witness
 /// pair. compiler/diagnostics.md lists each family and its user diagnostic.
 type MirSourceRule =
@@ -1544,6 +1554,9 @@ type MirSourceRule =
     /// An access of a body outside its stated access summary (P6 of decision BA6,
     /// formerly the binder's check).
     | AccessOutsideStatedSummary
+    /// A raw view or span reconstruction whose pointer facts and unsafe assertions do not
+    /// prove one required fact (Provenance, RAW-RECONSTRUCTION-DIAG-001).
+    | RawReconstructionUnproven of RawReconstructionGap
 
 /// One user-caused rule violation: the function, and the MIR point when the producer knows it.
 type MirRuleViolation =

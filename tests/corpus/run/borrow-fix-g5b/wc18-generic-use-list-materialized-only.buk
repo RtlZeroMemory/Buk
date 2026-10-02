@@ -1,0 +1,40 @@
+// Twin of tests/borrow-matrix/g5b/wc18-generic-use-list-materialized-only.buk (WC-18 MIR057 rest).
+// corpus: run
+// deps: Std.Kernel, Std.Thread
+// expect-exit: 42
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+import Std.Thread.{ThreadScopeEvent};
+union Stop { Early }
+func Add(change total: i32) { total = total + 1; }
+func Ignore() { return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Events[E](take outcome: ThreadScopeOutcome[E]): List[ThreadScopeEvent[E]] { return outcome.IntoEvents(); }
+func Drain[E](take events: List[ThreadScopeEvent[E]], stop: bool): i32 fails Stop
+{
+    use owned = take events;
+    if stop { fail .Early; }
+    return i32.Truncate(owned.Count());
+}
+func DrainOne[E](take outcome: ThreadScopeOutcome[E], stop: bool): i32
+{
+    return Drain(take Events(take outcome), stop) catch { _ => 20, };
+}
+func Start(change total: i32, in storage: Allocator): ThreadScopeOutcome[i32] fails AllocError
+{
+    return Scope[i32](1, |scope| match scope.Spawn(|| Add(change total)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    }, in: storage);
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var total = 0;
+    let failed = DrainOne(take Start(change total), true);
+    let counted = DrainOne(take Start(change total), false);
+    return failed + counted + total + 18;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
+

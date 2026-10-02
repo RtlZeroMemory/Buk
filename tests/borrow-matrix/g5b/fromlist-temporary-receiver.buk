@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G5B review a F1: a FromList temporary used as a member receiver is reclaimed (exited 103, leak, before the fix; HIR056 on base).
+module Main;
+func Make(in storage: Allocator): List[i32] fails AllocError
+{
+    var values = List[i32].Create(2);
+    values.AddReserved(40);
+    return values;
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let n = OwnedArray[i32].FromList(Make()).Count();
+    return i32.Truncate(n) + 41;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

@@ -1,0 +1,6 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM397
+// IE-16 (RAW-RECONSTRUCTION-DIAG-001) respelling; base gave internal MIR083 for the rejected forms.
+module Main;
+func Bad(pointer: Ptr[i32]): i32 { unsafe "a reason cannot mint pointer provenance" { let value = View.FromRaw(pointer); return value; } }
+export func Main(): i32 { return 42; }

@@ -202,6 +202,17 @@ module internal MirCallContracts =
                             directTakeDisposition target = Some(Discharged target)
                             ->
                             [ local, Discharged target ]
+                        // An expanded intrinsic cleanup (MirTransforms) discharges exactly as
+                        // its owner type's cleanup function does (WC-18).
+                        | MirEvaluate { Kind = MirUnary(operation,
+                                                        ({ Kind = MirLoadLocal local } | { Kind = MirTransfer(true,
+                                                                                                              _,
+                                                                                                              { Kind = MirLoadLocal local }) } as owner)) } when
+                            MirFacts.validIntrinsicCleanup typeDefinitions owner.Type operation
+                            ->
+                            Map.tryFind owner.Type cleanupTargetsByOwner
+                            |> Option.map (fun target -> local, Discharged target)
+                            |> Option.toList
                         | MirSuspendPoint(_, _, _, _, cancellation, invokeCancellation) ->
                             cancellation.Actions
                             @ (invokeCancellation |> Option.toList |> List.collect _.Actions)

@@ -1,0 +1,49 @@
+// deps: Std.Kernel, Std.Thread
+// expect-verdict: accept 48
+// WC-18: two instantiations (i32, u8), a failure propagated from a called function, both exits (base: MIR057).
+module Main;
+import Std.Thread.{Scope};
+import Std.Thread.{ThreadScopeOutcome};
+import Std.Thread.{ThreadScopeEvent};
+union Stop { Early }
+func Add(change total: i32) { total = total + 1; }
+func Ignore() { return; }
+func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
+func Check(stop: bool): i32 fails Stop { if stop { fail .Early; } return 0; }
+func Events[E](take outcome: ThreadScopeOutcome[E]): List[ThreadScopeEvent[E]] { return outcome.IntoEvents(); }
+func Drain[E](take events: List[ThreadScopeEvent[E]], stop: bool): i32 fails Stop
+{
+    use owned = take events;
+    let z = Check(stop);
+    return i32.Truncate(owned.Count()) + z;
+}
+func DrainOne[E](take outcome: ThreadScopeOutcome[E], stop: bool): i32
+{
+    return Drain(take Events(take outcome), stop) catch { _ => 20, };
+}
+func StartI(change total: i32, in storage: Allocator): ThreadScopeOutcome[i32] fails AllocError
+{
+    return Scope[i32](1, |scope| match scope.Spawn(|| Add(change total)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    }, in: storage);
+}
+func StartU(change total: i32, in storage: Allocator): ThreadScopeOutcome[u8] fails AllocError
+{
+    return Scope[u8](1, |scope| match scope.Spawn(|| Add(change total)) {
+        .Started => Ignore(),
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    }, in: storage);
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var total = 0;
+    let a = DrainOne(take StartI(change total), true);
+    let b = DrainOne(take StartU(change total), true);
+    let c = DrainOne(take StartI(change total), false);
+    let d = DrainOne(take StartU(change total), false);
+    return a + b + c + d + total;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

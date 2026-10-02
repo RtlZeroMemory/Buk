@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G10 backlog (HIR056): OwnedArray.FromList of a temporary List moves the temporary in
+// without retiring a binding; base gave infrastructure HIR056.
+module Main;
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let a = OwnedArray[u8].FromList(List[u8].Create(4));
+    return 42 + i32.Truncate(a.Count());
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

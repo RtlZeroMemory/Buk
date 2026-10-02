@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G5B review a F1 (base twin): FromList(take inner) passed to a Look parameter is reclaimed (exit 103 on base).
+module Main;
+func Count(a: OwnedArray[i32]): i32 { return i32.Truncate(a.Count()); }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var inner = List[i32].Create(1);
+    inner.AddReserved(42);
+    return Count(OwnedArray[i32].FromList(take inner)) + 41;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

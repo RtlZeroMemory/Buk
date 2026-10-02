@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error LLVM002 a guard closure capturing the payload of a `for` element over a Span finds no addressable receiver (same on base; G5 review probe, open for BORROW-FIX-G5B)
 // IE-38 respelling: the matched union is the element of a `for` loop over a Span.
 module Main;
 union U { A(i32), B }

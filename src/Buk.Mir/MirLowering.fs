@@ -590,7 +590,9 @@ module internal MirLowering =
                 | MirInterfaceCall _
                 | MirProduct _
                 | MirSumCase _
-                | MirFixedArrayValue _ -> true
+                | MirFixedArrayValue _
+                // The array an intrinsic forms from a List it takes (G5B).
+                | MirUnary(MirOwnedArrayFromList, _) -> true
                 | _ -> false
 
             if

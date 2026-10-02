@@ -1,0 +1,19 @@
+// Twin of tests/borrow-matrix/g5b/raw-view-dead-backing.buk.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM397 @ 15:9
+module Main;
+func Consume(take values: List[i32]) { return; }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[i32].Create(1);
+    values.AddReserved(42);
+    unsafe "the old storage is gone"
+    {
+        let pointer = values.AsSpan().AsPointer();
+        Consume(take values);
+        let value = View.FromRaw(pointer);
+        return value;
+    }
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
