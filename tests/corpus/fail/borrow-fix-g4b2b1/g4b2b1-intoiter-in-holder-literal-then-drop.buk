@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b1/intoiter-in-holder-literal-then-drop.buk.
+// WC-13 (G4B2B-1): the iterator is built inside a holder literal; dropping the holder frees the array backing it owns before the view is read.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+struct H { It: OwnedArray[i32]; }
+func DropH(take h: H) { }
+export func Main(in storage: Allocator): i32
+{
+    var arr = Make(in: storage);
+    let v = arr.AsSpan();
+    let h = H { It: arr.IntoIter() };
+    DropH(take h);
+    return Head(v);
+}

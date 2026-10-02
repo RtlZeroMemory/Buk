@@ -1,0 +1,18 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// WC-13 (G4B2B-1): the IntoIter local moves on through a call into another local, which is dropped; reading the view after is a use after free.
+// (An owning local cannot be declared in a nested block, SEM151, so the iterator's own scope end is the function's.)
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func Eat[T](take t: T) { }
+func Pass(take a: OwnedArray[i32]): OwnedArray[i32] { return a; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = Make(in: storage);
+    let v = arr.AsSpan();
+    var it = arr.IntoIter();
+    let moved = Pass(take it);
+    Eat(take moved);
+    return Head(v);
+}

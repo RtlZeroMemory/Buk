@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: reject SEM202
-// known-failure: wrong-code <none> WC-13 rest (base parity): an explicit IntoIter local is its own owner, so dropping it is not traced to the array's backing
 // WC-13: the iterator owns the array's backing; dropping it and then reading the view is a use after free.
 module Main;
 func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

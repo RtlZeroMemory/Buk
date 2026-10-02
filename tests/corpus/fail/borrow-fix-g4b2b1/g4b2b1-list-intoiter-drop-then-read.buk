@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b1/list-intoiter-drop-then-read.buk.
+// WC-13 (G4B2B-1) List twin of g4b2a/i2: the List's IntoIter local is dropped, freeing the list's buffer; reading the view after is a use after free.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Eat[T](take t: T) { }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[i32].Create(2) catch { _ => trap, };
+    list.AddReserved(42);
+    let v = list.AsSpan();
+    var it = list.IntoIter();
+    Eat(take it);
+    return Head(v);
+}

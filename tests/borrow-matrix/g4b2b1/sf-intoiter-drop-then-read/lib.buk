@@ -1,0 +1,2 @@
+module Lib;
+export func Eat[T](take t: T) { }
