@@ -3,6 +3,7 @@
 // Control of g10-rr11b-scratch-fail-escape: the List in the failure payload comes from the
 // caller's allocator parameter, whose backing the caller answers for (G10B).
 module Main;
+import Std.Kernel.{Rejected};
 union Failure { Bad(List[u32]) }
 func Make(in storage: Allocator): i32 fails Failure
 {
