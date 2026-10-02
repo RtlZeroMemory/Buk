@@ -477,8 +477,9 @@ module internal BorrowRecovery =
 
     /// Whether a value of the type can carry a loan: a view or what can hold one, or an
     /// allocation-backed owner, whose carrier holds the backing loan of the allocator its
-    /// storage came from (G10B). Recovery, forwarding and retention read this gate; the
-    /// exports and a raw pointer's loan read canCarryView (BorrowForwarding.carriesLoan).
+    /// storage came from (G10B). The allocation-backing recovery, the changed captures
+    /// and retention read this gate; the borrow recovery, forwarding, the exports and a
+    /// raw pointer's loan read canCarryView.
     let internal canCarryLoan (context: BorrowRecoveryFacts) (_: Set<TypeId>) typeId =
         canCarryView context typeId || context.AllocationBackedTypes.Contains typeId
 
@@ -1036,11 +1037,17 @@ module internal BorrowRecovery =
     // allocation-backed argument, a callable's captures included. The scratch backing
     // recovery follows the result into each such argument's whole value; this lends no
     // argument's storage.
-    // A value the recovery follows: one that can carry a loan, and in the backing
-    // recovery also a callable, whose closure's captures can carry allocation backing.
+    // A value the recovery follows. The borrow recovery follows what can carry a view
+    // loan: an allocation-backed owner returned by a call does not borrow the call's
+    // arguments (a Shared claim retained from a Change receiver lends nothing of it).
+    // The backing recovery follows what can carry a loan, an allocation-backed owner
+    // included, and a callable, whose closure's captures can carry allocation backing.
     let private carriesBacking (recovery: BorrowValueRecovery) typeId =
-        canCarryLoan recovery.Facts Set.empty typeId
-        || (recovery.AllocationBackingOnly && recovery.Facts.CallableTypes.Contains typeId)
+        if recovery.AllocationBackingOnly then
+            canCarryLoan recovery.Facts Set.empty typeId
+            || recovery.Facts.CallableTypes.Contains typeId
+        else
+            canCarryView recovery.Facts typeId
 
     let private undescribedBacking (recovery: BorrowValueRecovery) (value: MirValue) =
         let facts = recovery.Facts
@@ -1083,8 +1090,6 @@ module internal BorrowRecovery =
         match fallback, at with
         | Some _, Some at -> DefinedAt at
         | _ -> RootOrigin
-
-    let private canCarryBorrow = canCarryLoan
 
     // A pointer read carries the loans of the storage its pointer reaches.
     let private recoverPointerRead (recovery: BorrowValueRecovery) (prefix, selection, at, fallback, visiting) operand =
