@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A source-free From[List[u8]] conformance that moves its Take input: List[u8] holds no view,
+// so the projected classifier does not compare its transfer (G10B, BKI202 regression).
+module Main;
+import Std.Kernel.{From, Rejected};
+import Lib.{Bytes};
+func Convert[T](take values: List[u8]): T requires T: From[List[u8]] { return T.From(take values); }
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    var values = List[u8].Create(2);
+    values.Add(42) catch { _ => trap, };
+    let b: Bytes = Convert(take values);
+    return i32.Truncate(b.Values.Count()) + 41;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }

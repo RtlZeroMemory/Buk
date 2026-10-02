@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351|SEM329|SEM202
+// A scratch-allocated List leaves its block inside a returned Option.
+module Main;
+func Make(): Option[List[u32]]
+{
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        return .Some(take values);
+    }
+}
+export func Main(): i32 { let kept = Make(); return 42; }

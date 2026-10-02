@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-local-callable-claim-escapes.buk.
+// A scratch-backed Shared claim obtained through a local callable value leaves the block
+// (G10B: a callable call's result is allocation-backed by what it captures).
+module Main;
+struct Counter { Value: i32; }
+func Build(): Shared[Counter]
+{
+    scratch 128 as temp
+    {
+        use state = Shared[Counter].Create(Counter { Value: 42 }, in: temp) catch { _ => panic, };
+        let f: func(): Shared[Counter] = || state.Retain();
+        use claim = f();
+        return take claim;
+    }
+}
+export func Main(): i32 { use kept = Build(); return kept.Get().Value; }

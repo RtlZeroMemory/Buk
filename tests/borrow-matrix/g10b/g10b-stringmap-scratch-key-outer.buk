@@ -1,0 +1,18 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202|SEM329|SEM351
+// known-failure: wrong-code <none> a scratch-allocated String key added to an outer StringMap: StringMap.Add publishes no retention of the key's allocation backing (G10B2: allocation-backed RetentionHolders, which publishes backed|r|p0,p1)
+// The map outlives the scratch block that allocated its key.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.Text.{String};
+import Std.Memory.Collections.{StringMap};
+export func Main(in storage: Allocator): i32
+{
+    var map = StringMap[u32].Create(4) catch { _ => panic, };
+    scratch 256 as temp
+    {
+        let key = String.ToOwned("hello", in: temp) catch { _ => panic, };
+        map.Add(take key, 1) catch { _ => panic, };
+    }
+    return match map.Get("hello") { .None => 9, .Some(_) => 42, };
+}

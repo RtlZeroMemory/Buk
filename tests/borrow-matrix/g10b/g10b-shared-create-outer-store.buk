@@ -1,0 +1,14 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM351|SEM329|SEM202
+// A scratch-allocated List moves into a Shared created from the caller's allocator, which
+// leaves the scratch block.
+module Main;
+func Make(in storage: Allocator): Shared[List[u32]]
+{
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        return Shared[List[u32]].Create(take values, in: storage) catch { _ => panic, };
+    }
+}
+export func Main(in storage: Allocator): i32 { use kept = Make(); return 42; }

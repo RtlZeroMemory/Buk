@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// known-failure: internal-error MIR061 scratch backing source is not resolved: scratchAllocatorOwners is asked for an allocator local of another graph (a callee or application body), same on base (G5)
+// G10R2 probe routed to G10B: a generic take closure result boxed from the caller's allocator
+// (a scalar T); base reported MIR061 "scratch backing source is not resolved".
+module Main;
+func Hold[T](take value: T, in storage: Allocator): i32
+{
+    let run: scoped func take(): T = || take value;
+    let b = Box[T].Create(run()) catch { _ => trap, };
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { let value: u8 = 42; return Hold(take value); }

@@ -1,0 +1,18 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// known-failure: internal-error MIR062 a function with an allocator parameter that returns shared.Downgrade() reports its relation contract was not produced, also without a scratch block and on base (G10B2)
+// Control of g10b-downgrade-weak-escapes: the claim lives in the caller's allocator, so its weak
+// reference may leave the scratch block.
+module Main;
+func Make(in storage: Allocator): Weak[u32]
+{
+    scratch 128 as temp
+    {
+        use work = Shared[u32].Create(1, in: temp) catch { _ => panic, };
+        let extra = work.Get();
+        use shared = Shared[u32].Create(7 + extra, in: storage) catch { _ => panic, };
+        use weak = shared.Downgrade();
+        return take weak;
+    }
+}
+export func Main(in storage: Allocator): i32 { use kept = Make(); return 42; }

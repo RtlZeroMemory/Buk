@@ -67,6 +67,188 @@ module internal ProjectionConformanceVerify =
             && contract.LockOrder = definition.LockOrder
         | _ -> false
 
+    /// The EL1 HoldsNoView reading of a projected type (BorrowClassifier.mayHoldViewOver over
+    /// stable keys), so a source-free conformance compares only the Take transfers whose input
+    /// can hold a view (ruling B4), as the source side does. A state is a key under the
+    /// generic substitution of the declarations entered on its path. Every key this reader
+    /// cannot place (an unbound parameter, a type constructor, an inline opaque, a builtin
+    /// other than a scalar, a declaration re-entered under another substitution, or past the
+    /// work budget) may hold a view: the transfer is then compared (fail-closed).
+    let private projectedHoldsNoView
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applications: Map<StableKey, TypeApplicationContract>)
+        (fixedArrays: Map<StableKey, FixedArrayContract>)
+        (root: StableKey)
+        =
+        let mutable work = 0
+
+        let resolve (substitutions: Map<StableKey, StableKey>) key =
+            let rec follow seen key =
+                match Map.tryFind key substitutions with
+                | Some replacement when not (Set.contains replacement seen) ->
+                    follow (Set.add replacement seen) replacement
+                | _ -> key
+
+            follow (Set.singleton key) key
+
+        let builtin key =
+            BuiltinTypeIdentity.tryParseStableKey (StableKey.value key)
+
+        let unknown = Some(BorrowPlain None)
+
+        // A scalar holds nothing; every other builtin read here is placed by its arm below.
+        let scalar identity =
+            match identity with
+            | I8
+            | I16
+            | I32
+            | I64
+            | ISize
+            | U8
+            | U16
+            | U32
+            | U64
+            | USize
+            | Bool
+            | Rune
+            | Unit
+            | BuiltinTypeIdentity.CVoid
+            | BuiltinTypeIdentity.CChar
+            | BuiltinTypeIdentity.CSChar
+            | BuiltinTypeIdentity.CUChar
+            | BuiltinTypeIdentity.CShort
+            | BuiltinTypeIdentity.CUShort
+            | BuiltinTypeIdentity.CInt
+            | BuiltinTypeIdentity.CUInt
+            | BuiltinTypeIdentity.CLong
+            | BuiltinTypeIdentity.CULong
+            | BuiltinTypeIdentity.CLongLong
+            | BuiltinTypeIdentity.CULongLong
+            | BuiltinTypeIdentity.CSize
+            | BuiltinTypeIdentity.CSSize
+            | BuiltinTypeIdentity.CFloat
+            | BuiltinTypeIdentity.CDouble
+            | BuiltinTypeIdentity.CWChar
+            | BuiltinTypeIdentity.CBool -> true
+            | BuiltinTypeIdentity.StringView
+            | BuiltinTypeIdentity.Allocator
+            | BuiltinTypeIdentity.AllocError
+            | BuiltinTypeIdentity.Box
+            | BuiltinTypeIdentity.View
+            | BuiltinTypeIdentity.MutView
+            | BuiltinTypeIdentity.Span
+            | BuiltinTypeIdentity.MutableSpan
+            | BuiltinTypeIdentity.List
+            | BuiltinTypeIdentity.SmallList
+            | BuiltinTypeIdentity.SmallListIterator
+            | BuiltinTypeIdentity.OwnedArray
+            | BuiltinTypeIdentity.Shared
+            | BuiltinTypeIdentity.Weak
+            | BuiltinTypeIdentity.Atomic
+            | BuiltinTypeIdentity.Ptr
+            | BuiltinTypeIdentity.MutPtr
+            | BuiltinTypeIdentity.NullablePtr
+            | BuiltinTypeIdentity.NullableMutPtr
+            | BuiltinTypeIdentity.Out
+            | BuiltinTypeIdentity.OutPtr
+            | BuiltinTypeIdentity.Uninit -> false
+
+        let declaration substitutions (type': TypeDeclarationContract) =
+            let at key = substitutions, key
+
+            let fields (values: FieldContract list) =
+                values |> List.map (fun field -> field.Name, at field.TypeKey)
+
+            let cases () =
+                type'.Cases |> List.map (fun case -> case.Name, fields case.Fields)
+
+            match type'.Kind with
+            | StructContract
+            | EnumContract
+            | UnionContract -> Some(BorrowComposite(false, false, fields type'.Fields, cases (), []))
+            | ViewStructContract -> Some(BorrowComposite(true, false, fields type'.Fields, cases (), []))
+            | TupleContract elements ->
+                Some(BorrowComposite(false, false, fields type'.Fields, cases (), elements |> List.map at))
+            | OpaqueContract representation ->
+                Some(BorrowComposite(false, true, fields type'.Fields, cases (), [ at representation ]))
+            | FlagsEnumContract
+            | CFunctionPointerContract _ -> Some(BorrowPlain(Some []))
+            | CallableTypeContract _ -> Some(BorrowLender None)
+            | OpaqueInlineContract
+            | ScalarConstantArgumentContract _ -> unknown
+
+        let applied substitutions (application: TypeApplicationContract) =
+            let payload () =
+                match application.ArgumentKeys with
+                | payload :: _ -> Some [ substitutions, payload ]
+                | [] -> None
+
+            if not application.HoleIndexes.IsEmpty then
+                unknown
+            else
+                match builtin application.TemplateKey with
+                | Some(View | Span | Ptr | MutPtr | NullablePtr | NullableMutPtr) -> Some(BorrowLeaf false)
+                | Some(MutView | MutableSpan) -> Some(BorrowLeaf true)
+                | Some(Box | List | SmallList | SmallListIterator | OwnedArray | Atomic | Shared) ->
+                    payload () |> Option.map (Some >> BorrowLender) |> Option.orElse unknown
+                | Some Weak -> payload () |> Option.map (Some >> BorrowPlain) |> Option.orElse unknown
+                | Some _ -> unknown
+                | None ->
+                    match Map.tryFind application.TemplateKey byKey with
+                    | Some { Shape = TypeDeclaration type' } when
+                        type'.GenericParameters.Length = application.ArgumentKeys.Length
+                        ->
+                        let bindings =
+                            List.zip
+                                (type'.GenericParameters |> List.map snd)
+                                (application.ArgumentKeys |> List.map (resolve substitutions))
+
+                        // A declaration re-entered under another binding of its own
+                        // parameters is not followed further.
+                        let conflicting =
+                            bindings
+                            |> List.exists (fun (parameter, argument) ->
+                                Map.tryFind parameter substitutions
+                                |> Option.exists (fun bound -> resolve substitutions bound <> argument))
+
+                        if conflicting then
+                            unknown
+                        else
+                            declaration
+                                (bindings
+                                 |> List.fold (fun state (key, value) -> Map.add key value state) substitutions)
+                                type'
+                    | _ -> unknown
+
+        let describe (substitutions, key) =
+            work <- work + 1
+            let key = resolve substitutions key
+
+            if work > 4096 then
+                unknown
+            else
+                match builtin key, Map.tryFind key applications with
+                | Some identity, _ when scalar identity -> None
+                | Some _, _ -> unknown
+                | None, Some application -> applied substitutions application
+                | None, None ->
+                    match Map.tryFind key byKey with
+                    | Some { Shape = TypeDeclaration type' } when type'.GenericParameters.IsEmpty ->
+                        declaration substitutions type'
+                    | _ -> unknown
+
+        let mayHoldView =
+            BorrowClassifier.mayHoldViewOver
+                (fun (substitutions, key) -> builtin (resolve substitutions key) = Some StringView)
+                (fun _ -> false)
+                (fun (substitutions, key) ->
+                    Map.tryFind (resolve substitutions key) fixedArrays
+                    |> Option.map (fun array ->
+                        (substitutions, array.ElementTypeKey), array.Length = KnownExtentContract 0UL))
+                describe
+
+        not (mayHoldView (Map.empty, root))
+
     let private verifyConformanceSemanticsIndexedCore
         relation
         (byKey: Map<StableKey, DeclarationContract>)
@@ -1057,15 +1239,23 @@ module internal ProjectionConformanceVerify =
                                 |> Result.bind (fun expected ->
                                     descriptor boundRelations
                                     |> Result.bind (fun actual ->
-                                        // No borrow classifier reads projected types here: every
-                                        // transfer is compared (fail-closed).
+                                        // A Take input whose projected type holds no view carries
+                                        // only allocation backing, so its transfer is not compared
+                                        // (ruling B4, as on the source side).
+                                        let holdsNoView place =
+                                            BoundarySignature.item
+                                                bound.HasReceiver
+                                                place
+                                                (actualParameters |> List.map _.TypeKey)
+                                            |> Option.exists (projectedHoldsNoView byKey applications fixedArrays)
+
                                         let relationsMatch =
                                             RelationDescriptor.refines
                                                 (BoundarySignature.create
                                                     bound.HasReceiver
                                                     None
                                                     (bound.Parameters |> List.map _.Mode))
-                                                (fun _ -> false)
+                                                holdsNoView
                                                 expected
                                                 actual
                                         // An omitted slot ceiling remains unconstrained; once a

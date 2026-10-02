@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: reject SEM202|SEM351|SEM329
-// known-failure: wrong-code <none> a scratch-allocated owner retained by a container declared outside the block (List.Add(take values)) keeps no allocation backing: recovery and retentions are gated on borrow-capable types (RR-11 remainder, open)
 // A scratch-allocated List moves into a List declared outside the scratch block; the outer
 // list then owns storage that the scratch block's end releases.
 module Main;

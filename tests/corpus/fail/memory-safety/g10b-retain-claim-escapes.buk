@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-retain-claim-escapes.buk.
+// A retained claim names the scratch allocation of its source claim: returning it from the
+// scratch block escapes (G10B: the backing recovery follows Retain into its operand).
+module Main;
+func Make(): Shared[u32]
+{
+    scratch 128 as temp
+    {
+        use shared = Shared[u32].Create(7, in: temp) catch { _ => panic, };
+        use claim = shared.Retain();
+        return take claim;
+    }
+}
+export func Main(): i32 { use kept = Make(); return 42; }
