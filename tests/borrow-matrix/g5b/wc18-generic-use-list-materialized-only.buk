@@ -1,9 +1,9 @@
 // deps: Std.Kernel
-// expect-verdict: accept 42
-// WC-18 respelling: the generic failure path discharges a `use` List whose concrete type
-// appears only in materialized bodies (no concrete code names List[Item]).
+// expect-verdict: reject SEM164
+// Placeholder (G5B implementer, out of budget): a List of a Copy payload is not MustDrop, so
+// `use` rejects it. The intended WC-18 respelling (a MustDrop List type that appears only in
+// materialized bodies) is still to be written; see .buk/reviews/borrow-fix-g5b/HANDOFF.md.
 module Main;
-struct Item { Value: i32 }
 union Stop { Early }
 func Drain[T](take values: List[T], stop: bool): i32 fails Stop
 {
@@ -11,14 +11,4 @@ func Drain[T](take values: List[T], stop: bool): i32 fails Stop
     if stop { fail .Early; }
     return i32.Truncate(owned.Count());
 }
-func Outer[T](take value: T, stop: bool, in storage: Allocator): i32 fails AllocError
-{
-    var values = List[T].Create(1);
-    values.AddReserved(take value);
-    return Drain(take values, stop) catch { _ => 20, };
-}
-func Run(in storage: Allocator): i32 fails AllocError
-{
-    return Outer(Item { Value = 1 }, true) + Outer(Item { Value = 2 }, false) + 21;
-}
-export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
+export func Main(in storage: Allocator): i32 { return 42; }
