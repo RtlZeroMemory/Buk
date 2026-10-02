@@ -1,4 +1,23 @@
-# BORROW-FIX-G10B hand-off (2026-10-02, writer 2)
+# BORROW-FIX-G10B hand-off (2026-10-02, writer 2; writer 3 update first)
+
+## Writer 3 update (paused: drive F: full)
+
+- Std blocker FIXED: `BorrowForwarding.carriesLoan` now lets a carrier that holds no view but is
+  allocation-backed carry only allocation backing loans (a raw pointer or view loan never reaches
+  an owner/claim; ruling B3). One view gate `BorrowRecovery.canCarryView` (Exports, Forwarding use
+  it). All 20 Std packages build (`bki-cand2`). Std `.bki` compare vs `bki-base1`: the ONLY relation
+  change is Std.Memory `StringMap.Add`: `backed|r|p1` -> `backed|r|p0,p1` (true: Add stores
+  `take key` String into self's list; declarations/generics hashes follow from it).
+- New case `g10b-raw-pointer-owner-shared-valid` (Channel.Create shape). Fixed malformed writer-2
+  cases (fail-param-storage-valid, helper-store-change-param-default-valid, retain-claim-outer-valid,
+  param-allocator-store-change-param, ownedarray-set-outer, box-in-box-outer header). Marks: G5 on
+  generic-closure-scalar, sf-closure-scalar, sf-closure-owner; G10B2 on option-store-inner-valid;
+  `g10b-upgrade-claim-escapes` marked internal-error HIR047 (pre-existing on base, also without a
+  scratch block: returning `weak.Upgrade()` of a use-bound Weak; backlog).
+- Rebased onto 00f81d0e (G1b) as local commit (not pushed). Base worktree for the base compiler:
+  `F:/Buk-worktrees/borrow-fix-g10b-scratch/base2-src` (detached 00f81d0e), build failed on disk.
+- Remaining: rebuild; rerun g10/g10b matrix; corpus mirrors; full ladder; base supplement snapshot
+  with a 00f81d0e compiler + after snapshot + compare; review; land.
 
 Branch `slice/borrow-fix-g10b`, worktree `F:\Buk-worktrees\borrow-fix-g10b`, base origin/main
 `63ddeb94`. Writer 2 stopped at its token budget (300k) at a buildable WIP commit. Scratch:
