@@ -790,6 +790,42 @@ module internal BorrowExports =
                     SourceLocal = Option.flatten escape }
                 "MIR061 borrowed failure cannot escape without an authenticated relation"
 
+    // A failure value that holds no view still carries the allocation backing of
+    // the storage it lives in (G10B). Failure has no result-relation slot, so a
+    // backing loan of this function's own scratch owner escapes; the backing of an
+    // allocator parameter is the caller's, which supplied it.
+    let private authenticateFailureBacking (context: ExportContext) (block: MirBlock) (value: MirValue) =
+        let recovery = context.Recovery
+        let function' = recovery.Function
+        let failed = valuePlaces recovery.Boundary.Calls.Definitions value
+
+        let localBacking =
+            context.State.Issues
+            |> Seq.tryPick (fun (issue, carriers) ->
+                if
+                    context.State.AllocationBackingLoans.Contains issue.Loan
+                    && not (
+                        function'.Parameters
+                        |> List.exists (fun parameter -> parameter.LocalId = issue.Place.Root)
+                    )
+                    && carriers |> Seq.exists (fun carrier -> failed |> List.exists (carries carrier))
+                then
+                    Some issue.Place.Root
+                else
+                    None)
+
+        match localBacking with
+        | Some owner ->
+            RecoveryProblem.setRule
+                recovery.Problem
+                { BorrowRecoveryFacts.violation
+                      recovery
+                      BorrowedResultEscape
+                      (Some(block.Id, block.Instructions.Length)) with
+                    SourceLocal = Some owner }
+                "MIR061 a failure value is backed by a scratch region of this function"
+        | None -> ()
+
     let private authenticateExits (context: ExportContext) =
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -803,6 +839,8 @@ module internal BorrowExports =
             | Some(MirReturn value) -> authenticateReturn context graph block value
             | Some(MirFail value) when canCarryBorrow Set.empty value.Type ->
                 authenticateFailure context graph block value
+            | Some(MirFail value) when canCarryLoan recovery Set.empty value.Type ->
+                authenticateFailureBacking context block value
             | _ -> ()
 
     // Export validation observes the collected/forwarded buffers in their current order.

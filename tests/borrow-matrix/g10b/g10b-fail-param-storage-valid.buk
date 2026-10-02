@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Control of g10-rr11b-scratch-fail-escape: the List in the failure payload comes from the
+// caller's allocator parameter, whose backing the caller answers for (G10B).
+module Main;
+union Failure { Bad(List[u32]) }
+func Make(in storage: Allocator): i32 fails Failure
+{
+    scratch 128 as temp
+    {
+        var scratchValues = List[u32].Create(4, in: temp) catch { _ => panic, };
+        scratchValues.Add(1) catch { _ => panic, };
+        var values = List[u32].Create(4, in: storage) catch { _ => panic, };
+        fail Failure.Bad(take values);
+    }
+}
+export func Main(in storage: Allocator): i32 { return Make() catch { _ => 42, }; }

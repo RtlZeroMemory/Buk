@@ -1,0 +1,23 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Control of g10-rr11b-scratch-helper-store-change-param: the List the helper stores into the
+// Change parameter comes from the default allocator, so the retention keeps no scratch backing.
+module Main;
+func Put(change target: List[u32], take value: List[u32]) { target = value; }
+func Fill(change out: List[u32])
+{
+    scratch 128 as temp
+    {
+        var work = List[u32].Create(4, in: temp) catch { _ => panic, };
+        work.Add(1) catch { _ => panic, };
+        var values = List[u32].Create(4) catch { _ => panic, };
+        values.Add(41 + work[0]) catch { _ => panic, };
+        Put(change out, take values);
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    var out = List[u32].Create(1) catch { _ => panic, };
+    Fill(change out);
+    return i32.Truncate(out[0]);
+}
