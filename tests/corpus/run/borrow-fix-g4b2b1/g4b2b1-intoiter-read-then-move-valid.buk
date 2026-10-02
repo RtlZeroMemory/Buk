@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b1/intoiter-read-then-move-valid.buk.
+// WC-13 (G4B2B-1) valid control: the view is read before the IntoIter local is moved.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func Eat[T](take t: T) { }
+export func Main(in storage: Allocator): i32 { var arr = Make(in: storage); let v = arr.AsSpan(); var it = arr.IntoIter(); let r = Head(v); Eat(take it); return r; }

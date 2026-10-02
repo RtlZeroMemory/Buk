@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2a/i1-for-take-view-live.buk.
+// WC-13 (G4B2B-1, was accepted as valid by G4B2A): the hidden iterator of a consuming `for` owns the array's backing, and its storage is
+// reclaimed at the loop exit (MirStorageReclaim before the read), so the view read after the loop is a use after free.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32 { var arr = Make(in: storage); let v = arr.AsSpan(); for item in take arr { } return Head(v); }

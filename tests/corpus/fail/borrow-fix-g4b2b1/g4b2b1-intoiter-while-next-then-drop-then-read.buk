@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b1/intoiter-while-next-then-drop-then-read.buk.
+// WC-13 (G4B2B-1): a while loop steps the explicit iterator, which is then dropped; reading the view after is a use after free.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func Eat[T](take t: T) { }
+export func Main(in storage: Allocator): i32
+{
+    var arr = Make(in: storage);
+    let v = arr.AsSpan();
+    var it = arr.IntoIter();
+    var go = true;
+    while go { go = match it.Next() { .Some(x) => true, .None => false, }; }
+    Eat(take it);
+    return Head(v);
+}

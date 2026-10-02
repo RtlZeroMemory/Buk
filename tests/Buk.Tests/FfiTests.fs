@@ -457,7 +457,7 @@ type FfiTests() =
             | "release-before-span" ->
                 "let addresses = pointers.AsSpan(); Dispose(take pointers); unsafe \"the span must retain the array allocation\" { return addresses.AsPointer().Read().AssumeNonNull().Read(); }"
             | "iteration-keeps-storage" ->
-                "let addresses = pointers.AsSpan(); for item in take pointers { } unsafe \"the iterator allocation must remain live until its actual reclaim\" { return addresses.AsPointer().Read().AssumeNonNull().Read(); }"
+                "let addresses = pointers.AsSpan(); var last: u8 = 0; for item in take pointers { unsafe \"the iterator allocation must remain live until its actual reclaim\" { last = addresses.AsPointer().Read().AssumeNonNull().Read(); } } return last;"
             | _ ->
                 "let pointer = unsafe \"the array contains initialized pointers\" { pointers.AsSpan().AsPointer().Read().AssumeNonNull() }; Dispose(take pointers); unsafe \"releasing the pointer array does not release the byte owner\" { return pointer.Read(); }"
 
