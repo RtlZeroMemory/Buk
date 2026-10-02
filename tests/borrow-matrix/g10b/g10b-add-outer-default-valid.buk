@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Control of g10-rr11b-scratch-list-retained-outer: inside the scratch block the appended List
+// is allocated from the outer allocator; a scratch List is used and dropped inside.
+module Main;
+import Std.Kernel.{Rejected};
+func Measure(in storage: Allocator): i32
+{
+    var outer = List[List[u32]].Create(1) catch { _ => panic, };
+    scratch 128 as temp
+    {
+        var work = List[u32].Create(4, in: temp) catch { _ => panic, };
+        work.Add(41) catch { _ => panic, };
+        var values = List[u32].Create(4, in: storage) catch { _ => panic, };
+        values.Add(1) catch { _ => panic, };
+        outer.Add(take values) catch { _ => panic, };
+    }
+    return i32.Truncate(outer.Count()) + 41;
+}
+export func Main(in storage: Allocator): i32 { return Measure(); }

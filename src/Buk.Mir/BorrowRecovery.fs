@@ -471,9 +471,16 @@ module internal BorrowRecovery =
             recoveryGraphs.Add(body.FunctionId, graph)
             graph
 
+    /// Whether a value of the type can carry a loan: a view or what can hold one, or an
+    /// allocation-backed owner, whose carrier holds the backing loan of the allocator its
+    /// storage came from (G10B). Recovery, forwarding and retention read this one gate.
+    let internal canCarryLoan (context: BorrowRecoveryFacts) (_: Set<TypeId>) typeId =
+        typeId = context.Builtins.StringView
+        || context.BorrowTypes.Contains typeId
+        || context.AllocationBackedTypes.Contains typeId
+
     let internal changedCapturePlaces (context: BorrowRecoveryFacts) (_, captures: MirValue list) : Place list =
-        let canCarryBorrow _ typeId =
-            typeId = context.Builtins.StringView || context.BorrowTypes.Contains typeId
+        let canCarryBorrow = canCarryLoan context
 
         let place = place context.Boundary.Calls.Definitions
 
@@ -1019,8 +1026,7 @@ module internal BorrowRecovery =
         | Some _, Some at -> DefinedAt at
         | _ -> RootOrigin
 
-    let private canCarryBorrow (context: BorrowRecoveryFacts) (_: Set<TypeId>) typeId =
-        typeId = context.Builtins.StringView || context.BorrowTypes.Contains typeId
+    let private canCarryBorrow = canCarryLoan
 
     // A pointer read carries the loans of the storage its pointer reaches.
     let private recoverPointerRead (recovery: BorrowValueRecovery) (prefix, selection, at, fallback, visiting) operand =

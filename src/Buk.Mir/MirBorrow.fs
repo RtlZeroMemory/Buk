@@ -219,6 +219,7 @@ module internal MirBorrow =
                     (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list * bool
                  >()
               BorrowTypes = program.BorrowTypes
+              AllocationBackedTypes = program.RelationCatalog.AllocationBackedTypes
               CallableTypes = program.CallableTypes
               CanHoldCallable = program.CanHoldCallable
               Blocks = blocks

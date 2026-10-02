@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM150
+// G10R2 probe routed to G10B: the owner twin of g10b-generic-closure-scalar; Box of an owner
+// payload is not supported yet (SEM150), never an internal error.
+module Main;
+func Hold[T](take value: T, in storage: Allocator): i32
+{
+    let run: scoped func take(): T = || take value;
+    let b = Box[T].Create(run()) catch { _ => trap, };
+    return 42;
+}
+export func Main(in storage: Allocator): i32
+{
+    let value = OwnedArray[u8].Create(2, |i| 1) catch { _ => trap, };
+    return Hold(take value);
+}

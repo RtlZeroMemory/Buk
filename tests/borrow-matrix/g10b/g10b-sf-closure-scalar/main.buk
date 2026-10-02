@@ -1,0 +1,6 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Source-free twin of g10b-generic-closure-scalar (G10R2 probe routed to G10B).
+module Main;
+import Lib.{Hold};
+export func Main(in storage: Allocator): i32 { let value: u8 = 42; return Hold(take value); }
