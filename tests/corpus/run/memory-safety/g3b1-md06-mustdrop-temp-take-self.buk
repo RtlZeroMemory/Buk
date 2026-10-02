@@ -1,0 +1,8 @@
+// corpus: run
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b1/md06-mustdrop-temp-take-self.buk.
+// G3b-1 consumer probe (valid): a MustDrop call result consumed by its own `take self` cleanup.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+export func Main(): i32 { Plain().Close(); return 42; }

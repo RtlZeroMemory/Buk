@@ -1,0 +1,7 @@
+// expect-verdict: accept 101
+// G3b-1 (MUSTDROP-INLINE-TAKE-ARG-001 acceptance): the panicking variant of md01 exits 101 with nothing live to clean up.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Make(flag: bool): Cell { if flag { panic; } return Cell { Value: 10 }; }
+func Eat(take cell: Cell): i32 { let value = cell.Value; cell.Close(); return value; }
+export func Main(): i32 { return Eat(take Make(true)) + 32; }

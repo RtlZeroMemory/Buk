@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b1/md10-mustdrop-temp-take-arg-neighbour.buk.
+// G3b-1 consumed neighbour: a MustDrop call result passed by `take` and returned.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 14 }; }
+func Pass(): Cell { return Plain(); }
+func Eat(take c: Cell): i32 { let v = c.Value; c.Close(); return v; }
+export func Main(): i32 { return Eat(take Plain()) + Eat(take Pass()) + 14; }

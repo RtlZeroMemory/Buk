@@ -1,0 +1,14 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 40
+// known-failure: wrong-code <none> pre-existing on 53fbc018: reading the List field of a view struct that also holds a MutableSpan exits 103 (bound twin of g11c-viewstruct-owned-nonlast-arg)
+module Main;
+import Std.Kernel.{Option, Range};
+view struct VW { S: MutableSpan[u8]; P: List[i32]; }
+func Make(take s: MutableSpan[u8], in storage: Allocator): VW
+{
+    var p = List[i32].Create(4) catch { _ => trap, };
+    p.AddReserved(40);
+    return VW { S: s, P: p };
+}
+func Use(w: VW, n: i32): i32 { return match w.P.GetChecked(0) { .Some(v) => v + n, .None => 0, }; }
+export func Main(in storage: Allocator): i32 { var a: [u8; 4] = [42; 4]; var m = a.AsMutableSpan(); let w = Make((change m)[0..2]); return Use(w, 0); }

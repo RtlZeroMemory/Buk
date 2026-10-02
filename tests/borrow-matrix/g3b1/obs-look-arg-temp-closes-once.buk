@@ -1,0 +1,24 @@
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-verdict: reject SEM166
+// G3b-1 (IE-37 shape, observed): a MustDrop call result passed by Look and then used in a binary operand is closed exactly once, after the call.
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+@must_drop struct Handle
+{
+    Value: i32;
+    F: Shared[Flag];
+    @cleanup func Close(take self)
+    {
+        return match self { Handle { Value: _, F: f } => Mark(take f), };
+    }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hits.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Make(take f: Shared[Flag]): Handle { return Handle { Value: 30, F: take f }; }
+func Peek(h: Handle): i32 { return h.Value; }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(0) }) catch { _ => panic, };
+    let v = Peek(Make(flag.Retain())) + 10;
+    return v + 2 * flag.Get().Hits.Load(LoadOrder.Acquire);
+}

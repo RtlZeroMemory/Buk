@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM166
+// Twin of tests/borrow-matrix/g3b1/md08-mustdrop-temp-is-subject.buk.
+// G3b-1 consumer probe: a MustDrop call result as an `is` subject.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+export func Main(): i32 { if Plain() is Cell { Value: 42 } { return 42; } return 0; }

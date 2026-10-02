@@ -1,9 +1,8 @@
 // deps: Std.Kernel, Std.Thread
 // expect-verdict: accept 42
-// known-failure: internal-error MIR046 found by G1c (owner unassigned; MIR lowering of owned invoke results): a call operand of `+` whose Take argument is a fallible call's owned result
-// Found while writing the WC-18 cases: `1 + Drain(take Events(take Scope(...)), x)` is
-// MIR046 "owned invoke result lacks an immediate disposition"; `let r = Drain(...)` and
-// `r = Drain(...)` build and exit 42. Generic and non-generic `Drain` fail alike.
+// Found while writing the WC-18 cases: `1 + Drain(take Events(take Scope(...)), x)` was
+// MIR046 "owned invoke result lacks an immediate disposition" (the checked `+` terminator's
+// operands were not counted as dispositions); fixed by G3b-1.
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};

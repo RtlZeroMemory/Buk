@@ -2025,7 +2025,9 @@ module internal MirFlowVerification =
                                 | Ok() ->
                                     assigned <- Set.add local assigned
                                     available <- Set.add local available
-                            | MirSnapshotLocal(local, value) when retirementCopy value.Type ->
+                            | MirSnapshotLocal(local, value) when
+                                retirementCopy value.Type && claimInvokeOwners true value
+                                ->
                                 if
                                     mutableLocals.Contains local
                                     || assigned.Contains local
@@ -2666,30 +2668,10 @@ module internal MirFlowVerification =
                         let available = state.Available
                         let facts = state.Facts
 
+                        // Every operand the terminator evaluates, the checked operations' included
+                        // (`1 + Drain(take Events())` disposes the invoke result there).
                         let terminatorValues =
-                            match block.Terminator with
-                            | Some(MirReturn value)
-                            | Some(MirFail value)
-                            | Some(MirTryResult(value, _, _, _, _))
-                            | Some(MirBranch(value, _, _)) -> [ value ]
-                            | Some(MirInvoke(_, arguments, _, _))
-                            | Some(MirInvokeNoPanic(_, arguments, _))
-                            | Some(MirInvokePanic(_, arguments, _, _))
-                            | Some(MirInvokeFailurePanic(_, arguments, _, _, _))
-                            | Some(MirInterfaceInvoke(_, _, _, arguments, _, _, _))
-                            | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, _, _))
-                            | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _, _))
-                            | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _))
-                            | Some(MirBoxCreate(_, _, arguments, _, _, _))
-                            | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> arguments
-                            | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callable :: arguments
-                            | Some(MirListReserve(receiver, additional, _, _))
-                            | Some(MirSystemListReserve(receiver, additional, _, _))
-                            | Some(MirSmallListAdd(receiver, additional, _, _)) -> [ receiver; additional ]
-                            | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
-                                [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
-                            | Some(MirSmallListSet(receiver, index, value, _, _)) -> [ receiver; index; value ]
-                            | _ -> []
+                            block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue []
 
                         if flowState.Problem.IsNone then
                             if not (terminatorValues |> List.forall (claimInvokeOwners true)) then

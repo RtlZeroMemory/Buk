@@ -749,10 +749,6 @@ module internal FactProducerGateAllowlist =
           1,
           "closed: selects named instruction/statement forms; every other form carries none of this fact"
           "src/Buk.Mir/MirFlowVerification.fs",
-          "terminatorValues",
-          1,
-          "closed: duplicate of the canonical terminator traversal: replace by MirTerminator.values"
-          "src/Buk.Mir/MirFlowVerification.fs",
           "transitiveOnly",
           1,
           "closed: validity predicate: an unlisted form is rejected (fails closed)"

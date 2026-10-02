@@ -1,0 +1,7 @@
+// expect-verdict: reject SEM166|SEM170
+// known-failure: internal-error MIR055 pre-existing on 53fbc018: a match on a MustDrop temporary whose arms consume nothing reaches MIR; the binder rule for match subjects is left to the match-ownership owner (G3b-1 rejects field reads, Look arguments and `is` subjects)
+// G3b-1 consumer probe: a MustDrop call result as a match subject that a wildcard arm does not consume.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+export func Main(): i32 { return match Plain() { _ => 42, }; }

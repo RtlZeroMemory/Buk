@@ -1,0 +1,6 @@
+// expect-verdict: reject SEM166
+// G3b-1 consumer probe: a field of a MustDrop call result as a comparison operand.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+export func Main(): i32 { if Plain().Value == 42 { return 42; } return 0; }

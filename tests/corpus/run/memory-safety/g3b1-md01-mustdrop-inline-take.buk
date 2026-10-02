@@ -1,0 +1,8 @@
+// corpus: run
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b1/md01-mustdrop-inline-take.buk.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Make(flag: bool): Cell { if flag { panic; } return Cell { Value: 10 }; }
+func Eat(take cell: Cell): i32 { let value = cell.Value; cell.Close(); return value; }
+export func Main(): i32 { return Eat(take Make(false)) + 32; }

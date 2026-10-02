@@ -1419,6 +1419,23 @@ module internal BodyBinding =
                 else
                     None
 
+            // A MustDrop value that no local place holds (a call, aggregate, match or catch
+            // result) and that a non-consuming use observes (a field read, a Look argument, an
+            // `is` subject) would be dropped after the use, and plain scope exit discharges no
+            // obligation (ownership.md): SEM166 at the temporary, which the source binds with
+            // `use` or transfers instead.
+            let mustDropTemporaryProblem (value: BoundExpression) =
+                if isMustDrop value.Type && (BoundFlow.placeRoot value).IsNone then
+                    Some(
+                        diagnostic
+                            "SEM166"
+                            bodyTree
+                            value.Origin
+                            "MustDrop temporary must be bound with use or transferred before it is observed"
+                    )
+                else
+                    None
+
             let armedLocals (expression: BoundExpression) =
                 if isCopy expression.Type then
                     Set.empty
@@ -2737,6 +2754,8 @@ module internal BodyBinding =
                             )
                         elif isBox subject.Type then
                             Error(diagnostic "SEM153" bodyTree range "Box pattern subject requires owner provenance")
+                        elif (mustDropTemporaryProblem subject).IsSome then
+                            mustDropTemporaryProblem subject |> Option.get |> Error
                         else
                             let isBorrowedType typeId =
                                 match tryDefinition typeId |> Option.map _.Kind with
@@ -3566,6 +3585,10 @@ module internal BodyBinding =
                                                     "change cannot cross a shared View"
                                             )
                                         | _ -> Ok value
+                                    | Look, _, _ ->
+                                        mustDropTemporaryProblem value
+                                        |> Option.map Error
+                                        |> Option.defaultValue (Ok value)
                                     | _ -> Ok value)
                                 |> Result.bind (fun value ->
                                     let value =
@@ -8380,6 +8403,8 @@ module internal BodyBinding =
                     | None, _ -> Error(diagnostic "SEM038" bodyTree range "member name is missing")
                     | _, Error problem -> Error problem
                     | Some _, Ok(PrivateField name problem) -> Error problem
+                    | Some _, Ok receiver when (mustDropTemporaryProblem receiver).IsSome ->
+                        mustDropTemporaryProblem receiver |> Option.get |> Error
                     | Some name, Ok receiver ->
                         let receiverKind =
                             tryDefinition receiver.Type
@@ -8443,6 +8468,8 @@ module internal BodyBinding =
                     | Error problem -> Error problem
                     | Ok subject when isBox subject.Type ->
                         Error(diagnostic "SEM153" bodyTree range "Box pattern subject requires owner provenance")
+                    | Ok subject when (mustDropTemporaryProblem subject).IsSome ->
+                        mustDropTemporaryProblem subject |> Option.get |> Error
                     | Ok subject ->
                         (if externalSealedPattern subject.Type && patternExtractsPayloadTake pattern then
                              Error(

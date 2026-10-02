@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM166
+// Twin of tests/borrow-matrix/g3b1/md04-mustdrop-match-temp-field.buk.
+// G3b-1 (MUSTDROP-INLINE-TAKE-ARG-001 related shape): a field read of a MustDrop temporary produced by a match with a diverging arm.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Plain(): Cell { return Cell { Value: 42 }; }
+func Read(flag: bool): i32 { return match flag { true => Plain(), false => panic, }.Value; }
+export func Main(): i32 { return Read(true); }

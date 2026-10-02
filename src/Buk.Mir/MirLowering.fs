@@ -572,6 +572,35 @@ module internal MirLowering =
                     Kind = MirTransfer(true, origin, local) }
             | _ -> value
 
+        // An owned temporary (a call result or an aggregate formed in place) that a
+        // non-consuming use observes, a Look argument or a field read, is stored in a hidden
+        // local of the enclosing scope: MIR gives every owned value one immediate disposition
+        // (MIR046), and the storage-reclaim pass reclaims the hidden local at the scope's end
+        // like any other final owner. The binder rejects observing a MustDrop temporary
+        // (SEM167), whose obligation no scope end discharges.
+        let materializeOwnedTemporary origin (block: BlockDraft) (value: MirValue) =
+            let produced =
+                match value.Kind with
+                | MirInvokeSuccess _
+                | MirCall _
+                | MirCallableCall _
+                | MirInterfaceCall _
+                | MirProduct _
+                | MirSumCase _
+                | MirFixedArrayValue _ -> true
+                | _ -> false
+
+            if produced && block.Terminator.IsNone && requiresCleanupWith true value.Type then
+                let local = allocateLocal ()
+                addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
+                addSourceInstruction origin block (MirStoreLocal(local, value))
+                declareInScope local
+
+                { Kind = MirLoadLocal local
+                  Type = value.Type }
+            else
+                value
+
         // A subject that is not a stable place is stored once. The store is a source
         // point of the subject, so a conflict of a subject that moves (a field taken out
         // of its holder) is reported at the subject.
@@ -990,6 +1019,16 @@ module internal MirLowering =
                                         None,
                                         { Kind = MirLoadLocal local
                                           Type = passed.Type }
+                                    ) }
+                        | MirPass(index, Look, false, None, passed) ->
+                            { value with
+                                Kind =
+                                    MirPass(
+                                        index,
+                                        Look,
+                                        false,
+                                        None,
+                                        materializeOwnedTemporary expression.Origin block passed
                                     ) }
                         | _ -> value
 
@@ -1502,12 +1541,33 @@ module internal MirLowering =
                               Type = expression.Type }
                       Type = expression.Type }
 
+                // Cancellation at the suspension returns a Take argument's ownership, which
+                // needs a rollback place (MIR052): an owned temporary taken by the suspending
+                // call moves out of a hidden local, as a named `take` argument does.
+                let retireTemporaries (arguments: MirValue list) =
+                    arguments
+                    |> List.map (fun argument ->
+                        match argument.Kind with
+                        | MirPass(index, Take, false, None, passed) ->
+                            let stored = materializeOwnedTemporary expression.Origin block passed
+
+                            if obj.ReferenceEquals(stored, passed) then
+                                argument
+                            else
+                                { argument with
+                                    Kind = MirPass(index, Take, true, None, stored) }
+                        | _ -> argument)
+
                 match awaited.Kind with
                 | MirCall(target, arguments) ->
+                    let arguments = retireTemporaries arguments
                     suspendInvoke (fun success -> MirInvokeNoPanic(target, arguments, success))
                 | MirCallableCall(callable, arguments) ->
+                    let arguments = retireTemporaries arguments
                     suspendInvoke (fun success -> MirCallableInvoke(callable, arguments, success, None, None))
                 | MirInterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
+                    let arguments = retireTemporaries arguments
+
                     suspendInvoke (fun success ->
                         MirInterfaceInvokeNoPanic(subject, interfaceId, target, arguments, success, interfaceArguments))
                 | _ ->
@@ -2393,6 +2453,13 @@ module internal MirLowering =
                     | HirWeakRelease -> MirWeakRelease
                     | _ -> invalidOp "unreachable shared ownership intrinsic"
 
+                // A Get, Retain, Downgrade or Upgrade of a temporary observes it; a Release consumes it.
+                let operand =
+                    match operation with
+                    | MirSharedRelease
+                    | MirWeakRelease -> operand
+                    | _ -> materializeOwnedTemporary expression.Origin block operand
+
                 if
                     block.Terminator.IsNone
                     && (operation = MirSharedRetain
@@ -2514,6 +2581,16 @@ module internal MirLowering =
                     | HirSmallListAsSpan -> MirSmallListAsSpan
                     | HirSmallListAsMutableSpan -> MirSmallListAsMutableSpan
                     | _ -> invalidOp "unreachable list intrinsic"
+
+                // A Copy read of a list temporary (`MakeL().Count()`) observes it.
+                let operand =
+                    match operation with
+                    | MirListCount
+                    | MirListCapacity
+                    | MirListIsEmpty
+                    | MirSmallListCount
+                    | MirSmallListCapacity -> materializeOwnedTemporary expression.Origin block operand
+                    | _ -> operand
 
                 block,
                 { Kind = MirUnary(operation, operand)
@@ -2802,6 +2879,7 @@ module internal MirLowering =
                   Type = expression.Type }
             | HirField(receiver, field) ->
                 let block, receiver = lowerExpression block receiver
+                let receiver = materializeOwnedTemporary expression.Origin block receiver
 
                 block,
                 { Kind = MirField(receiver, field)

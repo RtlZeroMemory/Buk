@@ -1,0 +1,7 @@
+// expect-verdict: reject SEM166
+// G3b-1 (MUSTDROP-INLINE-TAKE-ARG-001 related shape): a field read of a caught MustDrop temporary.
+module Main;
+union Oops { Bad }
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Make(flag: bool): Cell fails Oops { if flag { fail Oops.Bad; } return Cell { Value: 42 }; }
+export func Main(): i32 { return (Make(false) catch { _ => Cell { Value: 1 }, }).Value; }
