@@ -2122,7 +2122,15 @@ module internal HirExpressionVerification =
                 with
                 | Some { Kind = HirList payload },
                   Some { Kind = HirOwnedArray result },
-                  HirPass(0, Take, true, _, passed) when payload = result && passed.Type = operand.Type ->
+                  HirPass(0, Take, retires, _, passed) when
+                    payload = result
+                    && passed.Type = operand.Type
+                    // Only a temporary moves in without retiring a binding.
+                    && (retires
+                        || (match passed.Kind with
+                            | HirLocal _ -> false
+                            | _ -> true))
+                    ->
                     verifyExpression locals passed
                 | _ -> Error "HIR056 invalid OwnedArray.FromList"
             | HirUnary(HirSmallListCreate, operand) ->
@@ -4035,7 +4043,7 @@ module internal HirExpressionVerification =
                         || match value.Kind with
                            | HirUnary(HirListIntoIter, { Kind = HirTransfer(true, _, _) })
                            | HirUnary(HirSmallListIntoIter, { Kind = HirTransfer(true, _, _) })
-                           | HirUnary(HirOwnedArrayFromList, { Kind = HirPass(_, Take, true, _, _) })
+                           | HirUnary(HirOwnedArrayFromList, { Kind = HirPass(_, Take, _, _, _) })
                            | HirUnary(HirSharedRetain, _)
                            | HirUnary(HirSharedDowngrade, _)
                            | HirUnary(HirWeakUpgrade, _)

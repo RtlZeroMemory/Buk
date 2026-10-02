@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G10 backlog (HIR056) respelling: the temporary is a call result that owns elements; the
+// array takes its storage once (no leak, no double reclaim).
+module Main;
+func Make(in storage: Allocator): List[i32] fails AllocError
+{
+    var values = List[i32].Create(2);
+    values.AddReserved(40);
+    values.AddReserved(2);
+    return values;
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let a = OwnedArray[i32].FromList(Make());
+    var sum = 0;
+    for value in a.AsSpan() { sum = sum + value; }
+    return sum;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Thread
 // expect-verdict: accept 42
-// known-failure: internal-error MIR057 WC-18 follow-up (G5): a fallible generic function's Take List owner discharged by `use` has no matching MIR disposition, because materialization turns the static cleanup into an intrinsic one and no cleanup function of the concrete List exists
 // WC-18 follow-up: the failure exit of a generic function whose `use` owns a List of
 // MustDrop events (the non-generic copy builds and exits 42).
 module Main;

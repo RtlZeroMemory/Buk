@@ -1779,6 +1779,37 @@ module internal MirMaterialization =
             |> mapWithWork checkWork (fun application ->
                 (application.TemplateFunctionId, application.Arguments), application)
 
+        // A cleanup that is neither a template nor an application is selected by its owner
+        // type alone (the binder's storage cleanups, StorageBinding): substituting the owner
+        // selects the owner's own cleanup, so a `use` discharge fact names the concrete target.
+        let ownerCleanups =
+            (body.Functions
+             |> List.map (fun function' -> function'.FunctionId, function'.IsCleanup, function'.OwnerTypeId))
+            @ (body.ImportedFunctions
+               |> List.map (fun imported -> imported.FunctionId, imported.IsCleanup, imported.OwnerTypeId))
+            |> List.choose (fun (functionId, isCleanup, owner) ->
+                match owner with
+                | Some owner when
+                    isCleanup
+                    && not (functionTemplates.ContainsKey functionId)
+                    && not (functionApplications.ContainsKey functionId)
+                    ->
+                    Some(owner, functionId)
+                | _ -> None)
+            |> List.distinct
+
+        let cleanupOwners =
+            ownerCleanups |> List.map (fun (owner, cleanup) -> cleanup, owner) |> Map.ofList
+
+        let cleanupsByOwner =
+            ownerCleanups
+            |> List.groupBy fst
+            |> List.choose (fun (owner, candidates) ->
+                match candidates with
+                | [ _, cleanup ] -> Some(owner, cleanup)
+                | _ -> None)
+            |> Map.ofList
+
         let fixedArrays =
             body.FixedArrays |> mapWithWork checkWork (fun array -> array.TypeId, array)
 
@@ -2012,6 +2043,9 @@ module internal MirMaterialization =
                         |> List.map (fun parameter -> substituteType substitution parameter.TypeId)
 
                     specializedApplication functionId arguments template functionId
+                | None when cleanupOwners.ContainsKey functionId ->
+                    Map.tryFind (substituteType substitution cleanupOwners[functionId]) cleanupsByOwner
+                    |> Option.defaultValue functionId
                 | None ->
                     functionApplicationsByKey
                     |> Map.toSeq

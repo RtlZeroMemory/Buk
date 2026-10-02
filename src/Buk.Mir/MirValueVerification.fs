@@ -1170,7 +1170,15 @@ module internal MirValueVerification =
                     with
                     | Some { Kind = MirList payload },
                       Some { Kind = MirOwnedArray result },
-                      MirPass(0, Take, true, _, passed) when payload = result && passed.Type = operand.Type ->
+                      MirPass(0, Take, retires, _, passed) when
+                        payload = result
+                        && passed.Type = operand.Type
+                        // Only a temporary moves in without retiring a binding.
+                        && (retires
+                            || (match passed.Kind with
+                                | MirLoadLocal _ -> false
+                                | _ -> true))
+                        ->
                         verify passed
                     | _ -> Error "MIR072 invalid OwnedArray.FromList"
                 | MirUnary(MirSmallListCreate, operand) ->

@@ -3,7 +3,7 @@
 // What it does:
 // Locates a source violation's witnesses against the SemanticGeneric source map and renders
 // borrow conflicts (SEM202), suspension crossings (SEM349) and user-caused rules reported
-// without a witness pair (SEM202, SEM350-SEM352, and the unsupported SEM353) as user diagnostics with source names and
+// without a witness pair (SEM202, SEM350-SEM352, SEM397, and the unsupported SEM353) as user diagnostics with source names and
 // labelled related spans. Every other rejection is a compiler invariant failure.
 // Why and how:
 // The MIR producer classifies each rejection by its rule (the table in
@@ -303,6 +303,29 @@ module internal MirSourceDiagnostics =
                     "SEM201",
                     $"this access in {functionName} is outside the function's stated access summary",
                     "list the accessed place in the function's `[access ...]` summary, or remove the access"
+                | RawReconstructionUnproven gap ->
+                    let missing, advice =
+                        match gap with
+                        | MissingProvenance ->
+                            "provenance",
+                            "derive the pointer from a live place, or assert its provenance in an `unsafe` function's reason"
+                        | MissingBacking ->
+                            "live backing", "reconstruct only while the place the pointer came from is still live"
+                        | MissingInitialization ->
+                            "initialization",
+                            "point at initialized elements, or assert initialization in an `unsafe` function's reason"
+                        | MissingAlignment ->
+                            "alignment",
+                            "reconstruct the pointer's own element type, or assert alignment in an `unsafe` function's reason"
+                        | MissingChangeAccess ->
+                            "change access", "reconstruct a mutable view or span only from a mutable pointer"
+                        | MissingExtent ->
+                            "extent",
+                            "prove that the pointer covers the reconstructed elements (a nonempty extent), or assert the extent in an `unsafe` function's reason"
+
+                    "SEM397",
+                    $"this raw reconstruction in {functionName} does not prove the pointer's {missing}",
+                    advice
 
             { Id = id
               Category =
@@ -321,10 +344,11 @@ module internal MirSourceDiagnostics =
                     [ sourced.SourceOrigin, $"{backing} is declared here"
                       sourced.EnclosingFunctionOrigin, $"{functionName} is declared here" ]
               Notes =
-                if sourced.SourceOrigin.IsSome then
-                    [ advice ]
-                else
-                    [ advice; "bukc does not yet report the exact spans for this rule" ] })
+                // A raw reconstruction's point is its exact span; it has no backing witness.
+                match sourced.Violation.Rule with
+                | _ when sourced.SourceOrigin.IsSome -> [ advice ]
+                | RawReconstructionUnproven _ when sourced.PointOrigin.IsSome -> [ advice ]
+                | _ -> [ advice; "bukc does not yet report the exact spans for this rule" ] })
 
     /// SEM202 per conflicting activation of one borrowed item, using its most specific loan.
     /// The primary span is the activation; the borrow, the later use and the places are labelled.

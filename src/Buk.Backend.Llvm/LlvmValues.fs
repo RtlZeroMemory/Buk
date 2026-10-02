@@ -232,6 +232,13 @@ module internal LlvmValues =
                 let storage = builder.BuildAlloca(llvmType value.Type, "scoped_callable")
                 builder.BuildStore(emitValue functionState value, storage) |> ignore
                 storage
+            // A payload lent through a view receiver (a `for` element over a Span) is a view
+            // value held nowhere: a Look or Change capture of its binding reads a slot that
+            // holds that view, as a scoped callable's does (IE-38).
+            | MirCasePayload(receiver, _, field, _) when lendsField receiver field value.Type ->
+                let storage = builder.BuildAlloca(llvmType value.Type, "lent_payload")
+                builder.BuildStore(emitValue functionState value, storage) |> ignore
+                storage
             | _ -> invalidOp "verified Change argument is not an addressable place"
 
         and emitValue (functionState: FunctionState) (value: MirValue) =

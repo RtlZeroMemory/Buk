@@ -1,0 +1,24 @@
+// Twin of tests/borrow-matrix/g5b/wc18-generic-use-list-materialized-only.buk (WC-18 MIR057 rest).
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+struct Item { Value: i32 }
+union Stop { Early }
+func Drain[T](take values: List[T], stop: bool): i32 fails Stop
+{
+    use owned = take values;
+    if stop { fail .Early; }
+    return i32.Truncate(owned.Count());
+}
+func Outer[T](take value: T, stop: bool, in storage: Allocator): i32 fails AllocError
+{
+    var values = List[T].Create(1);
+    values.AddReserved(take value);
+    return Drain(take values, stop) catch { _ => 20, };
+}
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    return Outer(Item { Value = 1 }, true) + Outer(Item { Value = 2 }, false) + 21;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

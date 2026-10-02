@@ -56,6 +56,7 @@ The binder owns these codes; each names one distinct error.
 | `SEM394` | An interface-qualified call whose receiver type has no conformance to the interface, at the receiver |
 | `SEM395` | An interface-qualified call without a receiver: the member is receiverless, or no receiver argument is written or typed |
 | `SEM396` | An interface-qualified call naming a member the interface does not declare |
+| `SEM397` | A raw view or span reconstruction that does not prove one required pointer fact, at the reconstruction (see the MIR rejection table below) |
 
 ### MIR rejection classification
 
@@ -79,6 +80,7 @@ user diagnostic (exit code 1), whether or not its producer has witness spans.
 | A call through a callable value of unknown origin whose borrowed result path has no EL1 default reading | Callable call binding (`CallableContract.missingReading`) | User | `SEM357` at the call, or at a coercion of such a value to a callable type with stated facts; notes list each fixing annotation as a `hint:` over the callable's parameters by position |
 | A return of a body with a stated result relation whose backing lies outside the stated sources | Boundary export check (`BorrowExports`, P6 of BA6) | User | `SEM358` at that return |
 | A function or closure coerced to a callable type whose (completed) relations or accesses it does not refine | Summary verification at SemanticGeneric (`MirSummaryScheduler.refinementViolations`, P6 of BA6) | User | `SEM359` at the coercion, or at the closure it creates |
+| A raw view or span reconstruction (`View.FromRaw`, `MutView.FromRaw`, `Span.FromRaw`, `MutableSpan.FromRaw`) whose derived pointer facts and unsafe assertions do not prove provenance, live backing, initialization, alignment, change access or extent (RAW-RECONSTRUCTION-DIAG-001) | Raw provenance verifier (`Provenance`) | User | `SEM397` at the reconstruction, naming the first missing proof |
 | A body access outside the body's stated access summary (`[access ...]`) | Summary verification at SemanticGeneric (`MirSummaryScheduler.refinementViolations`, P6 of BA6) | User | `SEM201` at the first such access |
 | A relation presentation naming a source that cannot lend (a `take` parameter, a Copy scalar by value), a multi-owner `.RetainedBy`, or split exclusive facts on one place | Signature binding | User | `SEM201` at the declaration |
 | Conflicting call authority: two facts of one call's arguments (lent places, borrows the arguments create or already carry, passes nested in them) over overlapping places conflict under the one argument rule (`ArgumentAuthority`, BORROW-OWNERS-002) | Boundary call checks (`BorrowArguments`); MIR033 and HIR027 (imported capsule HIR only) check the same rule as invariants | User | `SEM125` at the call |

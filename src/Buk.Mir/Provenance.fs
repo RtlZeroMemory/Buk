@@ -296,7 +296,7 @@ module internal Provenance =
             // nonempty reason. A previously lost place cannot regain provenance
             // by assertion; live backing, access and remaining proof classes are
             // checked separately in diagnostic precedence order.
-            let validateReconstruction (value: MirValue) =
+            let validateReconstruction index (value: MirValue) =
                 let asserted proof (evidence: UnsafeReconstructionEvidence) =
                     function'.UnsafeCallerObligation
                     && evidence.Reason.Trim().Length > 0
@@ -325,6 +325,30 @@ module internal Provenance =
                               Aligned = asserted AlignmentProof evidence }
                     | _ -> None
 
+                // The first fact, in diagnostic precedence order, that the pointer's derived
+                // or asserted facts leave unproved for a reconstruction of `requiredExtent`.
+                let gap evidence (pointer: MirValue) requiredExtent changes =
+                    match
+                        factFor pointer
+                        |> Option.orElseWith (fun () -> assertedFact evidence pointer requiredExtent)
+                    with
+                    | None -> Some MissingProvenance
+                    | Some fact when
+                        fact.Backing
+                        |> Option.forall (fun backing -> not (state.Live.Contains backing.Root))
+                        ->
+                        Some MissingBacking
+                    | Some fact when not fact.Initialized && not (asserted InitializationProof evidence) ->
+                        Some MissingInitialization
+                    | Some fact when not fact.Aligned && not (asserted AlignmentProof evidence) -> Some MissingAlignment
+                    | Some fact when changes && fact.PointerKind <> MutablePointer -> Some MissingChangeAccess
+                    | Some fact when
+                        not (extentCovers fact.Extent requiredExtent)
+                        && not (asserted ExtentProof evidence)
+                        ->
+                        Some MissingExtent
+                    | Some _ -> None
+
                 let rec validate (candidate: MirValue) =
                     let validateMany (values: MirValue list) = values |> List.tryPick validate
 
@@ -334,60 +358,22 @@ module internal Provenance =
                             { Kind = MirUnsignedConstant 1UL
                               Type = builtins.USize }
 
-                        let fact =
-                            factFor pointer
-                            |> Option.orElseWith (fun () -> assertedFact evidence pointer requiredExtent)
-
-                        match fact with
-                        | None -> Some "MIR083 raw reconstruction is missing provenance"
-                        | Some fact when
-                            fact.Backing
-                            |> Option.forall (fun backing -> not (state.Live.Contains backing.Root))
-                            ->
-                            Some "MIR083 raw reconstruction is missing backing"
-                        | Some fact when not fact.Initialized && not (asserted InitializationProof evidence) ->
-                            Some "MIR083 raw reconstruction is missing initialization"
-                        | Some fact when not fact.Aligned && not (asserted AlignmentProof evidence) ->
-                            Some "MIR083 raw reconstruction is missing alignment"
-                        | Some fact when
+                        gap
+                            evidence
+                            pointer
+                            requiredExtent
                             (match operation with
                              | MirMutViewFromRaw _ -> true
                              | _ -> false)
-                            && fact.PointerKind <> MutablePointer
-                            ->
-                            Some "MIR083 raw reconstruction is missing change access"
-                        | Some fact when
-                            not (extentCovers fact.Extent requiredExtent)
-                            && not (asserted ExtentProof evidence)
-                            ->
-                            Some "MIR083 raw reconstruction is missing extent"
-                        | _ -> None
                     | MirBinary(pointer, (MirSpanFromRaw evidence | MirMutableSpanFromRaw evidence as operation), count) ->
-                        let fact =
-                            factFor pointer
-                            |> Option.orElseWith (fun () -> assertedFact evidence pointer count)
-
-                        match fact with
-                        | None -> Some "MIR083 raw reconstruction is missing provenance"
-                        | Some fact when
-                            fact.Backing
-                            |> Option.forall (fun backing -> not (state.Live.Contains backing.Root))
-                            ->
-                            Some "MIR083 raw reconstruction is missing backing"
-                        | Some fact when not fact.Initialized && not (asserted InitializationProof evidence) ->
-                            Some "MIR083 raw reconstruction is missing initialization"
-                        | Some fact when not fact.Aligned && not (asserted AlignmentProof evidence) ->
-                            Some "MIR083 raw reconstruction is missing alignment"
-                        | Some fact when
+                        gap
+                            evidence
+                            pointer
+                            count
                             (match operation with
                              | MirMutableSpanFromRaw _ -> true
                              | _ -> false)
-                            && fact.PointerKind <> MutablePointer
-                            ->
-                            Some "MIR083 raw reconstruction is missing change access"
-                        | Some fact when not (extentCovers fact.Extent count) && not (asserted ExtentProof evidence) ->
-                            Some "MIR083 raw reconstruction is missing extent"
-                        | _ -> validateMany [ pointer; count ]
+                        |> Option.orElseWith (fun () -> validateMany [ pointer; count ])
                     | MirCall(_, values)
                     | MirInterfaceCall(_, _, _, values, _)
                     | MirSumCase(_, _, values)
@@ -409,7 +395,7 @@ module internal Provenance =
                     | MirFixedArrayRepeat(nested, _) -> validate nested
                     | _ -> None
 
-                validate value
+                validate value |> Option.map (fun gap -> blockId, index, gap)
 
             let removeRoot local =
                 state.Facts |> Map.filter (fun place _ -> place.Root <> local)
@@ -466,12 +452,12 @@ module internal Provenance =
                         | None -> collected
                     | _ -> collected
 
-            for instruction in block.Instructions do
+            for index, instruction in List.indexed block.Instructions do
                 if error.IsNone then
                     match instruction with
                     | MirSnapshotLocal(local, value)
                     | MirStoreLocal(local, value) ->
-                        error <- validateReconstruction value
+                        error <- validateReconstruction index value
 
                         let localPlace = { Root = local; Projections = [] }
 
@@ -496,9 +482,9 @@ module internal Provenance =
                     | MirStoreField(_, [], value) ->
                         // The verifier admits an empty path only as a MutView
                         // payload store. Preserve the descriptor's address facts.
-                        error <- validateReconstruction value
+                        error <- validateReconstruction index value
                     | MirStoreField(local, path, value) ->
-                        error <- validateReconstruction value
+                        error <- validateReconstruction index value
 
                         let projections = path |> List.map (snd >> FieldProjection)
 
@@ -522,7 +508,7 @@ module internal Provenance =
                                 state.Facts
 
                         state <- { state with Facts = facts }
-                    | MirEvaluate value -> error <- validateReconstruction value
+                    | MirEvaluate value -> error <- validateReconstruction index value
                     | MirDeclareLocal(local, _, _) ->
                         state <-
                             { state with
@@ -564,9 +550,34 @@ module internal Provenance =
                     | Some(MirSmallListSet(first, second, third, _, _)) -> [ first; second; third ]
                     | _ -> []
 
-                error <- terminatorValues |> List.tryPick validateReconstruction
+                error <-
+                    terminatorValues
+                    |> List.tryPick (validateReconstruction block.Instructions.Length)
 
             if error.IsNone then
                 successors block.Terminator |> List.iter (fun target -> merge target state)
 
-        error |> Option.map Error |> Option.defaultValue (Ok())
+        // A missing proof is the program's (RAW-RECONSTRUCTION-DIAG-001): a located rule.
+        match error with
+        | None -> Ok()
+        | Some(blockId, index, gap) ->
+            let missing =
+                match gap with
+                | MissingProvenance -> "provenance"
+                | MissingBacking -> "backing"
+                | MissingInitialization -> "initialization"
+                | MissingAlignment -> "alignment"
+                | MissingChangeAccess -> "change access"
+                | MissingExtent -> "extent"
+
+            Error(
+                SourceViolation
+                    { VerifierProblem = $"MIR083 raw reconstruction is missing {missing}"
+                      Borrows = []
+                      Suspensions = []
+                      Rules =
+                        [ { Rule = RawReconstructionUnproven gap
+                            FunctionId = function'.FunctionId
+                            Location = Some(blockId, index)
+                            SourceLocal = None } ] }
+            )
