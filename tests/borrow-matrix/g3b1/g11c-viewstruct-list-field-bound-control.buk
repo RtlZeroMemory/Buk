@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 40
-// known-failure: wrong-code <none> pre-existing on 53fbc018: reading the List field of a view struct that also holds a MutableSpan exits 103 (bound twin of g11c-viewstruct-owned-nonlast-arg)
 module Main;
 import Std.Kernel.{Option, Range};
 view struct VW { S: MutableSpan[u8]; P: List[i32]; }

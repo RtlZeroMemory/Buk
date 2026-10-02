@@ -1,0 +1,14 @@
+// Twin of tests/borrow-matrix/g5/ie04-generic-copy-element-overwrite.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// IE-04 (BL/i11a): a `T: Copy` element overwrite in a generic body was MIR057, because the
+// overwrite's retire check read the summary policy's concrete Copy bounds.
+module Main;
+func Inner[T](change x: [T; 4], y: T) requires T: Copy { x[0] = y; }
+export func Main(): i32
+{
+    var a: [i32; 4] = [0; 4];
+    Inner(change a, 42);
+    return a[0];
+}

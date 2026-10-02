@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: internal-error LLVM002 a guard closure capturing the payload of a `for` element over a Span finds no addressable receiver (same on base; G5 review probe, open for BORROW-FIX-G5B)
+// IE-38 respelling: the matched union is the element of a `for` loop over a Span.
+module Main;
+union U { A(i32), B }
+func Check(f: func(): bool): bool { return f(); }
+func Elem(xs: Span[U]): i32
+{
+    var t = 0;
+    for x in xs { t = t + match x { .A(v) if Check(|| v == 21) => v, .A(_) => 100, .B => 200, }; }
+    return t;
+}
+export func Main(): i32 { let a: [U; 2] = [.A(21); 2]; return Elem(a.AsSpan()); }

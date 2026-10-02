@@ -685,8 +685,14 @@ module internal MirFlowVerification =
         // obligation and reaches no reference count, erased owner or non-Copy callable,
         // whose release is not a storage reclaim. Storage owners are reclaimed at the
         // store (the adjacent MirStorageReclaim checked below).
+        // An overwrite's Copy proof is the checked context's own (a template's `T: Copy`
+        // bound holds in every instantiation); the Take-failure policy below keeps the
+        // summary reading (IE-04).
+        let contextualCopy typeId =
+            isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays context.Retirement.CopyBound typeId
+
         let rec retirable visiting typeId =
-            if dispositionCopy typeId then
+            if contextualCopy typeId then
                 true
             elif Set.contains typeId visiting || isMustDrop typeId then
                 false

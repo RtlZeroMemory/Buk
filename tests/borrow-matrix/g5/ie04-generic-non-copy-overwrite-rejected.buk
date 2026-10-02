@@ -1,0 +1,7 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM203
+// IE-04 boundary: without `T: Copy` the generic overwrite of an owned field stays rejected.
+module Main;
+struct H[T] { V: T; }
+func Save[T](change h: H[T], take v: T) { h.V = v; }
+export func Main(): i32 { return 42; }

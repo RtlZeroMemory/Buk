@@ -1,0 +1,15 @@
+// Twin of tests/borrow-matrix/g5/vs-owned-list-field-discharged.buk.
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 1
+// G5 wrong code (G3b-1's g11c cases): the backend skipped the owned members of a view struct at
+// its storage reclaim, so the List backing leaked and the program exited 103 (storage leak trap).
+module Main;
+view struct VW { P: List[i32]; }
+func Make(in storage: Allocator): VW
+{
+    var p = List[i32].Create(4) catch { _ => trap, };
+    p.AddReserved(40);
+    return VW { P: p };
+}
+export func Main(in storage: Allocator): i32 { let w = Make(); return i32.Truncate(w.P.Count()); }

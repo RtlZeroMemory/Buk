@@ -266,6 +266,8 @@ module internal LlvmCleanup =
                 (builder.BuildExtractValue(value, 1u, "reclaim_inline_count"))
                 (builder.BuildExtractValue(value, 0u, "reclaim_inline_owner_storage"))
         | Some { Kind = MirStruct; Fields = fields }
+        | Some { Kind = MirViewStruct
+                 Fields = fields }
         | Some { Kind = MirTuple _; Fields = fields }
         | Some { Kind = MirOpaque _; Fields = fields } ->
             fields

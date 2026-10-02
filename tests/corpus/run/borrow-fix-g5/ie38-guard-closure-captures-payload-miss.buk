@@ -1,0 +1,17 @@
+// Twin of tests/borrow-matrix/g5/ie38-guard-closure-captures-payload-miss.buk.
+// corpus: run
+// expect-exit: 7
+// IE-38 boundary: the guard closure reads the captured payload and rejects it, so the next arm runs.
+module Main;
+union U { A(i32), B }
+func Check(f: func(): bool): bool { return f(); }
+export func Main(): i32
+{
+    let u: U = .A(7);
+    return match u
+    {
+        .A(v) if Check(|| v == 42) => 1,
+        .A(v) => v,
+        .B => 2,
+    };
+}

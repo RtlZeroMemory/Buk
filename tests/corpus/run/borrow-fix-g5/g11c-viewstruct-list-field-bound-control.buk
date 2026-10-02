@@ -1,0 +1,15 @@
+// Twin of tests/borrow-matrix/g3b1/g11c-viewstruct-list-field-bound-control.buk (G5 wrong code: view-struct owned members were never reclaimed).
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 40
+module Main;
+import Std.Kernel.{Option, Range};
+view struct VW { S: MutableSpan[u8]; P: List[i32]; }
+func Make(take s: MutableSpan[u8], in storage: Allocator): VW
+{
+    var p = List[i32].Create(4) catch { _ => trap, };
+    p.AddReserved(40);
+    return VW { S: s, P: p };
+}
+func Use(w: VW, n: i32): i32 { return match w.P.GetChecked(0) { .Some(v) => v + n, .None => 0, }; }
+export func Main(in storage: Allocator): i32 { var a: [u8; 4] = [42; 4]; var m = a.AsMutableSpan(); let w = Make((change m)[0..2]); return Use(w, 0); }

@@ -1,0 +1,8 @@
+// Twin of tests/borrow-matrix/g5/ie04-generic-copy-field-overwrite.buk.
+// corpus: run
+// expect-exit: 42
+// IE-04 (AX/b01): a `T: Copy` field overwrite in a generic body.
+module Main;
+struct H[T] { V: T; }
+func Save[T](change h: H[T], v: T) requires T: Copy { h.V = v; }
+export func Main(): i32 { var h = H[i32] { V: 0 }; Save(change h, 42); return h.V; }

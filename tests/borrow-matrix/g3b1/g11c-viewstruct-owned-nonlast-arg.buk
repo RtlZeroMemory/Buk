@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 40
-// known-failure: wrong-code <none> pre-existing on 53fbc018 (not G3b-1): reading the List field of a view struct that also holds a MutableSpan exits 103, also when the struct is bound by `let` first (G3b-1 fixed this case's MIR046)
 // review probe (backlog g11c): a view struct with an owned List field, returned by a call, passed by Look in a non-last argument
 module Main;
 import Std.Kernel.{Option, Range};

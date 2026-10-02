@@ -173,6 +173,11 @@ module internal LlvmValues =
                     match layoutsByType[receiver.Type].Representation with
                     | PlannedAddress _ -> true
                     | _ -> isPlace receiver
+            | MirCasePayload(receiver, _, field, _) ->
+                match mirTypes[receiver.Type].Kind with
+                | MirView _
+                | MirMutView _ -> not (lendsField receiver field value.Type)
+                | _ -> isPlace receiver
             | _ -> false
 
         let rec addressOf (functionState: FunctionState) (value: MirValue) =
@@ -202,6 +207,25 @@ module internal LlvmValues =
                         addressOf functionState receiver,
                         fieldIndexes[field],
                         "field_address"
+                    )
+            // A case payload is a member of its union's storage, as `emitValue` reads it.
+            // A lent payload is itself an address held nowhere, so it has no place.
+            | MirCasePayload(receiver, _, field, _) when isPlace value ->
+                match mirTypes[receiver.Type].Kind with
+                | MirView payload
+                | MirMutView payload ->
+                    builder.BuildStructGEP2(
+                        llvmType payload,
+                        emitValue functionState receiver,
+                        fieldIndexes[field],
+                        "view_payload_address"
+                    )
+                | _ ->
+                    builder.BuildStructGEP2(
+                        llvmType receiver.Type,
+                        addressOf functionState receiver,
+                        fieldIndexes[field],
+                        "payload_address"
                     )
             | MirClosedThunk _
             | MirFunctionAddress _ ->
