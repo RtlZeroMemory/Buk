@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// G2b-2: a checked subslice of an element of a view-struct field's span of spans is inferred (base: MIR062).
+// Matrix twin: tests/borrow-matrix/g2b2/span-of-spans-checked-suffix-field-valid.buk.
+module Main;
+view struct Rows { Items: Span[Span[u8]]; }
+func Tail(rows: Rows): Span[u8]
+{
+    let first: Span[u8] = match rows.Items.GetChecked(0) { .None => trap, .Some(s) => s, };
+    return first[1..];
+}
+export func Main(): i32
+{
+    let a: [u8; 43] = [1; 43];
+    let spans: [Span[u8]; 1] = [a.AsSpan()];
+    return i32.Truncate(Tail(Rows { Items: spans.AsSpan() }).Count());
+}

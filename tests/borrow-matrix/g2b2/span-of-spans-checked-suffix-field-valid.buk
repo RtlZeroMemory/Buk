@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G2b-2 neighbour of bl-i10a: a checked subslice of a span read out of a view-struct field's
+// element (an immutable binding) is inferred through the checked operation.
+module Main;
+view struct Rows { Items: Span[Span[u8]]; }
+func Tail(rows: Rows): Span[u8]
+{
+    let first: Span[u8] = match rows.Items.GetChecked(0) { .None => trap, .Some(s) => s, };
+    return first[1..];
+}
+export func Main(): i32
+{
+    let a: [u8; 43] = [1; 43];
+    let spans: [Span[u8]; 1] = [a.AsSpan()];
+    return i32.Truncate(Tail(Rows { Items: spans.AsSpan() }).Count());
+}

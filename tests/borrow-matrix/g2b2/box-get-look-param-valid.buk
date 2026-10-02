@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// G2b-2 neighbour of the Shared.Get rule (file name kept; a Box parameter must be Take,
+// SEM149): a Get view of a Look Shared owner read inside the callee, whose scalar result
+// carries no relation.
+module Main;
+struct Cell { Value: i32; }
+func Read(owner: Shared[Cell]): i32 { return owner.Get().Value; }
+export func Main(in storage: Allocator): i32
+{
+    use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+    return Read(owner);
+}

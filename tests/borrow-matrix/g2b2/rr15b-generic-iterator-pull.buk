@@ -1,0 +1,38 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: internal-error MIR061 RR-15b: the awaited item is inferred now (was MIR062); the P3c completion of Pull[Cursor] reads the Change iterator as an exclusive source of a shared item (as RR-14) (G2b-2 remainder, HANDOFF)
+// Neighbour of a6-iter-07b/10 (MIR062): the Cursor states `relation ItemRelation =
+// .StableShared` instead of forwarding its Next's inferred contract; the generic
+// Pull forwards I.Next on a direct Change parameter; the item is read before the
+// array is written.
+module Main;
+import Std.Kernel.{Iterator};
+struct Cursor
+{
+    Items: Span[u8];
+    Left: i32;
+    func Next(change self): Option[Span[u8]]
+    {
+        if self.Left <= 0 { return .None; }
+        self.Left = self.Left - 1;
+        return .Some(self.Items);
+    }
+}
+conform Cursor to Iterator
+{
+    relation ItemRelation = .StableShared;
+}
+func Pull[I](change it: I): Option[I.Item] fails I.Error requires I: Iterator
+{
+    return await I.Next(change it);
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c = Cursor { Items: a.AsSpan(), Left: 2 };
+    let first = match await Pull(change c) { .Some(item) => item, .None => trap, };
+    let seen = ReadS(first);
+    a[0] = 7;
+    return i32.From(seen);
+}

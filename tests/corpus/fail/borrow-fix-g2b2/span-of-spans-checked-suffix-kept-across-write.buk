@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// G2b-2: the checked subslice of an element of a span of spans keeps a loan of the outer array (base: MIR062).
+// Matrix twin: tests/borrow-matrix/g2b2/span-of-spans-checked-suffix-kept-across-write.buk.
+module Main;
+func Tail(outer: Span[Span[u8]]): Span[u8]
+{
+    var first: Span[u8] = match outer.GetChecked(0) { .None => trap, .Some(s) => s, };
+    return first[1..];
+}
+export func Main(): i32
+{
+    var a: [u8; 43] = [1; 43];
+    let spans: [Span[u8]; 1] = [a.AsSpan()];
+    let t = Tail(spans.AsSpan());
+    a[0] = 7;
+    return i32.Truncate(t.Count());
+}
