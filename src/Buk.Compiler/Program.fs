@@ -37,8 +37,8 @@ module Program =
         "note: a compiler check failed without a source diagnostic; this is a bukc bug whether or not the program is valid. Please report it with the source that triggered it."
 
     // Human output names files relative to the working directory when they lie beneath it.
-    let private displayPath (path: string) =
-        let relative = Path.GetRelativePath(Environment.CurrentDirectory, path)
+    let private displayPath (workingDirectory: string) (path: string) =
+        let relative = Path.GetRelativePath(workingDirectory, path)
 
         if
             Path.IsPathRooted relative
@@ -169,23 +169,35 @@ module Program =
 
     // `rootSource` is consulted only for root UserDiagnostics that name a file, so successful
     // runs and project-level failures never reload the workspace.
-    let private printFailure format (rootSource: unit -> DiagnosticSource list) failure =
-        let sources =
-            match failure with
-            | PackageDiagnostics(sources, _) -> lookup sources
-            | UserDiagnostics diagnostics when diagnostics |> List.exists _.FileId.IsSome -> lookup (rootSource ())
-            | _ -> lookup []
+    let private failureSources (rootSource: unit -> DiagnosticSource list) failure =
+        match failure with
+        | PackageDiagnostics(sources, _) -> lookup sources
+        | UserDiagnostics diagnostics when diagnostics |> List.exists _.FileId.IsSome -> lookup (rootSource ())
+        | _ -> lookup []
 
+    /// The stderr document of one compiler failure under `--diagnostics json`; `rootSource`
+    /// gives the command's root package sources.
+    let failureDocument rootSource failure =
+        failureJson (failureSources rootSource failure) failure
+
+    /// The human stderr lines of one compiler failure for a command run in `workingDirectory`.
+    let failureLines workingDirectory rootSource failure =
+        let sources = failureSources rootSource failure
+
+        let display fileId =
+            sources fileId
+            |> Option.map (fun source ->
+                { source with
+                    SourceFile = displayPath workingDirectory source.SourceFile })
+
+        humanFailure display failure
+
+    let private printFailure format rootSource failure =
         match format with
-        | CommandLine.DiagnosticFormat.Json -> Console.Error.WriteLine(failureJson sources failure)
+        | CommandLine.DiagnosticFormat.Json -> Console.Error.WriteLine(failureDocument rootSource failure)
         | CommandLine.DiagnosticFormat.Human ->
-            let display fileId =
-                sources fileId
-                |> Option.map (fun source ->
-                    { source with
-                        SourceFile = displayPath source.SourceFile })
-
-            humanFailure display failure |> List.iter Console.Error.WriteLine
+            failureLines Environment.CurrentDirectory rootSource failure
+            |> List.iter Console.Error.WriteLine
 
         exitCode failure
 
