@@ -1963,6 +1963,7 @@ module internal BorrowAccesses =
 
             let terminator = entryTerminator accessPass pointId instruction
             let terminatorCall = terminatorCall terminator
+
             let stableMoves =
                 stableBackingMoves instruction
                 |> List.map (fun (transfer, array, _) -> transfer, array)
