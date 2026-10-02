@@ -1,0 +1,18 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// A closure capturing a span local is held by a struct inside Shared; writing the array while
+// the claim lives is rejected (review G10B (a) F1: an allocation-backed owner keeps the closure's
+// capture loans; carriesLoan narrows only raw pointer loans).
+module Main;
+struct Holder { F: func(): u8; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(h: Holder): i32 { let f = h.F; return i32.From(f()); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let s = a.AsSpan();
+    let f: func(): u8 = || Head(s);
+    use sh = Shared[Holder].Create(Holder { F: f }) catch { _ => trap, };
+    a[0] = 7;
+    return Run(sh.Get());
+}

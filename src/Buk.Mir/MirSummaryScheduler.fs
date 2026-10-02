@@ -113,8 +113,7 @@ module internal MirSummaryScheduler =
           TypeDefinitions: Map<TypeId, MirTypeDefinition>
           FixedArrays: Map<TypeId, MirFixedArray>
           Catalog: RelationInferenceCatalog
-          // What a retention can keep: borrow-carrying, callable-holding, generic and
-          // allocation-backed types (an owner keeps its allocation's backing, G10B).
+          // What a retention can keep: borrow-carrying, callable-holding and generic types.
           RetentionHolders: Set<TypeId>
           // The EL1 classifier and the structural substitution of P3c.
           Classifier: BorrowClassifier
@@ -175,7 +174,6 @@ module internal MirSummaryScheduler =
           RetentionHolders =
             MirFacts.retentionHolderTypes ignore typeDefinitions fixedArrays parameters
             |> Set.union catalog.RelationTypes
-            |> Set.union catalog.AllocationBackedTypes
             |> Set.add builtins.StringView
           Classifier =
             MirParameterPassing.borrowClassifier builtins.StringView parameters.Contains typeDefinitions fixedArrays

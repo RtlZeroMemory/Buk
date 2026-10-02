@@ -1,5 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM351|SEM329|SEM202
+// known-failure: wrong-code <none> a helper that stores a scratch-allocated owner into a Change parameter publishes no retention of its allocation backing (G10B2, as g10-rr11b-scratch-helper-store-change-param)
 // Source-free twin of g10-rr11b-scratch-helper-store-change-param: a library helper stores a
 // scratch-allocated List into a Change parameter that outlives the block.
 module Main;

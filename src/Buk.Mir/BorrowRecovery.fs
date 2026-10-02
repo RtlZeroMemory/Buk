@@ -477,9 +477,8 @@ module internal BorrowRecovery =
 
     /// Whether a value of the type can carry a loan: a view or what can hold one, or an
     /// allocation-backed owner, whose carrier holds the backing loan of the allocator its
-    /// storage came from (G10B). Recovery, forwarding and retention read this one gate;
-    /// a carrier that cannot carry a view carries only allocation backing loans
-    /// (BorrowForwarding.carriesLoan).
+    /// storage came from (G10B). Recovery, forwarding and retention read this gate; the
+    /// exports and a raw pointer's loan read canCarryView (BorrowForwarding.carriesLoan).
     let internal canCarryLoan (context: BorrowRecoveryFacts) (_: Set<TypeId>) typeId =
         canCarryView context typeId || context.AllocationBackedTypes.Contains typeId
 

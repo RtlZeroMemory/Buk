@@ -1,0 +1,20 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// A boxed holder of a closure that captures a List span; growing the List reallocates it
+// before the closure runs (use after free; review G10B (a) F1).
+module Main;
+import Std.Kernel.{Rejected};
+struct Holder { F: func(): u8; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(h: Holder): i32 { let f = h.F; return i32.From(f()); }
+func Grow(change l: List[u8]) { var i: u32 = 0; while i < 1000 { l.Add(7) catch { _ => trap, }; i = i + 1; } }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[u8].Create(1) catch { _ => trap, };
+    l.AddReserved(42);
+    let s = l.AsSpan();
+    let f: func(): u8 = || Head(s);
+    let b = Box[Holder].Create(Holder { F: f }) catch { _ => trap, };
+    Grow(change l);
+    return Run(b.Get());
+}
