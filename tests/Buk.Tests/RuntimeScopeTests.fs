@@ -26,7 +26,13 @@ type RuntimeScopeTests() =
                 "runtime-scope-suspending-work"
                 "module Main; import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy}; func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 4, 4, 4096) catch { _ => trap, }; } func Work[C](runtime: Runtime[C]): i32 { await runtime.Yield(); return 42; } func Serve[C](runtime: Runtime[C]): i32 fails i32 { use scope = Scope[i32].Create(ScopePolicy.CollectAll, 1); let result = match scope.Spawn(|| await Work(runtime)) { .Started(child) => match await child.Join() { .Completed(value) => value, _ => 0, }, .Capacity(work) => 0, }; use outcome = await scope.Finish(); let ignored = outcome.Count(); return result; } export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| await Serve(runtime), in: storage) catch { _ => 0, }; }"
         with
-        | Error(Buk.Compiler.InfrastructureFailure message) -> Assert.Contains("HIR058", message)
+        // BORROW-FIX-G1C2: suspending Runtime Scope.Spawn work is a located SEM231 at the spawn (it was
+        // the internal HIR058 before).
+        | Error(Buk.Compiler.UserDiagnostics diagnostics) ->
+            Assert.Contains(
+                diagnostics,
+                fun diagnostic -> diagnostic.Id = "SEM231" && diagnostic.Message.Contains "Runtime Scope.Spawn"
+            )
         | result -> failwithf "expected suspending Scope work rejection, got %A" result
 
     [<Theory;
