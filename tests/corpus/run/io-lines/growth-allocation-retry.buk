@@ -46,23 +46,29 @@ func Run(in storage: Allocator): i32
 {
     let text = "abcd\n";
     var input = Script { Source: text.AsBytes(), Offset: 0 };
-    var lines = LineReader.Create(1) catch { _ => panic, };
     var failed = false;
+    var result: i32 = 1;
+    // A ReadLine that grows in temp keeps temp's storage in the reader (G10B2B), so the
+    // reader lives inside the scratch block.
     scratch 1 as temp
     {
+        var lines = LineReader.Create(1) catch { _ => panic, };
         let ignored = lines.ReadLine(change input, in: temp) catch
         {
             .Allocation(_) => Failed(change failed),
             .Reader(_) => panic,
         };
+        if failed
+        {
+            let next = lines.ReadLine(change input) catch { _ => panic, };
+            result = match next
+            {
+                .None => 2,
+                .Some(line) => Verify(line),
+            };
+        }
     }
-    if not failed { return 1; }
-    let next = lines.ReadLine(change input) catch { _ => panic, };
-    return match next
-    {
-        .None => 2,
-        .Some(line) => Verify(line),
-    };
+    return result;
 }
 
 export func Main(in storage: Allocator): i32 { return Run(); }

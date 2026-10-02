@@ -352,7 +352,8 @@ module internal MirRelationInference =
     /// A body's retention (BA8), inferred for its contract: a Change parameter keeps
     /// the Take and Look inputs (not write tokens) whose values, or values derived from
     /// them, the body stores into its storage. A value moved between Change parameters
-    /// is never a source, and a view of a parameter's own storage derives from no input:
+    /// is never a source, and a view of a parameter's own storage derives from no input
+    /// (an allocator input is one: the stored owner may live in its storage):
     /// the loan check verifies every store against the contract (SEM351).
     /// `canHold` says whether a type's values can carry a borrow or a callable.
     let internal inferRetentions
@@ -389,8 +390,11 @@ module internal MirRelationInference =
 
         let mutable derived = Map.empty<LocalId, Set<BoundaryPlace>>
 
+        // An allocator input is a source too (G10B2B): an owner the body allocates in
+        // it and stores into a Change parameter keeps that allocation, so the target
+        // retains the allocator's storage and a caller's scratch allocator is kept.
         let rec inputs (value: MirValue) =
-            if not (canHold value.Type) then
+            if not (canHold value.Type || value.Type = builtins.Allocator) then
                 Set.empty
             else
                 match value.Kind with
@@ -437,6 +441,35 @@ module internal MirRelationInference =
             | _ -> [])
         |> List.groupBy fst
         |> List.map (fun (root, pairs) -> BackedBy(root, pairs |> List.map snd |> List.distinct |> List.sort))
+
+    // The facts of an operation that keeps only its operand's backing (a Shared
+    // Downgrade, a Weak Upgrade; MirOperation PreservePayloadDependencies false): the
+    // operand's backing facts, as BorrowForwarding forwards only its allocation backing
+    // loans (G10B2B: a Weak downgraded from a local Shared was MIR062).
+    let private backingFacts facts =
+        facts
+        |> Option.map (List.filter (fun (_, (_, origin)) -> origin = BackingOrigin))
+
+    // An allocator lends no view (G10B2B): a result reached through an allocator input
+    // lives in that allocator's storage, so the input only backs it (BackedBy), never a
+    // Shared or Exclusive source whose loan would weaken a caller's scratch backing loan
+    // (MIR061). The result facts, each once.
+    let private allocatorBacking (builtins: BuiltinTypes) (function': MirFunction) facts =
+        let allocators =
+            function'.Parameters
+            |> List.indexed
+            |> List.filter (fun (_, parameter) -> parameter.Type = builtins.Allocator)
+            |> List.map (fst >> BoundarySignature.indexRoot function'.HasReceiver)
+            |> Set.ofList
+
+        facts
+        |> List.map (fun (target, (source: BoundaryPlace, origin)) ->
+            match origin with
+            | AccessOrigin(Look | Change) when allocators.Contains source.Root -> target, (source, BackingOrigin)
+            | AccessOrigin _
+            | BackingOrigin
+            | TransferOrigin -> target, (source, origin))
+        |> List.distinct
 
     let private inferFrom
         (checkWork: unit -> unit)
@@ -1387,7 +1420,8 @@ module internal MirRelationInference =
                     | Some(source, backing) when backing.PreservePayloadDependencies ->
                         operationFacts target value source
                     | _ when not (mayCarryRelation Set.empty value.Type) || owned value -> Some []
-                    | _ -> factsComposite target value
+                    | Some(source, _) -> operationFacts target value source |> backingFacts
+                    | None -> factsComposite target value
 
         and operationFacts target value source =
             facts { Root = ResultRoot; Path = [] } source
@@ -1563,7 +1597,8 @@ module internal MirRelationInference =
                     | Some(source, backing) when backing.PreservePayloadDependencies ->
                         operationFacts target value source
                     | _ when not (mayCarryRelation Set.empty value.Type) || owned value -> Some []
-                    | _ -> sourceFactsComposite target value
+                    | Some(source, _) -> operationFacts target value source |> backingFacts
+                    | None -> sourceFactsComposite target value
 
         and sourceFactsComposite target (value: MirValue) =
             checkWork ()
@@ -1775,7 +1810,7 @@ module internal MirRelationInference =
                          else
                              target),
                         origin)
-                    |> List.distinct
+                    |> allocatorBacking builtins function'
 
                 // A type holds an address when it is a view, a pointer or an owner, or any
                 // of its fields or cases holds one (a tuple of split halves, a view struct).

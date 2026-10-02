@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g10b2b/g10b2b-param-allocator-read-after-escapes.buk.
+// G10B2B: Fill retains its allocator parameter in `out`; the caller's scratch List is read after
+// the block, which would read freed scratch storage.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Clobber(): u32 { var z: [u32; 64] = [7; 64]; var i: usize = 0; var s: u32 = 0; while i < 64 { z[i] = 7; s = s + z[i]; i = i + 1; } return s; }
+func Fill(change out: List[u32], in storage: Allocator) { var values = List[u32].Create(4, in: storage) catch { _ => panic, }; values.AddReserved(42); out = values; }
+export func Main(in storage: Allocator): i32
+{
+    var outer = List[u32].Create(1) catch { _ => panic, };
+    scratch 256 as temp
+    {
+        Fill(change outer, in: temp);
+    }
+    let c = Clobber();
+    return i32.Truncate(Head(outer.AsSpan()));
+}

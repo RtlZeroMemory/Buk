@@ -1,0 +1,57 @@
+// deps: Std.IO, Std.IO.Buffered, Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g10b2b/g10b2b-readline-scratch-inner-reader-valid.buk.
+module Main;
+
+import Std.IO.{Reader};
+import Std.IO.Buffered.{LineReader};
+import Std.Kernel.{Option};
+
+union ReadError { Broken }
+
+struct Script { Source: Span[u8]; Offset: usize; }
+
+conform Script to Reader
+{
+    type Error = ReadError;
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails ReadError
+    {
+        var count = self.Source.Count() - self.Offset;
+        if count > buffer.Count() { count = buffer.Count(); }
+        unsafe "count was bounded by both the source remainder and the destination count"
+        {
+            var index: usize = 0;
+            while index < count
+            {
+                buffer.AsPointer().Offset(index).Write(self.Source.AsPointer().Offset(self.Offset + index).Read());
+                index += 1;
+            }
+        }
+        self.Offset += count;
+        return count;
+    }
+}
+
+func Verify(line: Span[u8]): i32
+{
+    let last: u8 = match line.GetChecked(3) { .None => 0, .Some(value) => value, };
+    if line.Count() == 4 and last == 100 { return 42; }
+    return 3;
+}
+
+func Run(in storage: Allocator): i32
+{
+    let text = "abcd\n";
+    var input = Script { Source: text.AsBytes(), Offset: 0 };
+    var result: i32 = 1;
+    scratch 256 as temp
+    {
+        var lines = LineReader.Create(1) catch { _ => panic, };
+        let next = lines.ReadLine(change input, in: temp) catch { _ => panic, };
+        result = match next { .None => 2, .Some(line) => Verify(line), };
+    }
+    return result;
+}
+
+export func Main(in storage: Allocator): i32 { return Run(); }
