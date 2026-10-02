@@ -3,9 +3,11 @@
 Each `.buk` file under this directory is one test case. The header comment at
 the top of the file states what the compiler and the program must do, in the
 style of LLVM `lit` or rustc UI tests. The runner is
-[`CorpusTests`](../Buk.Tests/CorpusTests.fs); it finds files at run time, so a
-new case needs no F# change. `CorpusHeaderTests` in the same file checks the
-header rules below directly.
+[`CorpusTests.fs`](../Buk.Tests/CorpusTests.fs); it finds files at run time, so a
+new case needs no F# change. The cases run in eight parallel shards, the
+classes `CorpusTests0` to `CorpusTests7`; each takes every eighth case of the
+ordered case list. `CorpusHeaderTests` in the same file checks the header rules
+below directly.
 
 ## Layout
 
@@ -18,7 +20,8 @@ tests/corpus/
 
 Subdirectories such as `run/scalars/` are allowed. The test display name
 contains the path relative to this directory, for example
-`Buk.Tests.CorpusTests.corpus case(path: "run/basic-exit.buk")`. Name each file
+`Buk.Tests.CorpusTests<n>.corpus case(path: "run/basic-exit.buk")`, where `<n>`
+is the case's shard. Name each file
 after the one behavior it checks.
 
 ## Header

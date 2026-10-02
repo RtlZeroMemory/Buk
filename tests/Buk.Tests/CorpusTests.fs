@@ -1,5 +1,6 @@
 // What this file is:
-// The file-based corpus runner. `CorpusTests` is one xUnit collection in the corpus domain.
+// The file-based corpus runner. `CorpusTests0` to `CorpusTests7` are the corpus domain's xUnit
+// collections; each runs one shard of the cases, so the shards run in parallel.
 // What it does:
 // Discovers every .buk file and every package directory (one holding a buk.toml) under tests/corpus
 // at run time, reads the header directives that state its oracle (a package case's header is its
@@ -87,6 +88,17 @@ module internal Corpus =
         |> Seq.map relative
         |> Seq.sortWith (fun left right -> String.CompareOrdinal(left, right))
         |> Seq.toList
+
+    /// The number of xUnit classes the corpus runs as (CorpusTests0 to CorpusTests7).
+    let shardCount = 8
+
+    /// The theory rows of corpus shard `shard`: every `shardCount`-th case of `discover`, starting
+    /// at index `shard`.
+    let shardCases (shard: int) : obj array seq =
+        discover ()
+        |> Seq.indexed
+        |> Seq.filter (fun (index, _) -> index % shardCount = shard)
+        |> Seq.map (fun (_, path) -> [| box path |])
 
     let private directivePattern = Regex(@"^//\s*([a-z][a-z-]*):(.*)$")
 
@@ -469,14 +481,12 @@ module internal Corpus =
 
         child.ExitCode, output.Result, error.Result
 
-[<Trait("Category", "Corpus")>]
-[<Trait("Slice", "corpus")>]
-type CorpusTests() =
-    static member Cases: obj array seq =
-        Corpus.discover () |> Seq.map (fun path -> [| box path |])
-
-    [<Theory; MemberData(nameof CorpusTests.Cases)>]
-    member _.``corpus case``(path: string) =
+// CorpusCase runs one corpus case; the CorpusTests0..CorpusTests7 classes below are its xUnit entry
+// points.
+module internal CorpusCase =
+    /// Builds corpus case `path` (relative to tests/corpus, forward slashes) and fails unless its
+    /// outcome is exactly the one its header states.
+    let run (path: string) =
         let casePath = Path.Combine(Corpus.directory (), path)
         let headerPath = Corpus.headerFile casePath
 
@@ -578,6 +588,74 @@ type CorpusTests() =
                     path
                     (Corpus.describe root (sources ()) diagnostics)
             | _, Error failure -> failwithf "%s: compiler failure: %A" path failure)
+
+// The corpus runs as `Corpus.shardCount` classes. xUnit runs the rows of one theory one after another
+// and runs only different classes (collections) in parallel, so a single corpus class kept every case
+// on one thread. Each class takes every `Corpus.shardCount`-th case of the ordered case list, so the
+// shards stay balanced as cases are added; `CorpusHeaderTests` checks that they partition the corpus.
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests0() =
+    static member Cases: obj array seq = Corpus.shardCases 0
+
+    [<Theory; MemberData(nameof CorpusTests0.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests1() =
+    static member Cases: obj array seq = Corpus.shardCases 1
+
+    [<Theory; MemberData(nameof CorpusTests1.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests2() =
+    static member Cases: obj array seq = Corpus.shardCases 2
+
+    [<Theory; MemberData(nameof CorpusTests2.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests3() =
+    static member Cases: obj array seq = Corpus.shardCases 3
+
+    [<Theory; MemberData(nameof CorpusTests3.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests4() =
+    static member Cases: obj array seq = Corpus.shardCases 4
+
+    [<Theory; MemberData(nameof CorpusTests4.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests5() =
+    static member Cases: obj array seq = Corpus.shardCases 5
+
+    [<Theory; MemberData(nameof CorpusTests5.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests6() =
+    static member Cases: obj array seq = Corpus.shardCases 6
+
+    [<Theory; MemberData(nameof CorpusTests6.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
+
+[<Trait("Category", "Corpus")>]
+[<Trait("Slice", "corpus")>]
+type CorpusTests7() =
+    static member Cases: obj array seq = Corpus.shardCases 7
+
+    [<Theory; MemberData(nameof CorpusTests7.Cases)>]
+    member _.``corpus case``(path: string) = CorpusCase.run path
 
 // CorpusHeaderTests checks the header parser and the diagnostic comparison directly, so a weakened
 // rule fails here even while every checked-in corpus file still passes.
@@ -722,3 +800,23 @@ type CorpusHeaderTests() =
                 [ error "SEM363" (Some("src/util.buk", 3, 5)) ]
                 [ ("SEM363", Some("src/main.buk", 3, 5)) ]
         )
+
+    [<Fact>]
+    member _.``the corpus shards run every case exactly once``() =
+        // Each shard has its own class; a shard without one would silently skip its cases.
+        let classes =
+            typeof<CorpusHeaderTests>.Assembly.GetTypes()
+            |> Array.filter (fun shardClass -> Regex.IsMatch(shardClass.Name, "^CorpusTests[0-9]+$"))
+
+        Assert.Equal(Corpus.shardCount, classes.Length)
+
+        // The rows the classes actually run cover every case once, so a class that names another
+        // class's shard (one shard twice, one never) fails here.
+        let rows =
+            [ for shardClass in classes do
+                  let cases = shardClass.GetProperty("Cases").GetValue(null) :?> seq<obj array>
+
+                  for row in cases -> row[0] :?> string ]
+            |> List.sortWith (fun left right -> String.CompareOrdinal(left, right))
+
+        Assert.Equal<string list>(Corpus.discover (), rows)

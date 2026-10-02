@@ -20,8 +20,9 @@
   tracked files and runs harness commands that mutate state.
 - **Shell.** Windows host. The harness is PowerShell 7 (`pwsh`). Bash (Git Bash)
   is fine for read-only inspection.
-- **Long commands.** A full suite takes about 8 min (12 xUnit threads) and S3 a
-  little longer; run them in the background and continue other work. Don't poll.
+- **Long commands.** A full suite takes about 25–30 min (12 xUnit threads;
+  the corpus runs in eight parallel shards) and S3 a little longer; run them in
+  the background and continue other work. Don't poll.
 - **Commits.** End commit messages with the attribution line required by the
   session. Never force-push `main` or anyone else's branch; after rebasing your
   own `slice/<id>` branch, update its remote copy with
