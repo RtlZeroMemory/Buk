@@ -49,7 +49,7 @@ module internal BorrowForwarding =
         { Context: ForwardingContext
           RetainedFrom: Set<LocalId * LocalId> }
 
-    let private canCarryBorrow = canCarryLoan
+    let private canCarryBorrow (recovery: BorrowRecoveryFacts) (_: Set<TypeId>) typeId = canCarryView recovery typeId
 
     let private borrowResultValues (context: ForwardingContext) at root =
         let recovery = context.Recovery
