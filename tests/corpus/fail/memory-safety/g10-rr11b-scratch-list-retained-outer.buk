@@ -1,6 +1,8 @@
 // deps: Std.Kernel, Std.Memory
 // corpus: fail
 // expect-error: SEM202
+// expect-error: SEM202
+// (G10B2: the second SEM202 at the same position is the duplicated report G7 removes)
 // Mirror of tests/borrow-matrix case tests/borrow-matrix/g10/g10-rr11b-scratch-list-retained-outer.buk.
 // A scratch-allocated List moves into a List declared outside the scratch block; the outer
 // list then owns storage that the scratch block's end releases.

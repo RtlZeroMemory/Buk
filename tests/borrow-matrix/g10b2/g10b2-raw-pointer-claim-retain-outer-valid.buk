@@ -1,0 +1,27 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Valid neighbour of g10b-raw-pointer-claim-retain-escapes (G10B2): the OwnedArray beside the raw pointer lives in the caller's allocator, so the retained claim may leave the block.
+module Main;
+@must_drop struct Control
+{
+    Slots: MutPtr[u32];
+    Storage: OwnedArray[u32];
+    @cleanup func Close(take self)
+    {
+        return match self { Control { Slots: slots, Storage: storage } => Drop(take storage), };
+    }
+}
+func Drop(take storage: OwnedArray[u32]) { }
+func Make(in storage: Allocator): Shared[Control]
+{
+    scratch 256 as temp {
+    var slots = OwnedArray[u32].Create(2, |index| 1) catch { _ => panic, };
+    let pointer = unsafe "probe" { slots.StablePointer() };
+    use control = Control { Slots: pointer, Storage: take slots };
+    use a = Shared[Control].Create(take control) catch { _ => panic, };
+    use b = a.Retain();
+    a.Release();
+    return take b;
+    }
+}
+export func Main(in storage: Allocator): i32 { use kept = Make(); return 42; }

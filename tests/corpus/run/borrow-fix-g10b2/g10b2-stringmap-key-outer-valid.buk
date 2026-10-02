@@ -1,0 +1,21 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g10b2/g10b2-stringmap-key-outer-valid.buk.
+// Valid neighbour of g10b-stringmap-scratch-key-outer (G10B2): the key lives in the caller's
+// allocator, so the map may keep it past the scratch block; StringMap.Add's inferred retention
+// (backed|r|p0,p1) holds only the key's own backing.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.Text.{String};
+import Std.Memory.Collections.{StringMap};
+export func Main(in storage: Allocator): i32
+{
+    var map = StringMap[u32].Create(4) catch { _ => panic, };
+    scratch 256 as temp
+    {
+        let key = String.ToOwned("hello") catch { _ => panic, };
+        map.Add(take key, 1) catch { _ => panic, };
+    }
+    return match map.Get("hello") { .None => 9, .Some(_) => 42, };
+}

@@ -1,0 +1,18 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g10b2/g10b2-retained-view-temporary-valid.buk.
+// G10B2 consumer of the relaxed materialization rule: a borrowing call result passed by Take to
+// a callee that retains it into a Change argument; the retention issues the result's loan into
+// the target, and the source stays unchanged while the target is read.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func PutView(change target: Span[u32], take value: Span[u32]) { target = value; }
+export func Main(in storage: Allocator): i32
+{
+    let a = OwnedArray[u32].Create(2, |i| 42) catch { _ => trap, };
+    let b = OwnedArray[u32].Create(2, |i| 7) catch { _ => trap, };
+    var t = b.AsSpan();
+    PutView(change t, take a.AsSpan());
+    return i32.Truncate(Head(t));
+}

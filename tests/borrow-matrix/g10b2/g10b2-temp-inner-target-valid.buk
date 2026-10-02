@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Valid neighbour of g10b2-temp-direct-escapes (G10B2): the helper retains the scratch-allocated
+// call result into a List of the same scratch block; both die with the block.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(42); return take l; }
+func Put(change target: List[u32], take value: List[u32]) { target = value; }
+export func Main(in storage: Allocator): i32
+{
+    var r: u32 = 0;
+    scratch 256 as temp
+    {
+        var inner = List[u32].Create(1, in: temp) catch { _ => panic, };
+        Put(change inner, Mk(in: temp));
+        r = Head(inner.AsSpan());
+    }
+    return i32.Truncate(r);
+}

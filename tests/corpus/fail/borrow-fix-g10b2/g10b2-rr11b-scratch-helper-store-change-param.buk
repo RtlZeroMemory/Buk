@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix/g10/g10-rr11b-scratch-helper-store-change-param.buk.
+// A scratch-allocated List is moved by a helper into a Change parameter that outlives the block.
+module Main;
+func Put(change target: List[u32], take value: List[u32]) { target = value; }
+func Fill(change out: List[u32])
+{
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        Put(change out, take values);
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    var out = List[u32].Create(1) catch { _ => panic, };
+    Fill(change out);
+    return 42;
+}

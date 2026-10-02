@@ -1279,6 +1279,27 @@ module internal BorrowIssue =
         let graph =
             graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs recovery.Function
 
+        let scratchOwners =
+            recovery.Function.Blocks
+            |> List.collect _.Instructions
+            |> List.choose (function
+                | MirStoreLocal(local, { Kind = MirScratchAllocator(owner, _) }) when local = owner -> Some local
+                | MirStoreLocal _
+                | MirStoreField _
+                | MirRegisterCleanup _
+                | MirDeclareLocal _
+                | MirSnapshotLocal _
+                | MirEvaluate _
+                | MirRunCleanups _
+                | MirRetireLocal _
+                | MirStorageDead _
+                | MirReserveArgument _
+                | MirReleaseArgument _
+                | MirStorageReclaim _
+                | MirCancellationSnapshot _
+                | MirSuspendPoint _ -> None)
+            |> Set.ofList
+
         let rec find (seen: Set<LocalId>) (value: MirValue) (at: PointId) =
             match value.Kind with
             | MirScratchAllocator(owner, _) -> Some [ owner ]
@@ -1320,6 +1341,10 @@ module internal BorrowIssue =
         and findLocal (seen: Set<LocalId>) local (at: PointId) =
             if Set.contains local seen then
                 None
+            // A scratch block's own allocator local names its block for the whole block:
+            // no store or callable invocation changes which allocation it is (G10B2).
+            elif scratchOwners.Contains local then
+                Some [ local ]
             else
                 let definitions, unknown, incoming, mutations, _ =
                     storesReaching recovery graph at local []
@@ -1495,6 +1520,31 @@ module internal BorrowIssue =
 
             let issued = HashSet<LocalId * PlaceProjection list>()
 
+            let issueOwners carrierPath at argument =
+                match scratchAllocatorOwners context at argument with
+                | None ->
+                    RecoveryProblem.set recovery.Problem
+                    <| Some "MIR061 scratch backing source is not resolved at this result"
+                | Some owners ->
+                    for owner in owners do
+                        if issued.Add(owner, carrierPath) then
+                            let loan = LoanId.create context.State.NextLoan
+                            context.State.NextLoan <- context.State.NextLoan + 1
+
+                            context.State.Issues.Add(
+                                { Loan = loan
+                                  Origin = OriginId.create (LoanId.value loan)
+                                  Place = { Root = owner; Projections = [] }
+                                  Kind = BackingLoan
+                                  Point = issuePoint },
+                                ResizeArray [ LoanCarrier.at storedIn carrierPath ]
+                            )
+
+                            context.State.AllocationBackingLoans.Add loan |> ignore
+
+                            LoanCarrier.kill storedIn
+                            |> Option.iter (fun point -> context.State.LoanKills.Add(loan, point))
+
             for value, prefix, selection, _ in recovered do
                 match resolvedCall origins value with
                 | Some call ->
@@ -1507,30 +1557,20 @@ module internal BorrowIssue =
                                 let at = scratchEvaluationPoint context pointId value
 
                                 for argument in storageArguments do
-                                    match scratchAllocatorOwners context at argument with
-                                    | None ->
-                                        RecoveryProblem.set recovery.Problem
-                                        <| Some "MIR061 scratch backing source is not resolved at this result"
-                                    | Some owners ->
-                                        for owner in owners do
-                                            if issued.Add(owner, carrierPath) then
-                                                let loan = LoanId.create context.State.NextLoan
-                                                context.State.NextLoan <- context.State.NextLoan + 1
-
-                                                context.State.Issues.Add(
-                                                    { Loan = loan
-                                                      Origin = OriginId.create (LoanId.value loan)
-                                                      Place = { Root = owner; Projections = [] }
-                                                      Kind = BackingLoan
-                                                      Point = issuePoint },
-                                                    ResizeArray [ LoanCarrier.at storedIn carrierPath ]
-                                                )
-
-                                                context.State.AllocationBackingLoans.Add loan |> ignore
-
-                                                LoanCarrier.kill storedIn
-                                                |> Option.iter (fun point -> context.State.LoanKills.Add(loan, point))
+                                    issueOwners carrierPath at argument
                     | None -> ()
+                // An allocator the recovery reached (a closure's captured scratch
+                // allocator, which an undescribed callable call may allocate its
+                // result in) backs the carrier it was recovered for (G10B2). A captured
+                // Look parameter is the caller's allocator: no scratch block of this body
+                // backs it.
+                | None when value.Type = recovery.Builtins.Allocator ->
+                    let lookParameter (source: Place) =
+                        recovery.Function.Parameters
+                        |> List.exists (fun parameter -> parameter.LocalId = source.Root && parameter.Mode = Look)
+
+                    if not (place origins.Boundary.Calls.Definitions [] value |> Option.exists lookParameter) then
+                        issueOwners prefix pointId value
                 | None -> ()
 
     // The loans one value issues for the carrier it is stored into (LoanCarrier):

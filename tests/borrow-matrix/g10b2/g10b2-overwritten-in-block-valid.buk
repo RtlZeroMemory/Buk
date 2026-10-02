@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM351 storesLocalAllocation is flow-insensitive: a scratch allocation retained into a Change parameter and overwritten inside the block still counts as escaping (accepted on base 11704fc5; the direct-store twin is SEM329 on base; G10B2B: flow-sensitive carriers with the SEM329 retirement)
+// Valid neighbour of g10b2-overwritten-after-block-escapes (G10B2): the scratch List is replaced
+// inside the block, so it is dropped while its allocator is still alive.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(42); return take l; }
+func Clobber(): u32 { var z: [u32; 64] = [7; 64]; var i: usize = 0; var s: u32 = 0; while i < 64 { z[i] = 7; s = s + z[i]; i = i + 1; } return s; }
+func Put(change target: List[u32], take value: List[u32]) { target = value; }
+func Fill(change out: List[u32], in storage: Allocator) { scratch 256 as temp { Put(change out, Mk(in: temp)); out = Mk(); } }
+export func Main(in storage: Allocator): i32
+{
+    var outer = List[u32].Create(1) catch { _ => panic, };
+    Fill(change outer);
+    let c = Clobber();
+    return i32.Truncate(Head(outer.AsSpan()));
+}

@@ -1,0 +1,20 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM202
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g10b/g10b-stringmap-scratch-key-outer.buk.
+// The map outlives the scratch block that allocated its key.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.Text.{String};
+import Std.Memory.Collections.{StringMap};
+export func Main(in storage: Allocator): i32
+{
+    var map = StringMap[u32].Create(4) catch { _ => panic, };
+    scratch 256 as temp
+    {
+        let key = String.ToOwned("hello", in: temp) catch { _ => panic, };
+        map.Add(take key, 1) catch { _ => panic, };
+    }
+    return match map.Get("hello") { .None => 9, .Some(_) => 42, };
+}

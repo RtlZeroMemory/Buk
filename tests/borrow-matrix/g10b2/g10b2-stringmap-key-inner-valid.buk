@@ -1,0 +1,20 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Valid neighbour of g10b-stringmap-scratch-key-outer (G10B2): map and key both live in the
+// scratch block.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.Text.{String};
+import Std.Memory.Collections.{StringMap};
+export func Main(in storage: Allocator): i32
+{
+    var result: i32 = 0;
+    scratch 512 as temp
+    {
+        var map = StringMap[u32].Create(4, in: temp) catch { _ => panic, };
+        let key = String.ToOwned("hello", in: temp) catch { _ => panic, };
+        map.Add(take key, 1) catch { _ => panic, };
+        result = match map.Get("hello") { .None => 9, .Some(_) => 42, };
+    }
+    return result;
+}

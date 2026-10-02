@@ -1,0 +1,29 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix/g10b/g10b-raw-pointer-claim-retain-escapes.buk.
+// Negative twin of g10b-raw-pointer-owner-shared-valid.
+module Main;
+@must_drop struct Control
+{
+    Slots: MutPtr[u32];
+    Storage: OwnedArray[u32];
+    @cleanup func Close(take self)
+    {
+        return match self { Control { Slots: slots, Storage: storage } => Drop(take storage), };
+    }
+}
+func Drop(take storage: OwnedArray[u32]) { }
+func Make(in storage: Allocator): Shared[Control]
+{
+    scratch 256 as temp {
+    var slots = OwnedArray[u32].Create(2, |index| 1, in: temp) catch { _ => panic, };
+    let pointer = unsafe "probe" { slots.StablePointer() };
+    use control = Control { Slots: pointer, Storage: take slots };
+    use a = Shared[Control].Create(take control) catch { _ => panic, };
+    use b = a.Retain();
+    a.Release();
+    return take b;
+    }
+}
+export func Main(in storage: Allocator): i32 { use kept = Make(); return 42; }

@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM351|SEM329|SEM202
-// known-failure: wrong-code <none> a helper that stores a scratch-allocated owner into a Change parameter publishes no retention of its allocation backing (G10B2: widening RetentionHolders to allocation-backed types falsely rejects Take temporaries retained into a Change local, corpus g4b2a-n13 and rr01a)
 // A scratch-allocated List is moved by a helper into a Change parameter that outlives the block.
 module Main;
 func Put(change target: List[u32], take value: List[u32]) { target = value; }

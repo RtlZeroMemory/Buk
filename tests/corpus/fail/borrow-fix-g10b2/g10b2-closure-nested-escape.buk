@@ -1,0 +1,22 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix/g10b2/g10b2-closure-nested-escape.buk.
+// G10B2: a closure calling a closure that captures the scratch allocator; the List would leave
+// the block through the outer closure's call.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): List[u32]
+{
+    scratch 128 as temp
+    {
+        let mk: func(): List[u32] = || List[u32].Create(4, in: temp) catch { _ => panic, };
+        let mk2: func(): List[u32] = || mk();
+        var l = mk2();
+        l.AddReserved(42);
+        return take l;
+    }
+}
+func Clobber(): u32 { var z: [u32; 64] = [7; 64]; var i: usize = 0; var s: u32 = 0; while i < 64 { z[i] = 7; s = s + z[i]; i = i + 1; } return s; }
+export func Main(in storage: Allocator): i32 { let l = Make(); let c = Clobber(); return i32.Truncate(Head(l.AsSpan())); }

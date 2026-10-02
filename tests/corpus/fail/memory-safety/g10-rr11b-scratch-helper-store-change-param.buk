@@ -2,7 +2,7 @@
 // corpus: fail
 // expect-error: SEM329
 // Direct-store neighbour of tests/borrow-matrix/g10/g10-rr11b-scratch-helper-store-change-param.buk
-// (marked known-failure, G10B2): a scratch-allocated List stored straight into a Change
+// (fixed by G10B2, SEM351): a scratch-allocated List stored straight into a Change
 // parameter that outlives the block stays rejected.
 module Main;
 func Fill(change out: List[u32])

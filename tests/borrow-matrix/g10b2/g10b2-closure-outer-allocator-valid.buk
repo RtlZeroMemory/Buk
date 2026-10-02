@@ -1,0 +1,18 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Valid neighbour of g10b-closure-captured-scratch-allocator-escape (G10B2): the closure captures
+// the caller's allocator, so its List may leave the scratch block.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): List[u32]
+{
+    scratch 128 as temp
+    {
+        let mk: func(): List[u32] = || List[u32].Create(4, in: storage) catch { _ => panic, };
+        var l = mk();
+        l.AddReserved(42);
+        return take l;
+    }
+}
+export func Main(in storage: Allocator): i32 { let l = Make(); return i32.Truncate(Head(l.AsSpan())); }

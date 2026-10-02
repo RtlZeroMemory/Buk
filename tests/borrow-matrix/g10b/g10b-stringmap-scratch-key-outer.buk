@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: reject SEM202|SEM329|SEM351
-// known-failure: wrong-code <none> a scratch-allocated String key added to an outer StringMap: StringMap.Add publishes no retention of the key's allocation backing (G10B2: allocation-backed RetentionHolders, which publishes backed|r|p0,p1)
 // The map outlives the scratch block that allocated its key.
 module Main;
 import Std.Kernel.{Rejected};

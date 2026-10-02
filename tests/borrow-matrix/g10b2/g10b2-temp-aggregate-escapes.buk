@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202|SEM351
+// G10B2 consumer of the relaxed materialization rule (review c F1): the scratch-allocated call
+// result reaches the retaining helper inside a struct payload passed by Take.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(42); return take l; }
+func Clobber(): u32 { var z: [u32; 64] = [7; 64]; var i: usize = 0; var s: u32 = 0; while i < 64 { z[i] = 7; s = s + z[i]; i = i + 1; } return s; }
+struct Holder { V: List[u32]; }
+func PutH(change target: List[u32], take h: Holder) { target = h.V; }
+export func Main(in storage: Allocator): i32
+{
+    var outer = List[u32].Create(1) catch { _ => panic, };
+    scratch 256 as temp
+    {
+        PutH(change outer, take Holder { V: Mk(in: temp) });
+    }
+    let c = Clobber();
+    return i32.Truncate(Head(outer.AsSpan()));
+}

@@ -1,6 +1,8 @@
 // deps: Std.Kernel, Std.Memory
 // corpus: fail
 // expect-error: SEM202
+// expect-error: SEM202
+// (G10B2: the second SEM202 at the same position is the duplicated report G7 removes)
 // Mirror of tests/borrow-matrix case tests/borrow-matrix/g10b/g10b-ownedarray-set-outer.buk.
 // A scratch-allocated List replaces an element of an OwnedArray declared outside the block.
 module Main;

@@ -174,6 +174,7 @@ module internal MirSummaryScheduler =
           RetentionHolders =
             MirFacts.retentionHolderTypes ignore typeDefinitions fixedArrays parameters
             |> Set.union catalog.RelationTypes
+            |> Set.union catalog.AllocationBackedTypes
             |> Set.add builtins.StringView
           Classifier =
             MirParameterPassing.borrowClassifier builtins.StringView parameters.Contains typeDefinitions fixedArrays
