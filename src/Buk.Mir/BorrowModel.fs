@@ -166,6 +166,10 @@ module internal BorrowModel =
                   (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list * bool
                >
           BorrowTypes: Set<TypeId>
+          // The types whose values carry allocation backing although they hold no
+          // view (RelationInferenceCatalog.AllocationBackedTypes): their carriers move
+          // the backing loans of the allocator their storage came from (G10B).
+          AllocationBackedTypes: Set<TypeId>
           CallableTypes: Set<TypeId>
           CanHoldCallable: TypeId -> TypeId -> bool
           Blocks: Map<BlockId, MirBlock>

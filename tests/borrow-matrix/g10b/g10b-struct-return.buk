@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351|SEM329|SEM202
+// A scratch-allocated List leaves its block inside a returned struct.
+module Main;
+@move_only struct Holder { Items: List[u32]; }
+func Make(): Holder
+{
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        return Holder { Items: take values };
+    }
+}
+export func Main(): i32 { let kept = Make(); return 42; }

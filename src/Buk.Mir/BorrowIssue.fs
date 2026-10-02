@@ -175,12 +175,9 @@ module internal BorrowIssue =
         let directCall = directCall origins.Boundary
         let terminatorCall = terminatorCall origins.Boundary
         let boundaryPlace = boundaryPlace origins
-        let builtins = recovery.Builtins
 
         let canHold typeId =
-            typeId = builtins.StringView
-            || recovery.BorrowTypes.Contains typeId
-            || recovery.CallableTypes.Contains typeId
+            canCarryLoan recovery Set.empty typeId || recovery.CallableTypes.Contains typeId
 
         let unverified target =
             Map.tryFind target imports

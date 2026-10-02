@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM351|SEM329
+// A scratch-backed Shared claim returned through a callable parameter leaves the block.
+module Main;
+struct Counter { Value: i32; }
+func Through(func work(): Shared[Counter]): Shared[Counter] { return work(); }
+func Build(): Shared[Counter]
+{
+    scratch 128 as temp
+    {
+        use state = Shared[Counter].Create(Counter { Value: 42 }, in: temp) catch { _ => panic, };
+        use claim = Through(|| state.Retain());
+        return take claim;
+    }
+}
+export func Main(): i32 { use kept = Build(); return kept.Get().Value; }

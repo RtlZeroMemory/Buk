@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Control of g10b-generic-id-claim-escapes: inside the scratch block the Shared comes from the
+// caller's allocator, so its claim may leave.
+module Main;
+struct Counter { Value: i32; }
+func Id[T](take x: T): T { return x; }
+func Build(in storage: Allocator): Shared[Counter]
+{
+    scratch 128 as temp
+    {
+        use work = Shared[Counter].Create(Counter { Value: 1 }, in: temp) catch { _ => panic, };
+        let extra = work.Get().Value;
+        use state = Shared[Counter].Create(Counter { Value: 41 + extra }, in: storage) catch { _ => panic, };
+        use claim = Id(state.Retain());
+        return take claim;
+    }
+}
+export func Main(in storage: Allocator): i32 { use kept = Build(); return kept.Get().Value; }

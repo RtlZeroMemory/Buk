@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Control of g10b-sf-helper-store-change-param: both Lists live inside the scratch block.
+module Main;
+import Lib.{Put};
+import Std.Kernel.{Rejected};
+func Fill(): i32
+{
+    scratch 128 as temp
+    {
+        var out = List[u32].Create(1, in: temp) catch { _ => panic, };
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        values.Add(42) catch { _ => panic, };
+        Put(change out, take values);
+        return i32.Truncate(out.Count()) + 41;
+    }
+}
+export func Main(): i32 { return Fill(); }

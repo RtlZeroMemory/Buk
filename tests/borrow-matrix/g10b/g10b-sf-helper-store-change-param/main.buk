@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351|SEM329|SEM202
+// Source-free twin of g10-rr11b-scratch-helper-store-change-param: a library helper stores a
+// scratch-allocated List into a Change parameter that outlives the block.
+module Main;
+import Lib.{Put};
+func Fill(change out: List[u32])
+{
+    scratch 128 as temp
+    {
+        var values = List[u32].Create(4, in: temp) catch { _ => panic, };
+        Put(change out, take values);
+    }
+}
+export func Main(in storage: Allocator): i32
+{
+    var out = List[u32].Create(1) catch { _ => panic, };
+    Fill(change out);
+    return 42;
+}
