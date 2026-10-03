@@ -2670,6 +2670,7 @@ module internal BodyBinding =
                                         statements
                                         requiredEffects
                                         requireNonBlocking
+                                        requirements.CallableContract
 
                                 BodyState.publishThunk bodyState header.GenericParameters thunk thunkHeader
 

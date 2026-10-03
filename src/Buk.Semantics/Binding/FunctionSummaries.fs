@@ -975,6 +975,21 @@ module internal FunctionSummaries =
 
         exitCeilings
 
+    // A declared noalloc ceiling (a function's, or a closure literal's callable type's) is
+    // checked here, located, after effect solving; HIR051 is its consumer-verification twin.
+    let validateNoAllocCeilings
+        (state: EffectState)
+        (tree: Buk.SourceSyntax.SyntaxTree)
+        (errors: ResizeArray<Diagnostic>)
+        (allBoundFunctions: BoundFunction list)
+        =
+        allBoundFunctions
+        |> Seq.filter (fun function' ->
+            function'.NoAlloc
+            && not (effectSafe state false Set.empty function'.FunctionId))
+        |> Seq.iter (fun function' ->
+            errors.Add(diagnostic "SEM309" tree function'.Origin "function exceeds its noalloc effect ceiling"))
+
     // `bounds` is the constraint scope's proven Copy bound (GC4), never an assumed empty one.
     let private dispositionCopyUnder builtins definitionsById fixedArrays bounds typeId =
         OwnershipObligations.isDispositionCopy

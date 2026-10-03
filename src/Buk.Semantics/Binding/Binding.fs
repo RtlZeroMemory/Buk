@@ -1344,6 +1344,8 @@ module Binding =
                                     semanticConformances
                                     semanticInterfacesById
 
+                            FunctionSummaries.validateNoAllocCeilings effectSummary tree errors allBoundFunctions
+
                             let analyses, summaries =
                                 FunctionSummaries.analyzeTake
                                     effectSummary

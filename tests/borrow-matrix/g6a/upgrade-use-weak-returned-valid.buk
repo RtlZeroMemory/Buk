@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// RR-17 family valid neighbour (was HIR047): the claim upgraded from a `use` Weak of a caller-
+// allocated Shared is a fresh owner; returning it is not an escape of the Weak.
+module Main;
+func Make(in storage: Allocator): Option[Shared[u32]]
+{
+    use shared = Shared[u32].Create(42) catch { _ => panic, };
+    use weak = shared.Downgrade();
+    return weak.Upgrade();
+}
+export func Main(in storage: Allocator): i32
+{
+    return match Make() { .None => 7, .Some(claim) => Keep(take claim), };
+}
+func Keep(take claim: Shared[u32]): i32 { let v = i32.From(claim.Get().Value); claim.Release(); return v; }

@@ -48,7 +48,8 @@ module internal StorageBinding =
           AllowChangeCapture = true
           RequireNonBlocking = false
           RequiredEffects = None
-          RequireSafe = true }
+          RequireSafe = true
+          CallableContract = None }
 
     let initializerCallback indexType payloadType : CallbackRequirements =
         { Owner = "OwnedArray.Create"
@@ -61,7 +62,8 @@ module internal StorageBinding =
           AllowChangeCapture = true
           RequireNonBlocking = false
           RequiredEffects = None
-          RequireSafe = false }
+          RequireSafe = false
+          CallableContract = None }
 
     type CollectionCleanupDemand =
         | NoCollectionCleanup

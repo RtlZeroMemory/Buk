@@ -1109,6 +1109,15 @@ module internal HirTypes =
             | _ -> false)
 
 
+    /// A Box parameter must be taken (SEM149 for bodies, SEM153 for interface slots).
+    /// The rule names Box alone: a List or OwnedArray is lent by Look or Change like any
+    /// other owner, so this is not `isBoxWithFacts`.
+    let boxParameterNeedsTakeWithFacts (typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId mode =
+        mode <> Take
+        && (Map.tryFind typeId typeDefinitions
+            |> Option.exists (fun definition -> definition.Kind.IsHirBox))
+
+
     // MustDrop (includeStorage false) and owned disposition (MustDrop or StorageReclaim,
     // includeStorage true) over the one catalog shape; a type parameter's obligation is
     // checked at instantiation, as in the binder.
