@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM124 @ 13:36
+// expect-error: SEM124 @ 13:50
+// Twin of tests/borrow-matrix/small1/arm-owned-field-rejected-owner-still-usable.buk. Item 2 (BORROW-FIX-SMALL1, focused review F2): An arm that would retire its single-field owner is SEM124 and leaves the owner's state as it was: the later use of the owner adds no cascading SEM117.
+module Main;
+@move_only struct Tok { V: i32; }
+struct T1 { T: Tok; }
+func Peek(t: Tok): i32 { return t.V; }
+func Get(f: bool): i32
+{
+    let t = T1 { T: Tok { V: 5 } };
+    let r = Peek(match f { true => t.T, false => t.T, });
+    return r + Peek(t.T);
+}
+export func Main(in storage: Allocator): i32 { return Get(true); }

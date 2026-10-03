@@ -1,0 +1,30 @@
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-verdict: accept 41
+// Item 2 (BORROW-FIX-SMALL1): Valid neighbour: arms that build fresh Handles from a Look parameter's Copy fields.
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+@must_drop struct Handle
+{
+    Value: i32;
+    F: Shared[Flag];
+    @cleanup func Close(take self)
+    {
+        return match self { Handle { Value: _, F: f } => Mark(take f), };
+    }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hits.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Make(flag: Shared[Flag], v: i32): Handle { return Handle { Value: v, F: flag.Retain() }; }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hits.Load(LoadOrder.Acquire); }
+struct Box2 { H: Handle; N: i32; }
+struct S2 { F: Shared[Flag]; N: i32; }
+struct L2 { A: List[u32]; N: i32; }
+func Fin(take b: Box2): i32 { return match b { Box2 { H: h, N: n } => Fin2(take h, n), }; }
+func Fin2(take h: Handle, n: i32): i32 { h.Close(); return n; }
+func Steal(flag: Shared[Flag], b: Box2, f: bool): Handle { return match f { true => Make(flag, b.N), false => Make(flag, b.H.Value), }; }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(0) }) catch { _ => panic, };
+    let n = Fin(Box2 { H: Make(flag, 4), N: 4 });
+    return n * 10 + Hits(flag);
+}

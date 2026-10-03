@@ -140,18 +140,16 @@ module internal ProjectionGenericVerify =
         let allTypeIndex =
             projectedTypeIndex allDeclarations allTypeApplications allFixedArrays
 
-        let dispositionCopy =
-            projectedDispositionCopyUnder allDeclarations allTypeApplications allFixedArrays CopyBounds.concrete
+        let dispositionCopyUnder =
+            projectedDispositionCopyUnder allDeclarations allTypeApplications allFixedArrays
+
+        let dispositionCopy = dispositionCopyUnder CopyBounds.concrete
 
         let allConformances = (conformances @ capsule.PrivateConformances)
 
-        // Take-failure rows are re-derived under the Copy rows of the capsule's definitions
-        // and conformances, the scope the binder publishes them under (IE-04).
-        let rowDispositionCopy =
-            (capsule.Definitions |> List.collect _.Constraints)
-            @ (allConformances |> List.collect _.Constraints)
-            |> projectedCopyBound
-            |> projectedDispositionCopyUnder allDeclarations allTypeApplications allFixedArrays
+        // Take-failure rows are re-derived per definition, under the Copy rows of the
+        // definition and of the conformances that bind it as a member (IE-04, BF-G5C).
+        let definitionCopyBound = declarationCopyBound allConformances
 
         let duplicate key values =
             values |> List.countBy key |> List.exists (fun (_, count) -> count <> 1)
@@ -1080,7 +1078,9 @@ module internal ProjectionGenericVerify =
             let takeIndices =
                 definition.Parameters
                 |> List.map (fun parameter -> parameter.Mode, parameter.TypeKey)
-                |> OwnershipObligations.takeFailureDispositionIndices rowDispositionCopy definition.FailureType.IsSome
+                |> OwnershipObligations.takeFailureDispositionIndices
+                    (dispositionCopyUnder (definitionCopyBound definition.DefinitionKey definition.Constraints))
+                    definition.FailureType.IsSome
 
             let rows = definition.TakeFailureDispositions
 
@@ -1409,8 +1409,7 @@ module internal ProjectionGenericVerify =
                 @ (capsule.PrivateConformances |> List.collect _.Constraints)
                 |> projectedCopyBound
 
-            let copies =
-                projectedDispositionCopyUnder allDeclarations allTypeApplications allFixedArrays capsuleCopyBound
+            let copies = dispositionCopyUnder capsuleCopyBound
 
             capsule.Applications
             |> List.exists (fun application ->

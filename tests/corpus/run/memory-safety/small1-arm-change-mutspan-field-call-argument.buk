@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/small1/arm-change-mutspan-field-call-argument.buk. Item 2 (BORROW-FIX-SMALL1, review-a F1): A Change parameter's MutableSpan field chosen by match arms as a call argument is a write-token reborrow, not a move: accepted, as outside a match.
+module Main;
+struct Two { A: MutableSpan[i32]; N: i32; }
+func Put(s: MutableSpan[i32]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(42); } }
+func Fill(change t: Two, f: bool) { Put(match f { true => t.A, false => t.A, }); }
+export func Main(): i32
+{
+    var x: [i32; 2] = [1; 2];
+    var t = Two { A: x.AsMutableSpan(), N: 0 };
+    Fill(change t, true);
+    return x[0] + t.N;
+}

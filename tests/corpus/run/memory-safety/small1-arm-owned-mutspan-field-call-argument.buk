@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/small1/arm-owned-mutspan-field-call-argument.buk. Item 2 (BORROW-FIX-SMALL1, review-a F1): An owned local's MutableSpan field (a sibling-carrying holder) chosen by match arms as a call argument is a write-token reborrow: accepted, the holder stays usable.
+module Main;
+struct Two { A: MutableSpan[i32]; N: i32; }
+func Put(s: MutableSpan[i32]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(42); } }
+export func Main(): i32
+{
+    var x: [i32; 2] = [1; 2];
+    var t = Two { A: x.AsMutableSpan(), N: 0 };
+    let f = true;
+    Put(match f { true => t.A, false => t.A, });
+    return x[0] + t.N;
+}

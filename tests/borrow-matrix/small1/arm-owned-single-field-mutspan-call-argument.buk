@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Item 2 (BORROW-FIX-SMALL1, review-b F1 w2): An owned single-field holder's MutableSpan field chosen by match arms as a call argument is a write-token reborrow, not a whole-owner move: accepted, the holder stays usable.
+module Main;
+struct Holder { S: MutableSpan[i32]; }
+func Set(s: MutableSpan[i32]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(42); } }
+func Run(f: bool): i32
+{
+    var a: [i32; 2] = [0; 2];
+    var h = Holder { S: a.AsMutableSpan() };
+    Set(match f { true => h.S, false => h.S, });
+    return a[0];
+}
+export func Main(in storage: Allocator): i32 { return Run(true); }

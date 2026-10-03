@@ -1484,20 +1484,12 @@ module internal ProjectionIndexVerify =
             |> List.map (fun (value: FixedArrayContract) -> value.TypeKey, value)
             |> Map.ofList
 
-        // Take-failure rows are re-derived under the Copy rows of the index's functions and
-        // conformances, the scope the binder publishes them under (IE-04).
-        let dispositionCopy =
-            (declarations
-             |> List.collect (fun declaration ->
-                 match declaration.Shape with
-                 | FunctionDeclaration function' -> function'.Constraints
-                 | TypeDeclaration _
-                 | TypeAliasDeclaration _
-                 | InterfaceDeclaration _
-                 | ConstantDeclaration _ -> []))
-            @ (conformances |> List.collect _.Constraints)
-            |> projectedCopyBound
-            |> projectedDispositionCopyUnder declarations typeApplications fixedArrays
+        // Take-failure rows are re-derived per declaration, under the Copy rows of the
+        // function and of the conformances that bind it as a member (IE-04, BF-G5C).
+        let dispositionCopyUnder =
+            projectedDispositionCopyUnder declarations typeApplications fixedArrays
+
+        let declarationCopyBound = declarationCopyBound conformances
 
         let constructorParameterArities =
             declarations |> List.collect _.ConstructorParameters |> Map.ofList
@@ -1863,8 +1855,11 @@ module internal ProjectionIndexVerify =
                     | _ -> false
                 | _ -> true)
 
+        // `copyBound` is the declaration's own scope (declarationCopyBound); an interface
+        // method's rows stay abstract, so it has none.
         let validDispositions
             (declaration: DeclarationContract)
+            (copyBound: CopyBounds<StableKey>)
             (failureType: StableKey option)
             (parameters: ParameterContract list)
             (rows: (int * TakeFailureDispositionContract list) list)
@@ -1872,7 +1867,9 @@ module internal ProjectionIndexVerify =
             let takeIndices =
                 parameters
                 |> List.map (fun parameter -> parameter.Mode, parameter.TypeKey)
-                |> OwnershipObligations.takeFailureDispositionIndices dispositionCopy failureType.IsSome
+                |> OwnershipObligations.takeFailureDispositionIndices
+                    (dispositionCopyUnder copyBound)
+                    failureType.IsSome
 
             let validDisposition parameterType =
                 validDispositionCategory
@@ -2347,6 +2344,7 @@ module internal ProjectionIndexVerify =
                 let dispositionsValid =
                     validDispositions
                         declaration
+                        (declarationCopyBound declaration.DeclarationKey function'.Constraints)
                         function'.FailureType
                         function'.Parameters
                         function'.TakeFailureDispositions
@@ -2738,6 +2736,7 @@ module internal ProjectionIndexVerify =
                            || not (
                                validDispositions
                                    declaration
+                                   CopyBounds.concrete
                                    method'.FailureType
                                    method'.Parameters
                                    method'.TakeFailureDispositions

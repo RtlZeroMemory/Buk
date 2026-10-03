@@ -688,3 +688,189 @@ type GenericCopyBoundTests() =
         with
         | Ok _ -> failwith "a capsule body that copies an unbound parameter out of a view was instantiated"
         | Error problem -> Assert.Contains("HIR054 invalid Copy read through View", sprintf "%A" problem)
+
+    // BORROW-FIX-SMALL1 (BF-G5C follow-up): each declaration's Take-failure rows are checked
+    // under its own Copy rows (and its member conformance's), never under a bound another
+    // declaration states for a shared generic parameter key. Forged rows on a Copy-bounded
+    // parameter, dropped rows of an unbounded one, and a key shared between a bounded and an
+    // unbounded declaration are refused on load; the shared key with honest rows is admitted.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``forged Take failure rows are checked under each declaration's own Copy bound``() =
+        let package = StableKey.create "gcb-rows" |> Helpers.get
+        let context = Helpers.semanticContext ()
+        let builtins = SemanticContext.builtins context
+
+        let bound =
+            "module Rows; export union E { Bad } export union Back[V] { Value(V) } export func Keep[T](take value: T): i32 fails E requires T: Copy { fail E.Bad; } export func Hold[U](take value: U): i32 fails Back[U] { fail Back[U].Value(take value); } export func Pair[T, U](take first: T, take second: U): i32 fails Back[U] requires T: Copy { fail Back[U].Value(take second); }"
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let preliminary =
+            Service.projectPackageInterface package CompilationHost.projectionCohort builtins bound [] None None
+            |> Helpers.get
+
+        let input =
+            { preliminary with
+                Targets =
+                    [ Projection.targetOverlay
+                          (Target.admittedHost () |> Helpers.get).Triple
+                          64
+                          (Projection.publicAbiTypeKeys
+                              preliminary.Declarations
+                              preliminary.TypeApplications
+                              preliminary.FixedArrays
+                           |> Set.toList
+                           |> List.map (fun key -> key, { Size = 4; Alignment = 4 })) ] }
+
+        let root = Helpers.testArtifactRoot "gcb-rows"
+        Directory.CreateDirectory root |> ignore
+
+        let loaded (label: string) forged =
+            let path = Path.Combine(root, label + ".bki")
+
+            Projection.emit CompilationHost.localProjectionSigner path forged
+            |> Result.bind (fun _ ->
+                CapsuleChains.verifyCopy path "gcb-rows"
+                |> Result.bind (fun bundle ->
+                    Projection.declarations bundle
+                    |> List.choose _.GenericCapsule
+                    |> List.distinct
+                    |> List.map (fun hash -> Projection.loadGeneric hash CompilationHost.projectionCohort bundle)
+                    |> List.tryPick (function
+                        | Error problem -> Some problem
+                        | Ok _ -> None)
+                    |> function
+                        | Some problem -> Error problem
+                        | None -> Ok()))
+
+        let admitted (label: string) forged =
+            match loaded label forged with
+            | Ok() -> ()
+            | Error problem -> failwith $"bundle refused: {label}: %A{problem}"
+
+        let refused (label: string) (expected: string) forged =
+            match loaded label forged with
+            | Error problem -> Assert.Contains(expected, sprintf "%A" problem)
+            | Ok() -> failwith $"forged bundle admitted: {label}"
+
+        let declaration name =
+            input.Declarations |> List.find (fun declaration -> declaration.Name = name)
+
+        let functionOf (declaration: DeclarationContract) =
+            match declaration.Shape with
+            | FunctionDeclaration contract -> contract
+            | _ -> failwith $"expected a function contract: {declaration.Name}"
+
+        let keyOf name =
+            (declaration name |> functionOf).GenericParameters |> List.map snd
+
+        let rowsOf name =
+            (declaration name |> functionOf).TakeFailureDispositions
+
+        // The honest rows: the Copy-bounded parameters have none, the unbounded ones have one.
+        Assert.Empty(rowsOf "Keep")
+        Assert.Equal<int list>([ 0 ], rowsOf "Hold" |> List.map fst)
+        Assert.Equal<int list>([ 1 ], rowsOf "Pair" |> List.map fst)
+
+        // Rewrites one function's public contract and its capsule definition alike (or the
+        // capsule definition only, `publicToo` false): its generic parameter keys by `rename`
+        // and its rows by `rows` (None keeps them), rehashing the capsule and repointing the
+        // declaration.
+        let forgeWith (source: ProjectionInput) name (publicToo: bool) (rename: StableKey -> StableKey) rows =
+            let target =
+                source.Declarations |> List.find (fun declaration -> declaration.Name = name)
+
+            let capsule =
+                source.Generics
+                |> List.find (fun capsule -> Some capsule.Hash = target.GenericCapsule)
+
+            let renameConstraints (constraints: ConstraintContract list) =
+                constraints
+                |> List.map (fun constraint' ->
+                    { constraint' with
+                        SubjectTypeKey = rename constraint'.SubjectTypeKey })
+
+            let rec renameNode (node: GenericHirNode) =
+                { node with
+                    NodeTypeKey = rename node.NodeTypeKey
+                    Keys = node.Keys |> List.map rename
+                    Children = node.Children |> List.map renameNode }
+
+            let renameParameters (parameters: ParameterContract list) =
+                parameters
+                |> List.map (fun parameter ->
+                    { parameter with
+                        TypeKey = rename parameter.TypeKey })
+
+            let forged =
+                Projection.rehashGenericCapsule
+                    { capsule with
+                        PrivateClosure = capsule.PrivateClosure |> List.map rename
+                        Definitions =
+                            capsule.Definitions
+                            |> List.map (fun definition ->
+                                if definition.DefinitionKey = capsule.DefinitionKey then
+                                    { definition with
+                                        GenericParameters = definition.GenericParameters |> List.map rename
+                                        Constraints = renameConstraints definition.Constraints
+                                        Parameters = renameParameters definition.Parameters
+                                        TakeFailureDispositions =
+                                            rows |> Option.defaultValue definition.TakeFailureDispositions
+                                        Body = definition.Body |> List.map renameNode }
+                                else
+                                    definition) }
+
+            { source with
+                Generics =
+                    source.Generics
+                    |> List.map (fun candidate -> if candidate.Hash = capsule.Hash then forged else candidate)
+                Declarations =
+                    source.Declarations
+                    |> List.map (fun candidate ->
+                        if candidate.DeclarationKey = target.DeclarationKey then
+                            let contract = functionOf candidate
+
+                            { candidate with
+                                GenericCapsule = Some forged.Hash
+                                Shape =
+                                    FunctionDeclaration
+                                        { contract with
+                                            GenericParameters =
+                                                contract.GenericParameters
+                                                |> List.map (fun (parameterName, key) -> parameterName, rename key)
+                                            Constraints = renameConstraints contract.Constraints
+                                            Parameters = renameParameters contract.Parameters
+                                            TakeFailureDispositions =
+                                                match rows with
+                                                | Some rows when publicToo -> rows
+                                                | _ -> contract.TakeFailureDispositions } }
+                        else
+                            candidate) }
+
+        let forge name rows =
+            forgeWith input name true id (Some rows)
+
+        admitted "honest" input
+
+        // A row on the Copy-bounded parameter, and a dropped row of an unbounded one.
+        refused "row-on-copy-bound" "BKI201" (forge "Keep" [ 0, [ ReturnedContract ] ])
+        refused "unbounded-row-dropped" "BKI201" (forge "Hold" [])
+        refused "mixed-unbounded-row-dropped" "BKI201" (forge "Pair" [])
+
+        // Keep's Copy-bounded parameter key replaced by Hold's unbounded one, so the two
+        // declarations share it. Keep's bound does not reach Hold: Hold keeps its row and
+        // the bundle is admitted, and without the row it is refused (before, the index-wide
+        // union of Copy rows made the row unexpected and admitted its loss).
+        let keepKey = keyOf "Keep" |> List.exactlyOne
+        let holdKey = keyOf "Hold" |> List.exactlyOne
+
+        let shared =
+            forgeWith input "Keep" true (fun key -> if key = keepKey then holdKey else key) None
+
+        admitted "shared-key-rows-kept" shared
+        refused "shared-key-row-dropped" "BKI201" (forgeWith shared "Hold" true id (Some []))
+
+        // The capsule verifier re-derives the rows per definition as well: the public rows
+        // stay honest and only Hold's capsule definition drops its row.
+        refused "shared-key-capsule-row-dropped" "dispositions" (forgeWith shared "Hold" false id (Some []))
