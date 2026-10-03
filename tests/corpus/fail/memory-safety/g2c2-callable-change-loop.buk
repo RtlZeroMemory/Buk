@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// Twin of tests/borrow-matrix/g2c2/callable-change-loop.buk.
+// G2c2: a callable moved between Change parameters inside a loop (a callee escape, as for views).
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(change f: func change()) { f(); }
+func Reset(change f: func change(), change g: func change()) { var i = 0; while i < 2 { f = g; i = i + 1; } }
+export func Main(): i32
+{
+    var a = [1; 2]; var b = [1; 2];
+    var f: func change() = || { b[0] = 2; };
+    var g: func change() = || { a[0] = 2; };
+    Reset(change f, change g);
+    let s = a.AsSpan();
+    Run(change f);
+    return 39 + Head(s) + b[0];
+}

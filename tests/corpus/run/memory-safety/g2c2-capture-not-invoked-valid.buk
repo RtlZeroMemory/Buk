@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g2c2/capture-not-invoked-valid.buk.
+// G2c2 valid neighbour: a storing closure that is never invoked; the rule fires at invocation, not at creation.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Carry(change out: Span[u8])
+{
+    var local: [u8; 4] = [9; 4];
+    let lv = local.AsSpan();
+    var swap: scoped func change() = [change out, lv] || { out = lv[0..1]; };
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var o = a.AsSpan();
+    Carry(change o);
+    return Head(o);
+}

@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// Twin of tests/borrow-matrix/g2c2/capture-change-param-whole.buk.
+// G2c2: the closure moves one Change parameter span into the other, as the direct `out = right` (SEM351).
+module Main;
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Carry(change out: Span[u8], change right: Span[u8])
+{
+    var swap: scoped func change() = [change out, change right] || { out = right; };
+    swap();
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [7; 4];
+    var b: [u8; 4] = [42; 4];
+    var o = a.AsSpan();
+    var r = b.AsSpan();
+    Carry(change o, change r);
+    b[0] = 7;
+    return Head(o);
+}

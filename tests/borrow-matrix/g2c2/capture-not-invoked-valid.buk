@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G2c2 item 2 valid neighbour (review c N2): a closure that would store a local view into a Change capture is never invoked; the rule fires at invocation, not at creation.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Carry(change out: Span[u8])
+{
+    var local: [u8; 4] = [9; 4];
+    let lv = local.AsSpan();
+    var swap: scoped func change() = [change out, lv] || { out = lv[0..1]; };
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var o = a.AsSpan();
+    Carry(change o);
+    return Head(o);
+}

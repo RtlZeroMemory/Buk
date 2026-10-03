@@ -1,0 +1,25 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// known-failure: wrong-code <none> WRONG CODE on base: a closure stores a local view into its Change capture through a retaining callee (Set(change out, lv[0..1])); callbackStores recovers the capture's exit value without following call retentions (G2C3: recoverValues must follow call retentions)
+// G2c2 review a F1: the direct `Set(change out, lv[0..1])` in Carry is SEM351; inside the closure it is accepted and Head reads freed stack (ran 1).
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsSpan().Count()); }
+func Set(change o: Span[u8], s: Span[u8]) { o = s; }
+func Carry(change out: Span[u8])
+{
+    var local: [u8; 4] = [9; 4];
+    let lv = local.AsSpan();
+    var w: scoped func change() = [change out, lv] || { Set(change out, lv[0..1]); };
+    w();
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var o = a.AsSpan();
+    Carry(change o);
+    let k = Clobber();
+    return Head(o);
+}

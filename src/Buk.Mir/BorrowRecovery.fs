@@ -1734,6 +1734,25 @@ module internal BorrowRecovery =
                       | CapturedSource _
                       | UnnamedOrigin -> () ]
 
+    /// The captured values each closure invoked at a point stores into one of its Change
+    /// captures whose invoking-body place `outlives` names (callbackStores): the
+    /// destination and the capture's value, or None for an origin the invoking body
+    /// cannot name. A compiler-known view of a capture is callbackStoredViews' (G2c2).
+    let internal callbackStoredCaptures context (graph: BorrowStoreGraph) (outlives: Place -> bool) point =
+        let activeFunctions = Set.singleton context.Function.FunctionId
+
+        // The backing recovery follows callables and owners as well as views.
+        [ for target, destination, origins in callbackStores context true (fun _ -> false) activeFunctions graph point do
+              // A recursive invocation's stores have no origin this body can follow.
+              if outlives destination && Set.contains target activeFunctions then
+                  yield destination, None
+              elif outlives destination then
+                  for named, _, _ in origins () do
+                      match named with
+                      | CapturedSource(capture, _) -> yield destination, Some capture
+                      | UnnamedOrigin -> yield destination, None
+                      | CallerView _ -> () ]
+
     /// The allocation backing a root carries: as recoverBorrowValues, and an undescribed
     /// call's result is also followed into its allocation-backed arguments (G10B).
     let internal recoverAllocationBacking context reportsCall activeFunctions graph at readPoint root =
