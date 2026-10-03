@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G3b-3 (statement-scoped temporary): a view of a temporary in the right operand of `and` (one path only) inside a loop. (A defer action cannot allocate, SEM168, so it forms no owning temporary.)
+module Main;
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Sum(s: Span[u32]): i32 { if s.Count() == 1 { return 42; } return 0; }
+export func Main(in storage: Allocator): i32
+{
+    var t = 0;
+    while t < 2 { if t == 1 and Sum(View(Mk())) == 42 { t = 40; } t = t + 1; }
+    return t + 1;
+}

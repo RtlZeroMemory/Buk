@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error MIR015 pre-existing on 38582dcc: a view of a temporary consumed within its statement; the statement-scoped reclaim of observed temporaries is left to G3b-3 (HANDOFF)
 // G3b-2 (statement-scoped temporary, ownership.md: a computed non-Copy argument may lend within its call statement): a view of a temporary in a while condition.
 module Main;
 struct Box2 { V: List[u32]; N: i32; }

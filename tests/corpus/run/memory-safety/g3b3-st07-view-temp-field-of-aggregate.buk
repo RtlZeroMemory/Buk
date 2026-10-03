@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b2/st07-view-temp-field-of-aggregate.buk.
+// G3b-3: a view of a non-Copy field of a computed aggregate within its statement.
+module Main;
+struct Box2 { V: List[u32]; N: i32; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Pick(b: bool): i32 { if b { return 42; } return 0; }
+export func Main(in storage: Allocator): i32 { return Pick(View(Box2 { V: Mk(), N: 1 }.V).Count() == 1); }

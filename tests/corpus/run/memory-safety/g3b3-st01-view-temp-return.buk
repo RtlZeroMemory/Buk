@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b2/st01-view-temp-return.buk.
+// G3b-3: a view of a temporary consumed by the return statement that computes it.
+module Main;
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Pick(b: bool): i32 { if b { return 42; } return 0; }
+export func Main(in storage: Allocator): i32 { return Pick(View(Mk()).Count() == 1); }

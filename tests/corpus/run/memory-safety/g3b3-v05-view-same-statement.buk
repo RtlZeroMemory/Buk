@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b1/v05-view-same-statement.buk.
+// G3b-3: a view of a computed Look argument used within its statement (ownership.md: a computed non-Copy argument lends within its call statement).
+module Main;
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+export func Main(in storage: Allocator): i32 { if View(Mk()).Count() == 1 { return 42; } return 0; }

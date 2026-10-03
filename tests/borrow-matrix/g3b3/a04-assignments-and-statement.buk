@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G3b-3 (statement-scoped temporary): a view of a temporary within an assignment, a field assignment and an expression statement.
+module Main;
+struct Acc { N: i32; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Sum(s: Span[u32]): i32 { if s.Count() == 1 { return 42; } return 0; }
+func Touch(s: Span[u32]) { return; }
+export func Main(in storage: Allocator): i32
+{
+    var n = 0;
+    n = Sum(View(Mk()));
+    var a = Acc { N: 0 };
+    a.N = Sum(View(Mk()));
+    Touch(View(Mk()));
+    return (n + a.N) / 2;
+}
