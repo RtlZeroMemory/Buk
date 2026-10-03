@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b3/carrier-local-change-result-kept.buk.
+// A result borrowing a local aggregate that holds a reborrowed token keeps that reborrow live until the result's last use.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Ret(change x: Holder): Holder { return Holder { Span: x.Span }; }
+
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; var t = Holder { Span: h.Span }; var r = Ret(change t); W(h.Span); W(r.Span); return i32.From(a[0]); }

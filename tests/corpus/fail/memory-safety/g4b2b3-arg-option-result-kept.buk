@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b3/arg-option-result-kept.buk.
+// A case aggregate argument around a held token lends it to the stored result.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func Sink(take c: Holder) { W(c.Span); }
+func KeepO(take o: Option[MutableSpan[u8]]): Option[MutableSpan[u8]] { return o; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; var r = KeepO(.Some(h.Span)); W(h.Span); if r is .Some(s) { W(s); } return i32.From(a[0]); }

@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// The reborrow a result of another type carries ends at its last use: the holder writes again afterwards.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Other { N: i32; X: MutableSpan[u8]; }
+func Re(take c: Holder): Other { return Other { N: 1, X: c.Span }; }
+
+export func Main(): i32 { var a: [u8; 4] = [1; 4]; var h = Holder { Span: a.AsMutableSpan() }; var r = Re(Holder { Span: h.Span }); W(r.X); W(h.Span); return i32.From(a[0]) + 35; }

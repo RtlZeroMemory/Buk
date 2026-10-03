@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// A retention issued by the previous iteration is live at the back edge: the next iteration's in-place read of the token meets it in the solve.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Outer2 { Inner: Holder; }
+func Put(change slot: Holder, take v: Holder) { slot = v; }
+func Put2(change slot: Holder, take v: Holder): i32 { slot = v; return 0; }
+func Both(x: i32, change p: Holder, change q: Holder): i32 { W(p.Span); W(q.Span); return x; }
+func PutL(change slot: Holder, take v: Holder, o: Holder) { slot = v; }
+
+export func Main(): i32 { var a: [u8; 4] = [1; 4]; var b: [u8; 4] = [1; 4]; var h = Holder { Span: a.AsMutableSpan() }; var s = Holder { Span: b.AsMutableSpan() }; var i = 0; while i < 2 { Put(change s, Holder { Span: h.Span }); i = i + 1; } return i32.From(a[0]) + 35; }

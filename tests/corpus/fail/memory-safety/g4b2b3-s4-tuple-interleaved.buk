@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b/s4-tuple-interleaved.buk.
+// OD2b: a write token read out of a holder's field into an aggregate is a reborrow of the held token.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func W2(s: MutableSpan[u8], t: MutableSpan[u8]) { W(s); W(t); }
+struct Holder { Span: MutableSpan[u8]; }
+
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var h = Holder { Span: a.AsMutableSpan() }; let (x, n) = (h.Span, 1); W(x); W(h.Span); W(x); return i32.From(a[0]); }

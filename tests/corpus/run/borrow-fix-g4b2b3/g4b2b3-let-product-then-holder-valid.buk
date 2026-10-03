@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b3/let-product-then-holder-valid.buk.
+// A var bound to an aggregate around a held token: the holder writes after the aggregate's last use.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func Sink(take c: Holder) { W(c.Span); }
+
+export func Main(): i32 { var a: [u8; 4] = [1; 4]; var h = Holder { Span: a.AsMutableSpan() }; var c = Holder { Span: h.Span }; W(c.Span); W(h.Span); return i32.From(a[0]) + 35; }

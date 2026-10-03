@@ -267,9 +267,9 @@ module internal BorrowArguments =
                 | MirOpaquePack(_, nested)
                 | MirErasedPack(_, _, nested)
                 | MirFixedArrayRepeat(nested, _) -> created nested
-                | MirProduct(_, fields) -> fields |> List.collect (snd >> created)
+                | MirProduct(_, fields) -> fields |> List.collect (snd >> component')
                 | MirFixedArrayValue items
-                | MirSumCase(_, _, items) -> items |> List.collect created
+                | MirSumCase(_, _, items) -> items |> List.collect component'
                 | MirLoadLocal local when isTemporary context local ->
                     temporaryValue context followed local
                     |> Option.map created
@@ -308,6 +308,17 @@ module internal BorrowArguments =
                         resultBorrows context call @ (nestedArguments |> List.collect created)
                     | _ -> captured value
 
+        // A write token an aggregate reads in place out of a held field is an exclusive
+        // reborrow of that field for as long as the aggregate lives (OD2b, G4B2B3), so a
+        // sibling argument of the same call cannot reach the token beside it.
+        and component' (value: MirValue) =
+            if lendsHeldWriteToken typeDefinitions value then
+                context.Place [] value
+                |> Option.map (fun source -> [ source, ExclusiveAuthority ])
+                |> Option.defaultWith (fun () -> created value)
+            else
+                created value
+
         created argument |> List.map (fact index true false)
 
     // The loans an argument's value already carries from before the call (a view or a
@@ -320,8 +331,16 @@ module internal BorrowArguments =
     // exclusive checked subslice, a borrowing call's result), whether it is the whole
     // argument or a payload of one, is evaluated by this argument: the loans it holds are
     // the argument's created facts (createdFacts follows the temporary to the invoke and
-    // its inputs), so they are not counted again as carried.
-    let private carriedFacts (context: ArgumentFactContext) index (argument: MirValue) =
+    // its inputs), so they are not counted again as carried. A loan this same call's
+    // retention issues into its target (issuedByCall) exists only once the call has
+    // completed: it is no loan the argument carries into the call (G4B2B3). A later
+    // execution of the call, in a loop, meets it as an ordinary live loan in the solve.
+    let private carriedFacts
+        (context: ArgumentFactContext)
+        (issuedByCall: LoanIssue -> ResizeArray<Place> -> bool)
+        index
+        (argument: MirValue)
+        =
         let resultCarrier (place: Place) =
             not (Map.containsKey place.Root context.Origins.Snapshots)
             && Map.tryFind place.Root context.Origins.ArgumentTemporaries
@@ -354,6 +373,7 @@ module internal BorrowArguments =
             context.State.Issues
             |> Seq.filter (fun (issue, carriers) ->
                 not (context.State.RawPointerLoans.Contains issue.Loan)
+                && not (issuedByCall issue carriers)
                 && carriers
                    |> Seq.exists (fun carrier -> observed |> List.exists (carries carrier)))
             |> Seq.map (fun (issue, _) ->
@@ -381,6 +401,7 @@ module internal BorrowArguments =
     // evaluation, the borrows it creates and carries, then the place the call lends.
     let private callFacts
         (context: ArgumentFactContext)
+        issuedByCall
         ((signature: BoundarySignature), _, relations, _, arguments: MirValue list)
         =
         let modes =
@@ -410,12 +431,20 @@ module internal BorrowArguments =
 
             transientFacts context index passed
             @ createdFacts context index argument
-            @ carriedFacts context index argument
+            @ carriedFacts context issuedByCall index argument
             @ lentFacts context index passing argument)
 
     // The argument rule of one function's calls (MIR066), built once from its facts; the
-    // result checks one call and records its SEM125 at the call's point.
-    let internal checker (origins: BorrowOriginFacts) (recovery: BorrowRecoveryFacts) (state: BorrowCollectedLoans) =
+    // result checks one call and records its SEM125 at the call's point. The call's own
+    // retentions (collectLoans issued them at their IssuePoint into their Target) are
+    // told apart from the loans its arguments carry.
+    let internal checker
+        (origins: BorrowOriginFacts)
+        (recovery: BorrowRecoveryFacts)
+        (state: BorrowCollectedLoans)
+        (retentions: CallRetention list)
+        =
+        let retentionsAt = retentions |> List.groupBy _.Point |> Map.ofList
         let typeDefinitions = origins.Boundary.Calls.Definitions
         let fixedArrays = origins.Boundary.FixedArrays
 
@@ -430,7 +459,14 @@ module internal BorrowArguments =
               IsCopy = isDispositionCopyTypeUnder recovery.Builtins typeDefinitions fixedArrays recovery.CopyBound }
 
         fun pointId call ->
-            let facts = callFacts context call
+            let own = Map.tryFind pointId retentionsAt |> Option.defaultValue []
+
+            let issuedByCall (issue: LoanIssue) (carriers: ResizeArray<Place>) =
+                own
+                |> List.exists (fun retention ->
+                    retention.IssuePoint = issue.Point && carriers.Contains retention.Target)
+
+            let facts = callFacts context issuedByCall call
 
             ArgumentAuthority.firstConflict Relations.placeOverlaps facts
             |> Option.iter (fun (_, later) ->

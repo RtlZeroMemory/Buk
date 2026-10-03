@@ -3385,9 +3385,19 @@ module internal MirLowering =
                             None, nextActive
                         else
                             // A local bound to a borrowed root is its borrowed alias (D-4,
-                            // GC4): the store reads the root instead of retiring it.
+                            // GC4): the store reads the root instead of retiring it. A
+                            // local that is borrowed only through a later assignment
+                            // (`var w = <owned token>; w = h.Slot`) still moves an owned
+                            // initializer local in: only a borrowed source stays in place.
+                            let borrowedSource =
+                                match value.Kind with
+                                | MirLoadLocal source
+                                | MirTransfer(false, _, { Kind = MirLoadLocal source }) ->
+                                    borrowedPatternLocals.Contains source
+                                | _ -> true
+
                             let stored =
-                                if borrowedPatternLocals.Contains local then
+                                if borrowedPatternLocals.Contains local && borrowedSource then
                                     value
                                 else
                                     transferOwnedLocal value

@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b3/array-literal-holder-live.buk.
+// An array literal around a held token lends it to the array.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func Sink(take c: Holder) { W(c.Span); }
+
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; var xs: [MutableSpan[u8]; 1] = [h.Span]; W(h.Span); W(xs[0]); return i32.From(a[0]); }

@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b3/token-local-shared-result-kept.buk.
+// A shared result of a local that reborrowed a held token keeps the reborrow live: the holder cannot write before the view's last read.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Hd(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct Holder { Span: MutableSpan[u8]; }
+func RetSp(x: MutableSpan[u8]): Span[u8] { return x.AsSpan(); }
+
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; var t = h.Span; let r = RetSp(t); W(h.Span); return i32.From(Hd(r)); }

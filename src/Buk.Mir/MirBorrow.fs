@@ -261,6 +261,7 @@ module internal MirBorrow =
             recoveryFacts
             collectedLoans
             entries
+            retentions
 
         let accessFacts: BorrowAccessFacts =
             { AffineFacts = affineFacts

@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// A retention is issued when the call completes: the call's own retention is no loan its Change argument carries in, and the holder writes after the slot's last use.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Put(change slot: Holder, take v: Holder) { slot = v; }
+export func Main(): i32 { var a: [u8; 4] = [1; 4]; var b: [u8; 4] = [1; 4]; var h = Holder { Span: a.AsMutableSpan() }; var s = Holder { Span: b.AsMutableSpan() }; Put(change s, Holder { Span: h.Span }); W(s.Span); W(h.Span); return i32.From(a[0]) + 35; }

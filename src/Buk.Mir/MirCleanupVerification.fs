@@ -1315,6 +1315,9 @@ module internal MirCleanupVerification =
                             aggregateRetirementShape block index local value.Type |> Option.isSome
                         | _ -> false
 
+                    // A write token read in place out of a held field is lent, not owned
+                    // (OD2b), at any depth of an aggregate: the borrow solver issues its
+                    // reborrow loan on the component's carrier path (BorrowIssue).
                     let rec hasRawOwnerConstituent (value: MirValue) =
                         let any values =
                             values |> List.exists hasRawOwnerConstituent
@@ -1322,6 +1325,8 @@ module internal MirCleanupVerification =
                         match value.Kind with
                         | MirTransfer(true, _, _)
                         | MirPass(_, Take, true, _, _) -> false
+                        | MirField _
+                        | MirCasePayload _ when lendsHeldWriteToken effectiveTypeDefinitions value -> false
                         | MirLoadLocal _
                         | MirField _
                         | MirCasePayload _ -> not (retirementCopy value.Type)

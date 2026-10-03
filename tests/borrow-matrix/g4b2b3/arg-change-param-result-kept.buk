@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// A Take argument built around a Change parameter's held token lends it to the stored result: the parameter cannot write while the result is live.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func Sink(take c: Holder) { W(c.Span); }
+func F(change c: Holder) { var r = Keep(Holder { Span: c.Span }); W(c.Span); W(r.Span); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; F(change h); return i32.From(a[0]); }

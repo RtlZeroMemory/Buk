@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM125
+// Mirror of tests/borrow-matrix/g4b2b3/arg-aggregate-beside-change-holder.buk.
+// An aggregate argument reading a held token in place borrows it exclusively for the call: a sibling Change of the holder conflicts.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Two(take c: Holder, change h: Holder) { W(h.Span); W(c.Span); }
+
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; Two(Holder { Span: h.Span }, change h); return i32.From(a[0]); }

@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix/g4b2b3/fail-change-param-aggregate.buk.
+// A failure value built around a Change parameter's held token still fails closed: no loan follows a failure (the escape check rejects it first).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func Sink(take c: Holder) { W(c.Span); }
+func F(change c: Holder) fails Holder { fail Holder { Span: c.Span }; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; F(change h) catch { e => W(e.Span), }; W(h.Span); return i32.From(a[0]); }

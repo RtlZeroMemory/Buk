@@ -79,6 +79,7 @@ module internal BorrowExports =
           Recovery: BorrowRecoveryFacts
           State: BorrowCollectedLoans
           Entries: (PointId * PointId option * MirInstruction option * MirValue list) list
+          Retentions: CallRetention list
           CallerOrigins: Map<LocalId, BoundaryPlace> }
 
     let private canCarryBorrow (recovery: BorrowRecoveryFacts) (_: Set<TypeId>) typeId = canCarryView recovery typeId
@@ -205,7 +206,8 @@ module internal BorrowExports =
         let directCall = directCall origins.Boundary
         let terminatorCall = terminatorCall origins.Boundary
         // The argument rules of each call (MIR066, BorrowArguments), built once for this function.
-        let checkArguments = BorrowArguments.checker origins recovery context.State
+        let checkArguments =
+            BorrowArguments.checker origins recovery context.State context.Retentions
 
         // The one argument rule (SEM125) is checked after the call's boundary events.
         let checkCall pointId call =
@@ -890,6 +892,7 @@ module internal BorrowExports =
         (recovery: BorrowRecoveryFacts)
         (state: BorrowCollectedLoans)
         entries
+        (retentions: CallRetention list)
         =
         let function' = recovery.Function
         let recoveryProblem = recovery.Problem
@@ -902,6 +905,7 @@ module internal BorrowExports =
               Recovery = recovery
               State = state
               Entries = entries
+              Retentions = retentions
               CallerOrigins = callerOrigins catalog origins recovery entries }
 
         checkCallBoundaries context

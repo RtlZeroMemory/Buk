@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM125
+// A retention an earlier call issued into the Change argument is carried into the next call beside the aggregate's exclusive reborrow.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Put(change slot: Holder, take v: Holder) { slot = v; }
+export func Main(): i32 { var a: [u8; 4] = [1; 4]; var b: [u8; 4] = [1; 4]; var h = Holder { Span: a.AsMutableSpan() }; var s = Holder { Span: b.AsMutableSpan() }; Put(change s, Holder { Span: h.Span }); Put(change s, Holder { Span: h.Span }); W(s.Span); return i32.From(a[0]) + 35; }

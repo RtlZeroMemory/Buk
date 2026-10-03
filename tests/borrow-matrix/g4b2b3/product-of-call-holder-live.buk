@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// A call result stored in an aggregate field carries the reborrow of its aggregate argument's token.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Outer { In: Holder; }
+func Keep(take c: Holder): Holder { return c; }
+
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; var t = Outer { In: Keep(Holder { Span: h.Span }) }; W(h.Span); W(t.In.Span); return i32.From(a[0]); }

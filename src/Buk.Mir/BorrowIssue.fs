@@ -971,6 +971,111 @@ module internal BorrowIssue =
                 |> Option.iter (fun point -> loanKills.Add(loan, point)))
         | _ -> ()
 
+    let private resultRelationSources relation =
+        match relation with
+        | SharedBorrow({ Root = ResultRoot }, sources)
+        | ExclusiveBorrow({ Root = ResultRoot }, sources)
+        | BackedBy({ Root = ResultRoot }, sources) -> sources
+        | SharedBorrow _
+        | ExclusiveBorrow _
+        | BackedBy _
+        | Owned _
+        | InvalidatedBy _
+        | RetainedUntil _
+        | GenerationBound _
+        | Disjoint _
+        | NoSuspendWhileLive _
+        | CrossingRequirement _ -> []
+
+    // The arguments whose value flows into a call's result: the sources of every relation
+    // whose target is the result, a transfer source included (BA1 issues no loan of a
+    // moved argument, so its in-place reads would be lost). An unresolved call has none.
+    let private resultArguments origins (call: MirValue) =
+        match resolvedCall origins call with
+        | Some(signature, _, relations, _, arguments) ->
+            RelationDescriptor.relations relations
+            |> List.collect resultRelationSources
+            |> List.choose (fun source -> BoundarySignature.item signature.HasReceiver source arguments)
+        | None -> []
+
+    // The held write tokens a value reads in place, at any depth, each with its carrier
+    // path inside the value (G4B2B3): `Holder { Span: h.Span }`, a tuple `(h.Span, k)`, a
+    // case `.Some(h.Span)` or an array literal lends each token as a whole-local store
+    // would, the aggregate's component carrying the reborrow. A call's result carries,
+    // whole, the tokens of the arguments that flow into it (`Keep(Holder { Span: h.Span })`,
+    // nested calls included): the relation names the argument, not where the callee puts
+    // the component, so no component path of the argument applies to the result.
+    let rec private heldTokenComponents origins carrierPath (value: MirValue) =
+        let typeDefinitions = origins.Boundary.Calls.Definitions
+
+        let nested projection (child: MirValue) =
+            let path = carrierPath @ [ projection ]
+
+            if lendsHeldWriteToken typeDefinitions child then
+                [ path, child ]
+            else
+                heldTokenComponents origins path child
+
+        let callResult () =
+            resultArguments origins value
+            |> List.collect (heldTokenComponents origins carrierPath)
+            |> List.map (fun (_, token) -> carrierPath, token)
+
+        match value.Kind with
+        | MirPass(_, _, _, _, passed) -> heldTokenComponents origins carrierPath passed
+        | MirCall _
+        | MirCallableCall _
+        | MirInterfaceCall _
+        | MirStructuredCallbackScope _
+        | MirInvokeSuccess _ -> callResult ()
+        | MirProduct(_, fields) ->
+            fields
+            |> List.collect (fun (field, child) -> nested (FieldProjection field) child)
+        | MirSumCase(typeId, caseId, children) ->
+            Map.tryFind typeId typeDefinitions
+            |> Option.bind (fun definition -> definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId))
+            |> Option.map (fun case ->
+                List.zip case.Fields children
+                |> List.collect (fun (field, child) -> nested (CaseFieldProjection(caseId, field.FieldId)) child))
+            |> Option.defaultValue []
+        | MirFixedArrayValue children ->
+            children
+            |> List.indexed
+            |> List.collect (fun (index, child) -> nested (IndexProjection index) child)
+        // A pack or a transfer has its operand's layout: the operand's tokens are its own.
+        | MirTransfer(_, _, operand)
+        | MirOpaquePack(_, operand)
+        | MirErasedPack(_, _, operand) -> heldTokenComponents origins carrierPath operand
+        // No aggregate formed here: a place read lends its own token (issueHeldTokenReborrow),
+        // a closure through its capture loans, and a repeated element is Copy (SEM217).
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirClosedThunk _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> []
+
+    let private issueAggregateHeldTokenReborrows (context: LoanIssueContext) afterPoint storedIn carrierPath value =
+        for path, component' in heldTokenComponents context.Origins carrierPath value do
+            issueHeldTokenReborrow context afterPoint storedIn path component'
+
     // A partition recovered through an alias is recorded for its alias issue; a
     // partition evaluated in this store issues its children. The result is whether
     // the value was a partition Next, whose item the compiler-known view does not
@@ -1098,10 +1203,15 @@ module internal BorrowIssue =
                 <| Some "MIR061 invalid compiler-known view source"
         | _ -> ()
 
-    let private retainCapturedBacking (context: LoanIssueContext) (source: Place) (carrier: Place) =
+    // A result that borrows a source keeps the source's carrier guards live with it: a
+    // callable's captured backing, and a held-token reborrow the source carries (OD2b,
+    // G4B2B3: in `var t = Holder { Span: h.Span }; var r = Ret(change t)` the result
+    // reaches the token through the local, so the holder cannot write while it lives).
+    let private retainCarriedLoans (context: LoanIssueContext) (source: Place) (carrier: Place) =
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
         let issues = context.State.Issues
         let carrierGuardIds = context.State.CarrierGuardIds
+        let heldTokenLoans = context.State.HeldTokenLoans
 
         let callableSource =
             Map.tryFind source.Root context.State.LocalTypes
@@ -1111,14 +1221,17 @@ module internal BorrowIssue =
                 | MirCallable _ -> true
                 | _ -> false)
 
-        if callableSource then
-            for guard, guardCarriers in issues |> Seq.toList do
-                if
-                    carrierGuardIds.Contains guard.Loan
+        for guard, guardCarriers in issues |> Seq.toList do
+            let retained =
+                if heldTokenLoans.Contains guard.Loan then
+                    guardCarriers |> Seq.exists (Relations.placeOverlaps source)
+                else
+                    callableSource
+                    && carrierGuardIds.Contains guard.Loan
                     && (guardCarriers |> Seq.exists (carries source))
-                    && not (guardCarriers.Contains carrier)
-                then
-                    guardCarriers.Add carrier
+
+            if retained && not (guardCarriers.Contains carrier) then
+                guardCarriers.Add carrier
 
     // A returned Disjoint pair names two authenticated exclusive results.
     let private addReturnedDisjointLoans
@@ -1210,7 +1323,7 @@ module internal BorrowIssue =
 
             let add kind target sourceBoundary =
                 let issue source carrier =
-                    retainCapturedBacking context source carrier
+                    retainCarriedLoans context source carrier
 
                     let loan = LoanId.create state.NextLoan
                     state.NextLoan <- state.NextLoan + 1
@@ -1626,6 +1739,7 @@ module internal BorrowIssue =
         issueScratchBackingLoans context pointId afterPoint storedIn value
 
         issueHeldTokenReborrow context afterPoint storedIn [] loanValue
+        issueAggregateHeldTokenReborrows context afterPoint storedIn [] loanValue
 
         match loanValue.Kind with
         | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
@@ -1730,6 +1844,13 @@ module internal BorrowIssue =
                             []
 
                     issueHeldTokenReborrow context afterPoint (StoredInto(local, pointId)) carrierPath loanValue
+
+                    issueAggregateHeldTokenReborrows
+                        context
+                        afterPoint
+                        (StoredInto(local, pointId))
+                        carrierPath
+                        loanValue
             | _ -> ()
 
         for retention in retentions do
