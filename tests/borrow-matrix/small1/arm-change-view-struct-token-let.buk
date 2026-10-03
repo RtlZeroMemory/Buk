@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: internal-error MIR032 base parity: a write-token field returned or let-bound through match arms of a Change holder still reaches MIR as a transfer (IE-06, fix round G4)
+// Item 2 (BORROW-FIX-SMALL1, review-a F1): The let-bound form of a Change view-struct holder's MutableSpan field chosen by match arms. The direct `let s = holder.Span` is accepted.
+module Main;
+view struct H { Span: MutableSpan[i32]; }
+func Put(s: MutableSpan[i32]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(42); } }
+func Pick(change holder: H, flag: bool)
+{
+    let s = match flag { true => holder.Span, false => holder.Span, };
+    Put(s);
+}
+export func Main(): i32
+{
+    var a: [i32; 2] = [0; 2];
+    var h = H { Span: a.AsMutableSpan() };
+    Pick(change h, true);
+    return a[0];
+}

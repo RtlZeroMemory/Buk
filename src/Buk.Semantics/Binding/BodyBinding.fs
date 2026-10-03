@@ -9027,9 +9027,10 @@ module internal BodyBinding =
                                                 "negated is bindings require a standalone if without else"
                                         )
                                     else
-                                        match inferredArmType with
-                                        | Some expected -> bindExpected expected bindExpression arm.Value
-                                        | None -> bindExpression arm.Value
+                                        (match inferredArmType with
+                                         | Some expected -> bindExpected expected bindExpression arm.Value
+                                         | None -> bindExpression arm.Value)
+                                        |> Result.bind (bindArmResult arm.Value)
 
                                 match condition with
                                 | Some(Ok condition) when condition.Type <> builtins.Bool ->
@@ -9390,6 +9391,48 @@ module internal BodyBinding =
 
             and bindOrdinaryTransfer expectedTransferType boundOperand syntax : Result<BoundExpression, Diagnostic> =
                 bindOrdinaryTransferInto ValueDestination expectedTransferType boundOperand syntax
+
+            // A match arm's result is the match's value. A non-Copy field or element
+            // projection leaves its place only by the ordinary transfer rules (out of a Look
+            // root SEM207, out of a Change root or a sibling-carrying owner SEM124), as when
+            // it is returned or stored directly; before, a Look parameter's MustDrop field
+            // left through an arm unchecked and reached MIR as the internal MIR032. A transfer
+            // that actually retires the field's single-field owner cannot be placed by an arm
+            // result (HIR048): it is SEM124 at the arm, and the owner's state is restored. A
+            // write-token field projection is a reborrow (or, out of a Look holder, the shared
+            // downgrade TokenReach follows through the match's join): it is the arm's value
+            // unchanged, as outside a match.
+            and bindArmResult syntax (value: BoundExpression) : Result<BoundExpression, Diagnostic> =
+                let place = BindingModel.ungroupPlace syntax
+
+                if
+                    isCopy value.Type
+                    || Seq.isEmpty (PlaceBinding.fieldReceivers value)
+                    || isWriteTokenFieldProjection value.Type place value
+                then
+                    Ok value
+                else
+                    let owner = wholeOwnerFieldRoot place |> Option.map snd
+                    let availableBefore = owner |> Option.exists _.Available
+                    let retirementsBefore = owner |> Option.map _.Retirements
+                    let armedBefore = bodyState.ArmedUses
+
+                    bindOrdinaryTransferInto ValueDestination value.Type (Some value) syntax
+                    |> Result.bind (fun transferred ->
+                        if availableBefore && not (owner |> Option.exists _.Available) then
+                            owner.Value.Available <- true
+                            owner.Value.Retirements <- retirementsBefore.Value
+                            bodyState.ArmedUses <- armedBefore
+
+                            Error(
+                                diagnostic
+                                    "SEM124"
+                                    bodyTree
+                                    (expressionRange syntax)
+                                    "a match arm result cannot move a field out of its owner"
+                            )
+                        else
+                            Ok transferred)
 
             and bindOrdinaryTransferInto
                 destination

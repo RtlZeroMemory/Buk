@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM207
+// Item 2 (BORROW-FIX-SMALL1, review-b F3 r4): A catch-handler arm moving a Look parameter's move-only field: SEM207 (was the internal MIR032); catch arms share the match-arm binder.
+module Main;
+@move_only struct Tok { V: i32; }
+struct H1 { T: Tok; N: i32; }
+func Drop1(take t: Tok): i32 { return match t { Tok { V: v } => v, }; }
+union E { Bad }
+func Make(f: bool): Tok fails E
+{
+    if f { fail E.Bad; }
+    return Tok { V: 5 };
+}
+func Get(b: H1, f: bool): Tok { return Make(f) catch { _ => b.T, }; }
+export func Main(in storage: Allocator): i32
+{
+    let b = H1 { T: Tok { V: 3 }, N: 0 };
+    return Drop1(Get(b, true));
+}

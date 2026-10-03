@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM124 @ 13:36
+// expect-error: SEM124 @ 13:50
+// Twin of tests/borrow-matrix/small1/arm-owned-two-fields-observed.buk. Item 2 (BORROW-FIX-SMALL1, review-b F3 r6): Arms choosing between two move-only fields of an owned local: SEM124 (a field leaves only by consuming its single-field owner; was the internal MIR056).
+module Main;
+@move_only struct Tok { V: i32; }
+struct H2 { A: Tok; B: Tok; }
+func Peek(t: Tok): i32 { return t.V; }
+func Get(f: bool): i32
+{
+    let h = H2 { A: Tok { V: 1 }, B: Tok { V: 2 } };
+    let r = Peek(match f { true => h.A, false => h.B, });
+    return r;
+}
+export func Main(in storage: Allocator): i32 { return Get(false); }

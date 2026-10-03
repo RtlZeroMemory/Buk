@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207 @ 13:27
+// expect-error: SEM207 @ 13:41
+// Twin of tests/borrow-matrix/small1/arm-look-field-assignment.buk. Item 2 (BORROW-FIX-SMALL1, review-b F3 r2): An assignment whose value is match arms moving a Look parameter's move-only field: SEM207 at each arm (was the internal MIR032).
+module Main;
+@move_only struct Tok { V: i32; }
+struct H1 { T: Tok; N: i32; }
+func Drop1(take t: Tok): i32 { return match t { Tok { V: v } => v, }; }
+func Get(b: H1, f: bool): i32
+{
+    var x = Tok { V: 0 };
+    x = match f { true => b.T, false => b.T, };
+    return Drop1(take x);
+}
+export func Main(in storage: Allocator): i32
+{
+    let b = H1 { T: Tok { V: 3 }, N: 0 };
+    return Get(b, true);
+}

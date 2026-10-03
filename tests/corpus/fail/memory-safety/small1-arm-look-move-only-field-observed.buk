@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM207 @ 10:63
+// expect-error: SEM207 @ 10:77
+// Twin of tests/borrow-matrix/small1/arm-look-move-only-field-observed.buk. Item 2 (BORROW-FIX-SMALL1, review-b F4 r1): Arms choosing a Look parameter's move-only field are values (control-patterns.md); base accepted this by copying a move-only value, now SEM207 as for a direct transfer.
+module Main;
+@move_only struct Tok { V: i32; }
+struct H2 { A: Tok; B: Tok; }
+func Peek(t: Tok): i32 { return t.V; }
+func Get(h: H2, f: bool): i32 { return Peek(match f { true => h.A, false => h.B, }); }
+export func Main(in storage: Allocator): i32
+{
+    let h = H2 { A: Tok { V: 1 }, B: Tok { V: 2 } };
+    return Get(h, false);
+}
