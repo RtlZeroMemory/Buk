@@ -14,7 +14,7 @@ export func Main(in storage: Allocator): i32
     var i = 0;
     while i < 40
     {
-        c = take c with { A: Mk(), Retries: c.Retries + 1 };
+        c = take c with { Retries: c.Retries + 1, A: Mk() };
         i = i + 1;
     }
     return c.Retries + Len(c.A) + Len(c.B) + 2;

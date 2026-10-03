@@ -12,7 +12,7 @@ export func Main(in storage: Allocator): i32
     let a = Mk();
     let b = Mk();
     var c = Cfg { A: a, B: b, Retries: 0 };
-    c = take c with { A: Mk(), Retries: c.Retries + 20 };
-    c = take c with { B: Mk(), Retries: c.Retries + 20 };
+    c = take c with { Retries: c.Retries + 20, A: Mk() };
+    c = take c with { Retries: c.Retries + 20, B: Mk() };
     return c.Retries + Len(c.A) + Len(c.B) + 2;
 }
