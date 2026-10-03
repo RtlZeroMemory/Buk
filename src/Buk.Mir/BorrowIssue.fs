@@ -221,7 +221,9 @@ module internal BorrowIssue =
         let continuations = continuations recovery
 
         // The place a Change argument names: its boundary place, or for an element
-        // reached through a checked index, the indexed array (a covering place).
+        // reached through a checked index, the indexed array (a covering place). A
+        // place through a fixed-array element (`change hs[0].S`) names that element's
+        // place, as an argument's own access does (BorrowPlaces.argumentPlace).
         let rec argumentPlace (argument: MirValue) =
             match argument.Kind with
             | MirPass(_, _, _, _, nested) -> argumentPlace nested
@@ -229,7 +231,13 @@ module internal BorrowIssue =
                 match Map.tryFind predecessor origins.Blocks |> Option.bind _.Terminator with
                 | Some(MirCheckedBinary(operand, MirFixedArrayIndex, _, _, _, _)) -> argumentPlace operand
                 | _ -> None
-            | _ -> place origins.Boundary.Calls.Definitions [] argument
+            | _ ->
+                BorrowPlaces.argumentPlace
+                    origins.Boundary.Calls.Definitions
+                    origins.Blocks
+                    (affineValueFor origins.Blocks origins.Affine Set.empty)
+                    []
+                    argument
 
         let retained
             point
