@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b4/ba10-var-holder-match-change.buk.
+// G4B2B4 BA10: the match spelling of the exclusive binding under a var holder.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Touch(change t: Token): i32 { t.Value = 42; return 0; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; let m = match h.Slot { .Some(t) => Touch(change t), .None => 1, }; return m + match h.Slot { .Some(t) => t.Value, .None => 0, }; }

@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b5/putview-local-valid.buk.
+// G4B2B5 MIR061 slot loans: the whole-local spelling: a span local replaced through Change.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func PutView(change target: Span[u32], take value: Span[u32]) { target = value; }
+func Drop(take array: OwnedArray[u32]) { }
+struct SH { S: Span[u32]; }
+export func Main(in storage: Allocator): i32
+{
+    let a = OwnedArray[u32].Create(2, |i| 42) catch { _ => trap, };
+    let b = OwnedArray[u32].Create(2, |i| 7) catch { _ => trap, };
+    var t = b.AsSpan();
+    PutView(change t, take a.AsSpan());
+    return i32.Truncate(Head(t));
+}

@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM125
+// Mirror of tests/borrow-matrix/g4b2b5/arg-result-field-tuple-change.buk.
+// G4B2B5 (G4B2B4 review (b) F1): a tuple holding a token field of a borrowing call result passed beside `change b` (base: accepted).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; N: i32; }
+struct Outer { In: Holder; K: i32; }
+union OptH { Some(MutableSpan[u8]), None }
+func MkH(change b: [u8; 4]): Holder { return Holder { Span: b.AsMutableSpan(), N: 1 }; }
+func MkO(change b: [u8; 4]): Outer { return Outer { In: Holder { Span: b.AsMutableSpan(), N: 1 }, K: 2 }; }
+func Mk(change b: [u8; 4]): MutableSpan[u8] { return b.AsMutableSpan(); }
+func TwoS(s: MutableSpan[u8], change b: [u8; 4]): i32 { W(s); return 0; }
+func TwoH(take s: Holder, change b: [u8; 4]): i32 { W(s.Span); return 0; }
+func TwoN(n: i32, change b: [u8; 4]): i32 { b[0] = 9; return n; }func TwoT(take t: (MutableSpan[u8], i32), change b: [u8; 4]): i32 { W(t.0); return 0; }
+func TwoL(s: Holder, change b: [u8; 4]): i32 { return s.N; }
+func TwoO(s: OptH, change b: [u8; 4]): i32 { return 0; }
+export func Main(): i32 { var b: [u8; 4] = [42; 4]; var c: [u8; 4] = [42; 4];  let r = TwoT((MkH(change b).Span, 1), change b); return r + i32.From(c[0]) - 42; }

@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM351
+// expect-error: SEM202
 // Mirror of tests/borrow-matrix/g4b2b4/fresh-span-array-source-live.buk.
 // G4B2B4 consumer: a token field of a call result that borrows an array exclusively keeps that loan in the let.
 module Main;
