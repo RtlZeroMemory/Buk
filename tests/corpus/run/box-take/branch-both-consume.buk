@@ -1,0 +1,8 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Twin of tests/borrow-matrix/box-take/branch-both-consume.buk.
+// BOX-TAKE-PAYLOAD-001: Each branch consumes the box once.
+module Main;
+func Pick(take b: Box[i32], early: bool): i32 { if early { return b.IntoInner(); } return b.IntoInner() + 1; }
+export func Main(in storage: Allocator): i32 { return Pick(Box[i32].Create(41) catch { _ => panic, }, false); }

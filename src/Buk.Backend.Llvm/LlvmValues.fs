@@ -470,6 +470,7 @@ module internal LlvmValues =
                     nativeLength
                     zero64
                     dischargeOwnedValue
+                    reclaimStorageBacking
                     dischargeCallableEnvironment
                     dischargeSmallList
                     dischargeList

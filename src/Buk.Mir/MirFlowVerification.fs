@@ -906,6 +906,7 @@ module internal MirFlowVerification =
                            | MirInterfaceCall _ -> validTransferValue true value
                            | MirUnary(MirListIntoIter, { Kind = MirTransfer(true, _, _) })
                            | MirUnary(MirSmallListIntoIter, { Kind = MirTransfer(true, _, _) })
+                           | MirUnary(MirBoxIntoInner, { Kind = MirTransfer(true, _, _) })
                            | MirUnary(MirSharedRetain, _)
                            | MirUnary(MirSharedDowngrade, _)
                            | MirUnary(MirWeakUpgrade, _)
@@ -1800,7 +1801,7 @@ module internal MirFlowVerification =
                         | MirErasedPack _
                         | MirClosedThunk _ when requiresDisposition value.Type && not consumes -> false
                         | MirPass(_, mode, _, _, nested) -> claimInvokeOwners (mode = Take) nested
-                        | MirUnary((MirListIntoIter | MirSmallListIntoIter), nested) ->
+                        | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner), nested) ->
                             (consumes || not (requiresDisposition value.Type))
                             && claimInvokeOwners true nested
                         | MirUnary((MirListDischargeRemaining | MirSmallListDischargeRemaining | MirSharedRelease | MirWeakRelease | MirCallableDischarge | MirRetainedCallbackFinish _),

@@ -1,0 +1,6 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM167
+// BOX-TAKE-PAYLOAD-001: Inside a requires T: MustDrop template the IntoInner result is a MustDrop root; discarding it is SEM167.
+module Main;
+func Drop[T](take b: Box[T]) requires T: MustDrop { b.IntoInner(); }
+export func Main(in storage: Allocator): i32 { Drop(Box[i32].Create(1) catch { _ => panic, }); return 42; }

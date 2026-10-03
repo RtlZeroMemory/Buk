@@ -132,6 +132,7 @@ module internal HirLowering =
             | BoundUnary(BoundStringAsBytes, operand) -> HirUnary(HirStringAsBytes, lowerExpression operand)
             | BoundUnary(BoundBoxGet, operand) -> HirUnary(HirBoxGet, lowerExpression operand)
             | BoundUnary(BoundBoxGetMut, operand) -> HirUnary(HirBoxGetMut, lowerExpression operand)
+            | BoundUnary(BoundBoxIntoInner, operand) -> HirUnary(HirBoxIntoInner, lowerExpression operand)
             | BoundUnary(BoundSharedGet, operand) -> HirUnary(HirSharedGet, lowerExpression operand)
             | BoundUnary(BoundSharedRetain, operand) -> HirUnary(HirSharedRetain, lowerExpression operand)
             | BoundUnary(BoundSharedDowngrade, operand) -> HirUnary(HirSharedDowngrade, lowerExpression operand)

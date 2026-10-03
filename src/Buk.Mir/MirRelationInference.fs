@@ -1570,7 +1570,11 @@ module internal MirRelationInference =
                 | Some _ -> Some []
                 | None ->
                     match operationBacking value with
-                    | Some(source, backing) when backing.PreservePayloadDependencies ->
+                    // A result that cannot carry a relation (a Copy payload moved out of a
+                    // Box by IntoInner) has no facts to preserve.
+                    | Some(source, backing) when
+                        backing.PreservePayloadDependencies && mayCarryRelation Set.empty value.Type
+                        ->
                         operationFacts target value source
                     | _ when not (mayCarryRelation Set.empty value.Type) || owned value -> Some []
                     | Some(source, _) -> operationFacts target value source |> backingFacts
@@ -1743,7 +1747,9 @@ module internal MirRelationInference =
                     Some(sources |> List.map (fun source -> target, source))
                 | None ->
                     match operationBacking value with
-                    | Some(source, backing) when backing.PreservePayloadDependencies ->
+                    | Some(source, backing) when
+                        backing.PreservePayloadDependencies && mayCarryRelation Set.empty value.Type
+                        ->
                         operationFacts target value source
                     | _ when not (mayCarryRelation Set.empty value.Type) || owned value -> Some []
                     | Some(source, _) -> operationFacts target value source |> backingFacts

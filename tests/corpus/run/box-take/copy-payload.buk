@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Twin of tests/borrow-matrix/box-take/copy-payload.buk.
+// BOX-TAKE-PAYLOAD-001: IntoInner of a Copy payload returns the value and frees the box (storage balance).
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    let b = Box[i32].Create(40) catch { _ => panic, };
+    let v = b.IntoInner();
+    return v + 2;
+}

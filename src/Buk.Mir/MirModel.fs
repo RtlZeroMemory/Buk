@@ -52,6 +52,7 @@ type MirUnaryOperator =
     | MirStringAsBytes
     | MirBoxGet
     | MirBoxGetMut
+    | MirBoxIntoInner
     | MirSharedGet
     | MirSharedRetain
     | MirSharedDowngrade
@@ -270,7 +271,9 @@ module internal MirValue =
         | MirProduct _
         | MirSumCase _
         | MirFixedArrayValue _
-        | MirUnary(MirOwnedArrayFromList, _) -> true
+        | MirUnary(MirOwnedArrayFromList, _)
+        // Box.IntoInner yields its payload as a fresh owner.
+        | MirUnary(MirBoxIntoInner, _) -> true
         // Every other form reads, projects, wraps or names a value it does not produce (BA3).
         | MirUnary _
         | MirTransfer _
@@ -1060,8 +1063,10 @@ module MirOperation =
         | MirRangeIter
         | MirRangeIterRev -> classifyLoan noLoan
         // The array takes over the list's storage: it keeps the list's allocation
-        // backing and everything its elements carry.
-        | MirOwnedArrayFromList ->
+        // backing and everything its elements carry. Box.IntoInner's payload keeps
+        // everything the Box carried (BA1); the freed backing only over-approximates.
+        | MirOwnedArrayFromList
+        | MirBoxIntoInner ->
             { classifyLoan noLoan with
                 Backing =
                     Some
@@ -1212,6 +1217,7 @@ module MirOperation =
         | MirStringAsBytes
         | MirBoxGet
         | MirBoxGetMut
+        | MirBoxIntoInner
         | MirSharedGet
         | MirSharedRelease
         | MirWeakRelease

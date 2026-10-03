@@ -1756,7 +1756,7 @@ module internal HirTypes =
         | HirClosedThunk(_, captures, _, _) ->
             let values = captures |> List.map snd
             ordered values && all true values
-        | HirUnary((HirListIntoIter | HirListDischargeRemaining | HirSmallListIntoIter | HirSmallListDischargeRemaining | HirSharedRelease | HirWeakRelease | HirRetainedCallbackFinish _),
+        | HirUnary((HirListIntoIter | HirListDischargeRemaining | HirSmallListIntoIter | HirSmallListDischargeRemaining | HirBoxIntoInner | HirSharedRelease | HirWeakRelease | HirRetainedCallbackFinish _),
                    value) -> validTransferExpression cleanupOwner true value
         | HirBinary(left, HirFixedArrayIntoIter, right) ->
             validTransferExpression cleanupOwner true left

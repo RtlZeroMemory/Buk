@@ -245,6 +245,9 @@ type BoundUnaryOperator =
     | BoundStringAsBytes
     | BoundBoxGet
     | BoundBoxGetMut
+    // Box.IntoInner(take self): consumes the transferred Box, frees its backing
+    // and yields the payload as a fresh owner (BOX-TAKE-PAYLOAD-001).
+    | BoundBoxIntoInner
     | BoundSharedGet
     | BoundSharedRetain
     | BoundSharedDowngrade
@@ -812,6 +815,7 @@ module BoundOperation =
         | BoundStringAsBytes
         | BoundBoxGet
         | BoundBoxGetMut
+        | BoundBoxIntoInner
         | BoundSharedGet
         | BoundSharedRelease
         | BoundWeakRelease
@@ -943,6 +947,7 @@ module BoundOperation =
         | BoundStringByteCount
         | BoundStringAsBytes
         | BoundBoxGet
+        | BoundBoxIntoInner
         | BoundSharedGet
         | BoundSharedRelease
         | BoundWeakRelease

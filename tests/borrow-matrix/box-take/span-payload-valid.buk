@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// BOX-TAKE-PAYLOAD-001: A borrow-carrying payload keeps its loan through IntoInner; writing the source after the last use of the result is valid.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let s = b.IntoInner();
+    let r = First(s);
+    a[0] = 7;
+    return r;
+}

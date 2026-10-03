@@ -1,0 +1,6 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM207
+// BOX-TAKE-PAYLOAD-001: IntoInner through the MutView element binding of a Change list cannot take the box out of the caller's list.
+module Main;
+func Open(change l: List[Box[i32]]): i32 { var s = 0; for b in l.Mut() { s = s + b.IntoInner(); } return s; }
+export func Main(in storage: Allocator): i32 { return 42; }

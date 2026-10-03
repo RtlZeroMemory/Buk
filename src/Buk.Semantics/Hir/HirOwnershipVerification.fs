@@ -1009,9 +1009,10 @@ module internal HirOwnershipVerification =
         | HirErasedPack(_, _, value)
         | HirPass(_, _, _, _, value) -> cleanupOwnerUsed state value
         | HirField(value, _) -> not (dispositionCopy expression.Type) && cleanupOwnerUsed state value
-        // FromList consumes its operand; every other unary operation reads its operand
-        // and produces a fresh value (an Upgrade or Retain claim, a length, a view).
-        | HirUnary(HirOwnedArrayFromList, value) -> cleanupOwnerUsed state value
+        // FromList and Box.IntoInner consume their operand; every other unary operation
+        // reads its operand and produces a fresh value (an Upgrade or Retain claim, a
+        // length, a view).
+        | HirUnary((HirOwnedArrayFromList | HirBoxIntoInner), value) -> cleanupOwnerUsed state value
         | HirUnary _
         | HirIs _
         | HirBinary _ -> false

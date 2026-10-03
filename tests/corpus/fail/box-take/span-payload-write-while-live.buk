@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// Twin of tests/borrow-matrix/box-take/span-payload-write-while-live.buk.
+// BOX-TAKE-PAYLOAD-001: The IntoInner result keeps the source loan of its Span payload; writing the source while the result is live is SEM202.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let s = b.IntoInner();
+    a[0] = 7;
+    return First(s);
+}

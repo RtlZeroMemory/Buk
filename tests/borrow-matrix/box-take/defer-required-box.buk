@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM155
+// BOX-TAKE-PAYLOAD-001: A box required by an active defer cannot be taken by IntoInner.
+module Main;
+func Peek(v: View[i32]): i32 { return 1; }
+export func Main(in storage: Allocator): i32
+{
+    let b = Box[i32].Create(21) catch { _ => panic, };
+    defer { let x = Peek(b.Get()); }
+    return b.IntoInner();
+}

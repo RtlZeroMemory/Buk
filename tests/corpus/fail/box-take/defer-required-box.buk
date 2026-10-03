@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM155
+// Twin of tests/borrow-matrix/box-take/defer-required-box.buk.
+// BOX-TAKE-PAYLOAD-001: A box required by an active defer cannot be taken by IntoInner.
+module Main;
+func Peek(v: View[i32]): i32 { return 1; }
+export func Main(in storage: Allocator): i32
+{
+    let b = Box[i32].Create(21) catch { _ => panic, };
+    defer { let x = Peek(b.Get()); }
+    return b.IntoInner();
+}

@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM207
+// Twin of tests/borrow-matrix/box-take/look-binding-receiver.buk.
+// BOX-TAKE-PAYLOAD-001: IntoInner on a Look-borrowed element binding cannot take the box.
+module Main;
+func Sum(l: List[Box[i32]]): i32 { var s = 0; for b in l { s = s + b.IntoInner(); } return s; }
+export func Main(in storage: Allocator): i32 { return 42; }
