@@ -60,7 +60,7 @@ module internal BorrowRecovery =
     /// One forwarding pass's source expansion: the storage classification, the
     /// imported loans it expands, and its bounded cache and loan counter.
     type private SourceExpansion =
-        { OwnsStorage: Place -> bool
+        { BorrowsSlot: LoanKind -> Place -> bool
           NamesPlace: Place -> bool
           Imported: (LoanIssue * ResizeArray<Place>) list
           State: BorrowForwardingState }
@@ -155,9 +155,10 @@ module internal BorrowRecovery =
 
         if upstream.IsEmpty then
             [ source ], Set.singleton current.Loan, complete
-        elif expansion.OwnsStorage source then
-            // A loan of storage keeps that storage borrowed and inherits only the
-            // loans its own authority preserves; it weakens nothing.
+        elif expansion.BorrowsSlot current.Kind source then
+            // A loan of storage (or of a shared view's slot, borrowed exclusively to
+            // replace the view) keeps that place borrowed and inherits only the loans
+            // its own authority preserves; it weakens nothing.
             let inherited, dependencies, complete =
                 upstream
                 |> List.filter (fun (issue, _) -> preserves issue.Kind current.Kind)
@@ -258,10 +259,11 @@ module internal BorrowRecovery =
     // A loan of a place that owns storage (a collection, owner or claim that carries
     // the loans of what it holds, CARRIED-LOAN-CONTAINERS-001) borrows that storage
     // as well as inheriting what it carries; a loan of a view carrier only reborrows
-    // what the view carries (`ownsStorage`). `namesPlace` says whether a forwarded
-    // selection has a type at its place.
+    // what the view carries (`borrowsSlot`, which also names a shared view's slot that
+    // an exclusive loan borrows to replace the view). `namesPlace` says whether a
+    // forwarded selection has a type at its place.
     let internal expandLoanSources
-        (ownsStorage: Place -> bool)
+        (borrowsSlot: LoanKind -> Place -> bool)
         (namesPlace: Place -> bool)
         (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
         (imported: (LoanIssue * ResizeArray<Place>) list)
@@ -276,7 +278,7 @@ module internal BorrowRecovery =
               Problem = initialProblem }
 
         let expansion: SourceExpansion =
-            { OwnsStorage = ownsStorage
+            { BorrowsSlot = borrowsSlot
               NamesPlace = namesPlace
               Imported = imported
               State = state }
