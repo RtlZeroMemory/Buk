@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// G2b-2 RR-13d (base: MIR062): an 8-field rotation plus a retention in one self-recursive
+// function reaches its fixed point within the lattice-height budget.
+// Matrix twin: tests/borrow-matrix/g2b2/rr13d-budget-exhaustion-change-parameter.buk.
+module Main;
+view struct Q { A: Span[u8]; B: Span[u8]; C: Span[u8]; D: Span[u8]; E: Span[u8]; F: Span[u8]; G: Span[u8]; H: Span[u8]; }
+view struct Holder { View: Span[u8]; }
+func Walk(q: Q, change keep: Holder, arr: Span[u8], n: i32): Span[u8]
+{
+    if n <= 0 { keep.View = arr; return q.A; }
+    return Walk(Q { A: q.B, B: q.C, C: q.D, D: q.E, E: q.F, F: q.G, G: q.H, H: q.A }, change keep, arr, n - 1);
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    var z: [u8; 4] = [42; 4];
+    let other: [u8; 4] = [42; 4];
+    var keep = Holder { View: other.AsSpan() };
+    let s = Walk(Q { A: a.AsSpan(), B: a.AsSpan(), C: a.AsSpan(), D: a.AsSpan(), E: a.AsSpan(), F: a.AsSpan(), G: a.AsSpan(), H: a.AsSpan() }, change keep, z.AsSpan(), 3);
+    let r = i32.From(ReadS(keep.View)) + i32.From(ReadS(s)) - 42;
+    z[0] = 7;
+    return r;
+}

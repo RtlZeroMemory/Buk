@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 84
+// G2b-2 valid boundary of rr14: the copied span lends shared, so reading slot while r
+// lives does not conflict (the exclusive reading it replaces rejected this).
+module Main;
+func Get[T](change slot: T): T requires T: Copy { return slot; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    var slot = a.AsSpan();
+    let r = Get(change slot);
+    let s = i32.From(ReadS(slot));
+    return i32.From(ReadS(r)) + s;
+}

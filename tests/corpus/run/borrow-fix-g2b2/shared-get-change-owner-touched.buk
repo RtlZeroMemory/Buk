@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// G2b-2 newly accepted (base: MIR062): the view of a Change Shared owner is read after another
+// Change pass of the owner to an empty-body callee, whose access summary changes nothing
+// (language/borrowing.md "Access summaries").
+// Matrix twin: tests/borrow-matrix/g2b2/shared-get-take-owner-escapes.buk.
+module Main;
+struct Cell { Value: i32; }
+func Direct(change owner: Shared[Cell]): View[Cell] { return owner.Get(); }
+func Touch(change owner: Shared[Cell]) { }
+export func Main(in storage: Allocator): i32
+{
+    use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+    let v = Direct(change owner);
+    Touch(change owner);
+    return v.Value;
+}

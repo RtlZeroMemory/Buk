@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+// G2b-2: Touch passes `change owner` onward, so its access summary changes the owner while
+// the view v lives.
+// Matrix twin: tests/borrow-matrix/g2b2/shared-get-change-owner-passed-on.buk.
+module Main;
+struct Cell { Value: i32; }
+func Direct(change owner: Shared[Cell]): View[Cell] { return owner.Get(); }
+func Inner(change owner: Shared[Cell]) { }
+func Touch(change owner: Shared[Cell]) { Inner(change owner); }
+export func Main(in storage: Allocator): i32
+{
+    use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+    let v = Direct(change owner);
+    Touch(change owner);
+    return v.Value;
+}

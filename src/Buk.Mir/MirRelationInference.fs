@@ -471,6 +471,25 @@ module internal MirRelationInference =
             | TransferOrigin -> target, (source, origin))
         |> List.distinct
 
+    // A view of its operand's own storage (an array's span, a list's iterator, a Shared
+    // owner's Get): through a Take input it has no origin (BA1,
+    // InferredBorrowOrigin.deriveStorageView), so the loan check reports its escape.
+    /// Whether a value of this type lends only shared whatever its source's mode: a
+    /// builtin view or span, which inference derives as a Look origin (joinedMode). The
+    /// P3c completion of a Copy input reads the same rule (MirSummaryScheduler).
+    let internal lendsShared (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
+        match Map.tryFind typeId typeDefinitions with
+        | Some { Kind = MirView _ }
+        | Some { Kind = MirSpan _ } -> true
+        | Some _
+        | None -> false
+
+    let private storageView (value: MirValue) =
+        match value.Kind with
+        | MirUnary((MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirOwnedArrayAsPointer | MirListIntoIter | MirSmallListIntoIter | MirSharedGet),
+                   _) -> true
+        | _ -> false
+
     let private inferFrom
         (checkWork: unit -> unit)
         (catalog: RelationInferenceCatalog)
@@ -538,7 +557,8 @@ module internal MirRelationInference =
 
         // Wrappers and compiler views whose result borrows exactly what their operand
         // borrows. A place looks through them; an origin follows their operand even
-        // when the operand is a computed value, such as a checked slice.
+        // when the operand is a computed value, such as a checked slice. A Shared owner's
+        // Get is a view of the owner's storage, as a fixed array's span is (IE-17).
         let (|TransparentBorrow|_|) (value: MirValue) =
             match value.Kind with
             | MirPass(_, _, _, _, nested)
@@ -546,7 +566,7 @@ module internal MirRelationInference =
             | MirOpaquePack(_, nested)
             | MirErasedPack(_, _, nested)
             | MirUnary(MirViewRead, nested)
-            | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
+            | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirSharedGet),
                        nested)
             | MirBinary(nested, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> Some nested
             | _ -> None
@@ -724,6 +744,14 @@ module internal MirRelationInference =
                     | MirOpaque _ -> true
                     | _ -> false))
 
+        // A product field's target: the field's path, except inside an opaque result.
+        let fieldTarget target name =
+            if opaqueResultTarget target then
+                target
+            else
+                { target with
+                    Path = target.Path @ [ name ] }
+
         let projectionNames projections =
             projections
             |> List.fold
@@ -822,10 +850,10 @@ module internal MirRelationInference =
                     | _ when copiedRawDescriptor value -> BackingOrigin
                     | _ -> mode
 
-            match value.Kind with
-            | MirUnary((MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirOwnedArrayAsPointer | MirListIntoIter | MirSmallListIntoIter),
-                       _) -> InferredBorrowOrigin.deriveStorageView derived mode
-            | _ -> Some(InferredBorrowOrigin.derive derived mode)
+            if storageView value then
+                InferredBorrowOrigin.deriveStorageView derived mode
+            else
+                Some(InferredBorrowOrigin.derive derived mode)
 
         let rec origin value =
             checkWork ()
@@ -1035,11 +1063,12 @@ module internal MirRelationInference =
                 match operationBacking value with
                 | Some _ -> BackingOrigin
                 | None ->
-                    match Map.tryFind value.Type typeDefinitions with
-                    | Some { Kind = MirView _ }
-                    | Some { Kind = MirSpan _ } -> AccessOrigin Look
-                    | _ when copiedRawDescriptor value -> BackingOrigin
-                    | _ -> mode
+                    if lendsShared typeDefinitions value.Type then
+                        AccessOrigin Look
+                    elif copiedRawDescriptor value then
+                        BackingOrigin
+                    else
+                        mode
 
             InferredBorrowOrigin.derive derived mode
 
@@ -1050,13 +1079,7 @@ module internal MirRelationInference =
             // (BA1, InferredBorrowOrigin.deriveStorageView), so the return is left to the
             // loan check (SEM351); every other origin derives by `joinedMode`.
             let joinedModes origins =
-                let storageView =
-                    match value.Kind with
-                    | MirUnary((MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirOwnedArrayAsPointer | MirListIntoIter | MirSmallListIntoIter),
-                               _) -> true
-                    | _ -> false
-
-                if storageView && origins |> List.exists (snd >> (=) (AccessOrigin Take)) then
+                if storageView value && origins |> List.exists (snd >> (=) (AccessOrigin Take)) then
                     None
                 else
                     Some(origins |> List.map (fun (boundary, mode) -> boundary, joinedMode value mode))
@@ -1445,7 +1468,9 @@ module internal MirRelationInference =
             | MirBinary(source, MirPointerOffset, _) -> facts target source
             | MirTransfer(_, _, nested)
             | MirPass(_, _, _, _, nested)
-            | MirErasedPack(_, _, nested) -> facts target nested
+            | MirErasedPack(_, _, nested)
+            | MirAwait nested -> facts target nested
+            | MirInvokeSuccess _ -> checkedPredecessorValue blocks value |> Option.bind (facts target)
             | MirOpaquePack(_, nested) ->
                 facts { Root = ResultRoot; Path = [] } nested
                 |> Option.map (List.map (fun (_, source) -> target, source))
@@ -1457,14 +1482,8 @@ module internal MirRelationInference =
                         |> Option.bind (fun accumulated ->
                             Map.tryFind field fieldNames
                             |> Option.bind (fun name ->
-                                let target =
-                                    if opaqueResultTarget target then
-                                        target
-                                    else
-                                        { target with
-                                            Path = target.Path @ [ name ] }
-
-                                facts target nested |> Option.map (fun nestedFacts -> accumulated @ nestedFacts))))
+                                facts (fieldTarget target name) nested
+                                |> Option.map (fun nestedFacts -> accumulated @ nestedFacts))))
                     (Some [])
             | MirFixedArrayValue values ->
                 values
@@ -1610,7 +1629,9 @@ module internal MirRelationInference =
             | MirBinary(source, MirPointerOffset, _) -> sourceFacts target source
             | MirTransfer(_, _, nested)
             | MirPass(_, _, _, _, nested)
-            | MirErasedPack(_, _, nested) -> sourceFacts target nested
+            | MirErasedPack(_, _, nested)
+            | MirAwait nested -> sourceFacts target nested
+            | MirInvokeSuccess _ -> checkedPredecessorValue blocks value |> Option.bind (sourceFacts target)
             | MirOpaquePack(_, nested) ->
                 sourceFacts { Root = ResultRoot; Path = [] } nested
                 |> Option.map (List.map (fun (_, source) -> target, source))
@@ -1622,14 +1643,7 @@ module internal MirRelationInference =
                         |> Option.bind (fun accumulated ->
                             Map.tryFind field fieldNames
                             |> Option.bind (fun name ->
-                                let target =
-                                    if opaqueResultTarget target then
-                                        target
-                                    else
-                                        { target with
-                                            Path = target.Path @ [ name ] }
-
-                                sourceFacts target nested
+                                sourceFacts (fieldTarget target name) nested
                                 |> Option.map (fun nestedFacts -> accumulated @ nestedFacts))))
                     (Some [])
             | MirFixedArrayValue values ->

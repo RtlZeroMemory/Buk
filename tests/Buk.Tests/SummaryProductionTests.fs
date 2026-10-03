@@ -86,7 +86,7 @@ type SummaryProductionTests() =
 
         let produced =
             MirLowering.lower builtins hir
-            |> MirSummaryScheduler.produceWithBudget (fun _ _ -> 0) builtins
+            |> MirSummaryScheduler.produceWithBudget (fun _ -> 0) builtins
 
         Assert.Equal(Explicit, produced.States[pick].RelationState)
 

@@ -1,0 +1,25 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2b-2 invalid twin of rr13d: after the rotation the result may be any field of q, so
+// with only the last field from b, writing b while s lives conflicts (the fixed point must
+// reach H through all eight rotation steps).
+module Main;
+view struct Q { A: Span[u8]; B: Span[u8]; C: Span[u8]; D: Span[u8]; E: Span[u8]; F: Span[u8]; G: Span[u8]; H: Span[u8]; }
+view struct Holder { View: Span[u8]; }
+func Walk(q: Q, change keep: Holder, arr: Span[u8], n: i32): Span[u8]
+{
+    if n <= 0 { keep.View = arr; return q.A; }
+    return Walk(Q { A: q.B, B: q.C, C: q.D, D: q.E, E: q.F, F: q.G, G: q.H, H: q.A }, change keep, arr, n - 1);
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    let z: [u8; 4] = [42; 4];
+    let other: [u8; 4] = [42; 4];
+    var keep = Holder { View: other.AsSpan() };
+    let s = Walk(Q { A: a.AsSpan(), B: a.AsSpan(), C: a.AsSpan(), D: a.AsSpan(), E: a.AsSpan(), F: a.AsSpan(), G: a.AsSpan(), H: b.AsSpan() }, change keep, z.AsSpan(), 3);
+    b[0] = 7;
+    return i32.From(ReadS(s)) + i32.From(ReadS(keep.View)) - 42;
+}

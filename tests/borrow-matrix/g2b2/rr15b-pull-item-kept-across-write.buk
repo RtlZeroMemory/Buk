@@ -1,0 +1,34 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// known-failure: internal-error MIR061 as rr15b-generic-iterator-pull (G2b-2 follow-up, backlog)
+// G2b-2 invalid twin of rr15b: the pulled item (a view of a) is read after a is written.
+module Main;
+import Std.Kernel.{Iterator};
+struct Cursor
+{
+    Items: Span[u8];
+    Left: i32;
+    func Next(change self): Option[Span[u8]]
+    {
+        if self.Left <= 0 { return .None; }
+        self.Left = self.Left - 1;
+        return .Some(self.Items);
+    }
+}
+conform Cursor to Iterator
+{
+    relation ItemRelation = .StableShared;
+}
+func Pull[I](change it: I): Option[I.Item] fails I.Error requires I: Iterator
+{
+    return await I.Next(change it);
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var c = Cursor { Items: a.AsSpan(), Left: 2 };
+    let first = match await Pull(change c) { .Some(item) => item, .None => trap, };
+    a[0] = 7;
+    return i32.From(ReadS(first));
+}

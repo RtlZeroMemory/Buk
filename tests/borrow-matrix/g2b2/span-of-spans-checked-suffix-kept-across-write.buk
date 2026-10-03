@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2b-2 invalid twin: the checked subslice of the element is a view of a (through the outer
+// span's conservative loan), so writing a while the subslice lives conflicts.
+module Main;
+func Tail(outer: Span[Span[u8]]): Span[u8]
+{
+    var first: Span[u8] = match outer.GetChecked(0) { .None => trap, .Some(s) => s, };
+    return first[1..];
+}
+export func Main(): i32
+{
+    var a: [u8; 43] = [1; 43];
+    let spans: [Span[u8]; 1] = [a.AsSpan()];
+    let t = Tail(spans.AsSpan());
+    a[0] = 7;
+    return i32.Truncate(t.Count());
+}

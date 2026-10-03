@@ -1,20 +1,20 @@
-// The failing form is tests/borrow-matrix/g2a/r3-retained-field-narrowed-keeps-retained-loan.buk (known-failure, G5).
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
-// Invalid neighbour: the retained view is returned by field and narrowed by the caller;
-// the narrowed result keeps the loan of the retained array.
+// expect-error: SEM202
+// expect-error: SEM202
+// IE-17 rest, fixed by G2b-2 (was MIR062): the retained view returned by field and
+// narrowed in the callee keeps the loan of the retained array.
+// Matrix twin: tests/borrow-matrix/g2a/r3-retained-field-narrowed-keeps-retained-loan.buk.
 module Main;
 view struct H { View: Span[u8]; }
 func Keep(change h: H, take s: Span[u8]) { h.View = s; }
-func F(a: Span[u8], q: Span[u8]): Span[u8] { var h = H { View: a }; Keep(change h, q); return h.View; }
+func F(a: Span[u8], q: Span[u8]): Span[u8] { var h = H { View: a }; Keep(change h, q); return h.View[1..]; }
 func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 export func Main(): i32
 {
     let x: [u8; 4] = [1; 4];
     var b: [u8; 4] = [42; 4];
-    let r = F(x.AsSpan(), b.AsSpan())[1..];
+    let r = F(x.AsSpan(), b.AsSpan());
     b[1] = 7;
     return i32.From(First(r));
 }

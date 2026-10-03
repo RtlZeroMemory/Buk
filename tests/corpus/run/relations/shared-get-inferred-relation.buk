@@ -1,14 +1,15 @@
-// The failing form is tests/borrow-matrix/g2a/r3-shared-get-inferred-relation.buk (known-failure, G5).
 // corpus: run
 // deps: Std.Kernel, Std.Memory
 // expect-exit: 42
-// Valid neighbour: the view of a Shared owner is taken and read in the body that holds
-// the owner, so no result relation has to be inferred (IE-17 rest).
+// IE-17 rest, fixed by G2b-2 (was MIR062): the view of a Shared owner returned without a
+// stated relation; inference gives SharedFrom(owner) (RELATION-ICE-001).
+// Matrix twin: tests/borrow-matrix/g2a/r3-shared-get-inferred-relation.buk.
 module Main;
 struct Cell { Value: i32; }
+func Direct(owner: Shared[Cell]): View[Cell] { return owner.Get(); }
 export func Main(in storage: Allocator): i32
 {
     use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
-    let v = owner.Get().Value;
+    let v = Direct(owner).Value;
     return v;
 }

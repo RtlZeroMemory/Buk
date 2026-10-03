@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 1
+// G2b-2 valid twin of copy-writable-result-read-kept: x is read after the mutable view's last use.
+// Matrix twin: tests/borrow-matrix/g2b2/copy-writable-result-valid.buk.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(1); } }
+interface PeekMut { func PeekMut(change self): MutableSpan[u8]; }
+struct Four
+{
+    Arr: [u8; 4];
+    func PeekMut(change self): MutableSpan[u8] { return self.Arr.AsMutableSpan(); }
+}
+conform Four to PeekMut;
+func G[T](change slot: T): MutableSpan[u8] requires T: Copy, T: PeekMut { return slot.PeekMut(); }
+export func Main(): i32
+{
+    var x = Four { Arr: [42; 4] };
+    var v = G(change x);
+    W(v);
+    return i32.From(x.Arr[0]);
+}

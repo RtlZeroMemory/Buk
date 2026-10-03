@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: internal-error MIR061 RR-14 at a Copy view struct holding a span: the exclusive reading of the Change slot weakens the carried shared loan, as on base 47123bc3 (body inference derives the view struct's origin from the parameter mode; G2b-2 follow-up, backlog)
+// G2b-2 respelling of rr14 at a view struct (review c F1).
+module Main;
+view struct H { S: Span[u8]; }
+func Get[T](change slot: T): T requires T: Copy { return slot; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    var slot = H { S: a.AsSpan() };
+    let r = Get(change slot);
+    return i32.From(ReadS(r.S));
+}
