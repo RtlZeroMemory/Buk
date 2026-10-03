@@ -43,8 +43,9 @@ func Eat(take cell: Cell): i32
 }
 
 func Pass[T](take value: T): T
+    requires T: MustDrop
 {
-    return value;
+    return take value;
 }
 
 export func Main(): i32

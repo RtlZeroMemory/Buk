@@ -218,6 +218,12 @@ module OwnershipObligations =
         | OpaqueRepresentation representation -> CleanupAggregate(mustDropRoot, representation :: storedMembers)
         | DeclaredRepresentation -> CleanupAggregate(mustDropRoot, storedMembers)
 
+    /// The shape of a type parameter that `requires T: MustDrop` permits to carry a cleanup
+    /// obligation (decision BF-G3): inside its template it is a MustDrop root whose cleanup is
+    /// unknown, so the template disposes of it explicitly or passes it on.
+    let mustDropParameterShape<'typeId> : CleanupShape<'typeId> =
+        CleanupAggregate(true, [])
+
     /// Owned disposition, a distinct question from MustDrop: a storage owner (Box, List,
     /// OwnedArray) also needs disposal, by StorageReclaim.
     let ownedDispositionShape mustDropRoot (storedMembers: 'typeId list) representation =

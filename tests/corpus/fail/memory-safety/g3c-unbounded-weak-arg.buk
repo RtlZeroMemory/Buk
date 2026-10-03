@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM095
+// Twin of tests/borrow-matrix/g3c/unbounded-weak-arg.buk.
+// BF-G3 (BORROW-FIX-G3C).
+module Main;
+func Drop[T](take x: T) { }
+export func Main(in storage: Allocator): i32 { use s = Shared[i32].Create(1) catch { _ => panic, }; Drop(s.Downgrade()); return 42; }

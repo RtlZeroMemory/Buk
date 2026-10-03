@@ -1,0 +1,6 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM095
+// BF-G3 (BORROW-FIX-G3C).
+module Main;
+func Drop[T](take x: T) { }
+export func Main(in storage: Allocator): i32 { use s = Shared[i32].Create(1) catch { _ => panic, }; Drop(s.Retain()); return 42; }

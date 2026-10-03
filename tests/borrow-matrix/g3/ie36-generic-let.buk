@@ -1,6 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM166
-// known-failure: internal-error MIR055 IE-12/IE-36: a generic body that drops a MustDrop T awaits the generic cleanup model (GENERIC-PANIC-EDGE-001, decision BF-G3, proposed)
+// expect-verdict: reject SEM095
+// BF-G3: an unbounded T admits no cleanup carrier, rejected at the call (was internal MIR055); bounded twin in g3c.
 // IE-36 (R5 b7): a generic let of a MustDrop T.
 module Main;
 @must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }

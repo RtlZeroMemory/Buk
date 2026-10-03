@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM095
+// Twin of tests/borrow-matrix/g3c/unbounded-carrier-call.buk.
+// BF-G3 (BORROW-FIX-G3C).
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+func Mk[T](take v: T): T { return take v; }
+export func Main(): i32 { Mk(Handle { Value: 42 }); return 42; }

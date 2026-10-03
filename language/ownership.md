@@ -151,7 +151,21 @@ an API contract that requires returning the owner (fallible container
 insertion) still applies, and a cleanup registration does not satisfy it. An
 incomplete or merely assumed disposition rejects. This law applies equally to generic bodies,
 foreign/generated wrappers, and imported capsules; public projection preserves
-the disposition and diagnostics name the owner on each edge. Change-based
+the disposition and diagnostics name the owner on each edge.
+
+A generic body never disposes of a value by a disposal fixed only at
+instantiation (decision BF-G3). A type parameter without a bound admits only
+type arguments with no cleanup obligation (no MustDrop root, no Shared or Weak
+claim, no member that carries one); every application checks this from the
+signature and reports SEM095 at the call, also where a generic caller forwards
+its own parameter. `requires T: MustDrop` is a permission: `T` then admits
+every argument, and the body treats `T` as a MustDrop root whose cleanup is
+unknown, so it must pass every such value on (return, `take` argument, a
+bounded generic) on every edge, including a Panic edge (SEM166, SEM167,
+SEM170, MP1). A `Box[T]` or `Shared[T]` of a bounded `T` follows the payload
+rules of a MustDrop payload without an exact `@cleanup` (SEM165, SEM166); the
+implicit exact-`@cleanup` discharge of a Box reclaim or the last Shared
+release applies to concrete payloads. Change-based
 `Allocator.Resize` preserves the old Allocation on failure. Inserting values
 into fallible containers returns the rejected value or uses an explicitly
 captured Discharge policy.

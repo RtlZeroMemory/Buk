@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: accept 42
-// WC-09 (BL/fx03) with a payload that has an exact cleanup: the Box reclaim discharges it by running Close (the backend's owned-value discharge; LLVM checked), so the instance is sound.
+// expect-verdict: reject SEM095
+// BF-G3: an unbounded T admits no cleanup carrier (SEM095 at the call). Before BF-G3: WC-09 (BL/fx03) with a payload that has an exact cleanup: the Box reclaim discharges it by running Close (the backend's owned-value discharge; LLVM checked), so the instance is sound.
 module Main;
 @must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
 func Wrap[T](take v: T, in storage: Allocator): i32

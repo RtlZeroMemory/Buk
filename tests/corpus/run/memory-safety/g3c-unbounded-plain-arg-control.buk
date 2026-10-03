@@ -1,0 +1,8 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3c/unbounded-plain-arg-control.buk.
+// BF-G3 (BORROW-FIX-G3C).
+module Main;
+func Drop[T](take x: T) { }
+export func Main(): i32 { Drop(7); return 42; }

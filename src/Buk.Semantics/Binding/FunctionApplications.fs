@@ -352,6 +352,20 @@ module internal FunctionApplications =
                 (useRange |> Option.defaultValue template.Syntax.Range)
                 $"type argument does not satisfy {constraint'}"
 
+    // A type argument with a cleanup obligation for a parameter without the MustDrop
+    // permission (decision BF-G3), reported at the call like an unsatisfied bound.
+    let unpermittedObligationProblem
+        tree
+        (template: FunctionHeader)
+        (useRange: TextRange option)
+        (parameter: SemanticGenericParameter)
+        =
+        diagnostic
+            "SEM095"
+            tree
+            (useRange |> Option.defaultValue template.Syntax.Range)
+            $"type argument for '{parameter.Name}' of '{template.Name}' carries a cleanup obligation; the parameter needs 'requires {parameter.Name}: MustDrop'"
+
     // Nominal evidence is computed before the allocator demand in the driver.
     // Explicit lexical evidence is scanned only when both prior routes fail.
     let constraintSatisfied availableConstraints subject interfaceId arguments allocatorSatisfied nominallySatisfied =

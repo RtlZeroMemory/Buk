@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM166
-// known-failure: internal-error MIR055 WC-09 fail-closed: a MustDrop payload without cleanup in a generic Box/Shared awaits the generic cleanup model (GENERIC-PANIC-EDGE-001, decision BF-G3, proposed)
+// expect-verdict: reject SEM095
+// BF-G3: an unbounded T admits no cleanup carrier, rejected at the call (was internal MIR055).
 // WC-09 consumer (review c F2): the walk reaches a MustDrop case payload without cleanup; was accepted with the obligation lost.
 module Main;
 @must_drop struct H2 { Value: i32; }
