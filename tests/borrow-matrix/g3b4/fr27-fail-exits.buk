@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: accept 26
+// FR-27: fallible replacements fail before and after the destructure; storage stays balanced.
+module Main;
+struct Cfg { A: List[u32]; B: List[u32]; R: i32; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func MkF(stop: bool, in storage: Allocator): List[u32] fails i32 { if stop { fail 7; } return Mk(); }
+func NF(stop: bool): i32 fails i32 { if stop { fail 9; } return 1; }
+func Len(l: List[u32]): i32 { if l.Count() == 0 { return 0; } return 100; }
+func U1(stop: bool, in storage: Allocator): i32 fails i32 { let c = Mk3(); let d = take c with { A: MkF(stop) }; return d.R; }
+func U2(stop: bool, in storage: Allocator): i32 fails i32 { let c = Mk3(); let d = take c with { R: NF(stop) }; return d.R; }
+func U3(stop: bool, in storage: Allocator): i32 fails i32 { let c = Mk3(); if stop { let d = take c with { R: NF(false), B: MkF(stop) }; return d.R; } return c.R; }
+func Mk3(in storage: Allocator): Cfg { let a = Mk(); let b = Mk(); return Cfg { A: a, B: b, R: 3 }; }
+export func Main(in storage: Allocator): i32
+{
+    let a = U1(true) catch { e => e, };
+    let b = U2(true) catch { e => e, };
+    let c = U3(true) catch { e => e, };
+    let d = U1(false) catch { e => e, };
+    return a + b + c + d;
+}

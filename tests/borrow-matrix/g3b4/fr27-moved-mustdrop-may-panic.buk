@@ -1,0 +1,34 @@
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-verdict: reject SEM170
+// FR-27 boundary: a may-panic replacement while the MustDrop source is still live stays SEM170 (the source is not destructured before the replacement can panic).
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+@must_drop struct Handle
+{
+    Value: i32;
+    F: Shared[Flag];
+    @cleanup func Close(take self)
+    {
+        return match self { Handle { Value: _, F: f } => Mark(take f), };
+    }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hits.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Make(flag: Shared[Flag]): Handle { return Handle { Value: 1, F: flag.Retain() }; }
+struct Pair { H: Handle; N: i32; }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hits.Load(LoadOrder.Acquire); }
+func Fin(take q: Pair): i32 { return match q { Pair { H: h, N: n } => Fin2(take h, n), }; }
+func Fin2(take h: Handle, n: i32): i32 { h.Close(); return n; }
+// Rebuild with an unchanged MustDrop field moved while a replacement may panic
+struct Tri { H: Handle; A: List[u32]; B: List[u32]; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func FinT(take t: Tri): i32 { return match t { Tri { H: h, A: a, B: b } => Fin3(take h, take a, take b), }; }
+func Upd(take t: Tri, in storage: Allocator): i32 { return FinT(take t with { A: Mk() }); }
+func Run(flag: Shared[Flag], in storage: Allocator): i32 { use a = Make(flag); let x = Mk(); let y = Mk(); return Upd(Tri { H: take a, A: take x, B: take y }); }
+func Fin3(take h: Handle, take a: List[u32], take b: List[u32]): i32 { h.Close(); return 5; }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(0) }) catch { _ => panic, };
+    let n = Run(flag);
+    return n * 10 + Hits(flag);
+}

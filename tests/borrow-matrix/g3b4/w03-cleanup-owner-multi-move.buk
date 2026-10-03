@@ -1,0 +1,32 @@
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-verdict: reject SEM118
+// w03 neighbour: a with-update of an exact cleanup owner that would move two non-Copy fields (only the Copy field replaced) keeps no single carrier of the cleanup obligation. SEM118 (unchanged from base).
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hits.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+@must_drop struct Two
+{
+    Value: i32;
+    F: Shared[Flag];
+    G: Shared[Flag];
+    @cleanup func Close(take self)
+    {
+        return match self { Two { Value: _, F: f, G: g } => Mark2(take f, take g), };
+    }
+}
+func Mark2(take f: Shared[Flag], take g: Shared[Flag]) { Mark(take f); Mark(take g); }
+func Run(flag: Shared[Flag]): i32
+{
+    use f = flag.Retain();
+    use g = flag.Retain();
+    use t = Two { Value: 0, F: take f, G: take g };
+    use u = take t with { Value: 5 };
+    return u.Value;
+}
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(0) }) catch { _ => panic, };
+    let n = Run(flag);
+    return n * 10 + flag.Get().Hits.Load(LoadOrder.Acquire);
+}

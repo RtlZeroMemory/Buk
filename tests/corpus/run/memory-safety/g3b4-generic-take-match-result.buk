@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-exit: 71
+// Twin of tests/borrow-matrix/g3b4/generic-take-match-result.buk.
+// An explicit take of a generic match result binds as the value, for a MustDrop and a List instantiation (base MIR032).
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+@must_drop struct Handle
+{
+    Value: i32;
+    F: Shared[Flag];
+    @cleanup func Close(take self)
+    {
+        return match self { Handle { Value: _, F: f } => Mark(take f), };
+    }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hits.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Make(flag: Shared[Flag], v: i32): Handle { return Handle { Value: v, F: flag.Retain() }; }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hits.Load(LoadOrder.Acquire); }
+struct One[T] { X: T; N: i32; }
+func Get[T](take o: One[T]): T requires T: MustDrop { return take match o { One { X: x, N: _ } => x, }; }
+func Zero(l: List[u32]): i32 { if l.Count() == 0 { return 0; } return 100; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Run(flag: Shared[Flag], in storage: Allocator): i32 { use h = Get(One[Handle] { X: Make(flag, 7), N: 0 }); let l = Mk(); let m = Get(One[List[u32]] { X: take l, N: 0 }); return h.Value + Zero(m); }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(0) }) catch { _ => panic, };
+    let n = Run(flag);
+    return n * 10 + Hits(flag);
+}

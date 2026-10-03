@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b4/fr27-nested-scope-and-loop.buk.
+// FR-27: rebuild with-updates in a branch and a loop body; storage stays balanced (exit 102 otherwise).
+module Main;
+struct Cfg { A: List[u32]; R: i32; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Upd(take c: Cfg, flag: bool, in storage: Allocator): i32
+{
+    if flag
+    {
+        let d = take c with { A: Mk() };
+        return d.R;
+    }
+    return c.R;
+}
+export func Main(in storage: Allocator): i32
+{
+    var total = 0;
+    var i = 0;
+    while i < 3
+    {
+        let c = Cfg { A: Mk(), R: 14 };
+        let d = take c with { A: Mk() };
+        total = total + d.R;
+        i = i + 1;
+    }
+    let e = Cfg { A: Mk(), R: 0 };
+    return total + Upd(take e, true);
+}

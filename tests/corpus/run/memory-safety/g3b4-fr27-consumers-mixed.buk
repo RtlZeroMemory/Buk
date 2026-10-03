@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 18
+// Twin of tests/borrow-matrix/g3b4/fr27-consumers-mixed.buk.
+// FR-27 consumers: tuple component, case payload and var assignment.
+module Main;
+struct Cfg { A: List[u32]; B: List[u32]; R: i32; }
+union Box1 { Has(Cfg), Nil, }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func NF(stop: bool): i32 fails i32 { if stop { fail 9; } return 1; }
+func Mk3(in storage: Allocator): Cfg { let a = Mk(); let b = Mk(); return Cfg { A: a, B: b, R: 3 }; }
+func Use2(take c: Cfg, n: i32): i32 { return c.R + n; }
+func Tup(take c: Cfg, in storage: Allocator): i32 { let t = (take c with { A: Mk() }, 5); return match t { (x, n) => x.R + n, }; }
+func Case(take c: Cfg): i32 { let b = Box1.Has(take c with { R: 4 }); return match b { .Has(x) => x.R, .Nil => 0, }; }
+func Assign(in storage: Allocator): i32 { var c = Mk3(); let e = Mk3(); c = take e with { R: 6 }; return c.R; }
+export func Main(in storage: Allocator): i32
+{
+
+
+    return Tup(Mk3()) + Case(Mk3()) + Assign();
+}

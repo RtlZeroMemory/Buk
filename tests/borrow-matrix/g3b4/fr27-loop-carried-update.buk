@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM123 a loop-carried with-update; the general loop-retire rule, the base also rejects the carrier form `c = take c with { Retries: ... }` in a loop (backlog)
+// BA14: a loop-carried with-update that replaces one List field and moves the other.
+module Main;
+struct Cfg { A: List[u32]; B: List[u32]; Retries: i32; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Len(l: List[u32]): i32 { if l.Count() == 0 { return 0; } return 100; }
+export func Main(in storage: Allocator): i32
+{
+    let a = Mk();
+    let b = Mk();
+    var c = Cfg { A: a, B: b, Retries: 0 };
+    var i = 0;
+    while i < 40
+    {
+        c = take c with { Retries: c.Retries + 1, A: Mk() };
+        i = i + 1;
+    }
+    return c.Retries + Len(c.A) + Len(c.B) + 2;
+}

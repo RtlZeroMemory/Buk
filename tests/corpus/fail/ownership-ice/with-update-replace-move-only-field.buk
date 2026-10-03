@@ -1,12 +1,12 @@
 // corpus: fail
 // expect-error: SEM118 @ 10:13
-// A with-update that discards a replaced non-Copy field is SEM118 (fail-closed).
+// A with-update replacement written after a non-Copy replacement cannot read the source (fail-closed). The former program (replace A only) is accepted since G3B4: tests/borrow-matrix/g3b4/fr27-move-only-replace.buk.
 module Main;
 @move_only struct Token { Value: i32; }
 struct Pair { A: Token; B: i32; }
 export func Main(): i32
 {
     let p = Pair { A: Token { Value: 1 }, B: 2 };
-    let q = take p with { A: Token { Value: 40 } };
+    let q = take p with { A: Token { Value: 40 }, B: p.B };
     return q.A.Value + q.B;
 }

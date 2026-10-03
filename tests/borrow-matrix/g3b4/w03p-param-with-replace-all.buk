@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM118
+// w03p (IE-35): the same on a Take parameter was the internal error HIR046; now a located SEM118.
+module Main;
+@must_drop struct Handle { Value: i32; N: i32; @cleanup func Close(take self) { return; } }
+func Upd(take h: Handle): Handle { return take h with { Value: 40, N: 2 }; }
+export func Main(): i32
+{
+    use k = Upd(Handle { Value: 0, N: 2 });
+    return k.Value + k.N;
+}

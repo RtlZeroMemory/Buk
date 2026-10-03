@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Neighbour of tests/borrow-matrix/g3b4/fr27-loop-carried-update.buk (marked known-failure SEM123 in a loop):
+// BA14: two successive rebuild with-updates of one variable, each replacing one List field and moving the other.
+module Main;
+struct Cfg { A: List[u32]; B: List[u32]; Retries: i32; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Len(l: List[u32]): i32 { if l.Count() == 0 { return 0; } return 100; }
+export func Main(in storage: Allocator): i32
+{
+    let a = Mk();
+    let b = Mk();
+    var c = Cfg { A: a, B: b, Retries: 0 };
+    c = take c with { Retries: c.Retries + 20, A: Mk() };
+    c = take c with { Retries: c.Retries + 20, B: Mk() };
+    return c.Retries + Len(c.A) + Len(c.B) + 2;
+}

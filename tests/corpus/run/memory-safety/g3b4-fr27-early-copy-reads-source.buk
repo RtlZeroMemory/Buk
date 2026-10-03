@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b4/fr27-early-copy-reads-source.buk.
+// A Copy replacement written before the first non-Copy one may read the source.
+module Main;
+struct Cfg { A: List[u32]; N: i32; B: List[u32]; M: i32; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Dig(change acc: i32, d: i32): i32 { acc = acc * 10 + d; return d; }
+func MkD(change acc: i32, d: i32, in storage: Allocator): List[u32] { acc = acc * 10 + d; return Mk(); }
+export func Main(in storage: Allocator): i32
+{
+    var acc = 0;
+    let a = Mk();
+    let b = Mk();
+    let c = Cfg { A: a, N: 0, B: b, M: 0 };
+    let d = take c with { N: c.M, A: Mk() };
+    acc = 42 + d.N;
+    return acc;
+}
