@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G2c review a F1: as capture-view-store-param-destination, the closure invoked through a callee.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: MutableSpan[u8]): i32 { return i32.Truncate(sp.Count()) + 41; }
+func Run(change f: scoped func change()) { f(); }
+func Carry(change out: MutableSpan[u8], change right: MutableSpan[u8])
+{
+    var swap: scoped func change() = [change out, change right] || { out = (change right)[0..1]; };
+    Run(change swap);
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var o = a.AsMutableSpan();
+    var r = b.AsMutableSpan();
+    Carry(change o, change r);
+    b[0] = 7;
+    return Head(o);
+}

@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// Twin of tests/borrow-matrix/g2c/flow-stored-closure-invoked.buk.
+// G2c twin of caller-callback-uninvoked: the stored closure is passed on by Change and called, so destination keeps borrowed.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Call(change f: func change(): usize): usize { return f(); }
+func Save(change destination: Holder, borrowed: Span[u8]): usize
+{
+    var local = Holder { Saved: destination.Saved, Count: 0 };
+    var stored: func change(): usize = || { local = Holder { Saved: borrowed, Count: 1 }; return 0; };
+    let ignored = Call(change stored);
+    destination = local;
+    return 0;
+}
+export func Main(): i32
+{
+    let a: [u8; 3] = [1, 2, 3];
+    var b: [u8; 2] = [4, 5];
+    var holder = Holder { Saved: a.AsSpan(), Count: 0 };
+    let ignored = Save(change holder, b.AsSpan());
+    b = [9, 9];
+    if holder.Saved.Count() == 3 { return 42; }
+    return 1;
+}

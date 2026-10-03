@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g2c/carrier-overwrite-direct-invoke-valid.buk.
+// G2c q01 respelling: the overwritten carrier is invoked directly.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(change f: func change()) { f(); }
+export func Main(): i32
+{
+    var a = [1; 2]; var b = [1; 2];
+    var f: func change() = || { a[0] = 2; };
+    f = || { b[0] = 2; };
+    let s = a.AsSpan();
+    f();
+    return 39 + Head(s) + b[0];
+}

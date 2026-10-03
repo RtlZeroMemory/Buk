@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Thread
 // expect-verdict: reject SEM202
-// known-failure: wrong-diagnostic SEM351 IE-40 open: the closure body's `fail a.AsSpan()` is rejected as a closure escape (SEM351) because a closure's failure cannot state a relation to its captures; not local-value relation inference (triaged by G2a, routed to the coordinator)
+// known-failure: wrong-diagnostic SEM351 IE-40 open, not closure retention (G2c checked): a failure value carrying a borrow has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure), the mechanism of FR-03, queued in G2b (BORROW-FIX-G2B); rejected either way
 // IE-40 (MIR062 before): a Scope's result carries the body's failure; a Span failure
 // into a captured array keeps the array's loan while the outcome's events live.
 module Main;

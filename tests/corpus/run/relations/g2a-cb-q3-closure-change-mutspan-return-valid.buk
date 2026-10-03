@@ -1,15 +1,16 @@
-// The failing form is tests/borrow-matrix/g2a/cb-q3-closure-change-mutspan-return-valid.buk (known-failure, backlog: exact closure retention).
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// Valid neighbour: the exclusive local is re-pointed at a sub-view of the other Change
-// parameter directly, without a closure, and returned.
+// Twin of tests/borrow-matrix/g2a/cb-q3-closure-change-mutspan-return-valid.buk (G2c): the
+// closure re-points `chosen` at a sub-view of its Change capture `right`; the creator names
+// that view, so `chosen` may be returned.
 module Main;
 import Std.Kernel.{Range};
 func Carry(change left: MutableSpan[u8], change right: MutableSpan[u8]): MutableSpan[u8]
 {
     var chosen = (change left)[0..1];
-    chosen = (change right)[0..1];
+    var swap: scoped func change() = [change chosen, change right] || { chosen = (change right)[0..1]; };
+    swap();
     return chosen;
 }
 export func Main(): i32

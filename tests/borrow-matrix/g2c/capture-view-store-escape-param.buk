@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G2c twin of cb-q3: after the closure stores a view of the local array into chosen, the creator stores chosen into its Change parameter, which outlives the array.
+module Main;
+import Std.Kernel.{Range};
+func Carry(change out: MutableSpan[u8])
+{
+    var local: [u8; 4] = [42; 4];
+    var chosen = (change out)[0..1];
+    var swap: scoped func change() = [change chosen, change local] || { chosen = local.AsMutableSpan(); };
+    swap();
+    out = chosen;
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var o = a.AsMutableSpan();
+    Carry(change o);
+    return i32.Truncate(o.Count()) + 38;
+}

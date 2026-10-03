@@ -1,0 +1,30 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// known-failure: wrong-diagnostic SEM351 the closure re-points right and then stores a view of right into chosen: the creator fails closed (SEM351) where SEM202 is the aim; rejected either way
+// G2c review a F2 twin: other is written while chosen is live.
+module Main;
+import Std.Kernel.{Range};
+func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Carry2(change left: MutableSpan[u8], change right: MutableSpan[u8], change other: MutableSpan[u8]): usize
+{
+    var chosen = (change left)[0..1];
+    var swap: scoped func change() = [change chosen, change right, change other] || { right = (change other)[0..4]; chosen = (change right)[0..1]; };
+    swap();
+    Poke(change other);
+    Poke(change chosen);
+    return chosen.Count();
+}
+func Carry(change left: MutableSpan[u8], change right: MutableSpan[u8]): usize
+{
+    var c: [u8; 4] = [42; 4];
+    var o = c.AsMutableSpan();
+    return Carry2(change left, change right, change o);
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var l = a.AsMutableSpan();
+    var r = b.AsMutableSpan();
+    return i32.Truncate(Carry(change l, change r)) + 41;
+}

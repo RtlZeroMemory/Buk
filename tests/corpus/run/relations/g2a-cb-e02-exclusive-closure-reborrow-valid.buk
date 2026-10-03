@@ -1,20 +1,19 @@
-// The failing form is tests/borrow-matrix/g2a/cb-e02-exclusive-closure-reborrow-valid.buk (known-failure, backlog: exact closure retention).
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 39
-// Valid neighbour: an exclusive closure changes a scalar capture while a sub-view of a
-// Change parameter is live; the sub-view is returned.
+// Twin of tests/borrow-matrix/g2a/cb-e02-exclusive-closure-reborrow-valid.buk (R3 review
+// F3, G2c): the closure stores a sub-view of its Change capture `b` into its Change capture
+// `t`; the creator names it as the same view of `b`, so returning `t` relates the result to
+// `a` and `b`.
 module Main;
 import Std.Kernel.{Range};
 func Read(s: MutableSpan[u8]): i32 { return i32.Truncate(s.Count()) + 38; }
 func F(change a: MutableSpan[u8], change b: MutableSpan[u8]): MutableSpan[u8]
 {
     var t = (change a)[0..1];
-    var n: i32 = 0;
-    var sw: scoped func change() = [change n] || { n = 1; };
+    var sw: scoped func change() = [change t, change b] || { t = (change b)[0..1]; };
     sw();
-    if n == 1 { return t; }
-    return (change b)[0..1];
+    return t;
 }
 export func Main(): i32
 {

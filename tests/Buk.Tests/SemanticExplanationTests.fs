@@ -164,16 +164,15 @@ type SemanticExplanationTests() =
             | "local-call-origin"
             | "local-callback-origin"
             | "nested-callback-origin"
-            | "nested-callback-independent"
             | "nested-return-origin"
-            | "nested-return-independent"
             | "callback-index-origin"
+            // Retention inference has no constant-index or store-order precision: these
+            // two keep an upper bound (sound for callers; backlog). The closure-only
+            // independent shapes are exact since G2c (thunk retention contracts) and
+            // retain nothing.
             | "callback-index-independent"
-            | "local-callback-scalar"
-            | "local-uninvoked"
             | "callback-alias"
             | "callback-alias-overwritten"
-            | "callback-alias-scalar"
             // Retention inference does not follow the field overwrite: the published
             // retention is an upper bound (sound for callers; backlog).
             | "local-field-overwritten" -> Some 1

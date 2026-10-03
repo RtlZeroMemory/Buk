@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM351 a view of a captured OWNER (an array captured by reference) stored between captures stays a closure escape: the creator does not name it as a view of the array (BorrowRecovery.creatorNamesView covers views through view captures, G2c)
+// G2c neighbour: the closure stores a shared view of its captured array into its Change capture; the creator reads the view, then writes the array.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(_) => 42, }; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let other: [u8; 2] = [1; 2];
+    var chosen = other.AsSpan();
+    var pick: scoped func change() = [change chosen, a] || { chosen = a.AsSpan(); };
+    pick();
+    let r = Head(chosen);
+    a[0] = 7;
+    return r;
+}

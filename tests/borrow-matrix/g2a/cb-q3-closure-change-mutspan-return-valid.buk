@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM351 the closure's own store of a view of one Change capture into another needs an inferred closure retention (exact closure retention, G2a backlog)
 module Main;
 import Std.Kernel.{Range};
 func Carry(change left: MutableSpan[u8], change right: MutableSpan[u8]): MutableSpan[u8]

@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G2c twin: a closure stores a view of its capture into its own Change invocation parameter, which outlives the environment.
+module Main;
+import Std.Kernel.{Range};
+func Use(change f: func change(change out: MutableSpan[u8]), change out: MutableSpan[u8]) { f(change out); }
+func Carry(change right: MutableSpan[u8], change out: MutableSpan[u8])
+{
+    var swap: func change(change out: MutableSpan[u8]) = [change right] |change out| { out = (change right)[0..1]; };
+    Use(change swap, change out);
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var o = a.AsMutableSpan();
+    var r = b.AsMutableSpan();
+    Carry(change r, change o);
+    return i32.Truncate(o.Count()) + 38;
+}

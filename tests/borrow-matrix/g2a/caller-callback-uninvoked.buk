@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM202 exact closure retention (backlog): a read-only or overwritten closure store publishes an upper-bound retention; base accepts
 // Lost acceptance (review c F3): the storing closure is never invoked.
 module Main;
 view struct Holder { Saved: Span[u8]; Count: usize; }

@@ -1,0 +1,24 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// known-failure: wrong-diagnostic SEM351 the creator rejects returning chosen after the closure stored a view of right into a FIELD of its Change capture: the callback store into a capture field does not reach the creator's result relation (whole-capture stores do, G2c); rejected either way
+// G2c twin of cb-b02: the closure stores a view of right into a field of its Change capture, which the caller keeps while writing the array.
+module Main;
+import Std.Kernel.{Range};
+view struct Pair { S: MutableSpan[u8]; N: usize; }
+func Carry(change left: MutableSpan[u8], change right: MutableSpan[u8]): Pair
+{
+    var chosen = Pair { S: (change left)[0..1], N: 0 };
+    var swap: scoped func change() = [change chosen, change right] || { chosen.S = (change right)[0..1]; };
+    swap();
+    return chosen;
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var l = a.AsMutableSpan();
+    var r = b.AsMutableSpan();
+    let c = Carry(change l, change r);
+    b[0] = 7;
+    return i32.Truncate(c.S.Count()) + 41;
+}

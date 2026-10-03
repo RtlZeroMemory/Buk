@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g2a/caller-callback-scalar-store.buk.
+// Lost acceptance (review c F3): the closure stores a scalar-only change; the caller is valid.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Apply(func change action(): usize): usize { return action(); }
+func Save(change destination: Holder, borrowed: Span[u8]): usize
+{
+    var local = Holder { Saved: destination.Saved, Count: 0 }; Apply(|| { local = Holder { Saved: destination.Saved, Count: borrowed.Count() }; return 0; }); destination = local;
+    return 0;
+}
+export func Main(): i32
+{
+    let a: [u8; 3] = [1, 2, 3];
+    var b: [u8; 2] = [4, 5];
+    var holder = Holder { Saved: a.AsSpan(), Count: 0 };
+    let ignored = Save(change holder, b.AsSpan());
+    b = [9, 9];
+    if holder.Saved.Count() == 3 { return 42; }
+    return 1;
+}

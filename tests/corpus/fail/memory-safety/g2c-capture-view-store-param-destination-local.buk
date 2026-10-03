@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// Twin of tests/borrow-matrix/g2c/capture-view-store-param-destination-local.buk.
+// G2c review a F1: the closure stores a view of a local array's span into the creator's Change parameter (a use after return before the fix).
+module Main;
+import Std.Kernel.{Range};
+func Carry(change out: MutableSpan[u8])
+{
+    var local: [u8; 4] = [9; 4];
+    var lv = local.AsMutableSpan();
+    var swap: scoped func change() = [change out, change lv] || { out = (change lv)[0..1]; };
+    swap();
+}
+func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsSpan().Count()); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var o = a.AsMutableSpan();
+    Carry(change o);
+    let k = Clobber();
+    unsafe "index 0 is within the span" { let x = o.AsPointer().Offset(0).Read(); if x == 42 { return 42; } return 1; }
+}

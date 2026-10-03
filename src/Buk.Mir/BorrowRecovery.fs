@@ -1242,10 +1242,12 @@ module internal BorrowRecovery =
     // captured value. A view whose other operand names a callee value (a local, a call
     // result) cannot move to the caller, and neither can a field view (its receiver is a
     // callee place).
+    // `capturedValue` gives the caller's value of a callee local the view's operand
+    // loads, or None when that local is not a capture.
     let private callerView
         (compilerKnownLoan: MirValue -> 'loan option)
         (calleeGraph: BorrowStoreGraph)
-        (captureMap: Map<LocalId, MirValue>)
+        (capturedValue: LocalId -> MirValue option)
         (origin: MirValue)
         =
         let rec captured (operand: MirValue) =
@@ -1253,7 +1255,7 @@ module internal BorrowRecovery =
             | Some checkedValue, _ -> captured checkedValue
             | None, MirPass(_, _, _, _, nested)
             | None, MirTransfer(_, _, nested) -> captured nested
-            | None, MirLoadLocal local -> Map.tryFind local captureMap
+            | None, MirLoadLocal local -> capturedValue local
             | None, _ -> None
 
         match compilerKnownLoan origin with
@@ -1304,6 +1306,35 @@ module internal BorrowRecovery =
             | MirInvokeFailure _
             | MirAwait _
             | MirScratchAllocator _ -> None
+
+    /// Whether the creator of a closure names a compiler-known view the closure's body
+    /// (`context.Function`) takes: callerView finds it a view of one of the captures,
+    /// with no operand that names a body value. BorrowForwarding leaves such a view,
+    /// stored from one capture into another, to the creator, which issues its loan at
+    /// each invocation (callbackStoredViews, G2c). Only whether the view is named
+    /// matters here, so each capture stands for itself.
+    let internal creatorNamesView (context: BorrowRecoveryFacts) (captures: Set<LocalId>) (view: MirValue) =
+        let graph =
+            graphFor context.Boundary context.FunctionPoints context.Graphs context.Function
+
+        let capturedValue local =
+            if captures.Contains local then
+                Some
+                    { Kind = MirLoadLocal local
+                      Type = view.Type }
+            else
+                None
+
+        callerView (compilerKnownLoan context.Boundary.Calls.Definitions) graph capturedValue view
+        |> Option.isSome
+
+    // What an origin a closure leaves in one of its Change captures names in the body
+    // that invoked it (callbackStores): a capture's value with the origin's path in it,
+    // a compiler-known view of a capture (callerView), or nothing the caller can name.
+    type private CallbackOrigin =
+        | CapturedSource of MirValue * PlaceProjection list
+        | CallerView of MirValue
+        | UnnamedOrigin
 
     let rec private recoverValues
         (context: BorrowRecoveryFacts)
@@ -1544,112 +1575,164 @@ module internal BorrowRecovery =
         mutationPoint
         =
         let context = recovery.Facts
+        let recoveryProblem = context.Problem
+        let pending = recovery.Pending
+
+        let stores =
+            callbackStores
+                context
+                recovery.AllocationBackingOnly
+                recovery.ReportsCall
+                recovery.ActiveFunctions
+                recovery.Graph
+                mutationPoint
+
+        for target, (destination: Place), origins in stores do
+            if destination.Root = local then
+                if Set.contains target recovery.ActiveFunctions then
+                    RecoveryProblem.set recoveryProblem
+                    <| Some "MIR061 recursive callback store origin is not admitted"
+                else
+                    let path = destination.Projections
+
+                    let selected =
+                        if startsWith path selection then
+                            Some(prefix, List.skip path.Length selection)
+                        else
+                            selectedCarrier prefix selection path |> Option.map (fun prefix -> prefix, [])
+
+                    match selected with
+                    | Some(storePrefix, storeSelection) ->
+                        for named, originPrefix, originSelection in origins () do
+                            let selected =
+                                if startsWith originPrefix storeSelection then
+                                    Some(storePrefix, List.skip originPrefix.Length storeSelection)
+                                else
+                                    selectedCarrier storePrefix storeSelection originPrefix
+                                    |> Option.map (fun prefix -> prefix, [])
+
+                            match selected, named with
+                            | None, _ -> ()
+                            | Some(prefix, suffix), CapturedSource(capture, projections) ->
+                                pending.Push(
+                                    capture,
+                                    prefix,
+                                    projections @ originSelection @ suffix,
+                                    Some mutationPoint,
+                                    fallback,
+                                    Set.add (at, local, selection) visiting
+                                )
+                            | Some(prefix, suffix), CallerView view ->
+                                pending.Push(
+                                    view,
+                                    prefix,
+                                    originSelection @ suffix,
+                                    Some mutationPoint,
+                                    fallback,
+                                    Set.add (at, local, selection) visiting
+                                )
+                            // An origin the caller cannot name (a view of a callee-local
+                            // value, or of a capture through a computed operand) fails
+                            // closed as the escape it may be.
+                            | Some _, UnnamedOrigin ->
+                                RecoveryProblem.setRule
+                                    recoveryProblem
+                                    (BorrowRecoveryFacts.violation
+                                        context
+                                        BorrowedResultEscape
+                                        (BorrowRecoveryFacts.locationOf context mutationPoint))
+                                    "MIR061 callback store origin is not admitted"
+                    | None -> ()
+
+    // The Change captures of each closure invoked at a mutation point: the callee, the
+    // invoking body's destination place, and the origins the callee's parameter holds
+    // at each of its exits, named in the invoking body (CallbackOrigin). `origins` runs
+    // the callee's recovery, so a consumer checks recursion before calling it.
+    and private callbackStores
+        (context: BorrowRecoveryFacts)
+        allocationBackingOnly
+        reportsCall
+        activeFunctions
+        (graph: BorrowStoreGraph)
+        mutationPoint
+        =
         let place = place context.Boundary.Calls.Definitions
         let graphFor = graphFor context.Boundary context.FunctionPoints context.Graphs
-        let recoveryProblem = context.Problem
-        let activeFunctions = recovery.ActiveFunctions
-        let pending = recovery.Pending
         let callerView = callerView (compilerKnownLoan context.Boundary.Calls.Definitions)
 
-        for target, captures in recovery.Graph.Environments[mutationPoint] do
-            match Map.tryFind target context.Boundary.Calls.Functions with
-            | Some callee when captures.Length <= callee.Parameters.Length ->
-                let captureMap =
-                    List.zip (List.take captures.Length callee.Parameters) captures
-                    |> List.map (fun (parameter, capture) -> parameter.LocalId, capture)
-                    |> Map.ofList
+        let named calleeGraph (captureMap: Map<LocalId, MirValue>) origin =
+            match place [] origin with
+            | Some source when captureMap.ContainsKey source.Root ->
+                CapturedSource(captureMap[source.Root], source.Projections)
+            | _ ->
+                match callerView calleeGraph (fun local -> Map.tryFind local captureMap) origin with
+                | Some view -> CallerView view
+                | None -> UnnamedOrigin
 
-                let calleeGraph = graphFor callee
+        [ for target, captures in Map.tryFind mutationPoint graph.Environments |> Option.defaultValue [] do
+              match Map.tryFind target context.Boundary.Calls.Functions with
+              | Some callee when captures.Length <= callee.Parameters.Length ->
+                  let parameters = List.take captures.Length callee.Parameters
 
-                for parameter in List.take captures.Length callee.Parameters do
-                    let destination =
-                        match captureMap[parameter.LocalId].Kind with
-                        | MirPass(_, Change, _, _, _) -> place [] captureMap[parameter.LocalId]
-                        | _ -> None
+                  let captureMap =
+                      List.zip parameters captures
+                      |> List.map (fun (parameter, capture) -> parameter.LocalId, capture)
+                      |> Map.ofList
 
-                    match destination with
-                    | Some destination when destination.Root = local ->
-                        if Set.contains target activeFunctions then
-                            RecoveryProblem.set recoveryProblem
-                            <| Some "MIR061 recursive callback store origin is not admitted"
-                        else
-                            let path = destination.Projections
+                  let calleeGraph = graphFor callee
 
-                            let selected =
-                                if startsWith path selection then
-                                    Some(prefix, List.skip path.Length selection)
-                                else
-                                    selectedCarrier prefix selection path |> Option.map (fun prefix -> prefix, [])
+                  for parameter in parameters do
+                      let destination =
+                          match captureMap[parameter.LocalId].Kind with
+                          | MirPass(_, Change, _, _, _) -> place [] captureMap[parameter.LocalId]
+                          | _ -> None
 
-                            match selected with
-                            | Some(storePrefix, storeSelection) ->
-                                for exitPoint in calleeGraph.Exits do
+                      match destination with
+                      | Some destination ->
+                          let origins () =
+                              [ for exitPoint in calleeGraph.Exits do
                                     let value =
                                         { Kind = MirLoadLocal parameter.LocalId
                                           Type = parameter.Type }
 
-                                    let origins =
+                                    for origin, originPrefix, originSelection, _ in
                                         recoverValues
                                             context
-                                            recovery.AllocationBackingOnly
-                                            recovery.ReportsCall
+                                            allocationBackingOnly
+                                            reportsCall
                                             (Set.add target activeFunctions)
                                             calleeGraph
                                             (Some exitPoint)
                                             (Some exitPoint)
-                                            value
+                                            value do
+                                        named calleeGraph captureMap origin, originPrefix, originSelection ]
 
-                                    for origin, originPrefix, originSelection, _ in origins do
-                                        let selected =
-                                            if startsWith originPrefix storeSelection then
-                                                Some(storePrefix, List.skip originPrefix.Length storeSelection)
-                                            else
-                                                selectedCarrier storePrefix storeSelection originPrefix
-                                                |> Option.map (fun prefix -> prefix, [])
-
-                                        match selected with
-                                        | Some(prefix, suffix) ->
-                                            match place [] origin with
-                                            | Some source when captureMap.ContainsKey source.Root ->
-                                                pending.Push(
-                                                    captureMap[source.Root],
-                                                    prefix,
-                                                    source.Projections @ originSelection @ suffix,
-                                                    Some mutationPoint,
-                                                    fallback,
-                                                    Set.add (at, local, selection) visiting
-                                                )
-                                            | _ ->
-                                                match callerView calleeGraph captureMap origin with
-                                                | Some view ->
-                                                    pending.Push(
-                                                        view,
-                                                        prefix,
-                                                        originSelection @ suffix,
-                                                        Some mutationPoint,
-                                                        fallback,
-                                                        Set.add (at, local, selection) visiting
-                                                    )
-                                                | None ->
-                                                    // An origin the caller cannot name (a view
-                                                    // of a callee-local value, or of a capture
-                                                    // through a computed operand) fails closed as
-                                                    // the escape it may be.
-                                                    RecoveryProblem.setRule
-                                                        recoveryProblem
-                                                        (BorrowRecoveryFacts.violation
-                                                            context
-                                                            BorrowedResultEscape
-                                                            (BorrowRecoveryFacts.locationOf context mutationPoint))
-                                                        "MIR061 callback store origin is not admitted"
-                                        | None -> ()
-                            | None -> ()
-                    | _ -> ()
-            | _ -> ()
+                          yield target, destination, origins
+                      | None -> ()
+              | _ -> () ]
 
     /// The borrow values a root carries at one point (recoverValues).
     let internal recoverBorrowValues context reportsCall activeFunctions graph at readPoint root =
         recoverValues context false reportsCall activeFunctions graph at readPoint root
+
+    /// The compiler-known views each closure invoked at a point stores from a capture
+    /// into one of its Change captures (`chosen = (change right)[0..1]`), named in the
+    /// invoking body: the destination place, the view, and its prefix and selection in
+    /// the stored value (callbackStores). BorrowIssue issues their loans there (G2c).
+    let internal callbackStoredViews context reportsCall (graph: BorrowStoreGraph) point =
+        let activeFunctions = Set.singleton context.Function.FunctionId
+
+        [ for target, destination, origins in callbackStores context false reportsCall activeFunctions graph point do
+              if not (Set.contains target activeFunctions) then
+                  for named, prefix, selection in origins () do
+                      match named with
+                      | CallerView view -> yield destination, view, prefix, selection
+                      // A captured value the closure stores keeps the loans it carries
+                      // (BorrowForwarding.forwardInvokedCaptures); an origin the invoking
+                      // body cannot name is rejected where the destination is read
+                      // (recoverCallbackStores).
+                      | CapturedSource _
+                      | UnnamedOrigin -> () ]
 
     /// The allocation backing a root carries: as recoverBorrowValues, and an undescribed
     /// call's result is also followed into its allocation-backed arguments (G10B).

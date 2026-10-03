@@ -1,0 +1,23 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// Twin of tests/borrow-matrix/g2c/capture-view-store-param-destination.buk.
+// G2c review a F1: the closure stores a view of right into its capture out, a Change parameter of the creator; the creator fails closed as for the direct store `out = (change right)[0..1]` (SEM351). It ran 7 (aliasing) before the fix.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: MutableSpan[u8]): i32 { unsafe "index 0 is within the span" { let x = sp.AsPointer().Offset(0).Read(); if x == 7 { return 7; } return 42; } }
+func Carry(change out: MutableSpan[u8], change right: MutableSpan[u8])
+{
+    var swap: scoped func change() = [change out, change right] || { out = (change right)[0..1]; };
+    swap();
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var o = a.AsMutableSpan();
+    var r = b.AsMutableSpan();
+    Carry(change o, change r);
+    b[0] = 7;
+    return Head(o);
+}

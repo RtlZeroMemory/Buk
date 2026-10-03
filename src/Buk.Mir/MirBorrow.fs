@@ -142,6 +142,7 @@ module internal MirBorrow =
           AllocationBackingLoans = HashSet<LoanId>()
           CarrierGuardIds = HashSet<LoanId>()
           HeldTokenLoans = HashSet<LoanId>()
+          CaptureLoans = HashSet<LoanId>()
           RawPointerLoans = HashSet<LoanId>()
           SourceGuards = HashSet<LoanId>()
           UnprovenIndexSources = ResizeArray<Place>()

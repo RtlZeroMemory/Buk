@@ -1,0 +1,16 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2c twin of q01: s borrows a before the overwrite, and the first closure runs while s is live.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(change f: func change()) { f(); }
+export func Main(): i32
+{
+    var a = [1; 2]; var b = [1; 2];
+    var f: func change() = || { a[0] = 2; };
+    let s = a.AsSpan();
+    f();
+    f = || { b[0] = 2; };
+    Run(change f);
+    return 39 + Head(s) + b[0];
+}

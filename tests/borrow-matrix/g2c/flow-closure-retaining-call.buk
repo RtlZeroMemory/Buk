@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2c twin: the closure body stores borrowed through a retaining call, so its thunk contract retains it.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Apply(func change action(): usize): usize { return action(); }
+func Keep(change slot: Holder, saved: Span[u8]) { slot = Holder { Saved: saved, Count: 1 }; }
+func Save(change destination: Holder, borrowed: Span[u8]): usize
+{
+    var local = Holder { Saved: destination.Saved, Count: 0 }; let ignored = Apply(|| { Keep(change local, borrowed); return 0; }); destination = local;
+    return 0;
+}export func Main(): i32
+{
+    let a: [u8; 3] = [1, 2, 3];
+    var b: [u8; 2] = [4, 5];
+    var holder = Holder { Saved: a.AsSpan(), Count: 0 };
+    let ignored = Save(change holder, b.AsSpan());
+    b = [9, 9];
+    if holder.Saved.Count() == 3 { return 42; }
+    return 1;
+}

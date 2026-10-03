@@ -225,6 +225,10 @@ module internal BorrowModel =
           AllocationBackingLoans: HashSet<LoanId>
           CarrierGuardIds: HashSet<LoanId>
           HeldTokenLoans: HashSet<LoanId>
+          // A closure's capture loans (BA2): they guard the captured places while the
+          // carrier holds that closure, so a whole store of their one carrier ends
+          // them like a view's loans (G2c, a closure carrier overwritten).
+          CaptureLoans: HashSet<LoanId>
           // Loans a raw pointer's creation issued. A raw pointer's provenance is the unsafe
           // code's obligation beyond the carriers that can hold one (MirFacts
           // borrowReachableTypes): collections, owners and claims do not carry them.

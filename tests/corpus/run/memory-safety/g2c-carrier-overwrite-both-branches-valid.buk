@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g2c/carrier-overwrite-both-branches-valid.buk.
+// G2c neighbour of q01: every path overwrites the carrier before s borrows a.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(change f: func change()) { f(); }
+func Pick(): bool { return false; }
+export func Main(): i32
+{
+    var a = [1; 2]; var b = [1; 2];
+    var f: func change() = || { a[0] = 2; };
+    if Pick() { f = || { b[0] = 2; }; } else { f = || { b[0] = 2; }; }
+    let s = a.AsSpan();
+    Run(change f);
+    return 39 + Head(s) + b[0];
+}

@@ -182,6 +182,14 @@ module internal BorrowIssue =
             | Some source -> viewedPlace origins (Set.add target.Root visited) source
             | None -> target
 
+    // Where a call that ends a block has completed: the entry of each successor block.
+    let private continuations (recovery: BorrowRecoveryFacts) terminator =
+        MirTerminator.blockSuccessors terminator
+        |> List.choose (fun target ->
+            match recovery.PointIds.TryGetValue((target, 0)) with
+            | true, point -> Some point
+            | _ -> None)
+
     // Every retention of one body's calls (CARRIED-LOAN-CONTAINERS-001): a target
     // argument whose type can hold a borrow or a callable keeps each source argument
     // that can hold one, or an allocator argument, whose scratch block's storage the
@@ -210,12 +218,7 @@ module internal BorrowIssue =
             |> Seq.map (fun block -> recovery.PointIds[(block.Id, block.Instructions.Length)], block.Terminator)
             |> Map.ofSeq
 
-        let continuations terminator =
-            MirTerminator.blockSuccessors terminator
-            |> List.choose (fun target ->
-                match recovery.PointIds.TryGetValue((target, 0)) with
-                | true, point -> Some point
-                | _ -> None)
+        let continuations = continuations recovery
 
         // The place a Change argument names: its boundary place, or for an element
         // reached through a checked index, the indexed array (a covering place).
@@ -880,6 +883,7 @@ module internal BorrowIssue =
         // This guards the captured place itself. Existing backing
         // relations are forwarded separately (forwardLoans).
         carrierGuardIds.Add loan |> ignore
+        state.CaptureLoans.Add loan |> ignore
 
         issues.Add(
             { Loan = loan
@@ -1765,6 +1769,71 @@ module internal BorrowIssue =
         for recoveredValue in recoveredValues do
             issueCallResultLoans context pointId afterPoint storedIn recoveredValue
 
+    // A closure invoked here that stores a compiler-known view of one capture into a
+    // Change capture (`chosen = (change right)[0..1]`) takes that view for the
+    // destination as if this body had stored it (BorrowRecovery.callbackStoredViews):
+    // the destination carries the view's loans from where the invocation completes on
+    // (G2c). A later invocation need not store again, so the destination is a retained
+    // carrier and no store of the invocation ends them.
+    let private issueCallbackStoredViews (context: LoanIssueContext) pointId afterPoint =
+        let recovery = context.Recovery
+        let resolvedCall = resolvedCall context.Origins
+        let graphFor = graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs
+
+        let borrowingCall value =
+            resolvedCall value |> Option.exists borrowsResult
+
+        match callbackStoredViews recovery borrowingCall (graphFor recovery.Function) pointId with
+        | [] -> ()
+        | stores ->
+            let issuePoints =
+                match afterPoint with
+                | Some point -> [ point ]
+                | None ->
+                    context.Origins.Blocks
+                    |> Map.values
+                    |> Seq.tryFind (fun block -> recovery.PointIds[(block.Id, block.Instructions.Length)] = pointId)
+                    |> Option.map (fun block -> continuations recovery block.Terminator)
+                    |> Option.defaultValue []
+
+            let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+            let destinations =
+                stores
+                |> List.map (fun (destination, _, _, _) -> destination.Root)
+                |> Set.ofList
+
+            let parameter local =
+                recovery.Function.Parameters
+                |> List.exists (fun parameter -> parameter.LocalId = local)
+
+            let viewOfDestination view =
+                compilerKnownLoan typeDefinitions view
+                |> Option.bind (fun (operand, _, _) -> place typeDefinitions [] operand)
+                |> Option.exists (fun source -> destinations.Contains source.Root)
+
+            for destination, view, prefix, selection in stores do
+                // A destination that outlives this body (a parameter) escapes the view, as
+                // the same store written here directly does; a view of a capture the same
+                // invocation re-points has no loan this body can order. Both fail closed.
+                if parameter destination.Root || viewOfDestination view then
+                    RecoveryProblem.setRule
+                        recovery.Problem
+                        (BorrowRecoveryFacts.violation
+                            recovery
+                            BorrowedResultEscape
+                            (BorrowRecoveryFacts.locationOf recovery pointId))
+                        "MIR061 callback store of a captured view is not admitted"
+                else
+                    for issuePoint in issuePoints do
+                        issueCompilerKnownLoans
+                            context
+                            pointId
+                            (Some issuePoint)
+                            (RetainedInto destination)
+                            false
+                            (view, prefix, selection, RootOrigin)
+
     // A loan re-issued at an alias store and the loan its origin issued at the
     // defining store are one authority: they may coexist. So are the loans one
     // store issues for several carriers of one loaded origin (copies of a raw
@@ -1821,6 +1890,8 @@ module internal BorrowIssue =
         let context = loanIssueContext origins recovery state backingClaimByLocal
 
         for pointId, afterPoint, instruction, _ in entries do
+            issueCallbackStoredViews context pointId afterPoint
+
             match instruction with
             | Some(MirSnapshotLocal(local, value))
             | Some(MirStoreLocal(local, value)) ->

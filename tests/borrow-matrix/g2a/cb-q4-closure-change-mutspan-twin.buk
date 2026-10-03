@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
-// known-failure: wrong-diagnostic SEM351 the closure's own store of a view of one Change capture into another needs an inferred closure retention (exact closure retention, G2a backlog); rejected either way
 module Main;
 import Std.Kernel.{Range};
 func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

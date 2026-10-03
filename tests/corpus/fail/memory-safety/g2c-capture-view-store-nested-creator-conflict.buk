@@ -1,0 +1,26 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// Twin of tests/borrow-matrix/g2c/capture-view-store-nested-creator-conflict.buk.
+// G2c twin of cb-q3: the closure that stores a view of right into chosen is invoked through a callee; the creator then writes right while chosen is live.
+module Main;
+import Std.Kernel.{Range};
+func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Run(change f: scoped func change()) { f(); }
+func Carry(change left: MutableSpan[u8], change right: MutableSpan[u8]): usize
+{
+    var chosen = (change left)[0..1];
+    var swap: scoped func change() = [change chosen, change right] || { chosen = (change right)[0..1]; };
+    Run(change swap);
+    Poke(change right);
+    Poke(change chosen);
+    return chosen.Count();
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [42; 4];
+    var l = a.AsMutableSpan();
+    var r = b.AsMutableSpan();
+    return i32.Truncate(Carry(change l, change r)) + 41;
+}

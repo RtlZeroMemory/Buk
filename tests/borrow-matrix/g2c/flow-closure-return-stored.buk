@@ -1,0 +1,23 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2c twin (return consumer): the closure returns its capture borrowed, and the result is stored into local, so destination keeps borrowed.
+module Main;
+view struct Holder { Saved: Span[u8]; Count: usize; }
+func Get(func action(): Span[u8]): Span[u8] { return action(); }
+func Save(change destination: Holder, borrowed: Span[u8]): usize
+{
+    var local = Holder { Saved: destination.Saved, Count: 0 };
+    local = Holder { Saved: Get(|| { return borrowed; }), Count: 1 };
+    destination = local;
+    return 0;
+}
+export func Main(): i32
+{
+    let a: [u8; 3] = [1, 2, 3];
+    var b: [u8; 2] = [4, 5];
+    var holder = Holder { Saved: a.AsSpan(), Count: 0 };
+    let ignored = Save(change holder, b.AsSpan());
+    b = [9, 9];
+    if holder.Saved.Count() == 3 { return 42; }
+    return 1;
+}

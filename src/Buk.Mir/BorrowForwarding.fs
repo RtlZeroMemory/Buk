@@ -904,9 +904,13 @@ module internal BorrowForwarding =
                     { source with
                         Projections = source.Projections @ selection }))
 
-        let capturedTogether (source: Place) =
+        let closureCapturesOfThis =
             Map.tryFind function'.FunctionId closureCaptures
-            |> Option.exists (fun captures -> captures.Contains target && captures.Contains source.Root)
+            |> Option.defaultValue Set.empty
+
+        let capturedTogether (source: Place) =
+            closureCapturesOfThis.Contains target
+            && closureCapturesOfThis.Contains source.Root
 
         let storesIncomingBorrow =
             storedPlaces true @ storedPlaces false
@@ -916,6 +920,11 @@ module internal BorrowForwarding =
                 && viewPlace source
                 && not (retainedSource target source))
 
+        // A closure's view through one view capture stored into another capture stays
+        // in the creating frame: the creator names it as the same view of the captured
+        // value, issues its loan at each invocation (BorrowRecovery.callbackStoredViews)
+        // and checks where it flows from there. A view of a captured owner (an array
+        // captured by reference) is not named that way, so it stays an escape here.
         let storesDirectBorrow =
             storedValues
             |> List.exists (fun (nested, prefix, selection, _) ->
@@ -926,7 +935,11 @@ module internal BorrowForwarding =
                      |> Option.isSome)
                     && not (
                         place [] operand
-                        |> Option.exists (fun source -> referentPlace source && retainedSource target source)
+                        |> Option.exists (fun source ->
+                            referentPlace source
+                            && (capturedTogether source
+                                && creatorNamesView recovery closureCapturesOfThis nested
+                                || retainedSource target source))
                     )
                 | None ->
                     match nested.Kind with

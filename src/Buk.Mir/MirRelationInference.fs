@@ -213,53 +213,132 @@ module internal MirRelationInference =
               yield! MirTerminator.blockValues block.Terminator |> List.collect passed ]
         |> List.distinct
 
-    // Retention flows (CARRIED-LOAN-CONTAINERS-001, BA8): the values a body stores into
-    // a local other than by the local's whole stores, as (root local, stored value):
-    // field stores, container mutators (MirFacts.mutatorRetention), calls whose
-    // contract retains an argument into another (RelationDescriptor.retentions), and the
-    // captures a closure or a deferred block holds by Change, which its body may store
-    // into each other. `canHold` says whether a type's values can carry what a flow
-    // moves; a capture flows only between captures whose types can.
-    let private partialRetentionFlows
-        (builtins: BuiltinTypes)
+    // A call's retentions as flows (root local of the target argument, source argument).
+    let private callFlows (signature: BoundarySignature, relations, arguments: MirValue list) =
+        RelationDescriptor.retentions signature relations
+        |> List.choose (fun (target, source) ->
+            Option.map2
+                (fun targetArgument sourceArgument ->
+                    rootLocal targetArgument |> Option.map (fun local -> local, sourceArgument))
+                (BoundarySignature.item signature.HasReceiver target arguments)
+                (BoundarySignature.item signature.HasReceiver source arguments)
+            |> Option.flatten)
+
+    // A body may store any of its captures into a capture it holds by Change, so each
+    // Change capture's root local receives every other capture (of those `sources`
+    // admits) that can carry a flow.
+    let private captureFlows
+        (canHold: TypeId -> bool)
+        sources
+        (captures: (LocalId option * PassingMode * MirValue) list)
+        =
+        [ for target, mode, targetValue in captures do
+              match target, mode with
+              | Some local, Change when canHold targetValue.Type ->
+                  for source, sourceMode, value in captures do
+                      if source <> Some local && canHold value.Type && sources sourceMode value then
+                          yield local, value
+              | _ -> () ]
+
+    // A closure's body may store a capture into a capture it holds by Change
+    // (`[change chosen, right] || { chosen = right; }`). Its thunk's retention contract
+    // states exactly which Take and Look captures it keeps (G2c), read as a call of the
+    // thunk with the captures as its leading arguments; a retention from or into an
+    // invocation parameter is the callable's boundary, read where the callable is
+    // called. A capture no retention can name (BA8: a Change capture, a Look write
+    // token) keeps the upper bound (each Change capture receives it), as does every
+    // capture of a thunk without a contract to read.
+    let private closureFlows
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (canHold: TypeId -> bool)
         resolveCall
-        (function': MirFunction)
+        (value: MirValue)
         =
-        let callFlows (signature: BoundarySignature, relations, arguments: MirValue list) =
-            RelationDescriptor.retentions signature relations
-            |> List.choose (fun (target, source) ->
-                Option.map2
-                    (fun targetArgument sourceArgument ->
-                        rootLocal targetArgument |> Option.map (fun local -> local, sourceArgument))
-                    (BoundarySignature.item signature.HasReceiver target arguments)
-                    (BoundarySignature.item signature.HasReceiver source arguments)
-                |> Option.flatten)
+        let unstatable mode (value: MirValue) =
+            mode = Change
+            || (mode = Look && MirParameterPassing.writeToken typeDefinitions value.Type)
 
-        let rec callValues (value: MirValue) =
-            value :: (MirValue.children value |> List.collect callValues)
+        match value.Kind with
+        | MirClosedThunk(thunk, captures, _, _, _) ->
+            let captured = List.map snd captures
 
-        let elementRoot = elementRootOf typeDefinitions function'
+            let modes =
+                captured
+                |> List.map (fun captured -> rootLocal captured, BorrowForms.passingMode captured, captured)
 
-        // A closure's body may store any of its captures into a capture it holds by
-        // Change (`[change chosen, right] || { chosen = right; }`), so each Change
-        // capture's root local receives every other capture that can carry a flow.
-        let captureFlows (captures: (LocalId option * PassingMode * MirValue) list) =
-            [ for target, mode, targetValue in captures do
-                  match target, mode with
-                  | Some local, Change when canHold targetValue.Type ->
-                      for source, _, value in captures do
-                          if source <> Some local && canHold value.Type then
-                              yield local, value
-                  | _ -> () ]
+            match
+                resolveCall
+                    { value with
+                        Kind = MirCall(thunk, captured) }
+            with
+            | Some(signature, _, relations, arguments, _) ->
+                callFlows (signature, relations, arguments)
+                @ captureFlows canHold unstatable modes
+            | None -> captureFlows canHold (fun _ _ -> true) modes
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> []
 
-        let closureFlows (value: MirValue) =
+    let rec private callValues (value: MirValue) =
+        value :: (MirValue.children value |> List.collect callValues)
+
+    // The closure literals a body stores (directly or through a transfer) only into a
+    // local that nothing reads: never called, so their bodies store nothing, and an
+    // uninvoked callback retains only what it captured (G2c). Every other closure may
+    // be called (read, passed, captured by a deferred block). A local is read when any
+    // value or deferred capture names it as its root.
+    let private uncalledClosures (function': MirFunction) =
+        let readLocals =
+            [ for block in function'.Blocks do
+                  for instruction in block.Instructions do
+                      yield!
+                          MirInstruction.values instruction
+                          |> List.collect callValues
+                          |> List.choose rootLocal
+
+                      yield! deferredCaptures instruction |> List.map (fun (local, _, _, _) -> local)
+
+                  yield!
+                      MirTerminator.blockValues block.Terminator
+                      |> List.collect callValues
+                      |> List.choose rootLocal ]
+            |> Set.ofList
+
+        let rec closureLiteral (value: MirValue) =
             match value.Kind with
-            | MirClosedThunk(_, captures, _, _, _) ->
-                captures
-                |> List.map (fun (_, captured) -> rootLocal captured, BorrowForms.passingMode captured, captured)
-                |> captureFlows
+            | MirTransfer(_, _, nested) -> closureLiteral nested
+            | MirClosedThunk _ -> [ value ]
             | MirConstantParameter _
             | MirScalarConstantRecipe _
             | MirInt32Constant _
@@ -271,7 +350,6 @@ module internal MirRelationInference =
             | MirLoadLocal _
             | MirFunctionAddress _
             | MirInterfaceMethodAddress _
-            | MirTransfer _
             | MirPass _
             | MirCall _
             | MirCallableCall _
@@ -294,6 +372,31 @@ module internal MirRelationInference =
             | MirInvokeFailure _
             | MirAwait _
             | MirScratchAllocator _ -> []
+
+        [ for block in function'.Blocks do
+              for instruction in block.Instructions do
+                  match MirInstruction.wholeDefinition instruction with
+                  | Some(local, stored) when not (readLocals.Contains local) -> yield! closureLiteral stored
+                  | Some _
+                  | None -> () ]
+
+    // Retention flows (CARRIED-LOAN-CONTAINERS-001, BA8): the values a body stores into
+    // a local other than by the local's whole stores, as (root local, stored value):
+    // field stores, container mutators (MirFacts.mutatorRetention), calls whose
+    // contract retains an argument into another (RelationDescriptor.retentions), and the
+    // captures a closure or a deferred block holds by Change, which its body may store
+    // into each other. `canHold` says whether a type's values can carry what a flow
+    // moves; a capture flows only between captures whose types can.
+    let private partialRetentionFlows
+        (builtins: BuiltinTypes)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (canHold: TypeId -> bool)
+        resolveCall
+        (function': MirFunction)
+        =
+        let elementRoot = elementRootOf typeDefinitions function'
+        let closureFlows = closureFlows typeDefinitions canHold resolveCall
+        let uncalled = uncalledClosures function'
 
         [ for block in function'.Blocks do
               for instruction in block.Instructions do
@@ -320,10 +423,16 @@ module internal MirRelationInference =
                           mode,
                           { Kind = MirLoadLocal local
                             Type = typeId })
-                      |> captureFlows
+                      |> captureFlows canHold (fun _ _ -> true)
 
                   for value in MirInstruction.values instruction |> List.collect callValues do
-                      yield! closureFlows value
+                      if
+                          not (
+                              uncalled
+                              |> List.exists (fun closure -> LanguagePrimitives.PhysicalEquality closure value)
+                          )
+                      then
+                          yield! closureFlows value
 
                       match resolveCall value with
                       | Some(signature, _, relations, arguments, _) ->

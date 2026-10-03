@@ -1,8 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351 @ 12:73
-// Rejected (correct verdict). The closure's own store of one Change capture into another
-// reports SEM351 until exact closure retention lands (G2a backlog); SEM202 is the aim.
+// expect-error: SEM202
+// Twin of tests/borrow-matrix/g2a/cb-q4-closure-change-mutspan-twin.buk (G2c): `Carry`'s
+// result may be the closure's sub-view of `right`, so the caller's exclusive use of `r`
+// while `c` is live is the conflict (SEM202, no longer SEM351).
 module Main;
 import Std.Kernel.{Range};
 func Poke(change s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
