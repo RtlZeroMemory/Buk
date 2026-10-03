@@ -75,7 +75,11 @@ type internal BodyBindingState =
       // flow facts are partial (see BindingModel.statementMayDiverge).
       mutable IncompleteFlow: bool
       DeferredThunks: ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>
-      NestedTargets: HashSet<FunctionId> }
+      NestedTargets: HashSet<FunctionId>
+      // BA10 exclusive aliases: pattern bindings out of a field of a var or Change holder.
+      // Each is stored as a MutView of the payload (the field's exclusive loan) and named
+      // in source as the payload place itself.
+      FieldAliases: HashSet<LocalId> }
 
 // BodyState operations advance only the supplied body's SemanticContext. The
 // driver still merges that cursor around declaration demands and nested bodies.
@@ -116,7 +120,8 @@ module internal BodyState =
           Cascades = HashSet<Diagnostic>(HashIdentity.Reference)
           IncompleteFlow = false
           DeferredThunks = ResizeArray<BoundFunction * SemanticGenericParameter list * FunctionHeader>()
-          NestedTargets = HashSet<FunctionId>() }
+          NestedTargets = HashSet<FunctionId>()
+          FieldAliases = HashSet<LocalId>() }
 
     let constantScope (bodyState: BodyBindingState) =
         let constants =

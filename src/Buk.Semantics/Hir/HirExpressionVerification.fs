@@ -1066,7 +1066,8 @@ module internal HirExpressionVerification =
                 | _ -> verifyExpression locals passed
             | Look, HirUnary(HirViewRead, operand) ->
                 match Map.tryFind operand.Type typeDefinitions with
-                | Some { Kind = HirView payload } when payload = expectedType -> verifyExpression locals operand
+                | Some { Kind = HirView payload }
+                | Some { Kind = HirMutView payload } when payload = expectedType -> verifyExpression locals operand
                 | _ -> verifyExpression locals passed
             | _ -> verifyExpression locals passed
 

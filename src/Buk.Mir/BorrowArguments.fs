@@ -324,7 +324,7 @@ module internal BorrowArguments =
                 |> Option.map component'
                 |> Option.defaultValue []
             | None ->
-                if lendsHeldWriteToken typeDefinitions value then
+                if lendsHeldWriteToken typeDefinitions false value then
                     context.Place [] value
                     |> Option.map (fun source -> [ source, ExclusiveAuthority ])
                     |> Option.defaultWith (fun () -> created value)
