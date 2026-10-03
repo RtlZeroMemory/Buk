@@ -3061,14 +3061,33 @@ module internal DeclarationCompletion =
 
     // A type parameter has no declaration here: its obligation is checked at instantiation.
     and isMustDrop (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
-        (isMustDropUnder state bindInitializer) Set.empty typeId
+        (isMustDropUnder state bindInitializer) (fun _ -> false) typeId
 
-    // MustDrop where the type parameters in `mustDropParameters` (the `requires T: MustDrop`
-    // subjects in scope, decision BF-G3) are MustDrop roots and every other one has none.
+    // The type parameters a constraint scope permits to carry a cleanup obligation (decision
+    // BF-G3): its `requires T: MustDrop` subjects; the type parameters an interface fixes for
+    // its own scope (ruling A: Self, the interface parameters and the associated slots of a
+    // default template, which the conformance supplies); and the associated types of either
+    // (ruling B: `I.Item` of a bounded `I`). Inside the scope they are MustDrop roots.
+    and mustDropScope (state: State) (constraints: SemanticConstraint seq) =
+        let subjects = GenericBounds.mustDropSubjects constraints
+        let applications = DeclarationIndex.applicationsById state.SourceApplications
+
+        let rec permitted typeId =
+            subjects.Contains typeId
+            || InterfaceBinding.isOwnerTypeId state.InterfaceCompletions typeId
+            || (match applications.TryGetValue typeId with
+                | true, { Template = AssociatedTemplate _
+                          Arguments = subject :: _ } -> permitted subject
+                | _ -> false)
+
+        permitted
+
+    // MustDrop where the type parameters `inScope` admits (see `mustDropScope`) are MustDrop
+    // roots and every other one has none.
     and isMustDropUnder
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
-        (mustDropParameters: Set<TypeId>)
+        (inScope: TypeId -> bool)
         typeId
         =
         OwnershipObligations.requiresCleanup
@@ -3076,7 +3095,7 @@ module internal DeclarationCompletion =
             (OwnershipObligations.isCopyScalar state.Builtins)
             (fun typeId ->
                 match SemanticTypeCatalog.tryFixedArray state.TypeCatalog typeId with
-                | _ when mustDropParameters.Contains typeId -> Some OwnershipObligations.mustDropParameterShape
+                | _ when inScope typeId -> Some OwnershipObligations.mustDropParameterShape
                 | Some array -> Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
                 | None ->
                     (match (findDefinition state bindInitializer) typeId with
@@ -4477,29 +4496,55 @@ module internal DeclarationCompletion =
                     )
                 | None ->
                     match
-                        (unpermittedObligationArgument state bindInitializer) availableConstraints template arguments
+                        (unpermittedObligationArgument state bindInitializer)
+                            availableConstraints
+                            template
+                            substitution
+                            arguments
                     with
-                    | Some(parameter, _) ->
+                    | Some parameter ->
                         Error(FunctionApplications.unpermittedObligationProblem state.Tree template useRange parameter)
                     | None -> Ok substitution
 
-    // The first generic argument with a cleanup obligation whose parameter does not declare
-    // `requires T: MustDrop` (decision BF-G3). Read from the signature at every application;
-    // a caller's own MustDrop-bounded parameter carries an obligation, an unbounded one none.
+    // The first generic parameter outside the template's MustDrop scope whose argument, or an
+    // associated type of it that the template's constraints name (ruling B: `I.Item` of an
+    // unbounded `I`), carries a cleanup obligation (decision BF-G3). Read from the signature at
+    // every application; the caller's own MustDrop scope carries an obligation.
     and unpermittedObligationArgument
         (state: State)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
         availableConstraints
         (template: FunctionHeader)
+        substitution
         arguments
         =
-        let permitted = GenericBounds.mustDropSubjects template.Constraints
-        let callerBounded = GenericBounds.mustDropSubjects availableConstraints
+        let permitted = (mustDropScope state) template.Constraints
+        let carries = (isMustDropUnder state bindInitializer) ((mustDropScope state) availableConstraints)
+
+        let associatedArguments (parameter: SemanticGenericParameter) argument =
+            template.Constraints
+            |> List.filter (fun constraint' -> constraint'.Subject = parameter.TypeId)
+            |> List.collect (fun constraint' ->
+                let interfaceArguments =
+                    constraint'.Arguments |> List.map ((substituteType state) substitution Set.empty)
+
+                InterfaceBinding.associatedTypesForConstraint state.InterfaceCompletions constraint'.InterfaceId
+                |> Option.orElseWith (fun () ->
+                    Map.tryFind constraint'.InterfaceId (InterfaceBinding.definitions state.InterfaceCompletions)
+                    |> Option.map _.AssociatedTypes)
+                |> Option.defaultValue []
+                |> List.map (fun (_, slot, _) ->
+                    (requestApplicationCore state) (AssociatedTemplate slot) (argument :: interfaceArguments)))
 
         List.zip template.GenericParameters arguments
-        |> List.tryFind (fun (parameter: SemanticGenericParameter, argument) ->
-            not (permitted.Contains parameter.TypeId)
-            && (isMustDropUnder state bindInitializer) callerBounded argument)
+        |> List.tryPick (fun (parameter: SemanticGenericParameter, argument) ->
+            if
+                not (permitted parameter.TypeId)
+                && (carries argument || associatedArguments parameter argument |> List.exists carries)
+            then
+                Some parameter
+            else
+                None)
 
     and requestFunctionApplicationWithConstraints
         (state: State)

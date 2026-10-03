@@ -271,6 +271,7 @@ func CollectAddItem[T](
     change items: List[T],
     take item: T,
 ): bool
+    requires T: MustDrop
 {
     items.AddReserved(take item);
     return true;
@@ -280,7 +281,7 @@ func CollectStep[I, Error](
     change iterator: I,
     change items: List[I.Item],
 ): bool fails Error
-    requires I: Iterator, Error: From[I.Error]
+    requires I: Iterator + MustDrop, Error: From[I.Error]
 {
     return match (await I.Next(change iterator))
     {
@@ -294,7 +295,7 @@ func CollectIntoList[I, Error, D](
     using discharge: D,
     in storage: Allocator,
 ): List[I.Item] fails Error
-    requires I: Iterator, D: Discharge[I.Item], Error: From[I.Error], Error: From[AllocError]
+    requires I: Iterator + MustDrop, D: Discharge[I.Item], Error: From[I.Error], Error: From[AllocError]
 {
     var items = List[I.Item].Create(0, discharge: discharge);
     var more = true;

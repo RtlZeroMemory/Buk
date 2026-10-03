@@ -1270,10 +1270,12 @@ module internal BodyBinding =
                     | None -> value
 
             // MustDrop and owned disposition (MustDrop or StorageReclaim) are distinct questions
-            // over one catalog shape. A `requires T: MustDrop` parameter is a MustDrop root here
-            // (decision BF-G3); an unbounded one admits only arguments with no cleanup
-            // obligation, which every call checks from the signature.
-            let mustDropParameters = GenericBounds.mustDropSubjects header.Constraints
+            // over one catalog shape. A type parameter in the MustDrop scope (`requires T:
+            // MustDrop`, a default template's Self, interface parameters and associated slots,
+            // and the associated types of these) is a MustDrop root here (decision BF-G3); any
+            // other one admits only arguments with no cleanup obligation, which every call
+            // checks from the signature.
+            let inMustDropScope = DeclarationCompletion.mustDropScope declarationState header.Constraints
 
             let genericParameters = header.GenericParameters |> List.map _.TypeId |> Set.ofList
 
@@ -1283,17 +1285,21 @@ module internal BodyBinding =
                     (OwnershipObligations.isCopyScalar builtins)
                     (fun typeId ->
                         match bodyTryFixedArray typeId with
-                        | _ when mustDropParameters.Contains typeId -> Some OwnershipObligations.mustDropParameterShape
+                        | _ when inMustDropScope typeId -> Some OwnershipObligations.mustDropParameterShape
                         | Some array ->
                             Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
                         | None ->
                             tryDefinition typeId
-                            |> Option.map (
-                                if includeStorage then
-                                    OwnershipObligations.semanticOwnedDispositionShape
-                                else
-                                    OwnershipObligations.semanticCleanupShape
-                            ))
+                            |> Option.map (fun definition ->
+                                match definition.Kind with
+                                // Every List carries a discharge policy (a generic payload is
+                                // never default-noop), so reclaiming a List of a MustDrop-scope
+                                // payload discharges each remaining item at instantiation, as
+                                // `Iterator.Collect`'s list on a failure edge (BF-G3, ruling A).
+                                | ListType payload when not includeStorage && inMustDropScope payload ->
+                                    CleanupAggregate(false, [])
+                                | _ when includeStorage -> OwnershipObligations.semanticOwnedDispositionShape definition
+                                | _ -> OwnershipObligations.semanticCleanupShape definition))
                     typeId
 
             let isMustDrop typeId = requiresOwnedDisposition false typeId

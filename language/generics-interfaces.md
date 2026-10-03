@@ -86,6 +86,27 @@ arguments' obligations structurally, so the functions that dispose of it are
 the ones checked. `Shared[X]` and `Weak[X]` are MustDrop ownership claims, so an
 unbounded parameter rejects them too.
 
+Two scope rules complete the bound (coordinator rulings within BF-G3,
+2026-10-03):
+- **Interface default bodies.** In a default body, `Self`, the interface's own
+  type parameters and its associated slots (`Self.Item`) are implicitly
+  bounded: the conformance supplies them, so the call check does not apply to
+  them (nor to the same parameters of an interface slot call such as
+  `I.Next(change it)`), and the default template is checked strictly with them
+  as MustDrop roots (SEM166, SEM167, SEM170, MP1). The default header carries no
+  constraint row for this; the scope is a fact of the interface. A `List` whose
+  payload is such a parameter (or any bounded parameter) is no MustDrop owner
+  in the template: every `List` carries a discharge policy (a generic payload
+  is never default-noop), so its reclaim discharges each remaining item at
+  instantiation. `Box[T]` and `Shared[T]` of a bounded `T` stay rejected.
+- **Associated types.** The associated types of an unbounded parameter that
+  its constraints name (`I.Item`, `I.Error` of `I: Iterator`) are checked at the
+  call like the parameter itself: an `I` whose `Item` carries a cleanup
+  obligation is SEM095 at the call even when `I` carries none. The associated
+  types of a bounded parameter are MustDrop roots in the template, like the
+  parameter. A bound on an associated type alone (`requires I.Item: MustDrop`)
+  is not expressible; bound the parameter instead.
+
 Lexical generic parameters take precedence over same-named module types and
 aliases in type resolution, including alias bodies and constant initializers.
 Static interface calls on those parameters retain their constrained dispatch,
