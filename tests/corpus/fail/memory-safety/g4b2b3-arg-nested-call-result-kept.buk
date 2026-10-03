@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b3/arg-nested-call-result-kept.buk.
+// A Take argument built around a var holder's token lends it through a nested call to the stored result.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; var r = Keep(Keep(Holder { Span: h.Span })); W(h.Span); W(r.Span); return i32.From(a[0]); }
