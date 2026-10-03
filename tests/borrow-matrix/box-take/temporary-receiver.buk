@@ -1,0 +1,7 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM207 interim limit: IntoInner on a temporary Box is not admitted yet (follow-up in HANDOFF)
+// BOX-TAKE-PAYLOAD-001: a temporary Box is owned, so IntoInner on it should be admitted; today an interim fail-closed SEM207 (bind the Box first).
+module Main;
+func Make(in storage: Allocator): Box[i32] { return Box[i32].Create(42) catch { _ => panic, }; }
+export func Main(in storage: Allocator): i32 { return Make().IntoInner(); }
