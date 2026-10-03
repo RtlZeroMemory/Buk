@@ -127,7 +127,10 @@ owns the contract; authenticated internal backing has its separate lifecycle pro
 Defaults are compile-time-known, effect-free, and noalloc. They cannot create
 a resource or capability. `take original with { ... }` consumes and retires the
 source, transfers every unchanged field, and applies ordinary obligation rules
-to each replacement. Product update never clones implicitly.
+to each replacement. Product update never clones implicitly. A with-update of an
+owner with its own exact `@cleanup` must keep at least one field through which
+the cleanup obligation transfers to the result; replacing every field (or moving
+several of its fields) is rejected (SEM118).
 Product fields inherit the containing declaration's visibility. Thus the fields,
 construction, and destructuring of `export struct User` and `export view struct
 SplitView` are public. Mixed public/private fields are absent; an abstraction
