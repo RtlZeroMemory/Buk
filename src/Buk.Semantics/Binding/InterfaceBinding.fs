@@ -51,8 +51,7 @@ module internal InterfaceBinding =
     // The type parameters an interface fixes for its own scope (its default templates and slot
     // signatures): Self, the interface parameters and the associated type and constructor slots.
     let private ownerTypeIdsOf (interface': SemanticInterface<'Constant>) =
-        interface'.SelfTypeId
-        :: (interface'.Parameters |> List.map _.TypeId)
+        interface'.SelfTypeId :: (interface'.Parameters |> List.map _.TypeId)
         @ (interface'.AssociatedTypes |> List.map (fun (_, typeId, _) -> typeId))
         @ (interface'.AssociatedConstructors
            |> List.map (fun (_, parameter, _) -> parameter.TypeId))

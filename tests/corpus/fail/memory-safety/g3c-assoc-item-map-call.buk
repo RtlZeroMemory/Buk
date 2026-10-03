@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM095
+// expect-error: SEM095 @ 28:29
 // expect-error: SEM231
 // Twin of tests/borrow-matrix/g3c/assoc-item-map-call.buk.
 // BF-G3 (BORROW-FIX-G3C) ruling B: Map over an iterator without an obligation whose Item carries one (main: internal MIR055).

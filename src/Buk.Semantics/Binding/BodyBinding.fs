@@ -1275,7 +1275,8 @@ module internal BodyBinding =
             // and the associated types of these) is a MustDrop root here (decision BF-G3); any
             // other one admits only arguments with no cleanup obligation, which every call
             // checks from the signature.
-            let inMustDropScope = DeclarationCompletion.mustDropScope declarationState header.Constraints
+            let inMustDropScope =
+                DeclarationCompletion.mustDropScope declarationState header.Constraints
 
             let genericParameters = header.GenericParameters |> List.map _.TypeId |> Set.ofList
 
@@ -1298,7 +1299,8 @@ module internal BodyBinding =
                                 // `Iterator.Collect`'s list on a failure edge (BF-G3, ruling A).
                                 | ListType payload when not includeStorage && inMustDropScope payload ->
                                     CleanupAggregate(false, [])
-                                | _ when includeStorage -> OwnershipObligations.semanticOwnedDispositionShape definition
+                                | _ when includeStorage ->
+                                    OwnershipObligations.semanticOwnedDispositionShape definition
                                 | _ -> OwnershipObligations.semanticCleanupShape definition))
                     typeId
 

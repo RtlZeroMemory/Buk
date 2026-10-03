@@ -106,6 +106,19 @@ Two scope rules complete the bound (coordinator rulings within BF-G3,
   types of a bounded parameter are MustDrop roots in the template, like the
   parameter. A bound on an associated type alone (`requires I.Item: MustDrop`)
   is not expressible; bound the parameter instead.
+- **Conformances.** A generic conformance is checked like a template at the
+  user's call that selects it. Its methods were checked with every parameter
+  that lacks `MustDrop` free of obligations. So when a call's constraint row is
+  satisfied by a generic conformance, that conformance's bindings and the
+  associated types its constraints name are checked like arguments. The
+  conformances its own prerequisites select are checked in turn. A direct call
+  of a conformance method checks the conformance's parameters as the method's
+  own. Either way the SEM095 is at the call in the user's code where the types
+  are chosen, never inside the conformance's methods (BA12). Std's
+  `MapIterator` and `FilterIterator` discard source items, so a `Map` or
+  `Filter` over items with a cleanup obligation is rejected at the user's
+  `it.Next()`, `it.Collect(...)` or `Count(change it)` call. The `.Map(...)`
+  call itself only builds the adapter.
 
 Lexical generic parameters take precedence over same-named module types and
 aliases in type resolution, including alias bodies and constant initializers.
