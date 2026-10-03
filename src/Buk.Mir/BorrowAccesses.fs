@@ -373,6 +373,7 @@ module internal BorrowAccesses =
                 if
                     carrierGuardIds.Contains issue.Loan
                     && not (state.HeldTokenLoans.Contains issue.Loan)
+                    && not (state.CaptureLoans.Contains issue.Loan)
                 then
                     None
                 elif state.SourceGuards.Contains issue.Loan then

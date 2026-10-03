@@ -880,6 +880,7 @@ module internal BorrowIssue =
         // This guards the captured place itself. Existing backing
         // relations are forwarded separately (forwardLoans).
         carrierGuardIds.Add loan |> ignore
+        state.CaptureLoans.Add loan |> ignore
 
         issues.Add(
             { Loan = loan
