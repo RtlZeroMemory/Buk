@@ -5,7 +5,7 @@
 // A scratch-backed Shared claim passed through a generic identity function leaves the block.
 module Main;
 struct Counter { Value: i32; }
-func Id[T](take x: T): T { return x; }
+func Id[T](take x: T): T requires T: MustDrop { return take x; }
 func Build(): Shared[Counter]
 {
     scratch 128 as temp

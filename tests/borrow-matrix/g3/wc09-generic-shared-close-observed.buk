@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Memory, Std.Sync
-// expect-verdict: accept 42
-// The implicit discharge runs the payload's exact cleanup: Close stores 42 into a retained flag (1 when Close is skipped).
+// expect-verdict: reject SEM095
+// BF-G3: an unbounded T admits no cleanup carrier (SEM095 at the call); concrete payloads keep the implicit discharge. Before BF-G3: the implicit discharge runs the payload's exact cleanup: Close stores 42 into a retained flag (1 when Close is skipped).
 module Main;
 import Std.Sync.{LoadOrder, StoreOrder};
 struct Flag { Hit: Atomic[i32]; }

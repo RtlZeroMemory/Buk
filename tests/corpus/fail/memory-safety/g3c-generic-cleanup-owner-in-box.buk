@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM095
+// Twin of tests/borrow-matrix/g3c/generic-cleanup-owner-in-box.buk.
+// BF-G3 (BORROW-FIX-G3C).
+module Main;
+@must_drop struct G[U] { V: U; @cleanup func Close(take self) { return; } }
+func Wrap[T](take v: T, in storage: Allocator): i32 { let b = Box[T].Create(take v) catch { _ => panic, }; return 42; }
+export func Main(in storage: Allocator): i32 { return Wrap(take G[i32] { V: 1 }, in: storage); }

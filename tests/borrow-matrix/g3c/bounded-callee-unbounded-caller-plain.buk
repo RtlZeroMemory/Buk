@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// BF-G3 (BORROW-FIX-G3C).
+module Main;
+func Id[T](take v: T): T requires T: MustDrop { return take v; }
+func Outer[U](take v: U): U { return Id(take v); }
+export func Main(): i32 { return Outer(7); }

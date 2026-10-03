@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3c/copy-bounded-discard-control.buk.
+// BF-G3 (BORROW-FIX-G3C): a Copy-bounded T holds no storage, so its discard is accepted.
+module Main;
+func Pass[T](take v: T): T requires T: Copy { return v; }
+func Drop[T](take v: T): i32 requires T: Copy { Pass(v); return 42; }
+export func Main(): i32 { return Drop(7); }

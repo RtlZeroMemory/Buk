@@ -1,14 +1,15 @@
 // corpus: run
-// deps: Std.Kernel, Std.Memory
+// deps: Std.Kernel
 // expect-exit: 42
-// Twin of tests/borrow-matrix/g3/wc09-generic-shared-struct-holding-cleanup.buk.
-// MakeShared[T] with a payload struct that holds a @cleanup field: the release discharges the field by its Close.
+// Neighbour of tests/borrow-matrix/g3/wc09-generic-shared-struct-holding-cleanup.buk (now SEM095 under BF-G3).
+// A struct that holds a cleanup owner passes through a `requires T: MustDrop` template; the caller destructures it and closes the field.
 module Main;
 @must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
 struct S { H: Handle; }
-func MakeShared[T](take v: T, in storage: Allocator): i32
+func Pass[T](take v: T): T requires T: MustDrop { return take v; }
+func Finish(take h: Handle): i32 { use retained = take h; return retained.Value; }
+export func Main(): i32
 {
-    use s = Shared[T].Create(take v) catch { _ => panic, };
-    return 42;
+    let s = Pass(take S { H: Handle { Value: 42 } });
+    return match s { S { H: h } => Finish(take h), };
 }
-export func Main(in storage: Allocator): i32 { return MakeShared(take S { H: Handle { Value: 1 } }, in: storage); }

@@ -1,0 +1,8 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3c/bounded-shared-forward.buk.
+// BF-G3 (BORROW-FIX-G3C).
+module Main;
+func Id[T](take x: T): T requires T: MustDrop { return take x; }
+export func Main(in storage: Allocator): i32 { use s = Shared[i32].Create(42) catch { _ => panic, }; use t = Id(s.Retain()); return t.Get(); }

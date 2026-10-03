@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BF-G3 (BORROW-FIX-G3C).
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+func Keep[T, U](take t: T, u: U): T requires T: MustDrop { return take t; }
+export func Main(): i32 { use h = Keep(Handle { Value: 40 }, 2); return h.Value + 2; }

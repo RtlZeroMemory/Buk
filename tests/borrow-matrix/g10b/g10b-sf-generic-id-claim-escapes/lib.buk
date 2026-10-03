@@ -1,2 +1,2 @@
 module Lib;
-export func Id[T](take x: T): T { return x; }
+export func Id[T](take x: T): T requires T: MustDrop { return take x; }

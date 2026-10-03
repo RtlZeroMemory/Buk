@@ -72,6 +72,20 @@ bounds, not successful concrete instances. Look
 operands of an unproven type parameter are borrowed (see
 [ownership](ownership.md)); a body copies them out only under the Copy bound.
 
+`MustDrop` is the second structural predicate (decision BF-G3), with the same
+builtin identity rules, projection and bundle checks as `Copy`, but it is a
+permission rather than a proof: every argument satisfies
+`requires T: MustDrop`. A function or method type parameter WITHOUT it admits
+only arguments with no cleanup obligation, checked from the signature at each
+call (SEM095 at the call; a caller's own `MustDrop`-bounded parameter carries an
+obligation, an unbounded one none). Bounds are per parameter. Inside the body a
+bounded `T` is a MustDrop root with unknown cleanup (see
+[ownership](ownership.md)). Generic structs and unions are not
+restricted: a type literal disposes of nothing, and an instance carries its
+arguments' obligations structurally, so the functions that dispose of it are
+the ones checked. `Shared[X]` and `Weak[X]` are MustDrop ownership claims, so an
+unbounded parameter rejects them too.
+
 Lexical generic parameters take precedence over same-named module types and
 aliases in type resolution, including alias bodies and constant initializers.
 Static interface calls on those parameters retain their constrained dispatch,
