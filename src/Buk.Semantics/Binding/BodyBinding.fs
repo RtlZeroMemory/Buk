@@ -1278,7 +1278,10 @@ module internal BodyBinding =
             let inMustDropScope =
                 DeclarationCompletion.mustDropScope declarationState header.Constraints
 
-            let genericParameters = header.GenericParameters |> List.map _.TypeId |> Set.ofList
+            // A header type parameter or an associated type projected from one (`T.Item`).
+            let isGenericRoot =
+                let parameters = header.GenericParameters |> List.map _.TypeId |> Set.ofList
+                DeclarationCompletion.projectedFrom declarationState parameters.Contains
 
             let requiresOwnedDisposition includeStorage typeId =
                 OwnershipObligations.requiresCleanup
@@ -1298,7 +1301,7 @@ module internal BodyBinding =
                                 // payload discharges each remaining item at instantiation, as
                                 // `Iterator.Collect`'s list on a failure edge (BF-G3, ruling A).
                                 | ListType payload when not includeStorage && inMustDropScope payload ->
-                                    CleanupAggregate(false, [])
+                                    OwnershipObligations.policyDischargedShape
                                 | _ when includeStorage ->
                                     OwnershipObligations.semanticOwnedDispositionShape definition
                                 | _ -> OwnershipObligations.semanticCleanupShape definition))
@@ -1505,9 +1508,10 @@ module internal BodyBinding =
                         | Some array -> not (ConstantExtent.isZero array.Length) && reaches visited array.ElementTypeId
                         | None ->
                             match tryDefinition typeId with
-                            // A type parameter not proven Copy may hold storage in an instance
-                            // (decision BF-G3: no disposal fixed only at instantiation).
-                            | None -> genericParameters.Contains typeId && not (isCopy typeId)
+                            // A type parameter, or an associated type of one, not proven Copy may
+                            // hold storage in an instance (decision BF-G3: no disposal fixed only
+                            // at instantiation).
+                            | None -> isGenericRoot typeId && not (isCopy typeId)
                             | Some definition ->
                                 match definition.Kind with
                                 | SmallListType(payload, _, _) -> reaches visited payload

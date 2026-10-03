@@ -224,6 +224,12 @@ module OwnershipObligations =
     let mustDropParameterShape<'typeId> : CleanupShape<'typeId> =
         CleanupAggregate(true, [])
 
+    /// The MustDrop shape of a container whose discharge policy disposes of each remaining
+    /// item at instantiation (a `List` of a MustDrop-scope payload, decision BF-G3 ruling A):
+    /// no MustDrop owner in the template.
+    let policyDischargedShape<'typeId> : CleanupShape<'typeId> =
+        CleanupAggregate(false, [])
+
     /// Owned disposition, a distinct question from MustDrop: a storage owner (Box, List,
     /// OwnedArray) also needs disposal, by StorageReclaim.
     let ownedDispositionShape mustDropRoot (storedMembers: 'typeId list) representation =

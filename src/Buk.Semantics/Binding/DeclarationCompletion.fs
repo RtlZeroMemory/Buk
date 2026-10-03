@@ -3059,7 +3059,8 @@ module internal DeclarationCompletion =
             (SemanticTypeCatalog.tupleDefinitions state.TypeCatalog)
             typeId
 
-    // A type parameter has no declaration here: its obligation is checked at instantiation.
+    // A type parameter outside every MustDrop scope has no obligation here: the call check
+    // admits only arguments without one (decision BF-G3).
     and isMustDrop (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
         (isMustDropUnder state bindInitializer) (fun _ -> false) typeId
 
@@ -3070,18 +3071,25 @@ module internal DeclarationCompletion =
     // (ruling B: `I.Item` of a bounded `I`). Inside the scope they are MustDrop roots.
     and mustDropScope (state: State) (constraints: SemanticConstraint seq) =
         let subjects = GenericBounds.mustDropSubjects constraints
+
+        (projectedFrom state) (fun typeId ->
+            subjects.Contains typeId
+            || InterfaceBinding.isOwnerTypeId state.InterfaceCompletions typeId)
+
+    // Whether a type is one of `roots` or an associated type projected from one (`T.Item`,
+    // `T.Item.Error`).
+    and projectedFrom (state: State) (roots: TypeId -> bool) =
         let applications = DeclarationIndex.applicationsById state.SourceApplications
 
-        let rec permitted typeId =
-            subjects.Contains typeId
-            || InterfaceBinding.isOwnerTypeId state.InterfaceCompletions typeId
+        let rec projected typeId =
+            roots typeId
             || (match applications.TryGetValue typeId with
                 | true,
                   { Template = AssociatedTemplate _
-                    Arguments = subject :: _ } -> permitted subject
+                    Arguments = subject :: _ } -> projected subject
                 | _ -> false)
 
-        permitted
+        projected
 
     // MustDrop where the type parameters `inScope` admits (see `mustDropScope`) are MustDrop
     // roots and every other one has none.

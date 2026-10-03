@@ -302,7 +302,8 @@ module BuiltinPredicateIdentity =
 
     let isPredicateKey key = tryParseStableKey key |> Option.isSome
 
-    /// The reserved interface ID of the Copy predicate; declared interfaces start after it.
+    /// The reserved interface ID of the Copy predicate; declared interfaces start after the
+    /// reserved predicate IDs.
     let copyInterfaceId = InterfaceId.create 1
 
     /// The reserved interface ID of the MustDrop permission (decision BF-G3).
