@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// G4B2B2B (iterator view use after free, G4B2B2 review-c F1/F2): a Mut loop over a partly consumed OwnedArray iterator visits only the remaining elements.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Make(cap: usize, in storage: Allocator): List[i32] { var l = List[i32].Create(cap) catch { _ => trap, }; l.AddReserved(10); l.AddReserved(20); l.AddReserved(30); return l; }
+func Arr(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(3, |i| 10 + 10 * Step(i)) catch { _ => trap, }; }
+func Step(i: usize): i32 { var s = 0; if i == 1 { s = 1; } if i == 2 { s = 2; } return s; }
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 99, .Some(v) => v, }; }
+func Eat[T](take t: T) { }
+struct P { N: i32; }
+func PArr(in storage: Allocator): OwnedArray[P] { return OwnedArray[P].Create(3, |i| P { N: 10 + 10 * Step(i) }) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var a = PArr(in: storage); var it = a.IntoIter(); let f = match it.Next() { .Some(x) => x.N, .None => 0, }; var m = it.Mut(); while m.Next() is .Some(v) { v.N = v.N - 19; } var s = 0; while it.Next() is .Some(x) { s = s + x.N; } Eat(take it); return s + f + 20;
+}

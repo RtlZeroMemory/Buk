@@ -1096,17 +1096,18 @@ module internal LlvmTerminators =
             let listValue =
                 builder.BuildLoad2(llvmType receiver.Type, listAddress, "list_reserve_owner")
 
-            let count =
-                builder.BuildExtractValue(listValue, owner.CountIndex.Value, "list_reserve_count")
+            // The live window ends at cursor + count; the consumed prefix still
+            // occupies backing slots, so growth is measured from the window's end.
+            let liveEnd = LlvmStorage.listLiveEnd builder owner listValue "list_reserve"
 
             let capacity =
                 builder.BuildExtractValue(listValue, owner.CapacityIndex.Value, "list_reserve_capacity")
 
             let additional = emitValue functionState additional
-            let required = builder.BuildAdd(count, additional, "list_reserve_required")
+            let required = builder.BuildAdd(liveEnd, additional, "list_reserve_required")
 
             let countOverflow =
-                builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, required, count, "list_reserve_count_overflow")
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, required, liveEnd, "list_reserve_count_overflow")
 
             let enough =
                 builder.BuildICmp(LLVMIntPredicate.LLVMIntUGE, capacity, required, "list_reserve_enough")
@@ -1372,9 +1373,18 @@ module internal LlvmTerminators =
                         "small_list_set_element"
                     )
                 | MirOwnedArray _ ->
+                    let owner =
+                        unit.Layout.StorageOwners
+                        |> List.find (fun owner -> owner.TypeId = receiver.Type)
+
                     builder.BuildGEP2(
                         llvmType payloadType,
-                        builder.BuildExtractValue(receiverValue, 0u, "owned_array_set_address"),
+                        LlvmStorage.listLiveElements
+                            builder
+                            owner
+                            receiverValue
+                            (llvmType payloadType)
+                            "owned_array_set_address",
                         [| emitValue functionState index |],
                         "owned_array_set_element"
                     )
@@ -1400,6 +1410,10 @@ module internal LlvmTerminators =
             let count =
                 builder.BuildExtractValue(listValue, owner.CountIndex.Value, "list_add_count")
 
+            // The new element goes right after the live window (cursor + count),
+            // never over an element a consuming iterator has not yet moved out.
+            let liveEnd = LlvmStorage.listLiveEnd builder owner listValue "list_add"
+
             let capacity =
                 builder.BuildExtractValue(listValue, owner.CapacityIndex.Value, "list_add_capacity")
 
@@ -1415,7 +1429,7 @@ module internal LlvmTerminators =
                 context.AppendBasicBlock(builder.InsertBlock.Parent, "list_add_discharge")
 
             builder.BuildCondBr(
-                builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, count, capacity, "list_add_reserved"),
+                builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, liveEnd, capacity, "list_add_reserved"),
                 inBounds,
                 overflow
             )
@@ -1451,7 +1465,7 @@ module internal LlvmTerminators =
 
             builder.BuildStore(
                 payloadValue,
-                builder.BuildGEP2(llvmType payload.Type, address, [| count |], "list_add_element")
+                builder.BuildGEP2(llvmType payload.Type, address, [| liveEnd |], "list_add_element")
             )
             |> ignore
 

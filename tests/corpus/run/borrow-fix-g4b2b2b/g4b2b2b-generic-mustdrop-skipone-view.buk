@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b2b/generic-mustdrop-skipone-view.buk.
+// G4B2B2B (iterator view use after free, G4B2B2 review-a F1): a generic function returns a partly consumed List[List[i32]] (MustDrop T); the caller's view starts at the first element not yet moved out (31).
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Make(cap: usize, in storage: Allocator): List[i32] { var l = List[i32].Create(cap) catch { _ => trap, }; l.AddReserved(10); l.AddReserved(20); l.AddReserved(30); return l; }
+func Arr(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(3, |i| 10 + 10 * Step(i)) catch { _ => trap, }; }
+func Step(i: usize): i32 { var s = 0; if i == 1 { s = 1; } if i == 2 { s = 2; } return s; }
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 99, .Some(v) => v, }; }
+func Eat[T](take t: T) { }
+func One(v: i32, in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(v); return l; }
+func OneAt(i: usize, in storage: Allocator): List[i32] { return One(11 + 20 * Step(i), in: storage); }
+func First(l: List[i32]): i32 { return Head(l.AsSpan()); }
+func Drain(take l: List[i32]): i32 { return First(l); }
+func SkipOne[T](take l: List[T]): List[T] { var it = l.IntoIter(); if it.Next() is .Some(x) { Eat(take x); } return it; }func RestCount[T](take l: List[T]): i32 { var it = l.IntoIter(); if it.Next() is .Some(x) { Eat(take x); } var c = 0; if it.AsSpan().Count() == 1 { c = 1; } Eat(take it); return c; }
+func Two(cap: usize, in storage: Allocator): List[List[i32]] { var l = List[List[i32]].Create(cap) catch { _ => trap, }; var a = One(11, in: storage); var b = One(31, in: storage); l.AddReserved(take a); l.AddReserved(take b); return l; }
+export func Main(in storage: Allocator): i32
+{
+    var l = Two(2, in: storage); var rest = SkipOne(take l); let r = 11 + (match rest.AsSpan().GetChecked(0) { .None => 99, .Some(m) => First(m), }); Eat(take rest); return r;
+}

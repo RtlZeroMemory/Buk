@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b2b/list-drained-reserve-add.buk.
+// G4B2B2B (iterator view use after free, G4B2B2 review-c F1/F2): boundary: a fully drained List iterator has Count 0, Capacity 0 and GetChecked None; Reserve(1) grows and AddReserved then Next yield the new element.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Make(cap: usize, in storage: Allocator): List[i32] { var l = List[i32].Create(cap) catch { _ => trap, }; l.AddReserved(10); l.AddReserved(20); l.AddReserved(30); return l; }
+func Arr(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(3, |i| 10 + 10 * Step(i)) catch { _ => trap, }; }
+func Step(i: usize): i32 { var s = 0; if i == 1 { s = 1; } if i == 2 { s = 2; } return s; }
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 99, .Some(v) => v, }; }
+func Eat[T](take t: T) { }
+struct P { N: i32; }
+func PArr(in storage: Allocator): OwnedArray[P] { return OwnedArray[P].Create(3, |i| P { N: 10 + 10 * Step(i) }) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32
+{
+    var l = Make(3, in: storage); var it = l.IntoIter(); var s = 0; while it.Next() is .Some(x) { s = s + x; } var c = 0; if it.AsSpan().Count() == 0 { c = c + 1; } if it.Capacity() == 0 { c = c + 1; } if it.GetChecked(0) is .None { c = c + 1; } it.Reserve(1) catch { _ => trap, }; it.AddReserved(36); var t = 0; while it.Next() is .Some(x) { t = t + x; } Eat(take it); return t + c + c + s - 60;
+}

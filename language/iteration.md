@@ -97,6 +97,13 @@ owner. Panic runs controlled iterator cleanup; Trap is fatal and does not
 unwind the trapped frame. Collections never silently
 recursively finalize remaining resource elements.
 
+Until the opaque consuming-iterator type lands, `List.IntoIter` and
+`OwnedArray.IntoIter` return the collection itself. Every view, index, `Set`
+and pointer of a partly consumed iterator covers only its remaining elements,
+and `Capacity`, `AddReserved` and `Reserve` measure from the first remaining
+element: an element already moved out by `Next` is never visible or
+overwritten again.
+
 ## Adapters
 
 Canonical lazy adapters are:

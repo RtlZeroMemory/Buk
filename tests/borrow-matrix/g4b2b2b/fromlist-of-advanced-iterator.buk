@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// G4B2B2B (iterator view use after free, G4B2B2 review-a F1): OwnedArray.FromList of a partly consumed iterator keeps its cursor: the array's view starts at the first remaining element.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Make(cap: usize, in storage: Allocator): List[i32] { var l = List[i32].Create(cap) catch { _ => trap, }; l.AddReserved(10); l.AddReserved(20); l.AddReserved(30); return l; }
+func Arr(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(3, |i| 10 + 10 * Step(i)) catch { _ => trap, }; }
+func Step(i: usize): i32 { var s = 0; if i == 1 { s = 1; } if i == 2 { s = 2; } return s; }
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 99, .Some(v) => v, }; }
+func Eat[T](take t: T) { }
+func One(v: i32, in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(v); return l; }
+func OneAt(i: usize, in storage: Allocator): List[i32] { return One(11 + 20 * Step(i), in: storage); }
+func First(l: List[i32]): i32 { return Head(l.AsSpan()); }
+func Drain(take l: List[i32]): i32 { return First(l); }
+func SkipOne[T](take l: List[T]): List[T] { var it = l.IntoIter(); if it.Next() is .Some(x) { Eat(take x); } return it; }export func Main(in storage: Allocator): i32
+{
+    var l = Make(3, in: storage); var it = l.IntoIter(); let f = match it.Next() { .Some(x) => x, .None => 0, }; var a = OwnedArray[i32].FromList(take it); let r = Head(a.AsSpan()) + f + 12; Eat(take a); return r;
+}

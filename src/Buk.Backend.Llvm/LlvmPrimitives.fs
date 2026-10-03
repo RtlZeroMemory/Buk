@@ -833,11 +833,17 @@ module internal LlvmPrimitives =
                 unit.Layout.StorageOwners
                 |> List.find (fun owner -> owner.TypeId = operand.Type)
 
-            builder.BuildExtractValue(
-                emitValue functionState operand,
-                owner.BackingPointerIndex,
+            let payload =
+                match mirTypes[operand.Type].Kind with
+                | MirOwnedArray payload -> payload
+                | _ -> invalidOp "verified OwnedArray address lacks an OwnedArray owner"
+
+            LlvmStorage.listLiveElements
+                builder
+                owner
+                (emitValue functionState operand)
+                (llvmType payload)
                 "owned_array_stable_address"
-            )
         | MirUnary(MirStringAsBytes, operand) ->
             let text = emitValue functionState operand
 
@@ -1041,18 +1047,21 @@ module internal LlvmPrimitives =
 
             let list = emitValue functionState operand
 
-            let index =
-                if operation = MirListCapacity then
-                    owner.CapacityIndex.Value
+            match operation with
+            | MirListCapacity ->
+                // Capacity is measured from the live window's start (the cursor).
+                builder.BuildSub(
+                    builder.BuildExtractValue(list, owner.CapacityIndex.Value, "list_capacity"),
+                    LlvmStorage.listCursor builder owner list "list_capacity",
+                    "list_live_capacity"
+                )
+            | _ ->
+                let result = builder.BuildExtractValue(list, owner.CountIndex.Value, "list_query")
+
+                if operation = MirListIsEmpty then
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, result, zero64, "list_empty")
                 else
-                    owner.CountIndex.Value
-
-            let result = builder.BuildExtractValue(list, index, "list_query")
-
-            if operation = MirListIsEmpty then
-                builder.BuildICmp(LLVMIntPredicate.LLVMIntEQ, result, zero64, "list_empty")
-            else
-                result
+                    result
         | MirUnary((MirListAsSpan | MirListAsMutableSpan), operand) ->
             let owner =
                 unit.Layout.StorageOwners
@@ -1060,10 +1069,16 @@ module internal LlvmPrimitives =
 
             let list = emitValue functionState operand
 
+            let payload =
+                match mirTypes[operand.Type].Kind with
+                | MirList payload
+                | MirOwnedArray payload -> payload
+                | _ -> invalidOp "verified list span lacks a list-shaped owner"
+
             builder.BuildInsertValue(
                 builder.BuildInsertValue(
                     (llvmType value.Type).Undef,
-                    builder.BuildExtractValue(list, owner.BackingPointerIndex, "list_address"),
+                    LlvmStorage.listLiveElements builder owner list (llvmType payload) "list_address",
                     0u,
                     "list_span_address"
                 ),
@@ -1976,17 +1991,21 @@ module internal LlvmPrimitives =
                 | _ ->
                     let span = emitValue functionState span
 
-                    let elementType =
-                        match mirTypes[spanType].Kind with
-                        | MirSpan payload
-                        | MirMutableSpan payload
-                        | MirList payload
-                        | MirOwnedArray payload -> payload
-                        | _ -> invalidOp "verified span access has no element type"
+                    match mirTypes[spanType].Kind with
+                    | MirSpan payload
+                    | MirMutableSpan payload ->
+                        builder.BuildExtractValue(span, 0u, "span_address"),
+                        builder.BuildExtractValue(span, 1u, "span_count"),
+                        payload
+                    | MirList payload
+                    | MirOwnedArray payload ->
+                        let owner =
+                            unit.Layout.StorageOwners |> List.find (fun owner -> owner.TypeId = spanType)
 
-                    builder.BuildExtractValue(span, 0u, "span_address"),
-                    builder.BuildExtractValue(span, 1u, "span_count"),
-                    elementType
+                        LlvmStorage.listLiveElements builder owner span (llvmType payload) "list_get",
+                        builder.BuildExtractValue(span, owner.CountIndex.Value, "list_get_count"),
+                        payload
+                    | _ -> invalidOp "verified span access has no element type"
 
             let option = unit.Runtime.OptionCarriers[value.Type]
 

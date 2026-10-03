@@ -1,7 +1,8 @@
 // What this file is:
 // The native allocator-provider ABI and System backing-storage implementation.
 // What it does:
-// Emits provider authentication, allocation/resize/reclaim calls, native imports and System accounting helpers.
+// Emits provider authentication, allocation/resize/reclaim calls, native imports and System accounting helpers,
+// and owns the live element window of List and OwnedArray owners (cursor-relative addressing).
 // Why and how:
 // Owners retain their provider and context for later reclamation. Provider calls check required ABI words and operation pointers; System accounting belongs to its implementation rather than all allocators.
 namespace Buk.Backend.Llvm
@@ -1039,3 +1040,36 @@ module internal LlvmStorage =
 
         builder.BuildRet(LLVMValueRef.CreateConstInt(context.Int1Type, 1UL, false))
         |> ignore
+
+    // The live window of a List or OwnedArray is backing[cursor .. cursor + count].
+    // A consuming iterator is the same owner value: Next moves the element at the
+    // cursor out, advances the cursor and decrements Count. Every element address,
+    // view, growth bound and capacity therefore measures from the cursor, so no
+    // primitive exposes or overwrites an element already moved out.
+    let listCursor (builder: LLVMBuilderRef) (owner: StorageOwnerLayout) (ownerValue: LLVMValueRef) name =
+        match owner.CursorIndex with
+        | Some index -> builder.BuildExtractValue(ownerValue, index, $"{name}_cursor")
+        | None -> invalidOp "verified list-shaped owner lacks a cursor word"
+
+    let listLiveElements
+        (builder: LLVMBuilderRef)
+        (owner: StorageOwnerLayout)
+        (ownerValue: LLVMValueRef)
+        (payload: LLVMTypeRef)
+        name
+        =
+        builder.BuildGEP2(
+            payload,
+            builder.BuildExtractValue(ownerValue, owner.BackingPointerIndex, $"{name}_backing"),
+            [| listCursor builder owner ownerValue name |],
+            $"{name}_live"
+        )
+
+    // The first backing slot past the live window: where AddReserved writes and
+    // what Reserve must keep within capacity.
+    let listLiveEnd (builder: LLVMBuilderRef) (owner: StorageOwnerLayout) (ownerValue: LLVMValueRef) name =
+        builder.BuildAdd(
+            listCursor builder owner ownerValue name,
+            builder.BuildExtractValue(ownerValue, owner.CountIndex.Value, $"{name}_count"),
+            $"{name}_end"
+        )
