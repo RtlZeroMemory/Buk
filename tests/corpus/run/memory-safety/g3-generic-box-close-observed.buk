@@ -1,7 +1,8 @@
 // corpus: run
 // deps: Std.Kernel, Std.Memory, Std.Sync
 // expect-exit: 42
-// Twin of tests/borrow-matrix/g3/wc09-generic-box-close-observed.buk.
+// Neighbour of tests/borrow-matrix/g3/wc09-generic-box-close-observed.buk (now SEM095 under BF-G3).
+// A cleanup carrier passed through a `requires T: MustDrop` template is closed exactly once by the caller's use: Close stores 42 into a retained flag (1 when Close is skipped).
 module Main;
 import Std.Sync.{LoadOrder, StoreOrder};
 struct Flag { Hit: Atomic[i32]; }
@@ -14,11 +15,11 @@ struct Flag { Hit: Atomic[i32]; }
     }
 }
 func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hit.Store(42, StoreOrder.Release); f.Release(); }
-func Wrap[T](take v: T, in storage: Allocator): i32 { let b = Box[T].Create(take v) catch { _ => panic, }; return 0; }
-func Run(take f: Shared[Flag], in storage: Allocator): i32 { return Wrap(take Handle { F: take f }, in: storage); }
+func Pass[T](take v: T): T requires T: MustDrop { return take v; }
+func Run(take f: Shared[Flag]): i32 { use h = Pass(take Handle { F: take f }); return 0; }
 export func Main(in storage: Allocator): i32
 {
     use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(1) }) catch { _ => panic, };
-    let r = Run(flag.Retain(), in: storage);
+    let r = Run(flag.Retain());
     return flag.Get().Hit.Load(LoadOrder.Acquire) + r;
 }

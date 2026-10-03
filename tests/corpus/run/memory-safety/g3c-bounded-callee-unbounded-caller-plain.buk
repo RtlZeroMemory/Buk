@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 7
+// Twin of tests/borrow-matrix/g3c/bounded-callee-unbounded-caller-plain.buk.
+// BF-G3 (BORROW-FIX-G3C).
+module Main;
+func Id[T](take v: T): T requires T: MustDrop { return take v; }
+func Outer[U](take v: U): U { return Id(take v); }
+export func Main(): i32 { return Outer(7); }

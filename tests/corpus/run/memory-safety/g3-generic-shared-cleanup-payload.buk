@@ -1,13 +1,13 @@
 // corpus: run
 // deps: Std.Kernel, Std.Memory
 // expect-exit: 42
-// Twin of tests/borrow-matrix/g3/wc09-generic-shared-cleanup-control.buk.
-// Control: a generic Shared[T] whose payload has an exact cleanup stays accepted.
+// Neighbour of tests/borrow-matrix/g3/wc09-generic-shared-cleanup-control.buk (now SEM095 under BF-G3).
+// A concrete Shared payload with an exact cleanup keeps the implicit discharge at the last release.
 module Main;
 @must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
-func Wrap[T](take v: T, in storage: Allocator): i32
+func Wrap(take v: Handle, in storage: Allocator): i32
 {
-    use s = Shared[T].Create(take v) catch { _ => panic, };
+    use s = Shared[Handle].Create(take v) catch { _ => panic, };
     return 42;
 }
 export func Main(in storage: Allocator): i32 { return Wrap(take Handle { Value: 42 }, in: storage); }

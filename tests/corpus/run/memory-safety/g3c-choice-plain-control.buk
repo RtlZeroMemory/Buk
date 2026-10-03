@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3c/choice-plain-control.buk.
+// BF-G3 (BORROW-FIX-G3C).
+module Main;
+@move_only struct Token { Value: i32; }
+union Choice[T] { Wanted(Token), Held(T) }
+func Make[T](take v: T): Choice[T] { return Choice[T].Held(take v); }
+func Probe[T](take v: T): i32 { return match Make(take v) { _ => 42, }; }
+export func Main(): i32 { return Probe(8); }

@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: accept 42
-// Control: a generic Shared[T] whose payload has an exact cleanup stays accepted.
+// expect-verdict: reject SEM095
+// BF-G3: an unbounded T admits no cleanup carrier (SEM095 at the call), also one with an exact cleanup.
 module Main;
 @must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
 func Wrap[T](take v: T, in storage: Allocator): i32

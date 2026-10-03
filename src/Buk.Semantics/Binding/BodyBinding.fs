@@ -1270,13 +1270,20 @@ module internal BodyBinding =
                     | None -> value
 
             // MustDrop and owned disposition (MustDrop or StorageReclaim) are distinct questions
-            // over one catalog shape; a type parameter's obligation is checked at instantiation.
+            // over one catalog shape. A `requires T: MustDrop` parameter is a MustDrop root here
+            // (decision BF-G3); an unbounded one admits only arguments with no cleanup
+            // obligation, which every call checks from the signature.
+            let mustDropParameters = GenericBounds.mustDropSubjects header.Constraints
+
+            let genericParameters = header.GenericParameters |> List.map _.TypeId |> Set.ofList
+
             let requiresOwnedDisposition includeStorage typeId =
                 OwnershipObligations.requiresCleanup
                     UnknownHasNoCleanup
                     (OwnershipObligations.isCopyScalar builtins)
                     (fun typeId ->
                         match bodyTryFixedArray typeId with
+                        | _ when mustDropParameters.Contains typeId -> Some OwnershipObligations.mustDropParameterShape
                         | Some array ->
                             Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
                         | None ->
@@ -1490,7 +1497,9 @@ module internal BodyBinding =
                         | Some array -> not (ConstantExtent.isZero array.Length) && reaches visited array.ElementTypeId
                         | None ->
                             match tryDefinition typeId with
-                            | None -> false
+                            // A type parameter not proven Copy may hold storage in an instance
+                            // (decision BF-G3: no disposal fixed only at instantiation).
+                            | None -> genericParameters.Contains typeId && not (isCopy typeId)
                             | Some definition ->
                                 match definition.Kind with
                                 | SmallListType(payload, _, _) -> reaches visited payload

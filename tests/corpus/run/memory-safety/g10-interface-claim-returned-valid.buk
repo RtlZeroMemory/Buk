@@ -16,7 +16,7 @@ conform Owner to Source
 {
     func Claim(self): Shared[Counter] { return self.State.Retain(); }
 }
-func ClaimThrough[S](source: S): Shared[Counter] requires S: Source { return source.Claim(); }
+func ClaimThrough[S](source: S): Shared[Counter] requires S: Source + MustDrop { return source.Claim(); }
 func Make(owner: Owner): Shared[Counter] { use claim = ClaimThrough(owner); return take claim; }
 export func Main(in storage: Allocator): i32
 {

@@ -3061,11 +3061,22 @@ module internal DeclarationCompletion =
 
     // A type parameter has no declaration here: its obligation is checked at instantiation.
     and isMustDrop (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
+        (isMustDropUnder state bindInitializer) Set.empty typeId
+
+    // MustDrop where the type parameters in `mustDropParameters` (the `requires T: MustDrop`
+    // subjects in scope, decision BF-G3) are MustDrop roots and every other one has none.
+    and isMustDropUnder
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        (mustDropParameters: Set<TypeId>)
+        typeId
+        =
         OwnershipObligations.requiresCleanup
             UnknownHasNoCleanup
             (OwnershipObligations.isCopyScalar state.Builtins)
             (fun typeId ->
                 match SemanticTypeCatalog.tryFixedArray state.TypeCatalog typeId with
+                | _ when mustDropParameters.Contains typeId -> Some OwnershipObligations.mustDropParameterShape
                 | Some array -> Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
                 | None ->
                     (match (findDefinition state bindInitializer) typeId with
@@ -4122,6 +4133,8 @@ module internal DeclarationCompletion =
 
         match BuiltinPredicateIdentity.tryInterface interfaceId with
         | Some BuiltinPredicateIdentity.Copy -> interfaceArguments.IsEmpty && isCopy availableConstraints subject
+        // A permission (decision BF-G3): every argument satisfies it.
+        | Some BuiltinPredicateIdentity.MustDrop -> interfaceArguments.IsEmpty
         | None ->
             fromConstraintHolds state subject interfaceId interfaceArguments
             || (availableConstraints
@@ -4462,7 +4475,31 @@ module internal DeclarationCompletion =
                             constraint'.InterfaceId
                             defaultNoopMissing
                     )
-                | None -> Ok substitution
+                | None ->
+                    match
+                        (unpermittedObligationArgument state bindInitializer) availableConstraints template arguments
+                    with
+                    | Some(parameter, _) ->
+                        Error(FunctionApplications.unpermittedObligationProblem state.Tree template useRange parameter)
+                    | None -> Ok substitution
+
+    // The first generic argument with a cleanup obligation whose parameter does not declare
+    // `requires T: MustDrop` (decision BF-G3). Read from the signature at every application;
+    // a caller's own MustDrop-bounded parameter carries an obligation, an unbounded one none.
+    and unpermittedObligationArgument
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        availableConstraints
+        (template: FunctionHeader)
+        arguments
+        =
+        let permitted = GenericBounds.mustDropSubjects template.Constraints
+        let callerBounded = GenericBounds.mustDropSubjects availableConstraints
+
+        List.zip template.GenericParameters arguments
+        |> List.tryFind (fun (parameter: SemanticGenericParameter, argument) ->
+            not (permitted.Contains parameter.TypeId)
+            && (isMustDropUnder state bindInitializer) callerBounded argument)
 
     and requestFunctionApplicationWithConstraints
         (state: State)

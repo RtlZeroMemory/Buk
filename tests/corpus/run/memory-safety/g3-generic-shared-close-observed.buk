@@ -1,7 +1,8 @@
 // corpus: run
 // deps: Std.Kernel, Std.Memory, Std.Sync
 // expect-exit: 42
-// Twin of tests/borrow-matrix/g3/wc09-generic-shared-close-observed.buk.
+// Neighbour of tests/borrow-matrix/g3/wc09-generic-shared-close-observed.buk (now SEM095 under BF-G3).
+// The last release of a concrete Shared runs the payload's exact cleanup: Close stores 42 into a retained flag (1 when Close is skipped).
 module Main;
 import Std.Sync.{LoadOrder, StoreOrder};
 struct Flag { Hit: Atomic[i32]; }
@@ -14,7 +15,7 @@ struct Flag { Hit: Atomic[i32]; }
     }
 }
 func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hit.Store(42, StoreOrder.Release); f.Release(); }
-func Wrap[T](take v: T, in storage: Allocator): i32 { use s = Shared[T].Create(take v) catch { _ => panic, }; return 0; }
+func Wrap(take v: Handle, in storage: Allocator): i32 { use s = Shared[Handle].Create(take v) catch { _ => panic, }; return 0; }
 func Run(take f: Shared[Flag], in storage: Allocator): i32 { return Wrap(take Handle { F: take f }, in: storage); }
 export func Main(in storage: Allocator): i32
 {
