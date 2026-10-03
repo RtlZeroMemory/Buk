@@ -332,7 +332,12 @@ module internal BorrowCalls =
         // read out of a view-typed field or through a view held elsewhere (a local, a
         // parameter) carries the loans its receiver already holds.
         let rec projectedFieldView (value: MirValue) : (MirValue * LoanKind list * string list) option =
-            let project (receiver: MirValue) (fields: MirFieldDefinition list) field (rebuild: MirValue -> MirValueKind) =
+            let project
+                (receiver: MirValue)
+                (fields: MirFieldDefinition list)
+                field
+                (rebuild: MirValue -> MirValueKind)
+                =
                 let declared =
                     fields
                     |> List.tryFind (fun (candidate: MirFieldDefinition) -> candidate.FieldId = field)
@@ -364,7 +369,8 @@ module internal BorrowCalls =
                 definition receiver
                 |> Option.bind (fun owner -> owner.Cases |> List.tryFind (fun case -> case.CaseId = caseId))
                 |> Option.bind (fun case ->
-                    project receiver case.Fields field (fun operand -> MirCasePayload(operand, caseId, field, consuming)))
+                    project receiver case.Fields field (fun operand ->
+                        MirCasePayload(operand, caseId, field, consuming)))
             | _ -> None
 
         // Every operator loan comes from the one operation classifier (RR-36).

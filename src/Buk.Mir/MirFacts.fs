@@ -1009,7 +1009,8 @@ module internal MirFacts =
 
         let declaredToken (fields: MirFieldDefinition list) field =
             not stored
-            || fields |> List.exists (fun declared -> declared.FieldId = field && token declared.Type)
+            || fields
+               |> List.exists (fun declared -> declared.FieldId = field && token declared.Type)
 
         let declaredCaseToken typeId caseId field =
             owner typeId
@@ -1023,7 +1024,8 @@ module internal MirFacts =
             && (owner receiver.Type
                 |> Option.exists (fun definition -> declaredToken definition.Fields field))
         | MirCasePayload(receiver, caseId, field, false), Some(MirMutView _ | MirMutableSpan _) ->
-            heldPlace receiver && (not stored || declaredCaseToken receiver.Type caseId field)
+            heldPlace receiver
+            && (not stored || declaredCaseToken receiver.Type caseId field)
         | MirLoadLocal _, Some(MirMutView _ | MirMutableSpan _) -> true
         | _ -> false
 
