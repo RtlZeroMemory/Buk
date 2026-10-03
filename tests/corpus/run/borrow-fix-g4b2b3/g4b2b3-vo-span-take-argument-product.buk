@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4a2/valid-owned-span-take-argument-product.buk.
+// An owned local holder's token may be given away inside a Take argument.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+func Sink(take x: Holder) { W(x.Span); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    var h = Holder { Span: a.AsMutableSpan() };
+    Sink(Holder { Span: h.Span });
+    return i32.From(a[0]) + 35;
+}

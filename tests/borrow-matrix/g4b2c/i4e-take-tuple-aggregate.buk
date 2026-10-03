@@ -1,5 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM202
+// expect-verdict: reject SEM125
+// G4B2B3: the result now carries the aggregate's reborrow, so the conflict is reported at the call that passes both.
 // G4B2C item 4, tuple: a tuple around a token read in place from a var holder, passed by Take.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

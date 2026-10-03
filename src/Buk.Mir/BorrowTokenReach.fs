@@ -387,15 +387,17 @@ module internal BorrowTokenReach =
             escape view facts value
             |> Option.map (fun source -> BorrowPlaces.place typeDefinitions [] value |> Option.map _.Root, source)
 
-        // A result leaves through the function's projected relation; a Take or Change
-        // pass and a failure value hand the value on with no relation back (handOff).
+        // A result leaves through the function's projected relation and a Take or Change
+        // pass through the call's loans (BorrowIssue); a failure value hands the value on
+        // with no relation back (handOff).
         let escaping = located TokenReach.escape
         let handingOff = located TokenReach.handOff
 
         let decide use' =
             match use' with
             | TokenUse.Write value -> shared value
-            | TokenUse.Escape value -> handingOff value
+            | TokenUse.Escape value -> escaping value
+            | TokenUse.Fail value -> handingOff value
 
         let valueUse roots =
             roots

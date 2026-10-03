@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g9b/dup-take-span-aggregate-literal.buk.
+// An aggregate built from a Take holder's token reborrows it (OD2b, G4B2B3): the source holder cannot write while the aggregate is live.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Deep { Inner: Holder; }
+struct Two { Span: MutableSpan[u8]; Other: MutableSpan[u8]; }
+func F(take t: Holder) { var y = Holder { Span: t.Span }; W(t.Span); W(y.Span); }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var b: [u8; 4] = [1; 4];
+    F(Holder { Span: a.AsMutableSpan() });
+    return i32.From(a[0]);
+}

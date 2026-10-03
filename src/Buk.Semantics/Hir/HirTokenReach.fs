@@ -363,7 +363,7 @@ module HirTokenReach =
         | HirBinary(operand, (HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut | HirMutableSpanGetMutChecked), _)
         | HirMutableSpanGetDisjointMutChecked(operand, _, _, _, _, _) -> [ TokenUse.Write operand ]
         | HirBinary(operand, HirMutableSpanSlice, _) when writeToken expression.Type -> [ TokenUse.Write operand ]
-        | HirFail(_, value, _, _) when not (isCopy value.Type) -> [ TokenUse.Escape value ]
+        | HirFail(_, value, _, _) when not (isCopy value.Type) -> [ TokenUse.Fail value ]
         | _ -> []
 
     // The MutViews a field assignment writes through: every MutView its target path
@@ -396,8 +396,9 @@ module HirTokenReach =
         let located escape (use': HirExpression) (value: HirExpression) =
             escape view facts value |> Option.map (fun source -> use'.Origin, source)
 
-        // A result leaves through the function's projected relation; a Take or Change
-        // pass and a failure value hand the value on with no relation back (handOff).
+        // A result leaves through the function's projected relation and a Take or Change
+        // pass through the call's loans (BorrowIssue); a failure value hands the value on
+        // with no relation back (handOff).
         let escaping = located TokenReach.escape
         let handingOff = located TokenReach.handOff
 
@@ -460,4 +461,5 @@ module HirTokenReach =
                 tokenUses typeDefinitions isCopy expression
                 |> List.tryPick (function
                     | TokenUse.Write value -> shared expression value
-                    | TokenUse.Escape value -> handingOff expression value)))
+                    | TokenUse.Escape value -> escaping expression value
+                    | TokenUse.Fail value -> handingOff expression value)))

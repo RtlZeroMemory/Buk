@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4a2/store-look-mutview-local-assign-then-write.buk.
+// A MutView assigned from a Look holder to a var local is a shared downgrade that cannot write.
+module Main;
+struct P { X: u8; }
+view struct HV { Slot: MutView[P]; }
+view struct DeepV { Inner: HV; }
+func F(h: HV) { var qs: [P; 1] = [P { X: 1 }; 1]; var q = qs.AsMutableSpan(); var w = match q.GetMutChecked(0) { .Some(x) => x, .None => trap, }; w = h.Slot; w.X = 7; }
+export func Main(): i32
+{
+    var ps: [P; 1] = [P { X: 42 }; 1];
+    var m = ps.AsMutableSpan();
+    let h = HV { Slot: match m.GetMutChecked(0) { .Some(x) => x, .None => trap, } };
+    F(h);
+    return i32.From(ps[0].X);
+}
