@@ -1,8 +1,12 @@
 // corpus: run
 // deps: Std.Kernel, Std.Thread
 // expect-exit: 42
-// A Thread Scope child that takes a borrowing closure is valid when the scope body
-// leaves the captured place alone until the scope joins the child (BA1).
+// A Thread Scope child that borrows a place is valid when the scope body leaves the
+// captured place alone until the scope joins the child (BA1).
+// G12: respelled. The child used to take a capturing closure built in the Scope body; that
+// closure's environment is an alloca in the body's frame, which returns before Scope joins
+// the child (wrong code on the base, exit 42 by luck), now SEM351. The child now captures
+// the place directly.
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
@@ -14,8 +18,7 @@ func Run(in storage: Allocator): i32 fails AllocError
 {
     var value = 0;
     Consume(take Scope[i32](1, |scope| {
-        let inner: scoped func take() = || Set(change value);
-        match scope.Spawn([take inner] || inner()) {
+        match scope.Spawn([change value] || Set(change value)) {
             .Started => Ignore(),
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),

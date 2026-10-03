@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM351 @ 7:70
+// Mirror of tests/borrow-matrix/g12/return-copied-closure-local.buk.
+// G12: a copy of a local holding a capturing closure is returned.
+module Main;
+type Work = func(): i32;
+func Mk(x: i32): Work { let w: Work = [copy x] || x + 0; let w2 = w; return w2; }
+export func Main(): i32 { let f = Mk(42); return f(); }

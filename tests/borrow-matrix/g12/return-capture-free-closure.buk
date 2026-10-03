@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G12 neighbour: a closure without captures has no environment and may be returned.
+module Main;
+type Work = func(): i32;
+func Mk(): Work { return || 42; }
+func FortyTwo(): i32 { return 42; }
+func Named(): Work { return FortyTwo; }
+export func Main(): i32 { let f = Mk(); let g = Named(); return f() + g() - 42; }

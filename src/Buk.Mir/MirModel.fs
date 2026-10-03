@@ -1572,6 +1572,9 @@ type MirSourceRule =
     /// A borrowed value escapes into storage, a result or a failure without an authenticated
     /// relation to what it borrows from.
     | BorrowedResultEscape
+    /// A callable whose captured environment lives in this function's frame escapes into
+    /// storage, a result or a failure that outlives the frame (G12).
+    | FrameEnvironmentEscape
     /// A borrowed call result would outlive an argument that has no caller-owned place.
     | BorrowedTemporaryResult
     /// An owner taken by a fallible call is still live on the failure edge.

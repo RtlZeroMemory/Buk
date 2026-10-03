@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM202
+// expect-verdict: reject SEM202|SEM351
 // RR-10 respelling (review c F6): the closure is chosen on a branch. Exit 7 if accepted.
 module Main;
 view struct H { V: Span[u8]; }

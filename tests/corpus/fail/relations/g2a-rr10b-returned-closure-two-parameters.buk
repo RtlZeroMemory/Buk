@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM351 @ 8:49
+// G12: was SEM202 at the write; Mk's returned closure environment lives in its dead frame.
 // RR-10: the closure snapshots two parameters; the result carries both loans (the second is written).
 module Main;
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

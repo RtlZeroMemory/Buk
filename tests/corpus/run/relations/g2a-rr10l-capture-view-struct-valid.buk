@@ -1,16 +1,19 @@
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// Twin of tests/borrow-matrix/g2a/rr10l-capture-view-struct-valid.buk.
+// G12 respelling: the matrix twin tests/borrow-matrix/g2a/rr10l-capture-view-struct-valid.buk
+// returns the closure from Mk, now SEM351 (its environment lived in Mk's dead frame). Here a
+// callable parameter relays the caller's own closure over a view struct.
 // B2 valid neighbour: the closure runs before the array is written.
 module Main;
 view struct H { V: Span[u8]; }
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
-func Mk(h: H): func(): u8 { return [copy h] || ReadS(h.V); }
+func Relay(take w: func(): u8): func(): u8 { return w; }
 export func Main(): i32
 {
     var a: [u8; 4] = [42; 4];
-    let f = Mk(H { V: a.AsSpan() });
+    let h = H { V: a.AsSpan() };
+    let f = Relay([copy h] || ReadS(h.V));
     let got = f();
     a[0] = 7;
     return i32.From(got);

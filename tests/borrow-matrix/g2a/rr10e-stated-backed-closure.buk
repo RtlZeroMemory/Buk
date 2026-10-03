@@ -1,5 +1,5 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM202|SEM358
+// expect-verdict: reject SEM202|SEM358|SEM351
 // RR-10: a stated contract that only backs the returned closure by the span does not
 // cover the shared borrow its snapshot carries; accepted, the caller's write is seen (exit 7).
 module Main;

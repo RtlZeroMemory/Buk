@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G12: the capturing closure is bound to a local first and the local is returned (exit 2 on
+// the base).
+module Main;
+type Work = func(): i32;
+func Mk(x: i32): Work { let w: Work = [copy x] || x + 0; return w; }
+func Clobber(a: u64, b: u64): u64 { var x: [u64; 8] = [a, b, a, b, a, b, a, b]; return x[3] + x[5]; }
+export func Main(): i32 { let f = Mk(42); let j = Clobber(1, 2); return f(); }

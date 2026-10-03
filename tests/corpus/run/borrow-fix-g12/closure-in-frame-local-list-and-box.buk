@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g12/closure-in-frame-local-list-and-box.buk.
+// G12 neighbour: a capturing closure stored into a List and a Box that the frame owns, and a
+// returned Box of a capture-free closure.
+module Main;
+import Std.Kernel.{Rejected};
+type Work = func(): i32;
+func Plain(in storage: Allocator): Box[Work] { return Box[Work].Create(|| 42) catch { _ => trap, }; }
+func Local(x: i32, in storage: Allocator): i32
+{
+    var works = List[Work].Create(2) catch { _ => panic, };
+    works.Add([copy x] || x + 0) catch { _ => panic, };
+    let b = Box[Work].Create([copy x] || x + 0) catch { _ => trap, };
+    let p = Plain();
+    return x;
+}
+export func Main(in storage: Allocator): i32 { return Local(42); }

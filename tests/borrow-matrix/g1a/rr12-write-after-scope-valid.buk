@@ -1,5 +1,8 @@
 // deps: Std.Kernel, Std.Thread
-// expect-verdict: accept 42
+// expect-verdict: reject SEM351
+// G12: wrong code on the base (the taken closure's environment is an alloca in the Scope
+// body's frame, which returns before Scope joins the child; exit 42 by luck), now SEM351.
+// The corpus twin is respelled with the child capturing the array directly.
 // Neighbour of RR-12: the array is written only after Scope joins the child.
 module Main;
 import Std.Thread.{Scope};

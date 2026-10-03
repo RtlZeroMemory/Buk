@@ -1,5 +1,7 @@
 // deps: Std.Kernel, Std.Thread
-// expect-verdict: reject SEM202
+// expect-verdict: reject SEM202|SEM351
+// G12: the taken closure's environment lives in the Scope body's frame (SEM351); the
+// corpus twin is respelled with the child capturing the array directly (SEM202).
 // RR-12: a closure that Look-captures the array is taken into a child; the body writes
 // the array before the join.
 module Main;

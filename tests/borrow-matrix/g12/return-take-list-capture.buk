@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM351
+// G12 (coordinator probe d1): a helper returns a closure that takes a List; the List's
+// owner moves into an environment in the helper's dead frame.
+module Main;
+import Std.Kernel.{Rejected};
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Capture(take values: List[u32]): func take(): u32 { return [take values] || Head(values.AsSpan()); }
+func Make(in storage: Allocator): func take(): u32
+{
+    var values = List[u32].Create(4) catch { _ => panic, };
+    values.Add(42) catch { _ => panic, };
+    return Capture(take values);
+}
+export func Main(in storage: Allocator): i32 { let f = Make(); return i32.Truncate(f()); }

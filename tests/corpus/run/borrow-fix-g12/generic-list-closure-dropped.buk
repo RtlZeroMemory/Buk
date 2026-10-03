@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g12/generic-list-closure-dropped.buk.
+// G12 control (coordinator probe p5, without FFI): the List twin of the OwnedArray reclaim,
+// which already read the List's words 3 and 4.
+module Main;
+import Std.Kernel.{Discharge};
+@must_drop struct Resource
+{
+    Marker: i32;
+    @cleanup func Close(take self) { return; }
+}
+enum ResourceDischarge { Policy }
+conform ResourceDischarge to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+type Work = func take(): i32;
+func Pass(take work: Work): Work { return work; }
+func Consume(take items: List[Resource]): i32 { for value in take items { value.Close(); } return 7; }
+func Run[T](using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
+{
+    use items = List[Resource].Create(3);
+    items.AddReserved(Resource { Marker: 65 });
+    items.AddReserved(Resource { Marker: 66 });
+    use f = Pass([take items] || Consume(take items));
+    return 42;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourceDischarge.Policy;
+    return Run[i32](policy: policy) catch { _ => 0, };
+}

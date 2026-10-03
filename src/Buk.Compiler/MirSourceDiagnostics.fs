@@ -311,6 +311,10 @@ module internal MirSourceDiagnostics =
                     "SEM351",
                     $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives {backing}",
                     "return or store an owned value instead of the borrowed one"
+                | FrameEnvironmentEscape ->
+                    "SEM351",
+                    $"a closure in {functionName} escapes into storage, a result or a failure that outlives the function, but its captured environment lives in the function's frame",
+                    "use the closure within the function, or pass it down to a call; a capturing closure cannot leave the frame that builds it"
                 | BorrowedTemporaryResult -> "SEM354", temporaryResultMessage functionName, temporaryResultAdvice
                 | FallibleTakeOwnerEscape ->
                     "SEM352",

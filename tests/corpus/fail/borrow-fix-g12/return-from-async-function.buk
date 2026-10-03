@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM351 @ 12:5
+// Mirror of tests/borrow-matrix/g12/return-from-async-function.buk.
+// G12: a suspending function returns a closure whose environment lives in its async frame.
+module Main;
+import Std.Runtime.{Operation};
+type Work = func(): i32;
+func Mk(take operation: Operation[i32]): Work
+{
+    let value = await operation.Await();
+    return [copy value] || value + 0;
+}
+export func Main(): i32 { return 42; }

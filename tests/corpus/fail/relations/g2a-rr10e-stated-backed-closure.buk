@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM358
+// expect-error: SEM351 @ 9:61
 // Twin of tests/borrow-matrix/g2a/rr10e-stated-backed-closure.buk.
 // RR-10: a stated contract that only backs the returned closure by the span does not
 // cover the shared borrow its snapshot carries; accepted, the caller's write is seen (exit 7).

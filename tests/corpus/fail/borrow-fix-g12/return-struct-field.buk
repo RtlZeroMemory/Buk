@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM351 @ 8:27
+// Mirror of tests/borrow-matrix/g12/return-struct-field.buk.
+// G12: a returned struct holds a capturing closure.
+module Main;
+type Work = func(): i32;
+struct Holder { F: Work; }
+func Mk(x: i32): Holder { return Holder { F: [copy x] || x + 0 }; }
+export func Main(): i32 { let h = Mk(42); let f = h.F; return f(); }

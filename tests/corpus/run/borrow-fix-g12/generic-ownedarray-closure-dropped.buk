@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g12/generic-ownedarray-closure-dropped.buk.
+// G12 (coordinator probe p4, without FFI): a closure that took an OwnedArray of MustDrop
+// values is dropped uninvoked; its reclaim read the provider and context from the Box words
+// 1 and 2 instead of the OwnedArray's 3 and 4 (exit 103 on the base).
+module Main;
+import Std.Kernel.{Discharge};
+@must_drop struct Resource
+{
+    Marker: i32;
+    @cleanup func Close(take self) { return; }
+}
+enum ResourceDischarge { Policy }
+conform ResourceDischarge to Discharge[Resource]
+{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); return; }
+}
+func Initialize(index: usize): Resource { return Resource { Marker: 65 }; }
+type Work = func take(): i32;
+func Pass(take work: Work): Work { return work; }
+func Consume(take items: OwnedArray[Resource]): i32 { for value in take items { value.Close(); } return 7; }
+func Run[T](using policy: ResourceDischarge, in storage: Allocator): i32 fails AllocError
+{
+    use items = OwnedArray[Resource].Create(3, Initialize);
+    use f = Pass([take items] || Consume(take items));
+    return 42;
+}
+export func Main(in storage: Allocator): i32
+{
+    let policy = ResourceDischarge.Policy;
+    return Run[i32](policy: policy) catch { _ => 0, };
+}

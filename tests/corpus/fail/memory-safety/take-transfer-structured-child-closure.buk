@@ -1,9 +1,12 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM202 @ 24:9
-// A Thread Scope child that takes a borrowing closure carries the closure's capture
-// loans (a take transfer, BA1): the scope body cannot write the captured place while
-// the child may run (review F2 of BORROW-R1; it built and ran).
+// expect-error: SEM202 @ 26:9
+// A Thread Scope child that borrows a place holds the loan until the join: the scope
+// body cannot write the captured place while the child may run (review F2 of BORROW-R1;
+// it built and ran).
+// G12: respelled. The child used to take a capturing closure built in the Scope body; that
+// closure's environment lives in the body's frame, which returns before the join, so it is
+// now SEM351 first. The child now captures the place directly.
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
@@ -15,8 +18,7 @@ func Run(in storage: Allocator): i32 fails AllocError
 {
     var value = 0;
     Consume(take Scope[i32](1, |scope| {
-        let inner: scoped func take() = || Set(change value);
-        match scope.Spawn([take inner] || inner()) {
+        match scope.Spawn([change value] || Set(change value)) {
             .Started => Ignore(),
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),

@@ -393,9 +393,12 @@ module internal LlvmCleanup =
         // semantic discharge entry and must not recursively invoke itself.
         reclaim typeId value
 
+    // The provider and context words come from the planned storage-owner layout, the
+    // one owner of where a Box, List or OwnedArray keeps them (G12: OwnedArray shares
+    // List's layout, not Box's).
     let reclaimStorageBacking
         (context: LLVMContextRef)
-        (mirTypes: Map<TypeId, MirTypeDefinition>)
+        (unit: CodegenUnit)
         allocatorReclaim
         (pointerType: LLVMTypeRef)
         (builder: LLVMBuilderRef)
@@ -403,11 +406,9 @@ module internal LlvmCleanup =
         value
         =
         let backingLayout =
-            match Map.tryFind typeId mirTypes |> Option.map _.Kind with
-            | Some(MirBox _)
-            | Some(MirOwnedArray _) -> Some(1u, 2u)
-            | Some(MirList _) -> Some(3u, 4u)
-            | _ -> None
+            unit.Layout.StorageOwners
+            |> List.tryFind (fun owner -> owner.TypeId = typeId && owner.FieldPath.IsEmpty)
+            |> Option.map (fun owner -> owner.ProviderWordIndex, owner.ContextWordIndex)
 
         match backingLayout with
         | Some(providerIndex, contextIndex) ->

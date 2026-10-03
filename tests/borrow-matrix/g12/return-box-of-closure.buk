@@ -1,0 +1,8 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM351
+// G12: boxing a callable moves only its environment pointer into the heap; the environment
+// stays in the frame, so a returned Box of a capturing closure escapes it too.
+module Main;
+type Work = func(): i32;
+func Mk(x: i32, in storage: Allocator): Box[Work] { return Box[Work].Create([copy x] || x + 0) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32 { let b = Mk(42); return 42; }

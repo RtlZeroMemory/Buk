@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G12 neighbour: a capturing closure bound to a local, kept in a frame-local struct and
+// passed down to scoped and unmarked callable parameters stays within its frame.
+module Main;
+type Work = func(): i32;
+struct Holder { F: Work; }
+func Run(w: Work): i32 { return w(); }
+func RunScoped(f: scoped func(): i32): i32 { return f(); }
+func Local(x: i32): i32
+{
+    let w: Work = [copy x] || x + 0;
+    let h = Holder { F: [copy x] || x + 1 };
+    let g = h.F;
+    return Run(w) + RunScoped([copy x] || x + 0) + g() - 2 * x - 1;
+}
+export func Main(): i32 { return Local(42); }

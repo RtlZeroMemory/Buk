@@ -241,7 +241,8 @@ module internal BorrowArguments =
             |> List.choose (function
                 | CapturedPlace(source, mode) -> Some(source, captureAuthority mode)
                 | SnapshotPlace _
-                | CopiedCallablePlace _ -> None)
+                | CopiedCallablePlace _
+                | FrameEnvironment -> None)
 
         let rec created (value: MirValue) =
             let value =
@@ -338,7 +339,8 @@ module internal BorrowArguments =
             |> List.choose (function
                 | CapturedPlace(source, _)
                 | SnapshotPlace source -> Some source
-                | CopiedCallablePlace _ -> None)
+                | CopiedCallablePlace _
+                | FrameEnvironment -> None)
 
         if
             not captured.IsEmpty

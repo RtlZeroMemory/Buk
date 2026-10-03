@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G12 / RR-10 respelling: a callable parameter relays the caller's own closure, which keeps
+// the span's loan; the caller writes the array while the relayed closure is live.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Relay(take w: func(): u8): func(): u8 { return w; }
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let s = a.AsSpan();
+    let f = Relay([copy s] || ReadS(s));
+    a[0] = 7;
+    return i32.From(f());
+}

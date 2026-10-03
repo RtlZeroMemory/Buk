@@ -159,7 +159,7 @@ module internal LlvmLowering =
             LlvmCleanup.reclaimOwnedValue functions cleanupTarget ownsStorage needsDischarge reclaimValueWith
 
         let reclaimStorageBacking =
-            LlvmCleanup.reclaimStorageBacking context mirTypes allocatorReclaim pointerType
+            LlvmCleanup.reclaimStorageBacking context unit allocatorReclaim pointerType
 
         let unsignedChecked =
             LlvmStorage.unsignedChecked context llvmModule overflowIntrinsics

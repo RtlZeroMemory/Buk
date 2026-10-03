@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM351 @ 10:36
+// G12: was SEM202 at the write; Mk's returned closure environment lives in its dead frame.
 // Twin of tests/borrow-matrix/g2a/rr10g-look-capture-returned.buk.
 // RR-10: a closure that captures a parameter by Look and is returned never lets the
 // caller write the array the parameter views while the closure lives.

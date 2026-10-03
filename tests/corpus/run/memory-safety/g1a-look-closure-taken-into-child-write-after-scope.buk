@@ -1,8 +1,12 @@
 // corpus: run
 // deps: Std.Kernel, Std.Thread
 // expect-exit: 42
-// Neighbour of RR-12: a closure that Look-captures the array is taken into a child; the
-// array is written only after Scope joins the child.
+// Neighbour of RR-12: a child Look-captures the array; the array is written only after
+// Scope joins the child.
+// G12: respelled. The child used to take a capturing closure built in the Scope body; that
+// closure's environment lives in the body's frame, which returns before the join (wrong
+// code on the base, exit 42 by luck), now SEM351 (matrix twin
+// g1a/rr12-write-after-scope-valid). The child now captures the array directly.
 module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
@@ -15,8 +19,7 @@ func Run(in storage: Allocator): i32 fails AllocError
     var values: [i32; 2] = [41, 0];
     var seen = 0;
     Consume(take Scope[i32](1, |scope| {
-        let inner: scoped func take(): i32 = || values[0] + 1;
-        match scope.Spawn([take inner, change seen] || Store(change seen, inner())) {
+        match scope.Spawn([values, change seen] || Store(change seen, values[0] + 1)) {
             .Started => Ignore(),
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
