@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM117
+// BOX-TAKE-PAYLOAD-001: IntoInner retires the box; a second IntoInner is a use of a retired binding.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    let b = Box[i32].Create(21) catch { _ => panic, };
+    let v = b.IntoInner();
+    return v + b.IntoInner();
+}

@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-error: SEM095
+// Twin of tests/borrow-matrix/box-take/unbounded-generic-mustdrop-arg.buk.
+// BOX-TAKE-PAYLOAD-001: An unbounded Unwrap[T] admits no cleanup carrier; the call with Box[Handle] is SEM095 (BF-G3).
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Handle
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self) { return match self { Handle { F: f } => Mark(take f), }; }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(41) }) catch { _ => panic, };
+    Run(flag.Retain(), in: storage);
+    return flag.Get().Hit.Load(LoadOrder.Acquire);
+}func Unwrap[T](take b: Box[T]): T { return b.IntoInner(); }
+func Run(take f: Shared[Flag], in storage: Allocator) { use h = Unwrap(Box[Handle].Create(Handle { F: take f }) catch { _ => panic, }); }

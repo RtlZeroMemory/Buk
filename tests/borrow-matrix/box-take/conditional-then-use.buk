@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM117
+// BOX-TAKE-PAYLOAD-001: A box consumed on one branch is not available after the join.
+module Main;
+func Pick(take b: Box[i32], early: bool): i32
+{
+    var r = 0;
+    if early { r = b.IntoInner(); }
+    return r + b.IntoInner();
+}
+export func Main(in storage: Allocator): i32 { return Pick(Box[i32].Create(41) catch { _ => panic, }, false); }

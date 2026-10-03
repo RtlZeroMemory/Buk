@@ -1,0 +1,6 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// BOX-TAKE-PAYLOAD-001: An unbounded generic Unwrap[T] returns a plain payload.
+module Main;
+func Unwrap[T](take b: Box[T]): T { return b.IntoInner(); }
+export func Main(in storage: Allocator): i32 { return Unwrap(Box[i32].Create(42) catch { _ => panic, }); }

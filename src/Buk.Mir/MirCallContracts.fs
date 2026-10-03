@@ -374,7 +374,8 @@ module internal MirCallContracts =
                         | Some disposition -> Set.singleton disposition, Set.empty
                         | None -> analyzeValue (failurePayloadLocal = Some local) value
                     | MirUnary(MirOwnedArrayFromList,
-                               { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal source }) }) when
+                               { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal source }) })
+                    | MirUnary(MirBoxIntoInner, { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) when
                         source = parameterLocal
                         ->
                         Set.singleton (Transferred value.Type), Set.empty

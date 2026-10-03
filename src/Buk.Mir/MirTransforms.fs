@@ -2304,7 +2304,7 @@ module internal MirTransforms =
                 | MirAwait nested ->
                     let stack, nested = rewriteValue preserveTransfers stack nested
                     stack, { value with Kind = MirAwait nested }
-                | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirSharedRelease | MirWeakRelease as operation),
+                | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner | MirSharedRelease | MirWeakRelease as operation),
                            nested) ->
                     let stack, nested = rewriteValue true stack nested
 
@@ -3450,9 +3450,14 @@ module internal MirTransforms =
                         | Some(MirFail value) ->
                             let available = retirements beforeTerminator[block.Id] value
 
+                            // The returned owner leaves with its backing, whether the exit reads
+                            // its local or transfers it without retiring it (the success value of
+                            // a `catch` over a MustDrop Box.Create, BOX-TAKE-PAYLOAD-001).
                             let available =
                                 match value.Kind with
-                                | MirLoadLocal local when boxTypes.Contains value.Type -> Set.remove local available
+                                | MirLoadLocal local
+                                | MirTransfer(_, _, { Kind = MirLoadLocal local }) when boxTypes.Contains value.Type ->
+                                    Set.remove local available
                                 | _ -> available
 
                             [ { block with

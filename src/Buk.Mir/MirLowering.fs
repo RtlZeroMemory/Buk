@@ -2502,6 +2502,14 @@ module internal MirLowering =
                 block,
                 { Kind = MirUnary(MirBoxGetMut, operand)
                   Type = expression.Type }
+            // The operand is the retiring transfer of the Box binding; the payload is a
+            // fresh owner (MirValue.isProducedInPlace).
+            | HirUnary(HirBoxIntoInner, operand) ->
+                let block, operand = lowerExpression block operand
+
+                block,
+                { Kind = MirUnary(MirBoxIntoInner, operand)
+                  Type = expression.Type }
             | HirUnary((HirSharedGet | HirSharedRetain | HirSharedDowngrade | HirSharedRelease | HirWeakUpgrade | HirWeakRelease as operation),
                        operand) ->
                 let block, operand = lowerExpression block operand

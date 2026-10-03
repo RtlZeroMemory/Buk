@@ -383,7 +383,7 @@ module internal StorageBinding =
           Result: UnaryResult
           CheckCopy: bool }
 
-    // IntoIter checks an active defer before receiver binding. SmallList requests
+    // IntoIter and Box.IntoInner check an active defer before receiver binding. SmallList requests
     // its iterator representation before asking whether Copy preserves the local;
     // storage-owning collections always transfer. Discharge has no defer guard.
     let tryLocalTransfer unitType tree range deferredName (definition: SemanticTypeDefinition option) name =
@@ -395,7 +395,7 @@ module internal StorageBinding =
                       CheckCopy = checkCopy }
             )
 
-        let iterator operation result checkCopy =
+        let deferGuarded operation result checkCopy =
             match deferredName with
             | Some name ->
                 Some(Error(diagnostic "SEM155" tree range $"binding '{name}' is required by an active defer"))
@@ -404,9 +404,34 @@ module internal StorageBinding =
         match definition |> Option.map _.Kind, name with
         | Some(ListType _ | OwnedArrayType _), "DischargeRemaining" ->
             contract BoundListDischargeRemaining (ExactResult unitType) false
-        | Some(ListType _ | OwnedArrayType _), "IntoIter" -> iterator BoundListIntoIter ReceiverResult false
+        // Box.IntoInner(take self): T retires the Box binding (a later use is SEM117),
+        // so a Box an active defer still needs cannot be taken (SEM155).
+        | Some(BoxType payload), "IntoInner" -> deferGuarded BoundBoxIntoInner (ExactResult payload) false
+        | Some(ListType _ | OwnedArrayType _), "IntoIter" -> deferGuarded BoundListIntoIter ReceiverResult false
         | Some(SmallListType _), "IntoIter" ->
-            iterator BoundSmallListIntoIter (AppliedResult(BuiltinSmallListIterator, definition.Value.TypeId)) true
+            deferGuarded BoundSmallListIntoIter (AppliedResult(BuiltinSmallListIterator, definition.Value.TypeId)) true
+        | _ -> None
+
+    // Box.IntoInner takes an owned Box binding (tryLocalTransfer). A view borrows the
+    // Box it reads and a temporary has no binding to retire, so both are a located
+    // SEM207 rather than a missing member.
+    let boxIntoInnerProblem tree range (tryOwnerDefinition: TypeId -> SemanticTypeDefinition option) kind name =
+        let isBox owner =
+            match tryOwnerDefinition owner |> Option.map _.Kind with
+            | Some(BoxType _) -> true
+            | _ -> false
+
+        match kind, name with
+        | Some(BoxType _), "IntoInner" ->
+            Some(
+                diagnostic
+                    "SEM207"
+                    tree
+                    range
+                    "Box.IntoInner takes an owned Box binding; bind the Box to a local or Take parameter first"
+            )
+        | Some(ViewType owner | MutViewType owner), "IntoInner" when isBox owner ->
+            Some(diagnostic "SEM207" tree range "Box.IntoInner cannot take a Box through a view")
         | _ -> None
 
     type LocalUnaryContract =

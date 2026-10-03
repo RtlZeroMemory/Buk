@@ -170,6 +170,7 @@ module internal ProjectionRehydration =
             | "string-byte-count" -> Some HirStringByteCount
             | "box-get" -> Some HirBoxGet
             | "box-get-mut" -> Some HirBoxGetMut
+            | "box-into-inner" -> Some HirBoxIntoInner
             | "shared-get" -> Some HirSharedGet
             | "shared-retain" -> Some HirSharedRetain
             | "shared-downgrade" -> Some HirSharedDowngrade

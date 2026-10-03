@@ -906,7 +906,7 @@ module internal MirCleanupVerification =
             && validTransferValue false storage
         | MirStructuredCallbackScope _ -> false
         | MirSumCase(_, _, values) -> ordered values && all true values
-        | MirUnary((MirListIntoIter | MirListDischargeRemaining | MirSmallListIntoIter | MirSmallListDischargeRemaining | MirSharedRelease | MirWeakRelease | MirCallableDischarge | MirRetainedCallbackFinish _),
+        | MirUnary((MirListIntoIter | MirListDischargeRemaining | MirSmallListIntoIter | MirSmallListDischargeRemaining | MirBoxIntoInner | MirSharedRelease | MirWeakRelease | MirCallableDischarge | MirRetainedCallbackFinish _),
                    nested) -> validTransferValue true nested
         | MirBinary(left, MirFixedArrayIntoIter, right) ->
             validTransferValue true left && validTransferValue false right

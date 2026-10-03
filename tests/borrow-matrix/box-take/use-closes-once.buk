@@ -1,0 +1,19 @@
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-verdict: accept 42
+// BOX-TAKE-PAYLOAD-001: IntoInner moves a MustDrop payload out of its Box; use closes it once. Close adds one to a shared counter that starts at 41 (40 for two boxes), so exit 42 means each payload closed exactly once; the runtime storage balance traps on a leaked or doubly reclaimed Box backing.
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Handle
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self) { return match self { Handle { F: f } => Mark(take f), }; }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(41) }) catch { _ => panic, };
+    Run(flag.Retain(), in: storage);
+    return flag.Get().Hit.Load(LoadOrder.Acquire);
+}func Open(take b: Box[Handle]) { use h = b.IntoInner(); }
+func Run(take f: Shared[Flag], in storage: Allocator) { Open(Box[Handle].Create(Handle { F: take f }) catch { _ => panic, }); }
