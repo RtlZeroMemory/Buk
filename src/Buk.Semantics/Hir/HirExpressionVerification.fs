@@ -1044,14 +1044,16 @@ module internal HirExpressionVerification =
                 | _ -> takeProjectionAllowed receiver
             | _ -> Ok()
 
-        // A storage owner behind a shared View is observed in place: its read-only
-        // queries and span constructions take the owner the view refers to as their
-        // receiver, as a Look argument does. No owner value is read out of the view.
+        // A storage owner behind a View (a shared view, or the MutView of a BA10 exclusive
+        // field alias) is observed in place: its read-only queries and span constructions
+        // take the owner the view refers to as their receiver, as a Look argument does. No
+        // owner value is read out of the view.
         let verifyObserved (observed: HirExpression) =
             match observed.Kind with
             | HirUnary(HirViewRead, view) ->
                 match Map.tryFind view.Type typeDefinitions with
-                | Some { Kind = HirView payload } when payload = observed.Type -> verifyExpression locals view
+                | Some { Kind = HirView payload }
+                | Some { Kind = HirMutView payload } when payload = observed.Type -> verifyExpression locals view
                 | _ -> verifyExpression locals observed
             | _ -> verifyExpression locals observed
 

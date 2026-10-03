@@ -352,7 +352,12 @@ module internal BorrowArguments =
                 // the temporary's value created, not a borrow of the temporary's own place.
                 if lendsHeldWriteToken typeDefinitions false value then
                     context.Place [] value
-                    |> Option.filter (fun source -> not (borrowingCallTemporary { value with Kind = MirLoadLocal source.Root }))
+                    |> Option.filter (fun source ->
+                        not (
+                            borrowingCallTemporary
+                                { value with
+                                    Kind = MirLoadLocal source.Root }
+                        ))
                     |> Option.map (fun source -> [ source, ExclusiveAuthority ])
                     |> Option.defaultWith (fun () -> created value)
                 else

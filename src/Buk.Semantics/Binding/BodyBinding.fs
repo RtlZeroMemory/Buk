@@ -1965,6 +1965,17 @@ module internal BodyBinding =
                 | Some _
                 | None -> value
 
+            // A member call on a local name takes the local-receiver route only when the name
+            // reads the local itself. A shared view of a storage owner (viewedStorageOwner) and
+            // a BA10 exclusive alias (whose name use is the payload place, fieldAliasUse) take
+            // the general receiver route, which sees the payload's members.
+            let localReceiverRoute (receiverName: Token) memberName arguments =
+                match bodyState.Locals.TryGetValue receiverName.Text with
+                | true, local ->
+                    not (bodyState.FieldAliases.Contains local.Id)
+                    && (viewedStorageOwner local.Type memberName arguments).IsNone
+                | false, _ -> false
+
             // BA10 with BF-G4A: an explicit `take` pattern over a direct field of an owned
             // local is the field transfer `take holder.Field` followed by a match of the
             // moved value. The transfer's own complete-owner proof admits it, and its
@@ -6583,10 +6594,7 @@ module internal BodyBinding =
                                 bindCall None methodName conversion [ argument ])
                 | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                                  [],
-                                 _) when
-                    bodyState.Locals.ContainsKey receiverName.Text
-                    && (viewedStorageOwner bodyState.Locals[receiverName.Text].Type methodName.Text []).IsNone
-                    ->
+                                 _) when localReceiverRoute receiverName methodName.Text [] ->
                     let local = bodyState.Locals[receiverName.Text]
 
                     // A consuming receiver member retires the local it names.
@@ -6847,10 +6855,7 @@ module internal BodyBinding =
                         | Error problem -> Error problem
                 | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                                  arguments,
-                                 _) when
-                    bodyState.Locals.ContainsKey receiverName.Text
-                    && (viewedStorageOwner bodyState.Locals[receiverName.Text].Type methodName.Text arguments).IsNone
-                    ->
+                                 _) when localReceiverRoute receiverName methodName.Text arguments ->
                     let receiverType = bodyState.Locals[receiverName.Text].Type
 
                     let bindSpanAccess operation resultType index =

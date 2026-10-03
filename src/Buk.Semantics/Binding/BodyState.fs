@@ -361,7 +361,7 @@ module internal BodyState =
     // receiver, a consuming match or a failure value). Retirement and defer
     // checks stay with each form, because their diagnostic order differs.
     let transferAuthority tree (bodyState: BodyBindingState) range (local: LocalBinding) =
-        if local.Borrowed then
+        if local.Borrowed || bodyState.FieldAliases.Contains local.Id then
             Error(BindingModel.diagnostic "SEM207" tree range "borrowed pattern binding cannot be transferred")
         elif bodyState.LookParameters.Contains local.Id then
             Error(BindingModel.diagnostic "SEM207" tree range "Look parameter ownership cannot be transferred")

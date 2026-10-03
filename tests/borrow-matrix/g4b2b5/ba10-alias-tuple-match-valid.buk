@@ -1,0 +1,9 @@
+// expect-verdict: accept 42
+// G4B2B5 BA10: a tuple-field match under a var holder binds exclusive aliases of the elements.
+module Main;
+@move_only struct Token { Value: i32; func Get(self): i32 { return self.Value; } func Bump(change self) { self.Value = self.Value + 1; } }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+struct PH { Pair: (Token, i32); }
+func See(t: Token): i32 { return t.Value; }
+export func Main(): i32 { var p = PH { Pair: (Token { Value: 40 }, 2) }; var n: i32 = 0; n = match p.Pair { (t, k) => See(t) + k, }; return n; }

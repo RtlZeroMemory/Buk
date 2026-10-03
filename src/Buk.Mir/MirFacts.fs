@@ -1001,9 +1001,13 @@ module internal MirFacts =
             | Some { Kind = MirMutView payload } -> Map.tryFind payload typeDefinitions
             | definition -> definition
 
+        // A held tuple's elements are destructured, not lent; an element projected through
+        // a view of the tuple (BA10's exclusive field loan of a tuple field) is a view of
+        // that element's place, lent as the view is.
         let structOwner typeId =
-            match owner typeId |> Option.map _.Kind with
-            | Some(MirStruct | MirViewStruct) -> true
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind, owner typeId |> Option.map _.Kind with
+            | _, Some(MirStruct | MirViewStruct)
+            | Some(MirView _ | MirMutView _), Some(MirTuple _) -> true
             | _ -> false
 
         let token typeId =

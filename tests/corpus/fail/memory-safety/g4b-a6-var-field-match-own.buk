@@ -1,6 +1,7 @@
 // corpus: fail
-// expect-error: SEM019
-// BA10: a pattern binding out of a field of a var holder borrows that field.
+// expect-error: SEM207
+// BA10: a pattern binding out of a field of a var holder borrows that field. The binding is an
+// exclusive alias of the payload (G4B2B5): `take` of it is a transfer of a borrow (SEM207).
 module Main;
 @move_only struct Token { Value: i32; }
 union Opt { Some(Token), None }
