@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
 // expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 19:5
 // SmallList.Set retains the new element's view (the replaced element's loans are
 // not the question here).
 module Main;

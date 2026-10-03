@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
 // Twin of the retained var returned by field: the result keeps the loan of the
 // retained view.
 module Main;

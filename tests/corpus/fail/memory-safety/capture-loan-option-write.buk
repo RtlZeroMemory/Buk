@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 11:5
-// expect-error: SEM202 @ 11:5
 // A closure stored in an Option keeps its Look capture borrowed until the Option's last use.
 module Main;
 export func Main(): i32

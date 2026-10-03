@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
 // A template result that holds both a type parameter and a concrete borrow: the
 // substituted reading completes the template's partial summary for the `A` path.
 // One conflict is reported twice today (H-22, DIAG-003).

@@ -1,12 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 20:9
 // A write inside a loop while a split half lives is rejected (H-01).
 module Main;
 export func Main(): i32

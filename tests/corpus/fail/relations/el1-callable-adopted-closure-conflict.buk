@@ -1,7 +1,5 @@
 // corpus: fail
 // expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
 // Callable adoption of a closure literal loans every exclusive-capable source:
 // the input the closure did not return stays loaned while the result lives.
 module Main;

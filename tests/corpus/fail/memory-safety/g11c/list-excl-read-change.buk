@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 17:34
 // G11C: a Touch whose body reads the List (its access summary is a read) meets the live exclusive List subslice (matrix twin tests/borrow-matrix/g11c/list-excl-read-change.buk).
 module Main;
 import Std.Kernel.{Option, Range};

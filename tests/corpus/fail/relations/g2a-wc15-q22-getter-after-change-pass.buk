@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 23:5
 // Twin of tests/borrow-matrix/g2a/wc15-q22-getter-after-change-pass.buk.
 // B3 (G2a review a F1, WC-15): after a Change pass moves h.A into h.B, a callee read of
 // h.B.X reaches what h.A held; the in-place source is not narrowed by the callee path.

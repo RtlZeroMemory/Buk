@@ -1,10 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 26:5
+// expect-error: SEM202 @ 27:5
 // A view of arr[i + 1] and, after i = i + 1, a view of arr[i] alias arr[1]: the
 // first view's index went stale when i changed (H-09; it exited 7).
 module Main;

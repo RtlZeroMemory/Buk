@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
 // A call returning a Box of callables can hold the closure it received, so the
 // returned Box carries the closure's capture loan.
 module Main;

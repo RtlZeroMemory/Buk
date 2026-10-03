@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 16:5
 // Twin of tests/borrow-matrix/g2a/ie17-local-reassigned-return-field.buk.
 // IE-17: a local stored twice and returned by field carries both stored values' loans.
 module Main;

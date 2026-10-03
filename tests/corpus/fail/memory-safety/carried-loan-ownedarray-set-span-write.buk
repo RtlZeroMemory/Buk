@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
 // expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
 // OwnedArray.Set retains the new element's view.
 module Main;
 import Std.Kernel.{Rejected};

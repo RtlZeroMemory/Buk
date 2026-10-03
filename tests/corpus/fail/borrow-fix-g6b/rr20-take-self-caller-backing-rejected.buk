@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
 // Mirror of tests/borrow-matrix/g6b/rr20-take-self-caller-backing-rejected.buk (G6B).
 // RR-20 neighbour: a take-self slot result stays backed by what self carried, so the
 // caller cannot write the array while the result is live.

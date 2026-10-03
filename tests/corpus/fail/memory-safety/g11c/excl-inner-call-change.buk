@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 22:40
 // G11C: the call with the exclusive subslice is itself an argument of another call (matrix twin tests/borrow-matrix/g11c/excl-inner-call-change.buk).
 module Main;
 import Std.Kernel.{Option, Range};

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 18:5
 // An incomplete callable contract keeps a Change List argument as the result backing.
 module Main;
 

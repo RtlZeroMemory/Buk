@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 29:5
-// expect-error: SEM202 @ 29:5
 // A recursive component's relation contract converges from the bottom state to
 // the facts of every terminating path: Pick's result borrows both arrays through
 // the mutual recursion with Other, so a write to either while the view lives conflicts.

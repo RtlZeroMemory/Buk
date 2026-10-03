@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 29:5
-// expect-error: SEM202 @ 29:5
 // Map stores a closure that captured a view of `a`; the iterator carries that loan
 // through Map's Take input. The caller writes `a` while the iterator is live: exit 7 if
 // accepted.

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
 // A view moved into a Shared payload keeps its loan of `a`.
 module Main;
 import Std.Kernel.{Rejected};

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 22:5
-// expect-error: SEM202 @ 22:5
 // `change a[0]` inside the closure is a Change capture of `a`, which conflicts
 // with the live shared view `v`.
 // The second SEM202 (the call of `w` changes `a` while `w` holds it) also

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 22:38
 // G11C: a borrowing call result (Id of the exclusive subslice) holds the loan of a through the later Change (matrix twin tests/borrow-matrix/g11c/excl-nested-id-change.buk).
 module Main;
 import Std.Kernel.{Option, Range};

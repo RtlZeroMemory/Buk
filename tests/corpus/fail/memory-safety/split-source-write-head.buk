@@ -1,12 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 18:5
 // A live SplitAtMut head keeps the array its span borrows: writing the array
 // while the head lives is rejected (SPLIT-SOURCE-WRITE-001; it exited 9).
 module Main;

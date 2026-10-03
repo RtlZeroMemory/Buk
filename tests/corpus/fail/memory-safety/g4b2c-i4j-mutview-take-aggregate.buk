@@ -1,8 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 11:207
 // G4B2C item 4 (MutView respelling, review c-F1): an aggregate around a MutView read in place from a held field, handed on by Take, is a second live copy.
 module Main;
 struct P { X: u8; }

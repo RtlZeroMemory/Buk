@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
 // One conflict is reported three times today (H-22, DIAG-003).
 // H-10 with an aggregate type argument: Apply's result holds the span of `a` inside W.
 module Main;

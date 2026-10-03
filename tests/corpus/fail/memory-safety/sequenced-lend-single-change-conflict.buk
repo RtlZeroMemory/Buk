@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 21:5
-// expect-error: SEM202 @ 21:5
-// expect-error: SEM202 @ 21:5
 // A returned exclusive view keeps the changed source unavailable.
 module Main;
 

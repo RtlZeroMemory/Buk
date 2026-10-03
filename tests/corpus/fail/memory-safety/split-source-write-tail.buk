@@ -1,12 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 17:5
 // A live SplitAtMut tail keeps the array borrowed (the tail variant exited 7).
 module Main;
 export func Main(): i32

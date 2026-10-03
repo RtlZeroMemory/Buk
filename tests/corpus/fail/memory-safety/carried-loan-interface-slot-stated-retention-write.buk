@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 27:5
-// expect-error: SEM202 @ 27:5
 // A slot that states retention (`backed_by(self, s)`): a generic call through it keeps the
 // view's loan on the keeper, so the write while it lives is rejected.
 module Main;

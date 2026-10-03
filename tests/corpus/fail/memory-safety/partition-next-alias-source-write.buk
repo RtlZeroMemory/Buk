@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 15:5
 // A var alias of a MutableSpan iterator item keeps its source array borrowed.
 module Main;
 struct P { X: u8; }

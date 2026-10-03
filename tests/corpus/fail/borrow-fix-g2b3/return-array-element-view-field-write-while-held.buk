@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 14:92
-// expect-error: SEM202 @ 14:92
-// expect-error: SEM202 @ 14:92
 // (G2B3: the second and third SEM202 at the same position are the duplicated reports G7 removes)
 // Mirror of tests/borrow-matrix/g2b3/return-array-element-view-field-write-while-held.buk.
 // Invalid twin of return-array-element-view-field: the result borrows the array the element view names; writing it while the result lives conflicts.

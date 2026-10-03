@@ -1,6 +1,5 @@
 // corpus: fail
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 30:5
 // A fully stated result still prevents a conflicting source write.
 module Main;
 

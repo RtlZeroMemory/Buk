@@ -1,30 +1,13 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 33:1
+// expect-error: SEM202 @ 33:1
+// expect-error: SEM202 @ 33:1
+// expect-error: SEM202 @ 38:5
+// expect-error: SEM202 @ 39:5
+// expect-error: SEM202 @ 39:13
+// expect-error: SEM202 @ 39:42
+// expect-error: SEM202 @ 40:5
 // An index local changed by a change argument names no affine value: i becomes 1
 // and the two views alias arr[1] (H-09, AFFINE-INDEX-FACT-001; it exited 7).
 module Main;

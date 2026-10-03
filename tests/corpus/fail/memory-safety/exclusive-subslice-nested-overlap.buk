@@ -1,13 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 21:13
+// expect-error: SEM202 @ 22:5
 // A subslice of a subslice overlaps another live subslice of the span.
 module Main;
 import Std.Kernel.{Range};

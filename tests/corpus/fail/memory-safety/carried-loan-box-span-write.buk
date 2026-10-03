@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
 // A view moved into a Box keeps its loan of `a` (item 1, the view analogue).
 module Main;
 import Std.Kernel.{Rejected};

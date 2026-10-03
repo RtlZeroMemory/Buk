@@ -1,11 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 17:33
 // BR-60: an inline mutable view is formed at the call, so its argument window holds the viewed array; a later argument writes it through an older alias view.
 module Main;
 func W(s: MutableSpan[u8]): u8 { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } return 0; }

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 29:37
 // G11C: the exclusive subslice passes through a callable value's result and meets a later argument that changes a (matrix twin tests/borrow-matrix/g11c/excl-callable-result-change.buk).
 module Main;
 import Std.Kernel.{Option, Range};

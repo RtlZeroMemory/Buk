@@ -1,7 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 15:5
 // Mirror of tests/borrow-matrix/g10b2b/g10b2b-param-allocator-read-after-escapes.buk.
 // G10B2B: Fill retains its allocator parameter in `out`; the caller's scratch List is read after
 // the block, which would read freed scratch storage.

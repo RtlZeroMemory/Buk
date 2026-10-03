@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 16:5
 // A deferred use keeps a SplitAtMut half live to the end of its scope, so the owner
 // read before that end conflicts with the half's exclusive borrow.
 module Main;

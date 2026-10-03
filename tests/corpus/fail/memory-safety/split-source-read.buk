@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 25:18
 // Reading the array while an exclusive split half lives is rejected (H-01 matrix).
 // The tail is dead before the access, so only the carrier under test holds the loan.
 module Main;

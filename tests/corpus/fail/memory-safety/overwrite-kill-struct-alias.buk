@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 32:5
-// expect-error: SEM202 @ 32:5
 // Overwriting a carrier keeps the loan a struct holding its old value still holds.
 // The second SEM202 is the known duplicate report (DIAG-003 item 23).
 module Main;

@@ -1,11 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 21:5
+// expect-error: SEM202 @ 22:22
 // RR-07 respelling: a Look owned array; a later argument writes its elements through an alias token before entry.
 module Main;
 import Std.Kernel.{Rejected};

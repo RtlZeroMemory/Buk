@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 13:5
 // The span stays live from its creation to the split: a write of the array in
 // between is rejected, and the split does not erase the span's loan (H-01).
 module Main;

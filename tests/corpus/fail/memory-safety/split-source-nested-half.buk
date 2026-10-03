@@ -1,10 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 19:5
 // A half of a half keeps the array borrowed (H-01); the other halves are dead first.
 module Main;
 export func Main(): i32

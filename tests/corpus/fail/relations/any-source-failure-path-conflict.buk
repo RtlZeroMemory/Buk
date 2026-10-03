@@ -1,7 +1,5 @@
 // corpus: fail
 // expect-error: SEM202 @ 24:5
-// expect-error: SEM202 @ 24:5
-// expect-error: SEM202 @ 24:5
 // A "left or right" result of a fallible call keeps both sources loaned on the
 // success path: changing the source it did not return while it lives is
 // rejected.

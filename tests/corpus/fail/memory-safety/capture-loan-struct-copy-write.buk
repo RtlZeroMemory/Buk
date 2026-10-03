@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
 // A copy of a struct holding a closure carries the closure's capture loan.
 module Main;
 struct Holder { F: func(): u8; }

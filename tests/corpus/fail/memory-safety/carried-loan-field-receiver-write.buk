@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
 // A list held in a struct field retains the view; the struct carries the loan.
 module Main;
 import Std.Kernel.{Rejected};

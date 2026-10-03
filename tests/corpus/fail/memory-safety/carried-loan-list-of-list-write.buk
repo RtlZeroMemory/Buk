@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
 // A list that carries a loan, moved into an outer list: the outer list carries it.
 module Main;
 import Std.Kernel.{Rejected};

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 25:5
 // A change call on the owner while a split half lives is rejected (H-01 matrix).
 // The tail is dead before the access, so only the carrier under test holds the loan.
 module Main;

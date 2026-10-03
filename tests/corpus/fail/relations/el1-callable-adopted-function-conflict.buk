@@ -1,7 +1,5 @@
 // corpus: fail
 // expect-error: SEM202 @ 22:5
-// expect-error: SEM202 @ 22:5
-// expect-error: SEM202 @ 22:5
 // Callable adoption loans every exclusive-capable source: a local adopted from a
 // named function with two Change inputs keeps the input its body did not
 // return loaned while the result lives.

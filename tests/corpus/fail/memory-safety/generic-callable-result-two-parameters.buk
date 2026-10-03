@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
 // H-10 with a result type parameter different from the argument's (Map[T, U]).
 // One conflict is reported twice today (H-22, DIAG-003).
 module Main;

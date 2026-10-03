@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 16:5
-// expect-error: SEM202 @ 16:5
 // The generic chain's result borrows `a`; the write conflicts.
 // One conflict is reported twice today (H-22, DIAG-003).
 module Main;

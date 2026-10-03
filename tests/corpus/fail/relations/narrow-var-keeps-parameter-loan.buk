@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 19:5
 // Twin of the in-place narrowing: the result keeps the loan of its parameter, so
 // writing the source while it is live conflicts.
 module Main;

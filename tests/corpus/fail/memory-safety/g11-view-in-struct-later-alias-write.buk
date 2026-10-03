@@ -1,11 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 18:42
 // BR-60 respelling: an inline mutable view wrapped in a struct literal argument; a later argument writes the array through an older alias view.
 module Main;
 struct H { S: MutableSpan[u8]; }

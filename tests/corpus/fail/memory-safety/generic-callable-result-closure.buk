@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
 // H-10 with BA2: Call's result borrows the closure argument's environment, which is a
 // temporary of the call, so the borrow follows the closure's Look capture of `a`
 // (ARGUMENT-CLOSURE-LOAN-001): the write to `a` while the result is live is SEM202.

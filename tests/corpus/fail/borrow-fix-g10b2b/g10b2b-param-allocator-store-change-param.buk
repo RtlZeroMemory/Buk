@@ -1,7 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 17:5
 // Mirror of tests/borrow-matrix/g10b/g10b-param-allocator-store-change-param.buk.
 // G10B2B: the helper stores a List allocated in its allocator parameter into the caller's outer
 // List; its inferred contract retains the allocator, so the caller's scratch allocator is kept.

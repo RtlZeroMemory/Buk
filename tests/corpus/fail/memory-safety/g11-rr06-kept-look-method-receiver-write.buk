@@ -1,11 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 25:5
+// expect-error: SEM202 @ 26:17
 // RR-06 respelling: the later argument writes the kept Look place through a method whose Change receiver holds the alias token.
 module Main;
 struct Holder

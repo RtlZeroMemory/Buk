@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
 // The annotated slot's result carries the transferred view's loan: a write to that
 // array while the result lives conflicts (BA1).
 module Main;

@@ -1,8 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 12:45
+// expect-error: SEM202 @ 12:65
 // A `let` alias of a Look token (D-4) reborrows it: writing through the alias while a
 // shared view of the root is live is rejected (it exited 7 when the alias was a
 // separate place).

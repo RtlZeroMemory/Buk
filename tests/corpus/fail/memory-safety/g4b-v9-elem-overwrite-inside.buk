@@ -1,6 +1,5 @@
 // corpus: fail
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 12:120
 // A view projected from a field of a holder, and a pattern through it, borrow the field.
 module Main;
 @move_only struct Token { Value: i32; }

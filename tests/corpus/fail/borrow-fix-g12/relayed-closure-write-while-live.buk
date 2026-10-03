@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 16:5
-// expect-error: SEM202 @ 16:5
 // Mirror of tests/borrow-matrix/g12/relayed-closure-write-while-live.buk.
 // G12 / RR-10 respelling: a callable parameter relays the caller's own closure, which keeps
 // the span's loan; the caller writes the array while the relayed closure is live.

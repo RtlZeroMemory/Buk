@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
 // A callable parameter that captured a borrow is stored into a returned struct: the
 // caller's transfer reading keeps the closure's loan of `a` on the result. Exit 7 if
 // accepted.

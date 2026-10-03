@@ -1,22 +1,10 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 25:1
+// expect-error: SEM202 @ 25:1
+// expect-error: SEM202 @ 25:1
+// expect-error: SEM202 @ 30:8
+// expect-error: SEM202 @ 30:42
 // Writing through the span while an exclusive subslice of it lives is rejected.
 module Main;
 import Std.Kernel.{Range};

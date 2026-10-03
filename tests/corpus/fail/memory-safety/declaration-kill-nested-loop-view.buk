@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 27:17
 // An outer carrier keeps an inner-loop view live across later trips (H-03 without a split).
 module Main;
 import Std.Kernel.{Option};

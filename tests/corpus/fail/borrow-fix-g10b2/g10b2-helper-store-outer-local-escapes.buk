@@ -1,7 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 14:5
 // Mirror of tests/borrow-matrix/g10b2/g10b2-helper-store-outer-local-escapes.buk.
 // G10B2: the helper's inferred retention keeps a scratch-allocated owner in a local declared
 // outside the block; reading that local after the block reads freed scratch storage.

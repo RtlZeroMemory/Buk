@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
 // A view taken into a struct field of the result keeps its loan in that field
 // (BA1, H-04; it exited 7).
 module Main;

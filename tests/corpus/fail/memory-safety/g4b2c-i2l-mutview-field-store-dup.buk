@@ -1,8 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
 // expect-error: SEM202 @ 10:184
-// expect-error: SEM202 @ 10:184
-// expect-error: SEM202 @ 10:184
 // G4B2C item 2 (MutView respelling, review c-F1): a held MutView stored into a field is a reborrow of its source.
 module Main;
 struct P { X: u8; }

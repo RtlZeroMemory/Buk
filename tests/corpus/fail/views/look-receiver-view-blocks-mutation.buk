@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 24:5
-// expect-error: SEM202 @ 24:5
 // A span borrowed from a by-reference Copy receiver keeps the caller's value
 // under a loan, so writing it while the span is live is rejected.
 // The second SEM202 at the same write is a known duplicate report (DIAG-003

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 16:5
-// expect-error: SEM202 @ 16:5
 // A var that a call retains a view into, narrowed and returned, keeps the loan of the
 // retained view (wrong code, exit 7, before RELATION-ICE-001).
 module Main;

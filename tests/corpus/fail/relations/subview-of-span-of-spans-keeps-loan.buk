@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 21:5
 // IE-17 rest, fixed by G2b-2 (was MIR062): the returned sub-view of an element of a span
 // of spans keeps the inner array loaned while it lives.
 // Matrix twin: tests/borrow-matrix/g2a/r3-subview-of-span-of-spans-keeps-loan.buk.

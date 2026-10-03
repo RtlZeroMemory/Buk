@@ -1,60 +1,18 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 63:1
+// expect-error: SEM202 @ 63:1
+// expect-error: SEM202 @ 63:1
+// expect-error: SEM202 @ 63:1
+// expect-error: SEM202 @ 68:5
+// expect-error: SEM202 @ 68:13
+// expect-error: SEM202 @ 69:5
+// expect-error: SEM202 @ 69:14
+// expect-error: SEM202 @ 69:41
+// expect-error: SEM202 @ 70:5
+// expect-error: SEM202 @ 70:14
+// expect-error: SEM202 @ 70:41
+// expect-error: SEM202 @ 71:5
 // An exclusive subslice is an exclusive reborrow of its span: two live
 // overlapping exclusive subslices are rejected (H-11; it exited 7).
 module Main;

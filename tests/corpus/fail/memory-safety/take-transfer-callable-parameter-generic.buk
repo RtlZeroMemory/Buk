@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 16:5
-// expect-error: SEM202 @ 16:5
-// expect-error: SEM202 @ 16:5
 // The generic form of the take route of H-10: a generic apply over a callable with a
 // Take parameter keeps the transferred view's loan (it exited 7).
 module Main;

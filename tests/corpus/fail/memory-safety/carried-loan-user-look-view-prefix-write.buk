@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
 // A callee may store a view derived from a Look Copy view parameter (here its
 // prefix): it depends on the caller's `a`, and the Change argument retains it.
 module Main;

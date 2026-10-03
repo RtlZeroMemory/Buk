@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 20:5
 // Twin of tests/borrow-matrix/g2a/fr14-loop-narrow-keeps-loan.buk.
 // FR-14 rejected neighbour (review c F5): loop narrowing keeps the parameter loan. Exit 7 if accepted.
 module Main;

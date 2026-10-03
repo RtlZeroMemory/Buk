@@ -1,6 +1,5 @@
 // corpus: fail
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 31:5
 // EL1 per path: the read-only field of a Pair from (change a, b) is shared from
 // a or b, so changing b while that field lives is rejected, for a slot and for
 // a callable parameter.

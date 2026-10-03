@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 19:5
 // A retaining call on an array element (`change hs[1]`) retains into the array.
 module Main;
 import Std.Kernel.{Rejected};

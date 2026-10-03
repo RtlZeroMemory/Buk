@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 25:32
 // G11C: the callee is a callable value (matrix twin tests/borrow-matrix/g11c/excl-callable-change.buk).
 module Main;
 import Std.Kernel.{Option, Range};

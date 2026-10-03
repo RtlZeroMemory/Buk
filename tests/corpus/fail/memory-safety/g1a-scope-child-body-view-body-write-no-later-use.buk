@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
 // expect-error: SEM202 @ 27:9
-// expect-error: SEM202 @ 27:9
 // WC-11 (backlog probe fx06): a child reads a span the scope body made of the array;
 // the body then writes the array and never uses it again. The child holds its shared
 // loan until Scope joins it, not until the body's last use of the array. One conflict

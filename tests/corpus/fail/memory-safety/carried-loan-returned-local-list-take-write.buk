@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 21:5
-// expect-error: SEM202 @ 21:5
 // A function that fills a local list with its Take view and returns it transfers
 // the view: the returned list keeps `a` borrowed (no inference failure).
 module Main;

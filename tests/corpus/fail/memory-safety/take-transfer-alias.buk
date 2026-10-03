@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
 // An alias of a transferred view keeps its loan (H-04 matrix cell).
 module Main;
 func IdX(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }

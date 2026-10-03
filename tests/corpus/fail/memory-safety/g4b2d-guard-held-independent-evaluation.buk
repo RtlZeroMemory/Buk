@@ -2,7 +2,6 @@
 // deps: Std.Kernel
 // expect-error: SEM202 @ 12:197
 // expect-error: SEM202 @ 12:213
-// expect-error: SEM202 @ 12:213
 // Guardrail: preserve authority and carrier lifetime across this boundary.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

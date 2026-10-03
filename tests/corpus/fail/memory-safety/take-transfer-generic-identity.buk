@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
 // A generic Take identity keeps the transferred view's loan: a value of parameter
 // type keeps symbolic dependencies (BA1, H-04; it exited 7).
 module Main;

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
 // List.Add retains the closure and its capture loan.
 module Main;
 import Std.Kernel.{Rejected};

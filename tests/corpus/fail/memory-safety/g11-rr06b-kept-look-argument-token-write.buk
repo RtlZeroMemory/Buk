@@ -1,11 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 19:17
 // Q1: as a3-01, but the writing argument is not last, so it is sequenced before the call and
 // the alias token's loan ends there; the kept Look place (by-value final ABI) is loaded at the
 // call. Look reads at evaluation: 42 (with m live at the Look: reject).

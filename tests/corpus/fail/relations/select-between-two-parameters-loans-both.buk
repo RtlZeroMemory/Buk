@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 19:5
 // Twin of the two-parameter selection: the result borrows the second parameter too.
 module Main;
 func Choose(left: Span[u8], right: Span[u8], pick: bool): Span[u8]

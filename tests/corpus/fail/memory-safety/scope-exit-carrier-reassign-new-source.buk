@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 22:5
-// expect-error: SEM202 @ 22:5
 // A reassigned carrier still borrows its new source.
 // The second SEM202 at the same write is the known duplicate report (DIAG-003
 // item 23); the header pins today's multiset until that item lands.

@@ -1,6 +1,5 @@
 // corpus: fail
 // expect-error: SEM202 @ 22:5
-// expect-error: SEM202 @ 22:5
 // A shared "left or right" result keeps both sources shared-loaned: changing
 // the source its path did not return is rejected while it lives.
 module Main;

@@ -1,8 +1,5 @@
 // corpus: fail
 // expect-error: SEM202 @ 42:16
-// expect-error: SEM202 @ 42:16
-// expect-error: SEM202 @ 42:16
-// expect-error: SEM202 @ 42:16
 // Carriers of one exclusive borrow share its authority with each other, not with
 // the owner: reading the owner while a carrier is live is still rejected.
 module Main;

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 22:5
-// expect-error: SEM202 @ 22:5
 // A self-recursive body's contract is the least fixed point from the bottom state:
 // the path that only recurses adds nothing, the terminating path borrows items, so
 // the result borrows items and a write while it lives conflicts.

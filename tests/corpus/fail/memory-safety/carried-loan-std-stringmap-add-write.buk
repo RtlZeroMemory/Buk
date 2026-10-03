@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
 // expect-error: SEM202 @ 20:5
-// expect-error: SEM202 @ 20:5
 // Std's StringMap.Add stores its Take value through List.AddReserved: the retention
 // is inferred from its body, so the map carries the view's loan.
 module Main;

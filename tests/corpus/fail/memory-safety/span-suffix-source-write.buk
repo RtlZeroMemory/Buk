@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 14:5
 // The v[1..] form stays rejected: a suffix view keeps the array borrowed.
 module Main;
 import Std.Kernel.{Range};

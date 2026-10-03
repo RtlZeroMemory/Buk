@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
 // expect-error: SEM202 @ 20:5
-// expect-error: SEM202 @ 20:5
 // A closure that stores a capture into its Change capture retains it (exit 7 before).
 module Main;
 view struct Stats { Total: usize; Name: Span[u8]; }
