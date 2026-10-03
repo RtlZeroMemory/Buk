@@ -1,0 +1,7 @@
+// expect-verdict: reject SEM123|SEM117
+// G4B2B4: the let field move of an outer holder inside a loop.
+module Main;
+@move_only struct Token { Value: i32; }
+struct Holder { T: Token; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Holder { T: Token { Value: 42 } }; var n = 0; var i = 0; while i < 2 { let s = h.T; n = Own(take s); i = i + 1; } return n; }

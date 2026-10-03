@@ -1,0 +1,7 @@
+// expect-verdict: reject SEM117
+// G4B2B4 (base: internal MIR032): a move-only struct local named whole by a let initializer moves into it; a later read of the source is a use after move.
+module Main;
+@move_only struct Token { Value: i32; }
+func Own(take t: Token): i32 { return t.Value; }
+func Peek(t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Token { Value: 42 }; let s = h; return Own(take s) + Peek(h); }

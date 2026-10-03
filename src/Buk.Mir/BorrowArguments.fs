@@ -310,14 +310,20 @@ module internal BorrowArguments =
 
         // A write token an aggregate reads in place out of a held field is an exclusive
         // reborrow of that field for as long as the aggregate lives (OD2b, G4B2B3), so a
-        // sibling argument of the same call cannot reach the token beside it.
+        // sibling argument of the same call cannot reach the token beside it. An argument
+        // temporary (a nested call's result the lowering stored first) is followed to the
+        // value it holds: its borrows are its source's, not the temporary's own place.
         and component' (value: MirValue) =
-            if lendsHeldWriteToken typeDefinitions value then
+            match value.Kind with
+            | MirLoadLocal local when isTemporary context local ->
+                temporaryValue context followed local
+                |> Option.map component'
+                |> Option.defaultValue []
+            | _ when lendsHeldWriteToken typeDefinitions value ->
                 context.Place [] value
                 |> Option.map (fun source -> [ source, ExclusiveAuthority ])
                 |> Option.defaultWith (fun () -> created value)
-            else
-                created value
+            | _ -> created value
 
         created argument |> List.map (fact index true false)
 

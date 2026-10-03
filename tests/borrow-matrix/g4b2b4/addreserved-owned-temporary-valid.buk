@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM351 a call result passed straight to List.AddReserved is read as a borrowed escape (G4B2B2B backlog; open after G4B2B4)
+// G4B2B4 (G4B2B2B backlog, false SEM351): an owned List call result passed straight to AddReserved is moved in, not a borrowed escape.
+module Main;
+func One(v: i32, in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(v); return l; }
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 99, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[List[i32]].Create(1) catch { _ => trap, };
+    l.AddReserved(One(42, in: storage));
+    return match l.AsSpan().GetChecked(0) { .None => 0, .Some(m) => Head(m.AsSpan()), };
+}

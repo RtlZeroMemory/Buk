@@ -1,0 +1,8 @@
+// expect-verdict: reject SEM202|SEM122
+// G4B2B4 BA10: the exclusive binding out of a var holder conflicts with a write of the holder while it is live.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Bump(change t: Token) { t.Value = 42; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; if h.Slot is .Some(t) { h.Slot = .None; Bump(change t); } return 0; }

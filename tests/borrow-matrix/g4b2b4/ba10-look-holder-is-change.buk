@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM122
+// G4B2B4 BA10: a binding out of a Look holder's field is a shared loan.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Bump(change t: Token) { t.Value = 42; }
+func Via(h: TH) { if h.Slot is .Some(t) { Bump(change t); } }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; Via(h); return 0; }

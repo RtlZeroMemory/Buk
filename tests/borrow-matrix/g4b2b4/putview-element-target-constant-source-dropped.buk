@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202|SEM351
+// known-failure: internal-error MIR061 a Take of a borrowing call result retained into a Change element of a local array of views (G10B2 review-a N2; open after G4B2B4)
+// G4B2B4: the constant-index spelling of putview-element-target-source-dropped.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func PutView(change target: Span[u32], take value: Span[u32]) { target = value; }
+func Drop(take array: OwnedArray[u32]) { }
+export func Main(in storage: Allocator): i32
+{
+    let a = OwnedArray[u32].Create(2, |i| 42) catch { _ => trap, };
+    let b = OwnedArray[u32].Create(2, |i| 7) catch { _ => trap, };
+    var ts = [b.AsSpan(), b.AsSpan()];
+    PutView(change ts[0], take a.AsSpan());
+    Drop(take a);
+    return i32.Truncate(Head(ts[1]));
+}

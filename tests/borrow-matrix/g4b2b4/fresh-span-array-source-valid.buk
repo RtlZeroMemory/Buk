@@ -1,0 +1,8 @@
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM351 a token field of a call result that borrows a local array, bound by var, is read as an escape (base: internal MIR056; G4B2B4 turned it into a located rejection)
+// G4B2B4: valid twin of fresh-span-array-source-live.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func MkH(change b: [u8; 4]): Holder { return Holder { Span: b.AsMutableSpan() }; }
+export func Main(): i32 { var b: [u8; 4] = [1; 4]; var s = MkH(change b).Span; W(s); b[1] = 42; return i32.From(b[1]); }
