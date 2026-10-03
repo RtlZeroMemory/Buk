@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// Twin of tests/borrow-matrix/g2c2/callable-change-swap.buk.
+// G2c2: two callables swapped between Change parameters (a callee escape, as for views).
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(change f: func change()) { f(); }
+func Swap(change f: func change(), change g: func change()) { let t = f; f = g; g = t; }
+export func Main(): i32
+{
+    var a = [1; 2]; var b = [1; 2];
+    var f: func change() = || { b[0] = 2; };
+    var g: func change() = || { a[0] = 2; };
+    Swap(change f, change g);
+    let s = a.AsSpan();
+    Run(change f);
+    return 39 + Head(s) + b[0];
+}

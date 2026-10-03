@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G2c2 item 2 valid neighbour: the closure stores a view of a captured local span into a local of the creator, which uses it before the array dies.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Count(): i32
+{
+    var local: [u8; 4] = [42; 4];
+    let lv = local.AsSpan();
+    var other: [u8; 4] = [7; 4];
+    var o = other.AsSpan();
+    var swap: scoped func change() = [change o, lv] || { o = lv[0..1]; };
+    swap();
+    return Head(o);
+}
+export func Main(): i32 { return Count(); }

@@ -1,0 +1,24 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g2c2/capture-look-param-valid.buk.
+// G2c2 valid neighbour: the closure stores a view of a Look parameter (a retention source) into the creator's Change parameter.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsSpan().Count()); }
+func Carry(change out: Span[u8], src: Span[u8])
+{
+    var swap: scoped func change() = [change out, src] || { out = src[0..1]; };
+    swap();
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [7; 4];
+    var b: [u8; 4] = [42; 4];
+    var o = a.AsSpan();
+    Carry(change o, b.AsSpan());
+    let k = Clobber();
+    return Head(o);
+}

@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G2c2 item 1 valid neighbour: a closure stores a Look callable parameter (a retention source) into a Change parameter capture.
+module Main;
+func Run(change f: func change()) { f(); }
+func Install(change f: func change(), g: func change()) { var h: scoped func change() = [change f, g] || { f = g; }; h(); }
+export func Main(): i32
+{
+    var a = [1; 2]; var b = [1; 2];
+    var f: func change() = || { b[0] = 2; };
+    var g: func change() = || { a[0] = 41; };
+    Install(change f, g);
+    Run(change f);
+    return a[0] + b[0];
+}

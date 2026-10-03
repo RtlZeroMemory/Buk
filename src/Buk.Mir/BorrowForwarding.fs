@@ -870,6 +870,45 @@ module internal BorrowForwarding =
                         |> Option.exists (fun definition ->
                             definition.Kind = MirViewStruct || MirFacts.isViewDescriptor definition.Kind)))))
 
+    // Whether a value stored into a writable parameter holds a callable another
+    // parameter supplied that no retention names (G2c2): it carries its caller's
+    // capture loans, which this body cannot see, so a callable moved between two Change
+    // parameters (directly, through a local or an aggregate) escapes as a view does
+    // (BoundarySignature.isRetentionSource). The allocation-backing recovery follows
+    // callables to the parameters they come from. A closure's captures stored into
+    // each other are its creator's to check.
+    let private storesIncomingCallable (check: RetentionCheck) capturedTogether target pointId value =
+        let context = check.Context
+        let recovery = context.Recovery
+        let function' = recovery.Function
+        let place = place context.Origins.Boundary.Calls.Definitions
+
+        let graph =
+            graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs function'
+
+        recoverAllocationBacking
+            recovery
+            (fun _ -> false)
+            (Set.singleton function'.FunctionId)
+            graph
+            (Some pointId)
+            (Some pointId)
+            value
+        |> List.exists (fun (nested: MirValue, _, selection, origin) ->
+            origin = EntryOrigin
+            && recovery.CallableTypes.Contains nested.Type
+            && (place [] nested
+                |> Option.exists (fun source ->
+                    let source =
+                        { source with
+                            Projections = source.Projections @ selection }
+
+                    source.Root <> target
+                    && not (capturedTogether source)
+                    && not (retainedSource check target source)
+                    && function'.Parameters
+                       |> List.exists (fun (parameter: MirParameter) -> parameter.LocalId = source.Root))))
+
     // A value stored into a writable parameter's storage (a field, element or whole
     // store, or a call's retention into it) keeps its dependencies past the call.
     // Each must be a retained source's value (above); an incoming borrow from any
@@ -989,7 +1028,8 @@ module internal BorrowForwarding =
         // A closure stored there keeps its captured places borrowed: a Look or Change
         // capture refers to storage the store outlives. A copied closure-holding
         // place carries its closures' capture loans, unless it is a retained
-        // source's value (a Take callable parameter).
+        // source's value (a Take callable parameter); another parameter's callable
+        // is storesIncomingCallable's.
         let storesCapture =
             captureDependencies recovery origins value
             |> List.exists (function
@@ -1021,6 +1061,7 @@ module internal BorrowForwarding =
         || storesDirectBorrow
         || storesCarriedLoan
         || (writable && storesCapture)
+        || (writable && storesIncomingCallable check capturedTogether target pointId value)
         || (writable && storesRetainedValue ())
         || (writable && storesLocalAllocation)
 
@@ -1467,6 +1508,44 @@ module internal BorrowForwarding =
             then
                 rejectUnretainedStore check target point value destination
 
+    // A closure invoked here that stores a captured value into a Change capture naming a
+    // writable parameter's storage stores it there as this body would (G2c2): each such
+    // value is checked as a direct store (a view of local storage, a Change parameter's
+    // view or callable escape, SEM351), and an origin this body cannot name fails closed.
+    // forwardInvokedCaptures carries the loans; a view of a capture is
+    // BorrowIssue.issueCallbackStoredViews'.
+    let private rejectInvokedCaptureStores (check: RetentionCheck) pointId =
+        let context = check.Context
+        let recovery = context.Recovery
+
+        if Map.containsKey pointId context.InvokedEnvironments then
+            let graph =
+                graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs recovery.Function
+
+            // A whole capture store re-points the creator's local (a view local stays a
+            // local); a store into part of it writes what the local views, as a field
+            // store does (rejectEscapingStores).
+            let written (destination: Place) =
+                if destination.Projections.IsEmpty then
+                    Some destination.Root |> Option.filter (writableParameter context)
+                else
+                    writtenParameter context destination.Root
+
+            let outlives destination = (written destination).IsSome
+
+            for destination, stored in callbackStoredCaptures recovery graph outlives pointId do
+                match written destination, stored with
+                | Some target, Some value -> rejectUnretainedStore check target pointId value "Change storage"
+                | Some _, None
+                | None, _ ->
+                    RecoveryProblem.setRule
+                        recovery.Problem
+                        (BorrowRecoveryFacts.violation
+                            recovery
+                            BorrowedResultEscape
+                            (BorrowRecoveryFacts.locationOf recovery pointId))
+                        "MIR061 callback store origin is not admitted"
+
     // Carrier propagation and provenance rejection share the original issue buffers.
     // Source expansion owns its bounded cache; this stage preserves all checks before
     // returned-boundary authentication and access construction.
@@ -1500,3 +1579,4 @@ module internal BorrowForwarding =
         for pointId, _, instruction, roots in entries do
             rejectInexactMaterialization context pointId instruction roots
             rejectEscapingStores check pointId instruction
+            rejectInvokedCaptureStores check pointId

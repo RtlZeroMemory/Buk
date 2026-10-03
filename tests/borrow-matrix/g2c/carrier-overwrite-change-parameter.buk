@@ -1,7 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM202
-// known-failure: wrong-code <none> base parity, not a G2c regression: a callable moved between two Change parameters (Reset: f = g) gives f the loans of g's closure in the caller only through the callee relation of a callable value, which no rule states (route: BoundaryRelations callee escape)
-// G2c review c F3: the carrier is overwritten through a Change parameter, then runs while s is live.
+// expect-verdict: reject SEM351
+// G2c review c F3: the carrier is overwritten through a Change parameter, then runs while s is live. G2c2: a callable moved between two Change parameters is a callee escape (SEM351), as a view is; it ran 42 (aliasing) on fc9b7282.
 module Main;
 func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Run(change f: func change()) { f(); }

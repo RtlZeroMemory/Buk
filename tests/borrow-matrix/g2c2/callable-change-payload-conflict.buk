@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2c2 item 1 consumer (aggregate result): a Change parameter's callable returned inside a struct keeps borrowing g in the caller.
+module Main;
+struct Holder { Cb: func change(); }
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Run(change f: func change()) { f(); }
+func Wrap(change g: func change()): Holder { return Holder { Cb: g }; }
+export func Main(): i32
+{
+    var a = [1; 2]; var b = [1; 2];
+    var g: func change() = || { a[0] = 2; };
+    var h = Wrap(change g);
+    let s = a.AsSpan();
+    Run(change h.Cb);
+    return 39 + Head(s) + b[0];
+}
