@@ -32,10 +32,21 @@ module internal BorrowIssue =
     // capture (a non-retiring Take of a Copy value; any other Take capture stays a
     // move, fail-closed) is a snapshot: the closure holds a copy read when it is built, so it
     // borrows nothing of the place, but the copy carries the loans the value held.
+    // A capturing closure literal of callable type holds its environment in the frame
+    // that evaluates it (G12: native lowering allocates it there, and callables.md
+    // admits no hidden allocation), so it also depends on that frame environment.
     type internal CaptureDependency =
         | CapturedPlace of Place * PassingMode
         | SnapshotPlace of Place
         | CopiedCallablePlace of Place
+        | FrameEnvironment
+
+    // The place a frame environment loan names (G12). No instruction accesses it and
+    // no parameter is rooted there, so its loan conflicts with nothing and no result
+    // relation authenticates it: a carrier that outlives the frame escapes.
+    let internal frameEnvironmentPlace: Place =
+        { Root = LocalId.create -2
+          Projections = [] }
 
     // The authority a closure holds over one captured place. A directly held write token
     // captured by Look lends exclusive authority over its referent (OD2b, callables.md):
@@ -71,7 +82,13 @@ module internal BorrowIssue =
         let rec walk results (value: MirValue) =
             match value.Kind with
             | MirClosedThunk(_, captures, _, _, _) when returnedThrough results value.Type ->
-                captures
+                let environment =
+                    match Map.tryFind value.Type origins.Boundary.Calls.Definitions with
+                    | Some { Kind = MirCallable _ } when not captures.IsEmpty -> [ Some value, FrameEnvironment ]
+                    | _ -> []
+
+                environment
+                @ (captures
                 |> List.collect (fun (_, capture) ->
                     match capture.Kind with
                     | MirPass(_, Take, false, _, passed) when
@@ -91,7 +108,7 @@ module internal BorrowIssue =
                             [ Some value,
                               CapturedPlace(source, captureAuthority origins.Boundary.Calls.Definitions mode passed) ]
                         | None -> walk results passed
-                    | _ -> walk results capture)
+                    | _ -> walk results capture))
             | MirClosedThunk _ -> []
             | MirBinary(_, MirStructuredChildStart _, { Kind = MirClosedThunk _ }) -> []
             | MirLoadLocal local when Map.containsKey local origins.Snapshots ->
@@ -887,6 +904,7 @@ module internal BorrowIssue =
             | CapturedPlace(source, Change) ->
                 loaned closure
                 issueCaptureLoan issuePoint target source ExclusiveLoan
+            | FrameEnvironment -> issueCaptureLoan issuePoint target frameEnvironmentPlace SharedLoan
             | CapturedPlace(_, Take)
             | SnapshotPlace _ -> ()
             | CopiedCallablePlace source -> copiedCallables.Add(issuePoint, target, source)

@@ -285,24 +285,30 @@ module internal BorrowForwarding =
         let carriesLoan = carriesLoan context
         let mutable changed = false
 
+        // A frame environment has no source place: its loan is issued to the store's
+        // target directly (issueCaptureDependencies).
+        let sourceOf dependency (issue: LoanIssue) =
+            match dependency with
+            | CapturedPlace(source, _)
+            | SnapshotPlace source -> Some(source, true)
+            | CopiedCallablePlace source -> Some(source, not (carrierGuardIds.Contains issue.Loan))
+            | FrameEnvironment -> None
+
         for rebased, dependencies in closureSources do
             for dependency in dependencies do
                 for issue, carriers in context.State.Issues do
-                    let source, carried =
-                        match dependency with
-                        | CapturedPlace(source, _)
-                        | SnapshotPlace source -> source, true
-                        | CopiedCallablePlace source -> source, not (carrierGuardIds.Contains issue.Loan)
-
-                    if
-                        carried
-                        && carriesLoan issue rebased
-                        && not (carriers.Contains rebased)
-                        && carriers
-                           |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)
-                    then
-                        carriers.Add rebased
-                        changed <- true
+                    match sourceOf dependency issue with
+                    | None -> ()
+                    | Some(source, carried) ->
+                        if
+                            carried
+                            && carriesLoan issue rebased
+                            && not (carriers.Contains rebased)
+                            && carriers
+                               |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)
+                        then
+                            carriers.Add rebased
+                            changed <- true
 
         changed
 
@@ -976,6 +982,7 @@ module internal BorrowForwarding =
             |> List.exists (function
                 | CapturedPlace(_, Take)
                 | SnapshotPlace _ -> false
+                | FrameEnvironment -> true
                 | CapturedPlace(source, _) -> not (capturedTogether source)
                 | CopiedCallablePlace source ->
                     not (retainedSource target source)
@@ -1010,9 +1017,24 @@ module internal BorrowForwarding =
         let recoveryProblem = recovery.Problem
 
         if unretained check Set.empty target pointId value then
+            // A stored closure whose environment lives in this frame is named as such (G12).
+            let stored = valuePlaces recovery.Boundary.Calls.Definitions value
+
+            let frameEnvironment =
+                captureDependencies recovery check.Context.Origins value
+                |> List.contains FrameEnvironment
+                || check.Context.State.Issues
+                   |> Seq.exists (fun (issue, carriers) ->
+                       issue.Place = frameEnvironmentPlace
+                       && carriers |> Seq.exists (fun carrier -> stored |> List.exists (carries carrier)))
+
             RecoveryProblem.setRule
                 recoveryProblem
-                { Rule = BorrowedResultEscape
+                { Rule =
+                    if frameEnvironment then
+                        FrameEnvironmentEscape
+                    else
+                        BorrowedResultEscape
                   FunctionId = function'.FunctionId
                   Location =
                     recovery.PointIds

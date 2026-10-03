@@ -720,23 +720,36 @@ module internal BorrowExports =
 
         let unauthenticated =
             issues
-            |> Seq.tryPick (fun (issue, carriers) ->
+            |> Seq.choose (fun (issue, carriers) ->
                 carriers
                 |> Seq.tryFind (fun carrier ->
                     returned |> List.exists (carries carrier)
                     && not (authenticatesReturnedLoan value carrier issue))
                 |> Option.map (fun carrier -> issue, carrier))
+            |> Seq.toList
 
-        match forgedDisjoint, unauthenticated with
-        | true, _ ->
+        // A returned frame environment (G12) is named as such, whatever else escapes.
+        let frameEnvironment =
+            unauthenticated
+            |> List.exists (fun (issue, _) -> issue.Place = BorrowIssue.frameEnvironmentPlace)
+            || BorrowIssue.captureDependencies recovery context.Origins value
+               |> List.contains BorrowIssue.FrameEnvironment
+
+        match forgedDisjoint, unauthenticated, frameEnvironment with
+        | true, _, _ ->
             RecoveryProblem.set recoveryProblem
             <| Some "MIR061 declared Disjoint is not produced by distinct exclusive loans"
-        | false, Some(issue, carrier) ->
+        | false, _, true ->
+            RecoveryProblem.setRule
+                recoveryProblem
+                (violation FrameEnvironmentEscape (Some(block.Id, block.Instructions.Length)))
+                $"MIR061 a callable's frame environment cannot escape function#{FunctionId.value function'.FunctionId}"
+        | false, (issue, carrier) :: _, false ->
             RecoveryProblem.setRule
                 recoveryProblem
                 (violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)))
                 $"MIR061 borrowed result cannot escape without an authenticated relation in function#{FunctionId.value function'.FunctionId}: {issue.Kind} {issue.Place} via {carrier}; declared={RelationDescriptor.relations function'.Relations}"
-        | false, None -> ()
+        | false, [], false -> ()
 
     // Failure has no result-relation slot. Recover the actual backing
     // at this exit as well as imported loan carriers: packing an entry
@@ -825,6 +838,28 @@ module internal BorrowExports =
                 "MIR061 a failure value is backed by a scratch region of this function"
         | None -> ()
 
+    // A failure value holding a closure whose environment lives in this frame (G12)
+    // outlives that environment: failure has no relation slot to carry it.
+    let private rejectFailedFrameEnvironment (context: ExportContext) (block: MirBlock) (value: MirValue) =
+        let recovery = context.Recovery
+        let failed = valuePlaces recovery.Boundary.Calls.Definitions value
+
+        if
+            BorrowIssue.captureDependencies recovery context.Origins value
+            |> List.contains BorrowIssue.FrameEnvironment
+            || context.State.Issues
+               |> Seq.exists (fun (issue, carriers) ->
+                   issue.Place = BorrowIssue.frameEnvironmentPlace
+                   && carriers |> Seq.exists (fun carrier -> failed |> List.exists (carries carrier)))
+        then
+            RecoveryProblem.setRule
+                recovery.Problem
+                (BorrowRecoveryFacts.violation
+                    recovery
+                    FrameEnvironmentEscape
+                    (Some(block.Id, block.Instructions.Length)))
+                "MIR061 a failure value holds a callable whose environment lives in this frame"
+
     let private authenticateExits (context: ExportContext) =
         let recovery = context.Recovery
         let function' = recovery.Function
@@ -838,8 +873,11 @@ module internal BorrowExports =
             | Some(MirReturn value) -> authenticateReturn context graph block value
             | Some(MirFail value) when canCarryBorrow Set.empty value.Type ->
                 authenticateFailure context graph block value
+                rejectFailedFrameEnvironment context block value
             | Some(MirFail value) when canCarryLoan recovery Set.empty value.Type ->
                 authenticateFailureBacking context block value
+                rejectFailedFrameEnvironment context block value
+            | Some(MirFail value) -> rejectFailedFrameEnvironment context block value
             | _ -> ()
 
     // Export validation observes the collected/forwarded buffers in their current order.
