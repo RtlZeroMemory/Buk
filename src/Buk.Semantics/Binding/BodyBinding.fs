@@ -9005,9 +9005,10 @@ module internal BodyBinding =
                                                 "negated is bindings require a standalone if without else"
                                         )
                                     else
-                                        match inferredArmType with
-                                        | Some expected -> bindExpected expected bindExpression arm.Value
-                                        | None -> bindExpression arm.Value
+                                        (match inferredArmType with
+                                         | Some expected -> bindExpected expected bindExpression arm.Value
+                                         | None -> bindExpression arm.Value)
+                                        |> Result.bind (bindArmResult arm.Value)
 
                                 match condition with
                                 | Some(Ok condition) when condition.Type <> builtins.Bool ->
@@ -9368,6 +9369,30 @@ module internal BodyBinding =
 
             and bindOrdinaryTransfer expectedTransferType boundOperand syntax : Result<BoundExpression, Diagnostic> =
                 bindOrdinaryTransferInto ValueDestination expectedTransferType boundOperand syntax
+
+            // A match arm's result is the match's value. A non-Copy field or element
+            // projection leaves its place only by the ordinary transfer rules (out of a Look
+            // root SEM207, out of a Change root or a sibling-carrying owner SEM124), as when
+            // it is returned or stored directly; before, a Look parameter's MustDrop field
+            // left through an arm unchecked and reached MIR as the internal MIR032. A move
+            // that consumes the field's single-field owner retires it, which an arm result
+            // cannot place (HIR048): it is SEM124 at the arm, bound before the match instead.
+            and bindArmResult syntax (value: BoundExpression) : Result<BoundExpression, Diagnostic> =
+                if isCopy value.Type || Seq.isEmpty (PlaceBinding.fieldReceivers value) then
+                    Ok value
+                else
+                    bindOrdinaryTransferInto ValueDestination value.Type (Some value) syntax
+                    |> Result.bind (fun transferred ->
+                        if wholeOwnerFieldRoot syntax |> Option.isSome then
+                            Error(
+                                diagnostic
+                                    "SEM124"
+                                    bodyTree
+                                    (expressionRange syntax)
+                                    "a match arm cannot move a field out of its owner; bind it before the match"
+                            )
+                        else
+                            Ok transferred)
 
             and bindOrdinaryTransferInto
                 destination

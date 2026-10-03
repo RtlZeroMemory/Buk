@@ -771,19 +771,40 @@ module internal ProjectionTypeIndex =
         |> Set.ofSeq
         |> CopyBounds.proven
 
+    /// The Copy bound one declaration's Take-failure rows are re-derived under (IE-04,
+    /// BF-G5C): the Copy rows of its own constraints and of every conformance that binds it
+    /// as a member, the projected counterpart of the binder's per-template scope. Generic
+    /// parameter keys are not unique across a bundle (a member reuses its conformance's
+    /// keys, and a forged bundle may reuse any), so a declaration never borrows a bound
+    /// from another declaration that shares a key. Staged: the member index is built once.
+    let declarationCopyBound (conformances: ConformanceContract seq) =
+        let memberConstraints =
+            conformances
+            |> Seq.collect (fun conformance ->
+                conformance.MemberBindings
+                |> Seq.map (fun binding -> binding.Target, conformance.Constraints))
+            |> Seq.groupBy fst
+            |> Seq.map (fun (target, rows) -> target, rows |> Seq.collect snd |> List.ofSeq)
+            |> Map.ofSeq
+
+        fun (declarationKey: StableKey) (constraints: ConstraintContract list) ->
+            constraints
+            @ (Map.tryFind declarationKey memberConstraints |> Option.defaultValue [])
+            |> projectedCopyBound
+
     // `copyBound` holds the generic parameter keys a `requires T: Copy` row proves Copy
     // (decision GC4); any other generic parameter has no shape and is not Copy.
-    // Staged: applying the index and bound builds the lookup tables once, and the returned
-    // query reuses them for every root. Each root still gets a fresh resolution table, so
-    // its cache and work bound cover exactly one query, as when the tables were rebuilt.
+    // Staged: applying the index builds the lookup tables once, and the returned query
+    // reuses them for every bound and root. Each root still gets a fresh resolution table,
+    // so its cache and work bound cover exactly one query, as when the tables were rebuilt.
     let projectedDispositionCopyUnder
         (declarations: DeclarationContract list)
         (typeApplications: TypeApplicationContract list)
         (fixedArrays: FixedArrayContract list)
-        (copyBound: CopyBounds<StableKey>)
         =
         let byKey = declarationsByKey declarations
         let applicationsByKey = applicationsByTypeKey typeApplications
         let fixedArraysByKey = fixedArraysByTypeKey fixedArrays
 
-        fun root -> projectedDispositionCopyQuery byKey applicationsByKey fixedArraysByKey copyBound root
+        fun (copyBound: CopyBounds<StableKey>) root ->
+            projectedDispositionCopyQuery byKey applicationsByKey fixedArraysByKey copyBound root
