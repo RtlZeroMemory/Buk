@@ -1,5 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM351
+// expect-verdict: reject SEM170
+// BF-G3 (BORROW-FIX-G3C, ruling A): the default template's Self may carry a cleanup obligation, and the taken self is never consumed, so the template is SEM170 before the view escape is reached (main: a MustDrop conformer of the same default is internal MIR055).
 // G2b-1 (consumer of the completed default slot): a take-self default returning a view: since G6B (RR-20) the take receiver is a transfer source of the slot, so the slot reads as backed by what self carried, and the default body, which returns a view of the taken self's own storage, escapes (SEM351 at the return).
 module Main;
 interface Lending {

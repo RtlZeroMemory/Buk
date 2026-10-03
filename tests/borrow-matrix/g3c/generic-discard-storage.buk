@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Runtime
-// expect-verdict: reject SEM149
-// BF-G3 (BORROW-FIX-G3C): IE-37 generic discard (G3S/ie37-generic-discard). A discarded T may hold storage in an instance, as the concrete twin's SEM149 says; rejected at the template (was internal MIR046).
+// expect-verdict: accept 42
+// BF-G3 (BORROW-FIX-G3C): IE-37 generic discard (G3S/ie37-generic-discard). An unbounded T carries no cleanup obligation, so its discard is an implicit drop; a storage owner it stands for in an instance is reclaimed where the statement ends (was internal MIR046).
 module Main;
 struct Box2 { V: List[u32]; }
 func Pass[T](take v: T): T { return take v; }

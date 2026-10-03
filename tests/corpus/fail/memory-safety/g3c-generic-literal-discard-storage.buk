@@ -1,8 +1,8 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Runtime
-// expect-error: SEM149
-// Twin of tests/borrow-matrix/g3c/generic-literal-discard-storage.buk.
-// BF-G3 (BORROW-FIX-G3C): p12 generic literal discard (G3S/p12-generic-body-discard); rejected at the template (was internal MIR046).
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3c/generic-literal-discard-storage.buk (a run case kept at this path).
+// BF-G3 (BORROW-FIX-G3C): p12 generic literal discard (G3S/p12-generic-body-discard): the discarded Wrap[T] is reclaimed where the statement ends (was internal MIR046).
 module Main;
 struct Wrap[T] { V: T; }
 func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }

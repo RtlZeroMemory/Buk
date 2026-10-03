@@ -917,7 +917,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``S04 defaults substitute associated slots and method parameters``() =
         let source =
-            "module Main; interface Echo { type Item; func ItemValue(take value: Self.Item): Self.Item [pure, noalloc] { let result: Self.Item = value; return result; } func Generic[T](take value: T): T [pure, noalloc] { return value; } } struct Owner { Value: i32; } conform Owner to Echo { type Item = i32; } func Through[T](take value: T.Item): T.Item requires T: Echo { return T.ItemValue(take value); } func GenericOwner[O,T](take value: T): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { let number = GenericOwner[Owner,i32](20); let flag = GenericOwner[Owner,bool](true); if flag { return Through[Owner](22) + number; } return 0; }"
+            "module Main; interface Echo { type Item; func ItemValue(take value: Self.Item): Self.Item [pure, noalloc] { return take value; } func Generic[T](take value: T): T [pure, noalloc] { return value; } } struct Owner { Value: i32; } conform Owner to Echo { type Item = i32; } func Through[T](take value: T.Item): T.Item requires T: Echo { return T.ItemValue(take value); } func GenericOwner[O,T](take value: T): T requires O: Echo { return O.Generic[T](take value); } export func Main(): i32 { let number = GenericOwner[Owner,i32](20); let flag = GenericOwner[Owner,bool](true); if flag { return Through[Owner](22) + number; } return 0; }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -957,7 +957,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``S04 associated slot default ItemValue through owner``() =
         let source =
-            "module Main; interface Echo { type Item; func ItemValue(take value: Self.Item): Self.Item [pure, noalloc] { let result: Self.Item = value; return result; } } struct Owner { Value: i32; } conform Owner to Echo { type Item = i32; } func Through[T](take value: T.Item): T.Item requires T: Echo { return T.ItemValue(take value); } export func Main(): i32 { return Through[Owner](42); }"
+            "module Main; interface Echo { type Item; func ItemValue(take value: Self.Item): Self.Item [pure, noalloc] { return take value; } } struct Owner { Value: i32; } conform Owner to Echo { type Item = i32; } func Through[T](take value: T.Item): T.Item requires T: Echo { return T.ItemValue(take value); } export func Main(): i32 { return Through[Owner](42); }"
 
         let root = Helpers.tempSourcePackage source
 
@@ -985,7 +985,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 2, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Selection.Model; export interface Echo { type Item; func ItemValue(take value: Self.Item): Self.Item [pure, noalloc] { let result: Self.Item = value; return result; } func Generic[T](take value: T): T [pure, noalloc] { return value; } } export struct Owner { Value: i32; } conform Owner to Echo { type Item = i32; } export func Through[T](take value: T.Item): T.Item requires T: Echo { return T.ItemValue(take value); } export func GenericOwner[O,T](take value: T): T requires O: Echo { return O.Generic[T](take value); }"
+            "module Selection.Model; export interface Echo { type Item; func ItemValue(take value: Self.Item): Self.Item [pure, noalloc] { return take value; } func Generic[T](take value: T): T [pure, noalloc] { return value; } } export struct Owner { Value: i32; } conform Owner to Echo { type Item = i32; } export func Through[T](take value: T.Item): T.Item requires T: Echo { return T.ItemValue(take value); } export func GenericOwner[O,T](take value: T): T requires O: Echo { return O.Generic[T](take value); }"
         )
 
         File.WriteAllText(

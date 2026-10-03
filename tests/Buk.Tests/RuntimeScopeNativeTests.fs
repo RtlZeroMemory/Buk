@@ -49,7 +49,7 @@ type RuntimeScopeNativeTests() =
                 "use resource = Resource { Value: 42 }; return take resource;"
 
         let source =
-            $"module Main; import Std.Thread.{{Spawn}}; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Make(value: i32): Resource {{ return Resource {{ Value: value }}; }} func Consume(take resource: Resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} export func Main(in storage: Allocator): i32 {{ return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => Consume(take value), .Failed(error) => 0, .Panicked(report) => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 {{ use rejected = take work; return 0; }}"
+            $"module Main; import Std.Thread.{{Spawn}}; @must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) {{ return; }} }} func Make(value: i32): Resource {{ return Resource {{ Value: value }}; }} func Consume(take resource: Resource): i32 {{ let value = resource.Value; resource.Close(); return value; }} export func Main(in storage: Allocator): i32 {{ return match Spawn(|| {{ {body} }}, in: storage) {{ .Started(thread) => match thread.Join() {{ .Completed(value) => Consume(take value), .Failed(error) => 0, .Panicked(report) => 0, }}, .NotStarted(failure) => Discard(take failure.Work), }}; }} func Discard[T,E](func take work(): T fails E): i32 requires T: MustDrop {{ use rejected = take work; return 0; }}"
 
         let artifact =
             RuntimeSupport.buildThread "thread-block-owned-result" source |> Helpers.get

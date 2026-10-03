@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM095 @ 28:29
-// expect-error: SEM231
+// expect-error: SEM095 @ 27:29
 // Twin of tests/borrow-matrix/g3c/assoc-item-map-call.buk.
 // BF-G3 (BORROW-FIX-G3C) ruling B: Map over an iterator without an obligation whose Item carries one (main: internal MIR055).
 module Main;
@@ -30,5 +29,5 @@ conform Gen to Iterator;func Run(): i32 fails AllocError
     }
     return n + 39;
 }
-export func Main(): i32 { return await Run() catch { _ => 0, }; }
+export func Main(): i32 { return Run() catch { _ => 0, }; }
 

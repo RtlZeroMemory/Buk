@@ -302,7 +302,7 @@ export func Main(): i32 {{
             """module Stream.Adapter;
 import Std.IO.{Reader, Writer, Copy, CopyError};
 export func Transfer[R,W](change input: R, change output: W, change buffer: MutableSpan[u8]): usize
-    fails CopyError[R.Error,W.Error] requires R: Reader, W: Writer {
+    fails CopyError[R.Error,W.Error] requires R: Reader + MustDrop, W: Writer + MustDrop {
     return Copy(change input, change output, change buffer);
 }
 """

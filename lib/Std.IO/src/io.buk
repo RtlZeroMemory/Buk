@@ -11,7 +11,7 @@ export interface Reader
 
 // Fill the caller's buffer or stop at EOF; a positive short read is not EOF.
 export func ReadUpTo[R](change input: R, change buffer: MutableSpan[u8]): usize fails R.Error
-    requires R: Reader
+    requires R: Reader + MustDrop
 {
     let capacity = buffer.Count();
     var filled = InitialByteCount;
@@ -42,7 +42,7 @@ export union WriteAllError[E]
 
 // Drain positive progress without allocating; a later failure preserves output.
 export func WriteAll[W](change output: W, bytes: Span[u8])
-    fails WriteAllError[W.Error] requires W: Writer
+    fails WriteAllError[W.Error] requires W: Writer + MustDrop
 {
     var written = InitialByteCount;
     while written < bytes.Count()
@@ -68,7 +68,7 @@ export union CopyError[R, W]
 
 // Reuse only caller storage. Each read is drained before that storage is reused.
 export func Copy[R, W](change input: R, change output: W, change buffer: MutableSpan[u8]): usize
-    fails CopyError[R.Error, W.Error] requires R: Reader, W: Writer
+    fails CopyError[R.Error, W.Error] requires R: Reader + MustDrop, W: Writer + MustDrop
 {
     if buffer.Count() == NoProgressCount { fail CopyError[R.Error, W.Error].InvalidBuffer; }
     var total = InitialByteCount;
@@ -96,7 +96,7 @@ export union ReadExactError[E]
 }
 
 export func ReadExact[R](change input: R, change buffer: MutableSpan[u8])
-    fails ReadExactError[R.Error] requires R: Reader
+    fails ReadExactError[R.Error] requires R: Reader + MustDrop
 {
     let required = buffer.Count();
     let read = ReadUpTo(change input, change buffer) catch

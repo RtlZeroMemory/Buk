@@ -10,6 +10,5 @@ func Pass[T](take v: T): T requires T: MustDrop { return take v; }
 func Finish(take h: Handle): i32 { use retained = take h; return retained.Value; }
 export func Main(): i32
 {
-    let s = Pass(take S { H: Handle { Value: 42 } });
-    return match s { S { H: h } => Finish(take h), };
+    return match Pass(take S { H: Handle { Value: 42 } }) { S { H: h } => Finish(take h), };
 }

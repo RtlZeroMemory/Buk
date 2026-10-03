@@ -137,7 +137,7 @@ func PrepareSpace(change state: LineState, in storage: Allocator) fails AllocErr
 
 // One read into the unfilled suffix of the buffer.
 func ReadSpace[R](change input: R, change bytes: OwnedArray[u8], filled: usize): usize fails R.Error
-    requires R: Reader
+    requires R: Reader + MustDrop
 {
     var all = bytes.AsMutableSpan();
     let (prefix, spare) = all.SplitAtMut(filled);
@@ -177,7 +177,7 @@ func ReadSpace[R](change input: R, change bytes: OwnedArray[u8], filled: usize):
     // borrows the reader until the next call. Reader(error) and
     // Allocation(error) keep the buffered bytes for the next call.
     export func ReadLine[R](change self, change input: R, in storage: Allocator): Option[Span[u8]]
-        fails LineError[R.Error] requires R: Reader
+        fails LineError[R.Error] requires R: Reader + MustDrop
     {
         loop
         {

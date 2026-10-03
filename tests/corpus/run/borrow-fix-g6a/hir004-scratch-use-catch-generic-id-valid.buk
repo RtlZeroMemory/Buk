@@ -6,7 +6,7 @@
 // caller's allocator, so its claim may leave.
 module Main;
 struct Counter { Value: i32; }
-func Id[T](take x: T): T { return x; }
+func Id[T](take x: T): T requires T: MustDrop { return x; }
 func Build(in storage: Allocator): Shared[Counter]
 {
     scratch 128 as temp

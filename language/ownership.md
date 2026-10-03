@@ -165,12 +165,11 @@ bounded generic) on every edge, including a Panic edge (SEM166, SEM167,
 SEM170, MP1). A `Box[T]` or `Shared[T]` of a bounded `T` follows the payload
 rules of a MustDrop payload without an exact `@cleanup` (SEM165, SEM166); the
 implicit exact-`@cleanup` discharge of a Box reclaim or the last Shared
-release applies to concrete payloads. For the same reason a generic body does
-not discard a fresh value (a call result or a literal) whose type is a type
-parameter not proven Copy, or an associated type of one: an instance may hold
-storage that only a fixed StorageReclaim disposes of, so the discard is SEM149
-at the template for every instance, `Drop(7)` included. Pass the value on
-(return it or `take` it into a call), or bound the parameter `Copy`. Change-based
+release applies to concrete payloads. An unbounded type parameter carries no
+cleanup obligation, so a generic body may discard a fresh value of it (a call
+result or a literal) as an implicit drop: where an instance makes it a storage
+owner, the discarded temporary is reclaimed where its statement ends, like any
+owned temporary. Change-based
 `Allocator.Resize` preserves the old Allocation on failure. Inserting values
 into fallible containers returns the rejected value or uses an explicitly
 captured Discharge policy.

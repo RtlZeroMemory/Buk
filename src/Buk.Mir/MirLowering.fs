@@ -3491,7 +3491,16 @@ module internal MirLowering =
                             match expression.Kind with
                             | HirTransfer(true, None, { Kind = HirLocal local }) ->
                                 addSourceInstruction origin block (MirRetireLocal(local, expression.Type))
-                            | _ -> addSourceInstruction origin block (MirEvaluate value)
+                            | _ ->
+                                // A discarded owned temporary is stored in the statement's hidden
+                                // local and reclaimed where the statement ends, like an observed
+                                // one: a generic result that is a storage owner only in this
+                                // instance (decision BF-G3: an unbounded T carries no cleanup
+                                // obligation, so its discard is an implicit drop). The binder
+                                // rejects every discard whose obligation no scope end discharges.
+                                match materializeOwnedTemporary origin block value with
+                                | Some _ -> ()
+                                | None -> addSourceInstruction origin block (MirEvaluate value)
 
                             endStatement origin (Some block)
 

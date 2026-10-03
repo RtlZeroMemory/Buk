@@ -329,7 +329,7 @@ module internal BodyBinding =
             let bodyResolveOwnedGenericApplication =
                 DeclarationCompletion.resolveOwnedGenericApplication declarationState bindInitializer header.Constraints
 
-            let bodyResolveCleanup: TypeId -> Result<FunctionHeader option, Diagnostic> =
+            let bodyResolveCleanupAt: TextRange option -> TypeId -> Result<FunctionHeader option, Diagnostic> =
                 resolveCleanup
 
             let bodyResolveType: Map<string, BoundExpression option> -> TypeSyntax option -> Result<TypeId, Diagnostic> =
@@ -623,7 +623,11 @@ module internal BodyBinding =
             let bodyResolveBuiltinApplication =
                 fun a -> synchronize (fun () -> bodyResolveBuiltinApplication a)
 
-            let bodyResolveCleanup = fun a -> synchronize (fun () -> bodyResolveCleanup a)
+            let bodyResolveCleanupAt =
+                fun a b -> synchronize (fun () -> bodyResolveCleanupAt a b)
+
+            // Cleanup questions that report nothing themselves; a `use` asks at its own range.
+            let bodyResolveCleanup = bodyResolveCleanupAt None
 
             let bodyResolveConstant =
                 fun a b c -> synchronize (fun () -> bodyResolveConstant a b c)
@@ -1278,11 +1282,6 @@ module internal BodyBinding =
             let inMustDropScope =
                 DeclarationCompletion.mustDropScope declarationState header.Constraints
 
-            // A header type parameter or an associated type projected from one (`T.Item`).
-            let isGenericRoot =
-                let parameters = header.GenericParameters |> List.map _.TypeId |> Set.ofList
-                DeclarationCompletion.projectedFrom declarationState parameters.Contains
-
             let requiresOwnedDisposition includeStorage typeId =
                 OwnershipObligations.requiresCleanup
                     UnknownHasNoCleanup
@@ -1508,10 +1507,10 @@ module internal BodyBinding =
                         | Some array -> not (ConstantExtent.isZero array.Length) && reaches visited array.ElementTypeId
                         | None ->
                             match tryDefinition typeId with
-                            // A type parameter, or an associated type of one, not proven Copy may
-                            // hold storage in an instance (decision BF-G3: no disposal fixed only
-                            // at instantiation).
-                            | None -> isGenericRoot typeId && not (isCopy typeId)
+                            // A type parameter carries no obligation in its template (decision
+                            // BF-G3); a storage owner it stands for in an instance is reclaimed
+                            // where the discarded temporary's statement ends.
+                            | None -> false
                             | Some definition ->
                                 match definition.Kind with
                                 | SmallListType(payload, _, _) -> reaches visited payload
@@ -9805,7 +9804,12 @@ module internal BodyBinding =
                     | Some name, Ok value ->
                         let callable = owningClosureEnvironment value || takeCallable value.Type
 
-                        match if callable then Ok None else bodyResolveCleanup value.Type with
+                        match
+                            if callable then
+                                Ok None
+                            else
+                                bodyResolveCleanupAt (Some range) value.Type
+                        with
                         | Error problem -> reject problem
                         | Ok None when not callable ->
                             reject (diagnostic "SEM165" bodyTree range "use requires one exact @cleanup method")
