@@ -954,7 +954,7 @@ module internal BorrowIssue =
         let loanKills = state.LoanKills
 
         match afterPoint with
-        | Some issuePoint when lendsHeldWriteToken typeDefinitions loanValue ->
+        | Some issuePoint when lendsHeldWriteToken typeDefinitions true loanValue ->
             place [] loanValue
             |> Option.iter (fun source ->
                 let loan = LoanId.create state.NextLoan
@@ -1015,7 +1015,7 @@ module internal BorrowIssue =
         let nested projection (child: MirValue) =
             let path = carrierPath @ [ projection ]
 
-            if lendsHeldWriteToken typeDefinitions child then
+            if lendsHeldWriteToken typeDefinitions true child then
                 [ path, child ]
             else
                 heldTokenComponents origins path child

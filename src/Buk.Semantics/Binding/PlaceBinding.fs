@@ -113,6 +113,13 @@ module internal PlaceBinding =
           Type = payload
           Origin = value.Origin }
 
+    // The local a view read reads through (`BoundViewRead` of a local), with that load: the
+    // place form of a BA10 field alias's name use. Every other form reads no local's view.
+    let viewReadOfLocal (value: BoundExpression) =
+        match value.Kind with
+        | BoundUnary(BoundViewRead, ({ Kind = BoundLocal local } as load)) -> Some(local, load)
+        | _ -> None
+
     // Each pass asks for receiver definitions lazily, outermost field first.
     // Assignment's shared-view and mutable-view passes intentionally stay separate:
     // their stop conditions and whether the second pass runs are different.

@@ -337,6 +337,12 @@ module internal MirValueVerification =
                         Error "MIR018 invalid opaque field authority"
                     | _ -> Ok operand
                 | _ -> Ok passed
+            // A Look of the payload behind an exclusive view (a BA10 field alias) reads it in
+            // place through the view's address, as a shared View's Look does.
+            | Look, MirUnary(MirViewRead, operand) ->
+                match Map.tryFind operand.Type typeDefinitions with
+                | Some { Kind = MirMutView payload } when payload = passed.Type -> Ok operand
+                | _ -> Ok passed
             | Change, MirField(receiver, field) when not (fieldOperationAllowed receiver field AccessChange) ->
                 Error "MIR018 invalid opaque field authority"
             | _ -> Ok passed

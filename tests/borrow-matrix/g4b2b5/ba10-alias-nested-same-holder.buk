@@ -1,0 +1,13 @@
+// expect-verdict: reject SEM202
+// G4B2B5 BA10: two exclusive aliases of the same field live at once conflict.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+struct Pair { A: Token; B: i32; }
+struct PH { P: Pair; }
+struct Wrap { T: Token; }
+func Bump(change t: Token) { t.Value = 42; }
+func Peek(t: Token): i32 { return t.Value; }
+func Drop(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; if h.Slot is .Some(t) { if h.Slot is .Some(u) { Bump(change u); } Bump(change t); } return 0; }
