@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM351 a Copy payload returned straight from IntoInner of a local Box still gets the Box's backing loans (BorrowForwarding); see HANDOFF
 // BOX-TAKE-PAYLOAD-001: The caller opens a returned Box[i32] held in its own local.
 module Main;
 func Make(in storage: Allocator): Box[i32] { return Box[i32].Create(42) catch { _ => panic, }; }

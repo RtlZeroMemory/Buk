@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351 @ 12:5
+// Twin of tests/borrow-matrix/box-take/span-payload-return-local.buk.
+// BOX-TAKE-PAYLOAD-001: A Span payload of a frame-local array returned straight from IntoInner escapes (SEM351).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Leak(in storage: Allocator): Span[u8]
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    return b.IntoInner();
+}
+export func Main(in storage: Allocator): i32 { let s = Leak(); return i32.From(Head(s)); }

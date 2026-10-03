@@ -2062,8 +2062,7 @@ module internal HirCallContracts =
                         match value.Kind with
                         | HirUnary(HirOwnedArrayFromList,
                                    { Kind = HirPass(_, Take, true, _, { Kind = HirLocal local }) })
-                        | HirUnary(HirBoxIntoInner,
-                                   { Kind = HirTransfer(true, _, { Kind = HirLocal local }) }) when
+                        | HirUnary(HirBoxIntoInner, { Kind = HirTransfer(true, _, { Kind = HirLocal local }) }) when
                             local = parameterLocal
                             ->
                             Set.add (Transferred value.Type) dispositions, dependencies

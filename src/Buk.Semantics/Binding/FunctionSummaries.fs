@@ -1475,8 +1475,7 @@ module internal FunctionSummaries =
                         match value.Kind with
                         | BoundUnary(BoundOwnedArrayFromList,
                                      { Kind = BoundPass(_, Take, true, _, { Kind = BoundLocal local }) })
-                        | BoundUnary(BoundBoxIntoInner,
-                                     { Kind = BoundTransfer(true, _, { Kind = BoundLocal local }) }) when
+                        | BoundUnary(BoundBoxIntoInner, { Kind = BoundTransfer(true, _, { Kind = BoundLocal local }) }) when
                             local = parameter.LocalId
                             ->
                             Set.add (Transferred value.Type) dispositions, dependencies

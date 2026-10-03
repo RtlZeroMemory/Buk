@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM351 a Copy payload returned straight from IntoInner of a local Box still gets the Box's backing loans (BorrowForwarding); see HANDOFF
 // BOX-TAKE-PAYLOAD-001: A fresh box per iteration is opened and freed each time (storage balance).
 module Main;
 func Fourteen(in storage: Allocator): i32
