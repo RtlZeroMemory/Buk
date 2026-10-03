@@ -1569,21 +1569,22 @@ module internal BodyBinding =
             // and a later use is SEM117, not a MIR032. A borrowed or Change-parameter root
             // stays in place as an alias; a MustDrop or Box local keeps its own rules.
             let movedInitializerLocal (value: BoundExpression) (syntax: ExpressionSyntax) =
-                match value.Kind, BindingModel.ungroupPlace syntax with
-                | BoundLocal id, NameExpression token when
-                    not (isCopy value.Type)
+                ArgumentBinding.rootLocal (BindingModel.ungroupPlace syntax)
+                |> Option.bind (fun token ->
+                    match bodyState.Locals.TryGetValue token.Text with
+                    | true, local -> Some(token, local)
+                    | false, _ -> None)
+                |> Option.filter (fun (_, local) ->
+                    value.Kind = BoundLocal local.Id
+                    && not (isCopy value.Type)
                     && not (isMustDrop value.Type)
                     && not (isBox value.Type)
                     && not (borrowedBound value)
+                    && not (bodyState.ArmedUses.ContainsKey local.Id)
                     && not (
                         bodyState.BodyParameters
-                        |> List.exists (fun parameter -> parameter.LocalId = id && parameter.Mode = Change)
-                    )
-                    ->
-                    match bodyState.Locals.TryGetValue token.Text with
-                    | true, local when local.Id = id && not (bodyState.ArmedUses.ContainsKey id) -> Some(token, local)
-                    | _ -> None
-                | _ -> None
+                        |> List.exists (fun parameter -> parameter.LocalId = local.Id && parameter.Mode = Change)
+                    ))
 
             let parameters = BodyState.bindParameters bodyTree bodyState header
 

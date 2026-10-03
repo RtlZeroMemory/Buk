@@ -314,16 +314,22 @@ module internal BorrowArguments =
         // temporary (a nested call's result the lowering stored first) is followed to the
         // value it holds: its borrows are its source's, not the temporary's own place.
         and component' (value: MirValue) =
-            match value.Kind with
-            | MirLoadLocal local when isTemporary context local ->
-                temporaryValue context followed local
+            let temporary =
+                context.Place [] value
+                |> Option.filter (fun place -> place.Projections.IsEmpty && isTemporary context place.Root)
+
+            match temporary with
+            | Some place ->
+                temporaryValue context followed place.Root
                 |> Option.map component'
                 |> Option.defaultValue []
-            | _ when lendsHeldWriteToken typeDefinitions value ->
-                context.Place [] value
-                |> Option.map (fun source -> [ source, ExclusiveAuthority ])
-                |> Option.defaultWith (fun () -> created value)
-            | _ -> created value
+            | None ->
+                if lendsHeldWriteToken typeDefinitions value then
+                    context.Place [] value
+                    |> Option.map (fun source -> [ source, ExclusiveAuthority ])
+                    |> Option.defaultWith (fun () -> created value)
+                else
+                    created value
 
         created argument |> List.map (fact index true false)
 
