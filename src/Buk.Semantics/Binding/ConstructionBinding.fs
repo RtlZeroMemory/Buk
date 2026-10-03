@@ -289,7 +289,8 @@ module internal ConstructionBinding =
 
     // `take p with { ... }` of a non-Copy owned local has two shapes (BA14). The carrier
     // shape applies when some field is unchanged, at most one unchanged field is non-Copy
-    // and every replaced field is Copy: the replacements are evaluated first, then the
+    // and every replaced field is Copy: the replacements are evaluated first, in source
+    // order (`rank`), then the
     // unchanged Copy fields are read, and last one unchanged field (the carrier) is moved
     // out of `p`, which consumes `p` as a whole and carries its `use` disarm (the
     // single-field-owner move that HIR and MIR admit). Every other with-update is the
@@ -314,9 +315,11 @@ module internal ConstructionBinding =
         (source: BoundExpression)
         (transferred: BoundExpression)
         (replaced: SemanticField -> bool)
+        (rank: SemanticField -> int)
         (values: (SemanticField * BoundExpression) list)
         =
         let updated, unchanged = values |> List.partition (fst >> replaced)
+        let updated = updated |> List.sortBy (fst >> rank)
         let moved = unchanged |> List.filter (fun (field, _) -> not (isCopy field.Type))
 
         let disarm =
@@ -345,23 +348,26 @@ module internal ConstructionBinding =
           Origin = range }
 
     // The rebuild shape of `take p with { ... }`: several non-Copy fields move, a non-Copy
-    // field is replaced, or every field is replaced. Each Copy replacement is evaluated
-    // first, in field order, and bound by a single-arm match (it may read `p`); then the
-    // transferred `p` is destructured by one complete product pattern. In the arm the
-    // non-Copy replacements are evaluated (the caller rejects one that reads `p`), and then
-    // the bindings are read and moved, after every operation that can exit, as a product
-    // requires. A replaced non-Copy field of `p` stays bound in the arm and is disposed of
-    // at its end, as an assignment would dispose of it (the caller admits only a value
-    // that can be retired implicitly, never a MustDrop one); a replaced Copy field is a
-    // wildcard. Returns the destructuring pattern (the caller admits it as a complete,
-    // cleanup-safe owner pattern, as a `match` would) and the completion over the
-    // transferred source.
+    // field is replaced, or every field is replaced. Replacements run in source order
+    // (`rank`). Those before the first non-Copy one are bound by single-arm matches while
+    // `p` is still whole (they may read `p`; an exit there leaves `p` to its ordinary
+    // cleanup). Then the transferred `p` is destructured by one complete product pattern,
+    // and the arm's product evaluates the remaining (late) replacements, in source order,
+    // before it moves the bindings; the caller rejects a late replacement that reads `p`
+    // (SEM118) or a late transfer followed by an exit (SEM173).
+    // A replaced non-Copy field of `p` stays bound in the arm and is disposed of at its
+    // end, as an assignment would dispose of it (the caller admits only a value that can
+    // be retired implicitly, never a MustDrop one); a replaced Copy field is a wildcard.
+    // Returns the destructuring pattern (the caller admits it as a complete, cleanup-safe
+    // owner pattern, as a `match` would), the late replacements, and the completion over
+    // the transferred source.
     let rebuildWithUpdate
         range
         (isCopy: TypeId -> bool)
         (newLocal: unit -> LocalId)
         (ownerType: TypeId)
         (replaced: SemanticField -> bool)
+        (rank: SemanticField -> int)
         (values: (SemanticField * BoundExpression) list)
         =
         let expression typeId kind =
@@ -383,21 +389,21 @@ module internal ConstructionBinding =
               Type = value.Type
               Origin = subject.Origin }
 
-        let moved, kept =
-            values
-            |> List.partition (fun (field, _) -> replaced field && not (isCopy field.Type))
+        // A storage-owner temporary cannot be a match subject (HIR), so the replacements
+        // from the first non-Copy one on are evaluated in the product, in source order.
+        let ordered = values |> List.filter (fst >> replaced) |> List.sortBy (fst >> rank)
+        let early = ordered |> List.takeWhile (fun (field, _) -> isCopy field.Type)
+        let late = ordered |> List.skip early.Length
 
-        let copiedReplacements =
-            kept
-            |> List.filter (fst >> replaced)
-            |> List.map (fun (field, value) -> field.FieldId, (value, newLocal ()))
+        let bound =
+            early |> List.map (fun (field, value) -> field.FieldId, (value, newLocal ()))
 
         let sourceBindings =
             values |> List.map (fun (field, _) -> field.FieldId, newLocal ()) |> Map.ofList
 
         let read (field: SemanticField) =
             let local =
-                copiedReplacements
+                bound
                 |> List.tryFind (fst >> (=) field.FieldId)
                 |> Option.map (snd >> snd)
                 |> Option.defaultValue sourceBindings[field.FieldId]
@@ -422,16 +428,20 @@ module internal ConstructionBinding =
             )
 
         let complete (transferred: BoundExpression) =
-            let fields =
-                (moved |> List.map (fun (field, value) -> field.FieldId, value))
-                @ (kept |> List.map (fun (field, _) -> field.FieldId, read field))
+            let lateFields = late |> List.map (fun (field, value) -> field.FieldId, value)
+
+            let readFields =
+                values
+                |> List.filter (fun (field, _) ->
+                    not (late |> List.exists (fun (other, _) -> other.FieldId = field.FieldId)))
+                |> List.map (fun (field, _) -> field.FieldId, read field)
 
             List.foldBack
                 (fun (_, (value, local)) inner -> singleArm value (BoundBinding(local, false)) inner)
-                copiedReplacements
-                (singleArm transferred pattern (expression ownerType (BoundProduct(ownerType, fields))))
+                bound
+                (singleArm transferred pattern (expression ownerType (BoundProduct(ownerType, lateFields @ readFields))))
 
-        pattern, complete
+        pattern, late |> List.map snd, complete
 
     // Tuple destructuring uses completed nominal fields, with at least two names.
     // A mutable-span split yields mutable element bindings even through let.

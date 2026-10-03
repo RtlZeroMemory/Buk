@@ -127,10 +127,20 @@ owns the contract; authenticated internal backing has its separate lifecycle pro
 Defaults are compile-time-known, effect-free, and noalloc. They cannot create
 a resource or capability. `take original with { ... }` consumes and retires the
 source, transfers every unchanged field, and applies ordinary obligation rules
-to each replacement. Product update never clones implicitly. A with-update of an
-owner with its own exact `@cleanup` must keep at least one field through which
-the cleanup obligation transfers to the result; replacing every field (or moving
-several of its fields) is rejected (SEM118).
+to each replacement. Product update never clones implicitly. Replacements are
+evaluated in source order. Those written before the first replacement of a
+non-Copy field are evaluated while the source is still whole: they may read it
+(never move out of it), and an exit there leaves the source to its ordinary
+cleanup. From the first non-Copy replacement on, the source has been taken
+apart: a replacement there cannot read the source (SEM118), and a transfer
+there cannot be followed by an operation that can exit (SEM173). The old value of a replaced non-Copy field is retired as
+an assignment retires it, so a field whose old value needs an explicit
+disposition (a MustDrop or `Shared` value) cannot be replaced (SEM118). A
+with-update of an owner with its own exact `@cleanup` must keep one field
+through which the cleanup obligation transfers to the result: some field stays
+unchanged, at most one unchanged field is non-Copy, and every replacement is
+Copy; any other with-update of it (replacing every field, moving several fields,
+or replacing a non-Copy field) is rejected (SEM118).
 Product fields inherit the containing declaration's visibility. Thus the fields,
 construction, and destructuring of `export struct User` and `export view struct
 SplitView` are public. Mixed public/private fields are absent; an abstraction

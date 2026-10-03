@@ -1,5 +1,5 @@
 // deps: Std.Kernel, Std.Memory, Std.Sync
-// expect-verdict: reject SEM118|SEM170
+// expect-verdict: reject SEM118
 // FR-27 boundary: replacing a MustDrop field (exact-cleanup Handle) of a with-update source would leave its old value to arm-end disposal; the rebuild shape admits only implicitly retirable replaced fields. Located SEM118 (was HIR046 in the first G3B4 candidate).
 module Main;
 import Std.Sync.{LoadOrder, RmwOrder};

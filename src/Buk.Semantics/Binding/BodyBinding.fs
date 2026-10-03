@@ -5662,10 +5662,24 @@ module internal BodyBinding =
                             | None, None ->
                                 let updateMap = named |> Map.ofList
 
+                                // Replacements bind and evaluate in source order (types.md).
+                                let rank (field: SemanticField) =
+                                    named
+                                    |> List.tryFindIndex (fst >> (=) field.Name)
+                                    |> Option.defaultValue named.Length
+
+                                let boundReplacements =
+                                    definition.Fields
+                                    |> List.filter (fun field -> Map.containsKey field.Name updateMap)
+                                    |> List.sortBy rank
+                                    |> List.map (fun field ->
+                                        field.Name, bindTransfer field.Type updateMap[field.Name])
+                                    |> Map.ofList
+
                                 definition.Fields
                                 |> List.map (fun field ->
-                                    match Map.tryFind field.Name updateMap with
-                                    | Some syntax -> field, bindTransfer field.Type syntax
+                                    match Map.tryFind field.Name boundReplacements with
+                                    | Some bound -> field, bound
                                     | None ->
                                         field,
                                         Ok
@@ -5682,7 +5696,7 @@ module internal BodyBinding =
                                             bodyTree
                                             range
                                             value.Type
-                                            values
+                                            (values |> List.sortBy (fst >> rank))
                                             (transferPrecedesExit (values |> List.map snd))
                                     else
                                         match BindingModel.ungroupPlace operand with
@@ -5717,6 +5731,7 @@ module internal BodyBinding =
                                                         value
                                                         transferred
                                                         replaced
+                                                        rank
                                                         values)
                                             else
                                                 let newLocal () =
@@ -5724,26 +5739,19 @@ module internal BodyBinding =
                                                     bodyState.Context <- next
                                                     created
 
-                                                let pattern, complete =
+                                                let pattern, late, complete =
                                                     ConstructionBinding.rebuildWithUpdate
                                                         range
                                                         isCopy
                                                         newLocal
                                                         value.Type
                                                         replaced
+                                                        rank
                                                         values
 
-                                                // Evaluated after `p` is destructured: a non-Copy
-                                                // replacement must not read `p`, and must keep each
-                                                // of its transfers after every operation that can exit.
-                                                let movedReplacements =
-                                                    values
-                                                    |> List.filter (fun (field, _) ->
-                                                        replaced field && not (isCopy field.Type))
-                                                    |> List.map snd
-
-                                                let readsSource =
-                                                    movedReplacements
+                                                // Late replacements run after `p` is destructured.
+                                                let lateReadsSource =
+                                                    late
                                                     |> List.exists (
                                                         BoundFlow.applicationExpressionLocals
                                                         >> List.contains local.Id
@@ -5759,41 +5767,50 @@ module internal BodyBinding =
                                                         && not (isCopy field.Type)
                                                         && not (canImplicitlyRetire field.Type))
 
-                                                match explicitlyDisposed with
-                                                | Some(field, replacement) ->
-                                                    Error(
-                                                        diagnostic
-                                                            "SEM118"
-                                                            bodyTree
-                                                            replacement.Origin
-                                                            $"with-update cannot replace field '{field.Name}': its old value needs an explicit disposition; destructure the owner with a match"
-                                                    )
-                                                | None when readsSource ->
-                                                    Error(
-                                                        diagnostic
-                                                            "SEM118"
-                                                            bodyTree
-                                                            range
-                                                            "a non-Copy with-update replacement cannot read the updated source; bind it before the update"
-                                                    )
-                                                | None when transferPrecedesExit movedReplacements ->
-                                                    Error(
-                                                        diagnostic
-                                                            "SEM173"
-                                                            bodyTree
-                                                            range
-                                                            "owning aggregate transfer must follow every operation that can exit"
-                                                    )
-                                                | None when consumesCompleteOwner true value.Type pattern ->
-                                                    transfer () |> Result.map complete
-                                                | None ->
-                                                    Error(
-                                                        diagnostic
-                                                            "SEM118"
-                                                            bodyTree
-                                                            range
-                                                            "with-update of an exact cleanup owner keeps an unchanged field, moves at most one non-Copy field and replaces only Copy fields"
-                                                    )
+                                                let problem =
+                                                    match explicitlyDisposed with
+                                                    | Some(field, replacement) ->
+                                                        Some(
+                                                            diagnostic
+                                                                "SEM118"
+                                                                bodyTree
+                                                                replacement.Origin
+                                                                $"with-update cannot replace field '{field.Name}': its old value needs an explicit disposition; destructure the owner with a match"
+                                                        )
+                                                    | None when lateReadsSource ->
+                                                        Some(
+                                                            diagnostic
+                                                                "SEM118"
+                                                                bodyTree
+                                                                range
+                                                                "a with-update replacement written after a non-Copy replacement cannot read the updated source; bind it before the update"
+                                                        )
+                                                    | None when transferPrecedesExit late ->
+                                                        Some(
+                                                            diagnostic
+                                                                "SEM173"
+                                                                bodyTree
+                                                                range
+                                                                "owning aggregate transfer must follow every operation that can exit"
+                                                        )
+                                                    | None when consumesCompleteOwner true value.Type pattern -> None
+                                                    | None ->
+                                                        Some(
+                                                            diagnostic
+                                                                "SEM118"
+                                                                bodyTree
+                                                                range
+                                                                "with-update of an exact cleanup owner keeps an unchanged field, moves at most one non-Copy field and replaces only Copy fields"
+                                                        )
+
+                                                // The source is transferred first: its own transfer
+                                                // error wins, and a rejected update still consumes it,
+                                                // so the source is not also reported live (SEM170).
+                                                transfer ()
+                                                |> Result.bind (fun transferred ->
+                                                    match problem with
+                                                    | Some problem -> Error problem
+                                                    | None -> Ok(complete transferred))
                                         | _ ->
                                             Error(
                                                 diagnostic
@@ -9590,6 +9607,17 @@ module internal BodyBinding =
                                           Type = value.Type
                                           Origin = expressionRange syntax }
                                 | _ -> Error(diagnostic "SEM015" bodyTree token.Range $"unknown value '{token.Text}'")
+                            // An explicit `take` of a temporary (a call, `match` or
+                            // with-update result) moves nothing more than the value itself,
+                            // as the unmarked operand does above; a `match` result (whose
+                            // arms already transfer) is the value itself even when MustDrop.
+                            | _ when
+                                not (isMustDrop expectedTransferType)
+                                || (match value.Kind with
+                                    | BoundMatch _ -> true
+                                    | _ -> false)
+                                ->
+                                Ok value
                             | _ ->
                                 Ok
                                     { Kind = BoundTransfer(false, None, value)

@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b4/fr27-consumer-tuple.buk.
+// FR-27 consumer: a rebuild with-update as a tuple component (base SEM118).
+module Main;
+struct Cfg { A: List[u32]; B: List[u32]; Retries: i32; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Len(l: List[u32]): i32 { if l.Count() == 0 { return 0; } return 100; }
+export func Main(in storage: Allocator): i32 { let a = Mk(); let b = Mk(); let c = Cfg { A: a, B: b, Retries: 0 }; let t = (take c with { Retries: 40 }, 2); return match t { (d, k) => d.Retries + Len(d.A) + Len(d.B) + k, }; }

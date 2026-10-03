@@ -1,5 +1,5 @@
 // deps: Std.Kernel, Std.Memory, Std.Sync
-// expect-verdict: reject SEM118|SEM170
+// expect-verdict: reject SEM118
 // FR-27 boundary: every field of a MustDrop owner without its own cleanup replaced, one of them MustDrop; the old Handle needs an explicit disposition. Located SEM118 (base: HIR046 internal).
 module Main;
 import Std.Sync.{LoadOrder, RmwOrder};

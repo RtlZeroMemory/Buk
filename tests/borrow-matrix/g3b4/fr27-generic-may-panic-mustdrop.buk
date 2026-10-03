@@ -1,0 +1,35 @@
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-verdict: reject SEM170
+// known-failure: internal-error MIR055 generic rebuild with a may-panic replacement instantiated with a MustDrop T (IE-12 class, base SEM118; BF-G3 owns the generic MustDrop model)
+// FR-27 generic boundary: the concrete twin is SEM170.
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+@must_drop struct Handle
+{
+    Value: i32;
+    F: Shared[Flag];
+    @cleanup func Close(take self)
+    {
+        return match self { Handle { Value: _, F: f } => Mark(take f), };
+    }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hits.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Make(flag: Shared[Flag]): Handle { return Handle { Value: 1, F: flag.Retain() }; }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hits.Load(LoadOrder.Acquire); }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+struct Tri { H: Handle; A: List[u32]; B: List[u32]; }
+func Fin3(take h: Handle, take a: List[u32], take b: List[u32]): i32 { h.Close(); return 5; }
+func FinT(take t: Tri): i32 { return match t { Tri { H: h, A: a, B: b } => Fin3(take h, take a, take b), }; }
+
+struct Two[T] { X: T; L: List[u32]; N: i32; }
+func Bump[T](take t: Two[T], in storage: Allocator): Two[T] { let d = take t with { L: Mk() }; return d; }
+func Run(flag: Shared[Flag], in storage: Allocator): i32 { use a = Make(flag); let l = Mk(); return FinTwo(Bump(Two[Handle] { X: take a, L: take l, N: 4 })); }
+func FinTwo(take t: Two[Handle]): i32 { return match t { Two { X: x, L: l, N: n } => Fin1(take x, take l, n), }; }
+func Fin1(take x: Handle, take l: List[u32], n: i32): i32 { x.Close(); return n; }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(0) }) catch { _ => panic, };
+    let n = Run(flag);
+    return n * 10 + Hits(flag);
+}

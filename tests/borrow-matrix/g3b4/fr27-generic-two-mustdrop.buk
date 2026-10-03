@@ -1,0 +1,34 @@
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-verdict: accept 52
+// FR-27 generic: two MustDrop fields move through a rebuild; each Handle closes once.
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+@must_drop struct Handle
+{
+    Value: i32;
+    F: Shared[Flag];
+    @cleanup func Close(take self)
+    {
+        return match self { Handle { Value: _, F: f } => Mark(take f), };
+    }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hits.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Make(flag: Shared[Flag]): Handle { return Handle { Value: 1, F: flag.Retain() }; }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hits.Load(LoadOrder.Acquire); }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+struct Tri { H: Handle; A: List[u32]; B: List[u32]; }
+func Fin3(take h: Handle, take a: List[u32], take b: List[u32]): i32 { h.Close(); return 5; }
+func FinT(take t: Tri): i32 { return match t { Tri { H: h, A: a, B: b } => Fin3(take h, take a, take b), }; }
+
+struct Two[T] { X: T; Y: T; N: i32; }
+func Bump[T](take t: Two[T]): Two[T] { let d = take t with { N: 5 }; return d; }
+func Run(flag: Shared[Flag]): i32 { use a = Make(flag); use b = Make(flag); return FinTwo(Bump(Two[Handle] { X: take a, Y: take b, N: 0 })); }
+func FinTwo(take t: Two[Handle]): i32 { return match t { Two { X: x, Y: y, N: n } => Fin2(take x, take y, n), }; }
+func Fin2(take x: Handle, take y: Handle, n: i32): i32 { x.Close(); y.Close(); return n; }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(0) }) catch { _ => panic, };
+    let n = Run(flag);
+    return n * 10 + Hits(flag);
+}

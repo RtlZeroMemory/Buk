@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM117
+// FR-27 boundary: the source is retired after a rebuild with-update.
+module Main;
+struct Cfg { A: List[u32]; B: List[u32]; Retries: i32; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Len(l: List[u32]): i32 { if l.Count() == 0 { return 0; } return 100; }
+export func Main(in storage: Allocator): i32 { let a = Mk(); let b = Mk(); let c = Cfg { A: a, B: b, Retries: 0 }; let d = take c with { Retries: 40 }; return d.Retries + Len(c.A) + 2; }

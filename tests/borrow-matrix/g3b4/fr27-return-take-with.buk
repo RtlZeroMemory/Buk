@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error MIR032 an explicit take of a match result (base also fails on `return take match c {...}`); the rebuild with-update is a match
 // BA14 (FR-27): `return take c with {...}` moving two List fields.
 module Main;
 struct Cfg { A: List[u32]; B: List[u32]; Retries: i32; }

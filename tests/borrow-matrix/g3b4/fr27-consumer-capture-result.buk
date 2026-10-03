@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// FR-27 consumer: the rebuild result captured by a closure (base SEM118).
+module Main;
+struct Cfg { A: List[u32]; B: List[u32]; Retries: i32; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Len(l: List[u32]): i32 { if l.Count() == 0 { return 0; } return 100; }
+export func Main(in storage: Allocator): i32 { let a = Mk(); let b = Mk(); let c = Cfg { A: a, B: b, Retries: 0 }; let d = take c with { Retries: 40 }; let f: func(): i32 = || d.Retries + Len(d.A) + Len(d.B) + 2; return f(); }

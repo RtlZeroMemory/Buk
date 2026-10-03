@@ -1,5 +1,5 @@
 // deps: Std.Kernel, Std.Memory, Std.Sync
-// expect-verdict: reject SEM118|SEM170
+// expect-verdict: reject SEM118
 // FR-27 boundary: a replaced field that is a struct holding a MustDrop Handle needs an explicit disposition. Located SEM118 (was HIR046 in the first G3B4 candidate).
 module Main;
 import Std.Sync.{LoadOrder, RmwOrder};

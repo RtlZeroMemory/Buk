@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b4/md-no-cleanup-replace-all-copy.buk.
+// A MustDrop owner without cleanup whose Copy fields are all replaced: the destructure discharges the source (base HIR046 internal).
+module Main;
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+@must_drop struct H { N: i32; L: List[u32]; @cleanup func Close(take self) { return match self { H { N: _, L: l } => Drop(take l), }; } }
+func Drop(take l: List[u32]) { }
+@must_drop struct Tok { N: i32; M: i32; }
+func EndTok(take t: Tok): i32 { return match t { Tok { N: n, M: m } => n + m, }; }
+func UpdTok(take t: Tok): i32 { return EndTok(take t with { N: 40, M: 2 }); }
+export func Main(in storage: Allocator): i32 { return UpdTok(Tok { N: 0, M: 0 }); }

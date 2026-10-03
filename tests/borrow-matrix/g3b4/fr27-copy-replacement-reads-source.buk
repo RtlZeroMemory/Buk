@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// BA14: a Copy replacement is evaluated before the source is destructured, so it may read the source.
+// BA14 (source order): a Copy replacement written before the first non-Copy one is evaluated while the source is whole, so it may read the source.
 module Main;
 struct Cfg { A: List[u32]; B: List[u32]; Retries: i32; }
 func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
@@ -11,6 +11,6 @@ export func Main(in storage: Allocator): i32
     let b = Mk();
     let c = Cfg { A: a, B: b, Retries: 1 };
     let n = Mk();
-    let d = take c with { A: n, Retries: c.Retries + Len(c.B) + 39 };
+    let d = take c with { Retries: c.Retries + Len(c.B) + 39, A: n };
     return d.Retries + Len(d.A) + Len(d.B) + 2;
 }

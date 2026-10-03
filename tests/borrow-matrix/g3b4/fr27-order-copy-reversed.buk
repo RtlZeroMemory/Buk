@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: accept 12
+// Source order: M then N (field order N,M would give 21).
+module Main;
+struct Cfg { A: List[u32]; N: i32; B: List[u32]; M: i32; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Set(change last: i32, d: i32): i32 { last = d; return d; }
+func Dig(change acc: i32, d: i32): i32 { acc = acc * 10 + d; return d; }
+func MkSet(change last: i32, d: i32, in storage: Allocator): List[u32] { last = d; return Mk(); }
+export func Main(in storage: Allocator): i32
+{
+    var acc = 0;
+    var last = 0;
+    let a = Mk();
+    let b = Mk();
+    let c = Cfg { A: a, N: 0, B: b, M: 0 };
+    let d = take c with { M: Dig(change acc, 1), N: Dig(change acc, 2) };
+    return acc;
+}
