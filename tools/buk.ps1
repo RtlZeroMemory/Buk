@@ -486,13 +486,18 @@ function Assert-TestSelection([string] $TestFilter, [switch] $FullSuite, [switch
 # Runs tests on the verified build into a fresh results directory; the run must
 # leave the candidate, build inputs and test outputs unchanged, and its TRX
 # evidence is recorded (and written to $EvidencePath for the Linux lane).
+# A test that runs longer than $script:TestHangTimeout (a native program in an
+# endless loop or deadlock is wrong code) ends the run: the blame collector names
+# the test, stops the test host and its child processes, and the run fails,
+# instead of hanging and holding the machine's test capacity.
+$script:TestHangTimeout = '20m'
 function Invoke-Tests([string] $TestFilter, [switch] $FullSuite, [string] $EvidencePath) {
     Assert-TestSelection $TestFilter -FullSuite:$FullSuite
     Ensure-ReleaseBuild
     $before = Get-TestRunIdentity
     $directory = Join-Path $script:RepositoryRoot ('.buk/test-results/' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $directory | Out-Null
-    $arguments = @('test', (Get-Workspace), '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $directory) + @(if ($TestFilter) { '--filter', $TestFilter })
+    $arguments = @('test', (Get-Workspace), '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $directory, '--blame-hang-timeout', $script:TestHangTimeout, '--blame-hang-dump-type', 'none') + @(if ($TestFilter) { '--filter', $TestFilter })
     $exitCode = Invoke-Dotnet $arguments 'tests'
     Assert-TestRunIdentity $before
     if ($exitCode -ne 0) { throw 'dotnet test failed' }
