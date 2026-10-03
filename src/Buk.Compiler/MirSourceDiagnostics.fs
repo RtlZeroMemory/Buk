@@ -177,22 +177,51 @@ module internal MirSourceDiagnostics =
         | ConflictingAccess(_, _, ScopeEndAccess) -> sourced.BorrowOrigins.SourceIsStatementTemporary
         | _ -> false
 
+    // One source conflict is one report: the conflicting source point and the borrowed
+    // place. Several MIR activations of one source operation, several items borrowing the
+    // place (an alias, a carrier, a hidden temporary) and every instance of one generic
+    // template conflict there once. A conflict whose point has no source range keeps its
+    // MIR identity.
+    let private conflictKey (sourced: SourcedBorrowConflict) =
+        let origins = sourced.BorrowOrigins
+
+        match origins.ConflictOrigin with
+        // A write's MIR points span its place read and the whole store; both start where
+        // the source operation starts.
+        | Some point -> Choice1Of2(origins.FunctionOrigin, point.Start, origins.SourceOrigin)
+        | None -> Choice2Of2(sourced.Borrow.FunctionId, sourced.Borrow.Item, sourced.Borrow.ConflictAt)
+
+    // The witness a report names: an access that changes, moves or ends the place before a
+    // read of it (a write reads its place first), the most specific loan, then one whose
+    // later use and borrowing item the source names.
+    let private witnessPreference tokens (sourced: SourcedBorrowConflict) =
+        (match sourced.Borrow.Error with
+         | ConflictingAccess(_, _, ReadAccess) -> 1
+         | _ -> 0),
+        rank sourced.Borrow,
+        sourced.BorrowOrigins.WitnessUseOrigin.IsNone,
+        (nameIn tokens sourced.BorrowOrigins.ItemOrigin).IsNone
+
+    // What happens to the borrowed place at the conflicting access (DQ-03): a read, a move,
+    // the end of its scope, or the loan's own ending operation or a change.
+    let private happensAt (conflict: BorrowConflict) =
+        match conflict.Error with
+        | ConflictingAccess(_, _, ScopeEndAccess) -> "goes out of scope"
+        | ConflictingAccess(_, _, ReadAccess) -> "is read"
+        | ConflictingAccess(_, _, MoveAccess) -> "is moved"
+        | _ -> $"is {conflictVerb conflict.LoanKind}"
+
     let private conflictDiagnosticsWith tokens (source: SourceText) (conflicts: SourcedBorrowConflict list) =
         conflicts
-        |> List.groupBy (fun sourced -> sourced.Borrow.FunctionId, sourced.Borrow.Item, sourced.Borrow.ConflictAt)
+        |> List.groupBy conflictKey
         |> List.map (fun (_, grouped) ->
-            let sourced = grouped |> List.minBy (_.Borrow >> rank)
+            let sourced = grouped |> List.minBy (witnessPreference tokens)
             let conflict = sourced.Borrow
             let origins = sourced.BorrowOrigins
             let sourceName = nameIn tokens origins.SourceOrigin
             let itemName = nameIn tokens origins.ItemOrigin
             let sourceText = quoted "the borrowed place" sourceName
-            // What happens to the borrowed place at the conflict: a change of it, or
-            // the end of its scope.
-            let happens =
-                match conflict.Error with
-                | ConflictingAccess(_, _, ScopeEndAccess) -> "goes out of scope"
-                | _ -> $"is {conflictVerb conflict.LoanKind}"
+            let happens = happensAt conflict
 
             // A capture that borrows a place carries that place's name; naming both would
             // say the place borrows from itself.
@@ -327,7 +356,11 @@ module internal MirSourceDiagnostics =
                 | ArgumentBorrowConflict ->
                     "SEM125",
                     $"conflicting call authority in {functionName}: the arguments of this call use {lentArgument} at the same time, and one of them changes, moves or exclusively borrows it",
-                    "pass disjoint places, or evaluate one of the arguments in a separate statement"
+                    // Hoisting an argument ends only a transient access (a value read from the
+                    // place); a view or span of the place stays live into the call (Astra C03).
+                    // A generic argument of a type parameter can be copied under a Copy bound
+                    // (RR-29).
+                    "pass disjoint places; a value read from the place can be computed in an earlier statement, but a view or span of it stays live into the call; in a generic function, a `requires T: Copy` bound lets a Look argument of type T be a copy"
                 | SharedTokenWrite source ->
                     let through =
                         match source with
@@ -339,7 +372,7 @@ module internal MirSourceDiagnostics =
                             "a field read in place into an aggregate it hands on, while the holder keeps the token"
 
                     "SEM202",
-                    $"shared access cannot lend a mutable view or span: {functionName} reaches the write token through {through}",
+                    $"this use needs write authority, but {functionName} reaches the write token only through shared access: {through}",
                     "pass the write token itself, or the container by `change`"
                 | ReturnOutsideStatedRelation ->
                     "SEM358",
@@ -407,15 +440,20 @@ module internal MirSourceDiagnostics =
     /// SEM202 per conflicting activation of one borrowed item, using its most specific loan.
     /// The primary span is the activation; the borrow, the later use and the places are labelled.
     let borrowDiagnostics (source: SourceText) (conflicts: SourcedBorrowConflict list) =
-        borrowDiagnosticsWith (tokensOf source) source conflicts |> Diagnostics.order
+        borrowDiagnosticsWith (tokensOf source) source conflicts
+        |> List.distinct
+        |> Diagnostics.order
 
-    /// The user diagnostics of a located source violation, ordered for presentation.
+    /// The user diagnostics of a located source violation, ordered for presentation. Witnesses
+    /// that render to the same diagnostic (instances of one generic template, several MIR
+    /// points of one source operation) are reported once.
     let violationDiagnostics source (violation: LocatedSourceViolation) =
         let tokens = tokensOf source
 
         borrowDiagnosticsWith tokens source violation.LocatedBorrows
         @ suspensionDiagnosticsWith tokens source violation.LocatedSuspensions
         @ ruleDiagnosticsWith tokens source violation.LocatedRules
+        |> List.distinct
         |> Diagnostics.order
 
     /// The compiler failure for a MIR rejection of the package whose source is `source` and

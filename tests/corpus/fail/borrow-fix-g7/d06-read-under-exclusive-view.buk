@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 10:13
+// G7 DQ-03 (BL/d06): a read of a place under a live exclusive view is one SEM202 at the read, worded as a read.
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let m = a.AsMutableSpan();
+    let x = a[0];
+    return i32.Truncate(m.Count()) + i32.From(x);
+}

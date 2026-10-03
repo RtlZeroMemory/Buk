@@ -10185,7 +10185,11 @@ module internal BodyBinding =
                                 | BoundLocal _ -> true
                                 | _ -> false)
                             ->
-                            diagnostic "SEM149" bodyTree range "Box assignment requires ownership transfer"
+                            diagnostic
+                                "SEM149"
+                                bodyTree
+                                range
+                                $"binding a '{describeType value.Type}' from a local requires an ownership transfer: write `take` before the local"
                             |> reject name
                         | _ when
                             isBox value.Type
@@ -10581,7 +10585,11 @@ module internal BodyBinding =
                             None
                         | _ when isBox value.Type ->
                             bodyState.Errors.Add(
-                                diagnostic "SEM149" bodyTree range "Box result requires an owning binding"
+                                diagnostic
+                                    "SEM149"
+                                    bodyTree
+                                    range
+                                    $"result of type '{describeType value.Type}' owns storage and requires an owning binding, such as `let _ = ...`"
                             )
 
                             None

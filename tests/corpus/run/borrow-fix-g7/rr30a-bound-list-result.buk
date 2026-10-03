@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// G7 RR-30 control: the List result SEM149 asks to bind is accepted under `let _ =`.
+module Main;
+import Std.Kernel.{Rejected};
+func Normalize(text: Span[u8], in storage: Allocator): List[u8]
+{
+    var out = List[u8].Create(4) catch { _ => trap, };
+    out.Add(1) catch { _ => trap, };
+    return take out;
+}
+export func Main(in storage: Allocator): i32
+{
+    let text: [u8; 4] = [42; 4];
+    let _ = Normalize(text.AsSpan());
+    return 42;
+}

@@ -1,0 +1,7 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125
+// G7 Astra C03 (AX/c03-p22): a carried view argument beside `change a` is SEM125; its advice no longer offers hoisting, which cannot end the view.
+module Main;
+func F(s: Span[i32], change a: [i32; 1]): i32 { a[0] = 7; return match s.GetChecked(0) { .Some(p) => p, .None => 99, }; }
+export func Main(): i32 { var a = [42]; let r = a.AsSpan(); return F(r, change a); }

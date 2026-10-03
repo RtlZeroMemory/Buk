@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G7 DQ-01 (BL/dg01): one write under a live exclusive view; the snapshot records one SEM202 (corpus twin pins its position).
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let p = a.AsMutableSpan();
+    a[0] = 7;
+    return i32.Truncate(p.Count());
+}

@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 10:5
+// G7 DQ-01 (BL/dg01): one write under a live exclusive view is one SEM202, not one per MIR access of the store.
+module Main;
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let p = a.AsMutableSpan();
+    a[0] = 7;
+    return i32.Truncate(p.Count());
+}
