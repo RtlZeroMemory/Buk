@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b4/fr27-may-panic-replacement.buk.
+// BA14: a non-Copy replacement that can panic is evaluated before the moved fields leave their bindings.
+module Main;
+struct Cfg { A: List[u32]; B: List[u32]; Retries: i32; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Len(l: List[u32]): i32 { if l.Count() == 0 { return 0; } return 100; }
+func Pick(stop: bool, in storage: Allocator): List[u32] { if stop { panic; } return Mk(); }
+export func Main(in storage: Allocator): i32
+{
+    let a = Mk();
+    let b = Mk();
+    let c = Cfg { A: a, B: b, Retries: 40 };
+    let d = take c with { A: Pick(false) };
+    return d.Retries + Len(d.A) + Len(d.B) + 2;
+}

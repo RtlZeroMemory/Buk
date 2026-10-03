@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM118
+// Twin of tests/borrow-matrix/g3b4/w03-use-with-replace-all.buk.
+// w03: a with-update that replaces every field of an exact cleanup owner keeps nothing of the source; base ran Close on both the retired source and the result. Now a located SEM118.
+module Main;
+@must_drop struct Handle { Value: i32; N: i32; @cleanup func Close(take self) { return; } }
+export func Main(): i32
+{
+    use h = Handle { Value: 0, N: 2 };
+    use k = take h with { Value: 40, N: 2 };
+    return k.Value + k.N;
+}

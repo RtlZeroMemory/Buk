@@ -1,0 +1,31 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b4/w03-keep-field-closes-once.buk.
+// Nearby valid program of w03: a with-update of an exact cleanup owner that keeps one field closes exactly once (the result's Close; the source is retired).
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hits: Atomic[i32]; }
+@must_drop struct Handle
+{
+    Value: i32;
+    F: Shared[Flag];
+    @cleanup func Close(take self)
+    {
+        return match self { Handle { Value: _, F: f } => Mark(take f), };
+    }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hits.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }func Make(flag: Shared[Flag]): Handle { return Handle { Value: 0, F: flag.Retain() }; }
+func Run(flag: Shared[Flag]): i32
+{
+    use h = Make(flag);
+    use k = take h with { Value: 40 };
+    let v = k.Value;
+    return v;
+}
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hits: Atomic[i32].Create(0) }) catch { _ => panic, };
+    let v = Run(flag);
+    return v + flag.Get().Hits.Load(LoadOrder.Acquire) + 1;
+}
