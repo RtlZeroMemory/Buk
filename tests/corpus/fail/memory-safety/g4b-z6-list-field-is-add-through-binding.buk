@@ -1,7 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM039
+// expect-error: SEM202
 // BA10: a borrowed pattern binding observes its payload's compiler-known members through the view.
+// G4B2B5: under a var holder the binding is an exclusive alias that sees the payload's members; a
+// mutating storage member through it is still refused ("requires a mutable" receiver, follow-up).
 module Main;
 import Std.Kernel.{Rejected};
 import Std.Memory.{BoundsError};
