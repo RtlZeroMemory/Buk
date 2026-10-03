@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// MIR052 (was internal): `return Handle { N: h.N }` reads a Copy field of the `use` owner of the same type.
+module Main;
+@must_drop struct Handle { N: i32; @cleanup func Close(take self) {} }
+func Make(): Handle
+{
+    use h = Handle { N: 42 };
+    return Handle { N: h.N };
+}
+export func Main(): i32 { use r = Make(); return r.N; }

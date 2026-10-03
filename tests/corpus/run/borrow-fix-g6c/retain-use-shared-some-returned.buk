@@ -1,0 +1,16 @@
+// Mirror of tests/borrow-matrix/g6c/retain-use-shared-some-returned.buk.
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// G6A probe b-use-shared-retain (was MIR056): the Retain claim in a case payload.
+module Main;
+func Make(in storage: Allocator): Option[Shared[i32]]
+{
+    use shared = Shared[i32].Create(42) catch { _ => panic, };
+    return .Some(shared.Retain());
+}
+export func Main(in storage: Allocator): i32
+{
+    return match Make() { .None => 7, .Some(claim) => Keep(take claim), };
+}
+func Keep(take claim: Shared[i32]): i32 { var v = 0; v = claim.Get(); claim.Release(); return v; }

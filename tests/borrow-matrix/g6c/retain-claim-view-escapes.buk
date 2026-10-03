@@ -1,0 +1,12 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM351
+// Negative: a view of a Retain claim held by `use` escapes the function (SEM351).
+module Main;
+struct P { V: i32; }
+func Make(in storage: Allocator): View[P]
+{
+    use shared = Shared[P].Create(P { V: 42 }) catch { _ => panic, };
+    use again = shared.Retain();
+    return again.Get();
+}
+export func Main(in storage: Allocator): i32 { return Make().V; }

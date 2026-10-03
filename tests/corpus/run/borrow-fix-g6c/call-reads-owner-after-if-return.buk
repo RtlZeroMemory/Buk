@@ -1,0 +1,15 @@
+// Mirror of tests/borrow-matrix/g6c/call-reads-owner-after-if-return.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// MIR052 (was internal): `return MakeH(h.N)` after an early return.
+module Main;
+@must_drop struct Handle { N: i32; @cleanup func Close(take self) {} }
+func MakeH(n: i32): Handle { return Handle { N: n }; }
+func Make(flag: bool): Handle
+{
+    use h = Handle { N: 1 };
+    if flag { return MakeH(42); }
+    return MakeH(h.N);
+}
+export func Main(): i32 { use r = Make(true); return r.N; }

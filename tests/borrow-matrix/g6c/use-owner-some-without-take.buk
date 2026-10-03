@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM120
+// Negative: the `use` owner in a case payload without `take`.
+module Main;
+@must_drop struct Token { V: i32; @cleanup func Close(take self) {} }
+@must_drop struct Handle { N: i32; Inner: Token; @cleanup func Close(take self) { Eat(take self.Inner); } }
+func Eat(take t: Token) { use u = take t; }
+func Make(): Option[Handle] { use h = Handle { N: 42, Inner: Token { V: 1 } }; return .Some(h); }
+export func Main(): i32 { return match Make() { .None => 7, .Some(r) => Drop(take r), }; }
+func Drop(take r: Handle): i32 { use k = take r; return k.N; }

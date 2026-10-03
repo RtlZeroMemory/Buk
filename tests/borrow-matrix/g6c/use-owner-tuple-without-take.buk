@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM120|SEM166
+// Negative: the `use` owner in a tuple without `take`.
+module Main;
+@must_drop struct Token { V: i32; @cleanup func Close(take self) {} }
+@must_drop struct Handle { N: i32; Inner: Token; @cleanup func Close(take self) { Eat(take self.Inner); } }
+func Eat(take t: Token) { use u = take t; }
+func Make(): (Handle, i32) { use h = Handle { N: 42, Inner: Token { V: 1 } }; return (h, 1); }
+export func Main(): i32 { let (r, n) = Make(); use k = r; return k.N; }

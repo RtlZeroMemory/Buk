@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Neighbour: a conformance method states its own noalloc under a slot that does not, and keeps it.
+module Main;
+interface Maker { func Make(self, in storage: Allocator): usize; }
+struct M { N: u8; }
+conform M to Maker
+{
+    func Make(self, in storage: Allocator): usize [noalloc] { return usize.From(self.N); }
+}
+export func Main(in storage: Allocator): i32 { let m = M { N: 1 }; return i32.Truncate(m.Make()) + 41; }

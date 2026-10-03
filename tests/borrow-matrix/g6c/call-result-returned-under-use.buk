@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Root of the MIR056 family: `use h = ...; return MakeH(42);` (a fresh MustDrop call result returned past an active cleanup).
+module Main;
+@must_drop struct Handle { N: i32; @cleanup func Close(take self) {} }
+func MakeH(n: i32): Handle { return Handle { N: n }; }
+func Make(): Handle
+{
+    use h = Handle { N: 1 };
+    return MakeH(42);
+}
+export func Main(): i32 { use r = Make(); return r.N; }

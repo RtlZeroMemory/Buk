@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// M2 backlog IE-21, the result-type spelling (OOS-02 fixed by G6B): access clause after a result type, generic call.
+module Main;
+interface Reader { func ReadFrom(self, other: [u8; 4]): i32 [access look other]; }
+struct R { N: i32; }
+conform R to Reader { func ReadFrom(self, other: [u8; 4]): i32 [access look other] { return 40 + i32.From(other[0]); } }
+func Use[T](r: T, b: [u8; 4]): i32 requires T: Reader { return r.ReadFrom(b); }
+export func Main(): i32 { let b: [u8; 4] = [2; 4]; return Use(R { N: 40 }, b); }

@@ -1,0 +1,19 @@
+// Mirror of tests/borrow-matrix/g6a/upgrade-use-weak-returned-valid.buk.
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// G6C: the MIR056 of a returned Upgrade claim of a `use` Weak is fixed (the mark is removed).
+// RR-17 family valid neighbour (was HIR047): the claim upgraded from a `use` Weak of a caller-
+// allocated Shared is a fresh owner; returning it is not an escape of the Weak.
+module Main;
+func Make(in storage: Allocator): Option[Shared[i32]]
+{
+    use shared = Shared[i32].Create(42) catch { _ => panic, };
+    use weak = shared.Downgrade();
+    return weak.Upgrade();
+}
+export func Main(in storage: Allocator): i32
+{
+    return match Make() { .None => 7, .Some(claim) => Keep(take claim), };
+}
+func Keep(take claim: Shared[i32]): i32 { var v = 0; v = claim.Get(); claim.Release(); return v; }

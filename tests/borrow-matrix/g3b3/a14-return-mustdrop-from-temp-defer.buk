@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error MIR056 a MustDrop return spill built from a temporary with an active defer (internal MIR046 on base; backlog for G3B4)
 // G3b-3 (statement-scoped temporary): a MustDrop result built from a temporary's view is returned with an active defer.
 module Main;
 func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }

@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM166
+// Negative: assigning the `use` owner to another local.
+module Main;
+@must_drop struct Token { V: i32; @cleanup func Close(take self) {} }
+@must_drop struct Handle { N: i32; Inner: Token; @cleanup func Close(take self) { Eat(take self.Inner); } }
+func Eat(take t: Token) { use u = take t; }
+export func Main(): i32 { use h = Handle { N: 42, Inner: Token { V: 1 } }; var o = Handle { N: 1, Inner: Token { V: 2 } }; o = h; use k = o; return k.N; }

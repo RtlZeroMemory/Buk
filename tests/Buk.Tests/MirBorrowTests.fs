@@ -611,7 +611,7 @@ type MirBorrowTests() =
         | Error problem ->
             Assert.Contains(
                 (if armed then
-                     "MIR052 active cleanup owner is retired"
+                     "MIR052 active cleanup owner escapes into storage"
                  else
                      "MIR057 fallible Take owner escapes failure"),
                 problem
@@ -691,15 +691,10 @@ type MirBorrowTests() =
 
         Assert.Equal(1, changed)
 
+        // The borrowed-parameter rule owns both exits; the produced return value is a plain
+        // store (no transfer spill is left behind for MIR056 to see).
         match result with
-        | Error problem ->
-            Assert.Contains(
-                (if not failure then
-                     "MIR056 invalid storage transfer placement"
-                 else
-                     "MIR032 borrowed non-Copy parameter"),
-                problem
-            )
+        | Error problem -> Assert.Contains("MIR032 borrowed non-Copy parameter", problem)
         | Ok _ -> failwith "outgoing borrowed value acquired ownership"
 
     [<Theory;

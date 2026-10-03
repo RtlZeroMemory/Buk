@@ -1,0 +1,11 @@
+// Mirror of tests/borrow-matrix/g6c/m2-iface-access-generic-unit.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// M2 backlog IE-21 (was HIR022): an interface member with a stated access clause, called from a generic body.
+module Main;
+interface Reader { func ReadFrom(self, other: [u8; 4]) [access look other]; }
+struct R { N: i32; }
+conform R to Reader { func ReadFrom(self, other: [u8; 4]) [access look other] { return; } }
+func Use[T](r: T, b: [u8; 4]): i32 requires T: Reader { r.ReadFrom(b); return 42; }
+export func Main(): i32 { let b: [u8; 4] = [2; 4]; return Use(R { N: 40 }, b); }

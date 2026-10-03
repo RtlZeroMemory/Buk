@@ -1350,6 +1350,8 @@ module Binding =
                                 errors
                                 exitCeilings
                                 allBoundFunctions
+                                semanticConformances
+                                semanticInterfacesById
 
                             let summaryCopyBound =
                                 FunctionSummaries.summaryCopyBounds functionTemplates semanticConformances

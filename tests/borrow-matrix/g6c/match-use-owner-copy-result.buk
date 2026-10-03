@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Neighbour: a Copy struct result of a wildcard match over a `use` owner.
+module Main;
+@must_drop struct Handle { N: i32; @cleanup func Close(take self) {} }
+struct Cell { Value: i32; }
+func Make(): Cell
+{
+    use h = Handle { N: 1 };
+    return match h { _ => Cell { Value: 42 }, };
+}
+export func Main(): i32 { return Make().Value; }

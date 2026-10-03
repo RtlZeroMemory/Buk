@@ -573,8 +573,12 @@ module internal MirLowering =
                 | MirLoadLocal local -> block.Instructions.Add(MirRetireLocal(local, subject.Type))
                 | _ -> invalidOp "consuming pattern has no local owner"
 
+        // A non-retiring transfer of a value produced in place (`return Make()` of a MustDrop
+        // result) moves no binding: the store holds the fresh value itself, so the spill is
+        // a plain store that any cleanup run may follow (MIR056).
         let transferOwnedLocal (value: MirValue) =
             match value.Kind with
+            | MirTransfer(false, None, produced) when MirValue.isProducedInPlace produced -> produced
             | MirLoadLocal _ when not (isCopy value.Type) ->
                 { Kind = MirTransfer(true, None, value)
                   Type = value.Type }

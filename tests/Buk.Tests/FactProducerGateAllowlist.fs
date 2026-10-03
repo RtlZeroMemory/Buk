@@ -1254,10 +1254,6 @@ module internal FactProducerGateAllowlist =
           1,
           "over the ceiling (nested 69 lines); split by the follow-up"
           "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "validateEffects",
-          1,
-          "over the ceiling (top 167 lines); split by the follow-up"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
           "analyzeTake",
           1,
           "over the ceiling (top 316 lines); split by the follow-up"
