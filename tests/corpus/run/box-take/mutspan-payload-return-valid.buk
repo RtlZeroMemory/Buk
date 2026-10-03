@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Twin of tests/borrow-matrix/box-take/mutspan-payload-return-valid.buk.
+// BOX-TAKE-PAYLOAD-001: A MutableSpan payload returned from IntoInner; the source is read after the last use of the result.
+module Main;
+func Pass(take s: MutableSpan[u8], in storage: Allocator): MutableSpan[u8]
+{
+    let b = Box[MutableSpan[u8]].Create(take s) catch { _ => trap, };
+    return b.IntoInner();
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let s = Pass(take a.AsMutableSpan());
+    let n = s.Count();
+    return i32.From(a[0]);
+}

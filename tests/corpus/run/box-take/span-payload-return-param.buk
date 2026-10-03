@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Twin of tests/borrow-matrix/box-take/span-payload-return-param.buk.
+// BOX-TAKE-PAYLOAD-001: A Span payload returned straight from IntoInner of a local Box borrows the parameter it came from; the caller reads it.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Pass(s: Span[u8], in storage: Allocator): Span[u8]
+{
+    let b = Box[Span[u8]].Create(s) catch { _ => trap, };
+    return b.IntoInner();
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let s = Pass(a.AsSpan());
+    return i32.From(Head(s));
+}

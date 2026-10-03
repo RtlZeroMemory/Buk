@@ -69,10 +69,11 @@ module internal MirRelationInference =
         | _ -> None
 
     // How a value's joined origin reads through its operand: a process argument is
-    // static data, a pointer cast, a subview, a raw view or an element address has its
-    // operand's origin, another unary operation has it when the operation backs its
-    // result, and every other form has no operand origin (a transparent borrow or a call
-    // is read after this).
+    // static data, a pointer cast, a subview, a raw view, an element address or a Box's
+    // payload moved out by IntoInner (the value the Box held, with the access its
+    // origins had) has its operand's origin, another unary operation has it when the
+    // operation backs its result, and every other form has no operand origin (a
+    // transparent borrow or a call is read after this).
     type private OperandOrigin =
         | ProcessArgumentOrigin
         | SameOrigin of MirValue
@@ -82,7 +83,8 @@ module internal MirRelationInference =
     let private operandOrigin (value: MirValue) =
         match value.Kind with
         | MirUnary(MirProcessArgument _, _) -> ProcessArgumentOrigin
-        | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source) -> SameOrigin source
+        | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirBoxIntoInner), source) ->
+            SameOrigin source
         | MirUnary(_, source) -> UnaryOperandOrigin source
         | MirBinary(source,
                     (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex | MirPointerOffset),
