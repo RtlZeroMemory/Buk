@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 10
+// Mirror of tests/borrow-matrix/g4b2b5/whole-alias-plain-field-valid.buk.
+// G4B2B5 (G4B2B4 review (a) F2): plain fields of the holder stay usable while the alias holds the token.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+func W2(x: MutableSpan[u8], y: MutableSpan[u8]): i32 { W(x); return R(y); }
+struct Holder { Span: MutableSpan[u8]; N: i32; }
+struct Outer { In: Holder; K: i32; }
+union OptS { Some(MutableSpan[u8]), None }
+func G(x: Holder, y: Holder): i32 { return x.N + y.N; }
+func F(change h: Holder): i32 { var s = h; W(s.Span); h.N = 3; return s.N + h.N; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan(), N: 0 }; return F(change h) + i32.From(a[0]); }

@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-change-param-twice-valid.buk.
+// G4B2B5 BA10: a Change holder lends its field to an alias, then is read through its parameter after the alias ends.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+struct Pair { A: Token; B: i32; }
+struct PH { P: Pair; }
+struct Wrap { T: Token; }
+func Bump(change t: Token) { t.Value = 42; }
+func Peek(t: Token): i32 { return t.Value; }
+func Drop(take t: Token): i32 { return t.Value; }
+func Via(change h: TH): i32 { if h.Slot is .Some(t) { Bump(change t); } return match h.Slot { .Some(t) => t.Value, .None => 0, }; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; return Via(change h); }

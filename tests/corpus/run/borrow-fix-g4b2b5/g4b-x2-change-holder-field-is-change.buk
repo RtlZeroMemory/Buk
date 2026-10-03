@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b/x2-change-holder-field-is-change.buk.
+// BA10: a binding out of a var or Change holder's field is an exclusive loan (change through the binding); out of a let holder it is shared.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Bump(change t: Token) { t.Value = 42; }
+func Via(change h: TH) { if h.Slot is .Some(t) { Bump(change t); } }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; Via(change h); var n: i32 = 0; if h.Slot is .Some(t) { n = t.Value; } return n; }

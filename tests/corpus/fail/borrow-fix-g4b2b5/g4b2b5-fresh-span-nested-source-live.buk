@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b5/fresh-span-nested-source-live.buk.
+// G4B2B5 SEM351 fresh components: a nested token component keeps the source borrowed while it is live.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct HH { In: Holder; }
+struct Wrap { S: MutableSpan[u8]; }
+func MkH(change b: [u8; 4]): Holder { return Holder { Span: b.AsMutableSpan() }; }
+func MkHH(change b: [u8; 4]): HH { return HH { In: Holder { Span: b.AsMutableSpan() } }; }
+func Use(take s: MutableSpan[u8]) { W(s); }
+export func Main(): i32 { var b: [u8; 4] = [42; 4]; var s = MkHH(change b).In.Span; b[1] = 9; W(s); return i32.From(b[1]); }

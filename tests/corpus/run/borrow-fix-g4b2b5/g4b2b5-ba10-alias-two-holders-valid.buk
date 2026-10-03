@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 84
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-two-holders-valid.buk.
+// G4B2B5 BA10: exclusive aliases of two different holders coexist.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+struct Pair { A: Token; B: i32; }
+struct PH { P: Pair; }
+struct Wrap { T: Token; }
+func Bump(change t: Token) { t.Value = 42; }
+func Peek(t: Token): i32 { return t.Value; }
+func Drop(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; var g = TH { Slot: .Some(Token { Value: 2 }) }; if h.Slot is .Some(t) { if g.Slot is .Some(u) { Bump(change u); Bump(change t); } } return Peek2(h) + Peek2(g); }
+func Peek2(h: TH): i32 { return match h.Slot { .Some(t) => t.Value, .None => 0, }; }
