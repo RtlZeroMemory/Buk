@@ -1,7 +1,7 @@
 // deps: Std.Kernel
-// corpus: fail
-// expect-error: SEM202
-// A Change holder's token lent inside a Take argument: safe (exit 42), but SEM202 under G4B2C's fail-closed rule until precise aggregate lending (G4B2B); the matrix twin carries the known-failure mark.
+// corpus: run
+// expect-exit: 42
+// A Change holder's token lent inside a Take argument: safe; precise aggregate lending (G4B2B3) accepts it.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 struct Holder { Span: MutableSpan[u8]; }
