@@ -1,0 +1,15 @@
+// expect-verdict: reject SEM202
+// G4B2B5 BA10: an alias of a payload field conflicts with a second alias of the same payload field.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+struct Pair { A: Token; B: i32; }
+struct PH { P: Pair; }
+struct Wrap { T: Token; }
+func Bump(change t: Token) { t.Value = 42; }
+func Peek(t: Token): i32 { return t.Value; }
+func Drop(take t: Token): i32 { return t.Value; }
+union Two { Both(Token, Token), Neither }
+struct TwoH { S: Two; }
+export func Main(): i32 { var h = TwoH { S: .Both(Token { Value: 1 }, Token { Value: 2 }) }; if h.S is .Both(a, b) { if h.S is .Both(c, d) { Bump(change c); } Bump(change a); } return 0; }

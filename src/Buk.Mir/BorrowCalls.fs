@@ -311,40 +311,66 @@ module internal BorrowCalls =
                 )
             | None -> None
 
+        let viewKind typeId =
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(MirView _) -> Some SharedLoan
+            | Some(MirMutView _) -> Some ExclusiveLoan
+            | _ -> None
+
+        let viewed typeId =
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(MirView payload)
+            | Some(MirMutView payload) -> payload
+            | _ -> typeId
+
         // A view projected from a field of a held place (`let v: View[T] = holder.Field`,
         // and the subject of a borrowing pattern, BA10) borrows that field: the field is
         // declared with the payload type, never with the view type, and its receiver is
-        // the holder itself. A view read out of a view-typed field or through a view
-        // receiver carries the loans its receiver already holds.
-        let projectedFieldView () =
-            match loanValue.Kind with
-            | MirField(receiver, field) ->
-                let viewKind typeId =
-                    match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-                    | Some(MirView _) -> Some SharedLoan
-                    | Some(MirMutView _) -> Some ExclusiveLoan
-                    | _ -> None
-
+        // the holder itself. A field or case payload projected on through such a view
+        // formed in place (a binding of a borrowing pattern, BA10: `h.P is Pair { A: a, B: b }`)
+        // borrows that narrower place, so sibling bindings borrow disjoint places. A view
+        // read out of a view-typed field or through a view held elsewhere (a local, a
+        // parameter) carries the loans its receiver already holds.
+        let rec projectedFieldView (value: MirValue) : (MirValue * LoanKind list * string list) option =
+            let project (receiver: MirValue) (fields: MirFieldDefinition list) field (rebuild: MirValue -> MirValueKind) =
                 let declared =
-                    Map.tryFind receiver.Type typeDefinitions
-                    |> Option.bind (fun definition ->
-                        definition.Fields |> List.tryFind (fun candidate -> candidate.FieldId = field))
+                    fields
+                    |> List.tryFind (fun (candidate: MirFieldDefinition) -> candidate.FieldId = field)
 
-                match viewKind loanValue.Type, viewKind receiver.Type, declared with
-                | Some authority, None, Some declared when (viewKind declared.Type).IsNone ->
-                    Some(
-                        { Kind = MirField(receiver, field)
+                match viewKind value.Type, declared with
+                | Some authority, Some declared when (viewKind declared.Type).IsNone ->
+                    let operand =
+                        match viewKind receiver.Type with
+                        | None -> Some receiver
+                        | Some _ -> projectedFieldView receiver |> Option.map (fun (operand, _, _) -> operand)
+
+                    operand
+                    |> Option.map (fun operand ->
+                        { Kind = rebuild operand
                           Type = declared.Type },
                         [ authority; BackingLoan ],
-                        []
-                    )
+                        [])
                 | _ -> None
+
+            let definition (receiver: MirValue) =
+                Map.tryFind (viewed receiver.Type) typeDefinitions
+
+            match value.Kind with
+            | MirField(receiver, field) ->
+                definition receiver
+                |> Option.bind (fun owner ->
+                    project receiver owner.Fields field (fun operand -> MirField(operand, field)))
+            | MirCasePayload(receiver, caseId, field, consuming) when (viewKind receiver.Type).IsSome ->
+                definition receiver
+                |> Option.bind (fun owner -> owner.Cases |> List.tryFind (fun case -> case.CaseId = caseId))
+                |> Option.bind (fun case ->
+                    project receiver case.Fields field (fun operand -> MirCasePayload(operand, caseId, field, consuming)))
             | _ -> None
 
         // Every operator loan comes from the one operation classifier (RR-36).
         MirOperation.valueClassification typeDefinitions loanValue
         |> Option.bind (fun use' -> fromClassification use'.Operand use'.Classification)
-        |> Option.orElseWith projectedFieldView
+        |> Option.orElseWith (fun () -> projectedFieldView loanValue)
 
     // The place a compiler-known view borrows: its operand's place, narrowed to the
     // element or prefix that a constant or affine index selects.
