@@ -701,7 +701,7 @@ type GenericCopyBoundTests() =
         let builtins = SemanticContext.builtins context
 
         let bound =
-            "module Rows; export union E { Bad } export func Sink[V](take value: V) { } export func Keep[T](take value: T): i32 fails E requires T: Copy { fail E.Bad; } export func Hold[U](take value: U): i32 fails E { Sink[U](take value); fail E.Bad; } export func Pair[T, U](take first: T, take second: U): i32 fails E requires T: Copy { Sink[U](take second); fail E.Bad; }"
+            "module Rows; export union E { Bad } export union Back[V] { Value(V) } export func Keep[T](take value: T): i32 fails E requires T: Copy { fail E.Bad; } export func Hold[U](take value: U): i32 fails Back[U] { fail Back[U].Value(take value); } export func Pair[T, U](take first: T, take second: U): i32 fails Back[U] requires T: Copy { fail Back[U].Value(take second); }"
             |> Helpers.parse
             |> Binding.bindModule context
             |> Helpers.get
@@ -762,9 +762,11 @@ type GenericCopyBoundTests() =
             | FunctionDeclaration contract -> contract
             | _ -> failwith $"expected a function contract: {declaration.Name}"
 
-        let keyOf name = (declaration name |> functionOf).GenericParameters |> List.map snd
+        let keyOf name =
+            (declaration name |> functionOf).GenericParameters |> List.map snd
 
-        let rowsOf name = (declaration name |> functionOf).TakeFailureDispositions
+        let rowsOf name =
+            (declaration name |> functionOf).TakeFailureDispositions
 
         // The honest rows: the Copy-bounded parameters have none, the unbounded ones have one.
         Assert.Empty(rowsOf "Keep")
@@ -846,7 +848,8 @@ type GenericCopyBoundTests() =
                         else
                             candidate) }
 
-        let forge name rows = forgeWith input name true id (Some rows)
+        let forge name rows =
+            forgeWith input name true id (Some rows)
 
         admitted "honest" input
 
@@ -861,7 +864,9 @@ type GenericCopyBoundTests() =
         // union of Copy rows made the row unexpected and admitted its loss).
         let keepKey = keyOf "Keep" |> List.exactlyOne
         let holdKey = keyOf "Hold" |> List.exactlyOne
-        let shared = forgeWith input "Keep" true (fun key -> if key = keepKey then holdKey else key) None
+
+        let shared =
+            forgeWith input "Keep" true (fun key -> if key = keepKey then holdKey else key) None
 
         admitted "shared-key-rows-kept" shared
         refused "shared-key-row-dropped" "BKI201" (forgeWith shared "Hold" true id (Some []))
