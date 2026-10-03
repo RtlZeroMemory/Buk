@@ -351,7 +351,8 @@ module internal ConstructionBinding =
     // non-Copy replacements are evaluated (the caller rejects one that reads `p`), and then
     // the bindings are read and moved, after every operation that can exit, as a product
     // requires. A replaced non-Copy field of `p` stays bound in the arm and is disposed of
-    // at its end, as an assignment would dispose of it; a replaced Copy field is a
+    // at its end, as an assignment would dispose of it (the caller admits only a value
+    // that can be retired implicitly, never a MustDrop one); a replaced Copy field is a
     // wildcard. Returns the destructuring pattern (the caller admits it as a complete,
     // cleanup-safe owner pattern, as a `match` would) and the completion over the
     // transferred source.

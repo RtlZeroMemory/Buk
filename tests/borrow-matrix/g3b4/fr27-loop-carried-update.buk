@@ -1,6 +1,6 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM123 a loop-carried rebuild with-update (open, see .buk/reviews/borrow-fix-g3b4/HANDOFF.md)
+// known-failure: false-rejection SEM123 a loop-carried with-update; the general loop-retire rule, the base also rejects the carrier form `c = take c with { Retries: ... }` in a loop (backlog)
 // BA14: a loop-carried with-update that replaces one List field and moves the other.
 module Main;
 struct Cfg { A: List[u32]; B: List[u32]; Retries: i32; }

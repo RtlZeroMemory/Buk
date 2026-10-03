@@ -5749,7 +5749,26 @@ module internal BodyBinding =
                                                         >> List.contains local.Id
                                                     )
 
-                                                if readsSource then
+                                                // The old value of a replaced field is retired at the
+                                                // end of the rebuild arm, as an assignment retires it:
+                                                // only a value that can be retired implicitly.
+                                                let explicitlyDisposed =
+                                                    values
+                                                    |> List.tryFind (fun (field, _) ->
+                                                        replaced field
+                                                        && not (isCopy field.Type)
+                                                        && not (canImplicitlyRetire field.Type))
+
+                                                match explicitlyDisposed with
+                                                | Some(field, replacement) ->
+                                                    Error(
+                                                        diagnostic
+                                                            "SEM118"
+                                                            bodyTree
+                                                            replacement.Origin
+                                                            $"with-update cannot replace field '{field.Name}': its old value needs an explicit disposition; destructure the owner with a match"
+                                                    )
+                                                | None when readsSource ->
                                                     Error(
                                                         diagnostic
                                                             "SEM118"
@@ -5757,7 +5776,7 @@ module internal BodyBinding =
                                                             range
                                                             "a non-Copy with-update replacement cannot read the updated source; bind it before the update"
                                                     )
-                                                elif transferPrecedesExit movedReplacements then
+                                                | None when transferPrecedesExit movedReplacements ->
                                                     Error(
                                                         diagnostic
                                                             "SEM173"
@@ -5765,9 +5784,9 @@ module internal BodyBinding =
                                                             range
                                                             "owning aggregate transfer must follow every operation that can exit"
                                                     )
-                                                elif consumesCompleteOwner true value.Type pattern then
+                                                | None when consumesCompleteOwner true value.Type pattern ->
                                                     transfer () |> Result.map complete
-                                                else
+                                                | None ->
                                                     Error(
                                                         diagnostic
                                                             "SEM118"
