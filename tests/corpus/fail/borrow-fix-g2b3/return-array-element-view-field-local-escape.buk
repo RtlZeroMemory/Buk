@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 11:50
+// Mirror of tests/borrow-matrix/g2b3/return-array-element-view-field-local-escape.buk.
+// Invalid twin of return-array-element-view-field: the element view names a local array that dies with the frame.
+module Main;
+func Byte(sp: Span[u8]): u8 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(sp: Span[u8]): i32 { return i32.From(Byte(sp)); }
+view struct V { A: Span[u8]; }
+func Get(arr: [V; 2]): Span[u8] { return arr[0].A; }
+func Bad(): Span[u8] { let l: [u8; 2] = [42; 2]; return Get([V { A: l.AsSpan() }; 2]); }
+export func Main(): i32 { return Head8(Bad()); }

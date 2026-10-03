@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// Invalid twin of g2a/generic-callable-get-span-valid: the result borrows a local array through x.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+func HeadS(s: Span[u8]): Span[u8] { return s; }
+func Get[T](x: T, f: func(x: T): Span[u8]): Span[u8] { return f(x); }
+func Bad(): Span[u8] { let l: [u8; 4] = [42; 4]; return Get(l.AsSpan(), HeadS); }
+export func Main(): i32 { return First(Bad()); }

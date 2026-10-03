@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 14:50
+// Mirror of tests/borrow-matrix/g2b3/getter-result-field-nested-local-escape.buk.
+// Invalid twin: a field of a call result that forwards a view of a local through a nested call.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+view struct B { X: Span[u8]; N: i32; }
+func GetB(s: Span[u8]): B { return B { X: s, N: 1 }; }
+func Get(s: Span[u8]): Span[u8] { return GetB(s).X; }
+union U { Miss, Hit(Span[u8]) }
+func GetU(s: Span[u8]): U { return U.Hit(s); }
+func Bad(): Span[u8] { let l: [u8; 2] = [42; 2]; return GetB(Get(l.AsSpan())).X; }
+export func Main(): i32 { return Head8(Bad()); }

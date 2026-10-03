@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 13:104
+// Mirror of tests/borrow-matrix/g2b3/fr15-ra01-opaque-slot-write-while-held.buk.
+// Invalid twin of fr15-ra01: the slot reading makes the opaque result one borrowed path of b; writing the array while it lives conflicts.
+module Main;
+opaque W: Span[u8];
+func Wrap(b: Span[u8]): W { return W { Value: b }; }
+func Byte(w: W): u8 { return match w.Value.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+interface Viewer { func View(self, b: Span[u8]): W; }
+struct Impl { N: i32; }
+conform Impl to Viewer { func View(self, b: Span[u8]): W { return Wrap(b); } }
+export func Main(): i32 { var a: [u8; 2] = [42; 2]; let i = Impl { N: 1 }; let w = i.View(a.AsSpan()); a[0] = 7; return i32.From(Byte(w)); }

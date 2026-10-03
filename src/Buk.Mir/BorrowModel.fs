@@ -365,7 +365,8 @@ module internal BorrowModel =
           TypeParameters = typeParameters
           CopyBound = copyBound
           AggregateProjectionStores = aggregateProjectionStores
-          CallableRelations = MirFacts.callableCallRelationsFor builtins typeDefinitions fixedArrays
+          CallableRelations =
+            MirFacts.callableCallRelationsFor builtins typeParameters.Contains typeDefinitions fixedArrays
           ViewTypes = relationCatalog.ViewTypes
           BorrowTypes = relationCatalog.RelationTypes
           RelationCatalog = relationCatalog

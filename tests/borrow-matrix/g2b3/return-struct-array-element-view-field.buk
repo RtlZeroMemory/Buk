@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Neighbour of return-array-element-view-field: the array sits in a struct field; the element field path is cut at the array.
+module Main;
+func Byte(sp: Span[u8]): u8 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(sp: Span[u8]): i32 { return i32.From(Byte(sp)); }
+view struct V { A: Span[u8]; }
+func Get(arr: [V; 2]): Span[u8] { return arr[0].A; }
+struct S { Arr: [V; 2]; N: i32; }
+func Get2(s: S): Span[u8] { return s.Arr[1].A; }
+export func Main(): i32 { let a: [u8; 2] = [42; 2]; let s = S { Arr: [V { A: a.AsSpan() }; 2], N: 0 }; let r = Get2(s); return Head8(r) + Head8(Get([V { A: a.AsSpan() }; 2])) - 42; }

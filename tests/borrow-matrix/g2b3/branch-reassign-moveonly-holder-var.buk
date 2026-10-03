@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Valid twin of branch-reassign-moveonly-holder: a var holder lends its token.
+module Main;
+func HeadM(sp: MutableSpan[u8]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => 42, }; }
+struct Holder { Span: MutableSpan[u8]; }
+func Pick(take x: Holder, take y: Holder, c: bool): Holder
+{
+    var z = x;
+    if c { } else { z = y; }
+    return z;
+}
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2]; var b: [u8; 2] = [7; 2];
+    var h = Pick(take Holder { Span: a.AsMutableSpan() }, take Holder { Span: b.AsMutableSpan() }, true);
+    return HeadM(h.Span);
+}

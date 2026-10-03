@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 10:58
+// Mirror of tests/borrow-matrix/g2b3/fr16-ra03-union-direct-local-escape.buk.
+// Invalid twin of fr16-ra03: a multi-field case payload viewing a local escapes.
+module Main;
+union Found { Miss, Hit(Span[u8], i32) }
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Search(a: Span[u8], b: Span[u8]): Found { return Found.Hit(a, 42); }
+func Bad(b: Span[u8]): Found { let l: [u8; 2] = [42; 2]; return Found.Hit(l.AsSpan(), 1); }
+export func Main(): i32 { let x: [u8; 2] = [42; 2]; return match Bad(x.AsSpan()) { .Miss => 0, .Hit(s, n) => n, }; }

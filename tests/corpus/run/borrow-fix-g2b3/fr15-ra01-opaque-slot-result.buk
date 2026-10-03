@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g2b3/fr15-ra01-opaque-slot-result.buk.
+module Main;
+opaque W: Span[u8];
+func Wrap(b: Span[u8]): W { return W { Value: b }; }
+interface Viewer { func View(self, b: Span[u8]): W; }
+struct Impl { N: i32; }
+conform Impl to Viewer { func View(self, b: Span[u8]): W { return Wrap(b); } }
+export func Main(): i32
+{
+    let a: [u8; 2] = [42; 2];
+    let i = Impl { N: 1 };
+    let w = i.View(a.AsSpan());
+    return 42;
+}

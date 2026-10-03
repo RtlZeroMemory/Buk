@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 11:85
+// Mirror of tests/borrow-matrix/g2b3/generic-callable-get-span-write-while-held.buk.
+// Invalid twin of g2a/generic-callable-get-span-valid: the application completes the result as a borrow of x and of f; writing the array x views while the result lives conflicts.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+func HeadS(s: Span[u8]): Span[u8] { return s; }
+func Get[T](x: T, f: func(x: T): Span[u8]): Span[u8] { return f(x); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; let r = Get(a.AsSpan(), HeadS); a[0] = 7; return First(r); }

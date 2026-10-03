@@ -1363,6 +1363,22 @@ module BorrowClassifier =
                     match describe typeId with
                     | Some(BorrowLeaf false) -> ReadOnlyBorrow
                     | Some(BorrowLeaf true) -> WritableBorrow
+                    // An opaque type (the only composite that lends when empty) is an
+                    // owner: a boundary path stops at it (as relation inference's
+                    // publicPath stops), so it is one borrowed path over what it holds.
+                    | Some(BorrowComposite(_, true, fields, _, held)) ->
+                        let paths =
+                            (fields |> List.map snd) @ held
+                            |> List.map (BodylessReading.borrowedPaths shape)
+
+                        if paths |> List.exists Option.isNone then
+                            UnknownBorrow
+                        elif paths |> List.exists (Option.exists (List.exists snd)) then
+                            WritableBorrow
+                        elif paths |> List.exists (Option.exists (List.isEmpty >> not)) then
+                            ReadOnlyBorrow
+                        else
+                            NoBorrow
                     | Some(BorrowComposite(view, _, fields, cases, _)) ->
                         let children =
                             (fields |> List.map (fun (name, field) -> [ name ], field))

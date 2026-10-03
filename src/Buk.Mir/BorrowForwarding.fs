@@ -1102,6 +1102,15 @@ module internal BorrowForwarding =
                         | _ -> directlyCarries borrowed argument)
                 ))
 
+    // A returned value that is the borrowed call result, or a field or case payload of it
+    // (`return GetB(s).X`): the export check authenticates such a return against the
+    // function's result relation as it does the whole result
+    // (BorrowExports.authenticatesReturnedLoan).
+    let rec private returnedProjection (context: ForwardingContext) (borrowed: MirValue) (value: MirValue) =
+        directlyCarries context borrowed value
+        || ((value.Kind.IsMirField || value.Kind.IsMirCasePayload)
+            && MirValue.children value |> List.exists (returnedProjection context borrowed))
+
     // The block whose terminator sits at this point.
     let private terminatorBlockAt (context: ForwardingContext) pointId (block: MirBlock) =
         context.Recovery.PointIds[(block.Id, block.Instructions.Length)] = pointId
@@ -1322,13 +1331,15 @@ module internal BorrowForwarding =
         let initializationResult = initializationResult context pointId
         let terminatorBlockAt = terminatorBlockAt context pointId
 
+        let returnedProjection = returnedProjection context
+
         let returnedDirectly borrowed =
             blocks
             |> Map.values
             |> Seq.exists (fun block ->
                 terminatorBlockAt block
                 && (match block.Terminator with
-                    | Some(MirReturn value) -> directlyCarries borrowed value
+                    | Some(MirReturn value) -> returnedProjection borrowed value
                     | _ -> false))
 
         let consumedByLook (borrowed: MirValue) (value: MirValue) =

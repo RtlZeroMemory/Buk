@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Valid neighbour: the result is read before the array it borrows is written.
+module Main;
+func Byte(sp: Span[u8]): u8 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(sp: Span[u8]): i32 { return i32.From(Byte(sp)); }
+view struct V { A: Span[u8]; }
+func Get(arr: [V; 2]): Span[u8] { return arr[0].A; }
+export func Main(): i32 { var a: [u8; 2] = [42; 2]; let r = Get([V { A: a.AsSpan() }; 2]); let n = Head8(r); a[0] = 7; return n; }
