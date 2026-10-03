@@ -1,0 +1,12 @@
+// expect-verdict: accept 7
+// G4B2B5 (G4B2B4 review (a) F2): a nested holder alias used before its root.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+func W2(x: MutableSpan[u8], y: MutableSpan[u8]): i32 { W(x); return R(y); }
+struct Holder { Span: MutableSpan[u8]; N: i32; }
+struct Outer { In: Holder; K: i32; }
+union OptS { Some(MutableSpan[u8]), None }
+func G(x: Holder, y: Holder): i32 { return x.N + y.N; }
+func F(change o: Outer): i32 { var s = o; W(s.In.Span); return R(o.In.Span); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var o = Outer { In: Holder { Span: a.AsMutableSpan(), N: 0 }, K: 0 }; return F(change o); }
