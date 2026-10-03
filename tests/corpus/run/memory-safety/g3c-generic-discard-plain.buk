@@ -1,0 +1,9 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3c/generic-discard-plain.buk.
+// BF-G3 (BORROW-FIX-G3C, review c F3): a generic body discards a call result of an unbounded T; the plain instance runs.
+module Main;
+func Pass[T](take v: T): T { return take v; }
+func Drop[T](take v: T): i32 { Pass(take v); return 42; }
+export func Main(): i32 { return Drop(7); }

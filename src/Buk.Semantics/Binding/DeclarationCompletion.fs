@@ -3059,13 +3059,52 @@ module internal DeclarationCompletion =
             (SemanticTypeCatalog.tupleDefinitions state.TypeCatalog)
             typeId
 
-    // A type parameter has no declaration here: its obligation is checked at instantiation.
+    // A type parameter outside every MustDrop scope has no obligation here: the call check
+    // admits only arguments without one (decision BF-G3).
     and isMustDrop (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
+        (isMustDropUnder state bindInitializer) (fun _ -> false) typeId
+
+    // The type parameters a constraint scope permits to carry a cleanup obligation (decision
+    // BF-G3): its `requires T: MustDrop` subjects; the type parameters an interface fixes for
+    // its own scope (ruling A: Self, the interface parameters and the associated slots of a
+    // default template, which the conformance supplies); and the associated types of either
+    // (ruling B: `I.Item` of a bounded `I`). Inside the scope they are MustDrop roots.
+    and mustDropScope (state: State) (constraints: SemanticConstraint seq) =
+        let subjects = GenericBounds.mustDropSubjects constraints
+
+        (projectedFrom state) (fun typeId ->
+            subjects.Contains typeId
+            || InterfaceBinding.isOwnerTypeId state.InterfaceCompletions typeId)
+
+    // Whether a type is one of `roots` or an associated type projected from one (`T.Item`,
+    // `T.Item.Error`).
+    and projectedFrom (state: State) (roots: TypeId -> bool) =
+        let applications = DeclarationIndex.applicationsById state.SourceApplications
+
+        let rec projected typeId =
+            roots typeId
+            || (match applications.TryGetValue typeId with
+                | true,
+                  { Template = AssociatedTemplate _
+                    Arguments = subject :: _ } -> projected subject
+                | _ -> false)
+
+        projected
+
+    // MustDrop where the type parameters `inScope` admits (see `mustDropScope`) are MustDrop
+    // roots and every other one has none.
+    and isMustDropUnder
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        (inScope: TypeId -> bool)
+        typeId
+        =
         OwnershipObligations.requiresCleanup
             UnknownHasNoCleanup
             (OwnershipObligations.isCopyScalar state.Builtins)
             (fun typeId ->
                 match SemanticTypeCatalog.tryFixedArray state.TypeCatalog typeId with
+                | _ when inScope typeId -> Some OwnershipObligations.mustDropParameterShape
                 | Some array -> Some(OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
                 | None ->
                     (match (findDefinition state bindInitializer) typeId with
@@ -4122,6 +4161,8 @@ module internal DeclarationCompletion =
 
         match BuiltinPredicateIdentity.tryInterface interfaceId with
         | Some BuiltinPredicateIdentity.Copy -> interfaceArguments.IsEmpty && isCopy availableConstraints subject
+        // A permission (decision BF-G3): every argument satisfies it.
+        | Some BuiltinPredicateIdentity.MustDrop -> interfaceArguments.IsEmpty
         | None ->
             fromConstraintHolds state subject interfaceId interfaceArguments
             || (availableConstraints
@@ -4129,38 +4170,54 @@ module internal DeclarationCompletion =
                     available.Subject = subject
                     && available.InterfaceId = interfaceId
                     && available.Arguments = interfaceArguments))
-            || ((ConformanceDeclarations.drafts state.ConformanceDeclarations)
-                |> Seq.exists (fun conformance ->
-                    TypeNormalization.matchPattern
-                        state.TypeCatalog
-                        conformance.TargetTypeId
-                        conformance.InterfaceArguments
-                        conformance.Interface.InterfaceId
-                        subject
-                        interfaceArguments
-                        interfaceId
-                        conformance.Parameters
-                    |> Option.exists (fun bindings ->
-                        (conformancePrerequisitesSatisfiedWith state isCopy)
-                            availableConstraints
-                            bindings
-                            conformance.Constraints)))
-            || (state.Imports.Conformances
-                |> List.exists (fun conformance ->
-                    TypeNormalization.matchPattern
-                        state.TypeCatalog
-                        conformance.TargetTypeId
-                        conformance.InterfaceArguments
-                        conformance.InterfaceId
-                        subject
-                        interfaceArguments
-                        interfaceId
-                        conformance.Parameters
-                    |> Option.exists (fun bindings ->
-                        (conformancePrerequisitesSatisfiedWith state isCopy)
-                            availableConstraints
-                            bindings
-                            conformance.Constraints)))
+            || not (
+                Seq.isEmpty (
+                    (matchingConformances state isCopy availableConstraints) subject interfaceId interfaceArguments
+                )
+            )
+
+    // The conformances (declared here or imported) that satisfy one interface row for `subject`
+    // and whose own prerequisites hold, lazily, as (parameters, prerequisites, bindings of the
+    // match): the one matcher of nominal conformance evidence.
+    and matchingConformances
+        (state: State)
+        (isCopy: SemanticConstraint list -> TypeId -> bool)
+        availableConstraints
+        subject
+        interfaceId
+        interfaceArguments
+        =
+        let applies target targetArguments candidateInterfaceId parameters prerequisites =
+            TypeNormalization.matchPattern
+                state.TypeCatalog
+                target
+                targetArguments
+                candidateInterfaceId
+                subject
+                interfaceArguments
+                interfaceId
+                parameters
+            |> Option.filter (fun bindings ->
+                (conformancePrerequisitesSatisfiedWith state isCopy) availableConstraints bindings prerequisites)
+            |> Option.map (fun bindings -> parameters, prerequisites, bindings)
+
+        Seq.append
+            (ConformanceDeclarations.drafts state.ConformanceDeclarations
+             |> Seq.choose (fun conformance ->
+                 applies
+                     conformance.TargetTypeId
+                     conformance.InterfaceArguments
+                     conformance.Interface.InterfaceId
+                     conformance.Parameters
+                     conformance.Constraints))
+            (state.Imports.Conformances
+             |> Seq.choose (fun conformance ->
+                 applies
+                     conformance.TargetTypeId
+                     conformance.InterfaceArguments
+                     conformance.InterfaceId
+                     conformance.Parameters
+                     conformance.Constraints))
 
     and findFunctionHeaderById (state: State) functionId =
         Seq.concat
@@ -4393,56 +4450,8 @@ module internal DeclarationCompletion =
             match invalidDefaultNoop with
             | Some _ -> Error(FunctionApplications.missingDefaultNoopProblem state.Tree template)
             | None ->
-                let unsatisfied =
-                    template.Constraints
-                    |> List.tryFind (fun constraint' ->
-                        let subject = (substituteType state) substitution Set.empty constraint'.Subject
-
-                        let interfaceArguments =
-                            constraint'.Arguments
-                            |> List.map ((substituteType state) substitution Set.empty)
-
-                        let defaultNoopWitness =
-                            FunctionApplications.isDefaultNoopSubject
-                                state.InterfaceCompletions
-                                state.Builtins
-                                subject
-                                constraint'.InterfaceId
-
-                        let nominallySatisfied =
-                            if defaultNoopWitness then
-                                state.DefaultNoopEvidence.IsNone
-                                || (ensureDefaultNoopConformance state bindInitializer)
-                                    constraint'.InterfaceId
-                                    interfaceArguments
-                                    (FunctionApplications.defaultNoopPayloadEvidence
-                                        template
-                                        state.DefaultNoopEvidence
-                                        constraint')
-                            else
-                                (hasNominalConformance state bindInitializer)
-                                    availableConstraints
-                                    subject
-                                    constraint'.InterfaceId
-                                    interfaceArguments
-
-                        let allocatorSatisfied =
-                            constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
-                            && (isAllocatorImplementation state bindInitializer) Set.empty subject
-                            && interfaceArguments.IsEmpty
-
-                        not (
-                            FunctionApplications.constraintSatisfied
-                                availableConstraints
-                                subject
-                                constraint'.InterfaceId
-                                interfaceArguments
-                                allocatorSatisfied
-                                nominallySatisfied
-                        ))
-
-                match unsatisfied with
-                | Some constraint' ->
+                match (firstUnsatisfiedConstraint state bindInitializer) availableConstraints template substitution with
+                | Some(constraint': SemanticConstraint) ->
                     let subject = (substituteType state) substitution Set.empty constraint'.Subject
 
                     let defaultNoopMissing =
@@ -4462,7 +4471,225 @@ module internal DeclarationCompletion =
                             constraint'.InterfaceId
                             defaultNoopMissing
                     )
-                | None -> Ok substitution
+                | None ->
+                    match
+                        (unpermittedObligationArgument state bindInitializer)
+                            availableConstraints
+                            template
+                            useRange
+                            substitution
+                            arguments
+                    with
+                    | Some problem -> Error problem
+                    | None -> Ok substitution
+
+    // The first constraint row of `template` that the substituted arguments do not satisfy
+    // under the caller's constraints: default-noop evidence, the allocator protocol, or nominal
+    // conformance.
+    and firstUnsatisfiedConstraint
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        availableConstraints
+        (template: FunctionHeader)
+        substitution
+        =
+        template.Constraints
+        |> List.tryFind (fun (constraint': SemanticConstraint) ->
+            let subject = (substituteType state) substitution Set.empty constraint'.Subject
+
+            let interfaceArguments =
+                constraint'.Arguments
+                |> List.map ((substituteType state) substitution Set.empty)
+
+            let defaultNoopWitness =
+                FunctionApplications.isDefaultNoopSubject
+                    state.InterfaceCompletions
+                    state.Builtins
+                    subject
+                    constraint'.InterfaceId
+
+            let nominallySatisfied =
+                if defaultNoopWitness then
+                    state.DefaultNoopEvidence.IsNone
+                    || (ensureDefaultNoopConformance state bindInitializer)
+                        constraint'.InterfaceId
+                        interfaceArguments
+                        (FunctionApplications.defaultNoopPayloadEvidence template state.DefaultNoopEvidence constraint')
+                else
+                    (hasNominalConformance state bindInitializer)
+                        availableConstraints
+                        subject
+                        constraint'.InterfaceId
+                        interfaceArguments
+
+            let allocatorSatisfied =
+                constraint'.InterfaceId = BuiltinProtocolIdentity.allocatorInterfaceId
+                && (isAllocatorImplementation state bindInitializer) Set.empty subject
+                && interfaceArguments.IsEmpty
+
+            not (
+                FunctionApplications.constraintSatisfied
+                    availableConstraints
+                    subject
+                    constraint'.InterfaceId
+                    interfaceArguments
+                    allocatorSatisfied
+                    nominallySatisfied
+            ))
+
+    // The obligation check of one application (decision BF-G3), read from signatures only: a
+    // generic parameter outside the template's MustDrop scope whose argument carries a cleanup
+    // obligation, then a parametric conformance that one of the template's constraint rows
+    // selects whose binding carries one. Both are reported at this call, where the types are
+    // chosen, never inside a conformance's methods (BA12). The caller's own MustDrop scope
+    // carries an obligation.
+    and unpermittedObligationArgument
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        availableConstraints
+        (template: FunctionHeader)
+        useRange
+        substitution
+        arguments
+        =
+        let carries =
+            (isMustDropUnder state bindInitializer) ((mustDropScope state) availableConstraints)
+
+        match
+            (firstUnpermittedObligation state carries)
+                ((mustDropScope state) template.Constraints)
+                template.Constraints
+                substitution
+                (List.zip template.GenericParameters arguments)
+        with
+        | Some(parameter, argument) ->
+            Some(
+                FunctionApplications.unpermittedObligationProblem
+                    state.Tree
+                    template
+                    useRange
+                    parameter
+                    ((typeDisplay state) argument)
+            )
+        | None ->
+            (unpermittedConformanceArgument state bindInitializer availableConstraints carries)
+                Set.empty
+                substitution
+                template.Constraints
+            |> Option.map (fun (interfaceId, subject, argument) ->
+                FunctionApplications.unpermittedConformanceObligationProblem
+                    state.Tree
+                    template
+                    useRange
+                    (InterfaceBinding.tryName state.InterfaceCompletions interfaceId
+                     |> Option.defaultValue "an interface")
+                    ((typeDisplay state) subject)
+                    ((typeDisplay state) argument))
+
+    // The first generic parameter outside `permitted` whose argument, or an associated type of
+    // it that `constraints` name (ruling B: `I.Item` of an unbounded `I`), carries a cleanup
+    // obligation.
+    and firstUnpermittedObligation
+        (state: State)
+        (carries: TypeId -> bool)
+        (permitted: TypeId -> bool)
+        (constraints: SemanticConstraint list)
+        substitution
+        (pairs: (SemanticGenericParameter * TypeId) list)
+        =
+        let associatedArguments (parameter: SemanticGenericParameter) argument =
+            constraints
+            |> List.filter (fun constraint' -> constraint'.Subject = parameter.TypeId)
+            |> List.collect (fun constraint' ->
+                let interfaceArguments =
+                    constraint'.Arguments
+                    |> List.map ((substituteType state) substitution Set.empty)
+
+                InterfaceBinding.associatedTypesForConstraint state.InterfaceCompletions constraint'.InterfaceId
+                |> Option.orElseWith (fun () ->
+                    Map.tryFind constraint'.InterfaceId (InterfaceBinding.definitions state.InterfaceCompletions)
+                    |> Option.map _.AssociatedTypes)
+                |> Option.defaultValue []
+                |> List.map (fun (_, slot, _) ->
+                    (requestApplicationCore state) (AssociatedTemplate slot) (argument :: interfaceArguments)))
+
+        pairs
+        |> List.tryPick (fun (parameter: SemanticGenericParameter, argument) ->
+            if
+                not (permitted parameter.TypeId)
+                && (carries argument
+                    || associatedArguments parameter argument |> List.exists carries)
+            then
+                Some(parameter, argument)
+            else
+                None)
+
+    // A conformance is a template too: its methods were checked with every parameter outside
+    // its MustDrop scope free of obligations (decision BF-G3). So a constraint row that a
+    // parametric conformance satisfies checks that conformance's bindings like arguments, and
+    // the conformances its own prerequisites select in turn: `Iterator` of `MapIterator[Gen]`
+    // binds its `I` to `Gen`, whose `Item` must not carry an obligation. A row an available
+    // constraint satisfies selects no conformance.
+    and unpermittedConformanceArgument
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        availableConstraints
+        (carries: TypeId -> bool)
+        (visited: Set<TypeId * InterfaceId>)
+        substitution
+        (constraints: SemanticConstraint list)
+        =
+        constraints
+        |> List.tryPick (fun (constraint': SemanticConstraint) ->
+            let subject = (substituteType state) substitution Set.empty constraint'.Subject
+
+            let interfaceArguments =
+                constraint'.Arguments
+                |> List.map ((substituteType state) substitution Set.empty)
+
+            let available =
+                availableConstraints
+                |> List.exists (fun (available: SemanticConstraint) ->
+                    available.Subject = subject
+                    && available.InterfaceId = constraint'.InterfaceId
+                    && available.Arguments = interfaceArguments)
+
+            if
+                Option.isSome (BuiltinPredicateIdentity.tryInterface constraint'.InterfaceId)
+                || available
+                || visited.Contains(subject, constraint'.InterfaceId)
+            then
+                None
+            else
+                let visited = visited.Add(subject, constraint'.InterfaceId)
+
+                (matchingConformances state (isStructurallyCopy state bindInitializer) availableConstraints)
+                    subject
+                    constraint'.InterfaceId
+                    interfaceArguments
+                // A conformance without parameters binds nothing an argument could carry.
+                |> Seq.filter (fun (parameters, _, _) -> not (List.isEmpty parameters))
+                |> Seq.tryPick (fun (parameters: SemanticGenericParameter list, prerequisites, bindings) ->
+                    let pairs =
+                        parameters
+                        |> List.choose (fun parameter ->
+                            Map.tryFind parameter.TypeId bindings
+                            |> Option.map (fun argument -> parameter, argument))
+
+                    match
+                        (firstUnpermittedObligation state carries)
+                            ((mustDropScope state) prerequisites)
+                            prerequisites
+                            bindings
+                            pairs
+                    with
+                    | Some(_, argument) -> Some(constraint'.InterfaceId, subject, argument)
+                    | None ->
+                        (unpermittedConformanceArgument state bindInitializer availableConstraints carries)
+                            visited
+                            bindings
+                            prerequisites))
+
 
     and requestFunctionApplicationWithConstraints
         (state: State)
@@ -5883,13 +6110,22 @@ module internal DeclarationCompletion =
                         "numeric conversion requires one exact From or TryFrom conformance"
                 ))
 
-    let resolveCleanup (state: State) bindInitializer (header: FunctionHeader) completedCleanupHeaders actualOwner =
+    // The one exact @cleanup of `actualOwner`. A generic cleanup is applied as a call at
+    // `useRange` (the `use` that demands it), so its argument checks report there.
+    let resolveCleanup
+        (state: State)
+        bindInitializer
+        (header: FunctionHeader)
+        completedCleanupHeaders
+        (useRange: TextRange option)
+        actualOwner
+        =
         let tree = state.Tree
         let errors = state.Errors
         let headers = state.Headers
 
         let requestFunctionApplication =
-            requestFunctionApplicationWithConstraints state bindInitializer header.Constraints
+            (requestFunctionApplicationAt state bindInitializer) useRange header.Constraints
 
         match (findDefinition state bindInitializer) actualOwner with
         | Ok(Some definition) -> (completeCollectionCleanup state bindInitializer) definition
@@ -5923,9 +6159,10 @@ module internal DeclarationCompletion =
     // Complete owner candidates before selecting and specializing the unique inferred match.
     // Conformance members are never candidates here: member selection (memberCandidates) owns
     // them, including the conformances whose prerequisites an owner does not meet.
+    // A generic member is applied as a call at the member name, so its argument checks report there.
     let resolveOwnedFunction (state: State) bindInitializer constraints hasReceiver actualOwner (name: Token) =
         let requestFunctionApplication =
-            requestFunctionApplicationWithConstraints state bindInitializer constraints
+            (requestFunctionApplicationAt state bindInitializer) (Some name.Range) constraints
 
         (findOwnedFunctionCandidates state bindInitializer) hasReceiver actualOwner name.Text
         |> Result.map (List.filter (fun candidate -> candidate.ConformanceId.IsNone))
@@ -6015,7 +6252,7 @@ module internal DeclarationCompletion =
         methodArguments
         =
         let requestFunctionApplication =
-            requestFunctionApplicationWithConstraints state bindInitializer constraints
+            (requestFunctionApplicationAt state bindInitializer) (Some name.Range) constraints
 
         (findOwnedFunctionCandidates state bindInitializer) true actualOwner name.Text
         |> Result.bind (fun available ->

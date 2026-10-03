@@ -1937,6 +1937,19 @@ module GenericBounds =
     let copyBoundsOf (rows: seq<TypeId * InterfaceId * 'argument list>) =
         copyBoundSubjectsOf rows |> CopyBounds.proven
 
+    /// A MustDrop row (decision BF-G3): the MustDrop permission with no interface arguments.
+    let isMustDropRow interfaceId (arguments: 'argument list) =
+        interfaceId = BuiltinPredicateIdentity.mustDropInterfaceId && arguments.IsEmpty
+
+    /// The type parameters a `requires T: MustDrop` in a constraint scope permits to carry a
+    /// cleanup obligation. Inside that scope they are MustDrop roots with no known cleanup;
+    /// a parameter outside the set admits only arguments with no cleanup obligation.
+    let mustDropSubjects (constraints: SemanticConstraint seq) =
+        constraints
+        |> Seq.filter (fun constraint' -> isMustDropRow constraint'.InterfaceId constraint'.Arguments)
+        |> Seq.map _.Subject
+        |> Set.ofSeq
+
 type SemanticTypeTemplate =
     { Definition: SemanticTypeDefinition
       Parameters: SemanticGenericParameter list

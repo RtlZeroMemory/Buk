@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BF-G3 (BORROW-FIX-G3C): a Copy-bounded T holds no storage, so its discard is accepted.
+module Main;
+func Pass[T](take v: T): T requires T: Copy { return v; }
+func Drop[T](take v: T): i32 requires T: Copy { Pass(v); return 42; }
+export func Main(): i32 { return Drop(7); }

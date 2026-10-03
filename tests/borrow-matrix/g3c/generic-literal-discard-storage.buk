@@ -1,0 +1,8 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 42
+// BF-G3 (BORROW-FIX-G3C): p12 generic literal discard (G3S/p12-generic-body-discard): the discarded Wrap[T] is reclaimed where the statement ends (was internal MIR046).
+module Main;
+struct Wrap[T] { V: T; }
+func Mk(in storage: Allocator): List[u32] { return List[u32].Create(4) catch { _ => panic, }; }
+func Drop[T](take t: T): i32 { Wrap[T] { V: take t }; return 42; }
+export func Main(in storage: Allocator): i32 { let l = Mk(); return Drop(take l); }

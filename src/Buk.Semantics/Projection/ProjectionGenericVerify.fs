@@ -1402,7 +1402,8 @@ module internal ProjectionGenericVerify =
         // (decision GC4); a forged row that attaches the bound to a non-Copy argument is refused.
         let invalidCopyBoundApplications =
             let isCopyRow (constraint': ConstraintContract) =
-                BuiltinPredicateIdentity.isPredicateKey (StableKey.value constraint'.InterfaceKey)
+                BuiltinPredicateIdentity.tryParseStableKey (StableKey.value constraint'.InterfaceKey) = Some
+                    BuiltinPredicateIdentity.Copy
                 && constraint'.ArgumentTypeKeys.IsEmpty
 
             let capsuleCopyBound =

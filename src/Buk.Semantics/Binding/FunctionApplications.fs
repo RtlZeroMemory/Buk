@@ -352,6 +352,40 @@ module internal FunctionApplications =
                 (useRange |> Option.defaultValue template.Syntax.Range)
                 $"type argument does not satisfy {constraint'}"
 
+    // A type argument with a cleanup obligation for a parameter without the MustDrop
+    // permission (decision BF-G3), reported at the call like an unsatisfied bound.
+    let unpermittedObligationProblem
+        tree
+        (template: FunctionHeader)
+        (useRange: TextRange option)
+        (parameter: SemanticGenericParameter)
+        (argumentName: string)
+        =
+        diagnostic
+            "SEM095"
+            tree
+            (useRange |> Option.defaultValue template.Syntax.Range)
+            $"type argument '{argumentName}' for '{parameter.Name}' of '{template.Name}' carries a cleanup obligation; the parameter needs 'requires {parameter.Name}: MustDrop'"
+
+    // A type argument whose conformance to `interfaceName` binds a parameter without the
+    // MustDrop permission to a type with a cleanup obligation (decision BF-G3): the
+    // conformance's methods may discard it, so the call that chooses the types is rejected.
+    // The conformance is named by its conforming type, since an imported conformance keeps
+    // no source names for its parameters.
+    let unpermittedConformanceObligationProblem
+        tree
+        (template: FunctionHeader)
+        (useRange: TextRange option)
+        (interfaceName: string)
+        (conformingName: string)
+        (argumentName: string)
+        =
+        diagnostic
+            "SEM095"
+            tree
+            (useRange |> Option.defaultValue template.Syntax.Range)
+            $"'{conformingName}' conforms to '{interfaceName}' (required by '{template.Name}') by a generic conformance whose parameter bound to '{argumentName}' lacks the MustDrop permission, but '{argumentName}' carries a cleanup obligation that the conformance's methods may discard"
+
     // Nominal evidence is computed before the allocator demand in the driver.
     // Explicit lexical evidence is scanned only when both prior routes fail.
     let constraintSatisfied availableConstraints subject interfaceId arguments allocatorSatisfied nominallySatisfied =

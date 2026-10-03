@@ -113,7 +113,7 @@ export interface Iterator
         take self,
         take transform: (func change(Self.Item): Item fails CallbackError),
     ): MapIterator[Self, Item, CallbackError, Error]
-        requires Error: From[Self.Error], Error: From[CallbackError]
+        requires Item: MustDrop, Error: From[Self.Error], Error: From[CallbackError]
     {
         return MapIterator[Self, Item, CallbackError, Error]
         {
@@ -139,6 +139,7 @@ export interface Iterator
         take self,
         take convert: (func (take Self.Error): Error),
     ): MapErrorIterator[Self, Error]
+        requires Error: MustDrop
     {
         return MapErrorIterator[Self, Error]
         {
@@ -167,7 +168,7 @@ export interface Iterator
 
 conform[I, Item, CallbackError, Error]
     MapIterator[I, Item, CallbackError, Error] to Iterator
-    requires I: Iterator, Error: From[I.Error], Error: From[CallbackError]
+    requires I: Iterator, Item: MustDrop, Error: From[I.Error], Error: From[CallbackError]
 {
     type Item = Item;
     type Error = Error;
@@ -186,6 +187,7 @@ func InvokeMapTransform[SourceItem,Item,Error](
     change transform: (func change(SourceItem): Item fails Error),
     item: SourceItem,
 ): Item fails Error
+    requires Item: MustDrop
 {
     return transform(item);
 }
@@ -241,7 +243,7 @@ func InvokeFilterPredicate[SourceItem,Error](
 
 conform[I, Error]
     MapErrorIterator[I, Error] to Iterator
-    requires I: Iterator
+    requires I: Iterator + MustDrop, Error: MustDrop
 {
     type Item = I.Item;
     type Error = Error;
@@ -254,7 +256,7 @@ conform[I, Error]
         })
         {
             .None => .None,
-            .Some(item) => .Some(item),
+            .Some(item) => .Some(take item),
         };
     }
 }
@@ -263,6 +265,7 @@ func InvokeMapErrorConvert[SourceError,Error](
     convert: (func (take SourceError): Error),
     take error: SourceError,
 ): Error
+    requires SourceError: MustDrop, Error: MustDrop
 {
     return convert(take error);
 }
@@ -271,6 +274,7 @@ func CollectAddItem[T](
     change items: List[T],
     take item: T,
 ): bool
+    requires T: MustDrop
 {
     items.AddReserved(take item);
     return true;
@@ -280,7 +284,7 @@ func CollectStep[I, Error](
     change iterator: I,
     change items: List[I.Item],
 ): bool fails Error
-    requires I: Iterator, Error: From[I.Error]
+    requires I: Iterator + MustDrop, Error: From[I.Error]
 {
     return match (await I.Next(change iterator))
     {
@@ -294,7 +298,7 @@ func CollectIntoList[I, Error, D](
     using discharge: D,
     in storage: Allocator,
 ): List[I.Item] fails Error
-    requires I: Iterator, D: Discharge[I.Item], Error: From[I.Error], Error: From[AllocError]
+    requires I: Iterator + MustDrop, D: Discharge[I.Item], Error: From[I.Error], Error: From[AllocError]
 {
     var items = List[I.Item].Create(0, discharge: discharge);
     var more = true;

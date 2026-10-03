@@ -2,7 +2,9 @@
 // expect-error: SEM019
 // Only whole Self projections are shared between a default body and its
 // siblings' contracts; a nested Wrap[Self.Item] built in the body is not yet
-// the sibling's Wrap[Self.Item] and is rejected with a user diagnostic.
+// the sibling's Wrap[Self.Item] and is rejected with a user diagnostic. The wrapper
+// is passed directly: a default template's Self.Item may carry a cleanup
+// obligation (BF-G3), so a `let` of it would be SEM166 first.
 module Main;
 struct Wrap[T] { V: T; }
 interface Source
@@ -10,6 +12,6 @@ interface Source
     type Item;
     func Get(self): Self.Item;
     func Put(self, take value: Wrap[Self.Item]): i32;
-    func Again(self): i32 { let w = Wrap[Self.Item] { V: self.Get() }; return self.Put(take w); }
+    func Again(self): i32 { return self.Put(take Wrap[Self.Item] { V: self.Get() }); }
 }
 export func Main(): i32 { return 42; }

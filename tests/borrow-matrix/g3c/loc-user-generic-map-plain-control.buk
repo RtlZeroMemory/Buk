@@ -1,0 +1,41 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BF-G3 (BORROW-FIX-G3C): control of loc-user-generic-map: the source's items carry no obligation,
+// so the Map conformance's binding is permitted and the program runs.
+module Main;
+import Std.Kernel.{From, Iterator, MapIterator};
+enum CountError { Failed }
+conform CountError to From[Never]
+{
+    func From(take value: Never): CountError [pure, noalloc] { return CountError.Failed; }
+}
+struct Gen
+{
+    Remaining: i32;
+    func Next(change self): Option[i32]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Remaining);
+    }
+}
+conform Gen to Iterator;
+func Count[I, Error](change it: I): i32 fails Error
+    requires I: Iterator, Error: From[I.Error]
+{
+    var n = 0;
+    var more = true;
+    while more
+    {
+        let next = await I.Next(change it);
+        if next is .Some(v) { n = n + 1; } else { more = false; }
+    }
+    return n;
+}
+func Run(): i32
+{
+    var g = Gen { Remaining: 3 };
+    var it = g.Map(|h| h + 1);
+    return (await Count[MapIterator[Gen, i32, Never, Never], CountError](change it) catch { _ => 0, }) + 39;
+}
+export func Main(): i32 { return await Run(); }

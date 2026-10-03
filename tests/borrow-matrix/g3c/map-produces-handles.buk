@@ -1,0 +1,33 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BF-G3 (BORROW-FIX-G3C, review c F1): Map whose transform produces cleanup carriers from plain items (`requires Item: MustDrop` on Iterator.Map, the MapIterator conformance and InvokeMapTransform); the user closes each produced item.
+module Main;
+import Std.Kernel.{Iterator};
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }
+struct PGen
+{
+    Remaining: i32;
+    func Next(change self): Option[i32]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(self.Remaining);
+    }
+}
+conform PGen to Iterator;
+func Eat(take h: Handle): i32 { let v = h.Value; h.Close(); return 1; }
+func Run(): i32
+{
+    var g = PGen { Remaining: 3 };
+    var it = g.Map(|x| Handle { Value: x });
+    var n = 0;
+    var more = true;
+    while more
+    {
+        n = n + match (await it.Next()) { .Some(v) => Eat(take v), .None => 0, };
+        if n >= 3 { more = false; }
+    }
+    return n + 39;
+}
+export func Main(): i32 { return await Run(); }
+

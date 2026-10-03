@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BF-G3 (BORROW-FIX-G3C) ruling A: the conformance supplies Self, so a default that returns its
+// `take self` accepts a cleanup carrier without a bound.
+module Main;
+interface Keep { func Me(take self): Self { return take self; } }
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+conform Handle to Keep;
+export func Main(): i32 { use h = Handle { Value: 42 }.Me(); return h.Value; }

@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM166
+// Twin of tests/borrow-matrix/g3c/bounded-box-let.buk.
+// BF-G3 (BORROW-FIX-G3C).
+module Main;
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return; } }
+func Wrap[T](take v: T, in storage: Allocator): i32 requires T: MustDrop { let b = Box[T].Create(take v) catch { _ => panic, }; return 42; }
+export func Main(in storage: Allocator): i32 { return Wrap(take Handle { Value: 42 }, in: storage); }

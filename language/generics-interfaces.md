@@ -72,6 +72,54 @@ bounds, not successful concrete instances. Look
 operands of an unproven type parameter are borrowed (see
 [ownership](ownership.md)); a body copies them out only under the Copy bound.
 
+`MustDrop` is the second structural predicate (decision BF-G3), with the same
+builtin identity rules, projection and bundle checks as `Copy`, but it is a
+permission rather than a proof: every argument satisfies
+`requires T: MustDrop`. A function or method type parameter WITHOUT it admits
+only arguments with no cleanup obligation, checked from the signature at each
+call (SEM095 at the call; a caller's own `MustDrop`-bounded parameter carries an
+obligation, an unbounded one none). Bounds are per parameter. Inside the body a
+bounded `T` is a MustDrop root with unknown cleanup (see
+[ownership](ownership.md)). Generic structs and unions are not
+restricted: a type literal disposes of nothing, and an instance carries its
+arguments' obligations structurally, so the functions that dispose of it are
+the ones checked. `Shared[X]` and `Weak[X]` are MustDrop ownership claims, so an
+unbounded parameter rejects them too.
+
+Two scope rules complete the bound (coordinator rulings within BF-G3,
+2026-10-03):
+- **Interface default bodies.** In a default body, `Self`, the interface's own
+  type parameters and its associated slots (`Self.Item`) are implicitly
+  bounded: the conformance supplies them, so the call check does not apply to
+  them (nor to the same parameters of an interface slot call such as
+  `I.Next(change it)`), and the default template is checked strictly with them
+  as MustDrop roots (SEM166, SEM167, SEM170, MP1). The default header carries no
+  constraint row for this; the scope is a fact of the interface. A `List` whose
+  payload is such a parameter (or any bounded parameter) is no MustDrop owner
+  in the template: every `List` carries a discharge policy (a generic payload
+  is never default-noop), so its reclaim discharges each remaining item at
+  instantiation. `Box[T]` and `Shared[T]` of a bounded `T` stay rejected.
+- **Associated types.** The associated types of an unbounded parameter that
+  its constraints name (`I.Item`, `I.Error` of `I: Iterator`) are checked at the
+  call like the parameter itself: an `I` whose `Item` carries a cleanup
+  obligation is SEM095 at the call even when `I` carries none. The associated
+  types of a bounded parameter are MustDrop roots in the template, like the
+  parameter. A bound on an associated type alone (`requires I.Item: MustDrop`)
+  is not expressible; bound the parameter instead.
+- **Conformances.** A generic conformance is checked like a template at the
+  user's call that selects it. Its methods were checked with every parameter
+  that lacks `MustDrop` free of obligations. So when a call's constraint row is
+  satisfied by a generic conformance, that conformance's bindings and the
+  associated types its constraints name are checked like arguments. The
+  conformances its own prerequisites select are checked in turn. A direct call
+  of a conformance method checks the conformance's parameters as the method's
+  own. Either way the SEM095 is at the call in the user's code where the types
+  are chosen, never inside the conformance's methods (BA12). Std's
+  `MapIterator` and `FilterIterator` discard source items, so a `Map` or
+  `Filter` over items with a cleanup obligation is rejected at the user's
+  `it.Next()`, `it.Collect(...)` or `Count(change it)` call. The `.Map(...)`
+  call itself only builds the adapter.
+
 Lexical generic parameters take precedence over same-named module types and
 aliases in type resolution, including alias bodies and constant initializers.
 Static interface calls on those parameters retain their constrained dispatch,

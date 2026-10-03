@@ -10,7 +10,7 @@ const EndOfInput: usize = 0;
 
 // Streams one input through the scanner; memory stays bounded by the buffer
 // whatever the input size.
-func SummarizeReader[R](change input: R, mode: FieldMode): Summary fails R.Error requires R: Reader
+func SummarizeReader[R](change input: R, mode: FieldMode): Summary fails R.Error requires R: Reader + MustDrop
 {
     var bytes: [u8; ReadBufferBytes] = [ClearedByte; ReadBufferBytes];
     var buffer = bytes.AsMutableSpan();

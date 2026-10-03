@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM170
+// Twin of tests/borrow-matrix/g3c/default-drops-self.buk.
+// BF-G3 (BORROW-FIX-G3C) ruling A: a default body is checked with Self as a MustDrop root, so a
+// default that lets a `take self` fall through is rejected at the template.
+module Main;
+interface Sink { func Eat(take self) { return; } }
+struct Plain { Value: i32; }
+conform Plain to Sink;
+export func Main(): i32 { let p = Plain { Value: 42 }; p.Eat(); return 42; }

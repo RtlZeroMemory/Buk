@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 42
+// BF-G3 (BORROW-FIX-G3C): IE-37 generic discard (G3S/ie37-generic-discard). An unbounded T carries no cleanup obligation, so its discard is an implicit drop; a storage owner it stands for in an instance is reclaimed where the statement ends (was internal MIR046).
+module Main;
+struct Box2 { V: List[u32]; }
+func Pass[T](take v: T): T { return take v; }
+func Drop[T](take v: T): i32 { Pass(take v); return 1; }
+export func Main(in storage: Allocator): i32
+{
+    let list = List[u32].Create(4) catch { _ => panic, };
+    let b = Box2 { V: list };
+    return Drop(take b) + 41;
+}

@@ -1158,10 +1158,15 @@ module TypeNormalization =
 
             let predicateHolds =
                 match requirement with
-                | subject, interfaceId, [] when BuiltinPredicateIdentity.isPredicate interfaceId ->
-                    GenericBounds.provesCopy expanded subject
-                    || (run.State.CopyProof
-                        |> Option.exists (fun proof -> proof availableConstraints subject))
+                | subject, interfaceId, [] ->
+                    match BuiltinPredicateIdentity.tryInterface interfaceId with
+                    | Some BuiltinPredicateIdentity.Copy ->
+                        GenericBounds.provesCopy expanded subject
+                        || (run.State.CopyProof
+                            |> Option.exists (fun proof -> proof availableConstraints subject))
+                    // A permission (decision BF-G3): every subject satisfies it.
+                    | Some BuiltinPredicateIdentity.MustDrop -> true
+                    | None -> false
                 | _ -> false
 
             fromHolds

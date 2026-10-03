@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM095
+// BF-G3 (BORROW-FIX-G3C).
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
+union Choice[T] { Wanted(Token), Held(T) }
+func Make[T](take v: T): Choice[T] { return Choice[T].Held(take v); }
+func Probe[T](take v: T): i32 { if Make(take v) is not .Wanted(_) { return 0; } return 42; }
+export func Main(): i32 { return Probe(Resource { Value: 8 }); }

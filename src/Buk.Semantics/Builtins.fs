@@ -272,15 +272,19 @@ module BuiltinProtocolIdentity =
     let is identity spelling = tryParse spelling = Some identity
     let allocatorInterfaceId = InterfaceId.create 0
 
-type BuiltinPredicateIdentity = | Copy
+type BuiltinPredicateIdentity =
+    | Copy
+    | MustDrop
 
 // BuiltinPredicateIdentity names the structural predicates a generic bound may state
-// (decision GC4). A predicate is no declaration and no interface: nothing conforms to it and
-// nothing derives it. It reserves one interface ID so a bound is an ordinary constraint row,
-// and its namespaced stable key (`buk.builtin/predicate/<name>`) is what a projected row carries.
+// (decisions GC4, BF-G3). A predicate is no declaration and no interface: nothing conforms to
+// it and nothing derives it. It reserves one interface ID so a bound is an ordinary constraint
+// row, and its namespaced stable key (`buk.builtin/predicate/<name>`) is what a projected row
+// carries. `Copy` is a proof the argument must satisfy; `MustDrop` is a permission every
+// argument satisfies: without it a parameter admits only arguments with no cleanup obligation.
 [<RequireQualifiedAccess>]
 module BuiltinPredicateIdentity =
-    let all = [ Copy, "Copy" ]
+    let all = [ Copy, "Copy"; MustDrop, "MustDrop" ]
 
     let tryParse name =
         all
@@ -298,12 +302,17 @@ module BuiltinPredicateIdentity =
 
     let isPredicateKey key = tryParseStableKey key |> Option.isSome
 
-    /// The reserved interface ID of the Copy predicate; declared interfaces start after it.
+    /// The reserved interface ID of the Copy predicate; declared interfaces start after the
+    /// reserved predicate IDs.
     let copyInterfaceId = InterfaceId.create 1
+
+    /// The reserved interface ID of the MustDrop permission (decision BF-G3).
+    let mustDropInterfaceId = InterfaceId.create 2
 
     let interfaceId =
         function
         | Copy -> copyInterfaceId
+        | MustDrop -> mustDropInterfaceId
 
     let tryInterface interfaceId' =
         all
