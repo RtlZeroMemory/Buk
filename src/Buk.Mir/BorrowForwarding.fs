@@ -1122,6 +1122,10 @@ module internal BorrowForwarding =
             | MirSumCase(_, _, values)
             | MirFixedArrayValue values -> values |> List.exists (directlyCarries borrowed)
             | MirFixedArrayRepeat(value, _) -> directlyCarries borrowed value
+            // A component moved out of the call result (`var s = MkH(change b).Span`) is
+            // that result's own storage: the store carries what the component holds.
+            | MirField(receiver, _)
+            | MirCasePayload(receiver, _, _, _) -> directlyCarries borrowed receiver
             | _ ->
                 resolvedCall context.Origins value
                 |> Option.exists (
