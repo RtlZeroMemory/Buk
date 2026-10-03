@@ -275,6 +275,13 @@ module internal BorrowArguments =
                     |> Option.map created
                     |> Option.defaultValue []
                 | MirClosedThunk _ -> captured value
+                // A component of a value created here keeps the borrows that value created
+                // (`TwoS(MkH(change b).Span, change b)`): which component of a borrowing
+                // result holds which borrow is not known after the call, as for a result
+                // carried whole (BorrowIssue.heldTokenComponents). A Copy component holds none.
+                | MirField(receiver, _)
+                | MirCasePayload(receiver, _, _, _) when not (context.IsCopy value.Type) ->
+                    created receiver @ captured value |> List.distinct
                 | MirConstantParameter _
                 | MirScalarConstantRecipe _
                 | MirInt32Constant _
@@ -324,8 +331,11 @@ module internal BorrowArguments =
                 |> Option.map component'
                 |> Option.defaultValue []
             | None ->
+                // A token field of an argument temporary (`MkH(change b).Span`) holds what
+                // the temporary's value created, not a borrow of the temporary's own place.
                 if lendsHeldWriteToken typeDefinitions false value then
                     context.Place [] value
+                    |> Option.filter (fun source -> not (isTemporary context source.Root))
                     |> Option.map (fun source -> [ source, ExclusiveAuthority ])
                     |> Option.defaultWith (fun () -> created value)
                 else
