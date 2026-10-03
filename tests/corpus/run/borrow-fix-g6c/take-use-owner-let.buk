@@ -1,0 +1,10 @@
+// Mirror of tests/borrow-matrix/g6c/take-use-owner-let.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Boundary: `use x = take h` rebinds the owner.
+module Main;
+@must_drop struct Token { V: i32; @cleanup func Close(take self) {} }
+@must_drop struct Handle { N: i32; Inner: Token; @cleanup func Close(take self) { Eat(take self.Inner); } }
+func Eat(take t: Token) { use u = take t; }
+export func Main(): i32 { use h = Handle { N: 42, Inner: Token { V: 1 } }; use x = take h; return x.N; }

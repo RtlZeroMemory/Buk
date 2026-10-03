@@ -1,0 +1,13 @@
+// Mirror of tests/borrow-matrix/g6c/use-owner-product-without-take.buk.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM120
+// expect-error: SEM166
+// Negative: the `use` owner in a struct field without `take`.
+module Main;
+@must_drop struct Token { V: i32; @cleanup func Close(take self) {} }
+@must_drop struct Handle { N: i32; Inner: Token; @cleanup func Close(take self) { Eat(take self.Inner); } }
+func Eat(take t: Token) { use u = take t; }
+struct Box2 { H: Handle; }
+func Make(): Box2 { use h = Handle { N: 42, Inner: Token { V: 1 } }; return Box2 { H: h }; }
+export func Main(): i32 { let b = Make(); use k = take b.H; return k.N; }

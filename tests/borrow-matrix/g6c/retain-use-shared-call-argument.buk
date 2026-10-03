@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Neighbour: the Retain claim taken by a call argument (accepted on base too).
+module Main;
+func Keep(take claim: Shared[i32]): i32 { var v = 0; v = claim.Get(); claim.Release(); return v; }
+func Make(in storage: Allocator): i32
+{
+    use shared = Shared[i32].Create(42) catch { _ => panic, };
+    return Keep(take shared.Retain());
+}
+export func Main(in storage: Allocator): i32 { return Make(); }

@@ -1,0 +1,13 @@
+// Mirror of tests/borrow-matrix/g6c/match-use-owner-mustdrop-result.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// G6A backlog (a) F1 (was HIR047): `return match h { _ => Handle {...}, }` over a `use` owner with a fresh non-Copy result.
+module Main;
+@must_drop struct Handle { N: i32; @cleanup func Close(take self) {} }
+func Make(): Handle
+{
+    use h = Handle { N: 1 };
+    return match h { _ => Handle { N: 42 }, };
+}
+export func Main(): i32 { use r = Make(); return r.N; }

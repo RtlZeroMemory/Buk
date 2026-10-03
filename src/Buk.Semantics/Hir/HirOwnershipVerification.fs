@@ -1018,8 +1018,14 @@ module internal HirOwnershipVerification =
         | HirProduct(_, fields) -> fields |> List.exists (snd >> cleanupOwnerUsed state)
         | HirFixedArray values -> values |> List.exists (cleanupOwnerUsed state)
         | HirFixedArrayRepeat(value, _) -> cleanupOwnerUsed state value
+        // The result holds the subject's ownership only through an arm's pattern binding; an
+        // arm that only tests the subject (a wildcard, a literal, a binding-free case) yields
+        // its own value, checked as an arm value.
         | HirMatch(subject, _, arms, _) ->
-            not (dispositionCopy expression.Type) && cleanupOwnerUsed state subject
+            not (dispositionCopy expression.Type)
+            && (arms
+                |> List.exists (fun arm -> not (HirFacts.patternLocals arm.Pattern).IsEmpty))
+            && cleanupOwnerUsed state subject
             || (arms
                 |> List.exists (fun arm ->
                     (arm.Condition |> Option.exists (cleanupOwnerUsed state))

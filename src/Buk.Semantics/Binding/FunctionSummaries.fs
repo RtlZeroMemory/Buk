@@ -810,6 +810,37 @@ module internal FunctionSummaries =
         (header.NoPanic && not (bodyExitSafe state true false Set.empty functionId))
         || (header.NoTrap && not (bodyExitSafe state false true Set.empty functionId))
 
+    // The implementations over their slot's pure/noalloc/effect/no_panic/no_trap ceilings,
+    // one entry per method binding: SEM191 reports each, and the noalloc check skips them.
+    let private slotCeilingViolations
+        (state: EffectState)
+        (semanticConformances: seq<SemanticConformance>)
+        (semanticInterfacesById: Map<InterfaceId, SemanticInterface>)
+        =
+        [ for conformance in semanticConformances do
+              let interface' = semanticInterfacesById[conformance.InterfaceId]
+
+              for { Slot = slot; Target = target } in conformance.MethodBindings do
+                  match interface'.Methods |> List.tryFind (fun method' -> method'.FunctionId = slot) with
+                  | Some method' when
+                      state.Cleanup.Functions.ContainsKey target
+                      && (let actualEffects = publishedEffectFacts state Set.empty target
+
+                          (method'.Pure && not (effectSafe state true Set.empty target))
+                          || (method'.NoAlloc && not (effectSafe state false Set.empty target))
+                          || not (
+                              EffectFacts.within
+                                  { Domains = method'.Effects
+                                    Blocking = method'.Blocking }
+                                  actualEffects
+                          )
+                          || (method'.NoPanic && not (bodyExitSafe state true false Set.empty target))
+                          || (method'.NoTrap && not (bodyExitSafe state false true Set.empty target)))
+                      ->
+                      yield target
+                  | Some _
+                  | None -> () ]
+
     // Completed safety results are checked in source phase order: function exit,
     // effect and cleanup ceilings, interface ceilings, then deferred/drain bodies.
     // Keep each pass separate so diagnostics retain their original ordering.
@@ -913,34 +944,14 @@ module internal FunctionSummaries =
                     "@cleanup must be transitively noalloc, no_panic, no_trap, and infallible"
             ))
 
-        for conformance in semanticConformances do
-            let interface' = semanticInterfacesById[conformance.InterfaceId]
-
-            for { Slot = slot; Target = target } in conformance.MethodBindings do
-                match interface'.Methods |> List.tryFind (fun method' -> method'.FunctionId = slot) with
-                | Some method' when
-                    state.Cleanup.Functions.ContainsKey target
-                    && (let actualEffects = publishedEffectFacts state Set.empty target
-
-                        (method'.Pure && not (effectSafe state true Set.empty target))
-                        || (method'.NoAlloc && not (effectSafe state false Set.empty target))
-                        || not (
-                            EffectFacts.within
-                                { Domains = method'.Effects
-                                  Blocking = method'.Blocking }
-                                actualEffects
-                        )
-                        || (method'.NoPanic && not (bodyExitSafe state true false Set.empty target))
-                        || (method'.NoTrap && not (bodyExitSafe state false true Set.empty target)))
-                    ->
-                    errors.Add(
-                        diagnostic
-                            "SEM191"
-                            tree
-                            state.Cleanup.Functions[target].Origin
-                            "interface implementation exceeds its pure/noalloc effect ceiling"
-                    )
-                | _ -> ()
+        for target in slotCeilingViolations state semanticConformances semanticInterfacesById do
+            errors.Add(
+                diagnostic
+                    "SEM191"
+                    tree
+                    state.Cleanup.Functions[target].Origin
+                    "interface implementation exceeds its pure/noalloc effect ceiling"
+            )
 
         allBoundFunctions
         |> Seq.collect (fun function' -> function'.Body.Statements |> List.collect BoundFlow.statementDeferredTargets)
@@ -979,7 +990,8 @@ module internal FunctionSummaries =
     // A declared noalloc ceiling (a function's, or a closure literal's callable type's) is
     // checked here, located, after effect solving; HIR051 is its consumer-verification twin.
     // One diagnostic per function: a function whose ceilings another check owns is skipped
-    // (@cleanup and defer actions: SEM168; interface implementations: SEM191; a function
+    // (@cleanup and defer actions: SEM168; an implementation over its slot's ceilings:
+    // SEM191, while an implementation's own stricter noalloc is checked here; a function
     // already over its no_panic/no_trap ceiling: the SEM309 exit check).
     let validateNoAllocCeilings
         (state: EffectState)
@@ -987,6 +999,8 @@ module internal FunctionSummaries =
         (errors: ResizeArray<Diagnostic>)
         (exitCeilings: Map<FunctionId, FunctionHeader>)
         (allBoundFunctions: BoundFunction list)
+        (semanticConformances: seq<SemanticConformance>)
+        (semanticInterfacesById: Map<InterfaceId, SemanticInterface>)
         =
         let deferTargets =
             allBoundFunctions
@@ -994,9 +1008,13 @@ module internal FunctionSummaries =
                 function'.Body.Statements |> List.collect BoundFlow.statementDeferredTargets)
             |> Set.ofSeq
 
+        let slotReported =
+            slotCeilingViolations state semanticConformances semanticInterfacesById
+            |> Set.ofList
+
         let reportedElsewhere (function': BoundFunction) =
             function'.IsCleanup
-            || function'.ConformanceId.IsSome
+            || slotReported.Contains function'.FunctionId
             || deferTargets.Contains function'.FunctionId
             || (Map.tryFind function'.FunctionId exitCeilings
                 |> Option.exists (fun header -> exceedsExitCeiling state header function'.FunctionId))

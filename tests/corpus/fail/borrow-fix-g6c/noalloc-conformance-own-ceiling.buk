@@ -1,0 +1,17 @@
+// Mirror of tests/borrow-matrix/g6c/noalloc-conformance-own-ceiling.buk.
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM309
+// G6A backlog (b) (was HIR051): a conformance method that states its own noalloc under a slot that does not, and allocates, is SEM309.
+module Main;
+interface Maker { func Make(self, in storage: Allocator): usize; }
+struct M { N: u8; }
+conform M to Maker
+{
+    func Make(self, in storage: Allocator): usize [noalloc]
+    {
+        var l = List[u8].Create(4) catch { _ => panic, };
+        return l.Count();
+    }
+}
+export func Main(in storage: Allocator): i32 { let m = M { N: 1 }; return i32.Truncate(m.Make()) + 41; }

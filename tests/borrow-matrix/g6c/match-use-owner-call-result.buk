@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Neighbour: match over a Copy field of the `use` owner with fresh MustDrop arm results.
+module Main;
+@must_drop struct Handle { N: i32; @cleanup func Close(take self) {} }
+func MakeH(n: i32): Handle { return Handle { N: n }; }
+func Make(): Handle
+{
+    use h = Handle { N: 1 };
+    return match h.N { 1 => MakeH(42), _ => MakeH(7), };
+}
+export func Main(): i32 { use r = Make(); return r.N; }

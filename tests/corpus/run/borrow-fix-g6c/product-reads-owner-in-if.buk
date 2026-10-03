@@ -1,0 +1,14 @@
+// Mirror of tests/borrow-matrix/g6c/product-reads-owner-in-if.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// MIR052 (was internal): the same through an early return in `if`.
+module Main;
+@must_drop struct Handle { N: i32; @cleanup func Close(take self) {} }
+func Make(flag: bool): Handle
+{
+    use h = Handle { N: 1 };
+    if flag { return Handle { N: 42 }; }
+    return Handle { N: h.N };
+}
+export func Main(): i32 { use r = Make(true); return r.N; }

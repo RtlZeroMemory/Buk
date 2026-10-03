@@ -1,0 +1,15 @@
+// Mirror of tests/borrow-matrix/g6c/use-owner-stored-outer.buk.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM118
+// expect-error: SEM120
+// expect-error: SEM166
+// Negative: storing the `use` owner into an outer Change place without `take`.
+module Main;
+@must_drop struct Token { V: i32; @cleanup func Close(take self) {} }
+@must_drop struct Handle { N: i32; Inner: Token; @cleanup func Close(take self) { Eat(take self.Inner); } }
+func Eat(take t: Token) { use u = take t; }
+struct Holder { H: Option[Handle]; }
+func Put(change out: Option[Handle]) { use h = Handle { N: 42, Inner: Token { V: 1 } }; out = .Some(h); }
+export func Main(): i32 { var o: Option[Handle] = .None; Put(change o); return match take o { .None => 7, .Some(r) => Drop(take r), }; }
+func Drop(take r: Handle): i32 { use k = take r; return k.N; }

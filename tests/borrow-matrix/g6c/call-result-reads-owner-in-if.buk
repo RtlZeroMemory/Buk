@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// The early return reads a Copy field of the `use` owner (was MIR056).
+module Main;
+@must_drop struct Handle { N: i32; @cleanup func Close(take self) {} }
+func MakeH(n: i32): Handle { return Handle { N: n }; }
+func Make(flag: bool): Handle
+{
+    use h = Handle { N: 1 };
+    if flag { return MakeH(h.N + 41); }
+    return MakeH(7);
+}
+export func Main(): i32 { use r = Make(true); return r.N; }

@@ -216,6 +216,32 @@ module internal MirCleanupVerification =
             | MirFixedArrayRepeat(value, _) -> valueLocals value
             | _ -> []
 
+        // The local places a stored value holds, each with the type held: the value itself,
+        // an aggregate constituent, a wrapped value, or a projection (held at the projected
+        // type). A value computed from a local (a call, an operator, a Retain/Downgrade/
+        // Upgrade claim) holds a fresh value, not the local (MIR052 below).
+        let rec heldPlaces (value: MirValue) =
+            let many values = values |> List.collect heldPlaces
+
+            match value.Kind with
+            | MirLoadLocal local -> [ local, value.Type ]
+            | MirField(nested, _)
+            | MirCasePayload(nested, _, _, _) -> heldPlaces nested |> List.map (fun (local, _) -> local, value.Type)
+            | MirTransfer(_, _, nested)
+            | MirOpaquePack(_, nested)
+            | MirErasedPack(_, _, nested)
+            | MirFixedArrayRepeat(nested, _) -> heldPlaces nested
+            | MirSumCase(_, _, values)
+            | MirFixedArrayValue values -> many values
+            | MirProduct(_, fields) -> fields |> List.map snd |> many
+            | MirCall _
+            | MirInterfaceCall _
+            | MirCallableCall _
+            | MirUnary((MirSharedRetain | MirSharedDowngrade | MirWeakUpgrade), _) -> []
+            // Every other form (a read through a view, an operator) may yield the bits of a
+            // local it reads: it holds each local it mentions at the value's type.
+            | _ -> valueLocals value |> List.map (fun local -> local, value.Type)
+
         let rec retiredLocals (value: MirValue) =
             let many values = values |> List.collect retiredLocals
 
@@ -575,19 +601,16 @@ module internal MirCleanupVerification =
 
                         if
                             match instruction with
-                            | MirStoreLocal(_, { Kind = MirUnary(MirSharedRetain, _) })
-                            | MirStoreLocal(_, { Kind = MirUnary(MirSharedDowngrade, _) })
-                            | MirStoreLocal(_, { Kind = MirUnary(MirWeakUpgrade, _) }) -> false
                             | MirSnapshotLocal(target, value)
                             | MirStoreLocal(target, value) ->
-                                valueLocals value
-                                |> List.exists (fun source ->
+                                heldPlaces value
+                                |> List.exists (fun (source, heldType) ->
                                     source <> target
                                     && (stack
                                         |> List.exists (function
                                             | _, MirStaticCleanup(owner, ownerType, _)
                                             | _, MirIntrinsicCleanup(owner, ownerType, _) ->
-                                                owner = source && ownerType = value.Type
+                                                owner = source && ownerType = heldType
                                             | _ -> false)))
                             | _ -> false
                         then

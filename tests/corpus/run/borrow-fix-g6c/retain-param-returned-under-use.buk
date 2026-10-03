@@ -1,0 +1,14 @@
+// Mirror of tests/borrow-matrix/g6c/retain-param-returned-under-use.buk.
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Retain of a Look Shared parameter returned past a `use` cleanup (was MIR056).
+module Main;
+@must_drop struct Handle { N: i32; @cleanup func Close(take self) {} }
+func Again(s: Shared[i32]): Shared[i32] { use h = Handle { N: 1 }; return s.Retain(); }
+export func Main(in storage: Allocator): i32
+{
+    use s = Shared[i32].Create(42) catch { _ => panic, };
+    use c = Again(s);
+    return c.Get();
+}

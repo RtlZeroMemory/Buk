@@ -1,0 +1,15 @@
+// Mirror of tests/borrow-matrix/g6c/match-binding-taken-again.buk.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM120
+// expect-error: SEM170
+// Negative: a binding arm of a `use` owner passed on by `take` (SEM120, SEM170).
+module Main;
+@must_drop struct Handle { N: i32; @cleanup func Close(take self) {} }
+func Keep(take h: Handle): Handle { return h; }
+func Make(): Handle
+{
+    use h = Handle { N: 42 };
+    return match h { x => Keep(take x), };
+}
+export func Main(): i32 { use r = Make(); return r.N; }

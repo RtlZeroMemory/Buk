@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Boundary: a binding arm moves the `use` owner out (the binder disarms its cleanup); returning the binding is a move, as on base.
+module Main;
+@must_drop struct Handle { N: i32; @cleanup func Close(take self) {} }
+func Make(): Handle
+{
+    use h = Handle { N: 42 };
+    return match h { x => x, };
+}
+export func Main(): i32 { use r = Make(); return r.N; }

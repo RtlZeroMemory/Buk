@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Retain claim of a `use` Shared returned in a struct field (was MIR056).
+module Main;
+@must_drop struct Box1 { S: Shared[i32]; @cleanup func Close(take self) { self.S.Release(); } }
+func Make(in storage: Allocator): Box1
+{
+    use shared = Shared[i32].Create(42) catch { _ => panic, };
+    return Box1 { S: shared.Retain() };
+}
+export func Main(in storage: Allocator): i32 { use b = Make(); return b.S.Get(); }
