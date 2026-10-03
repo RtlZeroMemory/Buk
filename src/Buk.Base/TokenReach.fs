@@ -6,8 +6,8 @@
 // through a layer's view of its values (a step) and of its locals (a holder). It also
 // closes the carriers, the locals that hold a write token the caller still owns, and
 // answers whether a value that leaves the function (an escape use) reads one, whether a
-// value handed on by a Take or Change pass or a failure is an aggregate around a token
-// read in place, and whether a store into a Change parameter's own storage copies one.
+// failure value is an aggregate around a token read in place, and whether a store into a
+// Change parameter's own storage copies one.
 // Why and how:
 // A directly held token lends exclusive authority; a token read through a Look
 // parameter, an immutable local or a View or Span is a shared downgrade that no alias,
@@ -27,9 +27,10 @@ type SharedTokenSource =
     /// downgrade; it names where a carrier's token came from: a field or element store
     /// copied it without a loan, and the caller's place still holds it.
     | ChangeParameter
-    /// A token read in place out of a held field into an aggregate that a Take or
-    /// Change pass or a failure value hands on: the holder keeps the token and no loan
-    /// follows the aggregate, so the aggregate holds a second copy (G4B2C).
+    /// A token read in place out of a held field into an aggregate that a failure value
+    /// hands on: the holder keeps the token and no loan follows a failure, so the
+    /// aggregate holds a second copy (G4B2C). A Take or Change pass of such an aggregate
+    /// lends each token to the call's result and retentions instead (G4B2B3).
     | InPlaceAggregate
 
 [<RequireQualifiedAccess>]
@@ -77,8 +78,11 @@ type TokenUse<'Value> =
     /// Needs write authority from the token the value reads.
     | Write of 'Value
     /// Carries the value, with the tokens it holds, out of the function: a Take pass
-    /// gives it away, a Change pass lends its write, a result or a failure returns it.
+    /// gives it away, a Change pass lends its write. The loans of an aggregate argument's
+    /// in-place token reads follow the call's result and retentions (G4B2B3).
     | Escape of 'Value
+    /// Carries the value out as a failure, with no relation back to the caller (handOff).
+    | Fail of 'Value
 
 type TokenReachStore<'Local, 'Value> =
     {
@@ -293,11 +297,12 @@ module TokenReach =
         | ReachStep.SharedViewRead
         | ReachStep.Fresh -> false
 
-    /// An escape that no boundary relation carries back to the caller (a Take or Change
-    /// pass, a failure value): a carrier, or an aggregate built around a token read in
-    /// place out of a held field. No loan follows such an aggregate (precise aggregate
-    /// lending is G4B2B's), so its token would be a second live copy: fail closed (G4B2C).
-    /// A result is an `escape` only: the function's projected relation carries its borrow.
+    /// A failure value, the escape that no boundary relation or loan carries back to the
+    /// caller: a carrier, or an aggregate built around a token read in place out of a
+    /// held field, whose token would be a second live copy: fail closed (G4B2C). A result
+    /// and a Take or Change pass are an `escape` only: the projected relation carries a
+    /// result's borrow, and the loan issue lends an aggregate argument's in-place tokens
+    /// to the call's result and retentions (G4B2B3).
     let handOff (body: TokenReachBody<'Local, 'Value>) (facts: TokenReachFacts<'Local>) (value: 'Value) =
         escape body facts value
         |> Option.orElseWith (fun () ->

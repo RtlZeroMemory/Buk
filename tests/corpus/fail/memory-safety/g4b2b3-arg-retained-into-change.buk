@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b3/arg-retained-into-change.buk.
+// A Take argument retained into a Change argument's storage carries the reborrow there.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func Sink(take c: Holder) { W(c.Span); }
+func Put(change slot: Holder, take v: Holder) { slot = v; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var h = Holder { Span: a.AsMutableSpan() }; var s = Holder { Span: b.AsMutableSpan() }; Put(change s, Holder { Span: h.Span }); W(h.Span); W(s.Span); return i32.From(a[0]); }

@@ -1,7 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM117
-// known-failure: internal-error MIR056 a write-token projection of an owned holder as a literal component (G4b)
-// An aggregate built from a Take holder's token moves it: the source holder cannot write again.
+// expect-verdict: reject SEM202
+// An aggregate built from a Take holder's token reborrows it (OD2b, G4B2B3): the source holder cannot write while the aggregate is live.
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 struct Holder { Span: MutableSpan[u8]; }

@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b3/arg-sink-then-holder-valid.buk.
+// A Take argument with no related result lends its token only for the call.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func Sink(take c: Holder) { W(c.Span); }
+
+export func Main(): i32 { var a: [u8; 4] = [1; 4]; var h = Holder { Span: a.AsMutableSpan() }; Sink(Holder { Span: h.Span }); W(h.Span); return i32.From(a[0]) + 35; }

@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// A field store of an aggregate around a held token lends it to the stored-into local; rejected as SEM351, as its direct twin `o.In.Span`/`c = h.Span` overwrite forms are on base (parity, backlog).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func Sink(take c: Holder) { W(c.Span); }
+struct Outer { In: Holder; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var h = Holder { Span: a.AsMutableSpan() }; var o = Outer { In: Holder { Span: b.AsMutableSpan() } }; o.In = Holder { Span: h.Span }; W(h.Span); W(o.In.Span); return i32.From(a[0]); }

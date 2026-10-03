@@ -971,6 +971,71 @@ module internal BorrowIssue =
                 |> Option.iter (fun point -> loanKills.Add(loan, point)))
         | _ -> ()
 
+    // The held write tokens an aggregate reads in place, at any depth, each with its
+    // carrier path inside the aggregate (G4B2B3): `Holder { Span: h.Span }`, a tuple
+    // `(h.Span, k)`, a case `.Some(h.Span)` or an array literal lends each token as a
+    // whole-local store would, the aggregate's component carrying the reborrow.
+    let rec private heldTokenComponents typeDefinitions carrierPath (value: MirValue) =
+        let nested projection (child: MirValue) =
+            let path = carrierPath @ [ projection ]
+
+            if lendsHeldWriteToken typeDefinitions child then
+                [ path, child ]
+            else
+                heldTokenComponents typeDefinitions path child
+
+        match value.Kind with
+        | MirPass(_, _, _, _, passed) -> heldTokenComponents typeDefinitions carrierPath passed
+        | MirProduct(_, fields) ->
+            fields
+            |> List.collect (fun (field, child) -> nested (FieldProjection field) child)
+        | MirSumCase(typeId, caseId, children) ->
+            Map.tryFind typeId typeDefinitions
+            |> Option.bind (fun definition -> definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId))
+            |> Option.map (fun case ->
+                List.zip case.Fields children
+                |> List.collect (fun (field, child) -> nested (CaseFieldProjection(caseId, field.FieldId)) child))
+            |> Option.defaultValue []
+        | MirFixedArrayValue children ->
+            children
+            |> List.indexed
+            |> List.collect (fun (index, child) -> nested (IndexProjection index) child)
+        | _ -> []
+
+    let private issueAggregateHeldTokenReborrows (context: LoanIssueContext) afterPoint storedIn carrierPath value =
+        for path, component' in heldTokenComponents context.Origins.Boundary.Calls.Definitions carrierPath value do
+            issueHeldTokenReborrow context afterPoint storedIn path component'
+
+    // An aggregate argument that reads a held token in place and flows into the call's
+    // result (any relation whose target is the result, a transfer source included: BA1
+    // issues no loan of a moved argument, so its in-place reads would be lost) lends each
+    // token to the stored result for as long as the result lives (G4B2B3). The whole
+    // result carries the reborrow: the relation names the argument, not the component.
+    let private issueAggregateArgumentReborrows (context: LoanIssueContext) afterPoint storedIn recovered =
+        match resolvedCall context.Origins recovered with
+        | Some(signature, _, relations, _, arguments) ->
+            for relation in RelationDescriptor.relations relations do
+                let resultSources =
+                    match relation with
+                    | SharedBorrow({ Root = ResultRoot }, sources)
+                    | ExclusiveBorrow({ Root = ResultRoot }, sources)
+                    | BackedBy({ Root = ResultRoot }, sources) -> sources
+                    | SharedBorrow _
+                    | ExclusiveBorrow _
+                    | BackedBy _
+                    | Owned _
+                    | InvalidatedBy _
+                    | RetainedUntil _
+                    | GenerationBound _
+                    | Disjoint _
+                    | NoSuspendWhileLive _
+                    | CrossingRequirement _ -> []
+
+                for source in resultSources do
+                    BoundarySignature.item signature.HasReceiver source arguments
+                    |> Option.iter (issueAggregateHeldTokenReborrows context afterPoint storedIn [])
+        | None -> ()
+
     // A partition recovered through an alias is recorded for its alias issue; a
     // partition evaluated in this store issues its children. The result is whether
     // the value was a partition Next, whose item the compiler-known view does not
@@ -1626,6 +1691,7 @@ module internal BorrowIssue =
         issueScratchBackingLoans context pointId afterPoint storedIn value
 
         issueHeldTokenReborrow context afterPoint storedIn [] loanValue
+        issueAggregateHeldTokenReborrows context afterPoint storedIn [] loanValue
 
         match loanValue.Kind with
         | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
@@ -1645,6 +1711,8 @@ module internal BorrowIssue =
 
         for recoveredValue in recoveredValues do
             issueCallResultLoans context pointId afterPoint storedIn recoveredValue
+
+        issueAggregateArgumentReborrows context afterPoint storedIn value
 
     // A loan re-issued at an alias store and the loan its origin issued at the
     // defining store are one authority: they may coexist. So are the loans one
@@ -1730,6 +1798,13 @@ module internal BorrowIssue =
                             []
 
                     issueHeldTokenReborrow context afterPoint (StoredInto(local, pointId)) carrierPath loanValue
+
+                    issueAggregateHeldTokenReborrows
+                        context
+                        afterPoint
+                        (StoredInto(local, pointId))
+                        carrierPath
+                        loanValue
             | _ -> ()
 
         for retention in retentions do
