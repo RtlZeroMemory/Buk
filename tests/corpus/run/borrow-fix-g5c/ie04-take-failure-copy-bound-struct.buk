@@ -1,0 +1,19 @@
+// Twin of tests/borrow-matrix/g5c/ie04-take-failure-copy-bound-struct.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// IE-04 respelling: a struct of the Copy-bounded parameter is Copy under the bound (accepted).
+module Main;
+union Bad { Value }
+struct Pair[T] { A: T; B: T; }
+func First[T](take p: Pair[T], ok: bool): T fails Bad requires T: Copy
+{
+    if not ok { fail .Value; }
+    return p.A;
+}
+export func Main(): i32
+{
+    let a = First(Pair { A: 40, B: 1 }, true) catch { _ => 0, };
+    let b = First(Pair { A: 9, B: 1 }, false) catch { _ => 2, };
+    return a + b;
+}

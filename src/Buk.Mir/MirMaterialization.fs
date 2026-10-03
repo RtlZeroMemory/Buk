@@ -1904,6 +1904,11 @@ module internal MirMaterialization =
         let dispositionCopy typeId =
             isDispositionCopyTypeUnder builtins concreteTypes fixedArrays CopyBounds.concrete typeId
 
+        // An application keeps the Take-failure rows its substituted parameters still need
+        // under the body's Copy bound, the scope rows are verified under (IE-04).
+        let rowDispositionCopy =
+            isDispositionCopyTypeUnder builtins concreteTypes fixedArrays (MirFacts.copyBoundTypes body)
+
         let intrinsicCleanup typeId =
             match Map.tryFind typeId concreteTypes with
             | Some { Kind = MirList _ }
@@ -3115,7 +3120,7 @@ module internal MirMaterialization =
                                 |> List.tryItem index
                                 |> Option.exists (fun parameter ->
                                     parameter.Mode = Take
-                                    && not (dispositionCopy (substituteType substitution parameter.Type))))
+                                    && not (rowDispositionCopy (substituteType substitution parameter.Type))))
                             |> List.map (fun (index, dispositions) ->
                                 checkWork ()
 

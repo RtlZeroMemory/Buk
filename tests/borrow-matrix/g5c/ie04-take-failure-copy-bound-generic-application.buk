@@ -1,0 +1,20 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// IE-04 respelling: a Copy-bounded caller instantiates an unbounded generic whose row transfers the owner (accepted).
+module Main;
+union Back[T] { Value(T) }
+func Give[T](take x: T, ok: bool): T fails Back[T]
+{
+    if not ok { fail Back[T].Value(take x); }
+    return x;
+}
+func Outer[U](take u: U, ok: bool): U fails Back[U] requires U: Copy
+{
+    return Give(u, ok);
+}
+export func Main(): i32
+{
+    let a = Outer(40, true) catch { _ => 0, };
+    let b = Outer(2, false) catch { .Value(v) => v, };
+    return a + b;
+}

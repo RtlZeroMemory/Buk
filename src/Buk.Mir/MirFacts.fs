@@ -1301,15 +1301,6 @@ module internal MirFacts =
         | Some source, Some neverId when source = neverId -> None
         | failureType, _ -> failureType
 
-    // Take-failure summaries are verified with no Copy bound, as the binder publishes
-    // them (FunctionSummaries.summaryCopyBounds).
-    let summaryDispositionCopy
-        (builtins: BuiltinTypes)
-        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (fixedArrays: Map<TypeId, MirFixedArray>)
-        =
-        isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays CopyBounds.concrete
-
 
     let importedCleanup
         (builtins: BuiltinTypes)
@@ -2075,3 +2066,9 @@ module internal MirFacts =
              |> Seq.collect _.Constraints
              |> Seq.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
         |> GenericBounds.copyBoundsOf
+
+    /// The Copy reading of Take-failure disposition rows (IE-04): under the body's Copy bound,
+    /// the scope the binder publishes them under (FunctionSummaries.summaryCopyBounds).
+    let internal summaryDispositionCopy (types: MirTypeFacts) =
+        let bound = copyBoundTypes types.Body
+        isDispositionCopyTypeUnder types.Builtins types.Definitions types.FixedArrays bound

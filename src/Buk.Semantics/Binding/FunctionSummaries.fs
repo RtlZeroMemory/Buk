@@ -1017,10 +1017,12 @@ module internal FunctionSummaries =
             (TypeDefinitions.dispositionCopyShape definitionsById fixedArrays)
             typeId
 
-    // Take-failure disposition rows are published per template and re-derived with no
-    // bound by MIR's summary verifier and the projection verifier, so a Copy-bounded
-    // parameter keeps its row here too (conservative: a row for a Copy value is inert).
-    let private summaryCopyBounds: CopyBounds<TypeId> = CopyBounds.concrete
+    /// The proven Copy bound of the package's Take-failure rows (IE-04): the Copy rows of its
+    /// function templates and conformances, the scope the HIR and MIR verifiers re-derive
+    /// the rows under (HirFacts.copyBoundTypes, MirFacts.copyBoundTypes).
+    let summaryCopyBounds (functionTemplates: seq<SemanticFunctionTemplate>) (conformances: seq<SemanticConformance>) =
+        Seq.append (functionTemplates |> Seq.collect _.Constraints) (conformances |> Seq.collect _.Constraints)
+        |> GenericBounds.copyBounds
 
     // Publication consumes solved Take facts. Declaration-dependent target matching
     // remains upstream; these maps never initiate a new conformance demand.
@@ -1031,19 +1033,21 @@ module internal FunctionSummaries =
           Builtins: BuiltinTypes
           Definitions: Map<TypeId, SemanticTypeDefinition>
           Arrays: seq<SemanticFixedArray>
+          CopyBound: CopyBounds<TypeId>
           Ceilings: Map<FunctionId, FunctionHeader>
           Analyses: Map<FunctionId * int, Set<TakeFailureDisposition> * Set<FunctionId * int>>
           Summaries: Map<FunctionId * int, Set<TakeFailureDisposition>> }
 
-    let requiredParameters builtins definitionsById fixedArrays (function': BoundFunction) =
-        let bounds = summaryCopyBounds
+    let requiredParameters builtins definitionsById fixedArrays bounds (function': BoundFunction) =
+        let required =
+            function'.Parameters
+            |> List.map (fun parameter -> parameter.Mode, parameter.Type)
+            |> OwnershipObligations.takeFailureDispositionIndices
+                (dispositionCopyUnder builtins definitionsById fixedArrays bounds)
+                function'.FailureType.IsSome
+            |> Set.ofList
 
-        function'.Parameters
-        |> List.mapi (fun index parameter -> index, parameter)
-        |> List.filter (fun (_, parameter) ->
-            function'.FailureType.IsSome
-            && parameter.Mode = Take
-            && not (dispositionCopyUnder builtins definitionsById fixedArrays bounds parameter.Type))
+        function'.Parameters |> List.indexed |> List.filter (fst >> required.Contains)
 
     let finalizeFunction (inputs: PublicationInputs) (function': BoundFunction) =
         let actualEffects = bodyEffectFacts inputs.Effects Set.empty function'.FunctionId
@@ -1066,7 +1070,7 @@ module internal FunctionSummaries =
             declaredEffects.Blocking |> Option.defaultValue actualEffects.Blocking
 
         let dispositions =
-            requiredParameters inputs.Builtins inputs.Definitions inputs.Arrays function'
+            requiredParameters inputs.Builtins inputs.Definitions inputs.Arrays inputs.CopyBound function'
             |> List.map (fun (index, parameter) ->
                 let key = function'.FunctionId, index
 
@@ -1115,33 +1119,26 @@ module internal FunctionSummaries =
         (semanticInterfaces: seq<SemanticInterface>)
         (semanticConformances: seq<SemanticConformance>)
         =
+        let requiredIndices
+            (parameterModes: PassingMode list)
+            (parameterTypes: TypeId list)
+            (failureType: TypeId option)
+            =
+            List.zip parameterModes parameterTypes
+            |> OwnershipObligations.takeFailureDispositionIndices
+                (dispositionCopyUnder inputs.Builtins inputs.Definitions inputs.Arrays inputs.CopyBound)
+                failureType.IsSome
+
         let dispositionRows
             (functionId: FunctionId)
             (parameterModes: PassingMode list)
             (parameterTypes: TypeId list)
             (failureType: TypeId option)
             =
-            if failureType.IsSome then
-                List.zip parameterModes parameterTypes
-                |> List.indexed
-                |> List.choose (fun (index, (mode, typeId)) ->
-                    if
-                        mode = Take
-                        && not (
-                            dispositionCopyUnder
-                                inputs.Builtins
-                                inputs.Definitions
-                                inputs.Arrays
-                                summaryCopyBounds
-                                typeId
-                        )
-                    then
-                        Map.tryFind (functionId, index) inputs.Summaries
-                        |> Option.map (Set.toList >> fun values -> index, values)
-                    else
-                        None)
-            else
-                []
+            requiredIndices parameterModes parameterTypes failureType
+            |> List.choose (fun index ->
+                Map.tryFind (functionId, index) inputs.Summaries
+                |> Option.map (Set.toList >> fun values -> index, values))
 
         let finalizedInterfaces =
             semanticInterfaces
@@ -1181,18 +1178,9 @@ module internal FunctionSummaries =
                                     | _ -> []
 
                             if
-                                (method'.FailureType.IsSome
-                                 && List.zip method'.ParameterModes method'.ParameterTypes
-                                    |> List.exists (fun (mode, typeId) ->
-                                        mode = Take
-                                        && not (
-                                            dispositionCopyUnder
-                                                inputs.Builtins
-                                                inputs.Definitions
-                                                inputs.Arrays
-                                                summaryCopyBounds
-                                                typeId
-                                        )))
+                                not
+                                    (requiredIndices method'.ParameterModes method'.ParameterTypes method'.FailureType)
+                                        .IsEmpty
                                 && (dispositions.IsEmpty || candidates |> List.exists ((<>) dispositions))
                             then
                                 inputs.Errors.Add(
@@ -1219,6 +1207,7 @@ module internal FunctionSummaries =
         (declarationState: DeclarationCompletion.State)
         (definitionsById: Map<TypeId, SemanticTypeDefinition>)
         (fixedArrays: seq<SemanticFixedArray>)
+        (copyBound: CopyBounds<TypeId>)
         (allBoundFunctions: BoundFunction list)
         (semanticConformances: seq<SemanticConformance>)
         =
@@ -1490,7 +1479,7 @@ module internal FunctionSummaries =
             sequence function'.Body.Statements
 
         let requiredParameters =
-            requiredParameters declarationState.Builtins definitionsById fixedArrays
+            requiredParameters declarationState.Builtins definitionsById fixedArrays copyBound
 
         let analyses =
             allBoundFunctions

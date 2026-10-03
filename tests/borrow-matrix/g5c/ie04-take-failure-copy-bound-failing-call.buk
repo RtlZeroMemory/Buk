@@ -1,0 +1,21 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// IE-04 respelling: the failure edge is a failing call, not a `fail` statement (accepted).
+module Main;
+union Bad { Value }
+func Check(ok: bool): i32 fails Bad
+{
+    if not ok { fail .Value; }
+    return 0;
+}
+func Keep[T](take x: T, ok: bool): T fails Bad requires T: Copy
+{
+    let z = Check(ok);
+    return x;
+}
+export func Main(): i32
+{
+    let a = Keep(40, true) catch { _ => 0, };
+    let b = Keep(3, false) catch { _ => 2, };
+    return a + b;
+}

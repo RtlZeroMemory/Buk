@@ -1351,12 +1351,16 @@ module Binding =
                                 exitCeilings
                                 allBoundFunctions
 
+                            let summaryCopyBound =
+                                FunctionSummaries.summaryCopyBounds functionTemplates semanticConformances
+
                             let analyses, summaries =
                                 FunctionSummaries.analyzeTake
                                     effectSummary
                                     declarationState
                                     definitionsById
                                     fixedArrays
+                                    summaryCopyBound
                                     allBoundFunctions
                                     semanticConformances
 
@@ -1367,6 +1371,7 @@ module Binding =
                                   Builtins = builtins
                                   Definitions = definitionsById
                                   Arrays = fixedArrays
+                                  CopyBound = summaryCopyBound
                                   Ceilings = exitCeilings
                                   Analyses = analyses
                                   Summaries = summaries }

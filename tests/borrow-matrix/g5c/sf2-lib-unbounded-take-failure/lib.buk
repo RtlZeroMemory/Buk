@@ -1,0 +1,7 @@
+module Lib;
+export union Bad { Value }
+export func Keep[T](take x: T, ok: bool): T fails Bad
+{
+    if not ok { fail .Value; }
+    return x;
+}

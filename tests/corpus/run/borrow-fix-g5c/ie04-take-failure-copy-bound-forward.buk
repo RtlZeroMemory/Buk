@@ -1,0 +1,23 @@
+// Twin of tests/borrow-matrix/g5c/ie04-take-failure-copy-bound-forward.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// IE-04 respelling: a Copy-bounded generic forwards its Take owner to another Copy-bounded generic's failure edge (accepted).
+module Main;
+union Bad { Value }
+func Keep[T](take x: T, ok: bool): T fails Bad requires T: Copy
+{
+    if not ok { fail .Value; }
+    return x;
+}
+func Outer[U](take u: U, ok: bool): U fails Bad requires U: Copy
+{
+    let v = Keep(u, ok);
+    return v;
+}
+export func Main(): i32
+{
+    let a = Outer(40, true) catch { _ => 0, };
+    let b = Outer(7, false) catch { _ => 2, };
+    return a + b;
+}

@@ -513,6 +513,29 @@ module OwnershipObligations =
             | true, obligation -> obligation
             | _ -> UnknownObligation
 
+    // The one rule for which parameters of a fallible signature carry a Take-failure
+    // disposition row (IE-04, decision GC4): a Take whose type is not Copy under the
+    // declaration's proven Copy bound. `isDispositionCopy` closes over that bound, so a
+    // `requires T: Copy` parameter has no row: its value needs no disposition on a failure
+    // edge. The binder publishes the rows; the HIR, MIR and projection verifiers re-derive
+    // them; every owner asks this predicate with the same scope bound (the Copy rows of
+    // the function templates and conformances in scope).
+    let takeFailureDispositionIndices
+        (isDispositionCopy: 'typeId -> bool)
+        fallible
+        (parameters: (PassingMode * 'typeId) list)
+        =
+        if fallible then
+            parameters
+            |> List.indexed
+            |> List.choose (fun (index, (mode, typeId)) ->
+                if mode = Take && not (isDispositionCopy typeId) then
+                    Some index
+                else
+                    None)
+        else
+            []
+
     // Seed external entries from initial, then replace analyzed entries with direct facts.
     // Reverse dependencies include both sides of deferred invocation pairs; normalize
     // their identities through the caller's application-to-template mapping.

@@ -1,0 +1,11 @@
+module Lib;
+export union Bad { Value }
+export struct Cell[T] requires T: Copy
+{
+    Value: T;
+    export func Swap(self, take v: T, ok: bool): T fails Bad
+    {
+        if not ok { fail .Value; }
+        return v;
+    }
+}

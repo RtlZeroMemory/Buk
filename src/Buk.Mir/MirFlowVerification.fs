@@ -615,9 +615,6 @@ module internal MirFlowVerification =
 
         let importedCleanup = MirFacts.importedCleanup builtins importedFunctionsById
 
-        let dispositionCopy typeId =
-            MirFacts.summaryDispositionCopy builtins typeDefinitions fixedArrays typeId
-
         let isMustDrop typeId =
             MirFacts.requiresCleanup builtins boundaryTypes typeId
 
@@ -686,8 +683,8 @@ module internal MirFlowVerification =
         // whose release is not a storage reclaim. Storage owners are reclaimed at the
         // store (the adjacent MirStorageReclaim checked below).
         // An overwrite's Copy proof is the checked context's own (a template's `T: Copy`
-        // bound holds in every instantiation); the Take-failure policy below keeps the
-        // summary reading (IE-04).
+        // bound holds in every instantiation); so is a Take owner's on a failure edge, the
+        // bound its published disposition rows are derived under (IE-04).
         let contextualCopy typeId =
             isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays context.Retirement.CopyBound typeId
 
@@ -2589,7 +2586,7 @@ module internal MirFlowVerification =
                                      && (isMustDrop parameter.Type
                                          || (failureEdge
                                              && function'.FailureType.IsSome
-                                             && not (dispositionCopy parameter.Type)))
+                                             && not (contextualCopy parameter.Type)))
                                      && not (resolvedByCopyOnlyCase facts parameter.LocalId)
                                      && available.Contains parameter.LocalId))
                                 || hasLocalOwner)

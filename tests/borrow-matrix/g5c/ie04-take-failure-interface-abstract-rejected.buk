@@ -1,0 +1,24 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM174
+// IE-04 boundary: an interface method's rows are its abstract contract; `Self.Item` is not
+// Copy there, so a Copy-bounded conformance cannot supply the one verified disposition (SEM174).
+module Main;
+union Bad { Value }
+interface Keeper { type Item; func Keep(self, take v: Self.Item, ok: bool): Self.Item fails Bad; }
+struct Holder[T] { Value: T; }
+conform[T] Holder[T] to Keeper requires T: Copy
+{
+    type Item = T;
+    func Keep(self, take v: T, ok: bool): T fails Bad
+    {
+        if not ok { fail .Value; }
+        return v;
+    }
+}
+export func Main(): i32
+{
+    let h = Holder { Value: 1 };
+    let a = h.Keep(40, true) catch { _ => 0, };
+    let b = h.Keep(5, false) catch { _ => 2, };
+    return a + b;
+}

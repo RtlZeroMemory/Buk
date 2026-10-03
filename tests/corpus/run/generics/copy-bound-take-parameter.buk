@@ -1,7 +1,7 @@
 // corpus: run
 // deps: Std.Kernel
 // BORROW-OWNERS-005: a Take parameter of a Copy-bounded type instantiates with a
-// Copy argument (its failure-disposition summary stays conservative, unbounded).
+// Copy argument (as a Copy value it has no failure-disposition row, IE-04).
 module Main;
 func Keep[T](take x: T): T requires T: Copy { return x; }
 export func Main(): i32 { return Keep(42); }

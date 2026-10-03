@@ -1,0 +1,6 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM174
+// IE-04 source-free boundary: the unbounded library generic still needs a disposition (SEM174).
+module Main;
+import Lib.{Bad, Keep};
+export func Main(): i32 { return Keep(42, true) catch { _ => 0, }; }

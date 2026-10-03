@@ -756,6 +756,21 @@ module internal ProjectionTypeIndex =
             shape
             root
 
+    /// The proven Copy bound of projected constraint rows (decision GC4): the subjects of the
+    /// builtin Copy predicate rows with no arguments. The capsule and index verifiers build
+    /// their bounds here, the projected counterpart of GenericBounds.copyBounds.
+    let isProjectedCopyRow (constraint': ConstraintContract) =
+        BuiltinPredicateIdentity.tryParseStableKey (StableKey.value constraint'.InterfaceKey) = Some
+            BuiltinPredicateIdentity.Copy
+        && constraint'.ArgumentTypeKeys.IsEmpty
+
+    let projectedCopyBound (constraints: ConstraintContract seq) =
+        constraints
+        |> Seq.filter isProjectedCopyRow
+        |> Seq.map _.SubjectTypeKey
+        |> Set.ofSeq
+        |> CopyBounds.proven
+
     // `copyBound` holds the generic parameter keys a `requires T: Copy` row proves Copy
     // (decision GC4); any other generic parameter has no shape and is not Copy.
     // Staged: applying the index and bound builds the lookup tables once, and the returned

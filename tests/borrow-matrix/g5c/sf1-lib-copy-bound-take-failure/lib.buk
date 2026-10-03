@@ -1,0 +1,13 @@
+module Lib;
+export union Bad { Value }
+export struct Pair[T] { A: T; B: T; }
+export func Keep[T](take x: T, ok: bool): T fails Bad requires T: Copy
+{
+    if not ok { fail .Value; }
+    return x;
+}
+export func First[T](take p: Pair[T], ok: bool): T fails Bad requires T: Copy
+{
+    if not ok { fail .Value; }
+    return p.A;
+}

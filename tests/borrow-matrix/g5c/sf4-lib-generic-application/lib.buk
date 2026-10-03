@@ -1,0 +1,11 @@
+module Lib;
+export union Back[T] { Value(T) }
+export func Give[T](take x: T, ok: bool): T fails Back[T]
+{
+    if not ok { fail Back[T].Value(take x); }
+    return x;
+}
+export func Outer[U](take u: U, ok: bool): U fails Back[U] requires U: Copy
+{
+    return Give(u, ok);
+}

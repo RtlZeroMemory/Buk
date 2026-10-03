@@ -1,0 +1,16 @@
+// Twin of tests/borrow-matrix/g5c/ie04-take-failure-unbounded-rejected.buk.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174
+// IE-04 boundary: without `T: Copy` the Take owner on the failure edge still needs a disposition (SEM174).
+module Main;
+union Bad { Value }
+func Keep[T](take x: T, ok: bool): T fails Bad
+{
+    if not ok { fail .Value; }
+    return x;
+}
+export func Main(): i32
+{
+    return Keep(42, true) catch { _ => 0, };
+}

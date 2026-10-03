@@ -1,0 +1,23 @@
+// Twin of tests/borrow-matrix/g5c/ie04-take-failure-copy-bound-member.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// IE-04 respelling: a member relies on its type's `requires T: Copy` bound (GC5) on a failure edge (accepted).
+module Main;
+union Bad { Value }
+struct Cell[T] requires T: Copy
+{
+    Value: T;
+    func Swap(self, take v: T, ok: bool): T fails Bad
+    {
+        if not ok { fail .Value; }
+        return v;
+    }
+}
+export func Main(): i32
+{
+    let cell = Cell { Value: 1 };
+    let a = cell.Swap(40, true) catch { _ => 0, };
+    let b = cell.Swap(5, false) catch { _ => 2, };
+    return a + b;
+}

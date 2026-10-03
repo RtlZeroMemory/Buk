@@ -114,19 +114,17 @@ type OwnershipDefinitionGateTests() =
             (fun file -> file <> "src/Buk.Semantics/SemanticModel.fs")
             [ "src/Buk.Mir/BorrowIssue.fs", 1
               "src/Buk.Mir/MirCleanupVerification.fs", 1
-              "src/Buk.Mir/MirFacts.fs", 2
+              "src/Buk.Mir/MirFacts.fs", 1
               "src/Buk.Mir/MirMaterialization.fs", 1
-              "src/Buk.Semantics/Binding/FunctionSummaries.fs", 1
               "src/Buk.Semantics/Hir/HirAuthority.fs", 1
-              "src/Buk.Semantics/Hir/HirCallContracts.fs", 5
               "src/Buk.Semantics/Hir/HirOwnershipVerification.fs", 4
               "src/Buk.Semantics/Hir/HirTypes.fs", 4
               "src/Buk.Semantics/Projection/ProjectionDeclarations.fs", 1
-              "src/Buk.Semantics/Projection/ProjectionGenericVerify.fs", 1
-              "src/Buk.Semantics/Projection/ProjectionIndexVerify.fs", 1 ]
+              "src/Buk.Semantics/Projection/ProjectionGenericVerify.fs", 1 ]
 
     // CopyBounds.proven is built only by the admission owners: GenericBounds (binder, HIR
-    // and MIR constraint rows) and the capsule verifier's Copy rows.
+    // and MIR constraint rows) and the projection verifiers' Copy rows
+    // (ProjectionTypeIndex.projectedCopyBound).
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``CopyBounds proven is built only by the admission owners``() =
         gate
@@ -134,4 +132,4 @@ type OwnershipDefinitionGateTests() =
             @"\bCopyBounds\.proven\b"
             (fun _ -> true)
             [ "src/Buk.Semantics/SemanticModel.fs", 2
-              "src/Buk.Semantics/Projection/ProjectionGenericVerify.fs", 1 ]
+              "src/Buk.Semantics/Projection/ProjectionTypeIndex.fs", 1 ]

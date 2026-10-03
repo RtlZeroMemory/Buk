@@ -2228,8 +2228,7 @@ module internal MirContracts =
         let substituteType = substituteWithCatalog checkWork dispatch.Substitution
         let directTakeDisposition = directTakeDisposition types
 
-        let dispositionCopy typeId =
-            summaryDispositionCopy builtins typeDefinitions fixedArrays typeId
+        let dispositionCopy = summaryDispositionCopy types
 
         let validBoundaryPath = validBoundaryPath boundaryTypes
         let validBoundaryDescriptor = validBoundaryDescriptor boundaryTypes
@@ -2805,16 +2804,10 @@ module internal MirContracts =
                             || method'.ParameterRoles.Length <> method'.ParameterTypes.Length
                             || method'.ParameterModes.Length <> method'.ParameterTypes.Length
                             || (let required =
-                                    if method'.FailureType.IsSome then
-                                        List.zip method'.ParameterModes method'.ParameterTypes
-                                        |> List.indexed
-                                        |> List.choose (fun (index, (mode, typeId)) ->
-                                            if mode = Take && not (dispositionCopy typeId) then
-                                                Some index
-                                            else
-                                                None)
-                                    else
-                                        []
+                                    List.zip method'.ParameterModes method'.ParameterTypes
+                                    |> OwnershipObligations.takeFailureDispositionIndices
+                                        dispositionCopy
+                                        method'.FailureType.IsSome
 
                                 method'.TakeFailureDispositions |> List.map fst <> required
                                 || method'.TakeFailureDispositions

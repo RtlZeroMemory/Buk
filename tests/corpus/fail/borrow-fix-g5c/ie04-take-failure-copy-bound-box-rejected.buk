@@ -1,0 +1,13 @@
+// Twin of tests/borrow-matrix/g5c/ie04-take-failure-copy-bound-box-rejected.buk.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM174
+// IE-04 boundary: a Box of a Copy-bounded parameter is not Copy; its failure edge still needs a disposition (SEM174).
+module Main;
+union Bad { Value }
+func Open[T](take b: Box[T], ok: bool): i32 fails Bad requires T: Copy
+{
+    if not ok { fail .Value; }
+    return 42;
+}
+export func Main(): i32 { return 42; }

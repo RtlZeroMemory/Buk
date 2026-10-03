@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// IE-04 source-free: a library's Copy-bounded generic Take on a failure edge publishes no row, and the consumer admits the .bki (accepted).
+module Main;
+import Lib.{Bad, Pair, Keep, First};
+export func Main(): i32
+{
+    let a = Keep(30, true) catch { _ => 0, };
+    let b = Keep(3, false) catch { _ => 2, };
+    let c = First(Pair { A: 10, B: 1 }, true) catch { _ => 0, };
+    let d = First(Pair { A: 9, B: 1 }, false) catch { _ => 0, };
+    return a + b + c + d;
+}

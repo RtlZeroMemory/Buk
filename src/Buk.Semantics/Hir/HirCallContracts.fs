@@ -69,8 +69,27 @@ module internal HirCallContracts =
         )
         functionId
         =
-        let dispositionCopy =
-            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
+        // An application keeps the template rows its substituted parameters still need under
+        // the program's Copy bound (IE-04), the scope its rows are verified under. Only a
+        // template with rows pays for the bound.
+        let applicationRows (parameters: HirParameter list) rows =
+            if List.isEmpty rows then
+                rows
+            else
+                let required =
+                    parameters
+                    |> List.map (fun parameter -> parameter.Mode, parameter.Type)
+                    |> OwnershipObligations.takeFailureDispositionIndices
+                        (HirTypes.dispositionCopyUnderWithFacts (
+                            builtins,
+                            fixedArrays,
+                            typeDefinitions,
+                            HirFacts.copyBoundTypes program
+                        ))
+                        true
+                    |> Set.ofList
+
+                rows |> List.filter (fst >> required.Contains)
 
         let substitute =
             HirTypes.substituteWithFacts (
@@ -118,11 +137,7 @@ module internal HirCallContracts =
                                 Parameters = parameters
                                 TakeFailureDispositions =
                                     template.Body.TakeFailureDispositions
-                                    |> List.filter (fun (index, _) ->
-                                        parameters
-                                        |> List.tryItem index
-                                        |> Option.exists (fun parameter ->
-                                            parameter.Mode = Take && not (dispositionCopy parameter.Type)))
+                                    |> applicationRows parameters
                                     |> List.map (fun (index, dispositions) ->
                                         index,
                                         dispositions
@@ -2068,23 +2083,30 @@ module internal HirCallContracts =
 
             sequence body.Statements
 
-        let dispositionCopy =
-            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
-
         let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
+
+        // The published row set (IE-04): under the program's Copy bound, as the binder.
+        let rowDispositionCopy =
+            HirTypes.dispositionCopyUnderWithFacts (
+                builtins,
+                fixedArrays,
+                typeDefinitions,
+                HirFacts.copyBoundTypes program
+            )
+
+        let requiredDispositionIndices (body: HirBody) =
+            body.Parameters
+            |> List.map (fun parameter -> parameter.Mode, parameter.Type)
+            |> OwnershipObligations.takeFailureDispositionIndices
+                rowDispositionCopy
+                (body.FailureType.IsSome && not (body.FailureType |> Option.exists isBox))
 
         let dispositionAnalyses =
             dispositionBodies
             |> Map.toList
             |> List.collect (fun (functionId, body) ->
-                body.Parameters
-                |> List.mapi (fun index parameter -> index, parameter)
-                |> List.filter (fun (_, parameter) ->
-                    body.FailureType.IsSome
-                    && not (body.FailureType |> Option.exists isBox)
-                    && parameter.Mode = Take
-                    && not (dispositionCopy parameter.Type))
-                |> List.map (fun (index, parameter) -> (functionId, index), analyzeDisposition body parameter))
+                requiredDispositionIndices body
+                |> List.map (fun index -> (functionId, index), analyzeDisposition body body.Parameters[index]))
             |> Map.ofList
 
         let dispositionOwnerTypes =
@@ -2136,40 +2158,26 @@ module internal HirCallContracts =
                 initialDispositionSummaries
                 dispositionAnalyses
 
-        let dispositionCopy =
-            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
-
-        let isBox = HirTypes.isBoxWithFacts (typeDefinitions)
-
         let invalidTakeFailureDispositions =
             dispositionBodies
             |> Map.exists (fun functionId body ->
                 let expected =
-                    body.Parameters
-                    |> List.mapi (fun index parameter -> index, parameter)
-                    |> List.choose (fun (index, parameter) ->
-                        if
-                            body.FailureType.IsSome
-                            && not (body.FailureType |> Option.exists isBox)
-                            && parameter.Mode = Take
-                            && not (dispositionCopy parameter.Type)
-                        then
-                            let key = functionId, index
+                    requiredDispositionIndices body
+                    |> List.map (fun index ->
+                        let key = functionId, index
 
-                            let values =
-                                match Map.tryFind key dispositionAnalyses with
-                                | Some(_, dependencies) when
-                                    dependencies
-                                    |> Set.forall (fun dependency ->
-                                        Map.tryFind dependency verifiedDispositionSummaries
-                                        |> Option.exists (Set.isEmpty >> not))
-                                    ->
-                                    Map.tryFind key verifiedDispositionSummaries |> Option.defaultValue Set.empty
-                                | _ -> Set.empty
+                        let values =
+                            match Map.tryFind key dispositionAnalyses with
+                            | Some(_, dependencies) when
+                                dependencies
+                                |> Set.forall (fun dependency ->
+                                    Map.tryFind dependency verifiedDispositionSummaries
+                                    |> Option.exists (Set.isEmpty >> not))
+                                ->
+                                Map.tryFind key verifiedDispositionSummaries |> Option.defaultValue Set.empty
+                            | _ -> Set.empty
 
-                            Some(index, values |> Set.toList)
-                        else
-                            None)
+                        index, values |> Set.toList)
 
                 expected <> body.TakeFailureDispositions
                 || expected |> List.exists (snd >> List.isEmpty))
@@ -2519,8 +2527,14 @@ module internal HirCallContracts =
                 typeDefinitions
             )
 
+        // Rows are re-derived under the program's Copy bound, as the binder (IE-04).
         let dispositionCopy =
-            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
+            HirTypes.dispositionCopyUnderWithFacts (
+                builtins,
+                fixedArrays,
+                typeDefinitions,
+                HirFacts.copyBoundTypes program
+            )
 
         let effectBodySafe =
             effectBodySafeWithFacts (
@@ -2853,16 +2867,10 @@ module internal HirCallContracts =
                             || method'.ParameterRoles.Length <> method'.ParameterTypes.Length
                             || method'.ParameterModes.Length <> method'.ParameterTypes.Length
                             || (let required =
-                                    if method'.FailureType.IsSome then
-                                        List.zip method'.ParameterModes method'.ParameterTypes
-                                        |> List.indexed
-                                        |> List.choose (fun (index, (mode, typeId)) ->
-                                            if mode = Take && not (dispositionCopy typeId) then
-                                                Some index
-                                            else
-                                                None)
-                                    else
-                                        []
+                                    List.zip method'.ParameterModes method'.ParameterTypes
+                                    |> OwnershipObligations.takeFailureDispositionIndices
+                                        dispositionCopy
+                                        method'.FailureType.IsSome
 
                                 method'.TakeFailureDispositions |> List.map fst <> required
                                 || method'.TakeFailureDispositions
@@ -4265,8 +4273,14 @@ module internal HirCallContracts =
                 typeDefinitions
             )
 
+        // Rows are re-derived under the program's Copy bound, as the binder (IE-04).
         let dispositionCopy =
-            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, CopyBounds.concrete)
+            HirTypes.dispositionCopyUnderWithFacts (
+                builtins,
+                fixedArrays,
+                typeDefinitions,
+                HirFacts.copyBoundTypes program
+            )
 
         let importedCleanup = importedCleanupWithFacts (builtins, importedFunctionsById)
 
@@ -4305,16 +4319,8 @@ module internal HirCallContracts =
                         | None -> false
 
                 let requiredIndices =
-                    if import.FailureType.IsSome then
-                        List.zip import.ParameterModes import.ParameterTypes
-                        |> List.indexed
-                        |> List.choose (fun (index, (mode, typeId)) ->
-                            if mode = Take && not (dispositionCopy typeId) then
-                                Some index
-                            else
-                                None)
-                    else
-                        []
+                    List.zip import.ParameterModes import.ParameterTypes
+                    |> OwnershipObligations.takeFailureDispositionIndices dispositionCopy import.FailureType.IsSome
 
                 import.Name <> ""
                 && validFfiProvenance

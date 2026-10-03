@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// IE-04 source-free: a member relying on its type's Copy bound (GC5) publishes no row (accepted).
+module Main;
+import Lib.{Bad, Cell};
+export func Main(): i32
+{
+    let cell = Cell { Value: 1 };
+    let a = cell.Swap(40, true) catch { _ => 0, };
+    let b = cell.Swap(5, false) catch { _ => 2, };
+    return a + b;
+}

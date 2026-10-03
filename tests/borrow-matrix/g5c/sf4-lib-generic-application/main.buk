@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// IE-04 source-free: a Copy-bounded library generic instantiating an unbounded one with a Transferred row (accepted).
+module Main;
+import Lib.{Back, Outer};
+export func Main(): i32
+{
+    let a = Outer(40, true) catch { _ => 0, };
+    let b = Outer(2, false) catch { .Value(v) => v, };
+    return a + b;
+}

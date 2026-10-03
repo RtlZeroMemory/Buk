@@ -29,8 +29,7 @@ module internal MirCallContracts =
         let effectiveFunctions = input.EffectiveFunctions
         let signatures = input.Signatures
 
-        let dispositionCopy typeId =
-            MirFacts.summaryDispositionCopy builtins typeDefinitions fixedArrays typeId
+        let dispositionCopy = MirFacts.summaryDispositionCopy input
 
         let importedCleanup = MirFacts.importedCleanup builtins importedFunctionsById
 
@@ -516,18 +515,19 @@ module internal MirCallContracts =
                     Set.union dispositions nextDispositions, Set.union dependencies nextDependencies)
                 (Set.empty, Set.empty)
 
+        let requiredDispositionIndices (function': MirFunction) =
+            function'.Parameters
+            |> List.map (fun parameter -> parameter.Mode, parameter.Type)
+            |> OwnershipObligations.takeFailureDispositionIndices
+                dispositionCopy
+                (function'.FailureType.IsSome && not (invalidDispositionFailureType function'))
+
         let takeDispositionAnalyses =
             effectiveFunctions
             |> List.collect (fun function' ->
-                function'.Parameters
-                |> List.mapi (fun index parameter -> index, parameter)
-                |> List.filter (fun (_, parameter) ->
-                    function'.FailureType.IsSome
-                    && not (invalidDispositionFailureType function')
-                    && parameter.Mode = Take
-                    && not (dispositionCopy parameter.Type))
-                |> List.map (fun (index, parameter) ->
-                    (function'.FunctionId, index), analyzeTakeDisposition function' parameter))
+                requiredDispositionIndices function'
+                |> List.map (fun index ->
+                    (function'.FunctionId, index), analyzeTakeDisposition function' function'.Parameters[index]))
             |> Map.ofList
 
         let dispositionOwnerTypes =
@@ -560,16 +560,8 @@ module internal MirCallContracts =
                 body.ImportedFunctions
                 |> List.exists (fun import ->
                     let requiredIndices =
-                        if import.FailureType.IsSome then
-                            List.zip import.ParameterModes import.ParameterTypes
-                            |> List.indexed
-                            |> List.choose (fun (index, (mode, typeId)) ->
-                                if mode = Take && not (dispositionCopy typeId) then
-                                    Some index
-                                else
-                                    None)
-                        else
-                            []
+                        List.zip import.ParameterModes import.ParameterTypes
+                        |> OwnershipObligations.takeFailureDispositionIndices dispositionCopy import.FailureType.IsSome
 
                     let invalid =
                         (import.TakeFailureDispositions |> List.map fst) <> requiredIndices
@@ -600,31 +592,22 @@ module internal MirCallContracts =
             || (effectiveFunctions
                 |> List.exists (fun function' ->
                     let expected =
-                        function'.Parameters
-                        |> List.mapi (fun index parameter -> index, parameter)
-                        |> List.choose (fun (index, parameter) ->
-                            if
-                                function'.FailureType.IsSome
-                                && not (invalidDispositionFailureType function')
-                                && parameter.Mode = Take
-                                && not (dispositionCopy parameter.Type)
-                            then
-                                let key = function'.FunctionId, index
+                        requiredDispositionIndices function'
+                        |> List.map (fun index ->
+                            let key = function'.FunctionId, index
 
-                                let values =
-                                    match Map.tryFind key takeDispositionAnalyses with
-                                    | Some(_, dependencies) when
-                                        dependencies
-                                        |> Set.forall (fun dependency ->
-                                            Map.tryFind dependency verifiedTakeDispositions
-                                            |> Option.exists (Set.isEmpty >> not))
-                                        ->
-                                        Map.tryFind key verifiedTakeDispositions |> Option.defaultValue Set.empty
-                                    | _ -> Set.empty
+                            let values =
+                                match Map.tryFind key takeDispositionAnalyses with
+                                | Some(_, dependencies) when
+                                    dependencies
+                                    |> Set.forall (fun dependency ->
+                                        Map.tryFind dependency verifiedTakeDispositions
+                                        |> Option.exists (Set.isEmpty >> not))
+                                    ->
+                                    Map.tryFind key verifiedTakeDispositions |> Option.defaultValue Set.empty
+                                | _ -> Set.empty
 
-                                Some(index, values |> Set.toList)
-                            else
-                                None)
+                            index, values |> Set.toList)
 
                     if expected |> List.exists (snd >> List.isEmpty) then
                         true

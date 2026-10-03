@@ -1484,8 +1484,20 @@ module internal ProjectionIndexVerify =
             |> List.map (fun (value: FixedArrayContract) -> value.TypeKey, value)
             |> Map.ofList
 
+        // Take-failure rows are re-derived under the Copy rows of the index's functions and
+        // conformances, the scope the binder publishes them under (IE-04).
         let dispositionCopy =
-            projectedDispositionCopyUnder declarations typeApplications fixedArrays CopyBounds.concrete
+            (declarations
+             |> List.collect (fun declaration ->
+                 match declaration.Shape with
+                 | FunctionDeclaration function' -> function'.Constraints
+                 | TypeDeclaration _
+                 | TypeAliasDeclaration _
+                 | InterfaceDeclaration _
+                 | ConstantDeclaration _ -> []))
+            @ (conformances |> List.collect _.Constraints)
+            |> projectedCopyBound
+            |> projectedDispositionCopyUnder declarations typeApplications fixedArrays
 
         let constructorParameterArities =
             declarations |> List.collect _.ConstructorParameters |> Map.ofList
@@ -1859,12 +1871,8 @@ module internal ProjectionIndexVerify =
             =
             let takeIndices =
                 parameters
-                |> List.indexed
-                |> List.choose (fun (index, parameter) ->
-                    if parameter.Mode = Take && not (dispositionCopy parameter.TypeKey) then
-                        Some index
-                    else
-                        None)
+                |> List.map (fun parameter -> parameter.Mode, parameter.TypeKey)
+                |> OwnershipObligations.takeFailureDispositionIndices dispositionCopy failureType.IsSome
 
             let validDisposition parameterType =
                 validDispositionCategory
@@ -1899,10 +1907,7 @@ module internal ProjectionIndexVerify =
                     declaration.GenericCapsule.IsSome
                     parameterType
 
-            (if failureType.IsSome then
-                 rows |> List.map fst = takeIndices
-             else
-                 rows.IsEmpty)
+            rows |> List.map fst = takeIndices
             && rows = (rows |> List.distinct |> List.sort)
             && (rows
                 |> List.forall (fun (index, dispositions) ->

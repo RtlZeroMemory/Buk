@@ -145,6 +145,14 @@ module internal ProjectionGenericVerify =
 
         let allConformances = (conformances @ capsule.PrivateConformances)
 
+        // Take-failure rows are re-derived under the Copy rows of the capsule's definitions
+        // and conformances, the scope the binder publishes them under (IE-04).
+        let rowDispositionCopy =
+            (capsule.Definitions |> List.collect _.Constraints)
+            @ (allConformances |> List.collect _.Constraints)
+            |> projectedCopyBound
+            |> projectedDispositionCopyUnder allDeclarations allTypeApplications allFixedArrays
+
         let duplicate key values =
             values |> List.countBy key |> List.exists (fun (_, count) -> count <> 1)
 
@@ -1071,19 +1079,12 @@ module internal ProjectionGenericVerify =
 
             let takeIndices =
                 definition.Parameters
-                |> List.indexed
-                |> List.choose (fun (index, parameter) ->
-                    if parameter.Mode = Take && not (dispositionCopy parameter.TypeKey) then
-                        Some index
-                    else
-                        None)
+                |> List.map (fun parameter -> parameter.Mode, parameter.TypeKey)
+                |> OwnershipObligations.takeFailureDispositionIndices rowDispositionCopy definition.FailureType.IsSome
 
             let rows = definition.TakeFailureDispositions
 
-            (if definition.FailureType.IsSome then
-                 rows |> List.map fst <> takeIndices
-             else
-                 not rows.IsEmpty)
+            rows |> List.map fst <> takeIndices
             || rows <> (rows |> List.distinct |> List.sort)
             || (rows
                 |> List.exists (fun (index, dispositions) ->
@@ -1401,18 +1402,12 @@ module internal ProjectionGenericVerify =
         // Copy argument, or with a parameter a Copy row of the capsule itself bounds
         // (decision GC4); a forged row that attaches the bound to a non-Copy argument is refused.
         let invalidCopyBoundApplications =
-            let isCopyRow (constraint': ConstraintContract) =
-                BuiltinPredicateIdentity.tryParseStableKey (StableKey.value constraint'.InterfaceKey) = Some
-                    BuiltinPredicateIdentity.Copy
-                && constraint'.ArgumentTypeKeys.IsEmpty
+            let isCopyRow = isProjectedCopyRow
 
             let capsuleCopyBound =
                 (capsule.Definitions |> List.collect _.Constraints)
                 @ (capsule.PrivateConformances |> List.collect _.Constraints)
-                |> List.filter isCopyRow
-                |> List.map _.SubjectTypeKey
-                |> Set.ofList
-                |> CopyBounds.proven
+                |> projectedCopyBound
 
             let copies =
                 projectedDispositionCopyUnder allDeclarations allTypeApplications allFixedArrays capsuleCopyBound
