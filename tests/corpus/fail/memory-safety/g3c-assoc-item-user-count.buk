@@ -1,0 +1,28 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM095
+// Twin of tests/borrow-matrix/g3c/assoc-item-user-count.buk.
+// BF-G3 (BORROW-FIX-G3C) ruling B: counting the items of an unbounded I discards each Item (main: internal MIR055).
+module Main;
+import Std.Kernel.{Iterator};
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }
+struct Gen
+{
+    Remaining: i32;
+    func Next(change self): Option[Handle]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Handle { Value: self.Remaining });
+    }
+}
+conform Gen to Iterator;func CountAll[I](change it: I): i32 requires I: Iterator
+{
+    var n = 0;
+    loop
+    {
+        let next = await I.Next(change it) catch { _ => panic, };
+        if next is .Some(x) { n = n + 1; } else { return n; }
+    }
+}
+export func Main(): i32 { var g = Gen { Remaining: 3 }; return await CountAll(change g) + 39; }

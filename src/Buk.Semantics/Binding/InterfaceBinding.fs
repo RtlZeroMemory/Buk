@@ -26,6 +26,9 @@ module internal InterfaceBinding =
             { Headers: Map<InterfaceId, InterfaceHeader>
               Drafts: ResizeArray<SemanticInterface<AssociatedConstantDefault>>
               mutable ById: Map<InterfaceId, SemanticInterface<AssociatedConstantDefault>>
+              // Self, the parameters and the associated slots of every known interface: the
+              // type parameters an interface's own scope fixes (decision BF-G3, ruling A).
+              mutable OwnerTypeIds: Set<TypeId>
               Results: Dictionary<InterfaceId, Result<SemanticInterface<AssociatedConstantDefault>, Diagnostic list>>
               Active: HashSet<InterfaceId>
               InProgressAssociated: Dictionary<InterfaceId, (string * TypeId * TypeId option) list> }
@@ -45,6 +48,15 @@ module internal InterfaceBinding =
           AssociatedRelations = interface'.AssociatedRelations
           Methods = interface'.Methods }
 
+    // The type parameters an interface fixes for its own scope (its default templates and slot
+    // signatures): Self, the interface parameters and the associated type and constructor slots.
+    let private ownerTypeIdsOf (interface': SemanticInterface<'Constant>) =
+        interface'.SelfTypeId
+        :: (interface'.Parameters |> List.map _.TypeId)
+        @ (interface'.AssociatedTypes |> List.map (fun (_, typeId, _) -> typeId))
+        @ (interface'.AssociatedConstructors
+           |> List.map (fun (_, parameter, _) -> parameter.TypeId))
+
     let create (importedInterfaces: SemanticInterface list) (uniqueInterfaceHeaders: InterfaceHeader list) =
         let drafts =
             importedInterfaces
@@ -62,6 +74,7 @@ module internal InterfaceBinding =
             |> Map.ofList
           Drafts = drafts
           ById = drafts |> Seq.map (fun draft -> draft.InterfaceId, draft) |> Map.ofSeq
+          OwnerTypeIds = drafts |> Seq.collect ownerTypeIdsOf |> Set.ofSeq
           Results = Dictionary<InterfaceId, Result<SemanticInterface<AssociatedConstantDefault>, Diagnostic list>>()
           Active = HashSet<InterfaceId>()
           InProgressAssociated = Dictionary<InterfaceId, (string * TypeId * TypeId option) list>() }
@@ -90,6 +103,7 @@ module internal InterfaceBinding =
             state.Drafts.Add draft
             TypeNormalization.registerInterface normalization draft
             state.ById <- Map.add header.InterfaceId draft state.ById
+            state.OwnerTypeIds <- Set.union state.OwnerTypeIds (Set.ofList (ownerTypeIdsOf draft))
         | Error _ -> ()
 
         state.Results.Add(header.InterfaceId, result)
@@ -117,6 +131,11 @@ module internal InterfaceBinding =
 
     let definitions state = state.ById
     let headers state = state.Headers
+
+    /// Whether a type parameter is one an interface fixes for its own scope (Self, an interface
+    /// parameter or an associated slot): the conformance supplies it, so a default template
+    /// treats it as permitted to carry a cleanup obligation (decision BF-G3, ruling A).
+    let isOwnerTypeId state typeId = Set.contains typeId state.OwnerTypeIds
 
     /// The source name of a completed or declared interface, for diagnostics.
     let tryName state interfaceId =

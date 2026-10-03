@@ -1,0 +1,28 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// BF-G3 (BORROW-FIX-G3C) ruling B: an iterator of plain items stays accepted through an unbounded I.
+module Main;
+import Std.Kernel.{Iterator};
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } }
+struct Gen
+{
+    Remaining: i32;
+    func Next(change self): Option[Handle]
+    {
+        if self.Remaining <= 0 { return .None; }
+        self.Remaining = self.Remaining - 1;
+        return .Some(Handle { Value: self.Remaining });
+    }
+}
+conform Gen to Iterator;struct Count3 { Remaining: i32; func Next(change self): Option[i32] { if self.Remaining <= 0 { return .None; } self.Remaining = self.Remaining - 1; return .Some(1); } }
+conform Count3 to Iterator;
+func CountAll[I](change it: I): i32 requires I: Iterator
+{
+    var n = 0;
+    loop
+    {
+        let next = await I.Next(change it) catch { _ => panic, };
+        if next is .Some(x) { n = n + 1; } else { return n; }
+    }
+}
+export func Main(): i32 { var c = Count3 { Remaining: 3 }; return await CountAll(change c) + 39; }
