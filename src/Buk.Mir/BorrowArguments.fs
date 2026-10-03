@@ -267,9 +267,9 @@ module internal BorrowArguments =
                 | MirOpaquePack(_, nested)
                 | MirErasedPack(_, _, nested)
                 | MirFixedArrayRepeat(nested, _) -> created nested
-                | MirProduct(_, fields) -> fields |> List.collect (snd >> created)
+                | MirProduct(_, fields) -> fields |> List.collect (snd >> component')
                 | MirFixedArrayValue items
-                | MirSumCase(_, _, items) -> items |> List.collect created
+                | MirSumCase(_, _, items) -> items |> List.collect component'
                 | MirLoadLocal local when isTemporary context local ->
                     temporaryValue context followed local
                     |> Option.map created
@@ -307,6 +307,17 @@ module internal BorrowArguments =
                         ->
                         resultBorrows context call @ (nestedArguments |> List.collect created)
                     | _ -> captured value
+
+        // A write token an aggregate reads in place out of a held field is an exclusive
+        // reborrow of that field for as long as the aggregate lives (OD2b, G4B2B3), so a
+        // sibling argument of the same call cannot reach the token beside it.
+        and component' (value: MirValue) =
+            if lendsHeldWriteToken typeDefinitions value then
+                context.Place [] value
+                |> Option.map (fun source -> [ source, ExclusiveAuthority ])
+                |> Option.defaultWith (fun () -> created value)
+            else
+                created value
 
         created argument |> List.map (fact index true false)
 

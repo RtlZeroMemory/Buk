@@ -1076,6 +1076,19 @@ module internal BorrowIssue =
         for path, component' in heldTokenComponents context.Origins carrierPath value do
             issueHeldTokenReborrow context afterPoint storedIn path component'
 
+    // A call result that borrows a local carrying held-token reborrows (`var t = Holder {
+    // Span: h.Span }; var r = Ret(change t)`) keeps those reborrows live while it lives
+    // (OD2b, G4B2B3): the result reaches the token through the local, so the holder
+    // cannot write until the result's last use either.
+    let private chainHeldTokenLoans (state: BorrowCollectedLoans) (source: Place) (carrier: Place) =
+        for prior, carriers in state.Issues do
+            if
+                state.HeldTokenLoans.Contains prior.Loan
+                && (carriers |> Seq.exists (Relations.placeOverlaps source))
+                && not (carriers.Contains carrier)
+            then
+                carriers.Add carrier
+
     // A partition recovered through an alias is recorded for its alias issue; a
     // partition evaluated in this store issues its children. The result is whether
     // the value was a partition Next, whose item the compiler-known view does not
@@ -1328,6 +1341,8 @@ module internal BorrowIssue =
                           Point = afterPoint.Value },
                         ResizeArray [ carrier ]
                     )
+
+                    chainHeldTokenLoans state source carrier
 
                     if kind = BackingLoan && isAllocationBackingSource sourceBoundary then
                         state.AllocationBackingLoans.Add loan |> ignore
