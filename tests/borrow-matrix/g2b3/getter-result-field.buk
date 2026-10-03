@@ -1,0 +1,9 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+func Head8(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => 42, }; }
+view struct B { X: Span[u8]; }
+struct H { Bytes: [u8; 2]; }
+func GetB(h: H): B { return B { X: h.Bytes.AsSpan() }; }
+func Get(h: H): Span[u8] { return GetB(h).X; }
+export func Main(): i32 { let h = H { Bytes: [42; 2] }; return Head8(Get(h)); }

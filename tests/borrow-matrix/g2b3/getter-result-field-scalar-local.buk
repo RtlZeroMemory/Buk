@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 1
+// Valid: a scalar field of a borrowing call result over a local is owned.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+view struct B { X: Span[u8]; N: i32; }
+func GetB(s: Span[u8]): B { return B { X: s, N: 1 }; }
+func Get(s: Span[u8]): Span[u8] { return GetB(s).X; }
+union U { Miss, Hit(Span[u8]) }
+func GetU(s: Span[u8]): U { return U.Hit(s); }
+func N(): i32 { let l: [u8; 2] = [42; 2]; return GetB(l.AsSpan()).N; }
+export func Main(): i32 { return N(); }

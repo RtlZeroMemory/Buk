@@ -159,13 +159,16 @@ module internal MirSummaryScheduler =
             |> List.map (fun application -> application.TypeId, application)
             |> Map.ofList
 
+        let parameters = MirFacts.typeParameters body
+
+        // A template's call through a callable whose inputs are its type parameters has
+        // no reading before substitution: the template leaves that result undescribed and
+        // each application completes it (P3c), as for any other call it cannot read.
         let callableRelations =
-            MirFacts.callableCallRelationsFor builtins typeDefinitions fixedArrays
+            MirFacts.callableCallRelationsFor builtins parameters.Contains typeDefinitions fixedArrays
 
         let catalog =
             MirRelationInference.catalogWithWork ignore builtins typeDefinitions fixedArrays
-
-        let parameters = MirFacts.typeParameters body
 
         { Builtins = builtins
           TypeDefinitions = typeDefinitions

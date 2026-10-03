@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351 @ 12:86
+// Mirror of tests/borrow-matrix/g2b3/fr15-ra01-opaque-slot-local-escape.buk.
+// Invalid twin of fr15-ra01: the member wraps a view of its own local.
+module Main;
+opaque W: Span[u8];
+func Wrap(b: Span[u8]): W { return W { Value: b }; }
+func Byte(w: W): u8 { return match w.Value.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+interface Viewer { func View(self, b: Span[u8]): W; }
+struct Impl { N: i32; }
+conform Impl to Viewer { func View(self, b: Span[u8]): W { let l: [u8; 2] = [42; 2]; return Wrap(l.AsSpan()); } }
+export func Main(): i32 { let a: [u8; 2] = [42; 2]; let i = Impl { N: 1 }; return i32.From(Byte(i.View(a.AsSpan()))); }

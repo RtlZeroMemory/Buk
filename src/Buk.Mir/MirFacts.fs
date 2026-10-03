@@ -596,13 +596,17 @@ module internal MirFacts =
             definition.TypeId = callableType)
 
     /// CallableContract.callerRelations with the EL1 classifier of one verification's catalogs.
+    /// `isParameter` names the type parameters whose borrows are not known yet (a template
+    /// body's, for the summary scheduler): a callable input of such a type leaves the call's
+    /// reading undetermined instead of reading it as holding no view.
     let callableCallRelationsFor
         (builtins: BuiltinTypes)
+        (isParameter: TypeId -> bool)
         (definitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         =
         CallableContract.callerRelations (
-            MirParameterPassing.borrowClassifier builtins.StringView (fun _ -> false) definitions fixedArrays
+            MirParameterPassing.borrowClassifier builtins.StringView isParameter definitions fixedArrays
         )
 
     // How callers pass one MIR boundary's inputs, in argument order; BA1's transfer

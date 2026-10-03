@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:78
+// expect-error: SEM202 @ 16:78
+// (G2B3: the second SEM202 at the same position is the duplicated report G7 removes)
+// Mirror of tests/borrow-matrix/g2b3/getter-result-field-write-while-held.buk.
+// Invalid twin of getter-result-field: the returned field borrows the argument; writing it while the result lives conflicts.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+view struct B { X: Span[u8]; N: i32; }
+func GetB(s: Span[u8]): B { return B { X: s, N: 1 }; }
+func Get(s: Span[u8]): Span[u8] { return GetB(s).X; }
+union U { Miss, Hit(Span[u8]) }
+func GetU(s: Span[u8]): U { return U.Hit(s); }
+export func Main(): i32 { var a: [u8; 2] = [42; 2]; let r = Get(a.AsSpan()); a[0] = 7; return Head8(r); }

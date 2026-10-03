@@ -490,6 +490,39 @@ module internal MirRelationInference =
                    _) -> true
         | _ -> false
 
+    // The type at a boundary path below `typeId`, None when the path names no field or
+    // case it has. A case with one field names it by the case alone (or the case and the
+    // field); a case with several names one of them after the case, the path
+    // BorrowClassifier's shape and the inferred facts give it.
+    let rec private boundaryTypeAt
+        (checkWork: unit -> unit)
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        typeId
+        path
+        =
+        checkWork ()
+        let boundaryType = boundaryTypeAt checkWork typeDefinitions
+
+        match path, Map.tryFind typeId typeDefinitions with
+        | [], _ -> Some typeId
+        | name :: rest, Some definition ->
+            match definition.Fields |> List.tryFind (fun field -> field.Name = name) with
+            | Some field -> boundaryType field.Type rest
+            | None ->
+                definition.Cases
+                |> List.tryFind (fun case -> case.Name = name)
+                |> Option.bind (fun case ->
+                    match case.Fields, rest with
+                    | [ field ], fieldName :: fieldRest when fieldName = field.Name ->
+                        boundaryType field.Type fieldRest
+                    | [ field ], _ -> boundaryType field.Type rest
+                    | fields, fieldName :: fieldRest ->
+                        fields
+                        |> List.tryFind (fun field -> field.Name = fieldName)
+                        |> Option.bind (fun field -> boundaryType field.Type fieldRest)
+                    | _, [] -> None)
+        | _ :: _, None -> None
+
     let private inferFrom
         (checkWork: unit -> unit)
         (catalog: RelationInferenceCatalog)
@@ -615,32 +648,19 @@ module internal MirRelationInference =
         let fieldNames = catalog.FieldNames
         let cases = catalog.Cases
 
-        let rec boundaryType typeId path =
-            checkWork ()
-
-            match path, Map.tryFind typeId typeDefinitions with
-            | [], _ -> Some typeId
-            | name :: rest, Some definition ->
-                match definition.Fields |> List.tryFind (fun field -> field.Name = name) with
-                | Some field -> boundaryType field.Type rest
-                | None ->
-                    definition.Cases
-                    |> List.tryFind (fun case -> case.Name = name && case.Fields.Length = 1)
-                    |> Option.bind (fun case ->
-                        match rest with
-                        | fieldName :: fieldRest when fieldName = case.Fields.Head.Name ->
-                            boundaryType case.Fields.Head.Type fieldRest
-                        | _ -> boundaryType case.Fields.Head.Type rest)
-            | _ -> None
+        let boundaryType = boundaryTypeAt checkWork typeDefinitions
 
         // A boundary path as a caller can name it: it stops at an owner (an opaque type),
         // as `place` stops at one, because an owner's storage is not a boundary path
-        // (HirRelations' publicPath, moved).
+        // (HirRelations' publicPath, moved). It also stops at a fixed array: an array is
+        // one borrowed path (BorrowClassifier's shape), so no element field is a boundary
+        // path.
         let rec publicPath typeId path =
             checkWork ()
 
             match path, Map.tryFind typeId typeDefinitions with
             | [], _ -> []
+            | _ :: _, _ when Map.containsKey typeId fixedArrays -> []
             | _, Some { Kind = MirOpaque _ } -> []
             | name :: rest, Some definition ->
                 match definition.Fields |> List.tryFind (fun field -> field.Name = name) with
@@ -665,6 +685,7 @@ module internal MirRelationInference =
 
             match path, Map.tryFind typeId typeDefinitions with
             | [], _ -> []
+            | _ :: _, _ when Map.containsKey typeId fixedArrays -> []
             | name :: rest, Some definition ->
                 match definition.Fields |> List.tryFind (fun field -> field.Name = name) with
                 | Some field -> name :: namedPath field.Type rest

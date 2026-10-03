@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 12:137
+// expect-error: SEM202 @ 12:137
+// (G2B3: the second SEM202 at the same position is the duplicated report G7 removes)
+// Mirror of tests/borrow-matrix/g2b3/fr16-ra03-union-callable-write-while-held.buk.
+// Invalid twin of fr16-ra03: the payload borrows an argument of the callable call; writing it while the payload lives conflicts.
+module Main;
+union Found { Miss, Hit(Span[u8], i32) }
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Search(a: Span[u8], b: Span[u8]): Found { return Found.Hit(a, 42); }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; let f: func(Span[u8], Span[u8]): Found = Search; let r = f(x.AsSpan(), x.AsSpan()); x[0] = 7; return match r { .Miss => 0, .Hit(s, n) => i32.From(Byte(s)), }; }

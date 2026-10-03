@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g2b3/return-array-element-view-field.buk.
+module Main;
+func Head8(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => 42, }; }
+view struct V { A: Span[u8]; }
+func Get(arr: [V; 2]): Span[u8] { return arr[0].A; }
+func First(sp: Span[u8]): i32 { let arr = [V { A: sp }; 2]; return Head8(Get(arr)); }
+export func Main(): i32 { let a: [u8; 2] = [42; 2]; return First(a.AsSpan()); }

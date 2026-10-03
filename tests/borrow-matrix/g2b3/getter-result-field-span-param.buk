@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// Neighbour of getter-result-field: a field of a borrowing call result returned directly carries the call result relation.
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+view struct B { X: Span[u8]; N: i32; }
+func GetB(s: Span[u8]): B { return B { X: s, N: 1 }; }
+func Get(s: Span[u8]): Span[u8] { return GetB(s).X; }
+union U { Miss, Hit(Span[u8]) }
+func GetU(s: Span[u8]): U { return U.Hit(s); }
+export func Main(): i32 { var a: [u8; 2] = [42; 2]; let r = Get(a.AsSpan()); let n = Head8(r); a[0] = 7; return n; }

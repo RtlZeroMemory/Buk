@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g2b3/fr16-ra03-union-payload-callable.buk.
+module Main;
+union Found { Miss, Hit(Span[u8], i32) }
+func Search(a: Span[u8], b: Span[u8]): Found { return Found.Hit(a, 42); }
+export func Main(): i32
+{
+    let x: [u8; 2] = [1; 2];
+    let f: func(Span[u8], Span[u8]): Found = Search;
+    return match f(x.AsSpan(), x.AsSpan()) { .Miss => 0, .Hit(s, n) => n, };
+}

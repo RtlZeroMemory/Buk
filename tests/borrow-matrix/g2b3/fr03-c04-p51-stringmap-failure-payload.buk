@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM351 FR-03 needs a caller-side failure relation: the caller issues no argument loans into a MirInvokeFailure value, so authenticateFailure keeps every parameter-backed failure payload fail-closed (follow-up slice after the round; G2B3 HANDOFF)
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.Collections.{StringMap};
+import Std.Memory.Text.{String};
+func Ignore() { }
+func First(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 0, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32 {
+    let a: [u8; 1] = [42];
+    var m = StringMap[Span[u8]].Create(1) catch { _ => trap, };
+    m.Add(String.ToOwned("k") catch { _ => trap, }, a.AsSpan()) catch { _ => Ignore(), };
+    let n: u8 = match m.Get("k") { .None => 0, .Some(s) => First(s), };
+    return i32.From(n);
+}
