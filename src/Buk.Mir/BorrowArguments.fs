@@ -324,13 +324,15 @@ module internal BorrowArguments =
                 | MirInvokeSuccess _
                 | MirInvokeFailure _
                 | MirAwait _
-                | MirScratchAllocator _ ->
-                    match resolvedCall context.Origins value with
-                    | Some((_, _, _, _, nestedArguments) as call) when
-                        borrowsResult call || not (resultTransfers call).IsEmpty
-                        ->
-                        resultBorrows context call @ (nestedArguments |> List.collect created)
-                    | _ -> captured value
+                | MirScratchAllocator _ -> createdByCall value
+
+        // A borrowing call's result holds its lending relation's borrows and what its
+        // arguments created (BA1); any other leaf creates only its captures.
+        and createdByCall (value: MirValue) =
+            match resolvedCall context.Origins value with
+            | Some((_, _, _, _, nestedArguments) as call) when borrowsResult call || not (resultTransfers call).IsEmpty ->
+                resultBorrows context call @ (nestedArguments |> List.collect created)
+            | _ -> captured value
 
         // A write token an aggregate reads in place out of a held field is an exclusive
         // reborrow of that field for as long as the aggregate lives (OD2b, G4B2B3), so a
