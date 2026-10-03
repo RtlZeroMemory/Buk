@@ -1,88 +1,90 @@
-# HANDOFF BORROW-FIX-G4B2B5 (implementer, 2026-10-03; stopped at the token budget)
+# HANDOFF BORROW-FIX-G4B2B5 (implementer 2, 2026-10-04)
 
-Branch `slice/borrow-fix-g4b2b5` = G4B2B4's branch (034576fc, not yet landed) + WIP commits.
-When G4B2B4 lands: rebase onto origin/main dropping the G4B2B4 commits (f0a8df64, eea0b13d, 034576fc).
-Scratch: `F:\Buk-worktrees\borrow-fix-g4b2b5-scratch` (base compiler `base-bukc\bukc.exe` = G4B2B4 head
-build; `probe.ps1 -Source <file> [-Emit hir|mir] [-Bukc]` handles `// deps:` and grants;
-`cases.ps1 -Files ... [-Bukc]` prints expected vs actual).
+Branch `slice/borrow-fix-g4b2b5`, rebased onto origin/main ba7db8da (G4B2B4 landed); WIP commits on top
+(implementer 1's three, then implementer 2's). Base compiler: `F:\Buk-worktrees\coord-20261002\compiler-ba7db8da\bukc.exe`
+(own copy: `F:\Buk-worktrees\borrow-fix-g4b2b5-scratch\base-main-ba7db8da`). Base snapshot named by the coordinator:
+`F:\Buk-worktrees\coord-20261002\snap-ba7db8da\snapshot.json`.
+Scratch: `F:\Buk-worktrees\borrow-fix-g4b2b5-scratch` (`probe.ps1`, `cases.ps1` for matrix headers,
+`corpus-check.ps1` for corpus headers; probes i2a..i2f, i3a).
 
-## Done (compiler)
+Implementer 1's state (BA10 exclusive field aliases, MIR061 slot loans, element-field retention, fresh call-result
+components) is unchanged; see the commit messages of 65ce888b/c6ecea46/318150d8 (pre-rebase ids).
 
-1. **BA10 exclusive field aliases (item 1).** `if h.F is .Some(t)` / `match h.F` under a holder that may be
-   changed (var local, Change parameter; `BodyBinding.exclusiveFieldLoan`) matches the field through a
-   MutView; the bindings are recorded in `BodyState.FieldAliases` and a name use reads them as the payload
-   place (`fieldAliasUse` -> `BoundViewRead` of the MutView local, payload-typed); field/index steps go
-   through the MutView (`fieldAliasPlace`), `change t` takes the alias's authority
-   (`ArgumentBinding.authority` via `mutableViewBoundary`), Look of `t` reads in place (HIR
-   `verifyPassed` and MIR `passedValue` accept a Look ViewRead of a MutView), and a value move/copy out
-   (`let u = t`, `u = t`) is SEM207 (`exclusiveAliasValueProblem` in `letInitializerProblem`; return,
-   aggregate, take were already SEM207). Let/Look holders keep the shared View form (SEM122 on change).
-   MIR side, two pre-existing borrow bugs of field-place MutViews fixed in their owners:
-   - `MirFacts.lendsHeldWriteToken` got a `stored` flag: the loan issuer (`BorrowIssue.issueHeldTokenReborrow`,
-     `heldTokenComponents`) asks `stored=true` (the field holds a token BY DECLARATION); a MutView formed
-     from a plain field (`let m: MutView[T] = h.F`) is lent once by the view issue, not reborrowed a second
-     time (the two exclusive loans conflicted: `mv.Value = 42` was a false SEM202 on the base too).
-     Cleanup verification, BorrowArguments and TokenReach keep `stored=false` (old semantics).
-   - `MirFacts.formedFieldView` + `BorrowPlaces.placeWith`: a field step through a MutView formed in place
-     from a held field names the narrower place (`h.P.A`), and `BorrowCalls.compilerKnownLoan`
-     (`projectedFieldView`, now recursive, also case payloads through such a view) borrows that narrower
-     place, so sibling bindings `Pair { A: a, B: b }` are disjoint.
-2. **MIR061 PutView(change ts[k], ...) (item 2).** Owner: `BorrowRecovery` source expansion. An EXCLUSIVE
-   loan of a slot holding a SHARED view (Span/View/StringView: `change ts[k]` over an array of spans)
-   borrows the slot to replace the view; it no longer forwards (and so no longer "weakens") the slot's
-   shared upstream loans (`BorrowForwarding.borrowsSlot`, expansion field `BorrowsSlot: LoanKind -> Place -> bool`).
-   Found and fixed WRONG CODE on the base: `PutView(change hs[0].S, take a.AsSpan()); Drop(take a); Head(hs[0].S)`
-   was accepted (retention into a field of a constant-index element was lost): `BorrowIssue.callRetentions`
-   `argumentPlace` now resolves element places through `BorrowPlaces.argumentPlace`.
-3. **False SEM351, partly (item 3).** `fresh-span-array-source-valid` fixed: `BorrowForwarding.directlyCarries`
-   follows `MirField`/`MirCasePayload` to the call result (a component moved out of a borrowing call result
-   is exactly materialized); the loans flow (live twins give SEM202).
+## Implementer 2: done
 
-## Not done
+1. **WRONG CODE fixed (G4B2B4 review (a) F2).** `func F(change h: Holder) { var s = h; W2(s.Span, h.Span); }` was
+   accepted (the callee saw one span twice; probe showed the aliasing at run time). Owner: `BorrowIssue` store loans.
+   A whole holder local read in place (lowering stores the plain load for a borrowed/Change root, D-4) issued no loan
+   because `lendsHeldWriteToken` only sees token-typed values. New `issueWholeHolderReborrows` +
+   `declaredHeldTokens`: every token the holder's type declares, at any depth (struct fields, every union case's
+   payload fields), is a held-token reborrow of that field place carried at the same path in the alias, exactly as
+   `h.Span` read alone is (OD2b). Skipped for Look-parameter roots (shared downgrade, as for field stores) and for
+   transfers (a moved holder is `MirTransfer`, not a place read). Base wrong code also fixed by it: alias live across a
+   holder write (SEM202), nested holder, alias of alias, union holder.
+2. **(b) F1 fixed: `TwoS(MkH(change b).Span, change b)` now SEM125.** Owner `BorrowArguments.createdFacts`:
+   a non-Copy `MirField`/`MirCasePayload` of a value created in the argument keeps that value's created borrows
+   (`createdOrdinary`), and a token field of an argument TEMPORARY in an aggregate component is followed to the
+   temporary's value instead of lending the temporary's own place (`component'`). Covers field, nested field,
+   aggregate, tuple, case payload, Look holder field. Copy fields stay free (`arg-result-copy-field-valid`).
+3. **Corpus mirrors** written for every unmarked g4b2b5 matrix case, the g4b2b4 BA10/putview/fresh-span-array
+   cases implementer 1 unmarked, and g4b x1/x2 (`tests/corpus/{run,fail}/borrow-fix-g4b2b5/`). The three g4b2b4
+   invalid twins that passed through false SEM122/SEM351 now give SEM202: their corpus mirrors and matrix twins were
+   narrowed to `SEM202` (review (c) F3 of G4B2B4).
 
-- **SEM351 `l.AddReserved(One(11, in: storage))` / `AddReserved(View(a))`** (2 marks): rejected by
-  `BorrowForwarding.rejectInexactMaterialization` (`exactMaterialization`, instruction None, the call result
-  is an argument of a retaining call, `consumedByTake` fails). Not investigated further.
-- **SEM351 `o.In = Holder { Span: h.Span }` / `o.In.Span = h.Span` (field-store-*-valid, 2 marks)**: rejected by
-  `BorrowForwarding.unretained` for a LOCAL target ("older rule": storesCarriedLoan/storesDirectBorrow),
-  reached from `rejectEscapingStores` (MirStoreField). Root cause: `BorrowIssue` issues only held-token
-  reborrows for a MirStoreField, not the stored value's carried loans; for a moved token
-  (`MirTransfer(true, MirField(h, Span))`) not even the reborrow (lendsHeldWriteToken sees a MirTransfer).
-  Suggested fix: issue the field store's loans like a whole store (`issueStoredLoans` with a carrier at the
-  field path; `LoanCarrier.RetainedInto fieldPlace` works but never kills, or add a field-path StoredInto),
-  then drop the local-target branch of `unretained`. Probe every consumer (let, assignment, aggregate, take,
-  return, loop re-store) and the live twins.
-- **Item 4 code items** not done: MirLowering `borrowedSource | _ -> true` explicit; one shared ResultRoot-source
-  helper in BorrowCalls for `BorrowIssue.resultRelationSources` / `BorrowArguments.resultBorrows` /
-  `BorrowAccesses`; `BorrowIssue.retainCarriedLoans` linear.
-- Corpus mirrors of the new/unmarked cases are NOT written yet (tests/corpus/run/borrow-fix-g4b2b5/ ...):
-  every unmarked case of tests/borrow-matrix/g4b2b5 plus g4b/x1, x2 and the unmarked g4b2b4 ba10-*,
-  putview-*, fresh-span-array-source-valid.
-- Tests NOT run: no focused F# classes, no corpus, no smoke, no gates, no matrix store run, no snapshot/compare.
-  Only the cases below by hand. FactProducerGate: I avoided new catch-alls in gated files (BodyBinding uses
-  `PlaceBinding.viewReadOfLocal`; `lendsHeldWriteToken` keeps its one catch-all; `projectedFieldView` keeps one)
-  but the gate has not run.
+   Restricted (after a BorrowRelationNativeTests SplitAtMut regression, MIR066 self-conflict): only a component of
+   an ARGUMENT TEMPORARY holding a BORROWING USER CALL result is followed (`borrowingCallTemporary`); a named local's
+   loans stay carried facts, a compiler-known view's payload (GetMutChecked in a match subject) stays its own lent use.
 
-## Case state (hand runs, current head)
+## BLOCKING for landing: 10 g4b regressions from implementer 1's BA10 work (NOT fixed)
 
-- Marks removed: g4b/x1, g4b/x2, g4b2b4 ba10-var-holder-match-change, ba10-var-holder-read-after-binding-valid,
-  4x putview-element-target-*, fresh-span-array-source-valid. Remaining g4b2b4 marks: addreserved-owned-temporary-valid,
-  addreserved-view-temporary-valid, field-store-token-valid, field-store-product-valid, capture-run-then-holder-valid (G2C).
-- New `tests/borrow-matrix/g4b2b5/` (41 cases): ba10-alias-* (BA10 consumers), putview-*/putmut-* (slot loans and
-  element-field retention; `putmut-*` are struct-field spellings despite the name), fresh-span-* (call-result
-  components). All give their expected outcome except `fresh-span-take-argument-valid` (marked known-failure,
-  SEM124 binder limitation, unchanged).
+`borrow-matrix run -Path tests/borrow-matrix/g4b` (scratch run2) — all OK on base ba7db8da, wrong now. They are
+binder-level (BodyBinding BA10 `exclusiveFieldLoan`/`fieldAliasUse`), not from implementer 2's MIR changes:
+- SEM105 "no constrained interface method" on compiler-known members of a BA10 alias with an OWNER payload
+  (OwnedArray/List/fixed array): z1-var-field-is-asspan, z10-var-field-match-asspan, z14-fixed-array-field-is-count,
+  z15-var-field-is-iter, z3-list-field-is-count-asspan (accept 42 expected), z8/z9 (SEM202 expected, now SEM105).
+  The alias is a MutView read as the payload; method lookup on it does not see the payload's members.
+- a6-var-field-match-own: INFRASTRUCTURE HIR026 (Take pass of a HirViewRead of the alias; must be SEM019/SEM207 in the binder).
+- n2-tuple-field-is: INTERNAL MIR056 (a tuple-field `is (t, k)` under a var holder).
+- h1-let-local-let-rebind: SEM207 instead of SEM019 (wrong diagnostic; `let u = t` of an alias — matrix expects SEM019).
+Likely right owner: limit BA10's exclusive MutView form to payloads that need write authority and route member lookup
+and Take passes through the alias's payload; or narrow `exclusiveFieldLoan` until those consumers are handled.
+These must be fixed (or the BA10 change narrowed) before the ladder: the whole g4b matrix dir must be rerun.
 
-## Newly accepted programs (guardrail list for review (a))
+## Not done (recorded)
 
-- BA10: g4b/x1, g4b/x2, ba10-var-holder-match-change, ba10-var-holder-read-after-binding-valid and the g4b2b5
-  ba10-alias-*-valid cases (base SEM122/SEM202): an exclusive alias of a var/Change holder's field.
-- Field-place MutViews: `let mv: MutView[T] = h.F; mv.Value = 42` (base false SEM202).
-- putview-element-target-valid, -constant-valid (base MIR061).
-- fresh-span-array-source-valid and g4b2b5 fresh-span-*-valid (base SEM351).
-- Newly rejected: putview-struct-element-field-source-dropped, putmut-element-target-source-written (base: WRONG CODE accepted).
+- **Item 4, loop `let s = h` with h reassigned before the back edge (SEM123):** not a small change.
+  `BodyState.finishLoop` rejects every retirement of an outer binding in a loop body by counts; accepting a
+  reinitialized one needs path-sensitive availability at the back edge (continue edges) and at break exits, which the
+  binder does not track. Base already rejects `Own(take h); h = ...` in a loop the same way. Left for a binder slice.
+- **Item 5, the four false SEM351 marks** (addreserved-owned-temporary-valid, addreserved-view-temporary-valid,
+  field-store-token-valid, field-store-product-valid): not attempted (budget). Marks and reasons unchanged;
+  implementer 1's plan above in git history (HANDOFF of 318150d8) still applies.
+- **Newly rejected valid program:** `whole-alias-reassigned-valid` (`var s = h; s = Holder{other}; W2(s.Span, h.Span)`,
+  base accepted 84 because no loan existed at all) is marked known-failure: a whole reassignment of a carrier does not
+  end the loans its old value carried; the same false SEM125 exists on the base for `var s = h.Span; s = ...` and for
+  `var s = a.AsMutableSpan(); s = b.AsMutableSpan()`. General solver limitation (kill only at the same store).
+- `whole-alias-look-both` (`var s = h; G(s, h)`, both Look) is newly rejected SEM125 (base accepted): justified as the
+  same rule as `var s = h.Span; G2(s, h.Span)` (already SEM125 on base): the alias holds an exclusive reborrow.
 
-## Decisions (no public semantics beyond BA10 as ratified)
+## Tests run (implementer 2)
 
-- BA10 alias bindings are payload-typed in source and stored as MutView in HIR/MIR; a whole assignment
-  `t = ...` to an alias is rejected (SEM025), moving/copying the payload out is SEM207.
+- Build green. All new matrix cases by hand (`cases.ps1`): expected outcomes. Matrix g4b2b5+g4b2b4 before my
+  edits: ok 90, known-failure 5.
+- Corpus check (by hand, `corpus-check.ps1`) of every g4b2b4/g4br/g4b corpus mirror + all new mirrors: all ok after the
+  three narrowings.
+- Focused classes (BooleanTests, BindingHir, FactProducerGate, BorrowRelation, MirBorrow, OwnershipDefinitionGate,
+  OwnershipAgreement, SharedDowngrade): 387/388 before the restriction; the one failure (BorrowRelationNativeTests
+  SplitAtMut, MIR066) was mine and is fixed (probe gives 42); the classes were NOT rerun after the fix and the rebase
+  onto fc9b7282 (G2c).
+- Matrix g4b2b5+g4b2b4+g4b+g4br (run2, before the restriction): ok 283, known-failure 12, 10 g4b regressions above.
+- NOT run: whole corpus, smoke set, architecture gate, store run, snapshot/compare, format. The lander runs the ladder.
+
+## Guardrail list for the lander / review (a)
+
+- Newly accepted (implementer 1): see the previous HANDOFF list (BA10 aliases, field-place MutViews, putview element
+  targets, fresh-span components).
+- Newly accepted (implementer 2): none.
+- Newly rejected base wrong code (implementer 2): whole-alias-change-param-two-tokens, -root-between-alias-uses,
+  -root-write-alias-read, -nested-holder, -of-alias, -of-alias-root, -union-holder; arg-result-field-change,
+  -nested-field-change, -field-aggregate-change, -field-tuple-change, -field-case-change, -holder-field-look-change.
+- Newly rejected valid / stricter: whole-alias-look-both (justified), whole-alias-reassigned-valid (marked).
