@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b4/keep-span-let-holder-live.buk.
+// G4B2B4: invalid twin of keep-span-let-valid: the holder's token is used while the reborrowing binding is live.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; var s = Keep(Holder { Span: h.Span }).Span; W(h.Span); W(s); return i32.From(a[1]); }

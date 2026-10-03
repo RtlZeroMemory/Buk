@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM122
+// Mirror of tests/borrow-matrix/g4b2b4/ba10-var-holder-read-while-bound.buk.
+// G4B2B4 BA10: the exclusive binding out of a var holder conflicts with a read of the holder while it is live.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Bump(change t: Token) { t.Value = 42; }
+func Peek(h: TH): i32 { return match h.Slot { .Some(t) => t.Value, .None => 0, }; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; var n: i32 = 0; if h.Slot is .Some(t) { n = Peek(h); Bump(change t); } return n; }

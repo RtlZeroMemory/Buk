@@ -1,0 +1,8 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b4/whole-struct-let-valid.buk.
+// G4B2B4: valid twin of whole-struct-let-then-source-used.
+module Main;
+@move_only struct Token { Value: i32; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Token { Value: 42 }; let s = h; return Own(take s); }

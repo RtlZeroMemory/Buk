@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM207
+// Mirror of tests/borrow-matrix/g4b2b4/struct-field-let-change-param.buk.
+// G4B2B4: a let cannot move a field out of a Change parameter's lent holder.
+module Main;
+@move_only struct Token { Value: i32; }
+struct Holder { T: Token; }
+func Own(take t: Token): i32 { return t.Value; }
+func Steal(change h: Holder): i32 { let s = h.T; return Own(take s); }
+export func Main(): i32 { var h = Holder { T: Token { Value: 42 } }; return Steal(change h); }

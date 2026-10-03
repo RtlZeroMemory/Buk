@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM117
+// Mirror of tests/borrow-matrix/g4b2b4/union-field-let-then-holder-read.buk.
+// G4B2B4 (g4br/x1 twin): after a let moves the union field out, reading the holder's field is a use after move.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Holder { State: .Some(Token { Value: 42 }) }; let s = h.State; let n = match h.State { .Some(t) => t.Value, .None => 0, }; return n + match s { .Some(take t) => Own(take t), .None => 0, }; }

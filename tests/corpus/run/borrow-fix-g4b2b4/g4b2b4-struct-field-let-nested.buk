@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM124
+// Mirror of tests/borrow-matrix/g4b2b4/struct-field-let-nested.buk.
+// G4B2B4: a let moving a nested field path is not a complete-owner transfer (as `take h.I.T`): located SEM124, never MIR056 (base: MIR056).
+module Main;
+@move_only struct Token { Value: i32; }
+struct Inner { T: Token; K: i32; }
+struct Holder { I: Inner; N: i32; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Holder { I: Inner { T: Token { Value: 40 }, K: 1 }, N: 1 }; let s = h.I.T; return Own(take s) + 2; }

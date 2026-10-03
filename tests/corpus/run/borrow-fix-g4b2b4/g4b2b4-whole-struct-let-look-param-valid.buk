@@ -1,0 +1,8 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b4/whole-struct-let-look-param-valid.buk.
+// G4B2B4: a let naming a Look parameter whole is a borrowed alias, not a move; the parameter stays readable.
+module Main;
+@move_only struct Token { Value: i32; }
+func Two(t: Token): i32 { let s = t; return s.Value + t.Value - 42; }
+export func Main(): i32 { var h = Token { Value: 42 }; return Two(h); }

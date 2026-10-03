@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM125
+// Mirror of tests/borrow-matrix/g4b2b4/two-call-result-direct-change.buk.
+// G4B2B4: the direct-argument spelling of two-call-result-component-change.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Mk(change b: [u8; 4]): MutableSpan[u8] { return b.AsMutableSpan(); }
+func Two(take c: MutableSpan[u8], change b: [u8; 4]) { W(c); }
+export func Main(): i32 { var b: [u8; 4] = [42; 4]; Two(Mk(change b), change b); return i32.From(b[1]); }

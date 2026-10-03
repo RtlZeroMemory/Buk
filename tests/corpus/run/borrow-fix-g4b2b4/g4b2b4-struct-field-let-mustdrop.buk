@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM166
+// expect-error: SEM170
+// Mirror of tests/borrow-matrix/g4b2b4/struct-field-let-mustdrop.buk.
+// G4B2B4: a let of a MustDrop field of a holder stays rejected as on the base (the obligation needs an explicit take of the owner).
+module Main;
+@must_drop struct Res { Value: i32; }
+struct Holder { R: Res; }
+func Finish(take r: Res): i32 { return r.Value; }
+export func Main(): i32 { var h = Holder { R: Res { Value: 42 } }; let r = h.R; return Finish(take r); }
