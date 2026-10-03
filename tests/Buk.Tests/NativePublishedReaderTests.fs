@@ -53,11 +53,11 @@ struct Right { Failed: bool;
 conform Left to Reader { type Error = LeftError; }
 conform Right to Reader { type Error = RightError; }
 struct Adapter[R] { Inner: R;
-    func Read(change self, change buffer: MutableSpan[u8]): usize fails R.Error requires R: Reader {
+    func Read(change self, change buffer: MutableSpan[u8]): usize fails R.Error requires R: Reader + MustDrop {
         return self.Inner.Read(change buffer);
     }
 }
-conform[R] Adapter[R] to Reader requires R: Reader { type Error = R.Error; }
+conform[R] Adapter[R] to Reader requires R: Reader + MustDrop { type Error = R.Error; }
 export func Main(): i32 {
     var bytes: [u8; 2] = [13, 29]; var buffer = bytes.AsMutableSpan();
     var left = Adapter[Left] { Inner: Left { Failed: false } };
