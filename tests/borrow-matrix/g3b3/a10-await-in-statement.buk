@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Runtime
+// expect-verdict: accept 42
+// G3b-3 (statement-scoped temporary): temporaries observed in a statement that also awaits: the hidden owners stay in the frame across the suspension and end with the statement.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+func SumLater[C](runtime: Runtime[C], s: Span[u32]): i32 { await runtime.Yield(); if s.Count() == 1 { return 21; } return 0; }
+func Later[C](runtime: Runtime[C], n: i32): i32 { await runtime.Yield(); return n; }
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Sum(s: Span[u32]): i32 { if s.Count() == 1 { return 42; } return 0; }
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 fails i32 { let n = Sum(View(Mk())) - (await Later(runtime, 21)) + Sum(View(Mk())) - 42 + (await Later(runtime, 21)) - 21 + 21; return n; }
+export func Main(in storage: Allocator): i32 { let config = Config(); return RuntimeHost.Run(config, |runtime| (await Serve(runtime, in: storage)) + 0, in: storage) catch { _ => 0, }; }

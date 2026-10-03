@@ -258,6 +258,49 @@ module internal MirValue =
         | MirInterfaceMethodAddress _ -> true
         | _ -> false
 
+    /// A value an expression produces in place: a call result or an aggregate formed
+    /// there (also the array an intrinsic forms from a List it takes). Stored in a hidden
+    /// local, it is a statement temporary (MirLowering.materializeOwnedTemporary).
+    let isProducedInPlace (value: MirValue) =
+        match value.Kind with
+        | MirInvokeSuccess _
+        | MirCall _
+        | MirCallableCall _
+        | MirInterfaceCall _
+        | MirProduct _
+        | MirSumCase _
+        | MirFixedArrayValue _
+        | MirUnary(MirOwnedArrayFromList, _) -> true
+        // Every other form reads, projects, wraps or names a value it does not produce (BA3).
+        | MirUnary _
+        | MirTransfer _
+        | MirPass _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirAwait _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirClosedThunk _
+        | MirBinary _
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirInvokeFailure _
+        | MirScratchAllocator _ -> false
+
     /// The frame local at the root of the place an evaluated operand still names (a
     /// local, or a field, case payload or fixed-array element of one, possibly passed or
     /// packed): the place an argument window reserves. Any other value names no place.
@@ -1476,13 +1519,18 @@ type BorrowConflict =
       ConflictLocation: BlockId * int }
 
 type BorrowConflictOrigins =
-    { FunctionOrigin: TextRange option
-      SourceOrigin: TextRange option
-      BackingOrigins: TextRange option list
-      ItemOrigin: TextRange option
-      IssuedOrigin: TextRange option
-      WitnessUseOrigin: TextRange option
-      ConflictOrigin: TextRange option }
+    {
+        FunctionOrigin: TextRange option
+        SourceOrigin: TextRange option
+        /// The loan's source is the hidden local of a statement temporary: no parameter,
+        /// declaration or pattern binding, holding a value produced in place.
+        SourceIsStatementTemporary: bool
+        BackingOrigins: TextRange option list
+        ItemOrigin: TextRange option
+        IssuedOrigin: TextRange option
+        WitnessUseOrigin: TextRange option
+        ConflictOrigin: TextRange option
+    }
 
 type SuspensionConflict =
     { FunctionId: FunctionId
@@ -1567,10 +1615,14 @@ type MirRuleViolation =
 
 /// A rule violation with the source range of its point and of the enclosing function.
 type SourcedRuleViolation =
-    { Violation: MirRuleViolation
-      PointOrigin: TextRange option
-      SourceOrigin: TextRange option
-      EnclosingFunctionOrigin: TextRange option }
+    {
+        Violation: MirRuleViolation
+        PointOrigin: TextRange option
+        SourceOrigin: TextRange option
+        /// The violation's source local is a statement temporary (see BorrowConflictOrigins).
+        SourceIsStatementTemporary: bool
+        EnclosingFunctionOrigin: TextRange option
+    }
 
 /// A rejection the source program causes, with the producer's witnesses in MIR terms.
 /// `VerifierProblem` keeps the verifier's text for dumps.

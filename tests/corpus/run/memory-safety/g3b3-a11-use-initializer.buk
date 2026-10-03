@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b3/a11-use-initializer.buk.
+module Main;
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Hd(s: Span[u32]): i32 { return match s.GetChecked(0) { .Some(v) if v == 7 => 42, _ => 1, }; }
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return match self { Handle { Value: _ } => Nop(), }; } }
+func Nop() { return; }
+func MakeH(v: i32): Handle { return Handle { Value: v }; }
+export func Main(in storage: Allocator): i32 { use g = MakeH(1); use h = MakeH(Hd(View(Mk()))); return h.Value + g.Value - 1; }

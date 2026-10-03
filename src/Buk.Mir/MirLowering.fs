@@ -423,6 +423,17 @@ module internal MirLowering =
             scopes.RemoveAt(scopes.Count - 1)
             frame
 
+        // A statement's frame holds the hidden locals of the temporaries its expressions
+        // store (materializeOwnedTemporary). It ends in the block that completes the
+        // statement, after the statement's result is stored, so a view of a temporary lives
+        // at most to the end of its statement; a statement that leaves the function has its
+        // temporaries reclaimed by the storage-reclaim pass on that exit.
+        let beginStatement () = scopes.Add(ResizeArray())
+
+        let endStatement origin (block: BlockDraft option) =
+            let frame = popScope ()
+            block |> Option.iter (fun block -> endLocals origin block frame)
+
         // Where pattern bindings are recorded while they are made: the scope of a
         // match arm's own pattern, or of the branch a statement condition guards.
         // Only bindings definitely assigned wherever their scope ends are recorded;
@@ -574,29 +585,18 @@ module internal MirLowering =
 
         // An owned temporary (a call result or an aggregate formed in place) that a
         // non-consuming use observes, a Look argument or a field read, is stored in a hidden
-        // local of the enclosing scope: MIR gives every owned value one immediate disposition
-        // (MIR046), and the storage-reclaim pass reclaims the hidden local at the scope's end
-        // like any other final owner. Callers store it only where the consumer's result can
-        // hold no view of it, so no loan extends a temporary past its statement (SEM354:
-        // the source binds it first to keep a view). The binder rejects observing a MustDrop
-        // temporary (SEM166), whose obligation no scope end discharges. Returns the load of
-        // the hidden local, or None when the value is no owned temporary (left unchanged).
+        // local of the innermost scope, which is its statement's own frame (or the condition's
+        // or `and`/`or` operand's): MIR gives every owned value one immediate disposition
+        // (MIR046), and the storage-reclaim pass reclaims the hidden local where that frame
+        // ends, at the end of the statement (ownership.md: a computed non-Copy argument lends
+        // within its call statement). A view of it kept past the statement is a live loan at
+        // that scope end, reported as SEM354 (the source binds it first to keep a view); no
+        // temporary is extended. The binder rejects observing a MustDrop temporary (SEM166),
+        // whose obligation no scope end discharges. Returns the load of the hidden local, or
+        // None when the value is no owned temporary (left unchanged).
         let materializeOwnedTemporary origin (block: BlockDraft) (value: MirValue) =
-            let produced =
-                match value.Kind with
-                | MirInvokeSuccess _
-                | MirCall _
-                | MirCallableCall _
-                | MirInterfaceCall _
-                | MirProduct _
-                | MirSumCase _
-                | MirFixedArrayValue _
-                // The array an intrinsic forms from a List it takes (G5B).
-                | MirUnary(MirOwnedArrayFromList, _) -> true
-                | _ -> false
-
             if
-                produced
+                MirValue.isProducedInPlace value
                 && block.Terminator.IsNone
                 && not (isCopy value.Type)
                 && requiresCleanupWith true value.Type
@@ -611,6 +611,18 @@ module internal MirLowering =
                       Type = value.Type }
             else
                 None
+
+        // An observed field of an owned temporary (`View(Box2 { V: Mk() }.V)`) is read from
+        // the temporary stored in its statement's hidden local, so the observation is a
+        // place the borrow solve sees end with the statement.
+        let rec materializeObservedTemporary origin (block: BlockDraft) (value: MirValue) =
+            match value.Kind with
+            | MirField(receiver, field) ->
+                materializeObservedTemporary origin block receiver
+                |> Option.map (fun stored ->
+                    { value with
+                        Kind = MirField(stored, field) })
+            | _ -> materializeOwnedTemporary origin block value
 
         // A subject that is not a stable place is stored once. The store is a source
         // point of the subject, so a conflict of a subject that moves (a field taken out
@@ -970,9 +982,10 @@ module internal MirLowering =
         // `carried`: an earlier operand's result was moved into a carrier that the consumer
         // takes. That transfer must follow every operand that can exit (MIR056, the rule
         // SEM173 states for source transfers), so the final operand is then sequenced too.
-        // `stores`: the consumer's result can hold no view, so an owned temporary its Look
-        // argument observes may be stored in a hidden scoped local (materializeOwnedTemporary);
-        // where the result may hold a view of it the temporary is not extended (SEM354).
+        // `stores`: an owned temporary (or a field of one) that a Look argument observes is
+        // stored in a hidden local of its statement (materializeObservedTemporary); a view
+        // the consumer's result keeps past the statement is SEM354 at the statement's end.
+        // Closure captures do not store (the environment lends the captured place).
         and lowerOperands stores passing lending carried block expressions =
             let rec addressable (value: MirValue) =
                 match value.Kind with
@@ -1037,7 +1050,7 @@ module internal MirLowering =
                         | MirPass(index, Look, false, None, passed) when stores ->
                             // An unchanged operand keeps its identity: its source point and the
                             // argument facts are keyed by the value itself.
-                            match materializeOwnedTemporary expression.Origin block passed with
+                            match materializeObservedTemporary expression.Origin block passed with
                             | Some stored ->
                                 { value with
                                     Kind = MirPass(index, Look, false, None, stored) }
@@ -1631,11 +1644,7 @@ module internal MirLowering =
                   Type = expression.Type }
             | HirCall(target, None, None, arguments) ->
                 let block, arguments =
-                    lowerExpressionsWithPassing
-                        (not (carriesView expression.Type))
-                        (directPassing target)
-                        block
-                        arguments
+                    lowerExpressionsWithPassing true (directPassing target) block arguments
 
                 if block.Terminator.IsSome then
                     block,
@@ -1657,7 +1666,7 @@ module internal MirLowering =
             | HirCallableCall(callable, None, None, arguments) ->
                 let block, values =
                     lowerExpressionsWithLending
-                        (not (carriesView expression.Type))
+                        true
                         (callablePassing callable)
                         (callableLending callable)
                         block
@@ -1691,7 +1700,7 @@ module internal MirLowering =
             | HirCallableCall(callable, Some failureType, Some(HirPropagate conversion), arguments) ->
                 let block, values =
                     lowerExpressionsWithLending
-                        (not (carriesView expression.Type))
+                        true
                         (callablePassing callable)
                         (callableLending callable)
                         block
@@ -1743,7 +1752,7 @@ module internal MirLowering =
             | HirCallableCall(callable, Some failureType, Some HirCapture, arguments) ->
                 let block, values =
                     lowerExpressionsWithLending
-                        (not (carriesView expression.Type))
+                        true
                         (callablePassing callable)
                         (callableLending callable)
                         block
@@ -2086,11 +2095,7 @@ module internal MirLowering =
                       Type = expression.Type }
             | HirCall(target, Some failureType, Some(HirPropagate conversion), arguments) ->
                 let block, arguments =
-                    lowerExpressionsWithPassing
-                        (not (carriesView expression.Type))
-                        (directPassing target)
-                        block
-                        arguments
+                    lowerExpressionsWithPassing true (directPassing target) block arguments
 
                 if block.Terminator.IsSome then
                     block,
@@ -2136,11 +2141,7 @@ module internal MirLowering =
                       Type = expression.Type }
             | HirCall(target, Some failureType, Some HirCapture, arguments) ->
                 let block, arguments =
-                    lowerExpressionsWithPassing
-                        (not (carriesView expression.Type))
-                        (directPassing target)
-                        block
-                        arguments
+                    lowerExpressionsWithPassing true (directPassing target) block arguments
 
                 if block.Terminator.IsSome then
                     block,
@@ -2195,7 +2196,7 @@ module internal MirLowering =
                                interfaceArguments) ->
                 let block, arguments =
                     lowerExpressionsWithPassing
-                        (not (carriesView expression.Type))
+                        true
                         (interfacePassing target subject interfaceArguments)
                         block
                         arguments
@@ -2265,7 +2266,7 @@ module internal MirLowering =
                                interfaceArguments) ->
                 let block, arguments =
                     lowerExpressionsWithPassing
-                        (not (carriesView expression.Type))
+                        true
                         (interfacePassing target subject interfaceArguments)
                         block
                         arguments
@@ -2330,7 +2331,7 @@ module internal MirLowering =
             | HirInterfaceCall(subject, interfaceId, target, None, None, arguments, interfaceArguments) ->
                 let block, arguments =
                     lowerExpressionsWithPassing
-                        (not (carriesView expression.Type))
+                        true
                         (interfacePassing target subject interfaceArguments)
                         block
                         arguments
@@ -2643,14 +2644,17 @@ module internal MirLowering =
                     | HirSmallListAsMutableSpan -> MirSmallListAsMutableSpan
                     | _ -> invalidOp "unreachable list intrinsic"
 
-                // A Copy read of a list temporary (`MakeL().Count()`) observes it.
+                // A Copy read of a list temporary (`MakeL().Count()`) observes it, and so does
+                // a shared view of it (`MakeL().AsSpan()`), which ends with its statement.
                 let operand =
                     match operation with
                     | MirListCount
                     | MirListCapacity
                     | MirListIsEmpty
+                    | MirListAsSpan
                     | MirSmallListCount
-                    | MirSmallListCapacity ->
+                    | MirSmallListCapacity
+                    | MirSmallListAsSpan ->
                         materializeOwnedTemporary expression.Origin block operand
                         |> Option.defaultValue operand
                     | _ -> operand
@@ -3343,12 +3347,18 @@ module internal MirLowering =
 
         // Lowers a statement condition and returns the pattern bindings it made that
         // belong to the guarded branch; bindings on other edges join the enclosing scope.
-        let lowerGuard block (condition: HirExpression) success failure =
+        // The condition is a statement of its own: its temporaries end on both of its
+        // edges, in `success` and `failure`, fresh blocks that only the condition enters.
+        let lowerGuard block (condition: HirExpression) (success: BlockDraft) (failure: BlockDraft) =
             let bound = ResizeArray<LocalId>()
+            beginStatement ()
 
             let outcome =
-                collecting (Some bound) (fun () -> lowerCondition block condition success failure)
+                collecting (Some bound) (fun () -> lowerCondition block condition success.Id failure.Id)
 
+            let frame = popScope ()
+            endLocals condition.Origin success frame
+            endLocals condition.Origin failure frame
             outcome, List.ofSeq bound, bindsOnSuccess condition
 
         let rec lowerStatements (current: BlockDraft option) breakTarget continueTarget scopeDepth active statements =
@@ -3360,9 +3370,11 @@ module internal MirLowering =
                     match statement with
                     | HirLocalDeclaration(local, mutable', expression, origin) ->
                         let nextActive = afterExpression active expression
+                        beginStatement ()
                         let block, value = lowerExpression block expression
 
                         if block.Terminator.IsSome then
+                            endStatement origin None
                             None, nextActive
                         else
                             // A local bound to a borrowed root is its borrowed alias (D-4,
@@ -3375,6 +3387,7 @@ module internal MirLowering =
 
                             addSourceInstruction origin block (MirDeclareLocal(local, mutable', value.Type))
                             addSourceInstruction origin block (MirStoreLocal(local, stored))
+                            endStatement origin (Some block)
                             declareInScope local
 
                             // A Never initializer never produced a value: the rest is dead.
@@ -3385,12 +3398,15 @@ module internal MirLowering =
                                 Some block, nextActive
                     | HirAssignment(local, expression, origin) ->
                         let nextActive = afterExpression active expression
+                        beginStatement ()
                         let block, value = lowerExpression block expression
 
                         if block.Terminator.IsSome then
+                            endStatement origin None
                             None, nextActive
                         else
                             addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal value))
+                            endStatement origin (Some block)
                             Some block, nextActive
                     | HirFieldAssignment(target, expression, origin) ->
                         // Prepare checked addresses before the RHS. Static fields
@@ -3439,6 +3455,7 @@ module internal MirLowering =
                             | _ -> block, None
 
                         let afterTarget = afterExpression active target
+                        beginStatement ()
                         let block, destination = place block [] target
                         let nextActive = afterExpression afterTarget expression
 
@@ -3451,22 +3468,29 @@ module internal MirLowering =
                                 lowerExpression block expression
 
                         match block.Terminator, destination with
-                        | Some _, _ -> None, nextActive
+                        | Some _, _ ->
+                            endStatement origin None
+                            None, nextActive
                         | None, Some(local, path) ->
                             addSourceInstruction origin block (MirStoreField(local, path, transferOwnedLocal value))
+                            endStatement origin (Some block)
                             Some block, nextActive
                         | None, None -> invalidOp "verified HIR field assignment has no local place root"
                     | HirExpressionStatement(expression, origin) ->
                         let nextActive = afterExpression active expression
+                        beginStatement ()
                         let block, value = lowerExpression block expression
 
                         if block.Terminator.IsSome then
+                            endStatement origin None
                             None, nextActive
                         else
                             match expression.Kind with
                             | HirTransfer(true, None, { Kind = HirLocal local }) ->
                                 addSourceInstruction origin block (MirRetireLocal(local, expression.Type))
                             | _ -> addSourceInstruction origin block (MirEvaluate value)
+
+                            endStatement origin (Some block)
 
                             // A statement of type Never (a call that does not return, or a
                             // match whose arms all diverge) ends its block: the code after
@@ -3478,22 +3502,29 @@ module internal MirLowering =
                                 Some block, nextActive
                     | HirReturn(returnLocal, expression, origin) ->
                         let nextActive = afterExpression active expression
+                        beginStatement ()
                         let block, value = lowerExpression block expression
 
-                        if block.Terminator.IsNone then
-                            if carriesView value.Type && nextActive.IsEmpty then
-                                block.Terminator <- Some(MirReturn value)
-                            else
-                                addSourceInstruction origin block (MirDeclareLocal(returnLocal, false, value.Type))
-                                addSourceInstruction origin block (MirStoreLocal(returnLocal, transferOwnedLocal value))
-                                runDefers block 0 nextActive |> ignore
+                        if block.Terminator.IsSome then
+                            endStatement origin None
+                        else if carriesView value.Type && nextActive.IsEmpty then
+                            endStatement origin (Some block)
+                            block.Terminator <- Some(MirReturn value)
+                            addSourcePoint origin block
+                        else
+                            addSourceInstruction origin block (MirDeclareLocal(returnLocal, false, value.Type))
+                            addSourceInstruction origin block (MirStoreLocal(returnLocal, transferOwnedLocal value))
+                            // Only cleanups follow the return spill (MIR056); the statement's
+                            // temporaries are reclaimed on this exit like every scope's.
+                            endStatement origin None
+                            runDefers block 0 nextActive |> ignore
 
-                                block.Terminator <-
-                                    Some(
-                                        MirReturn
-                                            { Kind = MirLoadLocal returnLocal
-                                              Type = value.Type }
-                                    )
+                            block.Terminator <-
+                                Some(
+                                    MirReturn
+                                        { Kind = MirLoadLocal returnLocal
+                                          Type = value.Type }
+                                )
 
                             addSourcePoint origin block
 
@@ -3506,7 +3537,7 @@ module internal MirLowering =
                             createBlock (), createBlock (), createBlock ()
 
                         let (mayTrue, mayFalse), guardBound, onSuccess =
-                            lowerGuard block conditionExpression trueBlock.Id falseBlock.Id
+                            lowerGuard block conditionExpression trueBlock falseBlock
 
                         if not mayTrue then
                             trueBlock.Terminator <- Some MirUnreachable
@@ -3566,7 +3597,17 @@ module internal MirLowering =
                                 // Boolean expression or conditional effect paths.
                                 conditionBlock.Terminator <- Some(MirGoto bodyBlock.Id)
                                 (true, false), [], true
-                            | _ -> lowerGuard conditionBlock conditionExpression bodyBlock.Id exitBlock.Id
+                            | _ ->
+                                // The condition's own exit edge, apart from the breaks that
+                                // also reach the loop's exit, ends its temporaries.
+                                let conditionExit = createBlock ()
+                                let guard = lowerGuard conditionBlock conditionExpression bodyBlock conditionExit
+                                let (_, mayFalse), _, _ = guard
+
+                                conditionExit.Terminator <-
+                                    Some(if mayFalse then MirGoto exitBlock.Id else MirUnreachable)
+
+                                guard
 
                         if not mayTrue then
                             bodyBlock.Terminator <- Some MirUnreachable
@@ -3640,16 +3681,17 @@ module internal MirLowering =
                     | HirDefer(cleanupId, target, captures, _) ->
                         block.Instructions.Add(MirRegisterCleanup(cleanupId, MirDeferredThunk(target, captures)))
                         Some block, cleanupId :: active
-                    | HirUse(cleanupId, local, target, expression, _) ->
+                    | HirUse(cleanupId, local, target, expression, origin) ->
                         let nextActive = afterExpression active expression
+                        beginStatement ()
                         let actionBlock, value = lowerExpression block expression
 
                         if actionBlock.Terminator.IsSome then
+                            endStatement origin None
                             None, nextActive
                         else
                             actionBlock.Instructions.Add(MirDeclareLocal(local, true, value.Type))
                             actionBlock.Instructions.Add(MirStoreLocal(local, transferOwnedLocal value))
-                            declareInScope local
 
                             let cleanup =
                                 match target with
@@ -3659,7 +3701,11 @@ module internal MirLowering =
                                     |> Option.map (fun operation -> MirIntrinsicCleanup(local, value.Type, operation))
                                     |> Option.defaultValue (MirStaticCleanup(local, value.Type, target))
 
+                            // The cleanup registers right after the store (MIR025 provenance);
+                            // the statement's temporaries end after it.
                             actionBlock.Instructions.Add(MirRegisterCleanup(cleanupId, cleanup))
+                            endStatement origin (Some actionBlock)
+                            declareInScope local
 
                             Some actionBlock, cleanupId :: nextActive
                     | HirAwaitFor(statements, origin)

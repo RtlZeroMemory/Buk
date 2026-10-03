@@ -1,0 +1,6 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G3b-3 (statement-scoped temporary, ownership.md: a computed non-Copy argument may lend within its call statement): a view formed by a method on a temporary receiver, read within its statement.
+module Main;
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+export func Main(in storage: Allocator): i32 { if Mk().AsSpan().Count() == 1 { return 42; } return 0; }

@@ -1,7 +1,7 @@
 // corpus: run
 // deps: Std.Kernel, Std.Runtime
 // expect-exit: 42
-// Bind-first neighbour of tests/borrow-matrix/g3b1/s06-look-arg-temp-field.buk (a known failure, G3b-2):
+// Bind-first neighbour of tests/borrow-matrix/g3b1/s06-look-arg-temp-field.buk (fixed in G3b-3, twin g3b3-s06-look-arg-temp-field.buk):
 // the aggregate is a named local, so its field is passed by Look from a place.
 module Main;
 struct Box2 { V: List[u32]; }

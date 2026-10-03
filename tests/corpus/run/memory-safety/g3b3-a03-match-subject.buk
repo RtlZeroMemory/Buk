@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b3/a03-match-subject.buk.
+// G3b-3: a value computed from a view of a temporary as a match subject in a return statement.
+module Main;
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Sum(s: Span[u32]): i32 { if s.Count() == 1 { return 42; } return 0; }
+export func Main(in storage: Allocator): i32 { return match Sum(View(Mk())) { 42 => 42, _ => 0, }; }

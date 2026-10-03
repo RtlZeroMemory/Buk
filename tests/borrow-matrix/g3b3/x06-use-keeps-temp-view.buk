@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM354
+// G3b-3 (statement-scoped temporary): a `use` value that keeps a view of its initializer's temporary outlives the statement.
+module Main;
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Hd(s: Span[u32]): i32 { return match s.GetChecked(0) { .Some(v) if v == 7 => 42, _ => 1, }; }
+@must_drop struct Handle { S: Span[u32]; @cleanup func Close(take self) { return match self { Handle { S: _ } => Nop(), }; } }
+func Nop() { return; }
+func MakeH(s: Span[u32]): Handle { return Handle { S: s }; }
+export func Main(in storage: Allocator): i32 { use h = MakeH(View(Mk())); return Hd(h.S); }

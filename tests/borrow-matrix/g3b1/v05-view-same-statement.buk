@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error MIR015 (base MIR046) pre-existing on 53fbc018: a view of a computed Look argument used within its statement; G3b-1 does not extend the temporary (coordinator ruling), the statement-scoped reclaim is left to G3b-3
 // G3b-1 boundary: a view of a computed Look argument used within its statement.
 module Main;
 struct Box2 { V: List[u32]; N: i32; }

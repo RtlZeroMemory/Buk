@@ -138,7 +138,46 @@ module internal MirSourceDiagnostics =
         |> List.choose (fun (range, label) -> range |> Option.map (fun span -> { Span = span; Label = label }))
         |> List.distinctBy _.Span
 
-    let private borrowDiagnosticsWith tokens (source: SourceText) (conflicts: SourcedBorrowConflict list) =
+    // SEM354: a borrowed result outlives a computed argument, whether no place holds the
+    // argument (BorrowedTemporaryResult) or the statement temporary holding it ends.
+    let private temporaryResultMessage functionName =
+        $"a borrowed result in {functionName} outlives its computed argument"
+
+    let private temporaryResultAdvice =
+        "bind the argument to a local first, then borrow from that local"
+
+    // A computed argument lent by a call lives in a hidden local of its statement
+    // (ownership.md: it lends within its call statement); that local has no source
+    // declaration. A loan of it still live where its scope ends is a view kept past the
+    // statement: SEM354, located at the call that lent it.
+    let private temporaryResultDiagnostic tokens (source: SourceText) (sourced: SourcedBorrowConflict) =
+        let origins = sourced.BorrowOrigins
+        let functionName = quoted "a closure" (functionNameIn tokens origins.FunctionOrigin)
+
+        let range =
+            origins.IssuedOrigin
+            |> Option.orElse origins.ConflictOrigin
+            |> Option.orElse origins.FunctionOrigin
+
+        { Id = "SEM354"
+          Category = Semantic
+          Stage = "borrow"
+          // A diagnostic without a source range is package-level (decision MD3).
+          FileId = range |> Option.map (fun _ -> Text.fileId source)
+          Range = range
+          Message = temporaryResultMessage functionName
+          Related =
+            related
+                [ origins.WitnessUseOrigin, "the borrowed result is used here, after the statement"
+                  origins.ConflictOrigin, "the computed argument is reclaimed here, at the end of its statement" ]
+          Notes = [ temporaryResultAdvice ] }
+
+    let private outlivesStatementTemporary (sourced: SourcedBorrowConflict) =
+        match sourced.Borrow.Error with
+        | ConflictingAccess(_, _, ScopeEndAccess) -> sourced.BorrowOrigins.SourceIsStatementTemporary
+        | _ -> false
+
+    let private conflictDiagnosticsWith tokens (source: SourceText) (conflicts: SourcedBorrowConflict list) =
         conflicts
         |> List.groupBy (fun sourced -> sourced.Borrow.FunctionId, sourced.Borrow.Item, sourced.Borrow.ConflictAt)
         |> List.map (fun (_, grouped) ->
@@ -201,6 +240,16 @@ module internal MirSourceDiagnostics =
                      else
                          "") ] })
 
+    // A scope-end conflict of a statement temporary is SEM354, one per lending call; every
+    // other conflict is SEM202.
+    let private borrowDiagnosticsWith tokens (source: SourceText) (conflicts: SourcedBorrowConflict list) =
+        let temporaries, others = conflicts |> List.partition outlivesStatementTemporary
+
+        (temporaries
+         |> List.distinctBy (fun sourced -> sourced.Borrow.FunctionId, sourced.Borrow.IssuedAt)
+         |> List.map (temporaryResultDiagnostic tokens source))
+        @ conflictDiagnosticsWith tokens source others
+
     let private suspensionDiagnosticsWith tokens (source: SourceText) (conflicts: SourcedSuspensionConflict list) =
         conflicts
         |> List.distinctBy (fun sourced ->
@@ -254,14 +303,15 @@ module internal MirSourceDiagnostics =
                     "SEM350",
                     $"a value in {functionName} crosses a thread or task boundary without proof that it may",
                     "cross only values whose type allows the crossing, or keep the value on this side"
+                // A view of a statement temporary (a hidden local with no source
+                // declaration) returned or stored past its statement.
+                | BorrowedResultEscape when sourced.SourceIsStatementTemporary ->
+                    "SEM354", temporaryResultMessage functionName, temporaryResultAdvice
                 | BorrowedResultEscape ->
                     "SEM351",
                     $"a borrowed value in {functionName} escapes into storage, a result or a failure that outlives {backing}",
                     "return or store an owned value instead of the borrowed one"
-                | BorrowedTemporaryResult ->
-                    "SEM354",
-                    $"a borrowed result in {functionName} outlives its computed argument",
-                    "bind the argument to a local first, then borrow from that local"
+                | BorrowedTemporaryResult -> "SEM354", temporaryResultMessage functionName, temporaryResultAdvice
                 | FallibleTakeOwnerEscape ->
                     "SEM352",
                     $"an owner taken by a fallible call in {functionName} is still live when the call fails",

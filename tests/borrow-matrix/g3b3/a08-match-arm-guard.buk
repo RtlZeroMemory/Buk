@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G3b-3 (statement-scoped temporary): a view of a temporary in a match arm guard.
+module Main;
+
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Sum(s: Span[u32]): i32 { if s.Count() == 1 { return 42; } return 0; }
+export func Main(in storage: Allocator): i32
+{
+    let o: Option[i32] = .Some(1);
+    let r = match o { .Some(x) if Sum(View(Mk())) == 42 => x + 41, _ => 0, };
+    return r;
+}

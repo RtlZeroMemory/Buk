@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g3b3/a07-while-condition-break-continue.buk.
+module Main;
+
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Sum(s: Span[u32]): i32 { if s.Count() == 1 { return 42; } return 0; }
+export func Main(in storage: Allocator): i32
+{
+    var t = 0;
+    while Sum(View(Mk())) == 42 { t = t + 1; if t == 1 { continue; } if t == 3 { break; } }
+    return t + 39;
+}

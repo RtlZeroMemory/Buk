@@ -1,7 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM351
-// A computed receiver has no caller-owned backing when its view is returned.
+// expect-error: SEM354
+// A computed receiver has no caller-owned backing when its view is returned: its
+// statement temporary ends with the return statement (G3B3).
 module Main;
 
 struct Buffer

@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// G3b-3 (statement-scoped temporary): a MustDrop result built from a temporary's view is returned through the return spill (was internal MIR046 on base).
+module Main;
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Hd(s: Span[u32]): i32 { return match s.GetChecked(0) { .Some(v) if v == 7 => 42, _ => 1, }; }
+@must_drop struct Handle { Value: i32; @cleanup func Close(take self) { return match self { Handle { Value: _ } => Nop(), }; } }
+func Nop() { return; }
+func MakeH(v: i32): Handle { return Handle { Value: v }; }
+func Wrap(in storage: Allocator): Handle { return MakeH(Hd(View(Mk()))); }
+export func Main(in storage: Allocator): i32 { use h = Wrap(); use g = Wrap2(); return h.Value + g.Value - 42; }
+func Wrap2(in storage: Allocator): Handle { return MakeH(Hd(View(Mk()))); }

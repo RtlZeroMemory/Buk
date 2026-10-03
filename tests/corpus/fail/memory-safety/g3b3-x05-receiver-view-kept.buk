@@ -1,0 +1,8 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM354
+// Twin of tests/borrow-matrix/g3b3/x05-receiver-view-kept.buk.
+// G3b-3 boundary: a compiler-known view of a temporary receiver kept by a let outlives the statement.
+module Main;
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+export func Main(in storage: Allocator): i32 { let s = Mk().AsSpan(); if s.Count() == 1 { return 42; } return 0; }

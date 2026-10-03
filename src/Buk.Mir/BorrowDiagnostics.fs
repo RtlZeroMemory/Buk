@@ -108,10 +108,41 @@ module internal BorrowDiagnostics =
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction && entry.LocalId = sourceLocal local)
             |> Option.map _.Origin
 
-        sourceFunction, localOrigin, sourcePoint
+        // A statement temporary: a local the source never names (no parameter, declaration
+        // or pattern binding) that holds a value produced in place (a call result or an
+        // aggregate), stored by MirLowering.materializeOwnedTemporary. With `lentAt`, the
+        // loan is issued on it in its own statement: after its store, in the same block (a
+        // loan that only followed a value moved into such a local is not one).
+        let statementTemporary (lentAt: (BlockId * int) option) local =
+            let source = sourceLocal local
+            let key = sourceFunction, source
+
+            let storesProducedValue (function': MirFunction) =
+                function'.FunctionId = sourceFunction
+                && function'.Blocks
+                   |> List.exists (fun block ->
+                       block.Instructions
+                       |> List.indexed
+                       |> List.exists (fun (index, instruction) ->
+                           MirInstruction.wholeDefinition instruction
+                           |> Option.exists (fun (stored, value) ->
+                               stored = source
+                               && MirValue.isProducedInPlace value
+                               && (match lentAt with
+                                   | Some(lentBlock, lentIndex) -> block.Id = lentBlock && index < lentIndex
+                                   | None -> true))))
+
+            not (
+                List.contains key body.SourceLocals
+                || List.contains key body.SourcePatternLocals
+            )
+            && (body.Functions |> List.exists storesProducedValue
+                || body.FunctionTemplates |> List.exists (_.Function >> storesProducedValue))
+
+        sourceFunction, localOrigin, sourcePoint, statementTemporary
 
     let borrowConflictOrigins (body: UncheckedMir) (conflict: BorrowConflict) =
-        let sourceFunction, localOrigin, sourcePoint =
+        let sourceFunction, localOrigin, sourcePoint, statementTemporary =
             sourceOrigins body conflict.FunctionId
 
         let sourceOrigin =
@@ -128,6 +159,9 @@ module internal BorrowDiagnostics =
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
             |> Option.map _.Origin
           SourceOrigin = sourceOrigin
+          SourceIsStatementTemporary =
+            conflict.SourceParameterIndex.IsNone
+            && statementTemporary (Some conflict.IssuedLocation) conflict.Source.Root
           BackingOrigins = conflict.Backings |> List.map (fun (backing, _) -> localOrigin backing.Root)
           ItemOrigin =
             localOrigin conflict.Item.Root
@@ -141,7 +175,7 @@ module internal BorrowDiagnostics =
           BorrowOrigins = borrowConflictOrigins body conflict }
 
     let sourcedSuspensionConflict (body: UncheckedMir) (conflict: SuspensionConflict) : SourcedSuspensionConflict =
-        let sourceFunction, localOrigin, sourcePoint =
+        let sourceFunction, localOrigin, sourcePoint, _ =
             sourceOrigins body conflict.FunctionId
 
         { Suspension = conflict
@@ -153,12 +187,13 @@ module internal BorrowDiagnostics =
             |> Option.map _.Origin }
 
     let sourcedRuleViolation (body: UncheckedMir) (violation: MirRuleViolation) : SourcedRuleViolation =
-        let sourceFunction, localOrigin, sourcePoint =
+        let sourceFunction, localOrigin, sourcePoint, statementTemporary =
             sourceOrigins body violation.FunctionId
 
         { Violation = violation
           PointOrigin = violation.Location |> Option.bind (sourcePoint true)
           SourceOrigin = violation.SourceLocal |> Option.bind localOrigin
+          SourceIsStatementTemporary = violation.SourceLocal |> Option.exists (statementTemporary None)
           EnclosingFunctionOrigin =
             body.FunctionOrigins
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)

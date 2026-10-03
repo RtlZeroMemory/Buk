@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM354
+// Twin of tests/borrow-matrix/g3b3/x01-view-temp-returned.buk.
+// G3b-3 boundary: a view of a temporary returned from the statement that computes it outlives the statement.
+module Main;
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+func Bad(in storage: Allocator): Span[u32] { return View(Mk()); }
+export func Main(in storage: Allocator): i32 { if Bad().Count() == 1 { return 42; } return 0; }

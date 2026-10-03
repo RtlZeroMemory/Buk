@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM354
+// G3b-3 boundary: a view of a temporary assigned in a loop body and read after the loop outlives its statement.
+module Main;
+func Mk(in storage: Allocator): List[u32] { var l = List[u32].Create(4) catch { _ => panic, }; l.AddReserved(7); return l; }
+func View(v: List[u32]): Span[u32] { return v.AsSpan(); }
+export func Main(in storage: Allocator): i32
+{
+    let m = Mk();
+    var s = View(m);
+    var i = 0;
+    while i < 2 { s = View(Mk()); i = i + 1; }
+    if s.Count() == 1 { return 42; }
+    return 0;
+}
