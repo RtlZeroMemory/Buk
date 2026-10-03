@@ -1,5 +1,4 @@
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM122 BA10 exclusive form: a binding under a var holder is a shared View today (G4B2)
 // BA10: a binding out of a var or Change holder's field is an exclusive loan (change through the binding); out of a let holder it is shared.
 module Main;
 @move_only struct Token { Value: i32; }
