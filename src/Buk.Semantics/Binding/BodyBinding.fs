@@ -5689,11 +5689,9 @@ module internal BodyBinding =
                                         | NameExpression token when bodyState.Locals.ContainsKey token.Text ->
                                             let local = bodyState.Locals[token.Text]
 
-                                            if
-                                                values
-                                                |> List.exists (fun (field, _) ->
-                                                    Map.containsKey field.Name updateMap)
-                                            then
+                                            let replaced (field: SemanticField) = Map.containsKey field.Name updateMap
+
+                                            let transfer () =
                                                 StorageBinding.transferOwner
                                                     bodyTree
                                                     bodyState
@@ -5701,17 +5699,8 @@ module internal BodyBinding =
                                                     range
                                                     value
                                                     local
-                                                |> Result.bind (fun transferred ->
-                                                    ConstructionBinding.completeWithUpdate
-                                                        bodyTree
-                                                        range
-                                                        isCopy
-                                                        value
-                                                        transferred
-                                                        (fun (field: SemanticField) ->
-                                                            Map.containsKey field.Name updateMap)
-                                                        values)
-                                            else
+
+                                            if not (values |> List.exists (fst >> replaced)) then
                                                 Error(
                                                     diagnostic
                                                         "SEM118"
@@ -5719,6 +5708,73 @@ module internal BodyBinding =
                                                         range
                                                         "aggregate with-update requires an unchanged source field"
                                                 )
+                                            elif ConstructionBinding.carriesWithUpdate isCopy replaced values then
+                                                transfer ()
+                                                |> Result.map (fun transferred ->
+                                                    ConstructionBinding.completeWithUpdate
+                                                        range
+                                                        isCopy
+                                                        value
+                                                        transferred
+                                                        replaced
+                                                        values)
+                                            else
+                                                let newLocal () =
+                                                    let created, next = SemanticContext.addLocal bodyState.Context
+                                                    bodyState.Context <- next
+                                                    created
+
+                                                let pattern, complete =
+                                                    ConstructionBinding.rebuildWithUpdate
+                                                        range
+                                                        isCopy
+                                                        newLocal
+                                                        value.Type
+                                                        replaced
+                                                        values
+
+                                                // Evaluated after `p` is destructured: a non-Copy
+                                                // replacement must not read `p`, and must keep each
+                                                // of its transfers after every operation that can exit.
+                                                let movedReplacements =
+                                                    values
+                                                    |> List.filter (fun (field, _) ->
+                                                        replaced field && not (isCopy field.Type))
+                                                    |> List.map snd
+
+                                                let readsSource =
+                                                    movedReplacements
+                                                    |> List.exists (
+                                                        BoundFlow.applicationExpressionLocals
+                                                        >> List.contains local.Id
+                                                    )
+
+                                                if readsSource then
+                                                    Error(
+                                                        diagnostic
+                                                            "SEM118"
+                                                            bodyTree
+                                                            range
+                                                            "a non-Copy with-update replacement cannot read the updated source; bind it before the update"
+                                                    )
+                                                elif transferPrecedesExit movedReplacements then
+                                                    Error(
+                                                        diagnostic
+                                                            "SEM173"
+                                                            bodyTree
+                                                            range
+                                                            "owning aggregate transfer must follow every operation that can exit"
+                                                    )
+                                                elif consumesCompleteOwner true value.Type pattern then
+                                                    transfer () |> Result.map complete
+                                                else
+                                                    Error(
+                                                        diagnostic
+                                                            "SEM118"
+                                                            bodyTree
+                                                            range
+                                                            "with-update of an exact cleanup owner keeps an unchanged field, moves at most one non-Copy field and replaces only Copy fields"
+                                                    )
                                         | _ ->
                                             Error(
                                                 diagnostic
