@@ -65,7 +65,10 @@ type internal CallbackRequirements =
       AllowChangeCapture: bool
       RequireNonBlocking: bool
       RequiredEffects: EffectFacts option
-      RequireSafe: bool }
+      RequireSafe: bool
+      // The callable type a closure literal is coerced to: its thunk carries the type's
+      // noalloc/no_panic/no_trap ceilings, which the effect validation checks (SEM309).
+      CallableContract: CallableContract option }
 
 type internal BodyBindingValue =
     | FunctionBodyBinding of BoundFunction

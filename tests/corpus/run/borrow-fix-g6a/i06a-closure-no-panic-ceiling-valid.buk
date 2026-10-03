@@ -1,0 +1,14 @@
+// Mirror of tests/borrow-matrix/g6a/i06a-closure-no-panic-ceiling-valid.buk.
+// corpus: run
+// expect-exit: 42
+// IE-11 valid neighbour: a closure literal that cannot panic or trap satisfies its
+// `no_panic` callable type.
+module Main;
+export func Main(): i32
+{
+    var flag = false;
+    var f: scoped no_panic func change() = || { flag = true; };
+    f();
+    if flag { return 42; }
+    return 7;
+}

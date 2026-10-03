@@ -1,0 +1,13 @@
+// Mirror of tests/borrow-matrix/g6a/i06a-closure-no-panic-ceiling.buk.
+// corpus: fail
+// expect-error: SEM309
+// IE-11 (was HIR079): a closure literal coerced to a `no_panic` callable type may trap on
+// overflow; the callable type's ceiling is checked at the closure.
+module Main;
+export func Main(): i32
+{
+    var count = 0;
+    var f: scoped no_panic func change() = || { count = count + 1; };
+    f();
+    return 42;
+}

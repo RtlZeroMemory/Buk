@@ -1,0 +1,14 @@
+// Mirror of tests/borrow-matrix/g6a/shared-get-use-owner-escapes.buk.
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351
+// RR-17 family (G2B2 backlog, was HIR047): a Get view of a `use` Shared owner is returned past the
+// owner's release.
+module Main;
+struct Cell { Value: i32; }
+func Make(in storage: Allocator): View[Cell]
+{
+    use owner = Shared[Cell].Create(Cell { Value: 42 }) catch { _ => panic, };
+    return owner.Get();
+}
+export func Main(in storage: Allocator): i32 { return Make().Value; }

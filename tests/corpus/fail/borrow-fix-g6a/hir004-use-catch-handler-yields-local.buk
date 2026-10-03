@@ -1,0 +1,11 @@
+// Mirror of tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk.
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM171
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    use a = Shared[i32].Create(1) catch { _ => panic, };
+    use b = Shared[i32].Create(41 + a.Get()) catch { _ => a, };
+    return b.Get();
+}

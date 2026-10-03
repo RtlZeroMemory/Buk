@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM309
+module Main;
+func Alloc(in storage: Allocator): usize { let l = List[u8].Create(4) catch { _ => panic, }; return l.Count(); }
+export func Main(in storage: Allocator): i32
+{
+    var n: usize = 0;
+    var f: scoped noalloc func change() = || { n = Alloc(); };
+    f();
+    return 42;
+}

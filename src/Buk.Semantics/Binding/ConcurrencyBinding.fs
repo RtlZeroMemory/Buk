@@ -29,7 +29,8 @@ module internal ConcurrencyBinding =
           AllowChangeCapture = true
           RequireNonBlocking = false
           RequiredEffects = None
-          RequireSafe = false }
+          RequireSafe = false
+          CallableContract = None }
 
     let retainedCallback failureType : CallbackRequirements =
         { scopedCallback failureType with

@@ -3148,8 +3148,6 @@ module internal MirLowering =
                     { observedSubject with
                         Type = expression.Type }
                 else
-                    block.Instructions.Add(MirDeclareLocal(subjectLocal, false, observedSubject.Type))
-
                     let observesOwner =
                         deferredTransfer.IsNone
                         && stablePlace observedSubject
@@ -3171,6 +3169,11 @@ module internal MirLowering =
                         deferredTransfer.IsNone
                         && not observesOwner
                         && not (isCopy observedSubject.Type)
+
+                    // An observed owner is matched in place: the subject local would be a
+                    // second, never-stored owner of its type (MIR025 for a MustDrop owner).
+                    if not observesOwner then
+                        block.Instructions.Add(MirDeclareLocal(subjectLocal, false, observedSubject.Type))
 
                     let observedSubject =
                         match deferredTransfer with

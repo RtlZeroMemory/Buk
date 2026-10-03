@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM171
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    use a = Shared[i32].Create(1) catch { _ => panic, };
+    use b = Shared[i32].Create(41 + a.Get()) catch { _ => a, };
+    return b.Get();
+}

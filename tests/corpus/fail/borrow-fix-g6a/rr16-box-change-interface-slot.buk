@@ -1,0 +1,7 @@
+// Mirror of tests/borrow-matrix/g6a/rr16-box-change-interface-slot.buk.
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM153
+module Main;
+interface Sink { func Put(self, change b: Box[u8]); }
+export func Main(): i32 { return 42; }

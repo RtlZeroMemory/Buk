@@ -1,0 +1,20 @@
+// Mirror of tests/borrow-matrix/g6a/rr17-fail-method-view-of-use-owner.buk.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// RR-17 consumer (failure payload): a view of a `use` handle leaves through `fail` past the
+// handle's cleanup.
+module Main;
+@must_drop struct Handle
+{
+    Bytes: [u8; 4];
+    func Head(self): Span[u8] { return self.Bytes.AsSpan(); }
+    @cleanup func Close(take self) { return; }
+}
+struct Bad { S: Span[u8]; }
+func Peek(): i32 fails Bad
+{
+    use h = Handle { Bytes: [42; 4] };
+    fail Bad { S: h.Head() };
+}
+export func Main(): i32 { return Peek() catch { _ => 42, }; }

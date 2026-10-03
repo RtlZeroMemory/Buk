@@ -2936,7 +2936,7 @@ module internal HirCallContracts =
                             || List.zip3 method'.ParameterTypes method'.ParameterRoles method'.ParameterModes
                                |> List.exists (fun (typeId, role, mode) ->
                                    (typeId = builtins.Allocator && (role = UsingCapability || mode <> Look))
-                                   || (isBox typeId && mode <> Take))
+                                   || HirTypes.boxParameterNeedsTakeWithFacts typeDefinitions typeId mode)
                             || (method'.ParameterTypes |> List.exists (validType >> not))))))
             || (program.Conformances
                 |> List.exists (fun conformance ->

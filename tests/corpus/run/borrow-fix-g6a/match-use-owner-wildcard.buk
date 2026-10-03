@@ -1,0 +1,10 @@
+// Mirror of tests/borrow-matrix/g6a/match-use-owner-wildcard.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// G3B2 backlog m07 (was HIR047, then MIR025): a `use` owner observed by a wildcard match is
+// matched in place, in a return and in a let; the owner's cleanup still runs once.
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+func Twice(): i32 { use x = Cell { Value: 1 }; let r = match x { _ => 21, }; return r; }
+export func Main(): i32 { use x = Cell { Value: 42 }; return match x { _ => Twice() * 2, }; }

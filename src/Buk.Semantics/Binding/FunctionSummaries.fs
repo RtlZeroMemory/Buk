@@ -804,6 +804,12 @@ module internal FunctionSummaries =
                 (fun functionId -> requirePure, functionId)
                 (effectSafeCore state requirePure Set.empty)
 
+    // The one predicate for a declared no_panic/no_trap ceiling (SEM309): the exit check
+    // reports it, and the noalloc check skips a function it already reported.
+    let private exceedsExitCeiling state (header: FunctionHeader) functionId =
+        (header.NoPanic && not (bodyExitSafe state true false Set.empty functionId))
+        || (header.NoTrap && not (bodyExitSafe state false true Set.empty functionId))
+
     // Completed safety results are checked in source phase order: function exit,
     // effect and cleanup ceilings, interface ceilings, then deferred/drain bodies.
     // Keep each pass separate so diagnostics retain their original ordering.
@@ -867,12 +873,7 @@ module internal FunctionSummaries =
         allBoundFunctions
         |> Seq.iter (fun function' ->
             match Map.tryFind function'.FunctionId exitCeilings with
-            | Some header when
-                (header.NoPanic
-                 && not (bodyExitSafe state true false Set.empty function'.FunctionId))
-                || (header.NoTrap
-                    && not (bodyExitSafe state false true Set.empty function'.FunctionId))
-                ->
+            | Some header when exceedsExitCeiling state header function'.FunctionId ->
                 errors.Add(
                     diagnostic "SEM309" tree function'.Origin "function exceeds its no_panic/no_trap effect ceiling"
                 )
@@ -974,6 +975,39 @@ module internal FunctionSummaries =
             ))
 
         exitCeilings
+
+    // A declared noalloc ceiling (a function's, or a closure literal's callable type's) is
+    // checked here, located, after effect solving; HIR051 is its consumer-verification twin.
+    // One diagnostic per function: a function whose ceilings another check owns is skipped
+    // (@cleanup and defer actions: SEM168; interface implementations: SEM191; a function
+    // already over its no_panic/no_trap ceiling: the SEM309 exit check).
+    let validateNoAllocCeilings
+        (state: EffectState)
+        (tree: Buk.SourceSyntax.SyntaxTree)
+        (errors: ResizeArray<Diagnostic>)
+        (exitCeilings: Map<FunctionId, FunctionHeader>)
+        (allBoundFunctions: BoundFunction list)
+        =
+        let deferTargets =
+            allBoundFunctions
+            |> Seq.collect (fun function' ->
+                function'.Body.Statements |> List.collect BoundFlow.statementDeferredTargets)
+            |> Set.ofSeq
+
+        let reportedElsewhere (function': BoundFunction) =
+            function'.IsCleanup
+            || function'.ConformanceId.IsSome
+            || deferTargets.Contains function'.FunctionId
+            || (Map.tryFind function'.FunctionId exitCeilings
+                |> Option.exists (fun header -> exceedsExitCeiling state header function'.FunctionId))
+
+        allBoundFunctions
+        |> Seq.filter (fun function' ->
+            function'.NoAlloc
+            && not (reportedElsewhere function')
+            && not (effectSafe state false Set.empty function'.FunctionId))
+        |> Seq.iter (fun function' ->
+            errors.Add(diagnostic "SEM309" tree function'.Origin "function exceeds its noalloc effect ceiling"))
 
     // `bounds` is the constraint scope's proven Copy bound (GC4), never an assumed empty one.
     let private dispositionCopyUnder builtins definitionsById fixedArrays bounds typeId =

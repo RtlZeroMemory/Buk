@@ -1,0 +1,7 @@
+// Mirror of tests/borrow-matrix/g6a/ie11-declared-noalloc-valid.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Twice(x: i32): i32 [noalloc] { return x * 2; }
+export func Main(): i32 { return Twice(21); }

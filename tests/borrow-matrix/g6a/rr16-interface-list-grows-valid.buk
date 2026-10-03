@@ -1,0 +1,24 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+interface Sink { func Put(self, change l: List[u8]); }
+struct Pusher { N: u8; }
+conform Pusher to Sink
+{
+    func Put(self, change l: List[u8])
+    {
+        l.Reserve(64) catch { _ => panic, };
+        var i = 0;
+        while i < 40 { l.AddReserved(self.N); i = i + 1; }
+    }
+}
+func Fill[S](sink: S, change l: List[u8]) requires S: Sink { sink.Put(change l); }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[u8].Create(1) catch { _ => panic, };
+    l.AddReserved(1);
+    Fill(Pusher { N: 7 }, change l);
+    l.Reserve(1) catch { _ => panic, };
+    l.AddReserved(1);
+    return i32.Truncate(l.Count());
+}

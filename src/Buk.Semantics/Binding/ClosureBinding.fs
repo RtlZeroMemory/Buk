@@ -123,7 +123,8 @@ module internal ClosureBinding =
             Some
                 { Domains = contract.Effects
                   Blocking = contract.Blocking }
-          RequireSafe = contract.NoPanic || contract.NoTrap }
+          RequireSafe = contract.NoPanic || contract.NoTrap
+          CallableContract = Some contract }
 
     let parameters
         (closureParameters: ClosureParameterSyntax list)
@@ -882,7 +883,12 @@ module internal ClosureBinding =
         statements
         (requiredEffects: EffectFacts option)
         requireNonBlocking
+        (contract: CallableContract option)
         =
+        // The callable type's ceilings are declared on the thunk, so the effect validation
+        // reports a closure literal that exceeds them (SEM309) like a declared function.
+        let ceiling select = contract |> Option.exists select
+
         let thunk =
             { FunctionId = functionId
               BodyId = bodyId
@@ -898,7 +904,7 @@ module internal ClosureBinding =
               HasReceiver = false
               IsCleanup = false
               Pure = false
-              NoAlloc = false
+              NoAlloc = ceiling _.NoAlloc
               NonBlocking =
                 requiredEffects
                 |> Option.map (fun facts -> facts.Blocking = BlockingPolicy.NonBlocking)
@@ -945,6 +951,8 @@ module internal ClosureBinding =
                 ParameterTypes = parameters |> List.map _.Type
                 ResultType = resultType
                 FailureType = closureFailureType
+                NoPanic = header.NoPanic || ceiling _.NoPanic
+                NoTrap = header.NoTrap || ceiling _.NoTrap
                 DeclaredEffects =
                     { Domains = requiredEffects |> Option.map _.Domains |> Option.defaultValue Set.empty
                       DomainsSpecified = requiredEffects.IsSome

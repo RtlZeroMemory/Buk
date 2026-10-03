@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+module Main;
+@must_drop struct Handle
+{
+    Bytes: [u8; 4];
+    func Head(self): Span[u8] { return self.Bytes.AsSpan(); }
+    @cleanup func Close(take self) { return; }
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func First(h: Handle): Span[u8] { return h.Head(); }
+func Peek(): Span[u8] { use h = Handle { Bytes: [42; 4] }; return First(h); }
+export func Main(): i32 { return i32.From(ReadS(Peek())); }

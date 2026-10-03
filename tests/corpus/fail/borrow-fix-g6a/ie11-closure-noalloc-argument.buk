@@ -1,0 +1,11 @@
+// Mirror of tests/borrow-matrix/g6a/ie11-closure-noalloc-argument.buk.
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM309
+module Main;
+func Run(f: scoped noalloc func()) { f(); }
+export func Main(in storage: Allocator): i32
+{
+    Run(|| { let l = List[u8].Create(4) catch { _ => panic, }; });
+    return 42;
+}

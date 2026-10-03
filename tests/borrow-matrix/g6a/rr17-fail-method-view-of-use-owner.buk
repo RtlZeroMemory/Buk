@@ -1,0 +1,18 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// RR-17 consumer (failure payload): a view of a `use` handle leaves through `fail` past the
+// handle's cleanup.
+module Main;
+@must_drop struct Handle
+{
+    Bytes: [u8; 4];
+    func Head(self): Span[u8] { return self.Bytes.AsSpan(); }
+    @cleanup func Close(take self) { return; }
+}
+struct Bad { S: Span[u8]; }
+func Peek(): i32 fails Bad
+{
+    use h = Handle { Bytes: [42; 4] };
+    fail Bad { S: h.Head() };
+}
+export func Main(): i32 { return Peek() catch { _ => 42, }; }

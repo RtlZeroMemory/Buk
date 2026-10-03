@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// known-failure: internal-error MIR056 returning a Retain or Upgrade claim of a use owner directly (`return shared.Retain();`) fails MIR056 invalid storage transfer placement; base stopped earlier at HIR047 (G6C follow-up)
+// RR-17 family valid neighbour (was HIR047): the claim upgraded from a `use` Weak of a caller-
+// allocated Shared is a fresh owner; returning it is not an escape of the Weak.
+module Main;
+func Make(in storage: Allocator): Option[Shared[i32]]
+{
+    use shared = Shared[i32].Create(42) catch { _ => panic, };
+    use weak = shared.Downgrade();
+    return weak.Upgrade();
+}
+export func Main(in storage: Allocator): i32
+{
+    return match Make() { .None => 7, .Some(claim) => Keep(take claim), };
+}
+func Keep(take claim: Shared[i32]): i32 { var v = 0; v = claim.Get(); claim.Release(); return v; }

@@ -1,0 +1,10 @@
+// Mirror of tests/borrow-matrix/g6a/ie11-closure-noalloc-argument-valid.buk.
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+module Main;
+func Run(f: scoped noalloc func(): i32): i32 { return f(); }
+export func Main(in storage: Allocator): i32
+{
+    return Run(|| { return 42; });
+}

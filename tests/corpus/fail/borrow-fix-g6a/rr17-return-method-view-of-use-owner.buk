@@ -1,0 +1,20 @@
+// Mirror of tests/borrow-matrix/g6a/rr17-return-method-view-of-use-owner.buk.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// RR-17 (was HIR047): a `use` @cleanup handle's method returns a span of its inline array and
+// the function returns that span past the handle's cleanup. The borrow check owns the escape.
+module Main;
+@must_drop struct Handle
+{
+    Bytes: [u8; 4];
+    func Head(self): Span[u8] { return self.Bytes.AsSpan(); }
+    @cleanup func Close(take self) { return; }
+}
+func Peek(): Span[u8]
+{
+    use h = Handle { Bytes: [42; 4] };
+    return h.Head();
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32 { return i32.From(ReadS(Peek())); }

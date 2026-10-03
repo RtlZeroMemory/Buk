@@ -1,0 +1,5 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM153
+module Main;
+interface Sink { func Put(self, change b: Box[u8]); }
+export func Main(): i32 { return 42; }

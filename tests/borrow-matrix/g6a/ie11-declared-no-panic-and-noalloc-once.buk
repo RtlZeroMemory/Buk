@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM309
+// IE-11 review (b) F1: a function over both its no_panic and its noalloc ceiling gets ONE
+// SEM309 (its corpus mirror checks the exact diagnostic multiset).
+module Main;
+func Make(in storage: Allocator): usize [noalloc, no_panic]
+{
+    var l = List[u8].Create(4) catch { _ => panic, };
+    return l.Count();
+}
+export func Main(in storage: Allocator): i32 { return i32.Truncate(Make()) + 42; }

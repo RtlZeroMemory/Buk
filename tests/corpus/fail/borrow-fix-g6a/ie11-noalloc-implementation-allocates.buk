@@ -1,0 +1,16 @@
+// Mirror of tests/borrow-matrix/g6a/ie11-noalloc-implementation-allocates.buk.
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM191
+module Main;
+interface Maker { func Make(self, in storage: Allocator): usize [noalloc]; }
+struct M { N: u8; }
+conform M to Maker
+{
+    func Make(self, in storage: Allocator): usize [noalloc]
+    {
+        var l = List[u8].Create(4) catch { _ => panic, };
+        return l.Count();
+    }
+}
+export func Main(in storage: Allocator): i32 { return 42; }

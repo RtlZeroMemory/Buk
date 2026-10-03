@@ -1344,6 +1344,13 @@ module Binding =
                                     semanticConformances
                                     semanticInterfacesById
 
+                            FunctionSummaries.validateNoAllocCeilings
+                                effectSummary
+                                tree
+                                errors
+                                exitCeilings
+                                allBoundFunctions
+
                             let analyses, summaries =
                                 FunctionSummaries.analyzeTake
                                     effectSummary
