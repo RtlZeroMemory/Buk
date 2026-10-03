@@ -1115,8 +1115,15 @@ module internal BodyBinding =
                             | None -> Map.remove name scope)
                         constants
 
+                // A BA10 exclusive alias is named as its payload (fieldAliasUse), so inference
+                // sees the payload type, not the MutView the alias is stored as.
+                let namedType (local: LocalBinding) =
+                    match tryDefinition local.Type |> Option.map _.Kind with
+                    | Some(MutViewType payload) when bodyState.FieldAliases.Contains local.Id -> payload
+                    | _ -> local.Type
+
                 bodyState.Locals
-                |> Seq.fold (fun scope pair -> Map.add pair.Key pair.Value.Type scope) lexicalConstants
+                |> Seq.fold (fun scope pair -> Map.add pair.Key (namedType pair.Value) scope) lexicalConstants
 
             let requireThreadOutcomeSend operation range resultType failureType =
                 ConcurrencyBinding.requireSend bodyTree range $"{operation} result" (bodyCrossingFacts resultType)
@@ -1957,6 +1964,20 @@ module internal BodyBinding =
                     PlaceBinding.readView value payload
                 | _ -> value
 
+            // A non-Copy field step through a BA10 exclusive alias projects through its MutView
+            // (keeping the alias's authority) and, as a value, names the field place itself, as
+            // the alias's own name use does (fieldAliasUse). A step a MutView is expected of
+            // (`let m: MutView[T] = t.F`) stays the view.
+            let fieldAliasStep fieldType (projected: BoundExpression) =
+                match PlaceBinding.fieldPlaceRoot projected, tryDefinition projected.Type |> Option.map _.Kind with
+                | Some local, Some(MutViewType payload) when
+                    payload = fieldType
+                    && bodyState.FieldAliases.Contains local
+                    && bodyState.ExpectedType <> Some projected.Type
+                    ->
+                    PlaceBinding.readView projected fieldType
+                | _ -> projected
+
             // A field or index step through an alias projects through its MutView, so the
             // step keeps the alias's exclusive authority (as a MutView local's own steps do).
             let fieldAliasPlace (value: BoundExpression) =
@@ -1964,6 +1985,19 @@ module internal BodyBinding =
                 | Some(local, alias) when bodyState.FieldAliases.Contains local -> alias
                 | Some _
                 | None -> value
+
+            // A pattern subject naming a non-Copy BA10 exclusive alias is matched in place
+            // through the alias's MutView, as the field it borrows was: the pattern's bindings
+            // are exclusive aliases of the payload's parts in turn. No payload value is read
+            // out of the view.
+            let aliasSubject (subject: BoundExpression) =
+                if isCopy subject.Type then
+                    None
+                else
+                    match PlaceBinding.viewReadOfLocal subject with
+                    | Some(local, alias) when bodyState.FieldAliases.Contains local -> Some alias
+                    | Some _
+                    | None -> None
 
             // A member call on a local name takes the local-receiver route only when the name
             // reads the local itself. A shared view of a storage owner (viewedStorageOwner) and
@@ -2945,14 +2979,17 @@ module internal BodyBinding =
                     bindWithoutExpected bindExpression subjectSyntax
                     |> Result.bind (fun subject ->
                         // `moved` says the subject is a field taken out of its retired holder.
-                        match takenFieldSubject subjectSyntax subject patternSyntax with
-                        | Some moved -> moved |> Result.map (fun moved -> moved, true, false)
-                        | None when patternBorrowsField false subjectSyntax subject [ patternSyntax ] ->
-                            let exclusive = exclusiveFieldLoan subjectSyntax subject
+                        match aliasSubject subject with
+                        | Some alias -> Ok(alias, false, true)
+                        | None ->
+                            match takenFieldSubject subjectSyntax subject patternSyntax with
+                            | Some moved -> moved |> Result.map (fun moved -> moved, true, false)
+                            | None when patternBorrowsField false subjectSyntax subject [ patternSyntax ] ->
+                                let exclusive = exclusiveFieldLoan subjectSyntax subject
 
-                            bindExpected (fieldLoanType exclusive subject) bindExpression subjectSyntax
-                            |> Result.map (fun view -> view, false, exclusive)
-                        | None -> Ok(subject, false, false))
+                                bindExpected (fieldLoanType exclusive subject) bindExpression subjectSyntax
+                                |> Result.map (fun view -> view, false, exclusive)
+                            | None -> Ok(subject, false, false))
                     |> Result.bind (fun (subject, moved, exclusive) ->
                         if isNonCopyViewField subject then
                             Error(
@@ -8780,7 +8817,10 @@ module internal BodyBinding =
                                     | Some(MutViewType _) -> bodyRequestBuiltinApplication BuiltinMutView field.Type
                                     | _ -> field.Type
 
-                            Ok(PlaceBinding.project range resultType receiver field.FieldId)
+                            Ok(
+                                PlaceBinding.project range resultType receiver field.FieldId
+                                |> fieldAliasStep field.Type
+                            )
                 | BracketExpression(_, _, _) ->
                     Error(
                         diagnostic
@@ -8845,13 +8885,14 @@ module internal BodyBinding =
                     match
                         bindWithoutExpected bindExpression subjectSyntax
                         |> Result.bind (fun subject ->
-                            if patternBorrowsField true subjectSyntax subject (arms |> List.map _.Pattern) then
+                            match aliasSubject subject with
+                            | Some alias -> Ok(alias, true)
+                            | None when patternBorrowsField true subjectSyntax subject (arms |> List.map _.Pattern) ->
                                 let exclusive = exclusiveFieldLoan subjectSyntax subject
 
                                 bindExpected (fieldLoanType exclusive subject) bindExpression subjectSyntax
                                 |> Result.map (fun view -> view, exclusive)
-                            else
-                                Ok(subject, false))
+                            | None -> Ok(subject, false))
                     with
                     | Error problem -> Error problem
                     | Ok(subject, _) when isBox subject.Type ->
@@ -8870,6 +8911,14 @@ module internal BodyBinding =
                         let initialUses = bodyState.ArmedUses
                         let armStates = ResizeArray<Map<string, bool>>()
                         let armUses = ResizeArray<Map<LocalId, CleanupId>>()
+
+                        // Through an exclusive field loan the arm scope types each binding as
+                        // the MutView it is stored as; a binding is named as its payload
+                        // (fieldAliasUse), so its evidence is the payload type.
+                        let aliasEvidence typeId =
+                            match tryDefinition typeId |> Option.map _.Kind with
+                            | Some(MutViewType payload) when exclusive -> payload
+                            | _ -> typeId
 
                         let rec armEvidence allowIntegerDefault =
                             let queries = discoveryQueries ()
@@ -8896,7 +8945,8 @@ module internal BodyBinding =
                                 |> Result.toOption
                                 |> Option.flatten
                                 // A Never arm never selects the result type.
-                                |> Option.filter (isNeverType >> not))
+                                |> Option.filter (isNeverType >> not)
+                                |> Option.map aliasEvidence)
                             |> readCopyViewAnchors
 
                         // A view of a Copy payload joins a sibling that is not that view (a

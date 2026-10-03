@@ -113,11 +113,19 @@ module internal PlaceBinding =
           Type = payload
           Origin = value.Origin }
 
-    // The local a view read reads through (`BoundViewRead` of a local), with that load: the
-    // place form of a BA10 field alias's name use. Every other form reads no local's view.
+    // The local a place is rooted at through field steps. Every other form names no local.
+    let rec fieldPlaceRoot (place: BoundExpression) =
+        match place.Kind with
+        | BoundLocal local -> Some local
+        | BoundField(receiver, _) -> fieldPlaceRoot receiver
+        | _ -> None
+
+    // The local a view read reads through (`BoundViewRead` of a local or of a field step of
+    // one), with the view it reads: the place form of a BA10 field alias's name use and of a
+    // field step through the alias. Every other form reads no local's view.
     let viewReadOfLocal (value: BoundExpression) =
         match value.Kind with
-        | BoundUnary(BoundViewRead, ({ Kind = BoundLocal local } as load)) -> Some(local, load)
+        | BoundUnary(BoundViewRead, view) -> fieldPlaceRoot view |> Option.map (fun local -> local, view)
         | _ -> None
 
     // Each pass asks for receiver definitions lazily, outermost field first.

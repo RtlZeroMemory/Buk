@@ -1,8 +1,7 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM202
-// BA10: a borrowed pattern binding observes its payload's compiler-known members through the view.
-// G4B2B5: under a var holder the binding is an exclusive alias that sees the payload's members; a
-// mutating storage member through it is still refused ("requires a mutable" receiver, follow-up).
+// expect-verdict: accept 0
+// known-failure: false-rejection SEM202 a mutating storage member through a BA10 exclusive alias is refused by the storage mutable-receiver check (StorageBinding); `Fill(change a)` through the same alias is accepted (follow-up)
+// BA10: a binding out of a var holder's field is an exclusive loan; a write through it is valid.
 module Main;
 import Std.Kernel.{Rejected};
 import Std.Memory.{BoundsError};

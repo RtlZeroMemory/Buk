@@ -755,7 +755,15 @@ module internal HirOwnershipVerification =
                                 |> List.forall (fun arm -> consumesCompleteOwner None subject.Type arm.Pattern)
                             ))
 
-                    if observesAggregate then
+                    // A match through a view (a BA10 exclusive alias matched in place) lends
+                    // its bindings out of the viewed place; the view itself stays.
+                    let throughView =
+                        match Map.tryFind subject.Type typeDefinitions |> Option.map _.Kind with
+                        | Some(HirView _)
+                        | Some(HirMutView _) -> true
+                        | _ -> false
+
+                    if observesAggregate || throughView then
                         Ok initial
                     else
                         retireOwnedLocal initial local
