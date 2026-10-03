@@ -984,8 +984,6 @@ module internal HirOwnershipVerification =
         let builtins = context.Builtins
         let fixedArrays = context.FixedArrays
         let typeDefinitions = context.TypeDefinitions
-        let viewTypes = context.ViewTypes
-        let carriesView = HirTypes.carriesViewWithFacts (builtins, viewTypes)
         let cleanupOwnerUsed = cleanupOwnerUsedWithFacts (context)
 
         let dispositionCopy =
@@ -994,29 +992,34 @@ module internal HirOwnershipVerification =
         let any values =
             values |> List.exists (cleanupOwnerUsed state)
 
+        // The question is ownership: does the value hold an armed cleanup owner itself?
+        // A view derived from the owner (a method or field result, a match over it) is a
+        // borrow, and the borrow check owns its escape (SEM351 at MIR); it is not an HIR
+        // invariant the binder guarantees, so it is not checked here.
         match expression.Kind with
         | HirLocal local -> state |> Map.exists (fun _ owner -> owner = local)
-        | HirCall(_, _, _, values)
-        | HirInterfaceCall(_, _, _, _, _, values, _) -> carriesView Set.empty expression.Type && any values
+        // A call result is a fresh value: the owner reaches it only through a Take pass,
+        // which either disarms the cleanup or is rejected by the pass check above.
+        | HirCall _
+        | HirInterfaceCall _ -> false
         | HirBoxCreate(_, _, values)
         | HirSumCase(_, _, values) -> any values
         | HirTransfer(_, _, value)
         | HirOpaquePack(_, value)
         | HirErasedPack(_, _, value)
         | HirPass(_, _, _, _, value) -> cleanupOwnerUsed state value
-        | HirUnary(_, value)
-        | HirField(value, _) ->
-            (carriesView Set.empty expression.Type || not (dispositionCopy expression.Type))
-            && cleanupOwnerUsed state value
-        | HirIs _ -> false
-        | HirBinary(left, _, right) ->
-            carriesView Set.empty expression.Type
-            && (cleanupOwnerUsed state left || cleanupOwnerUsed state right)
+        | HirField(value, _) -> not (dispositionCopy expression.Type) && cleanupOwnerUsed state value
+        // FromList consumes its operand; every other unary operation reads its operand
+        // and produces a fresh value (an Upgrade or Retain claim, a length, a view).
+        | HirUnary(HirOwnedArrayFromList, value) -> cleanupOwnerUsed state value
+        | HirUnary _
+        | HirIs _
+        | HirBinary _ -> false
         | HirProduct(_, fields) -> fields |> List.exists (snd >> cleanupOwnerUsed state)
         | HirFixedArray values -> values |> List.exists (cleanupOwnerUsed state)
         | HirFixedArrayRepeat(value, _) -> cleanupOwnerUsed state value
         | HirMatch(subject, _, arms, _) ->
-            cleanupOwnerUsed state subject
+            not (dispositionCopy expression.Type) && cleanupOwnerUsed state subject
             || (arms
                 |> List.exists (fun arm ->
                     (arm.Condition |> Option.exists (cleanupOwnerUsed state))
@@ -2059,11 +2062,7 @@ module internal HirOwnershipVerification =
                 (parameter.Role <> Ordinary && parameter.Mode <> Look)
                 || (parameter.Type = builtins.Allocator
                     && (parameter.Role = UsingCapability || parameter.Mode <> Look))
-                || (Map.tryFind parameter.Type typeDefinitions
-                    |> Option.exists (fun definition ->
-                        match definition.Kind with
-                        | HirBox _ -> parameter.Mode <> Take
-                        | _ -> false)))
+                || HirTypes.boxParameterNeedsTakeWithFacts typeDefinitions parameter.Type parameter.Mode)
         then
             Error "HIR025 invalid using parameter"
         elif

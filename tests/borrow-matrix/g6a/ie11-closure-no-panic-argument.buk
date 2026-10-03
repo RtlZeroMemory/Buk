@@ -1,0 +1,7 @@
+// expect-verdict: reject SEM309
+module Main;
+func Run(f: scoped no_panic func(x: i32): i32): i32 { return f(41); }
+export func Main(): i32
+{
+    return Run(|x: i32| { return x + 1; });
+}

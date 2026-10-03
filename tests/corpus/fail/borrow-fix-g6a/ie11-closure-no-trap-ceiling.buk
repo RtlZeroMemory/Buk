@@ -1,0 +1,11 @@
+// Mirror of tests/borrow-matrix/g6a/ie11-closure-no-trap-ceiling.buk.
+// corpus: fail
+// expect-error: SEM309
+module Main;
+export func Main(): i32
+{
+    var flag = true;
+    var f: scoped no_trap func change() = || { if flag { trap; } flag = false; };
+    f();
+    return 42;
+}

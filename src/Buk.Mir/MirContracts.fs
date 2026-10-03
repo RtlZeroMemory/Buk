@@ -2895,13 +2895,11 @@ module internal MirContracts =
                             || List.zip3 method'.ParameterTypes method'.ParameterRoles method'.ParameterModes
                                |> List.exists (fun (typeId, role, mode) ->
                                    (typeId = builtins.Allocator && (role = UsingCapability || mode <> Look))
+                                   // A Box parameter must be taken (SEM153); a List is lent like
+                                   // any other owner.
                                    || (mode <> Take
                                        && (Map.tryFind typeId typeDefinitions
-                                           |> Option.exists (fun definition ->
-                                               match definition.Kind with
-                                               | MirBox _
-                                               | MirList _ -> true
-                                               | _ -> false))))
+                                           |> Option.exists (fun definition -> definition.Kind.IsMirBox))))
                             || (method'.ParameterTypes |> List.exists (validTypes.Contains >> not))))))
             || (body.Conformances
                 |> List.exists (fun conformance ->

@@ -1,0 +1,13 @@
+// Mirror of tests/borrow-matrix/g6a/match-use-owner-twice-valid.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+@must_drop struct Cell { Value: i32; @cleanup func Close(take self) { return; } }
+export func Main(): i32
+{
+    use x = Cell { Value: 21 };
+    let a = match x { _ => x.Value, };
+    let b = match x { _ => x.Value, };
+    return a + b;
+}

@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var n: i32 = 0;
+    var f: scoped noalloc func change() = || { n = 42; };
+    f();
+    return n;
+}

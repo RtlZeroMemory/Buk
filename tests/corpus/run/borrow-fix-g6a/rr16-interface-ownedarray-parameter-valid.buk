@@ -1,0 +1,27 @@
+// Mirror of tests/borrow-matrix/g6a/rr16-interface-ownedarray-parameter-valid.buk.
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+module Main;
+interface Sink
+{
+    func Put(self, change a: OwnedArray[u8]): usize;
+    func Count(self, a: OwnedArray[u8]): usize;
+}
+struct Pusher { N: usize; }
+conform Pusher to Sink
+{
+    func Put(self, change a: OwnedArray[u8]): usize { return a.Count() + self.N; }
+    func Count(self, a: OwnedArray[u8]): usize { return a.Count(); }
+}
+func Fill[S](sink: S, change a: OwnedArray[u8]): usize requires S: Sink
+{
+    let k = sink.Put(change a);
+    return k + sink.Count(a);
+}
+export func Main(in storage: Allocator): i32
+{
+    var a = OwnedArray[u8].Create(2, |i| 0) catch { _ => panic, };
+    let n = Fill(Pusher { N: 38 }, change a);
+    return i32.Truncate(n);
+}

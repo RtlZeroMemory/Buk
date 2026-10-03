@@ -1,0 +1,12 @@
+// Mirror of tests/borrow-matrix/g6a/ie11-closure-no-panic-traps-valid.buk.
+// corpus: run
+// expect-exit: 42
+module Main;
+export func Main(): i32
+{
+    var flag = false;
+    var f: scoped no_panic func change() = || { if flag { trap; } flag = true; };
+    f();
+    if flag { return 42; }
+    return 7;
+}

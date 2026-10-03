@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM309
+module Main;
+func Run(f: scoped noalloc func()) { f(); }
+export func Main(in storage: Allocator): i32
+{
+    Run(|| { let l = List[u8].Create(4) catch { _ => panic, }; });
+    return 42;
+}

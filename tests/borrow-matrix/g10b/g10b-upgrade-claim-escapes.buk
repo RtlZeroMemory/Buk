@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: reject SEM351|SEM329|SEM202
-// known-failure: internal-error HIR047 returning weak.Upgrade() of a use-bound Weak is an infrastructure error (ConsumerVerification "active cleanup owner escapes return") on base and candidate, with or without a scratch block (G6, the RR-17 class: a method-call result of a use owner returned)
 // A claim upgraded from a weak reference names the scratch allocation of the source claim:
 // returning it from the scratch block escapes (G10B: the backing recovery follows Upgrade).
 module Main;

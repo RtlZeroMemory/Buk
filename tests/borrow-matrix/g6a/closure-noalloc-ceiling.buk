@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM309
+// IE-11 noalloc twin (B2 backlog): a closure literal coerced to a `noalloc` callable type
+// allocates a List; the callable type's noalloc ceiling is checked at the closure.
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var n: usize = 0;
+    var f: scoped noalloc func change() = || {
+        var l = List[u8].Create(4) catch { _ => panic, };
+        n = l.Count();
+    };
+    f();
+    return 42;
+}

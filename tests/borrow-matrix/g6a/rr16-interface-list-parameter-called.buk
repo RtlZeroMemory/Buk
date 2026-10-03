@@ -1,0 +1,28 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// RR-16 (was HIR022/MIR027): an interface slot lends a List by Change and by Look; only a Box
+// parameter must be taken. The slot is called through a generic bound and its writes are kept.
+module Main;
+interface Sink
+{
+    func Put(self, change l: List[u8]);
+    func Count(self, l: List[u8]): usize;
+}
+struct Pusher { N: u8; }
+conform Pusher to Sink
+{
+    func Put(self, change l: List[u8]) { l.AddReserved(self.N); }
+    func Count(self, l: List[u8]): usize { return l.Count(); }
+}
+func Fill[S](sink: S, change l: List[u8]): usize requires S: Sink
+{
+    sink.Put(change l);
+    sink.Put(change l);
+    return sink.Count(l);
+}
+export func Main(in storage: Allocator): i32
+{
+    var l = List[u8].Create(4) catch { _ => panic, };
+    let n = Fill(Pusher { N: 7 }, change l);
+    return i32.Truncate(n) * 21;
+}

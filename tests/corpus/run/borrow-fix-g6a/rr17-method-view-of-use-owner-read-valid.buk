@@ -1,0 +1,19 @@
+// Mirror of tests/borrow-matrix/g6a/rr17-method-view-of-use-owner-read-valid.buk.
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// RR-17 valid neighbour: the method view of a `use` handle is read inside its scope, and a scalar
+// computed from it is returned (no HIR047 for a non-owning result).
+module Main;
+@must_drop struct Handle
+{
+    Bytes: [u8; 4];
+    func Head(self): Span[u8] { return self.Bytes.AsSpan(); }
+    @cleanup func Close(take self) { return; }
+}
+func Peek(): u8
+{
+    use h = Handle { Bytes: [42; 4] };
+    return match h.Head().GetChecked(0) { .None => 9, .Some(v) => v, };
+}
+export func Main(): i32 { return i32.From(Peek()); }

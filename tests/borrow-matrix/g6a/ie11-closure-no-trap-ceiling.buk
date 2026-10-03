@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM309
+module Main;
+export func Main(): i32
+{
+    var flag = true;
+    var f: scoped no_trap func change() = || { if flag { trap; } flag = false; };
+    f();
+    return 42;
+}

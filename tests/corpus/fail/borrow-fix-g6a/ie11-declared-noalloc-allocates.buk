@@ -1,0 +1,11 @@
+// Mirror of tests/borrow-matrix/g6a/ie11-declared-noalloc-allocates.buk.
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM309
+module Main;
+func Make(in storage: Allocator): usize [noalloc]
+{
+    var l = List[u8].Create(4) catch { _ => panic, };
+    return l.Count();
+}
+export func Main(in storage: Allocator): i32 { return i32.Truncate(Make()) + 42; }

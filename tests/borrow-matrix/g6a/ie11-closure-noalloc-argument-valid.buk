@@ -1,0 +1,8 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+func Run(f: scoped noalloc func(): i32): i32 { return f(); }
+export func Main(in storage: Allocator): i32
+{
+    return Run(|| { return 42; });
+}

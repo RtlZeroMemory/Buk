@@ -1,0 +1,14 @@
+// Mirror of tests/borrow-matrix/g6a/rr17-capture-method-view.buk.
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+module Main;
+@must_drop struct Handle
+{
+    Bytes: [u8; 4];
+    func Head(self): Span[u8] { return self.Bytes.AsSpan(); }
+    @cleanup func Close(take self) { return; }
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Peek(): func(): u8 { use h = Handle { Bytes: [42; 4] }; let s = h.Head(); return || ReadS(s); }
+export func Main(): i32 { let f = Peek(); return i32.From(f()); }

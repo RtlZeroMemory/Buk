@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// RR-17 consumer (aggregate result): a struct holding a view of a `use` handle is returned past
+// the handle's cleanup.
+module Main;
+@must_drop struct Handle
+{
+    Bytes: [u8; 4];
+    func Head(self): Span[u8] { return self.Bytes.AsSpan(); }
+    @cleanup func Close(take self) { return; }
+}
+struct Holder { S: Span[u8]; }
+func Peek(): Holder
+{
+    use h = Handle { Bytes: [42; 4] };
+    return Holder { S: h.Head() };
+}
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32 { return i32.From(ReadS(Peek().S)); }
