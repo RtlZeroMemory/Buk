@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM123
+// Mirror of tests/borrow-matrix/g4b2b4/whole-struct-let-in-loop.buk.
+// G4B2B4: a let moving an outer local inside a loop body.
+module Main;
+@move_only struct Token { Value: i32; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Token { Value: 42 }; var n = 0; var i = 0; while i < 2 { let s = h; n = Own(take s); i = i + 1; } return n; }

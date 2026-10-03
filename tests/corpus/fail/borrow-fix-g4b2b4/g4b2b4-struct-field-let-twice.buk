@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM117
+// Mirror of tests/borrow-matrix/g4b2b4/struct-field-let-twice.buk.
+// G4B2B4: the let consumes the complete owner; a second field move is a use after move.
+module Main;
+@move_only struct Token { Value: i32; }
+struct Holder { T: Token; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Holder { T: Token { Value: 42 } }; let s = h.T; let u = h.T; return Own(take s) + Own(take u); }

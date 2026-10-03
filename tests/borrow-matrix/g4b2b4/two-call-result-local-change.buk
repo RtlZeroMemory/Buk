@@ -1,0 +1,8 @@
+// expect-verdict: reject SEM125|SEM202
+// G4B2B4: the named-local spelling of two-call-result-component-change.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Mk(change b: [u8; 4]): MutableSpan[u8] { return b.AsMutableSpan(); }
+func Two(take c: Holder, change b: [u8; 4]) { W(c.Span); }
+export func Main(): i32 { var b: [u8; 4] = [42; 4]; let s = Mk(change b); Two(Holder { Span: s }, change b); return i32.From(b[1]); }

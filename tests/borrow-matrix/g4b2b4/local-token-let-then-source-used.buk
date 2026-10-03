@@ -1,0 +1,5 @@
+// expect-verdict: reject SEM117
+// G4B2B4 (base: internal MIR032): a token local named whole by a var initializer moves into it; reading the source afterwards is a use after move.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var x = b.AsMutableSpan(); var w = x; W(w); W(x); return i32.From(a[1]); }

@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b4/capture-run-then-holder-valid.buk.
+// The name is historic: a token reached through a `let` holder is a shared downgrade (OD2b, BA9 item 5), so the
+// closure's `Zero(c.Span)` write is SEM202 even though the closure runs before the holder is used.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Run(f: scoped func(): i32): i32 { return f(); }
+func Zero(s: MutableSpan[u8]): i32 { W(s); return 0; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; let c = Holder { Span: h.Span }; let f: scoped func(): i32 = || Zero(c.Span); let r = Run(f); W(h.Span); return r + i32.From(a[1]); }

@@ -1,5 +1,4 @@
 // expect-verdict: accept 42
-// known-failure: internal-error MIR056 a `let` that moves a union field out of its single-field owner reaches MIR with an unplaced transfer (found by G4BR on its base; not this slice's rule)
 // BF-G4A: an ordinary field transfer of the only non-Copy field of an owned holder into a `let`, then a match of the owned local.
 module Main;
 @move_only struct Token { Value: i32; }

@@ -1,0 +1,7 @@
+// expect-verdict: reject SEM351|SEM202
+// G4B2B4 consumer: a token field of a call result borrowing a local array cannot be returned out of the frame.
+module Main;
+struct Holder { Span: MutableSpan[u8]; }
+func MkH(change b: [u8; 4]): Holder { return Holder { Span: b.AsMutableSpan() }; }
+func Leak(): MutableSpan[u8] { var b: [u8; 4] = [42; 4]; return MkH(change b).Span; }
+export func Main(): i32 { let s = Leak(); return i32.Truncate(s.Count()); }

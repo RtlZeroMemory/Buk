@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// known-failure: internal-error MIR061 a Take of a borrowing call result retained into a Change element of a local array of views (G10B2 review-a N2; open after G4B2B4)
+// G4B2B4 (G10B2 review-a N2, internal MIR061): a Take of a borrowing call result retained into a Change element of a local array of views.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func PutView(change target: Span[u32], take value: Span[u32]) { target = value; }
+export func Main(in storage: Allocator): i32
+{
+    let a = OwnedArray[u32].Create(2, |i| 42) catch { _ => trap, };
+    let b = OwnedArray[u32].Create(2, |i| 7) catch { _ => trap, };
+    var ts = [b.AsSpan(), b.AsSpan()];
+    let k: usize = 1;
+    PutView(change ts[k], take a.AsSpan());
+    return i32.Truncate(Head(ts[k]));
+}

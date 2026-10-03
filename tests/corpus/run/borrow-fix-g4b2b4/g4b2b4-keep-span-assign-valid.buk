@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b4/keep-span-assign-valid.buk.
+// G4B2B4 consumer: valid twin of keep-span-assign-holder-live.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var h = Holder { Span: a.AsMutableSpan() }; var s = b.AsMutableSpan(); s = Keep(Holder { Span: h.Span }).Span; W(s); W(h.Span); return i32.From(a[1]); }

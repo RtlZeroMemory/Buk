@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM207
+// Mirror of tests/borrow-matrix/g4b2b4/struct-field-let-look-param.buk.
+// G4B2B4: a field of a Look holder bound by let is a borrowed alias; it cannot be taken.
+module Main;
+@move_only struct Token { Value: i32; }
+struct Holder { T: Token; }
+func Own(take t: Token): i32 { return t.Value; }
+func Steal(h: Holder): i32 { let s = h.T; return Own(take s); }
+export func Main(): i32 { var h = Holder { T: Token { Value: 42 } }; return Steal(h); }

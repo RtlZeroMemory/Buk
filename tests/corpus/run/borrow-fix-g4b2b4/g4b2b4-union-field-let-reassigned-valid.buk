@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b4/union-field-let-reassigned-valid.buk.
+// G4B2B4 (g4br/x1 respelling): the retired holder is reassigned whole after the transfer and read.
+module Main;
+@move_only struct Token { Value: i32; }
+union Maybe { None, Some(Token) }
+struct Holder { State: Maybe; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Holder { State: .Some(Token { Value: 40 }) }; let s = h.State; h = Holder { State: .Some(Token { Value: 2 }) }; let n = match h.State { .Some(t) => t.Value, .None => 0, }; return n + match s { .Some(take t) => Own(take t), .None => 0, }; }

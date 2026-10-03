@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix/g4b2b4/addreserved-view-temporary-source-dropped.buk.
+// G4B2B4 invalid neighbour: a borrowing call result added to a List of views keeps its source borrowed while the List is read.
+module Main;
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 99, .Some(v) => v, }; }
+func View(a: OwnedArray[i32]): Span[i32] { return a.AsSpan(); }
+func Drop(take a: OwnedArray[i32]) { }
+export func Main(in storage: Allocator): i32
+{
+    let a = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    var l = List[Span[i32]].Create(1) catch { _ => trap, };
+    l.AddReserved(View(a));
+    Drop(take a);
+    return match l.AsSpan().GetChecked(0) { .None => 0, .Some(s) => Head(s), };
+}

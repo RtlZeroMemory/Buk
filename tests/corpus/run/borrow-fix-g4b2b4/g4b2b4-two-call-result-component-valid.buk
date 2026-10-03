@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b4/two-call-result-component-valid.buk.
+// G4B2B4: valid twin of two-call-result-component-change (the Change argument is another array).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Keep(take c: Holder): Holder { return c; }
+func Mk(change b: [u8; 4]): MutableSpan[u8] { return b.AsMutableSpan(); }
+func Two(take c: Holder, change b: [u8; 4]) { W(c.Span); }
+export func Main(): i32 { var b: [u8; 4] = [42; 4]; var d: [u8; 4] = [1; 4]; Two(Holder { Span: Mk(change b) }, change d); return i32.From(b[1]); }

@@ -1046,6 +1046,13 @@ module internal BorrowIssue =
         | MirTransfer(_, _, operand)
         | MirOpaquePack(_, operand)
         | MirErasedPack(_, _, operand) -> heldTokenComponents origins carrierPath operand
+        // A projection of a value formed here (`Keep(Holder { Span: h.Span }).Span`) carries,
+        // whole, every token of that value: which component holds which is not known after
+        // a call. A projection of a place read reaches no aggregate formed here.
+        | MirField(receiver, _)
+        | MirCasePayload(receiver, _, _, _) ->
+            heldTokenComponents origins carrierPath receiver
+            |> List.map (fun (_, token) -> carrierPath, token)
         // No aggregate formed here: a place read lends its own token (issueHeldTokenReborrow),
         // a closure through its capture loans, and a repeated element is Copy (SEM217).
         | MirConstantParameter _
@@ -1065,9 +1072,7 @@ module internal BorrowIssue =
         | MirAtomicOperation _
         | MirIntegerNamed _
         | MirFixedArrayRepeat _
-        | MirField _
         | MirCaseTest _
-        | MirCasePayload _
         | MirInvokeFailure _
         | MirAwait _
         | MirScratchAllocator _ -> []

@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM125
+// G4B2B4 (review (a) F4; base WRONG CODE, accepted 42): a nested aggregate argument whose inner component is a call result borrowing b exclusively, beside a Change of b.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct Outer { In: Holder; }
+func Mk(change b: [u8; 4]): MutableSpan[u8] { return b.AsMutableSpan(); }
+func TwoO(take c: Outer, change b: [u8; 4]) { W(c.In.Span); }
+export func Main(): i32 { var b: [u8; 4] = [42; 4]; TwoO(Outer { In: Holder { Span: Mk(change b) } }, change b); return i32.From(b[1]); }

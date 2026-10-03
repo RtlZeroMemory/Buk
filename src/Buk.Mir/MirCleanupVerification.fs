@@ -1315,6 +1315,17 @@ module internal MirCleanupVerification =
                             aggregateRetirementShape block index local value.Type |> Option.isSome
                         | _ -> false
 
+                    let freshWriteTokenProjection (value: MirValue) =
+                        let rec root (value: MirValue) =
+                            match value.Kind with
+                            | MirField(receiver, _)
+                            | MirCasePayload(receiver, _, _, _) -> root receiver
+                            | _ -> value
+
+                        match Map.tryFind value.Type effectiveTypeDefinitions |> Option.map _.Kind with
+                        | Some(MirMutView _ | MirMutableSpan _) -> MirValue.isProducedInPlace (root value)
+                        | _ -> false
+
                     // A write token read in place out of a held field is lent, not owned
                     // (OD2b), at any depth of an aggregate: the borrow solver issues its
                     // reborrow loan on the component's carrier path (BorrowIssue).
@@ -1327,6 +1338,10 @@ module internal MirCleanupVerification =
                         | MirPass(_, Take, true, _, _) -> false
                         | MirField _
                         | MirCasePayload _ when lendsHeldWriteToken effectiveTypeDefinitions value -> false
+                        // A write token read out of a value produced in place (a call result)
+                        // moves out of that fresh temporary: no named owner keeps a copy.
+                        | MirField _
+                        | MirCasePayload _ when freshWriteTokenProjection value -> false
                         | MirLoadLocal _
                         | MirField _
                         | MirCasePayload _ -> not (retirementCopy value.Type)

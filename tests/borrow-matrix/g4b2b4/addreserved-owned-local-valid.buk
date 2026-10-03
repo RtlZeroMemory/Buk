@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// G4B2B4: the named-local spelling of addreserved-owned-temporary-valid (accepted on the base).
+module Main;
+func One(v: i32, in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(v); return l; }
+func Head(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 99, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var l = List[List[i32]].Create(1) catch { _ => trap, };
+    var o = One(42, in: storage);
+    l.AddReserved(take o);
+    return match l.AsSpan().GetChecked(0) { .None => 0, .Some(m) => Head(m.AsSpan()), };
+}

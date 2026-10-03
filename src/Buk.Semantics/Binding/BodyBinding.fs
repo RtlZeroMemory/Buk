@@ -1564,6 +1564,28 @@ module internal BodyBinding =
                 | BoundErasedPack(_, _, nested) -> borrowedBound nested
                 | _ -> false
 
+            // The owned local a `let`/`var` initializer names whole (`let s = h`): lowering
+            // moves it into the new local (transferOwnedLocal), so the binding retires here
+            // and a later use is SEM117, not a MIR032. A borrowed or Change-parameter root
+            // stays in place as an alias; a MustDrop or Box local keeps its own rules.
+            let movedInitializerLocal (value: BoundExpression) (syntax: ExpressionSyntax) =
+                ArgumentBinding.rootLocal (BindingModel.ungroupPlace syntax)
+                |> Option.bind (fun token ->
+                    match bodyState.Locals.TryGetValue token.Text with
+                    | true, local -> Some(token, local)
+                    | false, _ -> None)
+                |> Option.filter (fun (_, local) ->
+                    value.Kind = BoundLocal local.Id
+                    && not (isCopy value.Type)
+                    && not (isMustDrop value.Type)
+                    && not (isBox value.Type)
+                    && not (borrowedBound value)
+                    && not (bodyState.ArmedUses.ContainsKey local.Id)
+                    && not (
+                        bodyState.BodyParameters
+                        |> List.exists (fun parameter -> parameter.LocalId = local.Id && parameter.Mode = Change)
+                    ))
+
             let parameters = BodyState.bindParameters bodyTree bodyState header
 
             // A Look parameter of a type that is not proven Copy is borrowed, generic or not
@@ -10062,14 +10084,30 @@ module internal BodyBinding =
                     let boundValue =
                         boundValue
                         |> Result.bind (fun boundValue ->
+                            // A non-Copy field projection initializing an owned local is
+                            // the ordinary field transfer of BF-G4A (a complete-owner move,
+                            // a write-token reborrow or a located SEM124), whatever storage
+                            // the field type owns.
                             if
-                                ownsNestedStorage boundValue.Type
+                                not (isCopy boundValue.Type)
                                 && not (borrowedBound boundValue)
                                 && not (Seq.isEmpty (PlaceBinding.fieldReceivers boundValue))
                             then
                                 bindOrdinaryTransfer boundValue.Type (Some boundValue) value
                             else
-                                Ok boundValue)
+                                match movedInitializerLocal boundValue value with
+                                // HIR keeps the plain load (HIR048 admits no whole-local
+                                // transfer here); MIR lowering places the move.
+                                | Some(token, local) ->
+                                    StorageBinding.transferOwner
+                                        bodyTree
+                                        bodyState
+                                        token
+                                        (expressionRange value)
+                                        boundValue
+                                        local
+                                    |> Result.map (fun _ -> boundValue)
+                                | None -> Ok boundValue)
 
                     // A rejected binding still claims its name so later uses do not
                     // cascade. A resolved Copy annotation carries no ownership or cleanup

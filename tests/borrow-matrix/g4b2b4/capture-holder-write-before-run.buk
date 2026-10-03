@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM202
+// G4B2B4: invalid twin of capture-run-then-holder-valid: the holder is used while the capturing closure is still to run.
+// Today the SEM202 comes from the shared downgrade through the `let` holder (BA9 item 5), as in its twin.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func Run(f: scoped func(): i32): i32 { return f(); }
+func Zero(s: MutableSpan[u8]): i32 { W(s); return 0; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; let c = Holder { Span: h.Span }; let f: scoped func(): i32 = || Zero(c.Span); W(h.Span); let r = Run(f); return r + i32.From(a[1]); }

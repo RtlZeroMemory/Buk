@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b4/struct-field-let-valid.buk.
+// G4B2B4 (BF-G4A owned local initialization): a let moves the only non-Copy field of an owned holder out (MIR056 on the base).
+module Main;
+@move_only struct Token { Value: i32; }
+struct Holder { T: Token; N: i32; }
+func Own(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Holder { T: Token { Value: 40 }, N: 2 }; let s = h.T; return Own(take s) + 2; }

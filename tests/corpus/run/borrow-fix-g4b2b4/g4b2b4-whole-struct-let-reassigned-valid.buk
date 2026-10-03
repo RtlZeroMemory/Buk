@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b4/whole-struct-let-reassigned-valid.buk.
+// G4B2B4: a moved-from var local is assigned a new value and read again.
+module Main;
+@move_only struct Token { Value: i32; }
+func Own(take t: Token): i32 { return t.Value; }
+func Peek(t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = Token { Value: 40 }; let s = h; h = Token { Value: 2 }; return Own(take s) + Peek(h); }

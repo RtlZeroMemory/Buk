@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM351
+// Mirror of tests/borrow-matrix/g4b2b4/fresh-span-array-source-live.buk.
+// G4B2B4 consumer: a token field of a call result that borrows an array exclusively keeps that loan in the let.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func MkH(change b: [u8; 4]): Holder { return Holder { Span: b.AsMutableSpan() }; }
+export func Main(): i32 { var b: [u8; 4] = [42; 4]; var s = MkH(change b).Span; b[1] = 9; W(s); return i32.From(b[1]); }

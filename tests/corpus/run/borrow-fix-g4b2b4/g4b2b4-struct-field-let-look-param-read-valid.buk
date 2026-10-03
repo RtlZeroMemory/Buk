@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b4/struct-field-let-look-param-read-valid.buk.
+// G4B2B4: a field of a Look holder bound by let is a borrowed alias that may be read.
+module Main;
+@move_only struct Token { Value: i32; }
+struct Holder { T: Token; }
+func Read(h: Holder): i32 { let s = h.T; return s.Value; }
+export func Main(): i32 { var h = Holder { T: Token { Value: 42 } }; return Read(h); }
