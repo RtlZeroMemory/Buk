@@ -1,0 +1,8 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM351
+// G12: a capturing closure is added to a caller's List through a Change parameter.
+module Main;
+import Std.Kernel.{Rejected};
+type Work = func(): i32;
+func Fill(change works: List[Work], x: i32) { works.Add([copy x] || x + 0) catch { _ => panic, }; return; }
+export func Main(in storage: Allocator): i32 { var works = List[Work].Create(2) catch { _ => panic, }; Fill(change works, 42); return 42; }

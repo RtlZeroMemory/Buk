@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM351 @ 7:32
+// Mirror of tests/borrow-matrix/g12/return-tuple.buk.
+// G12: a returned tuple holds a capturing closure (exit 3 on the base).
+module Main;
+type Work = func(): i32;
+func Mk(x: i32): (Work, i32) { return ([copy x] || x + 0, 1); }
+export func Main(): i32 { let (f, k) = Mk(42); return f(); }

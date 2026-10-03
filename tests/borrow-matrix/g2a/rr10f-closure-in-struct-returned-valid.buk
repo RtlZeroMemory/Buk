@@ -1,5 +1,7 @@
 // deps: Std.Kernel
-// expect-verdict: accept 42
+// expect-verdict: reject SEM351
+// G12: wrong code on the base (the closure's environment lived in Mk's dead frame; exit 42 by
+// luck), now SEM351.
 // Valid neighbour: the closure in the returned struct runs before the array is written.
 module Main;
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

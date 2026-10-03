@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G12: a returned Option holds a capturing closure (exit 2 on the base).
+module Main;
+import Std.Kernel.{Option};
+type Work = func(): i32;
+func Mk(x: i32): Option[Work] { return .Some([copy x] || x + 0); }
+export func Main(): i32 { let o = Mk(42); return match o { .Some(f) => f(), .None => 0, }; }

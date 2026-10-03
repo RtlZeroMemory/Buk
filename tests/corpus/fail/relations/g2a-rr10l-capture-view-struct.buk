@@ -1,7 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM351 @ 11:29
+// G12: was SEM202 at the write; Mk's returned closure environment lives in its dead frame.
 // Twin of tests/borrow-matrix/g2a/rr10l-capture-view-struct.buk.
 // B2 (G2a review a F2): a closure capturing a view-struct parameter by copy carries the
 // loans of its view fields (internal MIR061 before; wrong code on base). Exit 7 if accepted.

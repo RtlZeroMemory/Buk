@@ -1,0 +1,8 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G12: a returned closure takes another capturing closure of the same frame
+// (0xC0000005 on the base).
+module Main;
+type Work = func take(): i32;
+func Mk(x: i32): Work { let inner: Work = [copy x] || x + 0; return [take inner] || inner(); }
+export func Main(): i32 { let f = Mk(42); return f(); }

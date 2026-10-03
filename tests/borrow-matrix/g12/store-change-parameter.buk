@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G12: a capturing closure is stored into the caller's slot through a Change parameter
+// (garbage exit on the base).
+module Main;
+type Work = func(): i32;
+func Zero(): i32 { return 0; }
+func Fill(change slot: Work, x: i32) { slot = [copy x] || x + 0; return; }
+func Clobber(a: u64, b: u64): u64 { var x: [u64; 8] = [a, b, a, b, a, b, a, b]; return x[3] + x[5]; }
+export func Main(): i32 { var f: Work = Zero; Fill(change f, 42); let j = Clobber(1, 2); return f(); }

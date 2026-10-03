@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM351 @ 8:31
+// Mirror of tests/borrow-matrix/g12/return-generic-take-capture.buk.
+// G12: a generic function returns a closure that takes its generic parameter.
+module Main;
+type Work = func take(): i32;
+func Keep[T](take v: T): i32 { return 42; }
+func Mk[T](take v: T): Work { return [take v] || Keep(take v); }
+export func Main(): i32 { let f = Mk(7); return f(); }

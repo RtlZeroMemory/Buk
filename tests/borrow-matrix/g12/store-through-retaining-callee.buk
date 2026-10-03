@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G12: a capturing closure is handed to a callee that stores it into the caller's slot.
+module Main;
+type Work = func(): i32;
+func Zero(): i32 { return 0; }
+func Keep(change slot: Work, take w: Work) { slot = w; return; }
+func Clobber(a: u64, b: u64): u64 { var x: [u64; 8] = [a, b, a, b, a, b, a, b]; return x[3] + x[5]; }
+func Install(change slot: Work, x: i32) { Keep(change slot, [copy x] || x + 0); return; }
+export func Main(): i32 { var f: Work = Zero; Install(change f, 42); let j = Clobber(1, 2); return f(); }

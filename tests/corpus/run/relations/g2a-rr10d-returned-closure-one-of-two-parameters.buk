@@ -1,15 +1,19 @@
 // corpus: run
 // deps: Std.Kernel
 // expect-exit: 42
-// RR-10 precision: only the captured parameter is carried; the other array may be written.
+// G12 respelling: the matrix twin tests/borrow-matrix/g2a/rr10d-returned-closure-one-of-two-parameters.buk
+// returns the closure from Mk, now SEM351 (its environment lived in Mk's dead frame). Here a
+// callable parameter relays the caller's own closure.
+// RR-10 precision: only the captured span is carried; the other array may be written.
 module Main;
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
-func Mk(s: Span[u8], t: Span[u8]): func(): u8 { return [copy s] || ReadS(s); }
+func Relay(take w: func(): u8, t: Span[u8]): func(): u8 { return w; }
 export func Main(): i32
 {
     let a: [u8; 4] = [42; 4];
     var b: [u8; 4] = [1; 4];
-    let f = Mk(a.AsSpan(), b.AsSpan());
+    let s = a.AsSpan();
+    let f = Relay([copy s] || ReadS(s), b.AsSpan());
     b[0] = 7;
     return i32.From(f());
 }

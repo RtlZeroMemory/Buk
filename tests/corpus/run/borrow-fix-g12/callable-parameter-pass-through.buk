@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g12/callable-parameter-pass-through.buk.
+// G12 neighbour: returning a callable parameter hands the caller back its own closure,
+// whose environment lives in the caller's frame.
+module Main;
+type Work = func take(): i32;
+func Pass(take w: Work): Work { return w; }
+export func Main(): i32 { let x = 42; let f = Pass([copy x] || x + 0); return f(); }

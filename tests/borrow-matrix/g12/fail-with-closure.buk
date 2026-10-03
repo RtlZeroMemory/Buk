@@ -1,0 +1,7 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G12: a function fails with a capturing closure as its error value.
+module Main;
+type Work = func(): i32;
+func Mk(x: i32): i32 fails Work { fail [copy x] || x + 0; }
+export func Main(): i32 { return Mk(42) catch { f => f(), }; }
