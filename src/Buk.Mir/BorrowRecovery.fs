@@ -1428,7 +1428,17 @@ module internal BorrowRecovery =
 
                 // A retained claim, a weak reference and an upgraded claim name their
                 // source's allocation: the backing recovery follows them into it (G10B).
-                if recovery.AllocationBackingOnly then
+                // An operation that preserves its operand's payload dependencies (a
+                // retained claim, an array taking over a list, a Box's moved-out payload)
+                // also carries what the operand carried, so the loan recovery follows it
+                // when the result can carry a loan (BOX-TAKE-PAYLOAD-001: a mutable
+                // carrier is issued its loans by this recovery at the store).
+                let followsOperand =
+                    recovery.AllocationBackingOnly
+                    || (carriesOperationBacking.Value.PreservePayloadDependencies
+                        && canCarryBorrow Set.empty value.Type)
+
+                if followsOperand then
                     MirOperation.valueClassification context.Boundary.Calls.Definitions operatorValue
                     |> Option.iter (fun usage ->
                         if startsWith path selection then
