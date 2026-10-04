@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/internal1/z1-look-holder-is-owner-unused.buk.
+// IE-14 (INTERNAL1): a storage payload bound by `is` out of a Look holder is a borrowed binding; the holder keeps (and reclaims) the storage.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func HeadA(a: OwnedArray[i32]): i32 { return Head(a.AsSpan()); }
+struct H { A: Option[OwnedArray[i32]]; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func ReadH(h: H): i32 { if h.A is .Some(a) { return 42; } return 0; }
+export func Main(in storage: Allocator): i32 { let h = H { A: .Some(Make(in: storage)) }; return ReadH(h); }

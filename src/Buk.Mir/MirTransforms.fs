@@ -1874,6 +1874,17 @@ module internal MirTransforms =
             |> List.filter storageTypes.Contains
             |> Set.ofList
 
+        // A borrowed local (a pattern binding lent out of a Look root, IE-14) owns no storage:
+        // its holder does. It is the ownership verifier's own set (MIR032, MIR042).
+        let borrowedOwnershipLocals =
+            MirCleanupVerification.borrowedOwnershipLocals
+                Primitive
+                Set.empty
+                (MirFacts.copyBoundTypes body)
+                builtins
+                definitions
+                fixedArrays
+
         let cleanupTargets =
             [ yield!
                   body.Functions
@@ -3060,6 +3071,8 @@ module internal MirTransforms =
                         Blocks = function'.Blocks |> List.map (fun block -> rewritten[block.Id]) }
 
         let addReclaims (function': MirFunction) =
+            let borrowedLocals = borrowedOwnershipLocals function'
+
             let changedParameters =
                 function'.Parameters
                 |> List.choose (fun parameter ->
@@ -3236,7 +3249,10 @@ module internal MirTransforms =
                     | MirStoreLocal(local, value) ->
                         available <- retirements available value
 
-                        if Map.tryFind local localTypes |> Option.exists boxTypes.Contains then
+                        if
+                            Map.tryFind local localTypes |> Option.exists boxTypes.Contains
+                            && not (borrowedLocals.Contains local)
+                        then
                             available <- Set.add local available
                     | MirStoreField(_, _, value) -> available <- retirements available value
                     | MirEvaluate value -> available <- retirements available value

@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: reject SEM207
-// known-failure: internal-error MIR032 a reborrowed token binding moved out by take reaches MIR; the binder must reject it (G4B2)
 // BA10: a write token bound out of a case payload of a holder's field is a reborrow of the held token (OD2b).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

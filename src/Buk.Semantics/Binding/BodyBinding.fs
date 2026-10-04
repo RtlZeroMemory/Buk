@@ -3099,10 +3099,14 @@ module internal BodyBinding =
                                         | Some problem -> Error problem
                                         | None -> Ok pattern)
                                 |> Result.map (fun pattern ->
-                                    if borrowedSubject then
-                                        bodyState.Locals.Values
-                                        |> Seq.filter (fun binding -> not (previousLocalIds.Contains binding.Id))
-                                        |> Seq.iter (fun binding -> binding.Borrowed <- true)
+                                    // An untaken field path's write token is a reborrow (OD2b, BA10).
+                                    let heldToken = not moved && (fieldPathRoot subjectSyntax).IsSome
+
+                                    bodyState.Locals.Values
+                                    |> Seq.filter (fun binding ->
+                                        not (previousLocalIds.Contains binding.Id)
+                                        && (borrowedSubject || (heldToken && isWriteToken binding.Type)))
+                                    |> Seq.iter (fun binding -> binding.Borrowed <- true)
 
                                     registerFieldAliases exclusive pattern
 

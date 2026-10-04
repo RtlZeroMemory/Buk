@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 42
-// known-failure: internal-error MIR032 is on a Look holder field with an owner payload keeps the Borrowed binding form (IE-14, G4B2)
 // BA10: a borrowed pattern binding observes its payload's compiler-known members through the view.
 module Main;
 import Std.Kernel.{Rejected};

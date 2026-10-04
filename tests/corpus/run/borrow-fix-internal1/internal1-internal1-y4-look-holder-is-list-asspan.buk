@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/internal1/y4-look-holder-is-list-asspan.buk.
+// IE-14 (INTERNAL1): a storage payload bound by `is` out of a Look holder is a borrowed binding; the holder keeps (and reclaims) the storage.
+// List twin of z3: the binding is read through its view.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct L { A: Option[List[i32]]; }
+func R(l: L): i32 { if l.A is .Some(a) { return Head(a.AsSpan()); } return 0; }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[i32].Create(2) catch { _ => trap, };
+    list.AddReserved(42);
+    let l = L { A: .Some(list) };
+    return R(l);
+}

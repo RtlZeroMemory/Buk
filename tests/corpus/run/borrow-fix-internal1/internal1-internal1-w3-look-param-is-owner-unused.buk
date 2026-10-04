@@ -1,0 +1,10 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/internal1/w3-look-param-is-owner-unused.buk.
+// IE-14 (INTERNAL1): a storage payload bound by `is` out of a Look holder is a borrowed binding; the holder keeps (and reclaims) the storage.
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func R(o: Option[OwnedArray[i32]]): i32 { if o is .Some(a) { return 42; } return 0; }
+export func Main(in storage: Allocator): i32 { let o: Option[OwnedArray[i32]] = .Some(Make(in: storage)); return R(o); }

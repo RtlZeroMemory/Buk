@@ -2568,6 +2568,9 @@ module internal MirFlowVerification =
                             && (available
                                 |> Set.exists (fun local ->
                                     not (borrowedStorageParameters.Contains local)
+                                    // A borrowed binding owns no storage (and may not be
+                                    // reclaimed, MIR032): its holder does.
+                                    && not (ownershipFacts.BorrowedLocals.Contains local)
                                     && (Map.tryFind local locals
                                         |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
                                         |> Option.exists (fun definition ->
