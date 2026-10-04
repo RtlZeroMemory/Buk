@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-capture-outlives-alias.buk.
+// G4B2B5 BA10 (focused review F1): a closure capturing a BA10 alias is called after the alias's scope.
+module Main;
+@move_only struct Tok { V: i32; }
+union Opt { Some(Tok), None }
+struct TH { Slot: Opt; }
+func See(t: Tok): i32 { return t.V; }
+export func Main(): i32 { var h = TH { Slot: .Some(Tok { V: 1 }) }; let o = Tok { V: 5 }; var w: scoped func(): i32 = || See(o); if h.Slot is .Some(t) { w = || See(t); } return w(); }

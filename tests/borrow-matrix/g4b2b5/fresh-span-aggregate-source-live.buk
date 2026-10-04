@@ -1,0 +1,11 @@
+// expect-verdict: reject SEM202
+// G4B2B5 SEM351 fresh components: a token component of a borrowing call result placed in an aggregate keeps the source borrowed.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+struct HH { In: Holder; }
+struct Wrap { S: MutableSpan[u8]; }
+func MkH(change b: [u8; 4]): Holder { return Holder { Span: b.AsMutableSpan() }; }
+func MkHH(change b: [u8; 4]): HH { return HH { In: Holder { Span: b.AsMutableSpan() } }; }
+func Use(take s: MutableSpan[u8]) { W(s); }
+export func Main(): i32 { var b: [u8; 4] = [42; 4]; var w = Wrap { S: MkH(change b).Span }; b[1] = 9; W(w.S); return i32.From(b[1]); }

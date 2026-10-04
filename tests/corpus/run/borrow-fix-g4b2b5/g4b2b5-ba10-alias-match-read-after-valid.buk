@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 82
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-match-read-after-valid.buk.
+// G4B2B5 BA10: the alias stays usable after a `match` on it.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; Other: i32; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 41 }), Other: 0 }; var n: i32 = 0; if h.Slot is .Some(t) { n = match t { Token { Value: v } => v, }; n = n + t.Value; } return n; }

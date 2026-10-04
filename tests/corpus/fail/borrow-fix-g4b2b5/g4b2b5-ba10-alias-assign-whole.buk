@@ -1,0 +1,15 @@
+// corpus: fail
+// expect-error: SEM024
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-assign-whole.buk.
+// G4B2B5 BA10: a whole assignment to an exclusive alias is not admitted yet; the message names the alias, never its MutView carrier type.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+struct Pair { A: Token; B: i32; }
+struct PH { P: Pair; }
+struct Wrap { T: Token; }
+func Bump(change t: Token) { t.Value = 42; }
+func Peek(t: Token): i32 { return t.Value; }
+func Drop(take t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; if h.Slot is .Some(t) { t = Token { Value: 42 }; } return 0; }

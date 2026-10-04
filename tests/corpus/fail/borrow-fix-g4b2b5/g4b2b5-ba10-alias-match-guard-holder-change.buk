@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-match-guard-holder-change.buk.
+// G4B2B5 BA10: a guard that changes the holder while the arm's binding is live is a conflict.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Clear(change h: TH): bool { h.Slot = .None; return true; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; return match h.Slot { .Some(t) if Clear(change h) => t.Value, .Some(t) => 2, .None => 3, }; }

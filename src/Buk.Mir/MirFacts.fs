@@ -981,30 +981,71 @@ module internal MirFacts =
     // local read in place (a `let` alias of a borrowed token, D-4: lowering stores the
     // load without a transfer) is a reborrow of that local the same way, so the alias
     // and its root never write while the other's views are live.
-    let lendsHeldWriteToken (typeDefinitions: Map<TypeId, MirTypeDefinition>) (value: MirValue) =
-        let rec heldPlace (value: MirValue) =
-            match value.Kind with
-            | MirLoadLocal _ -> true
-            | MirField(receiver, _)
-            | MirCasePayload(receiver, _, _, false) -> heldPlace receiver
-            | _ -> false
+    //
+    // `stored` asks the loan issuer's narrower question: does the held place store a token
+    // by declaration (its reborrow source)? A MutView projected out of a field whose declared
+    // type is a plain value (BA10's exclusive field loan, `let m: MutView[T] = h.F`) also
+    // lends rather than moves, but it is a view of that place, which the stored-view issue
+    // lends once; a second, reborrow loan of the same place would conflict with it.
+    // A named place read in place: a local, or a field or non-consuming case-payload path
+    // of one; never a transfer or a computed value.
+    let rec heldPlace (value: MirValue) =
+        match value.Kind with
+        | MirLoadLocal _ -> true
+        | MirField(receiver, _)
+        | MirCasePayload(receiver, _, _, false) -> heldPlace receiver
+        | _ -> false
 
+    let lendsHeldWriteToken (typeDefinitions: Map<TypeId, MirTypeDefinition>) stored (value: MirValue) =
+        let owner typeId =
+            match Map.tryFind typeId typeDefinitions with
+            | Some { Kind = MirView payload }
+            | Some { Kind = MirMutView payload } -> Map.tryFind payload typeDefinitions
+            | definition -> definition
+
+        // A held tuple's elements are destructured, not lent; an element projected through
+        // a view of the tuple (BA10's exclusive field loan of a tuple field) is a view of
+        // that element's place, lent as the view is.
         let structOwner typeId =
-            let owner =
-                match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-                | Some(MirView payload | MirMutView payload) -> payload
-                | _ -> typeId
-
-            match Map.tryFind owner typeDefinitions |> Option.map _.Kind with
-            | Some(MirStruct | MirViewStruct) -> true
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind, owner typeId |> Option.map _.Kind with
+            | _, Some(MirStruct | MirViewStruct)
+            | Some(MirView _ | MirMutView _), Some(MirTuple _) -> true
             | _ -> false
+
+        let token typeId =
+            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+            | Some(MirMutView _ | MirMutableSpan _) -> true
+            | _ -> false
+
+        let declaredToken (fields: MirFieldDefinition list) field =
+            not stored
+            || fields
+               |> List.exists (fun declared -> declared.FieldId = field && token declared.Type)
+
+        let declaredCaseToken typeId caseId field =
+            owner typeId
+            |> Option.bind (fun definition -> definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId))
+            |> Option.exists (fun case -> declaredToken case.Fields field)
 
         match value.Kind, Map.tryFind value.Type typeDefinitions |> Option.map _.Kind with
-        | MirField(receiver, _), Some(MirMutView _ | MirMutableSpan _) ->
-            structOwner receiver.Type && heldPlace receiver
-        | MirCasePayload(receiver, _, _, false), Some(MirMutView _ | MirMutableSpan _) -> heldPlace receiver
+        | MirField(receiver, field), Some(MirMutView _ | MirMutableSpan _) ->
+            structOwner receiver.Type
+            && heldPlace receiver
+            && (owner receiver.Type
+                |> Option.exists (fun definition -> declaredToken definition.Fields field))
+        | MirCasePayload(receiver, caseId, field, false), Some(MirMutView _ | MirMutableSpan _) ->
+            heldPlace receiver
+            && (not stored || declaredCaseToken receiver.Type caseId field)
         | MirLoadLocal _, Some(MirMutView _ | MirMutableSpan _) -> true
         | _ -> false
+
+    // An exclusive view formed in place from a held field whose declared type is a plain
+    // value (BA10's exclusive field loan: the subject `h.P` of a borrowing pattern under a var
+    // holder). It names the field's own place, so a step projected through it names the
+    // narrower place, unlike a step through a view token held in a local or a token field.
+    let formedFieldView typeDefinitions value =
+        lendsHeldWriteToken typeDefinitions false value
+        && not (lendsHeldWriteToken typeDefinitions true value)
 
     let snapshotSources checkWork (function': MirFunction) =
         function'.Blocks

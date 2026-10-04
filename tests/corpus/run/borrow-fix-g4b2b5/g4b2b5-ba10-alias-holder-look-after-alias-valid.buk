@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 2
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-holder-look-after-alias-valid.buk.
+// G4B2B5 BA10: the holder read after the alias's last use.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Peek2(h: TH): i32 { return match h.Slot { .Some(t) => t.Value, .None => 0, }; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; var n: i32 = 0; if h.Slot is .Some(t) { n = t.Value; n = n + Peek2(h); } return n; }

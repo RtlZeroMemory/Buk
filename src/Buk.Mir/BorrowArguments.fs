@@ -244,6 +244,18 @@ module internal BorrowArguments =
                 | CopiedCallablePlace _
                 | FrameEnvironment -> None)
 
+        let borrowingCallTemporary (receiver: MirValue) =
+            context.Place [] receiver
+            |> Option.bind (fun place ->
+                Map.tryFind place.Root context.Origins.ArgumentTemporaries
+                |> Option.filter (fun _ -> not (Map.containsKey place.Root context.Origins.Snapshots)))
+            |> Option.map (fun stored ->
+                checkedPredecessorValue context.Origins.Blocks stored
+                |> Option.defaultValue stored)
+            |> Option.filter (fun stored -> (knownViewBorrow context stored).IsNone)
+            |> Option.bind (resolvedCall context.Origins)
+            |> Option.exists borrowsResult
+
         let rec created (value: MirValue) =
             let value =
                 checkedPredecessorValue context.Origins.Blocks value
@@ -275,6 +287,18 @@ module internal BorrowArguments =
                     |> Option.map created
                     |> Option.defaultValue []
                 | MirClosedThunk _ -> captured value
+                // A component of a value created here keeps the borrows that value created
+                // (`TwoS(MkH(change b).Span, change b)`): which component of a borrowing
+                // result holds which borrow is not known after the call, as for a result
+                // carried whole (BorrowIssue.heldTokenComponents). A Copy component holds none.
+                // Only a component of a borrowing call's argument temporary is followed: a
+                // named local's loans are carried facts (carriedFacts), and a compiler-known
+                // view's payload is lent as that view's own use (lentPlace).
+                | MirField(receiver, _)
+                | MirCasePayload(receiver, _, _, _) when
+                    not (context.IsCopy value.Type) && borrowingCallTemporary receiver
+                    ->
+                    created receiver @ captured value |> List.distinct
                 | MirConstantParameter _
                 | MirScalarConstantRecipe _
                 | MirInt32Constant _
@@ -300,13 +324,15 @@ module internal BorrowArguments =
                 | MirInvokeSuccess _
                 | MirInvokeFailure _
                 | MirAwait _
-                | MirScratchAllocator _ ->
-                    match resolvedCall context.Origins value with
-                    | Some((_, _, _, _, nestedArguments) as call) when
-                        borrowsResult call || not (resultTransfers call).IsEmpty
-                        ->
-                        resultBorrows context call @ (nestedArguments |> List.collect created)
-                    | _ -> captured value
+                | MirScratchAllocator _ -> createdByCall value
+
+        // A borrowing call's result holds its lending relation's borrows and what its
+        // arguments created (BA1); any other leaf creates only its captures.
+        and createdByCall (value: MirValue) =
+            match resolvedCall context.Origins value with
+            | Some((_, _, _, _, nestedArguments) as call) when borrowsResult call || not (resultTransfers call).IsEmpty ->
+                resultBorrows context call @ (nestedArguments |> List.collect created)
+            | _ -> captured value
 
         // A write token an aggregate reads in place out of a held field is an exclusive
         // reborrow of that field for as long as the aggregate lives (OD2b, G4B2B3), so a
@@ -324,8 +350,16 @@ module internal BorrowArguments =
                 |> Option.map component'
                 |> Option.defaultValue []
             | None ->
-                if lendsHeldWriteToken typeDefinitions value then
+                // A token field of an argument temporary (`MkH(change b).Span`) holds what
+                // the temporary's value created, not a borrow of the temporary's own place.
+                if lendsHeldWriteToken typeDefinitions false value then
                     context.Place [] value
+                    |> Option.filter (fun source ->
+                        not (
+                            borrowingCallTemporary
+                                { value with
+                                    Kind = MirLoadLocal source.Root }
+                        ))
                     |> Option.map (fun source -> [ source, ExclusiveAuthority ])
                     |> Option.defaultWith (fun () -> created value)
                 else

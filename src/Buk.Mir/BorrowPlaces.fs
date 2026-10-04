@@ -46,7 +46,8 @@ module internal BorrowPlaces =
         | MirField(receiver, field) ->
             match Map.tryFind receiver.Type typeDefinitions with
             | Some { Kind = MirView _ }
-            | Some { Kind = MirMutView _ } -> place typeDefinitions projections receiver
+            | Some { Kind = MirMutView _ } when not (MirFacts.formedFieldView typeDefinitions receiver) ->
+                place typeDefinitions projections receiver
             | _ -> place typeDefinitions (FieldProjection field :: projections) receiver
         | MirCasePayload(receiver, caseId, field, _) ->
             place typeDefinitions (CaseFieldProjection(caseId, field) :: projections) receiver

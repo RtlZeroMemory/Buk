@@ -1,5 +1,4 @@
 // expect-verdict: accept 42
-// known-failure: false-rejection SEM122 BA10 exclusive form: a binding under a var holder is a shared View today (open after G4B2B4)
 // G4B2B4 BA10: the holder is read after the exclusive binding's last use.
 module Main;
 @move_only struct Token { Value: i32; }

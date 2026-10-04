@@ -209,9 +209,17 @@ module internal BorrowIssue =
 
         let continuations = continuations recovery
 
-        // The place a Change argument names: its boundary place, or its argument place.
+        // The place a Change argument names: its boundary place, or its argument place. A
+        // place through a fixed-array element (`change hs[0].S`) names that element's
+        // place, as an argument's own access does (BorrowPlaces.argumentPlace).
         let argumentPlace =
-            retentionTargetPlace origins.Blocks origins.Boundary.Calls.Definitions
+            retentionTargetPlace
+                origins.Blocks
+                (BorrowPlaces.argumentPlace
+                    origins.Boundary.Calls.Definitions
+                    origins.Blocks
+                    (affineValueFor origins.Blocks origins.Affine Set.empty)
+                    [])
 
         let retained point issuePoint (signature: BoundarySignature, pairs, arguments: MirValue list) =
             pairs
@@ -885,10 +893,9 @@ module internal BorrowIssue =
                         issueCaptureLoan issuePoint target prior.Place prior.Kind
                         changed <- true
 
-    // A write token read out of a held field is a reborrow (OD2b): the
-    // local exclusively borrows that field until its last use, so the
-    // holder cannot reach the same token while the reborrow is live.
-    let private issueHeldTokenReborrow
+    // The exclusive reborrow of the held place a token component is read from, carried by
+    // `storedIn` at `carrierPath`; the caller has established that the place holds tokens.
+    let private issueTokenReborrow
         (context: LoanIssueContext)
         afterPoint
         (storedIn: LoanCarrier)
@@ -903,7 +910,7 @@ module internal BorrowIssue =
         let loanKills = state.LoanKills
 
         match afterPoint with
-        | Some issuePoint when lendsHeldWriteToken typeDefinitions loanValue ->
+        | Some issuePoint ->
             place [] loanValue
             |> Option.iter (fun source ->
                 let loan = LoanId.create state.NextLoan
@@ -922,7 +929,14 @@ module internal BorrowIssue =
 
                 LoanCarrier.kill storedIn
                 |> Option.iter (fun point -> loanKills.Add(loan, point)))
-        | _ -> ()
+        | None -> ()
+
+    // A write token read out of a held field is a reborrow (OD2b): the
+    // local exclusively borrows that field until its last use, so the
+    // holder cannot reach the same token while the reborrow is live.
+    let private issueHeldTokenReborrow (context: LoanIssueContext) afterPoint storedIn carrierPath loanValue =
+        if lendsHeldWriteToken context.Origins.Boundary.Calls.Definitions true loanValue then
+            issueTokenReborrow context afterPoint storedIn carrierPath loanValue
 
     let private resultRelationSources relation =
         match relation with
@@ -964,7 +978,7 @@ module internal BorrowIssue =
         let nested projection (child: MirValue) =
             let path = carrierPath @ [ projection ]
 
-            if lendsHeldWriteToken typeDefinitions child then
+            if lendsHeldWriteToken typeDefinitions true child then
                 [ path, child ]
             else
                 heldTokenComponents origins path child
@@ -1033,6 +1047,105 @@ module internal BorrowIssue =
     let private issueAggregateHeldTokenReborrows (context: LoanIssueContext) afterPoint storedIn carrierPath value =
         for path, component' in heldTokenComponents context.Origins carrierPath value do
             issueHeldTokenReborrow context afterPoint storedIn path component'
+
+    // Whether a type stores a write token by declaration, at any depth: a token itself, a
+    // field of a product or tuple, a case payload field or a fixed-array element.
+    let rec private carriesToken
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (fixedArrays: Map<TypeId, MirFixedArray>)
+        visiting
+        typeId
+        =
+        let carries = carriesToken typeDefinitions fixedArrays (Set.add typeId visiting)
+
+        let anyField (fields: MirFieldDefinition list) =
+            fields |> List.exists (fun field -> carries field.Type)
+
+        if Set.contains typeId visiting then
+            false
+        else
+            match Map.tryFind typeId fixedArrays, Map.tryFind typeId typeDefinitions with
+            | Some array, _ -> carries array.ElementTypeId
+            | None, Some definition when definition.Kind.IsMirMutView || definition.Kind.IsMirMutableSpan -> true
+            | None, Some definition ->
+                anyField definition.Fields
+                || definition.Cases |> List.exists (fun case -> anyField case.Fields)
+            | None, None -> false
+
+    // The write tokens a holder stores by declaration, at any depth, each as the place
+    // read `holder.F...` with its carrier path. Every case's payload fields count: which
+    // case the holder is in is not known here. A fixed array storing tokens is one
+    // component: its whole place is reborrowed (its elements are not enumerated).
+    let rec private declaredHeldTokens
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        fixedArrays
+        carrierPath
+        (holder: MirValue)
+        =
+        let carries = carriesToken typeDefinitions fixedArrays Set.empty
+
+        let token typeId =
+            Map.tryFind typeId typeDefinitions
+            |> Option.exists (fun definition -> definition.Kind.IsMirMutView || definition.Kind.IsMirMutableSpan)
+
+        let component' projection (child: MirValue) =
+            let path = carrierPath @ [ projection ]
+
+            if not (carries child.Type) then
+                []
+            elif token child.Type || Map.containsKey child.Type fixedArrays then
+                [ path, child ]
+            else
+                declaredHeldTokens typeDefinitions fixedArrays path child
+
+        match Map.tryFind holder.Type fixedArrays, Map.tryFind holder.Type typeDefinitions with
+        | Some _, _ -> if carries holder.Type then [ carrierPath, holder ] else []
+        | None, Some definition when
+            definition.Kind.IsMirStruct
+            || definition.Kind.IsMirViewStruct
+            || definition.Kind.IsMirTuple
+            ->
+            definition.Fields
+            |> List.collect (fun field ->
+                component'
+                    (FieldProjection field.FieldId)
+                    { Kind = MirField(holder, field.FieldId)
+                      Type = field.Type })
+        | None, Some definition when definition.Kind.IsMirUnion ->
+            definition.Cases
+            |> List.collect (fun case ->
+                case.Fields
+                |> List.collect (fun field ->
+                    component'
+                        (CaseFieldProjection(case.CaseId, field.FieldId))
+                        { Kind = MirCasePayload(holder, case.CaseId, field.FieldId, false)
+                          Type = field.Type }))
+        // A token holder itself is lent by its own read (issueHeldTokenReborrow); the
+        // remaining kinds declare no field that `carriesToken` finds.
+        | None, Some _
+        | None, None -> []
+
+    // A whole holder local read in place (`var s = h` of a Change-parameter holder: lowering
+    // stores the load without a transfer, D-4) copies every token the holder stores, so each
+    // is a reborrow of its field place exactly as `h.Span` read alone is (OD2b): the alias
+    // carries the loans until its last use, and `W2(s.Span, h.Span)` cannot pass one token
+    // twice. A moved holder is a transfer, not a place read; a token local lends itself
+    // (issueHeldTokenReborrow); a Look parameter's tokens are a shared downgrade TokenReach
+    // rejects, as for a field store.
+    let private issueWholeHolderReborrows (context: LoanIssueContext) afterPoint storedIn (value: MirValue) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        let lookRoot =
+            place typeDefinitions [] value
+            |> Option.exists (fun source ->
+                context.Recovery.Function.Parameters
+                |> List.exists (fun parameter -> parameter.Mode = Look && parameter.LocalId = source.Root))
+
+        // The holder is a named place read in place: a local or a field path of one
+        // (`var s = o.In`), never a transfer or a computed value.
+        if heldPlace value && not lookRoot then
+            for path, token in declaredHeldTokens typeDefinitions context.Origins.Boundary.FixedArrays [] value do
+                issueTokenReborrow context afterPoint storedIn path token
 
     // A partition recovered through an alias is recorded for its alias issue; a
     // partition evaluated in this store issues its children. The result is whether
@@ -1698,6 +1811,7 @@ module internal BorrowIssue =
 
         issueHeldTokenReborrow context afterPoint storedIn [] loanValue
         issueAggregateHeldTokenReborrows context afterPoint storedIn [] loanValue
+        issueWholeHolderReborrows context afterPoint storedIn loanValue
 
         match loanValue.Kind with
         | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->

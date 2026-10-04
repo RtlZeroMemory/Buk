@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 82
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-match-binding-read-valid.buk.
+// G4B2B5 BA10: a `match` binding of an alias read twice in one call.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; Other: i32; }
+func LookTwo(a: Token, b: Token): i32 { return a.Value + b.Value; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 41 }), Other: 0 }; var n: i32 = 0; if h.Slot is .Some(t) { n = match t { x => LookTwo(x, x), }; } return n; }

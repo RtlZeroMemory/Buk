@@ -1,6 +1,6 @@
 // deps: Std.Kernel
-// expect-verdict: reject SEM351
-// Invalid twin: storing a field of a borrowing call result in a local stays the fail-closed inexact-materialization rule (SEM351, unchanged by G2B3; storing the whole result and then reading its field is accepted).
+// expect-verdict: reject SEM202
+// Invalid twin: a field of a borrowing call result stored in a local keeps the call's loan of `a` (G4B2B5: fresh call-result components are materialized exactly), so writing `a` while the field is live is SEM202 (before G4B2B5 the fail-closed SEM351 at the let).
 module Main;
 func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }

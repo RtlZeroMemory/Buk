@@ -1,4 +1,4 @@
-// expect-verdict: reject SEM202|SEM122
+// expect-verdict: reject SEM202
 // G4B2B4 BA10: the exclusive binding out of a var holder conflicts with a write of the holder while it is live.
 module Main;
 @move_only struct Token { Value: i32; }

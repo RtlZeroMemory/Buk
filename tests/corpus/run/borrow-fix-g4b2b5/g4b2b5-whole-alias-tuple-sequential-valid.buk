@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 14
+// Mirror of tests/borrow-matrix/g4b2b5/whole-alias-tuple-sequential-valid.buk.
+// G4B2B5: a holder with a tuple token field copied whole; the alias's last use comes before the holder's.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+struct TwoT { P: (MutableSpan[u8], i32); }
+func F(change h: TwoT): i32 { var s = h; W(s.P.0); return R(h.P.0); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = TwoT { P: (a.AsMutableSpan(), 0) }; return F(change h) + i32.From(a[0]); }

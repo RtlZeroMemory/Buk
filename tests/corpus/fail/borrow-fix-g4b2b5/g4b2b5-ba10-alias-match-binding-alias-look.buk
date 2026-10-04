@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM125
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-match-binding-alias-look.buk.
+// G4B2B5 BA10 known limitation: a `match` binding of an alias exclusively borrows the alias under a var holder, so reading both in one call conflicts (follow-up: a binding only read could be a shared alias).
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; Other: i32; }
+func LookTwo(a: Token, b: Token): i32 { return a.Value + b.Value; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 41 }), Other: 0 }; var n: i32 = 0; if h.Slot is .Some(t) { n = match t { x => LookTwo(x, t), }; } return n; }

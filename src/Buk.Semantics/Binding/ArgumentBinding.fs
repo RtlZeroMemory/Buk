@@ -168,7 +168,7 @@ module internal ArgumentBinding =
         | Change, Some Change ->
             match operand with
             | ClosureExpression _ -> Ok(ArgumentScopedChange true)
-            | NameExpression token -> mutableLocal tree state token false
+            | NameExpression token -> mutableLocal tree state token (mutableViewBoundary = Some true)
             // Only the selected indexed-place route defers authority. Its typed
             // binder checks mutable backing, including a returned MutView.
             | _ when indexedPlace operand -> Ok(ArgumentPass(Change, false))

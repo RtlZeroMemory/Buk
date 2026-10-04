@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-method-holder-write.buk.
+// G4B2B5 BA10: a holder write while an alias is live, then a member call on the alias.
+module Main;
+@move_only struct Token { Value: i32; func Get(self): i32 { return self.Value; } func Bump(change self) { self.Value = self.Value + 1; } }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+struct PH { Pair: (Token, i32); }
+func See(t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 41 }) }; var n: i32 = 0; if h.Slot is .Some(t) { h.Slot = .None; n = t.Get(); } return n; }

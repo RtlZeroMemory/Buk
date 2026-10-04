@@ -1,5 +1,6 @@
-// expect-verdict: reject SEM019
-// BA10: a borrowed pattern binding stays borrowed through a let alias.
+// expect-verdict: reject SEM207
+// BA10: a borrowed pattern binding stays borrowed through a let alias. Under a var holder the
+// binding is an exclusive alias of the payload (G4B2B5): the let cannot move it out (SEM207).
 module Main;
 @move_only struct Token { Value: i32; }
 union Opt { Some(Token), None }

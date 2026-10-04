@@ -1,0 +1,7 @@
+// expect-verdict: accept 43
+// G4B2B5 BA10: a write through the alias after a `match` on it is valid; the match's bindings are dead (base: SEM202, the binding was a shared view).
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; Other: i32; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 41 }), Other: 0 }; var n: i32 = 0; if h.Slot is .Some(t) { n = match t { Token { Value: v } => v, }; t.Value = 2; n = n + t.Value; } return n; }

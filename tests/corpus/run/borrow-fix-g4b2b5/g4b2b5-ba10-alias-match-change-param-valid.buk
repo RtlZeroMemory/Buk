@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 41
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-match-change-param-valid.buk.
+// G4B2B5 BA10: a `match` on an alias out of a Change parameter's field matches in place.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; Other: i32; }
+func G(change h: TH): i32 { var n: i32 = 0; if h.Slot is .Some(t) { n = match t { Token { Value: v } => v, }; } return n; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 41 }), Other: 0 }; return G(change h); }

@@ -1,0 +1,6 @@
+// expect-verdict: reject SEM202
+// G4B2B5 (focused review F1): a closure capturing an exclusive view local (`var s = a.AsMutableSpan()`) is called after the local's scope: the capture borrows the local's own slot, so its scope end still conflicts (the view-local scope-end exemption covers reborrows through the view only).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Bump(change s: MutableSpan[u8]) { W(s); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var sb = b.AsMutableSpan(); var w: scoped func change() = [change sb] || Bump(change sb); if a[1] == 42 { var s = a.AsMutableSpan(); w = [change s] || Bump(change s); } w(); return i32.From(a[0]); }

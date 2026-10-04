@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b5/view-local-capture-outlives-scope.buk.
+// G4B2B5 (focused review F1): a closure capturing an exclusive view local is called after the local's scope.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Bump(change s: MutableSpan[u8]) { W(s); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var sb = b.AsMutableSpan(); var w: scoped func change() = [change sb] || Bump(change sb); if a[1] == 42 { var s = a.AsMutableSpan(); w = [change s] || Bump(change s); } w(); return i32.From(a[0]); }

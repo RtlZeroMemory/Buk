@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-holder-look-while-alias-live.buk.
+// G4B2B5 BA10 known limitation: under a var holder the alias is an exclusive loan, so reading the holder while the alias is live conflicts (follow-up: a binding only read could be a shared alias).
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Peek2(h: TH): i32 { return match h.Slot { .Some(t) => t.Value, .None => 0, }; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; var n: i32 = 0; if h.Slot is .Some(t) { n = Peek2(h) + t.Value; } return n; }

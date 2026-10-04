@@ -1,0 +1,7 @@
+// expect-verdict: accept 41
+// G4B2B5 BA10 (review (a) q09): a `match` on an exclusive alias matches in place through the alias; the alias is observed, not moved (base: accepted; before the fix an internal MIR032).
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; Other: i32; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 41 }), Other: 0 }; var n: i32 = 0; if h.Slot is .Some(t) { let r = match t { Token { Value: v } => v, }; n = r; } return n; }

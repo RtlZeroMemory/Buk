@@ -109,7 +109,7 @@ module internal MirCleanupVerification =
                 if
                     (projectionRoot value
                      |> Option.exists (fun root -> borrowed.Contains root || changeRoots.Contains root)
-                     || lendsHeldWriteToken typeDefinitions value)
+                     || lendsHeldWriteToken typeDefinitions false value)
                     && Map.tryFind local localTypes |> Option.exists isBorrowedType
                 then
                     let next = Set.add local borrowed
@@ -1230,7 +1230,7 @@ module internal MirCleanupVerification =
                             | MirCasePayload _ ->
                                 projectionRoot value
                                 |> Option.exists (fun local -> borrowedPatternLocals.Contains local)
-                                || lendsHeldWriteToken effectiveTypeDefinitions value
+                                || lendsHeldWriteToken effectiveTypeDefinitions false value
                             | _ -> false)
 
                     let validExplicitLocalTransfer (value: MirValue) =
@@ -1337,7 +1337,7 @@ module internal MirCleanupVerification =
                         | MirTransfer(true, _, _)
                         | MirPass(_, Take, true, _, _) -> false
                         | MirField _
-                        | MirCasePayload _ when lendsHeldWriteToken effectiveTypeDefinitions value -> false
+                        | MirCasePayload _ when lendsHeldWriteToken effectiveTypeDefinitions false value -> false
                         // A write token read out of a value produced in place (a call result)
                         // moves out of that fresh temporary: no named owner keeps a copy.
                         | MirField _

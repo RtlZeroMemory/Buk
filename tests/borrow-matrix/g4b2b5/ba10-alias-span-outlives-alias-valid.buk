@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// G4B2B5 BA10: a span read through an alias outlives the alias's scope; the alias's scope end ends only the view, and the span keeps the holder's loan (base: accepted; the valid twin of memory-safety g4b-z8).
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: Option[OwnedArray[i32]]; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+export func Main(in storage: Allocator): i32 { var h = H { A: .Some(Make(in: storage)) }; var e = Make(in: storage); var s = e.AsSpan(); if h.A is .Some(a) { s = a.AsSpan(); } return Head(s); }

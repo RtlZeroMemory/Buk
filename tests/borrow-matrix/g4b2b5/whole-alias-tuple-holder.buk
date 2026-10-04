@@ -1,0 +1,8 @@
+// expect-verdict: reject SEM125
+// G4B2B5 (review (a) w03): a tuple holder copied whole reborrows its tuple's tokens (base: wrong code).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+func W2(x: MutableSpan[u8], y: MutableSpan[u8]): i32 { W(x); return R(y); }
+func F(change t: (MutableSpan[u8], i32)): i32 { var s = t; return W2(s.0, t.0); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var t = (a.AsMutableSpan(), 0); return F(change t) + i32.From(a[0]); }

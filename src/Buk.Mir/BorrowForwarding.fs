@@ -613,6 +613,23 @@ module internal BorrowForwarding =
                     )
                 | None -> origins.Boundary.FixedArrays.ContainsKey typeId))
 
+    // The place a loan of `kind` borrows as storage of its own. An exclusive loan of a place
+    // holding a shared view (a Span, View or StringView slot: `change ts[k]` over an array of
+    // spans) borrows the slot to replace its view; a shared view grants no exclusive
+    // authority over its referent to reborrow, so the slot's carried loans stay with the
+    // slot, which keeps carrying them.
+    let private borrowsSlot (context: ForwardingContext) (kind: LoanKind) (place: Place) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        ownsStorage context place
+        || (kind = ExclusiveLoan
+            && placeType context place
+               |> Option.exists (fun typeId ->
+                   typeId = context.Recovery.Builtins.StringView
+                   || (match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
+                       | Some(MirView _ | MirSpan _) -> true
+                       | _ -> false)))
+
     // Source expansion owns its bounded cache; a stable owner array's issue is
     // re-sourced to its one stable source.
     let private expandForwardedSources (context: ForwardingContext) =
@@ -634,7 +651,7 @@ module internal BorrowForwarding =
 
         let forwardedNextLoan, forwardingProblem =
             expandLoanSources
-                (ownsStorage context)
+                (borrowsSlot context)
                 (placeType context >> Option.isSome)
                 issues
                 imported
@@ -1194,6 +1211,10 @@ module internal BorrowForwarding =
             | MirSumCase(_, _, values)
             | MirFixedArrayValue values -> values |> List.exists (directlyCarries borrowed)
             | MirFixedArrayRepeat(value, _) -> directlyCarries borrowed value
+            // A component moved out of the call result (`var s = MkH(change b).Span`) is
+            // that result's own storage: the store carries what the component holds.
+            | MirField(receiver, _)
+            | MirCasePayload(receiver, _, _, _) -> directlyCarries borrowed receiver
             | _ ->
                 resolvedCall context.Origins value
                 |> Option.exists (

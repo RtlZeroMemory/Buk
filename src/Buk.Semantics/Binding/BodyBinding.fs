@@ -1115,8 +1115,15 @@ module internal BodyBinding =
                             | None -> Map.remove name scope)
                         constants
 
+                // A BA10 exclusive alias is named as its payload (fieldAliasUse), so inference
+                // sees the payload type, not the MutView the alias is stored as.
+                let namedType (local: LocalBinding) =
+                    match tryDefinition local.Type |> Option.map _.Kind with
+                    | Some(MutViewType payload) when bodyState.FieldAliases.Contains local.Id -> payload
+                    | _ -> local.Type
+
                 bodyState.Locals
-                |> Seq.fold (fun scope pair -> Map.add pair.Key pair.Value.Type scope) lexicalConstants
+                |> Seq.fold (fun scope pair -> Map.add pair.Key (namedType pair.Value) scope) lexicalConstants
 
             let requireThreadOutcomeSend operation range resultType failureType =
                 ConcurrencyBinding.requireSend bodyTree range $"{operation} result" (bodyCrossingFacts resultType)
@@ -1440,6 +1447,22 @@ module internal BodyBinding =
             // The ownership admission of a `let` initializer, shared by a name binding
             // and a tuple binding: a non-Copy View field, an Allocator and a MustDrop
             // value cannot be bound by `let`.
+            // A BA10 exclusive alias of a non-Copy payload is a borrowed place: it is used in
+            // place (a field step, a Look or Change argument), never copied or moved out
+            // into another binding. Moving the payload needs `match take` on an owned local.
+            let exclusiveAliasValueProblem (value: BoundExpression) =
+                match PlaceBinding.viewReadOfLocal value with
+                | Some(local, _) when bodyState.FieldAliases.Contains local && not (isCopy value.Type) ->
+                    Some(
+                        diagnostic
+                            "SEM207"
+                            bodyTree
+                            value.Origin
+                            "a pattern binding out of a field borrows that field (BA10); its payload cannot be moved or copied out"
+                    )
+                | Some _
+                | None -> None
+
             let letInitializerProblem range (value: BoundExpression) =
                 if isNonCopyViewField value then
                     Some(
@@ -1456,7 +1479,7 @@ module internal BodyBinding =
                 elif isMustDrop value.Type then
                     Some(diagnostic "SEM166" bodyTree range "MustDrop values must be bound with use or transferred")
                 else
-                    None
+                    exclusiveAliasValueProblem value
 
             // A MustDrop value that no local place holds (a call, aggregate, match or catch
             // result) and that a non-consuming use observes (a field read, a Look argument, a
@@ -1908,6 +1931,84 @@ module internal BodyBinding =
                         let lent = root.Borrowed || bodyState.LookParameters.Contains root.Id
                         lookRoots || not lent))
                 && (patterns |> List.exists borrowsPayload)
+
+            // BA10's loan kind for a borrowed field subject: exclusive under a holder that
+            // may be changed (a var local, a Change parameter) with no shared View on the
+            // path, shared otherwise (a let local, a Look parameter, a borrowed root).
+            // `true` means the subject is matched through a MutView and its bindings are
+            // exclusive aliases of the payload (BodyState.FieldAliases).
+            let exclusiveFieldLoan (subjectSyntax: ExpressionSyntax) (subject: BoundExpression) =
+                PlaceBinding.mutableSyntax bodyState subjectSyntax
+                && not (
+                    PlaceBinding.fieldReceivers subject
+                    |> Seq.exists (fun receiver -> PlaceBinding.isView (tryDefinition receiver.Type))
+                )
+                && (fieldPathRoot subjectSyntax
+                    |> Option.exists (fun root -> not root.Borrowed && not (bodyState.LookParameters.Contains root.Id)))
+
+            let fieldLoanType exclusive (subject: BoundExpression) =
+                bodyRequestBuiltinApplication (if exclusive then BuiltinMutView else BuiltinView) subject.Type
+
+            // Registers the bindings of a pattern matched through an exclusive field loan as
+            // aliases: a name use reads them as the payload place (fieldAliasUse).
+            let registerFieldAliases exclusive pattern =
+                if exclusive then
+                    for local in BoundFlow.patternLocals pattern do
+                        bodyState.FieldAliases.Add local |> ignore
+
+            // A name use of a BA10 exclusive alias is the payload place behind its MutView:
+            // it keeps the payload type, so Look and Change arguments see the payload.
+            let fieldAliasUse (local: LocalBinding) (value: BoundExpression) =
+                match tryDefinition local.Type |> Option.map _.Kind with
+                | Some(MutViewType payload) when bodyState.FieldAliases.Contains local.Id ->
+                    PlaceBinding.readView value payload
+                | _ -> value
+
+            // A non-Copy field step through a BA10 exclusive alias projects through its MutView
+            // (keeping the alias's authority) and, as a value, names the field place itself, as
+            // the alias's own name use does (fieldAliasUse). A step a MutView is expected of
+            // (`let m: MutView[T] = t.F`) stays the view.
+            let fieldAliasStep fieldType (projected: BoundExpression) =
+                match PlaceBinding.fieldPlaceRoot projected, tryDefinition projected.Type |> Option.map _.Kind with
+                | Some local, Some(MutViewType payload) when
+                    payload = fieldType
+                    && bodyState.FieldAliases.Contains local
+                    && bodyState.ExpectedType <> Some projected.Type
+                    ->
+                    PlaceBinding.readView projected fieldType
+                | _ -> projected
+
+            // A field or index step through an alias projects through its MutView, so the
+            // step keeps the alias's exclusive authority (as a MutView local's own steps do).
+            let fieldAliasPlace (value: BoundExpression) =
+                match PlaceBinding.viewReadOfLocal value with
+                | Some(local, alias) when bodyState.FieldAliases.Contains local -> alias
+                | Some _
+                | None -> value
+
+            // A pattern subject naming a non-Copy BA10 exclusive alias is matched in place
+            // through the alias's MutView, as the field it borrows was: the pattern's bindings
+            // are exclusive aliases of the payload's parts in turn. No payload value is read
+            // out of the view.
+            let aliasSubject (subject: BoundExpression) =
+                if isCopy subject.Type then
+                    None
+                else
+                    match PlaceBinding.viewReadOfLocal subject with
+                    | Some(local, alias) when bodyState.FieldAliases.Contains local -> Some alias
+                    | Some _
+                    | None -> None
+
+            // A member call on a local name takes the local-receiver route only when the name
+            // reads the local itself. A shared view of a storage owner (viewedStorageOwner) and
+            // a BA10 exclusive alias (whose name use is the payload place, fieldAliasUse) take
+            // the general receiver route, which sees the payload's members.
+            let localReceiverRoute (receiverName: Token) memberName arguments =
+                match bodyState.Locals.TryGetValue receiverName.Text with
+                | true, local ->
+                    not (bodyState.FieldAliases.Contains local.Id)
+                    && (viewedStorageOwner local.Type memberName arguments).IsNone
+                | false, _ -> false
 
             // BA10 with BF-G4A: an explicit `take` pattern over a direct field of an owned
             // local is the field transfer `take holder.Field` followed by a match of the
@@ -2878,16 +2979,18 @@ module internal BodyBinding =
                     bindWithoutExpected bindExpression subjectSyntax
                     |> Result.bind (fun subject ->
                         // `moved` says the subject is a field taken out of its retired holder.
-                        match takenFieldSubject subjectSyntax subject patternSyntax with
-                        | Some moved -> moved |> Result.map (fun moved -> moved, true)
-                        | None when patternBorrowsField false subjectSyntax subject [ patternSyntax ] ->
-                            bindExpected
-                                (bodyRequestBuiltinApplication BuiltinView subject.Type)
-                                bindExpression
-                                subjectSyntax
-                            |> Result.map (fun view -> view, false)
-                        | None -> Ok(subject, false))
-                    |> Result.bind (fun (subject, moved) ->
+                        match aliasSubject subject with
+                        | Some alias -> Ok(alias, false, true)
+                        | None ->
+                            match takenFieldSubject subjectSyntax subject patternSyntax with
+                            | Some moved -> moved |> Result.map (fun moved -> moved, true, false)
+                            | None when patternBorrowsField false subjectSyntax subject [ patternSyntax ] ->
+                                let exclusive = exclusiveFieldLoan subjectSyntax subject
+
+                                bindExpected (fieldLoanType exclusive subject) bindExpression subjectSyntax
+                                |> Result.map (fun view -> view, false, exclusive)
+                            | None -> Ok(subject, false, false))
+                    |> Result.bind (fun (subject, moved, exclusive) ->
                         if isNonCopyViewField subject then
                             Error(
                                 diagnostic "SEM206" bodyTree range "non-Copy View field cannot bind an owning pattern"
@@ -3001,6 +3104,8 @@ module internal BodyBinding =
                                         |> Seq.filter (fun binding -> not (previousLocalIds.Contains binding.Id))
                                         |> Seq.iter (fun binding -> binding.Borrowed <- true)
 
+                                    registerFieldAliases exclusive pattern
+
                                     let subjectLocal, next = SemanticContext.addLocal bodyState.Context
                                     bodyState.Context <- next
                                     let resultLocal, next = SemanticContext.addLocal bodyState.Context
@@ -3028,6 +3133,7 @@ module internal BodyBinding =
                         Error(diagnostic "SEM346" bodyTree range "slice expressions are not assignable places")
                     | Ok(Choice1Of2 _) ->
                         bindPlace receiverSyntax
+                        |> Result.map fieldAliasPlace
                         |> Result.bind (fun receiver ->
                             let kind = tryDefinition receiver.Type |> Option.map _.Kind
 
@@ -3076,6 +3182,7 @@ module internal BodyBinding =
                                             place))))
                 | MemberExpression(receiverSyntax, Some name, range) ->
                     bindPlace receiverSyntax
+                    |> Result.map fieldAliasPlace
                     |> Result.bind (fun receiver ->
                         let owner =
                             match tryDefinition receiver.Type |> Option.map _.Kind with
@@ -3784,6 +3891,12 @@ module internal BodyBinding =
 
                             let mutableViewBoundary =
                                 match expectedMode, ArgumentBinding.passing syntax with
+                                | Change, (Some Change, NameExpression token) ->
+                                    // A BA10 exclusive alias lends its MutView's authority.
+                                    match bodyState.Locals.TryGetValue token.Text with
+                                    | true, local when local.Available && bodyState.FieldAliases.Contains local.Id ->
+                                        Some true
+                                    | _ -> None
                                 | Change, (Some Change, (MemberExpression _ as operand)) ->
                                     ArgumentBinding.rootLocal operand
                                     |> Option.bind (fun root ->
@@ -5532,10 +5645,12 @@ module internal BodyBinding =
                 | NameExpression token ->
                     match bodyState.Locals.TryGetValue token.Text with
                     | true, local when local.Available ->
-                        Ok
+                        let value =
                             { Kind = BoundLocal local.Id
                               Type = local.Type
                               Origin = token.Range }
+
+                        Ok(fieldAliasUse local value)
                     | true, _ -> Error(diagnostic "SEM117" bodyTree token.Range $"binding '{token.Text}' was retired")
                     | _ when BodyState.isPoisoned bodyState token.Text ->
                         Error(BodyState.poisonedUse bodyState bodyTree token.Range token.Text)
@@ -6516,10 +6631,7 @@ module internal BodyBinding =
                                 bindCall None methodName conversion [ argument ])
                 | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                                  [],
-                                 _) when
-                    bodyState.Locals.ContainsKey receiverName.Text
-                    && (viewedStorageOwner bodyState.Locals[receiverName.Text].Type methodName.Text []).IsNone
-                    ->
+                                 _) when localReceiverRoute receiverName methodName.Text [] ->
                     let local = bodyState.Locals[receiverName.Text]
 
                     // A consuming receiver member retires the local it names.
@@ -6790,10 +6902,7 @@ module internal BodyBinding =
                         | Error problem -> Error problem
                 | CallExpression(MemberExpression((NameExpression receiverName as receiverSyntax), Some methodName, _),
                                  arguments,
-                                 _) when
-                    bodyState.Locals.ContainsKey receiverName.Text
-                    && (viewedStorageOwner bodyState.Locals[receiverName.Text].Type methodName.Text arguments).IsNone
-                    ->
+                                 _) when localReceiverRoute receiverName methodName.Text arguments ->
                     let receiverType = bodyState.Locals[receiverName.Text].Type
 
                     let bindSpanAccess operation resultType index =
@@ -8644,6 +8753,7 @@ module internal BodyBinding =
                         | Choice2Of2 bounds -> bindSlice range receiverSyntax bounds
                         | Choice1Of2 indexSyntax ->
                             bindWithoutExpected bindExpression receiverSyntax
+                            |> Result.map fieldAliasPlace
                             |> Result.bind (fun receiver ->
                                 let arrayType =
                                     match tryDefinition receiver.Type |> Option.map _.Kind with
@@ -8673,7 +8783,7 @@ module internal BodyBinding =
                                    _) when bodyIsKnownType typeName.Text && BodyState.unshadowedName bodyState typeName ->
                     bindEmptyCase typeExpression caseName
                 | MemberExpression(receiverSyntax, name, _) ->
-                    match name, bindWithoutExpected bindExpression receiverSyntax with
+                    match name, bindWithoutExpected bindExpression receiverSyntax |> Result.map fieldAliasPlace with
                     | None, _ -> Error(diagnostic "SEM038" bodyTree range "member name is missing")
                     | _, Error problem -> Error problem
                     | Some _, Ok(PrivateField name problem) -> Error problem
@@ -8726,7 +8836,10 @@ module internal BodyBinding =
                                     | Some(MutViewType _) -> bodyRequestBuiltinApplication BuiltinMutView field.Type
                                     | _ -> field.Type
 
-                            Ok(PlaceBinding.project range resultType receiver field.FieldId)
+                            Ok(
+                                PlaceBinding.project range resultType receiver field.FieldId
+                                |> fieldAliasStep field.Type
+                            )
                 | BracketExpression(_, _, _) ->
                     Error(
                         diagnostic
@@ -8791,18 +8904,19 @@ module internal BodyBinding =
                     match
                         bindWithoutExpected bindExpression subjectSyntax
                         |> Result.bind (fun subject ->
-                            if patternBorrowsField true subjectSyntax subject (arms |> List.map _.Pattern) then
-                                bindExpected
-                                    (bodyRequestBuiltinApplication BuiltinView subject.Type)
-                                    bindExpression
-                                    subjectSyntax
-                            else
-                                Ok subject)
+                            match aliasSubject subject with
+                            | Some alias -> Ok(alias, true)
+                            | None when patternBorrowsField true subjectSyntax subject (arms |> List.map _.Pattern) ->
+                                let exclusive = exclusiveFieldLoan subjectSyntax subject
+
+                                bindExpected (fieldLoanType exclusive subject) bindExpression subjectSyntax
+                                |> Result.map (fun view -> view, exclusive)
+                            | None -> Ok(subject, false))
                     with
                     | Error problem -> Error problem
-                    | Ok subject when isBox subject.Type ->
+                    | Ok(subject, _) when isBox subject.Type ->
                         Error(diagnostic "SEM153" bodyTree range "Box match subject requires owner provenance")
-                    | Ok subject ->
+                    | Ok(subject, exclusive) ->
                         let boundArms = ResizeArray<int * BoundMatchArm>()
                         // Every arm whose pattern bound, whatever its condition or value did:
                         // coverage is a property of the patterns, so a failed arm value never
@@ -8816,6 +8930,14 @@ module internal BodyBinding =
                         let initialUses = bodyState.ArmedUses
                         let armStates = ResizeArray<Map<string, bool>>()
                         let armUses = ResizeArray<Map<LocalId, CleanupId>>()
+
+                        // Through an exclusive field loan the arm scope types each binding as
+                        // the MutView it is stored as; a binding is named as its payload
+                        // (fieldAliasUse), so its evidence is the payload type.
+                        let aliasEvidence typeId =
+                            match tryDefinition typeId |> Option.map _.Kind with
+                            | Some(MutViewType payload) when exclusive -> payload
+                            | _ -> typeId
 
                         let rec armEvidence allowIntegerDefault =
                             let queries = discoveryQueries ()
@@ -8842,7 +8964,8 @@ module internal BodyBinding =
                                 |> Result.toOption
                                 |> Option.flatten
                                 // A Never arm never selects the result type.
-                                |> Option.filter (isNeverType >> not))
+                                |> Option.filter (isNeverType >> not)
+                                |> Option.map aliasEvidence)
                             |> readCopyViewAnchors
 
                         // A view of a Copy payload joins a sibling that is not that view (a
@@ -8970,6 +9093,7 @@ module internal BodyBinding =
                                 bodyState.Errors.Add problem
                             | Ok pattern ->
                                 armPatterns.Add(index, pattern, arm.Condition.IsSome, arm.Range)
+                                registerFieldAliases exclusive pattern
                                 let previousPatternOwners = bodyState.PatternOwners
                                 let previousPatternSubjects = bodyState.RepresentedPatternSubjects
 
@@ -9373,7 +9497,11 @@ module internal BodyBinding =
                                                 ->
                                                 let local = bodyState.Locals[name.Text]
 
-                                                if local.Available then
+                                                // A BA10 exclusive alias is matched in place
+                                                // through its MutView (aliasSubject); it stays.
+                                                if
+                                                    local.Available && not (bodyState.FieldAliases.Contains local.Id)
+                                                then
                                                     retire local |> ignore
 
                                                 Ok subject
@@ -10287,6 +10415,18 @@ module internal BodyBinding =
                         | _ -> bindExpression value
 
                     match local, boundValue with
+                    // BA10: a whole assignment to an exclusive field alias is not admitted yet
+                    // (fail closed); the alias's own view type is not the source's concern.
+                    | (true, local), _ when bodyState.FieldAliases.Contains local.Id ->
+                        bodyState.Errors.Add(
+                            diagnostic
+                                "SEM024"
+                                bodyTree
+                                name.Range
+                                $"cannot assign '{name.Text}' whole: it is an alias of a field of the matched place, and a whole assignment of an alias is not supported yet (assign its fields, or assign the field through its holder)"
+                        )
+
+                        None
                     | (true, local), Ok _ when not local.Mutable ->
                         bodyState.Errors.Add(
                             diagnostic "SEM024" bodyTree name.Range $"cannot assign immutable binding '{name.Text}'"

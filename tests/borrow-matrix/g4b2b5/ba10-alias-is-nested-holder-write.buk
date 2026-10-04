@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM202
+// G4B2B5 BA10 (review (a) q04): the holder written while an alias of a nested payload is live is a conflict.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+union Opt2 { Some(Opt), None }
+struct TH2 { S: Opt2; }
+func See(t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = TH2 { S: .Some(.Some(Token { Value: 41 })) }; var n: i32 = 0; if h.S is .Some(o) { if o is .Some(x) { h.S = .None; n = See(x); } } return n; }

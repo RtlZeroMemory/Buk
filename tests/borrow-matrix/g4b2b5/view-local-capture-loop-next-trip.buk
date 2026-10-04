@@ -1,0 +1,6 @@
+// expect-verdict: reject SEM202
+// G4B2B5 (focused review F1): the loop form: trip 2 calls a closure that captured trip 1's view local.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func Bump(change s: MutableSpan[u8]) { W(s); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [1; 4]; var sb = b.AsMutableSpan(); var w: scoped func change() = [change sb] || Bump(change sb); var i: i32 = 0; while i < 2 { var s = a.AsMutableSpan(); if i == 1 { w(); } w = [change s] || Bump(change s); i = i + 1; } return i32.From(a[0]); }

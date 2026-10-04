@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 41
+// Mirror of tests/borrow-matrix/g4b2b5/ba10-alias-match-nested-valid.buk.
+// G4B2B5 BA10: a `match` on an alias of a nested union payload binds an alias of the inner payload.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+union Opt2 { Some(Opt), None }
+struct TH2 { S: Opt2; }
+func See(t: Token): i32 { return t.Value; }
+export func Main(): i32 { var h = TH2 { S: .Some(.Some(Token { Value: 41 })) }; var n: i32 = 0; if h.S is .Some(o) { n = match o { .Some(x) => See(x), .None => 1, }; } return n; }

@@ -1,0 +1,7 @@
+// expect-verdict: reject SEM202
+// G4B2B5 BA10: the holder written while its alias is live (the alias is matched afterwards) is a conflict.
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; Other: i32; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 41 }), Other: 0 }; var n: i32 = 0; if h.Slot is .Some(t) { h.Slot = .None; n = match t { Token { Value: v } => v, }; } return n; }

@@ -310,7 +310,7 @@ module internal BorrowTokenReach =
                 | ReachStep.RetiringTransfer _
                 | ReachStep.Join _
                 | ReachStep.SharedViewRead
-                | ReachStep.Fresh -> lendsHeldWriteToken typeDefinitions value }
+                | ReachStep.Fresh -> lendsHeldWriteToken typeDefinitions false value }
 
     // The uses that need write authority from the tokens a value reads, to write through
     // one (TokenUse.Write) or to leave with them (TokenUse.Escape): any pass (or capture)

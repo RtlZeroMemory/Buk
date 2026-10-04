@@ -1,7 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM039
-// BA10: a borrowed pattern binding observes its payload's compiler-known members through the view.
+// expect-error: SEM202
+// Neighbour of tests/borrow-matrix/g4b/z5-var-field-is-set-through-binding.buk (marked known-failure: a
+// mutating member through a BA10 exclusive alias is a false rejection). Here the holder is replaced
+// while the alias is live and the alias is observed afterwards: a real SEM202.
 module Main;
 import Std.Kernel.{Rejected};
 import Std.Memory.{BoundsError};
@@ -12,4 +14,4 @@ struct PH { P: OwnedArray[i32]; }
 @move_only struct Tok { V: i32; }
 struct FH { F: Option[[Tok; 2]]; }
 func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
-export func Main(in storage: Allocator): i32 { var h = H { A: .Some(Make(in: storage)) }; var n: i32 = 0; if h.A is .Some(a) { a.Set(0, 5) catch { _ => trap, }; } return n; }
+export func Main(in storage: Allocator): i32 { var h = H { A: .Some(Make(in: storage)) }; var n: i32 = 0; if h.A is .Some(a) { h.A = .None; if a.Count() == 2 { n = 1; } } return n; }

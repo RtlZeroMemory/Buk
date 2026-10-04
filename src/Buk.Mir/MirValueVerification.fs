@@ -337,6 +337,12 @@ module internal MirValueVerification =
                         Error "MIR018 invalid opaque field authority"
                     | _ -> Ok operand
                 | _ -> Ok passed
+            // A Look of the payload behind an exclusive view (a BA10 field alias) reads it in
+            // place through the view's address, as a shared View's Look does.
+            | Look, MirUnary(MirViewRead, operand) ->
+                match Map.tryFind operand.Type typeDefinitions with
+                | Some { Kind = MirMutView payload } when payload = passed.Type -> Ok operand
+                | _ -> Ok passed
             | Change, MirField(receiver, field) when not (fieldOperationAllowed receiver field AccessChange) ->
                 Error "MIR018 invalid opaque field authority"
             | _ -> Ok passed
@@ -349,6 +355,18 @@ module internal MirValueVerification =
                 | _ -> false
 
             let mutablePlace = MirFacts.mutablePlace typeDefinitions mutableLocals
+
+            // A storage owner behind the MutView of a BA10 exclusive field alias is observed
+            // in place, as one behind a shared View is: its read-only queries and span
+            // constructions read through the view's address and no owner value leaves the
+            // view (HirExpressionVerification.verifyObserved).
+            let verifyObserved (observed: MirValue) =
+                match observed.Kind with
+                | MirUnary(MirViewRead, view) ->
+                    match Map.tryFind view.Type typeDefinitions with
+                    | Some { Kind = MirMutView payload } when payload = observed.Type -> verify view
+                    | _ -> verify observed
+                | _ -> verify observed
 
             let mutablePlaceOrScopedCallable =
                 MirFacts.mutablePlaceOrScopedCallable typeDefinitions mutableLocals
@@ -1073,7 +1091,7 @@ module internal MirValueVerification =
                 | MirUnary(MirFixedArrayCount, operand) when
                     fixedArrays.ContainsKey operand.Type && value.Type = builtins.USize
                     ->
-                    verify operand
+                    verifyObserved operand
                 | MirUnary((MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan as operation), operand) ->
                     match
                         Map.tryFind operand.Type fixedArrays, Map.tryFind value.Type typeDefinitions, operand.Kind
@@ -1126,26 +1144,28 @@ module internal MirValueVerification =
                         ((operation = MirListIsEmpty && value.Type = builtins.Bool)
                          || (operation <> MirListIsEmpty && value.Type = builtins.USize))
                         ->
-                        verify operand
+                        verifyObserved operand
                     | Some { Kind = MirOwnedArray _ } when
                         operation <> MirListCapacity
                         && ((operation = MirListIsEmpty && value.Type = builtins.Bool)
                             || (operation = MirListCount && value.Type = builtins.USize))
                         ->
-                        verify operand
+                        verifyObserved operand
                     | _ -> Error "MIR072 invalid List query"
                 | MirUnary((MirListAsSpan | MirListAsMutableSpan as operation), operand) ->
+                    let verifyReceiver = if operation = MirListAsSpan then verifyObserved else verify
+
                     match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
                     | Some { Kind = MirList payload }, Some result when
                         (operation = MirListAsSpan && result.Kind = MirSpan payload)
                         || (operation = MirListAsMutableSpan && result.Kind = MirMutableSpan payload)
                         ->
-                        verify operand
+                        verifyReceiver operand
                     | Some { Kind = MirOwnedArray payload }, Some result when
                         (operation = MirListAsSpan && result.Kind = MirSpan payload)
                         || (operation = MirListAsMutableSpan && result.Kind = MirMutableSpan payload)
                         ->
-                        verify operand
+                        verifyReceiver operand
                     | _ -> Error "MIR072 invalid List span construction"
                 | MirUnary(MirListIntoIter, operand) ->
                     match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
@@ -1258,7 +1278,7 @@ module internal MirValueVerification =
                     | _ -> Error "MIR079 invalid callable environment discharge"
                 | MirUnary((MirSmallListCount | MirSmallListCapacity as operation), operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
-                    | Some { Kind = MirSmallList _ } when value.Type = builtins.USize -> verify operand
+                    | Some { Kind = MirSmallList _ } when value.Type = builtins.USize -> verifyObserved operand
                     | _ -> Error $"MIR073 invalid SmallList query {operation}"
                 | MirUnary(MirSmallListClear, operand) ->
                     match Map.tryFind operand.Type typeDefinitions with
@@ -1280,7 +1300,10 @@ module internal MirValueVerification =
                             && result.Kind = MirMutableSpan payload
                             && mutablePlace operand)
                         ->
-                        verify operand
+                        if operation = MirSmallListAsSpan then
+                            verifyObserved operand
+                        else
+                            verify operand
                     | _ -> Error "MIR073 invalid SmallList span construction"
                 | MirBinary(left, MirSmallListDrain, right) ->
                     match Map.tryFind left.Type typeDefinitions, right.Kind with

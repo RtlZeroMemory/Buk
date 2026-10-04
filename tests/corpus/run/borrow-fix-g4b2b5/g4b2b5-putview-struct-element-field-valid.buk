@@ -1,0 +1,19 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b5/putview-struct-element-field-valid.buk.
+// G4B2B5 MIR061 slot loans: a Take of a borrowing call result retained into a span field of an element of a local array.
+module Main;
+func Head(s: Span[u32]): u32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func PutView(change target: Span[u32], take value: Span[u32]) { target = value; }
+func Drop(take array: OwnedArray[u32]) { }
+struct SH { S: Span[u32]; }
+export func Main(in storage: Allocator): i32
+{
+    let a = OwnedArray[u32].Create(2, |i| 42) catch { _ => trap, };
+    let b = OwnedArray[u32].Create(2, |i| 7) catch { _ => trap, };
+    var hs = [SH { S: b.AsSpan() }, SH { S: b.AsSpan() }];
+    let k: usize = 1;
+    PutView(change hs[k].S, take a.AsSpan());
+    return i32.Truncate(Head(hs[k].S));
+}

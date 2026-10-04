@@ -1845,6 +1845,23 @@ module internal BorrowAccesses =
         | Some MirUnreachable
         | None -> ()
 
+    // Whether every loan rooted at a view local formed in place of another place
+    // (viewedPlace) is a reborrow through the view: a shared, exclusive or backing loan,
+    // never a closure's capture of the local itself or a retention of its slot. Such a
+    // local's scope end ends only the view; a captured or retained slot keeps it (F1).
+    let private reborrowedViewOnly (accessPass: AccessPass) local =
+        let state = accessPass.State
+
+        (viewedPlace accessPass.Origins Set.empty { Root = local; Projections = [] }).Root
+        <> local
+        && (state.Issues
+            |> Seq.forall (fun (issue, _) ->
+                issue.Place.Root <> local
+                || (not (state.CaptureLoans.Contains issue.Loan)
+                    && (issue.Kind = SharedLoan
+                        || issue.Kind = ExclusiveLoan
+                        || issue.Kind = BackingLoan))))
+
     let private addInstructionAccesses
         (accessPass: AccessPass)
         (scopedInitializers: HashSet<PointId>)
@@ -1855,6 +1872,10 @@ module internal BorrowAccesses =
         let accesses = accessPass.Accesses
 
         match instruction with
+        // An exclusive view local formed in place of another place (a BA10 field alias, a
+        // checked element view: viewedPlace) whose own slot nothing borrows: its scope end
+        // ends the view, and reborrows through it keep the viewed place's loan.
+        | Some(MirStorageDead local) when reborrowedViewOnly accessPass local -> ()
         | Some(MirStorageDead local) ->
             accesses.Add
                 { Point = pointId

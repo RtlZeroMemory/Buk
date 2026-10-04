@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 14
+// Mirror of tests/borrow-matrix/g4b2b5/whole-alias-field-path-sequential-valid.buk.
+// G4B2B5: a holder read in place through a field path; the alias's last use comes before the holder's.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+struct Holder { Span: MutableSpan[u8]; N: i32; }
+struct Outer { In: Holder; K: i32; }
+func F(change o: Outer): i32 { var s = o.In; W(s.Span); return R(o.In.Span); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var o = Outer { In: Holder { Span: a.AsMutableSpan(), N: 0 }, K: 0 }; return F(change o) + i32.From(a[0]); }

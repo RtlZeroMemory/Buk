@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/g4b2b4/fresh-span-array-source-valid.buk.
+// G4B2B4: valid twin of fresh-span-array-source-live.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+func MkH(change b: [u8; 4]): Holder { return Holder { Span: b.AsMutableSpan() }; }
+export func Main(): i32 { var b: [u8; 4] = [1; 4]; var s = MkH(change b).Span; W(s); b[1] = 42; return i32.From(b[1]); }

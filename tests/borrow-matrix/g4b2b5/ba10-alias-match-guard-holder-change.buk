@@ -1,0 +1,8 @@
+// expect-verdict: reject SEM202
+// G4B2B5 BA10 (review (c) f2): a guard that changes the holder while the arm's binding is live is a conflict (a field subject is still stored once; never MIR026).
+module Main;
+@move_only struct Token { Value: i32; }
+union Opt { Some(Token), None }
+struct TH { Slot: Opt; }
+func Clear(change h: TH): bool { h.Slot = .None; return true; }
+export func Main(): i32 { var h = TH { Slot: .Some(Token { Value: 1 }) }; return match h.Slot { .Some(t) if Clear(change h) => t.Value, .Some(t) => 2, .None => 3, }; }
