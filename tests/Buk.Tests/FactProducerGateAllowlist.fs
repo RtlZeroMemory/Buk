@@ -1,1287 +1,804 @@
 // What this file is:
 // The ratchet allowlists of the BA3 architecture gates (FactProducerGateTests).
 // What it does:
-// Lists, per file and function, today's catch-all arms over IR forms in the core borrow
-// producers and in the other fact producers, and today's functions over the 150/60-line ceiling outside the Borrow* modules.
+// Lists, per file and nesting path (`outer/inner`), today's catch-all arms over IR forms in the
+// core borrow producers and in the other fact producers (the MIR verifiers, transforms,
+// contracts and provenance included, RR-35), and today's functions over the 150/60-line
+// ceiling outside the Borrow* modules.
 // Why and how:
-// Each entry is (file, function, count, reason). "closed" names why the catch-all's answer fails
-// closed or is conservative; "open question" marks an arm whose absence answer the audit could
-// not settle (BORROW-OWNERS-007 PLAN section 2.2); the follow-up makes each explicit. The gate
-// fails on a new site and on an entry whose count is too high, so the lists only shrink.
+// Each entry is (file, nesting path, count, reason). The reason states what the function's
+// catch-all arms do (BORROW-FIX-G8A read each one, RR-34). "closed:" marks an arm that is
+// exhaustive by design. "open:" marks a default that a new IR form would fall through
+// silently; it stays allowlisted only so the ratchet holds, and it is a backlog item of the
+// fix round. The gate fails on a new site and on an entry whose count is too high, so the
+// lists only shrink.
 namespace Buk.Tests
 
 module internal FactProducerGateAllowlist =
-    // The core borrow producers' remaining catch-alls: precision recognizers, delegations and
-    // the hand-written operator lists that wait for the total operator-loan classifier.
+    let private delegates =
+        "closed: delegates every unlisted form to a total traversal or the general producer, so it is still visited"
+
+    let private rejects =
+        "closed: a validity check; an unlisted form is rejected (false, Error, a problem or invalidOp)"
+
+    let private keeps =
+        "closed: rewrites or resolves the named forms; every other form is passed on unchanged"
+
+    let private selects =
+        "closed: picks the named form out of a stream of instructions, values or terminators; other forms are not it"
+
+    let private fallsBack =
+        "closed: refines the named forms; any other form takes the general path (its input, its plain place, the general boundary or the default record)"
+
+    let private byOther =
+        "closed: a partial tuple arm decided by its named component; every form at the wildcard position gets that answer by design"
+
+    let private typeGuarded =
+        "closed: an earlier guard took every value whose type can carry the fact; the arm sees only values that cannot"
+
+    let private narrowed =
+        "closed: the enclosing arm admits only the forms named beside it; the catch-all is the remaining one of them"
+
+    let private wording =
+        "closed: chooses diagnostic wording only; an unlisted form gets the plain message"
+
+    let private absent =
+        "open: an unlisted form answers no fact (None, [], false, unit, Look or empty); a new form that carries the fact would be missed"
+
+    let private leaves =
+        "open: a hand-written traversal; unlisted forms count as leaves, so a new composite form would not be visited"
+
+    let private accepts =
+        "open: an unlisted form is accepted (true, Ok, not invalid, or an unchanged state) without the check the named forms get"
+
+    let private successors =
+        "open: re-lists terminator successors instead of using MirTerminator.successors; a new terminator would have none"
+
+    let private all (reasons: string list) = String.concat "; " reasons
+
+    let private inFile (file: string) (rows: (string * int * string) list) =
+        rows |> List.map (fun (path, count, reason) -> file, path, count, reason)
+
+    let private mir (name: string) = $"src/Buk.Mir/{name}.fs"
+
+    // The core borrow producers' remaining catch-alls.
     let coreCatchAlls: (string * string * int * string) list =
-        [ "src/Buk.Mir/BorrowAccesses.fs",
-          "allowed",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "at",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "changeConsumer",
-          1,
-          "open question: only Pass and call forms consume a change; atomics, structured callback scopes and awaits count as non-consumers"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "childCarriersByPoint",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "crossingDemands",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "descriptorReads",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "indexed",
-          1,
-          "closed: precision recognizer: absence takes the conservative path (no narrowing, whole place, unknown index)"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "lentToken",
-          1,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "modes",
-          1,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "passed",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "passing",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "readValuePlaces",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "reserve",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "stableReceiver",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowAccesses.fs",
-          "unwrapped",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/BorrowAffine.fs",
-          "affineValueFor",
-          1,
-          "closed: precision recognizer: absence takes the conservative path (no narrowing, whole place, unknown index)"
-          "src/Buk.Mir/BorrowAffine.fs",
-          "branchFacts",
-          2,
-          "closed: precision recognizer: absence takes the conservative path (no narrowing, whole place, unknown index)"
-          "src/Buk.Mir/BorrowAffine.fs",
-          "changed",
-          1,
-          "open question: only calls change affine roots; MirAtomicOperation and MirStructuredCallbackScope keep facts (audit 262/300)"
-          "src/Buk.Mir/BorrowAffine.fs",
-          "changedRootsAfterTerminator",
-          1,
-          "closed: affine facts are over integer locals; a non-invoke terminator writes no integer root except its result, which the store kills"
-          "src/Buk.Mir/BorrowAffine.fs",
-          "factsAfterInstruction",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowAffine.fs",
-          "loaded",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowAffine.fs",
-          "namesArgumentPlace",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowAffine.fs",
-          "parameterIndex",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/BorrowAffine.fs",
-          "passed",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowAffine.fs",
-          "passedLocalRoot",
-          1,
-          "closed: precision recognizer: absence takes the conservative path (no narrowing, whole place, unknown index)"
-          "src/Buk.Mir/BorrowAffine.fs",
-          "pending",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowArguments.fs",
-          "checkedElement",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowArguments.fs",
-          "children",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowArguments.fs",
-          "direct",
-          1,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/BorrowArguments.fs",
-          "evaluated",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/BorrowArguments.fs",
-          "lentFacts",
-          1,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/BorrowArguments.fs",
-          "modes",
-          1,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/BorrowArguments.fs",
-          "passed",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/BorrowCalls.fs",
-          "retentionTargetPlace",
-          2,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms; closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it (moved from BorrowIssue.callRetentions, G2c3)"
-          "src/Buk.Mir/BorrowCalls.fs",
-          "unverifiedCall",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms (moved from BorrowIssue.callRetentions, G2c3; its value form is explicit now)"
-          "src/Buk.Mir/BorrowCalls.fs",
-          "projectedFieldView",
-          1,
-          "open question: absence answer (no loan) for a value that is no field projection (G4b's projected field view inside compilerKnownLoan, whose operators the total MirOperation classifier answers); fold the projection into the classifier"
-          "src/Buk.Mir/BorrowCalls.fs",
-          "compilerKnownLoanSource",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/BorrowCalls.fs", "direct", 1, "open question: unclassified by rule; read the arm"
-          "src/Buk.Mir/BorrowCalls.fs",
-          "environment",
-          2,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant; closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowCalls.fs",
-          "isForeign",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowCalls.fs",
-          "literal",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowCalls.fs",
-          "valueBoundaryAt",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowExports.fs", "function'", 1, "open question: unclassified by rule; read the arm"
-          "src/Buk.Mir/BorrowExports.fs",
-          "graph",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowExports.fs",
-          "mutable",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowExports.fs",
-          "recoveredOrigins",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it; open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowExports.fs",
-          "returned",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowExports.fs",
-          "returnedPlaces",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowExports.fs",
-          "returns",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "borrowedArguments",
-          1,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "canCarryBorrow",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "closureSources",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "conflicts",
-          2,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "directlyCarries",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "escapingStore",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "exactMaterialization",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "materializedBorrowedCalls",
-          1,
-          "open question: calls nested in MirAwait, callable-call arguments, atomics and callback scopes are not found (audit 5449/3169)"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "ordinaryTerminator",
-          1,
-          "open question: callable invokes and container terminators are not ordinary"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "ordinaryValue",
-          1,
-          "open question: callable calls and awaited calls are not ordinary: forwarding skips them"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "returnedDirectly",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "storeAt",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowForwarding.fs",
-          "storesDirectBorrow",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowIssue.fs",
-          "canonicalDisjointSource",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowIssue.fs",
-          "context",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowIssue.fs", "detachedScalar", 1, "closed: false keeps the loan: conservative"
-          "src/Buk.Mir/BorrowIssue.fs",
-          "evaluation",
-          1,
-          "open question: only MutableSpanNext evaluates a partition step"
-          "src/Buk.Mir/BorrowIssue.fs",
-          "initialized",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowIssue.fs",
-          "issuePartitionLoans",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowIssue.fs",
-          "issueStoredLoans",
-          1,
-          "open question: element-view loans only for the fixed-array index operators (848); other instructions issue none (1088, selector)"
-          "src/Buk.Mir/BorrowIssue.fs", "loan", 1, "open question: only SharedGet is a shared-owner loan"
-          "src/Buk.Mir/BorrowIssue.fs",
-          "remainingCarrier",
-          1,
-          "closed: precision recognizer: absence takes the conservative path (no narrowing, whole place, unknown index)"
-          "src/Buk.Mir/BorrowIssue.fs",
-          "value",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowIssue.fs",
-          "viewed",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowIssue.fs",
-          "walk",
-          3,
-          "open question: capture-dependency walk: a non-callable-typed value (struct holding a closure) yields no captured places; aggregates are covered today by carried-loan forwarding (capture-loan-nested-struct-write passes). MirStructuredChildStart thunk -> [] and MirScopeSpawn fall through: R2 scope, re-verify"
-          "src/Buk.Mir/BorrowPlaces.fs",
-          "placeWith",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "at",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "destination",
-          1,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "elementStorageCore",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "found",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "immutableInitializers",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "initializers",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "localTypes",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "mutable",
-          1,
-          "open question: loan-origin recovery: forms outside the listed views and calls recover no origin (1172 `()`)"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "pending",
-          1,
-          "open question: call forms other than the three direct kinds report nothing (a callback scope, an await)"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "place",
-          1,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "recoverAggregate",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "recoverValue",
-          4,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "resolve",
-          1,
-          "open question: shared-retain recovery resolves only the listed wrappers"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "resolveAllocation",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "resultCall",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "storeCounts",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowRecovery.fs",
-          "unknownCaptures",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowSolve.fs",
-          "retainedSource",
-          3,
-          "open question: Shared retain sources only from SharedRetain/CheckedRefCount"
-          "src/Buk.Mir/BorrowSolve.fs", "sharedReleasePoints", 1, "open question: only SharedRelease releases"
-          "src/Buk.Mir/BorrowTokenReach.fs", "binaryStep", 1, "open question: unclassified by rule; read the arm"
-          "src/Buk.Mir/BorrowTokenReach.fs",
-          "elementOperation",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowTokenReach.fs",
-          "locals",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowTokenReach.fs",
-          "storeUse",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/BorrowTokenReach.fs",
-          "terminatorUse",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/BorrowTokenReach.fs",
-          "writeUse",
-          1,
-          "closed: direct-token passes are explicit; operator authority comes from exhaustive MirOperation classification"
-          "src/Buk.Mir/MirBorrow.fs",
-          "argumentTemporaries",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirBorrow.fs",
-          "materialized",
-          2,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirBorrow.fs",
-          "mutableLocals",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirBorrow.fs", "success", 1, "closed: fails closed (error, invariant or problem)"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "copiedRawDescriptor",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "derived",
-          2,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "elementRoots",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "factsComposite",
-          1,
-          "open question: composite relation facts only for the listed forms"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "inputs",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "mutable",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "owned",
-          1,
-          "open question: an owned value has no relation (audit MRI 564, same as HR 828)"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "place",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "projected",
-          1,
-          "open question: projection recognition by a partial list"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "returned",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "rootLocal",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "sourceFactsComposite",
-          1,
-          "open question: composite source facts only for the listed forms"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "splitResult",
-          1,
-          "open question: only the listed split operators are split results"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "storageView",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "storeCounts",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "storedValues",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "value",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "wholeStores",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "aliases",
-          2,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "changedReceiver",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "coerced",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "declared",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "describesResult",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "descriptor",
-          2,
-          "open question: unclassified by rule; read the arm; open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "fromValue",
-          2,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms; closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "mutableLocals",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "operands",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "origin",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "placeOperands",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "places",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms" ]
+        inFile
+            (mir "BorrowAccesses")
+            [ "unwrapped", 1, fallsBack
+              "indexedConsumer/indexed", 1, absent
+              "indexedConsumer/changeConsumer", 1, absent
+              "indexedConsumer/uses/allowed", 1, fallsBack
+              "addIndexedReservations/childCarriersByPoint", 1, absent
+              "addIndexedReservations/finalConsumer", 1, fallsBack
+              "addStructuredChildReservations", 2, absent
+              "argumentAccessPlace/passed", 1, fallsBack
+              "addArgumentAccesses/kind", 2, byOther
+              "addArgumentAccesses/lentToken", 1, absent
+              "addArgumentAccesses", 1, absent
+              "addThreadCaptureDemands", 1, absent
+              "readArguments/modes", 1, absent
+              "readArguments", 1, accepts
+              "readValuePlaces/readValuePlaces", 1, fallsBack
+              "readValuePlaces/descriptorReads", 1, delegates ]
+        @ inFile
+            (mir "BorrowAffine")
+            [ "affineValueFor", 1, absent
+              "passedLocalRoot", 1, absent
+              "changedArgumentRoots/parameterIndex", 1, fallsBack
+              "changedCallRootsInValue", 1, absent
+              "changedRootsAfterTerminator", 1, absent
+              "changedRootsInValue", 2, all [ delegates; absent ]
+              "affineScope/addLoads", 1, delegates
+              "collectAffineFacts/branchFacts", 2, absent
+              "collectAffineFacts/factsAfterInstruction", 1, accepts
+              "namesArgumentPlace", 3, all [ byOther; absent ] ]
+        @ inFile
+            (mir "BorrowArguments")
+            [ "checkedElement", 1, absent
+              "lentPlace/evaluated", 1, fallsBack
+              "transientFacts/nested/direct", 1, absent
+              "transientFacts/nested/children", 1, delegates
+              "lentFacts", 1, absent
+              "callFacts/modes", 1, absent
+              "callFacts/passed", 1, fallsBack ]
+        @ inFile
+            (mir "BorrowCalls")
+            [ "compilerKnownLoan/projectedFieldView", 1, absent
+              "compilerKnownLoanSource", 1, fallsBack
+              "valueBoundaryAt/direct", 1, fallsBack
+              "valueBoundaryAt", 1, fallsBack
+              "staticBoundary/literal", 1, fallsBack
+              "closureEnvironmentPlaces/environment", 2, all [ fallsBack; absent ]
+              "inferenceCall/isForeign", 1, absent
+              "retainingCalls/unverifiedCall", 1, absent
+              "retentionTargetPlace", 2, all [ absent; fallsBack ] ]
+        @ inFile
+            (mir "BorrowExports")
+            [ "inferReturning", 1, keeps
+              "verifyResultContract/returned", 1, absent
+              "verifyResultContract/statedWitness/returns", 1, absent
+              "returnedPlaces", 1, fallsBack
+              "scanLocalBacking", 4, all [ byOther; delegates; typeGuarded ]
+              "authenticateExits", 1, absent
+              "callerOrigins", 1, absent ]
+        @ inFile
+            (mir "BorrowForwarding")
+            [ "carrierPropagation/storeAt", 1, absent
+              "closureSources", 1, absent
+              "callDropsProvenance", 1, absent
+              "rejectDroppedProvenance/ordinaryValue", 1, absent
+              "rejectDroppedProvenance/ordinaryTerminator", 1, absent
+              "unretained/storesDirectBorrow", 1, absent
+              "materializedBorrowedCalls", 1, absent
+              "scalarProjectionOf", 1, absent
+              "directlyCarries", 2, all [ fallsBack; delegates ]
+              "argumentsConsumeByLook", 1, absent
+              "argumentsConsumeByLook/conflicts", 1, absent
+              "exactMaterialization/returnedDirectly", 1, absent
+              "exactMaterialization", 3, all [ byOther; fallsBack; absent ]
+              "rejectEscapingStores/escapingStore", 1, absent ]
+        @ inFile
+            (mir "BorrowIssue")
+            [ "closureCaptureDependencies/walk", 3, all [ delegates; typeGuarded; fallsBack ]
+              "viewedPlace/viewed", 2, all [ absent; fallsBack ]
+              "loanIssueContext/canonicalDisjointSource", 1, absent
+              "partitionNext/remainingCarrier", 1, absent
+              "issuePartitionLoans", 3, absent
+              "issueCompilerKnownLoans", 1, absent
+              "issueCallResultLoans/initialized", 1, absent
+              "issueStoredLoans", 3, all [ byOther; absent ]
+              "collectLoans", 1, absent
+              "carriesImportedLoan/detachedScalar", 1, absent ]
+        @ inFile (mir "BorrowPlaces") [ "placeWith", 1, all [ fallsBack; absent ] ]
+        @ inFile
+            (mir "BorrowRecovery")
+            [ "indexFunction/localTypes", 1, selects
+              "indexFunction/storeCounts", 1, selects
+              "indexFunction/immutableInitializers", 1, selects
+              "graphFor/initializers", 1, selects
+              "graphFor/capturedEnvironments", 1, delegates
+              "graphFor/environments", 1, absent
+              "changedCapturePlaces", 1, absent
+              "containsCallableCall", 1, delegates
+              "storesReaching/unknownCaptures", 1, absent
+              "storesReaching", 1, selects
+              "stableOwnerSources/resolve", 1, fallsBack
+              "stableOwnerSources/resolveAllocation", 1, fallsBack
+              "resultCall", 1, fallsBack
+              "elementStorageCore", 1, fallsBack
+              "recoverAggregate", 1, fallsBack
+              "callerView/captured", 1, byOther
+              "recoverValue/evaluated", 1, byOther
+              "recoverValue", 5, all [ byOther; fallsBack; delegates; typeGuarded ]
+              "callbackStores/destination", 1, absent ]
+        @ inFile
+            (mir "BorrowSolve")
+            [ "collectSharedClaims/retainedSource", 2, absent
+              "collectSharedClaims", 2, absent ]
+        @ inFile
+            (mir "BorrowTokenReach")
+            [ "binaryStep", 1, fallsBack
+              "elementView/elementOperation", 1, absent
+              "body/locals", 1, selects
+              "writeUse", 1, delegates
+              "firstSharedWrite/storeUse", 1, absent
+              "firstSharedWrite/terminatorUse", 1, absent ]
+        @ inFile
+            (mir "MirBorrow")
+            [ "argumentTemporaries", 1, absent
+              "rejectUnmaterializedInitializers/success", 1, rejects
+              "rejectUnmaterializedInitializers/materialized", 2, rejects
+              "boundaryConflicts/mutableLocals", 1, selects ]
+        @ inFile
+            (mir "MirRelationInference")
+            [ "rootLocal", 1, absent
+              "elementRootOf/elementRoots", 2, absent
+              "storageView", 1, absent
+              "inferFrom/originMode/derived", 2, fallsBack
+              "inferRetentions/wholeStores", 1, selects
+              "inferRetentions/inputs", 1, delegates
+              "inferFrom/copiedRawDescriptor/projected", 1, absent
+              "inferFrom", 2, absent
+              "inferFrom/place", 1, fallsBack
+              "inferFrom/storedValues", 1, selects
+              "inferFrom/splitResult", 1, absent
+              "inferFrom/origin", 1, fallsBack
+              "inferFrom/owned", 1, absent
+              "inferFrom/storeCounts", 1, selects
+              "inferFrom/factsComposite", 1, absent
+              "inferFrom/sourceFactsComposite", 1, absent
+              "inferFrom/returned", 1, selects ]
+        @ inFile
+            (mir "MirSummaryScheduler")
+            [ "mutableLocals", 1, selects
+              "describesResult", 1, absent
+              "forwardedContract/aliases", 1, selects
+              "forwardedContract/origin", 1, absent
+              "forwardedContract/descriptor", 1, delegates
+              "forwardedContract", 1, absent
+              "interfaceCalls/fromValue", 1, absent
+              "interfaceCalls", 1, absent
+              "witnessedAccesses/declared", 1, selects
+              "witnessedAccesses/aliases", 1, selects
+              "witnessedAccesses/places", 1, absent
+              "witnessedAccesses/changedReceiver", 1, absent
+              "witnessedAccesses/operands", 1, delegates
+              "witnessedAccesses/placeOperands", 1, delegates
+              "refinementViolations/unrefinedCoercion/coerced", 1, absent ]
 
-    let catchAlls: (string * string * int * string) list =
-        [ "src/Buk.Mir/MirFacts.fs",
-          "binaryFunctionTargets",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFacts.fs",
-          "cancellationTargets",
-          3,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirFacts.fs",
-          "checkedPredecessorValue",
-          2,
-          "closed: precision recognizer: absence takes the conservative path (no narrowing, whole place, unknown index)"
-          "src/Buk.Mir/MirFacts.fs",
-          "cleanupTarget",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirFacts.fs",
-          "direct",
-          3,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms; closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirFacts.fs",
-          "discharge",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/MirFacts.fs",
-          "heldPlace",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFacts.fs",
-          "initializationDescriptor",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFacts.fs",
-          "instruction",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirFacts.fs",
-          "instructionFacts",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirFacts.fs",
-          "lendsHeldWriteToken",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFacts.fs",
-          "mutablePlace",
-          1,
-          "closed: validity predicate: an unlisted form is rejected (fails closed)"
-          "src/Buk.Mir/MirFacts.fs",
-          "mutablePlaceOrScopedCallable",
-          1,
-          "closed: validity predicate: an unlisted form is rejected (fails closed)"
-          "src/Buk.Mir/MirFacts.fs",
-          "mutatorRetention",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFacts.fs",
-          "rootAndPath",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFacts.fs",
-          "snapshotSource",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/MirFacts.fs",
-          "snapshotSources",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirFacts.fs",
-          "terminator",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFacts.fs",
-          "terminatorFacts",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFacts.fs",
-          "unaryFunctionTargets",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFacts.fs",
-          "validDischargeAddress",
-          1,
-          "closed: validity predicate: an unlisted form is rejected (fails closed)"
-          "src/Buk.Mir/MirFacts.fs",
-          "validIntrinsicCleanup",
-          1,
-          "closed: validity predicate: an unlisted form is rejected (fails closed)"
-          "src/Buk.Mir/MirFacts.fs",
-          "valueFacts",
-          1,
-          "open question: unlisted value forms contribute no effect facts (check that children are folded)"
-          "src/Buk.Mir/MirFacts.fs",
-          "valueHasCheckedIndex",
-          1,
-          "closed: precision recognizer: absence takes the conservative path (no narrowing, whole place, unknown index)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "authenticatedProjection",
-          1,
-          "closed: validity predicate: an unlisted form is rejected (fails closed)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "callValue",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "captureModes",
-          1,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/MirFlowVerification.fs", "changedRoots", 1, "open question: an unlisted form changes no root"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "checkedValue",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "claimInvokeOwners",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "consumesLeft",
-          1,
-          "open question: an unlisted binary operator consumes neither operand"
-          "src/Buk.Mir/MirFlowVerification.fs", "containsLoad", 1, "open question: absence answer for unlisted forms"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "declarations",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "dependsOnCasePayload",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "dependsOnOtherCasePayload",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "discharge",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "hasUnauthenticatedPanicCall",
-          1,
-          "open question: absence answer for unlisted forms"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "hasUncheckedOperation",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFlowVerification.fs", "inheritedFacts", 1, "open question: an unlisted form inherits no facts"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "invalidDispatch",
-          1,
-          "closed: validity predicate: an unlisted form is rejected (fails closed)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "invokeValues",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFlowVerification.fs", "mayChangeEnvironment", 1, "closed: recurses through MirValue.children"
-          "src/Buk.Mir/MirFlowVerification.fs", "merge", 1, "closed: fails closed (error, invariant or problem)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "mutable",
-          3,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it; open question: absence answer (no loan/access/place/fact) for unlisted forms; closed: fails closed (error, invariant or problem)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "nextFacts",
-          1,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "outgoingOwnership",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "ownership",
-          1,
-          "open question: an unlisted value form passes the ownership walk unchanged (Ok available)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "ownershipArguments",
-          2,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true); closed: fails closed (error, invariant or problem)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "passed",
-          3,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true); closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "place",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "predecessors",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "provenanceTypes",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "retiringOwner",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "rootLocal",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "scratchLocals",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "stores",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "suspendPoints",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "transitiveOnly",
-          1,
-          "closed: validity predicate: an unlisted form is rejected (fails closed)"
-          "src/Buk.Mir/MirFlowVerification.fs", "usesLocal", 1, "open question: absence answer for unlisted forms"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "validCleanupValue",
-          1,
-          "closed: validity predicate: an unlisted form is rejected (fails closed)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "validEdges",
-          1,
-          "closed: validity predicate: an unlisted form is rejected (fails closed)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "validExpandedCleanupInstruction",
-          5,
-          "closed: validity predicate: an unlisted form is rejected (fails closed); closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "validPath",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it; closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "validProvenanceInstruction",
-          5,
-          "closed: validity predicate: an unlisted form is rejected (fails closed); closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "validStorageDischarge",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "values",
-          2,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact; closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "verifiedCaptures",
-          1,
-          "closed: fails closed (error, invariant or problem)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "verifyControlledExit",
-          1,
-          "closed: fails closed (error, invariant or problem)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "verifyInvokeArguments",
-          2,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant; closed: fails closed (error, invariant or problem)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "verifyStorageCreate",
-          1,
-          "closed: fails closed (error, invariant or problem)"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "writeToken",
-          1,
-          "closed: argument without a passing form: unreachable, MIR032 rejects it; make it an invariant"
-          "src/Buk.Mir/MirModel.fs",
-          "isStaticConstant",
-          1,
-          "closed: false is conservative: the value needs a caller-owned place"
-          "src/Buk.Mir/MirModel.fs",
-          "typeOperands",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Mir/MirModel.fs",
-          "valueEffect",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "borrowedBound",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "boundSubject",
-          2,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true); closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "boundValue",
-          5,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "coerceCallableArgument",
-          2,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true); closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "elementLocals",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "externalFieldAuthority",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "failureValue",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "initializerProblem",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "isBorrowed",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "known",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "left",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BodyBinding.fs", "moved", 1, "open question: unclassified by rule; read the arm"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "negatedPatternLocals",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "outgoing",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "ownsFreshResult",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "payload",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "previousPatternSubjects",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "reject",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "requireDischarge",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "requirements",
-          1,
-          "closed: fails closed (error, invariant or problem)"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "restoreNegatedBindings",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "result",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "resultType",
-          2,
-          "closed: fails closed (error, invariant or problem)"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "right",
-          2,
-          "closed: fails closed (error, invariant or problem); closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "snapshotPlace",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it; closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "start",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "statements",
-          1,
-          "closed: fails closed (error, invariant or problem)"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "terminalRoot",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BodyBinding.fs",
-          "value",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "applicationExpressionLocals",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "applicationStatementLocals",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "capturedFailures",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "changedReceiver",
-          1,
-          "open question: pointer-unary operations with RetiresLocal are not a change (unsafe only)"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "conditionCanReturnWithFacts",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "containsBreakForCurrentLoop",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "expand",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "expressionDivergesWithFacts",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "expressionDrainTargets",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "expressionLocals",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "mayExitBeforeStorage",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "own",
-          2,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "owningClosureCandidates",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "placeRoot",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "retainedOwnerLocals",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "statementCalls",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "statementDeferredTargets",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "statementDivergesWithFacts",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "statementDrainTargets",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "statementInterfaceCalls",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "staysInCurrentLoop",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "throughIndex",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/BoundFlow.fs",
-          "transferRequirements",
-          3,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/ClosureBinding.fs",
-          "repeatableGeneration",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/ClosureBinding.fs",
-          "visit",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "analyzeExpression",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "behavior",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "directTakenLocal",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "dispositions",
-          2,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms; closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "expressionFacts",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "expressionSafe",
-          3,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "mutable",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "pushStatements",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "statement",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it; closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "statementFacts",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "statementSafe",
-          3,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Hir/HirBorrowedFacts.fs",
-          "next",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Hir/HirBorrowedFacts.fs",
-          "statementExpressions",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Hir/HirBorrowedFacts.fs",
-          "stores",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Hir/HirBorrowedFacts.fs",
-          "subjectRoot",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Hir/HirModel.fs",
-          "children",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Hir/HirModel.fs",
-          "expressionEffect",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "arguments",
-          3,
-          "closed: fails closed (error, invariant or problem); closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "authorityConflict",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "cleanupOwnerUsedWithFacts",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "continues",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "deferredReadsWithFacts",
-          1,
-          "open question: unlisted forms read nothing in a defer"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "directNegated",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "effects",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "hasCapturedExit",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "introduced",
-          1,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "known",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "next",
-          4,
-          "closed: selects named instruction/statement forms; every other form carries none of this fact"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "oldEmpty",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "outgoing",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "owner",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "ownershipExpressionCoreWithFacts",
-          1,
-          "open question: an unlisted expression passes the ownership walk unchanged (Ok available)"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs", "place", 1, "open question: unlisted forms have no place"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "propagates",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "refine",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "retiredLocalsWithFacts",
-          1,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "retiringOwner",
-          2,
-          "closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it; closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "rootPlace",
-          1,
-          "open question: argument-conflict root place: unlisted forms have none (HIR027)"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "singleFieldOwnerWithFacts",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "singleFieldRoot",
-          1,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "storedType",
-          1,
-          "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "verifyCleanupExpressionCoreWithFacts",
-          1,
-          "open question: an unlisted expression passes cleanup verification unchanged (Ok state)" ]
+    let private hir (name: string) = $"src/Buk.Semantics/Hir/{name}.fs"
+    let private binding (name: string) = $"src/Buk.Semantics/Binding/{name}.fs"
 
+    // The other fact producers' catch-alls: the MIR and HIR models and facts, the flow and
+    // ownership verifiers and the binder.
+    let private factCatchAlls =
+        inFile
+            (mir "MirModel")
+            [ "isStaticConstant", 1, absent
+              "typeOperands", 1, absent
+              "valueEffect", 1, absent ]
+        @ inFile
+            (mir "MirFacts")
+            [ "validIntrinsicCleanup", 1, rejects
+              "mutablePlace", 1, absent
+              "mutablePlaceOrScopedCallable", 1, absent
+              "singleFieldRoot/rootAndPath", 1, absent
+              "valueHasCheckedIndex", 1, leaves
+              "checkedPredecessorValue", 2, absent
+              "blockHasCheckedIndex/instruction", 1, absent
+              "blockHasCheckedIndex/terminator", 1, absent
+              "lendsHeldWriteToken/heldPlace", 1, absent
+              "lendsHeldWriteToken", 1, absent
+              "initializationDescriptor", 1, absent
+              "snapshotSources", 1, selects
+              "snapshotSource", 1, fallsBack
+              "mutatorRetention", 1, absent
+              "validDischargeAddress/discharge", 1, fallsBack
+              "validDischargeAddress", 1, rejects
+              "closureCaptureParameters/cleanupTarget", 1, absent
+              "closureCaptureParameters", 3, absent
+              "functionBodyEffectFacts/valueFacts", 1, absent
+              "functionBodyEffectFacts/instructionFacts", 1, absent
+              "functionBodyEffectFacts/terminatorFacts", 1, absent
+              "unaryFunctionTargets", 1, absent
+              "binaryFunctionTargets", 1, absent
+              "valueFunctionTargetsWithCarrierIdentities/direct", 1, absent
+              "instructionFunctionTargetsWithCarrierIdentities/direct", 1, absent
+              "terminatorFunctionTargetsWithCarrierIdentities/direct", 1, absent ]
+        @ inFile
+            (mir "MirFlowVerification")
+            [ "functionFacts/predecessors", 1, successors
+              "callAuthority/place", 1, absent
+              "callAuthority", 1, absent
+              "ownershipArguments/retiringOwner", 1, fallsBack
+              "ownershipArguments", 5, all [ byOther; accepts; rejects ]
+              "ownership", 3, all [ byOther; accepts ]
+              "verifyFunction/validStorageDischarge/discharge", 1, fallsBack
+              "verifyFunction/validStorageDischarge", 1, delegates
+              "verifyFunction/containsAwait", 1, delegates
+              "verifyFunction/values", 2, all [ selects; absent ]
+              "verifyFunction/suspendPoints", 1, selects
+              "verifyFunction/provenanceTypes", 1, selects
+              "verifyFunction/containsLoad", 1, leaves
+              "verifyFunction/validOwnedLocal/stores", 1, selects
+              "verifyFunction/validProvenanceInstruction", 6, all [ rejects; byOther; accepts ]
+              "verifyFunction/declarations", 1, selects
+              "verifyFunction/scratchLocals", 1, selects
+              "verifyFunction/validCleanupValue", 1, rejects
+              "verifyFunction/validExpandedCleanupInstruction", 5, rejects
+              "verifyFunction/panicContinuation", 1, delegates
+              "verifyFunction/invokeValues", 1, absent
+              "verifyFunction/resolvedByCopyOnlyCase", 1, absent
+              "verifyFunction/hasUnauthenticatedPanicCall", 1, leaves
+              "verifyFunction/hasUncheckedOperation", 1, leaves
+              "verifyFunction/verifyFormWithMode/invalidDispatch", 1, accepts
+              "verifyFunction/verifyInvokeArguments", 2, all [ absent; rejects ]
+              "verifyFunction/usesLocal", 1, leaves
+              "verifyFunction/validInitialization", 3, all [ byOther; rejects ]
+              "verifyFunction/verifyStorageCreate/callback/captureModes", 1, absent
+              "verifyFunction/verifyStorageCreate", 1, rejects
+              "verifyFunction/verifyStorageCreate/verifiedCaptures", 1, rejects
+              "verifyFunction/simulate/claimInvokeOwners/consumesLeft", 1, absent
+              "verifyFunction/simulate/claimInvokeOwners", 1, delegates
+              "verifyFunction/simulate/rootLocal", 1, absent
+              "verifyFunction/simulate/changedRoots", 1, leaves
+              "verifyFunction/simulate/factsAfterChanges/mayChangeEnvironment", 1, delegates
+              "verifyFunction/simulate/dependsOnCasePayload", 1, absent
+              "verifyFunction/simulate/dependsOnOtherCasePayload", 1, absent
+              "verifyFunction/simulate/validAggregateRetirement/authenticatedProjection", 1, rejects
+              "verifyFunction/simulate/checkInstruction", 4, all [ absent; rejects ]
+              "verifyFunction/simulate/checkInstruction/inheritedFacts", 1, absent
+              "verifyFunction/simulate/outgoingOwnership", 1, accepts
+              "verifyFunction/simulate/verifyControlledExit", 1, rejects
+              "verifyFunction/simulate/checkTerminator", 5, all [ absent; fallsBack; rejects ]
+              "verifyFunction/simulate/checkTerminator/passed", 2, fallsBack ]
+        @ inFile
+            (binding "FunctionSummaries")
+            [ "summaryCalls", 2, leaves
+              "summaryCalls/behavior", 1, absent
+              "infallibleCore/expressionSafe", 1, accepts
+              "infallibleCore/statementSafe", 1, accepts
+              "bodyExitSafeCore/expressionSafe", 1, accepts
+              "bodyExitSafeCore/statementSafe", 1, accepts
+              "bodyEffectFactsCore/expressionFacts", 1, absent
+              "bodyEffectFactsCore/statementFacts", 1, absent
+              "effectSafeCore/expressionSafe", 1, accepts
+              "effectSafeCore/statementSafe", 1, accepts
+              "analyzeTake/directTakenLocal", 1, absent
+              "analyzeTake/analyzeParameter/analyzeExpression/call", 1, absent
+              "analyzeTake/analyzeParameter/analyzeExpression", 2, all [ absent; leaves ]
+              "analyzeTake/analyzeParameter/statement", 3, all [ fallsBack; leaves; accepts ] ]
+        @ inFile
+            (binding "BoundFlow")
+            [ "changedReceiver", 1, absent
+              "placeRoot", 1, absent
+              "throughIndex", 1, absent
+              "expressionCalls/own", 1, selects
+              "statementCalls", 1, leaves
+              "expressionInterfaceCalls/own", 1, selects
+              "statementInterfaceCalls", 1, leaves
+              "statementDeferredTargets", 1, leaves
+              "expressionDrainTargets", 1, delegates
+              "statementDrainTargets", 1, leaves
+              "expressionLocals", 1, leaves
+              "capturedFailures", 1, leaves
+              "mayExitBeforeStorage", 2, leaves
+              "expressionDivergesWithFacts", 1, leaves
+              "conditionCanReturnWithFacts", 1, delegates
+              "applicationExpressionLocals", 1, delegates
+              "applicationStatementLocals", 1, leaves
+              "expandNoopEvidence/expand", 1, fallsBack
+              "containsBreakForCurrentLoop", 1, leaves
+              "staysInCurrentLoop", 1, leaves
+              "statementDivergesWithFacts", 1, leaves
+              "retainedOwnerLocals", 1, leaves
+              "transferRequirements", 3, all [ fallsBack; leaves ]
+              "owningClosureCandidates", 1, leaves ]
+        @ inFile
+            (binding "BodyBinding")
+            [ "prepareDefinition/prepareOrdinary/adoptsKnownBody/known", 1, absent
+              "prepareDefinition/prepareOrdinary/coerceCallableArgument", 2, fallsBack
+              "prepareDefinition/prepareOrdinary/negatedPatternLocals", 1, absent
+              "prepareDefinition/prepareOrdinary/borrowedBound", 1, absent
+              "prepareDefinition/prepareOrdinary/bindRepeatedCallback/statements", 2, all [ byOther; rejects ]
+              "prepareDefinition/prepareOrdinary/bindCondition/borrowedSubject/isBorrowed", 1, absent
+              "prepareDefinition/prepareOrdinary/bindExpression", 2, all [ fallsBack; absent ]
+              "prepareDefinition/prepareOrdinary/bindBinary", 2, all [ rejects; fallsBack ]
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/bindRetainedCall", 1, rejects
+              "prepareDefinition/prepareOrdinary/bindExpressionCore", 3, all [ fallsBack; absent ]
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/resultType", 2, rejects
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/terminalRoot", 1, absent
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/outgoing", 1, absent
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/ownsFreshResult", 1, accepts
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/boundSubject", 2, fallsBack
+              "prepareDefinition/prepareOrdinary/bindOrdinaryTransferInto/externalFieldAuthority", 1, absent
+              "prepareDefinition/prepareOrdinary/bindStatements", 1, selects
+              "prepareDefinition/prepareOrdinary/bindStatement", 9, all [ fallsBack; absent; rejects; accepts ]
+              "prepareDefinition/prepareOrdinary/bindStatement/moved", 1, accepts
+              "prepareDefinition/prepareOrdinary/bindStatement/elementLocals", 1, selects
+              "prepareDefinition/prepareOrdinary/bindStatement/snapshotPlace", 2, fallsBack
+              "prepareDefinition/prepareOrdinary/bindStatement/boundValue/payload", 1, fallsBack
+              "prepareDefinition/prepareOrdinary/bindStatement/value", 1, fallsBack ]
+        @ inFile
+            (binding "ClosureBinding")
+            [ "captureDemands/visit", 1, delegates
+              "propagateFailure/propagateReturnedFailure/kind", 1, leaves
+              "repeatableGeneration", 1, leaves ]
+        @ inFile (hir "HirModel") [ "expressionEffect", 1, absent; "children", 1, leaves ]
+        @ inFile
+            (hir "HirOwnershipVerification")
+            [ "verifyEmptyCaseUpdatesWithFacts/place", 1, absent
+              "verifyEmptyCaseUpdatesWithFacts/effects", 1, delegates
+              "verifyEmptyCaseUpdatesWithFacts/refine", 1, delegates
+              "verifyEmptyCaseUpdatesWithFacts/sequence/next/storedType", 1, fallsBack
+              "verifyEmptyCaseUpdatesWithFacts/sequence/next", 2, accepts
+              "hasCapturedExit", 1, absent
+              "ownershipExpressionWithFacts/propagates", 1, absent
+              "ownershipExpressionWithFacts/mayPanic", 1, delegates
+              "ownershipExpressionCoreWithFacts/rootPlace/known", 1, absent
+              "ownershipExpressionCoreWithFacts/rootPlace", 1, absent
+              "ownershipExpressionCoreWithFacts/singleFieldRoot", 1, absent
+              "ownershipExpressionCoreWithFacts/outgoing", 1, accepts
+              "ownershipExpressionCoreWithFacts/authorityConflict", 1, absent
+              "ownershipExpressionCoreWithFacts/arguments/retiringOwner", 1, fallsBack
+              "ownershipExpressionCoreWithFacts/arguments", 5, all [ byOther; accepts; rejects ]
+              "ownershipExpressionCoreWithFacts", 5, all [ byOther; accepts ]
+              "cleanupOwnerUsedWithFacts", 1, leaves
+              "singleFieldOwnerWithFacts", 1, absent
+              "verifyCleanupExpressionCoreWithFacts/owner", 2, fallsBack
+              "verifyCleanupExpressionCoreWithFacts", 1, accepts
+              "verifyCleanupStatementsWithFacts/next", 1, accepts
+              "verifyCleanupStatementsWithFacts", 1, accepts
+              "verifyOwnershipStatementsWithFacts/leavesLoop/continues", 1, absent
+              "verifyOwnershipStatementsWithFacts/next/directNegated", 1, absent
+              "verifyOwnershipStatementsWithFacts/introduced", 1, absent
+              "deferredReadsWithFacts", 1, leaves
+              "retiredLocalsWithFacts", 1, delegates
+              "verifyDeferredLivenessWithFacts/next", 1, accepts ]
+        @ inFile
+            (hir "HirBorrowedFacts")
+            [ "borrowedPatternLocals/subjectRoot", 1, absent
+              "borrowedPatternLocals/statementExpressions", 1, leaves
+              "borrowedPatternLocals/stores", 1, leaves
+              "borrowedPatternLocals", 1, absent ]
+
+    // The MIR verifiers, transforms, contracts and provenance, scanned since RR-35.
+    let private mirCatchAlls =
+        inFile
+            (mir "MirCleanupVerification")
+            [ "borrowedLocals/localTypes", 1, selects
+              "borrowedLocals/projectionRoot", 1, absent
+              "borrowedLocals/stores", 1, selects
+              "verifyCleanupFlow", 1, selects
+              "verifyCleanupFlow/valueLocals", 1, leaves
+              "verifyCleanupFlow/heldPlaces", 1, fallsBack
+              "verifyCleanupFlow/retiredLocals", 1, leaves
+              "verifyCleanupFlow/staticOwners", 1, selects
+              "verifyCleanupFlow/completeCleanupOwnerCarrier/carriers", 1, absent
+              "verifyCleanupFlow/completeCleanupOwnerCarrier", 1, absent
+              "verifyCleanupFlow/disarm", 3, rejects
+              "verifyCleanupFlow/evaluateValue", 2, all [ absent; accepts ]
+              "verifyCleanupFlow/evaluateArguments/nestedCleanup", 1, absent
+              "verifyCleanupFlow/evaluateArguments", 1, rejects
+              "verifyCleanupFlow/evaluateInstruction", 1, accepts
+              "verifyCleanupFlow/evaluateTerminator", 2, all [ delegates; accepts ]
+              "verifyCleanupFlow/instructionRetirements", 1, absent
+              "verifyCleanupFlow/terminatorRetirements", 1, absent
+              "verifyCleanupFlow/drain/used", 2, absent
+              "verifyCleanupFlow/drain", 4, all [ absent; rejects ]
+              "verifyCleanupFlow/drain/rejectionStack", 1, delegates
+              "verifyCleanupFlow/drain/successors", 1, successors
+              "validTransferValue/containsTransfer", 1, leaves
+              "validTransferValue/mayExit", 2, leaves
+              "validTransferValue", 5, all [ byOther; rejects; delegates; accepts ]
+              "projectionPath", 1, absent
+              "projectionPair", 1, absent
+              "validAggregateProjectionStore", 1, rejects
+              "replaceLocalRoot", 1, absent
+              "storageRoot/root", 1, absent
+              "aggregateProjectionStoreLocations", 1, selects
+              "invalidTransferPlacement/invalidTransferPlacement/validReturnSpill", 4, all [ rejects; accepts ]
+              "invalidTransferPlacement/invalidTransferPlacement/validPatternTransfer", 1, rejects
+              "invalidTransferPlacement/invalidTransferPlacement/projectionRoot", 1, absent
+              "invalidTransferPlacement/invalidTransferPlacement/validBorrowedPatternProjection", 1, rejects
+              "invalidTransferPlacement/invalidTransferPlacement/validExplicitLocalTransfer", 1, rejects
+              "invalidTransferPlacement/invalidTransferPlacement/validMatchResultHandoff", 3, rejects
+              "invalidTransferPlacement/invalidTransferPlacement/validEmptyCaseDiscard", 4, rejects
+              "invalidTransferPlacement/invalidTransferPlacement/validProductRetirementInitializer", 2, rejects
+              "invalidTransferPlacement/invalidTransferPlacement/validProductRetirementDiscard", 1, rejects
+              "invalidTransferPlacement/invalidTransferPlacement/freshWriteTokenProjection/root", 1, fallsBack
+              "invalidTransferPlacement/invalidTransferPlacement/hasRawOwnerConstituent", 1, leaves
+              "invalidTransferPlacement/invalidTransferPlacement/containsRetiringTransfer", 1, leaves
+              "invalidTransferPlacement/invalidTransferPlacement/invalid/declaredLater", 1, absent
+              "invalidTransferPlacement/invalidTransferPlacement/invalid", 2, accepts ]
+        @ inFile
+            (mir "MirValueVerification")
+            [ "validDisjointResult", 2, all [ byOther; rejects ]
+              "verifyValue/takeProjectionAllowed", 1, accepts
+              "verifyValue/passedValue", 2, fallsBack
+              "verifyValue/verify/place", 1, absent
+              "verifyValue/verify", 41, all [ byOther; rejects; absent; accepts; delegates ]
+              "verifyValue/verify/captured", 1, absent
+              "verifyValue/verify/capturesValid", 1, rejects
+              "verifyValue/verify/expectedDischarged", 1, absent
+              "verifyValue/verify/expectedReclaims", 1, absent
+              "verifyValue/verify/admitted", 1, rejects
+              "verifyValue/verify/expectedPayload", 2, absent
+              "verifyValue/verify/owner", 3, fallsBack
+              "verifyValue/verify/primitive", 1, narrowed
+              "verifyValue/verify/validReceiver", 1, accepts
+              "verifyValue/verify/validPrimitive", 1, fallsBack
+              "verifyValue/verify/verifyConsumed", 1, rejects
+              "verifyValue/verify/dischargeDetail", 1, wording
+              "verifyValue/verify/orderValue/order", 1, fallsBack
+              "verifyValue/verify/orderValue", 1, absent
+              "verifyValue/verify/verifyArgument", 1, rejects
+              "verifyValue/verify/arithmetic", 1, absent ]
+        @ inFile
+            (mir "MirTransforms")
+            [ "resolveInterfaceCalls/value", 1, leaves
+              "resolveInterfaceCalls/instruction", 1, leaves
+              "resolveInterfaceCalls/terminator", 1, leaves
+              "resolveInterfaceCalls/blocks/terminator", 1, leaves
+              "resolveInterfaceCalls/reachesPanic", 2, absent
+              "resolveInterfaceCalls", 1, absent
+              "instantiateWithWork/instantiated/concreteValue", 1, accepts
+              "instantiateWithWork/instantiated/concreteInstruction", 1, accepts
+              "instantiateWithWork/instantiated/concreteTerminator", 1, accepts
+              "instantiateWithWork/instantiated/valueUsesNativeThread", 1, leaves
+              "instantiateWithWork/instantiated/instructionUsesNativeThread", 1, absent
+              "instantiateWithWork/instantiated/terminatorUsesNativeThread", 1, absent
+              "primitiveWithWork/retirements/visit", 1, accepts
+              "primitiveWithWork/containsAwait", 1, leaves
+              "primitiveWithWork/transferredPlace", 1, absent
+              "primitiveWithWork/invokeOperands", 1, absent
+              "primitiveWithWork/takenPlaces", 1, absent
+              "primitiveWithWork/inlineClosureTakenLocals/captures", 2, absent
+              "primitiveWithWork/inlineClosureTakenLocals", 1, absent
+              "primitiveWithWork/expandDefers/localTypes", 1, selects
+              "primitiveWithWork/expandDefers/linkedInvokeBlocks", 1, absent
+              "primitiveWithWork/expandDefers/canonicalRollbackOrigins/candidate", 2, all [ rejects; absent ]
+              "primitiveWithWork/expandDefers/canonicalRollbackOrigins/candidates", 1, absent
+              "primitiveWithWork/expandDefers/rewriteValue/rewriteArguments/nestedCleanup", 1, absent
+              "primitiveWithWork/expandDefers/rewriteValue/rewriteArguments", 1, rejects
+              "primitiveWithWork/expandDefers/rewriteValue/nestedCleanup", 1, absent
+              "primitiveWithWork/expandDefers/rewriteValue/capturedFieldEntries", 1, rejects
+              "primitiveWithWork/expandDefers/rewriteValue/takenCapturedLocals", 1, absent
+              "primitiveWithWork/expandDefers/rewriteValue/cleanupIds", 1, absent
+              "primitiveWithWork/expandDefers/rewriteValue/selectedCleanupIds", 1, absent
+              "primitiveWithWork/expandDefers/rewriteValue/canonicalOrigins", 1, absent
+              "primitiveWithWork/expandDefers/rewriteValue/cleanup", 1, absent
+              "primitiveWithWork/expandDefers/rewriteValue", 1, leaves
+              "primitiveWithWork/expandDefers/rewriteArguments", 1, leaves
+              "primitiveWithWork/expandDefers/rewriteStorageArguments", 1, delegates
+              "primitiveWithWork/expandDefers/rewriteTerminator", 1, leaves
+              "primitiveWithWork/expandDefers/processSeed", 4, all [ leaves; absent ]
+              "primitiveWithWork/expandDefers/processSeed/preserveTransfer", 1, absent
+              "primitiveWithWork/expandDefers/processSeed/nextStack", 1, delegates
+              "primitiveWithWork/expandDefers/processSeed/successors", 1, successors
+              "primitiveWithWork/addReclaims/localTypes", 1, selects
+              "primitiveWithWork/addReclaims/order", 1, selects
+              "primitiveWithWork/addReclaims/reads", 1, delegates
+              "primitiveWithWork/addReclaims/retiredByTerminator", 1, accepts
+              "primitiveWithWork/addReclaims", 2, absent
+              "primitiveWithWork/addReclaims/block", 2, absent
+              "primitiveWithWork/addReclaims/block/semanticReclaims", 1, absent
+              "primitiveWithWork/addReclaims/available", 1, accepts
+              "primitiveWithWork/validateDisjointTerminator", 1, accepts
+              "primitiveWithWork/specializedFunctions", 1, leaves
+              "codegenReadyWithWork/ready", 1, leaves ]
+        @ inFile
+            (mir "MirContracts")
+            [ "invalidSnapshots/writes", 1, selects
+              "invalidSnapshots/invalid", 1, accepts
+              "invalidSnapshots", 1, selects
+              "invalidGenericMetadata/invalidTypeIdentities/expectedIdentityCount/closedTargetsValue", 1, absent
+              "invalidGenericMetadata/invalidTypeIdentities/expectedIdentityCount/deferredParents", 2, absent
+              "invalidGenericMetadata/invalidGenerativeCapture/value/nested", 1, leaves
+              "invalidGenericMetadata/invalidGenerativeCapture/value", 1, accepts
+              "invalidGenericMetadata/invalidGenerativeCapture/instruction", 1, accepts
+              "invalidGenericMetadata/invalidGenerativeCapture/terminator", 1, accepts
+              "invalidSourceMetadata/unsafeEvidenceInValue", 1, absent
+              "invalidSourceMetadata/unsafeTargetsInValue", 1, absent
+              "invalidSourceMetadata/unsafeTerminatorTarget", 1, absent
+              "hiddenMetadata/opaquePacks", 1, leaves
+              "hiddenMetadata/invalidOpaquePackOrigins/validTerminator", 1, accepts
+              "hiddenMetadata/invalidOpaquePackOrigins/validBlock/packed", 1, absent
+              "hiddenMetadata/invalidOpaquePackOrigins/validBlock", 5, all [ accepts; rejects ]
+              "hiddenMetadata/invalidOpaquePackOrigins", 2, accepts
+              "hiddenMetadata/validErasedPackExpression/argument", 1, delegates
+              "hiddenMetadata/validErasedPackExpression/noErasedPack", 1, leaves
+              "hiddenMetadata/validErasedPackExpression", 1, delegates
+              "hiddenMetadata/invalidErasedPackOrigins/arguments", 1, delegates
+              "hiddenMetadata/invalidErasedPackOrigins", 2, accepts
+              "invalidInterfaceMetadata/scalarConst", 1, absent
+              "structuralMetadata/closureEnvironmentOwners/owners", 1, leaves
+              "structuralMetadata/closureEnvironmentOwners/blockValues", 2, all [ selects; absent ]
+              "structuralMetadata/retainedCallbackBoundary/boundaryValue", 3, absent
+              "structuralMetadata/retainedCallbackBoundary/returns", 1, selects ]
+        @ inFile
+            (mir "MirCallContracts")
+            [ "analyze/dispositionTakenLocal", 1, absent
+              "analyze/analyzeTakeDisposition/captureInvocations", 1, absent
+              "analyze/analyzeTakeDisposition/cleanupDispositionsByLocal", 1, selects
+              "analyze/analyzeTakeDisposition/propagationTargets", 1, absent
+              "analyze/analyzeTakeDisposition/analyzeValue", 2, all [ absent; leaves ]
+              "analyze/analyzeTakeDisposition/instruction", 2, all [ delegates; absent ]
+              "analyze/analyzeTakeDisposition/terminator", 1, absent
+              "analyze/analyzeTakeDisposition/failurePayloadLocal", 1, absent
+              "analyze/analyzeTakeDisposition/tryDisposition", 2, absent
+              "analyze/summaryCalls/pushValue", 1, leaves
+              "analyze/summaryCalls/instruction", 1, absent
+              "analyze/summaryCalls/terminator", 1, absent
+              "analyze/cleanupFunctionSafeCore/valueSafe", 1, accepts
+              "analyze/cleanupFunctionSafeCore/instructionSafe", 1, accepts
+              "analyze/cleanupFunctionSafeCore/terminatorSafe", 1, rejects
+              "analyze/functionExitSafeCore/valueSafe", 1, accepts
+              "analyze/functionExitSafeCore/instructionSafe", 1, accepts
+              "analyze/functionExitSafeCore/terminatorSafe", 1, accepts
+              "analyze/effectFunctionSafeCore/valueSafe", 1, accepts
+              "analyze/effectFunctionSafeCore/instructionSafe", 1, accepts
+              "analyze/effectFunctionSafeCore/terminatorSafe", 1, accepts
+              "analyze/functionNonBlockingCore/valueSafe", 1, accepts
+              "analyze/functionNonBlockingCore/instructionSafe", 1, accepts
+              "analyze/panicFunctions", 2, all [ absent; delegates ]
+              "analyze/next", 1, absent ]
+        @ inFile
+            (mir "Provenance")
+            [ "verifyFunction/rawPath/loop", 1, absent
+              "verifyFunction/successors", 1, successors
+              "verifyFunction/extentCovers", 2, all [ byOther; rejects ]
+              "verifyFunction/factFor/extent", 1, absent
+              "verifyFunction/factFor/remaining", 1, absent
+              "verifyFunction/factFor/extentValue", 1, fallsBack
+              "verifyFunction/factFor", 1, absent
+              "verifyFunction/validateReconstruction/validate", 3, all [ rejects; leaves ]
+              "verifyFunction/collect", 1, absent
+              "verifyFunction", 1, absent
+              "verifyFunction/terminatorValues", 1, absent ]
+        @ inFile
+            (mir "MirAuthority")
+            [ "captureEventEffectAuthority/concurrencySignatures", 1, leaves
+              "captureEventEffectAuthority/instructionSignatures", 1, absent
+              "captureEventEffectAuthority/terminatorSignatures", 1, absent
+              "refreshUnsafeEvidence/inValue", 1, absent
+              "verifyEventEffectAuthority/unsafeTargetsInValue", 1, absent
+              "verifyEventEffectAuthority/unsafeTargetsInInstruction", 1, absent
+              "verifyEventEffectAuthority/unsafeTargetsInTerminator", 1, absent
+              "unsafeLocations/valueTargets", 1, absent
+              "unsafeLocations/directTerminatorTarget", 1, absent ]
+        @ inFile
+            (mir "MirMaterialization")
+            [ "createSubstitutionCatalog/scalar", 1, absent
+              "internConcreteConformanceMethods/interfaceValueCall", 1, absent
+              "internConcreteConformanceMethods/terminatorCall", 1, absent
+              "materializeFunctionsWithWork/tryMaterialize/snapshotAliases", 1, absent
+              "materializeFunctionsWithWork/tryMaterialize/value/kind", 2, leaves
+              "materializeFunctionsWithWork/tryMaterialize/terminator", 1, leaves
+              "materializeFunctionsWithWork/tryMaterialize/materialized/terminatorSuccessors", 1, successors ]
+
+    /// The other fact producers' catch-alls.
+    let catchAlls: (string * string * int * string) list = factCatchAlls @ mirCatchAlls
+
+    let private oversized =
+        "a pre-existing function over the 150/60-line ceiling; the ratchet lets it only shrink until it is split"
+
+    let private oversizedIn (file: string) (paths: string list) =
+        paths |> List.map (fun path -> file, path, 1, oversized)
+
+    // Today's oversized functions outside the Borrow* modules and MirBorrow.
     let sizes: (string * string * int * string) list =
-        [ "src/Buk.Mir/MirRelationInference.fs",
-          "inferFrom",
-          1,
-          "over the ceiling (top 1239 lines); split by the follow-up"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "factsComposite",
-          1,
-          "over the ceiling (nested 101 lines); split by the follow-up"
-          "src/Buk.Mir/MirRelationInference.fs",
-          "sourceFactsComposite",
-          1,
-          "over the ceiling (nested 102 lines); split by the follow-up"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "witnessedAccesses",
-          1,
-          "over the ceiling (top 335 lines); split by the follow-up"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "produceWithBudget",
-          1,
-          "over the ceiling (top 228 lines); split by the follow-up"
-          "src/Buk.Mir/MirSummaryScheduler.fs",
-          "refinementViolations",
-          1,
-          "over the ceiling (top 181 lines); split by the follow-up"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "verifyFunction",
-          1,
-          "over the ceiling (top 3024 lines); split by the follow-up"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "invokeValues",
-          1,
-          "over the ceiling (nested 144 lines); split by the follow-up"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "verifyFormWithMode",
-          1,
-          "over the ceiling (nested 64 lines); split by the follow-up"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "verifyStorageCreate",
-          1,
-          "over the ceiling (nested 111 lines); split by the follow-up"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "simulate",
-          1,
-          "over the ceiling (nested 1782 lines); split by the follow-up"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "checkInstruction",
-          1,
-          "over the ceiling (nested 495 lines); split by the follow-up"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "aggregateStoreAuthority",
-          1,
-          "over the ceiling (nested 103 lines); split by the follow-up"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "verifyControlledExit",
-          1,
-          "over the ceiling (nested 125 lines); split by the follow-up"
-          "src/Buk.Mir/MirFlowVerification.fs",
-          "checkTerminator",
-          1,
-          "over the ceiling (nested 915 lines); split by the follow-up"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "expressionFacts",
-          1,
-          "over the ceiling (nested 69 lines); split by the follow-up"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "analyzeTake",
-          1,
-          "over the ceiling (top 316 lines); split by the follow-up"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "analyzeParameter",
-          1,
-          "over the ceiling (nested 195 lines); split by the follow-up"
-          "src/Buk.Semantics/Binding/FunctionSummaries.fs",
-          "analyzeExpression",
-          1,
-          "over the ceiling (nested 134 lines); split by the follow-up"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "sequence",
-          1,
-          "over the ceiling (nested 70 lines); split by the follow-up"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "next",
-          3,
-          "over the ceiling (nested 61 lines, nested 77 lines, nested 270 lines); split by the follow-up"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "ownershipExpressionCoreWithFacts",
-          1,
-          "over the ceiling (top 549 lines); split by the follow-up"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "verifyCleanupExpressionCoreWithFacts",
-          1,
-          "over the ceiling (top 155 lines); split by the follow-up"
-          "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
-          "verifyOwnershipStatementsWithFacts",
-          1,
-          "over the ceiling (top 410 lines); split by the follow-up" ]
+        oversizedIn (mir "MirModel") [ "classifyUnary"; "binaryClassification"; "unaryEffect" ]
+        @ oversizedIn
+            (mir "MirRelationInference")
+            [ "inferFrom"; "inferFrom/factsComposite"; "inferFrom/sourceFactsComposite" ]
+        @ oversizedIn (mir "MirSummaryScheduler") [ "witnessedAccesses"; "produceWithBudget"; "refinementViolations" ]
+        @ oversizedIn
+            (mir "MirFlowVerification")
+            [ "verifyFunction"
+              "verifyFunction/invokeValues"
+              "verifyFunction/verifyFormWithMode"
+              "verifyFunction/verifyStorageCreate"
+              "verifyFunction/simulate"
+              "verifyFunction/simulate/checkInstruction"
+              "verifyFunction/simulate/checkInstruction/aggregateStoreAuthority"
+              "verifyFunction/simulate/verifyControlledExit"
+              "verifyFunction/simulate/checkTerminator" ]
+        @ oversizedIn
+            (binding "FunctionSummaries")
+            [ "bodyEffectFactsCore/expressionFacts"
+              "analyzeTake"
+              "analyzeTake/analyzeParameter"
+              "analyzeTake/analyzeParameter/analyzeExpression" ]
+        @ oversizedIn
+            (binding "BodyBinding")
+            [ "prepareDefinition"
+              "prepareDefinition/prepareOrdinary"
+              "prepareDefinition/prepareOrdinary/tryBindConstant"
+              "prepareDefinition/prepareOrdinary/discoveryQueries"
+              "prepareDefinition/prepareOrdinary/bindPattern"
+              "prepareDefinition/prepareOrdinary/bindRepeatedCallback"
+              "prepareDefinition/prepareOrdinary/bindRepeatedCallback/inferCaptures"
+              "prepareDefinition/prepareOrdinary/bindCondition"
+              "prepareDefinition/prepareOrdinary/bindPlace"
+              "prepareDefinition/prepareOrdinary/bindBinary"
+              "prepareDefinition/prepareOrdinary/bindRangeMember"
+              "prepareDefinition/prepareOrdinary/bindSlice"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/resolveConstructionType"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/bindArgumentsWithConstraints"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/bindArgumentsWithConstraints/bindArgumentCore"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/bindArgumentsWithConstraints/bindArgumentCore/bind"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/bindArgumentsWithConstraints/bindImplicit"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/fillOmittedFailureSelection"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/bindRetainedCall"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/bindOrdinaryInferredCall"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/bindSelectedInterfaceCall"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/tryBindCompilerKnownReceiverMethod"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/tryBindCompilerKnownReceiverMethod/integerNamed"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/tryBindCompilerKnownReceiverMethod/flagsMember"
+              "prepareDefinition/prepareOrdinary/bindExpressionCore/boundSubject"
+              "prepareDefinition/prepareOrdinary/bindOrdinaryTransferInto"
+              "prepareDefinition/prepareOrdinary/bindStatement" ]
+        @ oversizedIn
+            (binding "ClosureBinding")
+            [ "rewriteCapturedLocals/rewrite"
+              "rewriteCapturedLocals/rewrite/kind"
+              "propagateFailure"
+              "propagateFailure/propagateReturnedFailure"
+              "propagateFailure/propagateReturnedFailure/kind" ]
+        @ oversizedIn (hir "HirModel") [ "unaryEffect" ]
+        @ oversizedIn
+            (hir "HirOwnershipVerification")
+            [ "verifyEmptyCaseUpdatesWithFacts/sequence"
+              "verifyEmptyCaseUpdatesWithFacts/sequence/next"
+              "ownershipExpressionCoreWithFacts"
+              "verifyCleanupExpressionCoreWithFacts"
+              "verifyCleanupStatementsWithFacts/next"
+              "verifyOwnershipStatementsWithFacts"
+              "verifyOwnershipStatementsWithFacts/next" ]
+        @ oversizedIn
+            (mir "MirCleanupVerification")
+            [ "verifyCleanupFlow"
+              "verifyCleanupFlow/drain"
+              "invalidTransferPlacement"
+              "invalidTransferPlacement/invalidTransferPlacement"
+              "invalidTransferPlacement/invalidTransferPlacement/invalid" ]
+        @ oversizedIn (mir "MirValueVerification") [ "verifyValue"; "verifyValue/verify" ]
+        @ oversizedIn
+            (mir "MirTransforms")
+            [ "resolveInterfaceCalls"
+              "resolveInterfaceCalls/value"
+              "resolveInterfaceCalls/terminator"
+              "resolveInterfaceCalls/reachesPanic"
+              "instantiateWithWork"
+              "instantiateWithWork/instantiated"
+              "primitiveWithWork"
+              "primitiveWithWork/expandDefers"
+              "primitiveWithWork/expandDefers/canonicalRollbackOrigins"
+              "primitiveWithWork/expandDefers/rewriteValue"
+              "primitiveWithWork/expandDefers/rewriteTerminator"
+              "primitiveWithWork/expandDefers/processSeed"
+              "primitiveWithWork/expandDefers/processSeed/emitCleanup"
+              "primitiveWithWork/addReclaims"
+              "primitiveWithWork/addReclaims/block" ]
+        @ oversizedIn
+            (mir "MirContracts")
+            [ "invalidGenericMetadata"
+              "invalidGenericMetadata/validRecipe"
+              "invalidGenericMetadata/invalidTypeIdentities"
+              "invalidGenericMetadata/invalidTypeIdentities/expectedIdentityCount"
+              "invalidGenericMetadata/invalidGenerativeTemplate"
+              "invalidGenericMetadata/invalidGenerativeCapture"
+              "invalidConformanceTarget"
+              "invalidConformanceTarget/invalidSpecializedTarget"
+              "invalidSourceMetadata"
+              "hiddenMetadata"
+              "hiddenMetadata/invalidOpaqueMetadata"
+              "hiddenMetadata/invalidOpaquePackOrigins"
+              "invalidInterfaceMetadata"
+              "invalidInterfaceMetadata/scalarConst"
+              "invalidInterfaceMetadata/invalidInterfaceMetadata"
+              "invalidInterfaceMetadata/invalidInterfaceMetadata/invalidImplementationPrerequisites"
+              "invalidInterfaceMetadata/bindingFailure"
+              "structuralMetadata/closureEnvironmentOwners"
+              "verifyProgramMetadata" ]
+        @ oversizedIn
+            (mir "MirCallContracts")
+            [ "analyze"
+              "analyze/analyzeTakeDisposition"
+              "analyze/analyzeTakeDisposition/analyzeValue"
+              "analyze/analyzeTakeDisposition/terminator"
+              "analyze/invalidTakeDispositions"
+              "analyze/summaryCalls"
+              "analyze/cleanupFunctionSafeCore"
+              "analyze/functionExitSafeCore"
+              "analyze/effectFunctionSafeCore"
+              "analyze/functionNonBlockingCore" ]
+        @ oversizedIn
+            (mir "Provenance")
+            [ "verifyFunction"
+              "verifyFunction/factFor"
+              "verifyFunction/validateReconstruction" ]
+        @ oversizedIn
+            (mir "MirAuthority")
+            [ "captureEventEffectAuthority"
+              "captureEventEffectAuthority/concurrencySignatureRows"
+              "verifyEventEffectAuthority" ]
+        @ oversizedIn
+            (mir "MirMaterialization")
+            [ "createSubstitutionCatalog"
+              "substituteWithCatalog"
+              "substituteWithCatalog/substitute"
+              "materializeApplicationsWithWork"
+              "materializeApplicationsWithWork/builtin"
+              "internConcreteConformanceMethods"
+              "materializeFunctionsWithWork"
+              "materializeFunctionsWithWork/tryMaterialize"
+              "materializeFunctionsWithWork/tryMaterialize/value"
+              "materializeFunctionsWithWork/tryMaterialize/value/kind"
+              "materializeFunctionsWithWork/tryMaterialize/value/kind/cleanup"
+              "materializeFunctionsWithWork/tryMaterialize/instruction"
+              "materializeFunctionsWithWork/tryMaterialize/terminator"
+              "materializeFunctionsWithWork/tryMaterialize/materialized" ]

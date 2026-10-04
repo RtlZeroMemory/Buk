@@ -170,10 +170,10 @@ Owner lines are at `4a212765` and move with edits; the Claude report's table
 
 | ID (aliases) | Summary | Verified | Owner | Group | Status |
 | --- | --- | --- | --- | --- | --- |
-| RR-32 (CS-27) | the BA3 scanner misses compiling catch-alls (`\| _other -> ()`, one-line matches, partial tuple wildcards) and mis-keys arms | O (injection) | `tests/Buk.Tests/FactProducerGateTests.fs` | G8 (before the strict gates return) | open |
+| RR-32 (CS-27) | the BA3 scanner misses compiling catch-alls (`\| _other -> ()`, one-line matches, partial tuple wildcards) and mis-keys arms | O (injection) | `tests/Buk.Tests/FactProducerGateTests.fs` | G8 (before the strict gates return) | fixed (G8A; the CS-27 duplicate-traversal check is backlog) |
 | RR-33 (CS-01) | four producers of the fixed-array element place answer four ways; `readPlaces \| _ -> []` | O | `BorrowAccesses`, `BorrowAffine`, `BorrowCalls`, `MirSummaryScheduler` | G10 | fixed (G10, landed in this commit): one element-place function; the remaining hand copies are in G10's backlog |
-| RR-34 | allowlist reasons stale or wrong; reachable fail-open arms (`compilerKnownLoan`, `writeUse`) | O | `FactProducerGateAllowlist.fs` | G8 (after G9/G10 empty the reachable arms) | open |
-| RR-35 | the gate does not scan `MirCleanupVerification`, `MirValueVerification`, `MirTransforms`, `MirContracts`, `MirCallContracts`, `Provenance`, `MirAuthority`, `MirMaterialization`; size rule skips five binder files | O | `FactProducerGateTests.fs` | G8 | open |
+| RR-34 | allowlist reasons stale or wrong; reachable fail-open arms (`compilerKnownLoan`, `writeUse`) | O | `FactProducerGateAllowlist.fs` | G8 (after G9/G10 empty the reachable arms) | reasons fixed (G8A); the "open:" arms remain for G9/G10 |
+| RR-35 | the gate does not scan `MirCleanupVerification`, `MirValueVerification`, `MirTransforms`, `MirContracts`, `MirCallContracts`, `Provenance`, `MirAuthority`, `MirMaterialization`; size rule skips five binder files | O | `FactProducerGateTests.fs` | G8 | fixed (G8A) |
 | RR-36 (CS-25) | four copies of the exclusive-operator classification disagree (`SplitAt`, `AsPointer`, `MirSpanNext`) | O | `compilerKnownLoan`, `BorrowTokenReach.writeUse`, `MirOperation`, `addValueAccesses` | G10 | fixed (G10, landed in this commit): one exclusive-operator classifier; the remaining hand copies are in G10's backlog |
 | RR-37 | the SCC fixed point replaces instead of joining the iterate; `adoptSlot` not monotone | O | `MirSummaryScheduler.fs` | G2b | open |
 | RR-38 | mutant m3 (split child without its exclusive parent loan) survives the S3 sample's fixed core; no mutation script | O | `tests/borrow-matrix` | G8 | open |
