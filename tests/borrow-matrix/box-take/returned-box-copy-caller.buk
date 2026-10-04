@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// BOX-TAKE-PAYLOAD-001: The caller opens a returned Box[i32] held in its own local.
+module Main;
+func Make(in storage: Allocator): Box[i32] { return Box[i32].Create(42) catch { _ => panic, }; }
+export func Main(in storage: Allocator): i32
+{
+    let b = Make();
+    return b.IntoInner();
+}

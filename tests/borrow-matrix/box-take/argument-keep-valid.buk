@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM354 an IntoInner result passed straight to a borrowing call reads as a computed argument (statement temporary); binding it first is accepted
+// BOX-TAKE-PAYLOAD-001: The IntoInner result passed straight to a call whose result borrows it, read before the source is written, is valid.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Keep(s: Span[u8]): Span[u8] { return s; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let h = Keep(b.IntoInner());
+    let r = i32.From(Head(h));
+    a[0] = 7;
+    return r;
+}

@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Twin of tests/borrow-matrix/box-take/shared-retain-valid.buk.
+// BOX-TAKE-PAYLOAD-001: A retained Shared claim released before its payload's source is written is valid (nearby valid program of shared-retain-write).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    use sh = Shared[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    use r = sh.Retain();
+    sh.Release();
+    let v = i32.From(Head(r.Get()));
+    r.Release();
+    a[0] = 7;
+    return v;
+}

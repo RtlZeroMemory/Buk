@@ -1,0 +1,26 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-exit: 42
+// Twin of tests/borrow-matrix/box-take/two-boxes-each-once.buk.
+// BOX-TAKE-PAYLOAD-001: Two boxes opened one after the other; each payload closes once. Close adds one to a shared counter that starts at 41 (40 for two boxes), so exit 42 means each payload closed exactly once; the runtime storage balance traps on a leaked or doubly reclaimed Box backing.
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Handle
+{
+    F: Shared[Flag];
+    @cleanup func Close(take self) { return match self { Handle { F: f } => Mark(take f), }; }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+export func Main(in storage: Allocator): i32
+{
+    use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(40) }) catch { _ => panic, };
+    Run(flag.Retain(), in: storage);
+    return flag.Get().Hit.Load(LoadOrder.Acquire);
+}func Open(take b: Box[Handle]) { use h = b.IntoInner(); }
+func Run(take f: Shared[Flag], in storage: Allocator)
+{
+    use g = take f;
+    Open(Box[Handle].Create(Handle { F: g.Retain() }) catch { _ => panic, });
+    Open(Box[Handle].Create(Handle { F: g.Retain() }) catch { _ => panic, });
+}

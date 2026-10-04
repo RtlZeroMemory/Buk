@@ -1,0 +1,18 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// BOX-TAKE-PAYLOAD-001: A payload returned through a var binding keeps its parameter's loan in the caller; writing the source while the result is live is SEM202 (review F1).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Pass(s: Span[u8], in storage: Allocator): Span[u8]
+{
+    let b = Box[Span[u8]].Create(s) catch { _ => trap, };
+    var r = b.IntoInner();
+    return r;
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let s = Pass(a.AsSpan());
+    a[0] = 7;
+    return i32.From(Head(s));
+}

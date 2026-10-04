@@ -1,0 +1,19 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 16:22
+// Twin of tests/borrow-matrix/box-take/mutspan-payload-return-read.buk.
+// BOX-TAKE-PAYLOAD-001: A MutableSpan payload returned straight from IntoInner keeps the exclusive borrow of its source; reading the source while the result is live is SEM202.
+module Main;
+func Pass(take s: MutableSpan[u8], in storage: Allocator): MutableSpan[u8]
+{
+    let b = Box[MutableSpan[u8]].Create(take s) catch { _ => trap, };
+    return b.IntoInner();
+}
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let s = Pass(take a.AsMutableSpan());
+    let r = i32.From(a[0]);
+    let n = s.Count();
+    return r;
+}

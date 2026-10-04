@@ -32,6 +32,7 @@ type HirUnaryOperator =
     | HirStringAsBytes
     | HirBoxGet
     | HirBoxGetMut
+    | HirBoxIntoInner
     | HirSharedGet
     | HirSharedRetain
     | HirSharedDowngrade
@@ -237,6 +238,7 @@ module HirOperation =
         | HirStringAsBytes
         | HirBoxGet
         | HirBoxGetMut
+        | HirBoxIntoInner
         | HirSharedGet
         | HirSharedRelease
         | HirWeakRelease

@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Twin of tests/borrow-matrix/box-take/returned-box-copy-caller.buk.
+// BOX-TAKE-PAYLOAD-001: The caller opens a returned Box[i32] held in its own local.
+module Main;
+func Make(in storage: Allocator): Box[i32] { return Box[i32].Create(42) catch { _ => panic, }; }
+export func Main(in storage: Allocator): i32
+{
+    let b = Make();
+    return b.IntoInner();
+}

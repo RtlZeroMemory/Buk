@@ -6561,6 +6561,15 @@ module internal BodyBinding =
                     let arrayUnary =
                         PlaceBinding.tryFixedArrayUnary bodyTree range local.Mutable false methodName.Text
 
+                    // A Box local reaches storageTransfer first; only a view of a Box remains.
+                    let boxIntoInnerProblem =
+                        StorageBinding.boxIntoInnerProblem
+                            bodyTree
+                            range
+                            tryDefinition
+                            (definition |> Option.map _.Kind)
+                            methodName.Text
+
                     match definition, methodName.Text with
                     | _ when pointerUnary.IsSome ->
                         bindWithoutExpected bindExpression receiverSyntax
@@ -6717,6 +6726,7 @@ module internal BodyBinding =
                                     { Kind = BoundUnary(contract.Operation, receiver)
                                       Type = resultType
                                       Origin = range })))
+                    | _, _ when boxIntoInnerProblem.IsSome -> Error boxIntoInnerProblem.Value
                     | Some { Kind = SmallListIteratorType _ }, "Next" when not local.Mutable ->
                         Error(diagnostic "SEM202" bodyTree range "SmallList iterator Next requires a mutable iterator")
                     | Some { Kind = SmallListIteratorType representation }, "Next" ->
@@ -7895,8 +7905,17 @@ module internal BodyBinding =
                                 definition
                                 methodName.Text
 
+                        let boxIntoInnerProblem =
+                            StorageBinding.boxIntoInnerProblem
+                                bodyTree
+                                range
+                                tryDefinition
+                                (definition |> Option.map _.Kind)
+                                methodName.Text
+
                         match definition, methodName.Text with
                         | _, _ when mutationProblem.IsSome -> Error mutationProblem.Value
+                        | _, _ when boxIntoInnerProblem.IsSome -> Error boxIntoInnerProblem.Value
                         | _ when sharedRead.IsSome ->
                             // A Shared is MustDrop: a Get, Retain or Downgrade of a temporary
                             // observes it and would drop it after the read.
@@ -9955,6 +9974,7 @@ module internal BodyBinding =
                         (match value.Kind with
                          | BoundUnary(BoundListIntoIter, { Kind = BoundTransfer(true, _, _) })
                          | BoundUnary(BoundSmallListIntoIter, { Kind = BoundTransfer(true, _, _) })
+                         | BoundUnary(BoundBoxIntoInner, { Kind = BoundTransfer(true, _, _) })
                          | BoundUnary(BoundOwnedArrayFromList, { Kind = BoundPass(_, Take, true, _, _) })
                          | BoundUnary(BoundSharedRetain, _)
                          | BoundUnary(BoundSharedDowngrade, _)

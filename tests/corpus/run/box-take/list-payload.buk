@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Neighbour of tests/borrow-matrix/box-take/list-payload.buk (known-failure: a List payload is still SEM150, BF-G10R2).
+// BOX-TAKE-PAYLOAD-001: a Shared claim payload moves out of its Box; the claim is released once (storage balance).
+module Main;
+func Release(take s: Shared[i32]): i32 { var v = 0; v = s.Get(); s.Release(); return v; }
+export func Main(in storage: Allocator): i32
+{
+    use s = Shared[i32].Create(42) catch { _ => panic, };
+    return Open(Box[Shared[i32]].Create(s.Retain()) catch { _ => panic, });
+}
+func Open(take b: Box[Shared[i32]]): i32 { return Release(b.IntoInner()); }

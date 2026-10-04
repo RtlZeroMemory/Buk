@@ -41,6 +41,7 @@ module internal LlvmPrimitives =
         nativeLength
         (zero64: LLVMValueRef)
         dischargeOwnedValue
+        reclaimStorageBacking
         dischargeCallableEnvironment
         dischargeSmallList
         dischargeList
@@ -824,6 +825,24 @@ module internal LlvmPrimitives =
                 |> List.find (fun owner -> owner.TypeId = operand.Type)
 
             builder.BuildExtractValue(emitValue functionState operand, owner.BackingPointerIndex, "box_view")
+        // Box.IntoInner: copy the payload out of the backing, then reclaim the backing
+        // through the Box's captured allocator. The payload is not discharged: it moves
+        // to the result, which carries its own obligations.
+        | MirUnary(MirBoxIntoInner, operand) ->
+            let owner =
+                unit.Layout.StorageOwners
+                |> List.find (fun owner -> owner.TypeId = operand.Type && owner.FieldPath.IsEmpty)
+
+            let box = emitValue functionState operand
+
+            let backing =
+                builder.BuildExtractValue(box, owner.BackingPointerIndex, "box_into_inner_backing")
+
+            let payload =
+                builder.BuildLoad2(llvmType value.Type, backing, "box_into_inner_payload")
+
+            reclaimStorageBacking builder operand.Type box
+            payload
         | MirUnary((MirStringByteCount | MirSpanCount | MirMutableSpanCount), operand) ->
             builder.BuildExtractValue(emitValue functionState operand, 1u, "span_count")
         | MirUnary((MirSpanAsPointer | MirMutableSpanAsPointer), operand) ->

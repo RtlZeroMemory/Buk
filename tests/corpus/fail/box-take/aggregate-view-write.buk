@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 15:5
+// Twin of tests/borrow-matrix/box-take/aggregate-view-write.buk.
+// BOX-TAKE-PAYLOAD-001: A view struct built in a var binding from the IntoInner result carries the payload's source loan; writing the source while it is live is SEM202.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+view struct V { A: Span[u8]; N: i32; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    var v = V { A: b.IntoInner(), N: 1 };
+    a[0] = 7;
+    return i32.From(Head(v.A));
+}

@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// BOX-TAKE-PAYLOAD-001: A retained Shared claim keeps its payload's source loan (the loan recovery follows a payload-preserving operation's operand, BA1); writing the source while the claim is live is SEM202. Main ran it and read the written source (exit 7).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    use sh = Shared[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    use r = sh.Retain();
+    sh.Release();
+    a[0] = 7;
+    let v = i32.From(Head(r.Get()));
+    r.Release();
+    return v;
+}

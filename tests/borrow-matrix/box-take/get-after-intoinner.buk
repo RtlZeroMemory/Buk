@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM117
+// BOX-TAKE-PAYLOAD-001: A Get of the box after IntoInner is a use of a retired binding.
+module Main;
+func Peek(v: View[i32]): i32 { return 1; }
+export func Main(in storage: Allocator): i32
+{
+    let b = Box[i32].Create(21) catch { _ => panic, };
+    let v = b.IntoInner();
+    return v + Peek(b.Get());
+}

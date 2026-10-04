@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 13:22
+// Twin of tests/borrow-matrix/box-take/generic-mut-read.buk.
+// BOX-TAKE-PAYLOAD-001: A generic Unwrap[T](take b: Box[T]): T instantiated at MutableSpan[u8] carries the payload's exclusive loan into its result; reading the source while the result is live is SEM202.
+module Main;
+func Unwrap[T](take b: Box[T]): T { return b.IntoInner(); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[MutableSpan[u8]].Create(take a.AsMutableSpan()) catch { _ => trap, };
+    let m = Unwrap(take b);
+    let r = i32.From(a[0]);
+    if m.Count() == 0 { return 1; }
+    return r;
+}

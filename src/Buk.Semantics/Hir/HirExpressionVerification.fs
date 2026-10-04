@@ -1947,6 +1947,12 @@ module internal HirExpressionVerification =
                 | Some { Kind = HirBox payload }, Some { Kind = HirMutView viewed } when payload = viewed ->
                     verifyExpression locals operand
                 | _ -> Error "HIR054 invalid Box.GetMut address construction"
+            // IntoInner consumes a retiring transfer of the Box and yields its payload.
+            | HirUnary(HirBoxIntoInner, operand) ->
+                match Map.tryFind operand.Type typeDefinitions, operand.Kind with
+                | Some { Kind = HirBox payload }, HirTransfer(true, _, _) when payload = expression.Type ->
+                    verifyExpression locals operand
+                | _ -> Error "HIR054 invalid Box.IntoInner"
             | HirUnary(HirSharedGet, operand) ->
                 match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
                 | Some { Kind = HirShared payload }, Some { Kind = HirView viewed } when payload = viewed ->
@@ -3775,6 +3781,7 @@ module internal HirExpressionVerification =
             match value.Kind with
             | HirUnary(HirListIntoIter, { Kind = HirTransfer(true, _, _) })
             | HirUnary(HirSmallListIntoIter, { Kind = HirTransfer(true, _, _) })
+            | HirUnary(HirBoxIntoInner, { Kind = HirTransfer(true, _, _) })
             | HirUnary(HirOwnedArrayFromList, { Kind = HirPass(_, Take, _, _, _) })
             | HirUnary(HirSharedRetain, _)
             | HirUnary(HirSharedDowngrade, _)

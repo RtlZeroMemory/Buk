@@ -1,0 +1,14 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// BOX-TAKE-PAYLOAD-001: A var binding of the IntoInner result read before the source is written is valid (nearby valid program of var-span-write).
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    var s = b.IntoInner();
+    let r = i32.From(Head(s));
+    a[0] = 7;
+    return r;
+}

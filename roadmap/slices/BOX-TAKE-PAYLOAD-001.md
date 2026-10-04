@@ -8,7 +8,7 @@
 | Unblocks | disposing of a `Box[MustDrop]`; the generic Box/Shared obligation item of [BORROW-FIX-ROUND-001](BORROW-FIX-ROUND-001.md) |
 | Decisions | WC-04 ruling (status log, R5 ruling 1 and follow-up 1), BA9 |
 | Profile | stdlib-core |
-| Status | queued (fix round, high priority) |
+| Status | landed (BORROW-FIX-ROUND-001, after wave 5); open follow-ups: IntoInner on a temporary Box (interim SEM207), a Box[List] payload (SEM150, BF-G10R2 nested storage), owners holding views as result types (MIR061, pre-existing) |
 
 ## Goal
 

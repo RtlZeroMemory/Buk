@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 19:5
+// Twin of tests/borrow-matrix/box-take/slot-generic-write.buk.
+// BOX-TAKE-PAYLOAD-001: An interface slot taking a Box[Span[u8]] and returning a Span reads the moved Box as a transfer source of what it holds (BA1); through a generic caller, writing the source while the result is live is SEM202.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+interface Opener { func Open(self, take b: Box[Span[u8]]): Span[u8]; }
+struct P { Tag: u8; }
+conform P to Opener { func Open(self, take b: Box[Span[u8]]): Span[u8] { return b.IntoInner(); } }
+func Use[O](o: O, take b: Box[Span[u8]]): Span[u8] requires O: Opener { return o.Open(take b); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let p = P { Tag: 1 };
+    let b = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let s = Use(p, take b);
+    a[0] = 7;
+    let r = i32.From(Head(s));
+    return r;
+}

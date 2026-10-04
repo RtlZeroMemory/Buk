@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Twin of tests/borrow-matrix/box-take/struct-payload.buk.
+// BOX-TAKE-PAYLOAD-001: IntoInner of a plain struct payload moves it out; its fields stay readable.
+module Main;
+struct Pair { A: i32; B: i32; }
+export func Main(in storage: Allocator): i32
+{
+    let b = Box[Pair].Create(Pair { A: 40, B: 2 }) catch { _ => panic, };
+    let p = b.IntoInner();
+    return p.A + p.B;
+}

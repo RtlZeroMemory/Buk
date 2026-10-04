@@ -245,6 +245,9 @@ type BoundUnaryOperator =
     | BoundStringAsBytes
     | BoundBoxGet
     | BoundBoxGetMut
+    // Box.IntoInner(take self): consumes the transferred Box, frees its backing
+    // and yields the payload as a fresh owner (BOX-TAKE-PAYLOAD-001).
+    | BoundBoxIntoInner
     | BoundSharedGet
     | BoundSharedRetain
     | BoundSharedDowngrade
@@ -812,6 +815,7 @@ module BoundOperation =
         | BoundStringAsBytes
         | BoundBoxGet
         | BoundBoxGetMut
+        | BoundBoxIntoInner
         | BoundSharedGet
         | BoundSharedRelease
         | BoundWeakRelease
@@ -943,6 +947,7 @@ module BoundOperation =
         | BoundStringByteCount
         | BoundStringAsBytes
         | BoundBoxGet
+        | BoundBoxIntoInner
         | BoundSharedGet
         | BoundSharedRelease
         | BoundWeakRelease
@@ -1269,10 +1274,16 @@ type CallableContract =
 /// directly held write token (MutView or MutableSpan), and whether a value of a type
 /// can hold no view at all (so it carries no loan but its allocation backing).
 type BorrowClassifier =
-    { BorrowShape: TypeId -> BorrowShape<TypeId>
-      Lends: TypeId -> bool option
-      WriteToken: TypeId -> bool
-      HoldsNoView: TypeId -> bool }
+    {
+        BorrowShape: TypeId -> BorrowShape<TypeId>
+        Lends: TypeId -> bool option
+        WriteToken: TypeId -> bool
+        HoldsNoView: TypeId -> bool
+        /// Whether a moved value of the type carries a borrow (Some(Some writable)),
+        /// carries none (Some None), or is not known yet (None): its borrowed paths, or
+        /// those of what it holds (a Box's payload, a list's elements).
+        Carries: TypeId -> bool option option
+    }
 
 /// A layer-neutral view of one type for the EL1 classifier: a borrowed leaf (and
 /// whether it can write), a composite with named fields and sum cases (whether it
@@ -1428,10 +1439,50 @@ module BorrowClassifier =
         let mayHoldView =
             mayHoldViewOver ((=) stringView) isParameter fixedArrayElement describe
 
+        // What a moved value carries: its borrowed paths, or, when it has none of its
+        // own, the borrowed paths of what it holds (a Box's payload, a list's
+        // elements, a field of such an owner). A holder that hides what it holds (a
+        // callable, an erased value) keeps its own reading. Each type reached is read
+        // once (a diamond of nested owners is linear in its types).
+        let held typeId =
+            match fixedArrayElement typeId, describe typeId with
+            | Some _, _ -> []
+            | None, Some(BorrowComposite(_, _, fields, cases, held)) ->
+                (fields |> List.map snd) @ (cases |> List.collect (snd >> List.map snd)) @ held
+            | None, Some(BorrowLender(Some held))
+            | None, Some(BorrowPlain(Some held)) -> held
+            | None, Some(BorrowLeaf _)
+            | None, Some(BorrowLender None)
+            | None, Some(BorrowPlain None)
+            | None, None -> []
+
+        let carries typeId =
+            let reached = System.Collections.Generic.HashSet<TypeId>()
+            let pending = System.Collections.Generic.Stack<TypeId>([ typeId ])
+            let mutable unknown = false
+            let mutable carried = false
+            let mutable writable = false
+
+            while pending.Count > 0 do
+                let current = pending.Pop()
+
+                if reached.Add current then
+                    match BodylessReading.borrowedPaths shape current with
+                    | None -> unknown <- true
+                    | Some [] -> held current |> List.iter pending.Push
+                    | Some paths ->
+                        carried <- true
+                        writable <- writable || (paths |> List.exists snd)
+
+            if unknown then None
+            elif carried then Some(Some writable)
+            else Some None
+
         { BorrowShape = shape
           Lends = lends
           WriteToken = writeToken
-          HoldsNoView = mayHoldView >> not }
+          HoldsNoView = mayHoldView >> not
+          Carries = carries }
 
     /// Whether an input root of a signature holds no view: no value of its type
     /// (`parameterTypes`, receiver at zero) can hold one, so a value supplied for it
@@ -1445,14 +1496,11 @@ module BorrowClassifier =
     /// The authority with which an input of this mode and type backs a result path:
     /// Some None when it cannot back one, None while its type is not known yet. A Take
     /// input is a transfer source when its value can carry a borrow (BA1): its
-    /// storage dies with the callee, so only the dependencies it carries count.
+    /// storage dies with the callee, so only the dependencies it carries count,
+    /// including those of what it holds (a moved Box's payload).
     let authority (classifier: BorrowClassifier) mode typeId =
         match mode with
-        | Take ->
-            BodylessReading.borrowedPaths classifier.BorrowShape typeId
-            |> Option.map (function
-                | [] -> None
-                | paths -> Some(TransferSource(paths |> List.exists snd)))
+        | Take -> classifier.Carries typeId |> Option.map (Option.map TransferSource)
         | Look when classifier.WriteToken typeId -> Some(Some WriteTokenSource)
         | Look ->
             classifier.Lends typeId

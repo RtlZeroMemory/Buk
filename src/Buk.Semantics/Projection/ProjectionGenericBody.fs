@@ -282,6 +282,7 @@ module internal ProjectionGenericBody =
             | HirStringByteCount -> "string-byte-count"
             | HirBoxGet -> "box-get"
             | HirBoxGetMut -> "box-get-mut"
+            | HirBoxIntoInner -> "box-into-inner"
             | HirSharedGet -> "shared-get"
             | HirSharedRetain -> "shared-retain"
             | HirSharedDowngrade -> "shared-downgrade"

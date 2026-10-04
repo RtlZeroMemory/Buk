@@ -1002,6 +1002,10 @@ module internal MirValueVerification =
                     | Some { Kind = MirBox payload }, Some { Kind = MirMutView viewed } when payload = viewed ->
                         verify operand
                     | _ -> Error "MIR070 invalid Box.GetMut address construction"
+                | MirUnary(MirBoxIntoInner, operand) ->
+                    match Map.tryFind operand.Type typeDefinitions with
+                    | Some { Kind = MirBox payload } when payload = value.Type -> verify operand
+                    | _ -> Error "MIR070 invalid Box.IntoInner"
                 | MirUnary(MirSharedGet, operand) ->
                     match Map.tryFind operand.Type typeDefinitions, Map.tryFind value.Type typeDefinitions with
                     | Some { Kind = MirShared payload }, Some { Kind = MirView viewed } when payload = viewed ->

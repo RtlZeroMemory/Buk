@@ -1,0 +1,14 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// BOX-TAKE-PAYLOAD-001: A generic Unwrap[T](take b: Box[T]): T instantiated at MutableSpan[u8], its result's last use before the source is read, is valid.
+module Main;
+func Unwrap[T](take b: Box[T]): T { return b.IntoInner(); }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [40; 4];
+    let b = Box[MutableSpan[u8]].Create(take a.AsMutableSpan()) catch { _ => trap, };
+    let m = Unwrap(take b);
+    var n = 0;
+    if m.Count() == 4 { n = 2; }
+    return i32.From(a[0]) + n;
+}

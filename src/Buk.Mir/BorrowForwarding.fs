@@ -81,7 +81,10 @@ module internal BorrowForwarding =
                 checkedPredecessorValue context.Origins.Blocks nested
                 |> Option.defaultValue nested
 
+            // A result that can carry no loan (a Copy payload moved out of a Box by
+            // IntoInner) has nothing to forward; canCarryLoan is the owner of that gate.
             MirOperation.valueClassification context.Origins.Boundary.Calls.Definitions operatorValue
+            |> Option.filter (fun _ -> canCarryLoan context.Recovery Set.empty nested.Type)
             |> Option.bind (fun usage ->
                 usage.Classification.Backing
                 |> Option.bind (fun backing ->

@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Twin of tests/borrow-matrix/box-take/loop-fresh-box.buk.
+// BOX-TAKE-PAYLOAD-001: A fresh box per iteration is opened and freed each time (storage balance).
+module Main;
+func Fourteen(in storage: Allocator): i32
+{
+    let b = Box[i32].Create(14) catch { _ => panic, };
+    return b.IntoInner();
+}
+export func Main(in storage: Allocator): i32
+{
+    var sum = 0;
+    var i = 0;
+    while i < 3
+    {
+        sum = sum + Fourteen();
+        i = i + 1;
+    }
+    return sum;
+}

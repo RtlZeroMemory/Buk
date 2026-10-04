@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+// BOX-TAKE-PAYLOAD-001: A var binding of a MutableSpan payload keeps its exclusive loan; reading the source while it is live is SEM202 (review F1).
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[MutableSpan[u8]].Create(take a.AsMutableSpan()) catch { _ => trap, };
+    var m = b.IntoInner();
+    let r = i32.From(a[0]);
+    if m.Count() == 0 { return 1; }
+    return r;
+}
