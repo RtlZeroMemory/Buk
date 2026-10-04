@@ -19,6 +19,24 @@ open Xunit
 [<Trait("Slice", "semantics")>]
 type SemanticFoundationTests() =
 
+    // A 28-level diamond of struct fields has 2^28 field paths but 29 types: any walk
+    // that visits a type once per path takes minutes (BORROW-FIX-PERF-DIAMOND: the
+    // borrowed-path walk took 18-30 minutes), a walk per type well under a second. The
+    // bound leaves two orders of magnitude for a loaded machine.
+    let diamondTimeBound = TimeSpan.FromSeconds 60.0
+
+    let withinDiamondBound (run: unit -> 'Result) =
+        let stopwatch = Diagnostics.Stopwatch.StartNew()
+        let result = run ()
+        stopwatch.Stop()
+
+        Assert.True(
+            stopwatch.Elapsed < diamondTimeBound,
+            $"the diamond took {stopwatch.Elapsed}; a per-type walk stays far below {diamondTimeBound}"
+        )
+
+        result
+
     let program =
         "module Main;\n"
         + "func Compute(limit: i32): i32 {\n"
@@ -97,7 +115,7 @@ type SemanticFoundationTests() =
         let source =
             $"module Main; {wrappers} func Echo(value: Node28): Node28 {{ return value; }} func Drop(take value: Node28) {{ return; }} export func Main(): i32 {{ return 42; }}"
 
-        Helpers.codegenReadySource source |> ignore
+        withinDiamondBound (fun () -> Helpers.codegenReadySource source) |> ignore
 
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Architecture")>]
     member _.``array-bearing diamond owner paths have a finite work bound``() =
@@ -112,19 +130,20 @@ type SemanticFoundationTests() =
         let builtins = Helpers.builtins context
 
         let result =
-            Helpers.parse
-                $"module Main; {wrappers} func Drop(take value: Node28) {{ return; }} export func Main(): i32 {{ return 42; }}"
-            |> Binding.bindModule context
-            |> Result.bind (EntryPoint.validateExecutable builtins)
-            |> Helpers.get
-            |> Hir.lower
-            |> Hir.verify builtins
-            |> Helpers.get
-            |> Pipeline.lower builtins
-            |> MirText.instantiate
-            |> Result.bind MirText.specialize
-            |> Result.bind MirText.primitive
-            |> Result.bind MirText.codegenReady
+            withinDiamondBound (fun () ->
+                Helpers.parse
+                    $"module Main; {wrappers} func Drop(take value: Node28) {{ return; }} export func Main(): i32 {{ return 42; }}"
+                |> Binding.bindModule context
+                |> Result.bind (EntryPoint.validateExecutable builtins)
+                |> Helpers.get
+                |> Hir.lower
+                |> Hir.verify builtins
+                |> Helpers.get
+                |> Pipeline.lower builtins
+                |> MirText.instantiate
+                |> Result.bind MirText.specialize
+                |> Result.bind MirText.primitive
+                |> Result.bind MirText.codegenReady)
 
         match result with
         | Error message -> Assert.StartsWith("MIR061 stable owner paths exceed the bounded work limit", message)

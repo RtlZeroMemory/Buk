@@ -1350,25 +1350,50 @@ module BodylessReading =
     /// The borrowed result paths of a type, each with whether it can write; None when
     /// a reachable type's borrows are not known yet.
     let borrowedPaths (shape: 'Type -> BorrowShape<'Type>) (resultType: 'Type) =
-        let rec walk visiting path typeId =
+        // A type's paths, relative to the place it sits at, depend only on the type,
+        // except where a recursive type is cut (a type already on the walk's stack reads
+        // as borrowing nothing). A subtree walked without any cut cannot reach a type on
+        // the stack (that type would reach the subtree's root back, a cut), so its paths
+        // are memoized per type: a type reached along many field paths (a diamond of
+        // struct fields) is walked once, not once per path.
+        let memo =
+            System.Collections.Generic.Dictionary<'Type, (string list * bool) list option>(HashIdentity.Structural)
+
+        let prefixed suffix paths =
+            paths |> Option.map (List.map (fun (path, writable) -> suffix @ path, writable))
+
+        // The type's relative paths and whether its subtree was walked without a cut.
+        let rec walk visiting typeId =
             if Set.contains typeId visiting then
-                Some []
+                Some [], false
             else
-                match shape typeId with
-                | NoBorrow -> Some []
-                | ReadOnlyBorrow -> Some [ path, false ]
-                | WritableBorrow -> Some [ path, true ]
-                | UnknownBorrow -> None
-                | BorrowPaths children ->
-                    let visiting = Set.add typeId visiting
+                match memo.TryGetValue typeId with
+                | true, paths -> paths, true
+                | false, _ ->
+                    let paths, cutFree =
+                        match shape typeId with
+                        | NoBorrow -> Some [], true
+                        | ReadOnlyBorrow -> Some [ [], false ], true
+                        | WritableBorrow -> Some [ [], true ], true
+                        | UnknownBorrow -> None, true
+                        | BorrowPaths children ->
+                            let visiting = Set.add typeId visiting
 
-                    children
-                    |> List.fold
-                        (fun paths (suffix, child) ->
-                            Option.map2 (fun paths added -> paths @ added) paths (walk visiting (path @ suffix) child))
-                        (Some [])
+                            children
+                            |> List.fold
+                                (fun (paths, cutFree) (suffix, child) ->
+                                    let childPaths, childCutFree = walk visiting child
 
-        walk Set.empty [] resultType
+                                    Option.map2 (fun paths added -> paths @ added) paths (prefixed suffix childPaths),
+                                    cutFree && childCutFree)
+                                (Some [], true)
+
+                    if cutFree then
+                        memo[typeId] <- paths
+
+                    paths, cutFree
+
+        walk Set.empty resultType |> fst
 
     /// The result paths a stated shared borrow names although a writable borrowed path
     /// lies on or under them. A shared contract lets callers keep reading its sources,

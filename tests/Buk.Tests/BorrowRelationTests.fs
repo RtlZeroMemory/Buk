@@ -4014,6 +4014,68 @@ export func Main(): i32 {{
         | Ok _ -> failwith "an empty exclusive source list is not a borrow"
 
     [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``borrowed paths walk each type once and keep recursive cuts per path``() =
+        // A diamond: "D{n}" holds two "D{n-1}" fields over a field-less leaf, so it has
+        // 2^n field paths but n + 1 types.
+        let shapeCalls = ref 0
+
+        let diamond (name: string) =
+            shapeCalls.Value <- shapeCalls.Value + 1
+
+            match name with
+            | "D0" -> NoBorrow
+            | _ ->
+                let child = $"D{int (name.Substring 1) - 1}"
+                BorrowPaths [ [ "left" ], child; [ "right" ], child ]
+
+        // Depth 20 keeps a per-path walk a fast failure (2^21 shape calls), not a hang.
+        Assert.Equal<((string list * bool) list) option>(Some [], BodylessReading.borrowedPaths diamond "D20")
+        Assert.Equal(21, shapeCalls.Value)
+
+        // The same diamond with a writable leaf keeps every path, in field order.
+        let viewDiamond (name: string) =
+            match name with
+            | "D0" -> WritableBorrow
+            | _ ->
+                let child = $"D{int (name.Substring 1) - 1}"
+                BorrowPaths [ [ "left" ], child; [ "right" ], child ]
+
+        Assert.Equal<((string list * bool) list) option>(
+            Some
+                [ [ "left"; "left" ], true
+                  [ "left"; "right" ], true
+                  [ "right"; "left" ], true
+                  [ "right"; "right" ], true ],
+            BodylessReading.borrowedPaths viewDiamond "D2"
+        )
+
+        // Mutually recursive "A" and "B" are cut where each re-enters the walk's stack,
+        // so the paths under "x" and "y" differ although both reach both types; a type
+        // with an unknown borrow is unknown wherever it is reached.
+        let mutual name =
+            match name with
+            | "Root" -> BorrowPaths [ [ "x" ], "A"; [ "y" ], "B" ]
+            | "A" -> BorrowPaths [ [ "b" ], "B"; [ "v" ], "Span" ]
+            | "B" -> BorrowPaths [ [ "a" ], "A"; [ "w" ], "MutableSpan" ]
+            | "Span" -> ReadOnlyBorrow
+            | "MutableSpan" -> WritableBorrow
+            | "Unknown" -> BorrowPaths [ [ "first" ], "Span"; [ "item" ], "T" ]
+            | "Twice" -> BorrowPaths [ [ "one" ], "Unknown"; [ "two" ], "Unknown" ]
+            | "T" -> UnknownBorrow
+            | _ -> NoBorrow
+
+        Assert.Equal<((string list * bool) list) option>(
+            Some
+                [ [ "x"; "b"; "w" ], true
+                  [ "x"; "v" ], false
+                  [ "y"; "a"; "v" ], false
+                  [ "y"; "w" ], true ],
+            BodylessReading.borrowedPaths mutual "Root"
+        )
+
+        Assert.Equal<((string list * bool) list) option>(None, BodylessReading.borrowedPaths mutual "Twice")
+
+    [<Fact; Trait("Category", "BorrowCore")>]
     member _.``bodyless default reading follows EL1 per borrowed result path``() =
         let result path = { Root = ResultRoot; Path = path }
         let a = { Root = ParameterRoot 0; Path = [] }
