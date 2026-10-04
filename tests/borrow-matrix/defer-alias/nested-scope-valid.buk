@@ -1,0 +1,11 @@
+// expect-verdict: accept 42
+// DEFER-ALIAS (G4B2B5 verification F1): the defer sits in a nested block inside the alias scope and runs at that block's end.
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Big { X: i32; Y: i32; }
+union U { A(Token), B(Big) }
+struct UH { S: U; }
+func See(t: Token): i32 { return t.Value; }
+func Set(change t: Token, v: i32) { t.Value = v; }
+func Read(h: UH): i32 { return match h.S { .A(t) => t.Value, .B(b) => b.X, }; }
+export func Main(): i32 { var h = UH { S: .A(Token { Value: 1 }) }; if h.S is .A(t) { { defer { t.Value = 40; } t.Value = 3; } t.Value = t.Value + 2; } return Read(h); }

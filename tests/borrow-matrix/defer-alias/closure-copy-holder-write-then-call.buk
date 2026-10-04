@@ -1,0 +1,13 @@
+// expect-verdict: reject SEM202
+// DEFER-ALIAS (review): the closure is copied into another local, the holder is reassigned whole, then the copy is called (base: SEM015).
+module Main;
+@move_only struct Big { X: i32; Y: i32; }
+union U2 { A(Big), B(i32) }
+@move_only struct Token { Value: i32; Inner: U2; }
+union U { A(Token), B(Big) }
+struct UH { S: U; }
+func Read(h: UH): i32 { return match h.S { .A(t) => t.Value, .B(b) => b.X, }; }
+func G(x: Token, change h: UH): i32 { h = UH { S: .B(Big { X: 9, Y: 9 }) }; return x.Value; }
+func GT(x: Token, take h: UH): i32 { return x.Value; }
+
+export func Main(): i32 { var h = UH { S: .A(Token { Value: 1, Inner: .B(0) }) }; var r: i32 = 0; if h.S is .A(t) { let f: scoped func() = || { t.Value = 42; }; let g = f; h = UH { S: .B(Big { X: 3, Y: 3 }) }; g(); } return Read(h); }

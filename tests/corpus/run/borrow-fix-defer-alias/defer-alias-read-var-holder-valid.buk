@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/defer-alias/read-var-holder-valid.buk.
+// DEFER-ALIAS (G4B2B5 verification F2): a defer reads through the alias into an outer var (base: SEM125 at column 1).
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Big { X: i32; Y: i32; }
+union U { A(Token), B(Big) }
+struct UH { S: U; }
+func See(t: Token): i32 { return t.Value; }
+func Set(change t: Token, v: i32) { t.Value = v; }
+func Read(h: UH): i32 { return match h.S { .A(t) => t.Value, .B(b) => b.X, }; }
+export func Main(): i32 { var h = UH { S: .A(Token { Value: 42 }) }; var n: i32 = 0; if h.S is .A(t) { defer { n = See(t); } } return n; }

@@ -885,6 +885,14 @@ module internal BodyBinding =
             let isWriteToken typeId =
                 tryDefinition typeId |> Option.exists SemanticBorrowTypes.writeToken
 
+            // A field or element place rooted at a local that is itself a write token (a BA10
+            // field alias, a MutView local): a write there writes the token's referent, which
+            // a Look of the token lends (OD2b), so a capture of it is Look.
+            let tokenRootedWrite (place: BoundExpression) =
+                PlaceBinding.fieldReceivers place
+                |> Seq.tryLast
+                |> Option.exists (fun root -> (BoundFlow.placeRoot root).IsSome && isWriteToken root.Type)
+
             // Callable adoption (EL1, EL1a): an immutable callable local initialized from a
             // known body (a named function or a closure literal) adopts that body's inferred
             // contract, so calling it needs no stated facts. The caller loans stay sound
@@ -2705,6 +2713,7 @@ module internal BodyBinding =
                                 let demands =
                                     ClosureBinding.captureDemands
                                         isWriteToken
+                                        tokenRootedWrite
                                         outerById.ContainsKey
                                         bodyState.NestedTargets
                                         statements
@@ -11230,6 +11239,7 @@ module internal BodyBinding =
                     let demands =
                         ClosureBinding.captureDemands
                             isWriteToken
+                            tokenRootedWrite
                             outerIds.Contains
                             bodyState.NestedTargets
                             boundActions

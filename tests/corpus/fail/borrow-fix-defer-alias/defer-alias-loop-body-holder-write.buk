@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/defer-alias/loop-body-holder-write.buk.
+// DEFER-ALIAS (G4B2B5 verification F1): in a loop body the holder field is reassigned while the deferred alias write is pending.
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Big { X: i32; Y: i32; }
+union U { A(Token), B(Big) }
+struct UH { S: U; }
+func See(t: Token): i32 { return t.Value; }
+func Set(change t: Token, v: i32) { t.Value = v; }
+func Read(h: UH): i32 { return match h.S { .A(t) => t.Value, .B(b) => b.X, }; }
+export func Main(): i32 { var h = UH { S: .A(Token { Value: 0 }) }; var i: i32 = 0; while i < 3 { if h.S is .A(t) { defer { t.Value = 14; } h.S = .B(Big { X: 7, Y: 7 }); } i = i + 1; } return Read(h); }

@@ -37,12 +37,19 @@ module internal MirBorrow =
                   | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint
                   | _ -> () ]
 
-    // The immutable locals stored exactly once that are not source locals.
+    // The immutable locals stored exactly once that are not source locals. A source
+    // pattern binding is a named local too: its value was evaluated where it bound, so a
+    // use of it carries its loans (a defer's capture of a BA10 alias) and never evaluates
+    // its initializer again.
     let private argumentTemporaries
         (program: BoundaryLoanProgram)
         (mutableLocals: Set<LocalId>)
         (function': MirFunction)
         =
+        let patternLocals =
+            Map.tryFind function'.FunctionId program.PatternLocals
+            |> Option.defaultValue Set.empty
+
         function'.Blocks
         |> List.collect _.Instructions
         |> List.choose (function
@@ -54,6 +61,7 @@ module internal MirBorrow =
             | [ _, value ] when
                 not (mutableLocals.Contains local)
                 && not (program.SourceLocals.Contains(function'.FunctionId, local))
+                && not (patternLocals.Contains local)
                 ->
                 Some(local, value)
             | _ -> None)

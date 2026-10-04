@@ -1,0 +1,16 @@
+// corpus: fail
+// expect-error: SEM202
+// Mirror of tests/borrow-matrix/defer-alias/closure-holder-write-then-call.buk.
+// DEFER-ALIAS (review): a scoped closure writing through the alias (a Look capture of the token) is still live when the holder field is reassigned before the call (base: SEM015).
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Big { X: i32; Y: i32; }
+union U { A(Token), B(Big) }
+struct UH { S: U; }
+struct Outer { S: U; }
+union W { P(Outer), Q(i32) }
+struct H { S: W; }
+func See(t: Token): i32 { return t.Value; }
+func Both(change h: UH, t: Token): i32 { h.S = .B(Big { X: 7, Y: 7 }); return t.Value; }
+func Read(h: UH): i32 { return match h.S { .A(t) => t.Value, .B(b) => b.X, }; }
+export func Main(): i32 { var h = UH { S: .A(Token { Value: 1 }) }; if h.S is .A(t) { let set: scoped func() = || { t.Value = 42; }; h.S = .B(Big { X: 7, Y: 7 }); set(); } return Read(h); }

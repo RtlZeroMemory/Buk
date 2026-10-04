@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 7
+// DEFER-ALIAS (review): a scoped closure writes through a MutView local from GetMutChecked (base: SEM015).
+module Main;
+struct P { X: u8; }
+export func Main(): i32
+{
+    var outer: [P; 2] = [P { X: 42 }; 2];
+    var span = outer.AsMutableSpan();
+    let vw = match span.GetMutChecked(0) { .Some(v) => v, .None => trap, };
+    let f: scoped func() = || { vw.X = 7; };
+    f();
+    let p = outer[0];
+    return i32.From(p.X);
+}

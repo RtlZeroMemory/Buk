@@ -1,0 +1,14 @@
+// corpus: run
+// expect-exit: 42
+// Mirror of tests/borrow-matrix/defer-alias/early-return-valid.buk.
+// DEFER-ALIAS (G4B2B5 verification F1): an early return runs the pending defer through the alias before the holder is read.
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Big { X: i32; Y: i32; }
+union U { A(Token), B(Big) }
+struct UH { S: U; }
+func See(t: Token): i32 { return t.Value; }
+func Set(change t: Token, v: i32) { t.Value = v; }
+func Read(h: UH): i32 { return match h.S { .A(t) => t.Value, .B(b) => b.X, }; }
+func F(change h: UH): i32 { if h.S is .A(t) { defer { t.Value = 42; } if t.Value == 1 { return 1; } t.Value = 2; } return 0; }
+export func Main(): i32 { var h = UH { S: .A(Token { Value: 1 }) }; let r = F(change h); return Read(h) + r - 1; }

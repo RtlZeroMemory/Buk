@@ -397,13 +397,16 @@ module internal ClosureBinding =
     // The one capture-demand walker for closures and defers (BR-18, BR-93). A read
     // is Look; a write to a local, field or element place, `change` of such a
     // place, a mutating operator or an exclusive borrow (BoundFlow.changedReceiver)
-    // is Change on the place root (BoundFlow.placeRoot); a retiring transfer is
+    // is Change on the place root (BoundFlow.placeRoot), except that a field or element
+    // write through a directly held write token (the caller's tokenRootedWrite) is Look
+    // on the token (OD2b); a retiring transfer is
     // Take. Every operand is reached through BoundFlow.expressionChildren, so a
     // callable call, thunk, atomic, List mutator or `await` operand cannot hide a
     // capture. Calls of nested thunks mark their demands as nested evidence.
     // Demands keep first-insertion order, which admission diagnostics rely on.
     let captureDemands
         (exclusiveView: TypeId -> bool)
+        (tokenRootedWrite: BoundExpression -> bool)
         (isOuter: LocalId -> bool)
         (nestedTargets: IReadOnlySet<FunctionId>)
         statements
@@ -441,6 +444,13 @@ module internal ClosureBinding =
         let captureRoot mode cleanup witness place =
             BoundFlow.placeRoot place
             |> Option.iter (fun local -> capture local mode cleanup witness)
+
+        // A write to a field or element place. Through a directly held write token (the
+        // place's root local is the token, as a BA10 field alias is) it writes the referent,
+        // not the token: a Look of the token lends that authority (OD2b). Any other write
+        // place changes its root.
+        let captureWrite witness place =
+            captureRoot (if tokenRootedWrite place then Look else Change) None witness place
 
         let rec visit (expression: BoundExpression) =
             let origin = expression.Origin
@@ -491,7 +501,7 @@ module internal ClosureBinding =
                 capture local Change None range
                 visit value
             | BoundFieldAssignment(target, value, range) ->
-                captureRoot Change None range target
+                captureWrite range target
                 visit target
                 visit value
             | BoundLocalDeclaration(_, _, value, _)

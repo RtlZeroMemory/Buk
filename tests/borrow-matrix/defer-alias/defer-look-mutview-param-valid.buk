@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// DEFER-ALIAS (review): a defer writes through a Look MutView parameter (base: internal HIR004).
+module Main;
+@move_only struct Token { Value: i32; }
+@move_only struct Big { X: i32; Y: i32; }
+union U { A(Token), B(Big) }
+struct UH { S: U; }
+view struct Wrap { V: MutView[UH]; }
+func Read(h: UH): i32 { return match h.S { .A(t) => t.Value, .B(b) => b.X, }; }
+func F(m: MutView[UH]) { defer { m.S = .A(Token { Value: 42 }); } } export func Main(): i32 { var arr: [UH; 1] = [UH { S: .A(Token { Value: 1 }) }]; var sp = arr.AsMutableSpan(); let m = match sp.GetMutChecked(0) { .Some(v) => v, .None => trap, }; F(m); return Read(arr[0]); }
