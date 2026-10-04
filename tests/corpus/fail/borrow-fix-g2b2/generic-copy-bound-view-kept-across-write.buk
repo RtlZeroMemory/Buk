@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 21:5
 // G2b-2: a bound method of a Copy input lends a view of the input's own storage, so writing
 // the input while the view lives conflicts.
 // Matrix twin: tests/borrow-matrix/g2b2/copy-bound-view-kept-across-write.buk.

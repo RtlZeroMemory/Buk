@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 14:5
 // SmallList.Add retains the view.
 module Main;
 import Std.Kernel.{Rejected, CapacityError};

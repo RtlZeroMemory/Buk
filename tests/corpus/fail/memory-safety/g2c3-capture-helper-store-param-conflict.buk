@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 22:5
 // Twin of tests/borrow-matrix/g2c3/capture-helper-store-param-conflict.buk.
 // G2c3 boundary: the closure retains src's view in out through a retaining callee, so writing b while o still reads it conflicts at the caller.
 module Main;

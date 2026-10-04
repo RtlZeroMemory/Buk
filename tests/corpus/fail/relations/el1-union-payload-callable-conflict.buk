@@ -1,6 +1,5 @@
 // corpus: fail
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 16:5
 // EL1 per sum payload through a callable type: the payload is shared from either
 // input, so changing the input the call did not return while it lives is
 // rejected.

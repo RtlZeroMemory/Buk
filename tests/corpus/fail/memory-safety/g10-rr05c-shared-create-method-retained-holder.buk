@@ -1,7 +1,6 @@
 // deps: Std.Kernel, Std.Memory
 // corpus: fail
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 21:5
 // (BA1 transfer of carried loans); the array is written while the Shared lives (compare a5-10, Box).
 module Main;
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }

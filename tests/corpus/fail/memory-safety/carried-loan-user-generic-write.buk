@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 16:5
 // A generic Take argument stored in a generic Change list: at `T = Span[u8]` the list
 // carries the view's loan.
 module Main;

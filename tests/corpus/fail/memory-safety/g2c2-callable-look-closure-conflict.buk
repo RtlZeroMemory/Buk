@@ -1,8 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 18:5
 // Twin of tests/borrow-matrix/g2c2/callable-look-closure-conflict.buk.
 // G2c2 neighbour: a closure stores a Look callable parameter into a Change parameter capture; f then runs while s views a.
 module Main;

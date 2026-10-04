@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 19:9
-// expect-error: SEM202 @ 19:9
+// expect-error: SEM202 @ 18:9
 // H-10 inside a loop: each iteration's Apply result keeps `a` borrowed.
 // One conflict is reported twice today (H-22, DIAG-003).
 module Main;

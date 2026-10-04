@@ -1,7 +1,6 @@
 // corpus: fail
+// expect-error: SEM202 @ 33:5
 // expect-error: SEM202 @ 34:5
-// expect-error: SEM202 @ 35:5
-// expect-error: SEM202 @ 35:5
 // Two mutable spans of one array are distinct exclusive borrows; one struct
 // carrying both does not make them one authority.
 module Main;

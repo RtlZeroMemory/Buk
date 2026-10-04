@@ -1,10 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 16:5
 // A split half stored in a struct keeps the array borrowed (H-01); the tail is dead
 // before the write, so only the struct holds the loan.
 module Main;

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Runtime
-// expect-error: SEM202 @ 24:5
-// expect-error: SEM202 @ 24:5
+// expect-error: SEM202 @ 23:5
 // The result of an awaited call borrows its argument: writing the argument while
 // the awaited view is live conflicts, as it would without `await`.
 module Main;

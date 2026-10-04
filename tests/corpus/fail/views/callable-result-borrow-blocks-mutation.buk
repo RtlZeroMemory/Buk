@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 46:5
-// expect-error: SEM202 @ 46:5
+// expect-error: SEM202 @ 45:5
 // A callable contract without result relations is no independence proof: its
 // span result borrows the lent argument, so writing the argument while the span
 // is live is rejected.

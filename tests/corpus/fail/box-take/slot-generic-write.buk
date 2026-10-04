@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 18:5
 // Twin of tests/borrow-matrix/box-take/slot-generic-write.buk.
 // BOX-TAKE-PAYLOAD-001: An interface slot taking a Box[Span[u8]] and returning a Span reads the moved Box as a transfer source of what it holds (BA1); through a generic caller, writing the source while the result is live is SEM202.
 module Main;

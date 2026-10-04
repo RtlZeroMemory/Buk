@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 21:34
 // G11C: a later argument reads a while the exclusive subslice of it is live, as the let form excl-let-later-read is rejected (matrix twin tests/borrow-matrix/g11c/excl-later-read.buk).
 module Main;
 import Std.Kernel.{Option, Range};

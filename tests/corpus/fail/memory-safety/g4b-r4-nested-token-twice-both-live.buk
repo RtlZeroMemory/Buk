@@ -1,12 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 12:1
+// expect-error: SEM202 @ 12:1
+// expect-error: SEM202 @ 12:160
 // BA10: a write token bound out of a nested case payload of a holder's field is a reborrow of the held token (OD2b).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }

@@ -1,14 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 11:1
+// expect-error: SEM202 @ 11:1
+// expect-error: SEM202 @ 19:9
 // The view kept from the previous trip names the element that i names now.
 module Main;
 import Std.Kernel.{Option};

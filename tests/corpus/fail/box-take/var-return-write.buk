@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 18:5
 // Twin of tests/borrow-matrix/box-take/var-return-write.buk.
 // BOX-TAKE-PAYLOAD-001: A payload returned through a var binding keeps its parameter's loan in the caller; writing the source while the result is live is SEM202 (review F1).
 module Main;

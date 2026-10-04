@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 17:5
 // A callable type with a Take parameter reads it as a transfer source (EL1 with
 // BA1): the result of calling it keeps the argument's loan (the take route of H-10).
 module Main;

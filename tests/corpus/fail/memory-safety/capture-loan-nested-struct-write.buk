@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 14:5
 // A closure two struct levels deep keeps its Look capture borrowed until the outer
 // struct's last use.
 module Main;

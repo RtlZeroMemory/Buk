@@ -1,8 +1,5 @@
 // corpus: fail
-// expect-error: SEM202 @ 35:12
-// expect-error: SEM202 @ 35:12
-// expect-error: SEM202 @ 35:12
-// expect-error: SEM202 @ 35:12
+// expect-error: SEM202 @ 32:12
 // Two views evaluated in one struct literal are two exclusive borrows, although
 // they are written alike; only copies of one evaluated borrow share authority.
 module Main;

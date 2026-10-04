@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 31:5
-// expect-error: SEM202 @ 31:5
+// expect-error: SEM202 @ 30:5
 // A carrier reassigned from a view derived from itself still borrows its source.
 // The second SEM202 is the known duplicate report (DIAG-003 item 23).
 module Main;

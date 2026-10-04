@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 16:5
 // Respelling of H-10 through a concrete wrapper: G's own summary must carry the borrow
 // Apply's application keeps, or G's callers read its result as independent.
 // One conflict is reported twice today (H-22, DIAG-003).

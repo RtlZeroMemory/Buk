@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM202 @ 28:9
-// expect-error: SEM202 @ 28:9
+// expect-error: SEM202 @ 27:9
 // RR-12: a child Look-captures the array; the child holds its shared loan until Scope
 // joins it, so the body may not write the array before the join.
 // G12: respelled. The child used to take a capturing closure built in the Scope body; that

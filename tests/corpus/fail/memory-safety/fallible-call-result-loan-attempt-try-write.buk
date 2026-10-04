@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 20:5
-// expect-error: SEM202 @ 20:5
+// expect-error: SEM202 @ 19:5
 // A view returned by a fallible call, materialized by `attempt` and re-entered by
 // `try`, still borrows the argument: writing the argument while it is live conflicts.
 module Main;

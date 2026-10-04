@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Thread
-// expect-error: SEM202 @ 19:19
-// expect-error: SEM202 @ 19:19
+// expect-error: SEM202 @ 18:19
 // R2b review s03: a child reads the array; the scope body writes it on a path that then
 // returns early. The child's shared loan lasts until the join on every path.
 module Main;

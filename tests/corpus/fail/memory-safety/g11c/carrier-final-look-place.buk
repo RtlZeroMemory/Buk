@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 36:12
 // G11C: a Look of a as the final operand meets the taken carrier holding the exclusive subslice of a (matrix twin tests/borrow-matrix/g11c/carrier-final-look-place.buk).
 module Main;
 import Std.Kernel.{Option, Range};

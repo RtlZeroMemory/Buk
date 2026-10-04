@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 23:5
-// expect-error: SEM202 @ 23:5
+// expect-error: SEM202 @ 22:5
 // The callee moves a local list holding its Take view into its Change parameter
 // through a retaining call: the caller's list keeps `a` borrowed.
 module Main;

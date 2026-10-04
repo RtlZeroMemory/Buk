@@ -1,8 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 18:5
 // Twin of tests/borrow-matrix/g2c2/callable-change-payload-conflict.buk.
 // G2c2 consumer (aggregate result): a Change parameter's callable returned inside a struct keeps borrowing g.
 module Main;

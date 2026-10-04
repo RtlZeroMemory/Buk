@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 17:5
 // H-15: the element write makes the closure's capture of `a` Change, which
 // conflicts with the live shared view `v`.
 // The second SEM202 (the call of `w` changes `a` while `w` holds it) also

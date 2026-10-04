@@ -1,11 +1,8 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 22:1
+// expect-error: SEM202 @ 22:162
+// expect-error: SEM202 @ 22:222
 // A struct that owns an OwnedArray moves into a union payload under a live span of the array:
 // the payload is no owner creation, so the move reaches the stable backing (review finding F1).
 module Main;

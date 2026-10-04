@@ -155,6 +155,25 @@ type BindingHirTests() =
             Assert.Equal(Some(TextRange.create (source.IndexOf " C" + 1 + "module Main; ".Length) 1), diagnostic.Range)
         | Ok _ -> failwith "a declaration named C was admitted"
 
+    // G7 RR-30: SEM149 names the storage owner's type and advises a spelling the compiler admits.
+    [<Theory; Trait("Category", "Semantics")>]
+    [<InlineData("var box = Box[i32].Create(42); let other = box;",
+                 "binding a 'Box[i32]' from a local would make a second owner of its storage: keep using the original local, or pass it on with `take` as a call argument")>]
+    [<InlineData("Box[i32].Create(42);",
+                 "result of type 'Box[i32]' owns storage and cannot be discarded: bind it with an owning `let` in the function's top-level scope")>]
+    member _.``SEM149 names the storage owner and an admitted spelling``(statements: string, message: string) =
+        match
+            $"module Main; func Run(in storage: Allocator): i32 fails AllocError {{ {statements} return 1; }} export func Main(in storage: Allocator): i32 {{ return Run() catch {{ _ => 1, }}; }}"
+            |> Helpers.parse
+            |> Binding.bindModule (Helpers.semanticContext ())
+        with
+        | Error diagnostics ->
+            let diagnostic =
+                Assert.Single(diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM149"))
+
+            Assert.Equal(message, diagnostic.Message)
+        | Ok _ -> failwith "a storage owner without an owning binding was admitted"
+
     [<Theory; Trait("Category", "Semantics")>]
     [<InlineData("module C;")>]
     [<InlineData("module C.Tools;")>]

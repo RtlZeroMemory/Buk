@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 14:5
 // Twin of tests/borrow-matrix/box-take/generic-span-write.buk.
 // BOX-TAKE-PAYLOAD-001: A generic Unwrap[T](take b: Box[T]): T instantiated at Span[u8] carries the payload's source loan into its result (a moved Box is a transfer source of what it holds, BA1); writing the source while the result is live is SEM202 (review F2: was an internal MIR061).
 module Main;

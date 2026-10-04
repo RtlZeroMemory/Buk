@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 14:5
 // A closure bound to a local and then moved into a struct keeps its Look capture
 // borrowed through the struct.
 module Main;

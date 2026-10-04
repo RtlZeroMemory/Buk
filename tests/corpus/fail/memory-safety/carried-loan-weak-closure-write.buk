@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 16:5
 // A Weak claim can be upgraded to the closure it names, so it carries the closure's
 // capture loan like the Shared claim it came from.
 module Main;

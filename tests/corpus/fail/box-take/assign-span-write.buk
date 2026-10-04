@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 16:5
-// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 15:5
 // Twin of tests/borrow-matrix/box-take/assign-span-write.buk.
 // BOX-TAKE-PAYLOAD-001: Assigning the IntoInner result to a mutable local keeps the payload's source loan; writing the source while it is live is SEM202 (review F1).
 module Main;

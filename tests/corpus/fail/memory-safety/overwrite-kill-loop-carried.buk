@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 38:5
-// expect-error: SEM202 @ 38:5
+// expect-error: SEM202 @ 37:5
 // A copy made in a loop before the overwrite keeps the old loan across the backedge.
 // The second SEM202 is the known duplicate report (DIAG-003 item 23).
 module Main;

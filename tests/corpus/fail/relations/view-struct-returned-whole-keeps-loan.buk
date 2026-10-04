@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 15:5
 // Twin of the view struct returned whole: the source array stays loaned while the
 // result is live.
 module Main;

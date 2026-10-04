@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 13:5
 // A closure moved into a Box keeps its capture loan: the Box carries it, so the
 // write to `a` while the Box lives is rejected (CARRIED-LOAN-CONTAINERS-001 item 1).
 module Main;

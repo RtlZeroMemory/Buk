@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 16:5
-// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 15:5
 // A Copy view passed to a Take parameter without take stays usable, and both copies
 // keep the view's loan: the result conflicts with a later write (BA1).
 module Main;

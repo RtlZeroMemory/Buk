@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 21:5
-// expect-error: SEM202 @ 21:5
+// expect-error: SEM202 @ 20:5
 // A var that a closure writes by Change keeps the loan of the capture the closure
 // stores into it (wrong code, exit 7, before RELATION-ICE-001).
 module Main;

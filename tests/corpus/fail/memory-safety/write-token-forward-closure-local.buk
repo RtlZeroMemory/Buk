@@ -1,8 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
+// expect-error: SEM202 @ 15:5
 // expect-error: SEM202 @ 16:5
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
 // The call of f also writes m through f's own exclusive capture (the pinned duplicate of capture-demand-closure-element-write-live-view).
 // WRITE-TOKEN-FORWARD-001 Item 2 respelling: a scoped closure local called directly.
 module Main;

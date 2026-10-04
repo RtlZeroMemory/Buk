@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 23:5
-// expect-error: SEM202 @ 23:5
+// expect-error: SEM202 @ 22:5
 // A `change self` method that stores its Take view in a field: MIR infers the
 // retention from the body, so the caller's `h` carries the view's loan and the
 // write while `h` lives is rejected (today the callee is rejected with SEM351).

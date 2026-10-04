@@ -1,8 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
+// expect-error: SEM202 @ 14:5
 // expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 16:5
-// expect-error: SEM202 @ 16:5
 // Mirror of tests/borrow-matrix/g6b/vt04-two-field-spans-rejected.buk (G6B).
 // FR-13 neighbour: two live MutableSpans of the same field are exclusive conflicts.
 module Main;

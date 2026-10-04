@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 16:5
-// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 15:5
 // A struct literal holding a closure, added to a list: the list carries the capture loan.
 module Main;
 import Std.Kernel.{Rejected};

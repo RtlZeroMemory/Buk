@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 14:5
 // A live GetDisjointMut view keeps its source array borrowed.
 module Main;
 struct Cell { Value: i32; }

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 23:34
 // G11C: the callee is generic (matrix twin tests/borrow-matrix/g11c/excl-generic-callee-change.buk).
 module Main;
 import Std.Kernel.{Option, Range};

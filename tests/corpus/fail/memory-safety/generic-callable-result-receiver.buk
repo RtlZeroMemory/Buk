@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 16:5
 // H-10 through a generic method with a receiver: the application's contract counts
 // the receiver first.
 // One conflict is reported twice today (H-22, DIAG-003).

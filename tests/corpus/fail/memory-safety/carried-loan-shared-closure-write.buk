@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 13:5
-// expect-error: SEM202 @ 13:5
+// expect-error: SEM202 @ 12:5
 // A closure moved into a Shared payload keeps its capture loan while the claim lives.
 module Main;
 import Std.Kernel.{Rejected};

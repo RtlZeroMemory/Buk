@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 12:127
 // Twin of tests/borrow-matrix/g2c3/result-relation-param-conflict.buk.
 // G2c3 boundary: Carry retains src's referent in out through a callee-returned view, so writing b while o still reads it conflicts at the caller.
 module Main;

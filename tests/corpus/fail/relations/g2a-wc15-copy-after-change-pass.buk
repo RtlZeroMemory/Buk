@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 17:5
 // Twin of tests/borrow-matrix/g2a/wc15-copy-after-change-pass.buk.
 // B3: a whole copy of the permuted local keeps its in-place source unnarrowed. Exit 7 if accepted.
 module Main;

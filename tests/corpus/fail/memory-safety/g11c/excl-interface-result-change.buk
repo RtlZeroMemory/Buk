@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 37:51
 // G11C: the exclusive subslice passes through an interface method's result and meets a later argument that changes a (matrix twin tests/borrow-matrix/g11c/excl-interface-result-change.buk).
 module Main;
 import Std.Kernel.{Option, Range};

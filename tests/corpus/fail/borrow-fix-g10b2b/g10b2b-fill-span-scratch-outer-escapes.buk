@@ -1,7 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 12:5
 // (G10B2B: the second SEM202 at the same position is the duplicated report G7 removes)
 // Mirror of tests/borrow-matrix/g10b2b/g10b2b-fill-span-scratch-outer-escapes.buk.
 module Main;

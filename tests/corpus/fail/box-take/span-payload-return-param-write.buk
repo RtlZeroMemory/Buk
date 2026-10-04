@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 17:5
 // Twin of tests/borrow-matrix/box-take/span-payload-return-param-write.buk.
 // BOX-TAKE-PAYLOAD-001: A Span payload returned straight from IntoInner of a local Box keeps the Look borrow of the caller's source; writing the source while the result is live is SEM202.
 module Main;

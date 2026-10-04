@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 16:5
-// expect-error: SEM202 @ 16:5
-// expect-error: SEM202 @ 16:5
+// expect-error: SEM202 @ 14:5
 // The transferred view beside an unrelated borrowed argument keeps its loan: a write
 // to its array while the result lives conflicts.
 module Main;

@@ -1,9 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 18:18
 // RR-07 respelling: the callee lends its Look parameter; a later argument calls a closure that writes the kept place.
 module Main;
 import Std.Kernel.{Range};

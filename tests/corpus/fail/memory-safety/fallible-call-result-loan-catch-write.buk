@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 18:5
-// expect-error: SEM202 @ 18:5
+// expect-error: SEM202 @ 17:5
 // A view returned by a fallible call through `catch` still borrows the argument.
 module Main;
 struct Buffer { Bytes: [u8; 8]; }

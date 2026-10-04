@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 16:5
 // H-10 (GENERIC-CALLABLE-RESULT-001's reproduction): the result of a callable whose
 // result type is a type parameter is a missing fact, not independence, so Apply's
 // result keeps the span of `a` borrowed and the write conflicts.

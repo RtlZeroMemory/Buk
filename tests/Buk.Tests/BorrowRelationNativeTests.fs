@@ -370,6 +370,32 @@ type BorrowRelationNativeTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
+    // G7 DQ-01/DQ-03: one SEM202 per source conflict, naming the live view the user must end
+    // (not a loan the conflicting operation issues on its own place), worded by the access.
+    [<Theory; Trait("Category", "BorrowCore")>]
+    [<InlineData("let p = a.AsSpan(); a[0] = 7; if p.Count() == 4 { return 42; } return 1;",
+                 "'a' is changed here while 'p', which borrows from it, is still live")>]
+    [<InlineData("let m = a.AsMutableSpan(); let x = a[0]; if m.Count() == 4 { return x; } return 1;",
+                 "'a' is read here while 'm', which borrows from it, is still live")>]
+    [<InlineData("let p = a.AsSpan(); let q = b.AsSpan(); a[0] = 7; b[0] = 7; if p.Count() + q.Count() == 8 { return 42; } return 1;",
+                 "'a' is changed here while 'p', which borrows from it, is still live|'b' is changed here while 'q', which borrows from it, is still live")>]
+    member _.``each source borrow conflict is one SEM202 naming its live view``(statements: string, expected: string) =
+        let root =
+            Helpers.tempKernelSourcePackage
+                $"module Main; export func Main(): i32 {{ var a: [i32; 4] = [1; 4]; var b: [i32; 4] = [1; 4]; {statements} }}"
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            let messages =
+                diagnostics
+                |> List.filter (fun diagnostic -> diagnostic.Id = "SEM202")
+                |> List.map _.Message
+                |> List.sort
+
+            Assert.Equal<string list>(expected.Split('|') |> List.ofArray, messages)
+        | Error problem -> failwith $"borrow conflict was not source-linked: {problem}"
+        | Ok _ -> failwith "a borrow conflict was admitted"
+
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``generic interface specialization applies exclusive ItemRelation``() =
         let prefix =

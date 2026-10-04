@@ -1,10 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 19:5
-// expect-error: SEM202 @ 19:5
+// expect-error: SEM202 @ 15:5
 // A SplitAtMut half passed through a generic Take identity keeps its source
 // borrowed (the generic cell of SPLIT-SOURCE-WRITE-001, H-01 with H-04; it exited 7).
 module Main;

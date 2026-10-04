@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 13:5
 // A generic Take identity of a shared view keeps its loan (BA1, H-14; it stopped
 // with MIR027).
 module Main;

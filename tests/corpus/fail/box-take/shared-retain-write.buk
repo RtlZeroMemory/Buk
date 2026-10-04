@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 14:5
 // Twin of tests/borrow-matrix/box-take/shared-retain-write.buk.
 // BOX-TAKE-PAYLOAD-001: A retained Shared claim keeps its payload's source loan (the loan recovery follows a payload-preserving operation's operand, BA1); writing the source while the claim is live is SEM202. Main ran it and read the written source (exit 7).
 module Main;

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 21:5
-// expect-error: SEM202 @ 21:5
+// expect-error: SEM202 @ 20:5
 // A user `change self` method storing its Take view: the receiver retains it.
 module Main;
 import Std.Kernel.{Rejected};

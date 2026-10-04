@@ -1,11 +1,7 @@
 // corpus: fail
-// expect-error: SEM202 @ 43:5
-// expect-error: SEM202 @ 44:5
-// expect-error: SEM202 @ 44:5
-// expect-error: SEM202 @ 44:33
-// expect-error: SEM202 @ 44:33
-// expect-error: SEM202 @ 44:33
-// expect-error: SEM202 @ 44:33
+// expect-error: SEM202 @ 39:5
+// expect-error: SEM202 @ 40:5
+// expect-error: SEM202 @ 40:33
 // Two separate exclusive borrows of one owner are distinct authorities, even
 // when one struct carries both.
 module Main;

@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 15:5
 // A generic template pins only a backing for a result path whose type is its type
 // parameter; the completed application borrows the span, so writing its source while
 // the result is used later conflicts.

@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 16:78
-// expect-error: SEM202 @ 16:78
+// expect-error: SEM202 @ 15:78
 // (G2B3: the second SEM202 at the same position is the duplicated report G7 removes)
 // Mirror of tests/borrow-matrix/g2b3/getter-result-field-write-while-held.buk.
 // Invalid twin of getter-result-field: the returned field borrows the argument; writing it while the result lives conflicts.

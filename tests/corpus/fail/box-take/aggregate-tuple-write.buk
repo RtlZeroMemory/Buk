@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 13:5
 // Twin of tests/borrow-matrix/box-take/aggregate-tuple-write.buk.
 // BOX-TAKE-PAYLOAD-001: A tuple built from the IntoInner result carries the payload's source loan; writing the source while the tuple is live is SEM202.
 module Main;

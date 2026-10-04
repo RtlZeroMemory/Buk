@@ -1,11 +1,7 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 21:5
+// expect-error: SEM202 @ 22:24
 // RR-07 respelling: the later argument writes the reserved place through a method whose Change receiver holds the alias token.
 module Main;
 struct Holder

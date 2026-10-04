@@ -1,8 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 12:5
 // A view created inline in a Take argument and returned by a relation-less callee
 // keeps its loan (BA1 transfer source, H-04; it exited 7).
 module Main;

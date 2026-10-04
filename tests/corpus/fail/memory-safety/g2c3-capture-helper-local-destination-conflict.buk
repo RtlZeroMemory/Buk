@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 19:5
 // Twin of tests/borrow-matrix/g2c3/capture-helper-local-destination-conflict.buk.
 // G2c3 boundary: the closure stores a view of b through a retaining callee into the creator's local o; writing b while o is still read conflicts.
 module Main;

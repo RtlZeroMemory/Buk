@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 26:33
 // An alias chain of a split half keeps the owner borrowed across a loop's read (H-01 matrix).
 // The tail is dead before the access, so only the carrier under test holds the loan.
 module Main;

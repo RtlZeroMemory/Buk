@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 16:5
 // A user function whose body stores its Take view in its Change list: MIR infers
 // the retention, so the caller's list carries the view's loan.
 module Main;

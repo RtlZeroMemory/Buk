@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 13:5
 // A call returning a List of callables can hold the closure it received, so the list
 // carries the closure's capture loan (BA2: through containers and calls).
 module Main;

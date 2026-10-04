@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 24:5
 // Assigning the whole owner while a split half lives is rejected (H-01 matrix).
 // The tail is dead before the access, so only the carrier under test holds the loan.
 module Main;

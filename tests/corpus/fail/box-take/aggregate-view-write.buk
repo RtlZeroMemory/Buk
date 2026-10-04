@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 15:5
-// expect-error: SEM202 @ 15:5
+// expect-error: SEM202 @ 14:5
 // Twin of tests/borrow-matrix/box-take/aggregate-view-write.buk.
 // BOX-TAKE-PAYLOAD-001: A view struct built in a var binding from the IntoInner result carries the payload's source loan; writing the source while it is live is SEM202.
 module Main;

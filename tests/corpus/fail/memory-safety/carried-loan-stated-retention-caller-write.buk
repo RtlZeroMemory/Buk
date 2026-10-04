@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 17:5
-// expect-error: SEM202 @ 17:5
+// expect-error: SEM202 @ 16:5
 // A stated `backed_by(l, s)` on a plain function retains at the caller.
 module Main;
 import Std.Kernel.{Rejected};

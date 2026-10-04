@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM202 @ 14:5
-// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 13:5
 // Twin of tests/borrow-matrix/box-take/var-span-write.buk.
 // BOX-TAKE-PAYLOAD-001: A var binding of the IntoInner result keeps the Span payload's source loan; writing the source while it is live is SEM202 (review F1).
 module Main;

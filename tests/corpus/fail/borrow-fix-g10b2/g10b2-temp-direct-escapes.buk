@@ -1,7 +1,6 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202
-// expect-error: SEM202
+// expect-error: SEM202 @ 15:5
 // Mirror of tests/borrow-matrix/g10b2/g10b2-temp-direct-escapes.buk.
 // G10B2: a scratch-allocated call result passed by Take to a helper that retains it into an
 // outer List; reading the List after the block would read freed scratch storage.

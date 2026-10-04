@@ -1,7 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM202 @ 13:5
-// expect-error: SEM202 @ 13:5
+// expect-error: SEM202 @ 12:5
 // A closure stored in a fixed-array literal keeps its Look capture borrowed until
 // the array's last use (BA2: capture loans follow the closure through aggregates).
 module Main;

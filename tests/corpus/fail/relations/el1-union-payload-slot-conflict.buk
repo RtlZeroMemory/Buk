@@ -1,6 +1,5 @@
 // corpus: fail
-// expect-error: SEM202 @ 21:5
-// expect-error: SEM202 @ 21:5
+// expect-error: SEM202 @ 20:5
 // EL1 per sum payload: the payload of an unannotated slot's union result is
 // shared from self or other, so changing other while the payload lives is
 // rejected.
