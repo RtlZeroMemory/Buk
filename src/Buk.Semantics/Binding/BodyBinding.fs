@@ -3099,10 +3099,17 @@ module internal BodyBinding =
                                         | Some problem -> Error problem
                                         | None -> Ok pattern)
                                 |> Result.map (fun pattern ->
-                                    if borrowedSubject then
-                                        bodyState.Locals.Values
-                                        |> Seq.filter (fun binding -> not (previousLocalIds.Contains binding.Id))
-                                        |> Seq.iter (fun binding -> binding.Borrowed <- true)
+                                    // A write token bound out of a field path that the
+                                    // pattern does not take is a reborrow of the held token
+                                    // (OD2b, BA10): the binding is borrowed, as under a
+                                    // lent root, so moving it out is SEM207 here, not MIR032.
+                                    let heldTokenSubject = not moved && (fieldPathRoot subjectSyntax).IsSome
+
+                                    bodyState.Locals.Values
+                                    |> Seq.filter (fun binding -> not (previousLocalIds.Contains binding.Id))
+                                    |> Seq.filter (fun binding ->
+                                        borrowedSubject || (heldTokenSubject && isWriteToken binding.Type))
+                                    |> Seq.iter (fun binding -> binding.Borrowed <- true)
 
                                     registerFieldAliases exclusive pattern
 

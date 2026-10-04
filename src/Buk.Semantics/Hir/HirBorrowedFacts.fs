@@ -113,6 +113,24 @@ module HirBorrowedFacts =
 
         let localStores = stores body.Statements
 
+        // The write-token locals, by the type of their uses (a pattern binding carries none).
+        let tokenLocals =
+            expressions
+            |> List.filter (fun expression ->
+                expression.Kind.IsHirLocal
+                && HirTypeDefinition.writeToken typeDefinitions expression.Type)
+            |> List.choose subjectRoot
+            |> Set.ofList
+
+        // A write token bound out of a field path that the pattern does not take is a
+        // reborrow of the held token (OD2b, BA10), whatever its root: MIR lends it as a
+        // held write token (MirFacts.lendsHeldWriteToken), so `let y = x` is its alias.
+        let heldTokenLocals (subject: HirExpression) pattern =
+            if subject.Kind.IsHirField && (subjectRoot subject).IsSome then
+                patternLocals pattern |> Set.ofList |> Set.intersect tokenLocals
+            else
+                Set.empty
+
         let mutable borrowed = Set.union direct changeRoots
         let mutable changed = true
 
@@ -144,6 +162,11 @@ module HirBorrowedFacts =
                        |> Option.exists (fun root -> borrowed.Contains root || changeRoots.Contains root)
                     ->
                     arms |> List.collect (fun arm -> patternLocals arm.Pattern) |> Set.ofList |> add
+                // Every other subject still lends its held write tokens (the arms above
+                // already lend every binding).
+                | HirIs(subject, _, pattern, _, _) -> add (heldTokenLocals subject pattern)
+                | HirMatch(subject, _, arms, _) ->
+                    arms |> List.map (fun arm -> heldTokenLocals subject arm.Pattern) |> Set.unionMany |> add
                 | _ -> ()
 
             for local, value in localStores do
