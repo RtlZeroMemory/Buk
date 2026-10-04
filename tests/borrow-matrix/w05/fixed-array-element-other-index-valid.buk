@@ -1,0 +1,10 @@
+// expect-verdict: accept 49
+// known-failure: false-rejection SEM202 the whole-holder reborrow of `var s = h` sits on the whole field `h.A`, not per element, so the element view `s.A[0]` keeps it live and `h.A[1]` conflicts; the base accepted this order but already rejected the swapped order `W2(h.A[1], s.A[0])` (one verdict per spelling, BA9). Follow-up: per-element held-token reborrows in BorrowIssue.
+// W05 (review (a) F1, review (b) F1): distinct constant elements of one fixed-array token field through a whole-holder alias.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+func W2(x: MutableSpan[u8], y: MutableSpan[u8]): i32 { W(x); return R(y); }
+struct A2 { A: [MutableSpan[u8]; 2]; }
+func F(change h: A2): i32 { var s = h; return W2(s.A[0], h.A[1]); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var c: [u8; 4] = [42; 4]; var h = A2 { A: [a.AsMutableSpan(), c.AsMutableSpan()] }; return F(change h) + i32.From(a[0]); }

@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM019
+// W05 boundary: a checked element read `s.A[0]` is a View of the element, so storing it in an aggregate field of the token type is a type error (base and after); no aggregate can carry the token out of the element read.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+struct AH { A: [MutableSpan[u8]; 1]; }
+struct P { X: MutableSpan[u8]; }
+func F(change h: AH): i32 { var s = h; let p = P { X: s.A[0] }; W(h.A[0]); return R(p.X); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = AH { A: [a.AsMutableSpan()] }; return F(change h) + i32.From(a[0]); }

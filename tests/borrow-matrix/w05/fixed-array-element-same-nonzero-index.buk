@@ -1,0 +1,9 @@
+// expect-verdict: reject SEM202
+// W05 (review (b) F2): the same non-zero element `W2(s.A[1], h.A[1])` through a whole-holder alias passes one token twice and is rejected (base: wrong code, exit 49).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+func W2(x: MutableSpan[u8], y: MutableSpan[u8]): i32 { W(x); return R(y); }
+struct A2 { A: [MutableSpan[u8]; 2]; }
+func F(change h: A2): i32 { var s = h; return W2(s.A[1], h.A[1]); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var c: [u8; 4] = [42; 4]; var h = A2 { A: [a.AsMutableSpan(), c.AsMutableSpan()] }; return F(change h) + i32.From(a[0]); }

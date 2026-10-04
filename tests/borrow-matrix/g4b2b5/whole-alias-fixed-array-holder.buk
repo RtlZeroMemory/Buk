@@ -1,6 +1,6 @@
-// expect-verdict: reject SEM125
-// known-failure: wrong-code <none> WRONG CODE on base: the whole-holder reborrow of a fixed-array token field (`var s = h` with `A: [MutableSpan[u8]; 1]`) is issued, but the element read `s.A[0]` through a checked index does not carry it to the call, so `W2(s.A[0], h.A[0])` passes one token twice (runs 14; the swapped argument order is rejected). Follow-up.
+// expect-verdict: reject SEM202
 // G4B2B5 (review (a) w05): a holder copied whole lends its fixed-array tokens.
+// W05: the checked element read `s.A[0]` keeps the reborrow of `h.A` live to the call (BorrowAccesses.useCarriers), so `W2(s.A[0], h.A[0])` cannot pass one token twice (base: wrong code, exit 14).
 module Main;
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }

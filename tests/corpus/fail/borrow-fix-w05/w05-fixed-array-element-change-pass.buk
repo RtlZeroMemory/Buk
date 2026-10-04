@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM202 @ 11:40
+// expect-error: SEM202 @ 11:67
+// Mirror of tests/borrow-matrix/w05/fixed-array-element-change-pass.buk.
+// W05: a Change pass of the element `change s.A[0]` of a whole-holder alias with `h.A[0]` is rejected (base: wrong code).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+func Mut2(change x: MutableSpan[u8], y: MutableSpan[u8]): i32 { W(x); return R(y); }
+struct AH { A: [MutableSpan[u8]; 1]; }
+func F(change h: AH): i32 { var s = h; return Mut2(change s.A[0], h.A[0]); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = AH { A: [a.AsMutableSpan()] }; return F(change h) + i32.From(a[0]); }

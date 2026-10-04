@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM202 @ 11:80
+// expect-error: SEM202 @ 11:95
+// Mirror of tests/borrow-matrix/w05/fixed-array-element-loop-redeclared.buk.
+// W05: an alias redeclared in each iteration passes one token twice through `W2(s.A[0], h.A[0])` and is rejected (base: wrong code).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+func W2(x: MutableSpan[u8], y: MutableSpan[u8]): i32 { W(x); return R(y); }
+struct AH { A: [MutableSpan[u8]; 1]; }
+func F(change h: AH): i32 { var r = 0; var i = 0; while i < 2 { var s = h; r = r + W2(s.A[0], h.A[0]); i = i + 1; } return r; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = AH { A: [a.AsMutableSpan()] }; return F(change h) + i32.From(a[0]); }

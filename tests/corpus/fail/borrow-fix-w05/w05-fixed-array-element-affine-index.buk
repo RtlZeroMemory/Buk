@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM202 @ 11:50
+// expect-error: SEM202 @ 11:68
+// Mirror of tests/borrow-matrix/w05/fixed-array-element-affine-index.buk.
+// W05: an element read at a parameter index `s.A[i]` of a whole-holder alias carries the reborrow of `h.A` (base: wrong code).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+func W2(x: MutableSpan[u8], y: MutableSpan[u8]): i32 { W(x); return R(y); }
+struct AH { A: [MutableSpan[u8]; 1]; }
+func F(change h: AH, i: usize): i32 { var s = h; return W2(s.A[i], h.A[0]); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = AH { A: [a.AsMutableSpan()] }; return F(change h, 0) + i32.From(a[0]); }

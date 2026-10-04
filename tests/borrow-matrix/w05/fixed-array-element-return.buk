@@ -1,0 +1,8 @@
+// expect-verdict: reject SEM019
+// W05 boundary: a checked element read `s.A[0]` is a View of the element, so returning it as the token itself is a type error (base and after); only a call argument reads the token out of it.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+struct AH { A: [MutableSpan[u8]; 1]; }
+func G(change h: AH): MutableSpan[u8] { var s = h; let e = s.A[0]; W(h.A[0]); return e; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = AH { A: [a.AsMutableSpan()] }; let r = R(G(change h)); return r + i32.From(a[0]); }

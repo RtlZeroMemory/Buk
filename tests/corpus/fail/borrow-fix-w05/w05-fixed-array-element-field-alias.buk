@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM202 @ 11:42
+// expect-error: SEM202 @ 11:58
+// Mirror of tests/borrow-matrix/w05/fixed-array-element-field-alias.buk.
+// W05: a held-token reborrow of the array field (`var x = h.A`) keeps its element view `x[0]` live to the call (base: wrong code).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+func W2(x: MutableSpan[u8], y: MutableSpan[u8]): i32 { W(x); return R(y); }
+struct AH { A: [MutableSpan[u8]; 1]; }
+func F(change h: AH): i32 { var x = h.A; return W2(x[0], h.A[0]); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = AH { A: [a.AsMutableSpan()] }; return F(change h) + i32.From(a[0]); }

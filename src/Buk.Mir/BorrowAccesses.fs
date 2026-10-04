@@ -304,9 +304,20 @@ module internal BorrowAccesses =
     let private carriesLifetime kind =
         kind = SharedLoan || kind = ExclusiveLoan || kind = BackingLoan
 
+    // The places whose uses keep a loan live: its carriers, and the carriers of every
+    // loan later issued on a place one of them holds (a view derived from the carrier).
+    // A carrier guard is held by its carrier alone, except a held-token reborrow
+    // (OD2b): a view of the carrier's token place (the checked element `s.A[0]` of a
+    // whole-holder alias) reaches the same token, so its uses keep the reborrow live.
     let private useCarriers (accessPass: AccessPass) (issue: LoanIssue) carriers =
         let issues = accessPass.State.Issues
         let carrierGuardIds = accessPass.State.CarrierGuardIds
+        let heldTokenLoans = accessPass.State.HeldTokenLoans
+
+        let derivedUsesCarry (parent: LoanIssue) =
+            not (carrierGuardIds.Contains parent.Loan)
+            || heldTokenLoans.Contains parent.Loan
+
         let visited = HashSet<LoanId>()
         let pending = Stack<_>()
         let result = ResizeArray<Place>()
@@ -318,7 +329,7 @@ module internal BorrowAccesses =
             if visited.Add parent.Loan then
                 result.AddRange carriers
 
-                if carriesLifetime parent.Kind && not (carrierGuardIds.Contains parent.Loan) then
+                if carriesLifetime parent.Kind && derivedUsesCarry parent then
                     for child, childCarriers in issues do
                         if
                             carriesLifetime child.Kind

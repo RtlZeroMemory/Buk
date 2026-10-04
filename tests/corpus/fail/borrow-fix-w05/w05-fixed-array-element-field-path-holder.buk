@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM202 @ 12:42
+// expect-error: SEM202 @ 12:60
+// Mirror of tests/borrow-matrix/w05/fixed-array-element-field-path-holder.buk.
+// W05: a holder read in place through a field path (`var s = o.In`) lends its fixed-array tokens to the element read (base: wrong code).
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+func W2(x: MutableSpan[u8], y: MutableSpan[u8]): i32 { W(x); return R(y); }
+struct AH { A: [MutableSpan[u8]; 1]; }
+struct O { In: AH; K: i32; }
+func F(change o: O): i32 { var s = o.In; return W2(s.A[0], o.In.A[0]); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var o = O { In: AH { A: [a.AsMutableSpan()] }, K: 0 }; return F(change o) + i32.From(a[0]); }

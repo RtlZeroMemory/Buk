@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 91
+// Mirror of tests/borrow-matrix/w05/fixed-array-element-loop-valid.buk.
+// W05 valid neighbour: element reads `R(s.A[0])` of a whole-holder alias in a loop, then a write through `h.A[0]` after the alias is dead, stay accepted.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+func R(s: MutableSpan[u8]): i32 { var r = 0; unsafe "index 0 is within the span" { r = i32.From(s.AsPointer().Offset(0).Read()); } return r; }
+struct AH { A: [MutableSpan[u8]; 1]; }
+func F(change h: AH): i32 { var s = h; var r = 0; var i = 0; while i < 2 { r = r + R(s.A[0]); i = i + 1; } W(h.A[0]); return r; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = AH { A: [a.AsMutableSpan()] }; return F(change h) + i32.From(a[0]); }
