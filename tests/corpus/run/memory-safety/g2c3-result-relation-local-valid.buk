@@ -1,0 +1,11 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g2c3/result-relation-local-valid.buk.
+// G2c3 valid neighbour: a callee-returned view of a local stored into a local and read in the same frame.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Slice(s: Span[u8]): Span[u8] { return s[0..1]; }
+export func Main(): i32 { var local: [u8; 4] = [42; 4]; let lv = local.AsSpan(); var o = lv; o = Slice(lv); return Head(o); }

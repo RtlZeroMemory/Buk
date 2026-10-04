@@ -924,7 +924,6 @@ module internal BorrowForwarding =
         let place = place typeDefinitions
         let issues = context.State.Issues
         let carrierGuardIds = context.State.CarrierGuardIds
-        let retentions = context.Retentions
         let closureCaptures = context.ClosureCaptures
         let retainedSource = retainedSource check
         let viewPlace = viewPlace context
@@ -1045,25 +1044,59 @@ module internal BorrowForwarding =
                            && carriers
                               |> Seq.exists (fun carrier -> carries carrier source || carries source carrier)))
 
-        let storesRetainedValue () =
-            storedPlaces false
-            |> List.map _.Root
-            |> List.distinct
-            |> List.filter (fun local -> not (writableParameter local) && not (Set.contains local visited))
-            |> List.exists (fun local ->
-                retentions
-                |> List.filter (fun retention -> retention.Target.Root = local)
-                |> List.distinctBy (fun retention -> retention.Point, retention.Value)
-                |> List.exists (fun retention ->
-                    unretained check (Set.add local visited) target retention.Point retention.Value))
-
         (writable && storesIncomingBorrow)
         || storesDirectBorrow
         || storesCarriedLoan
         || (writable && storesCapture)
         || (writable && storesIncomingCallable check capturedTogether target pointId value)
-        || (writable && storesRetainedValue ())
+        || (writable && storesRetainedValue check visited target (storedPlaces false))
+        || (writable
+            && storesBorrowedResult check visited capturedTogether target pointId value)
         || (writable && storesLocalAllocation)
+
+    // A local that received retentions stands for the values retained into it: each is
+    // checked as stored here in turn.
+    and private storesRetainedValue (check: RetentionCheck) visited target (storedPlaces: Place list) =
+        let writableParameter = writableParameter check.Context
+
+        storedPlaces
+        |> List.map _.Root
+        |> List.distinct
+        |> List.filter (fun local -> not (writableParameter local) && not (Set.contains local visited))
+        |> List.exists (fun local ->
+            check.Context.Retentions
+            |> List.filter (fun retention -> retention.Target.Root = local)
+            |> List.distinctBy (fun retention -> retention.Point, retention.Value)
+            |> List.exists (fun retention ->
+                unretained check (Set.add local visited) target retention.Point retention.Value))
+
+    // A borrowing call's result stored here keeps what the call borrows (G2c3), as the
+    // same result held in a local and stored from there does (storesCarriedLoan): a view
+    // argument's referent is checked as a stored value; an owner argument's storage is
+    // a view of it (storesDirectBorrow), an escape unless it is the target's own or a
+    // capture of the same closure (whose creator names it).
+    and private storesBorrowedResult (check: RetentionCheck) visited capturedTogether target pointId value =
+        let context = check.Context
+        let place = place context.Origins.Boundary.Calls.Definitions
+
+        // A backed result is a transfer or an allocation's backing: the recovery follows
+        // the first, storesLocalAllocation checks the second.
+        match resolvedCall context.Origins value with
+        | Some(signature, _, relations, _, arguments) ->
+            RelationDescriptor.lending signature relations
+            |> RelationDescriptor.relations
+            |> List.collect (function
+                | SharedBorrow({ Root = ResultRoot }, sources)
+                | ExclusiveBorrow({ Root = ResultRoot }, sources) -> sources
+                | _ -> [])
+            |> List.choose (fun source -> BoundarySignature.item signature.HasReceiver source arguments)
+            |> List.exists (fun argument ->
+                if canCarryBorrow context.Recovery Set.empty argument.Type then
+                    unretained check visited target pointId argument
+                else
+                    place [] argument
+                    |> Option.exists (fun source -> source.Root <> target && not (capturedTogether source)))
+        | None -> false
 
     let private rejectUnretainedStore (check: RetentionCheck) target pointId (value: MirValue) destination =
         let recovery = check.Context.Recovery

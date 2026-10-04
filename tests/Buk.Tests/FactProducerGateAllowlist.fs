@@ -147,6 +147,14 @@ module internal FactProducerGateAllowlist =
           1,
           "closed: identity or conservative default (no wrapper to strip, keeps the value, or answers true)"
           "src/Buk.Mir/BorrowCalls.fs",
+          "retentionTargetPlace",
+          2,
+          "open question: absence answer (no loan/access/place/fact) for unlisted forms; closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it (moved from BorrowIssue.callRetentions, G2c3)"
+          "src/Buk.Mir/BorrowCalls.fs",
+          "unverifiedCall",
+          1,
+          "open question: absence answer (no loan/access/place/fact) for unlisted forms (moved from BorrowIssue.callRetentions, G2c3; its value form is explicit now)"
+          "src/Buk.Mir/BorrowCalls.fs",
           "projectedFieldView",
           1,
           "open question: absence answer (no loan) for a value that is no field projection (G4b's projected field view inside compilerKnownLoan, whose operators the total MirOperation classifier answers); fold the projection into the classifier"
@@ -249,10 +257,6 @@ module internal FactProducerGateAllowlist =
           1,
           "open question: absence answer (no loan/access/place/fact) for unlisted forms"
           "src/Buk.Mir/BorrowIssue.fs",
-          "argumentPlace",
-          2,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms; closed: delegates to a total traversal or producer; the explicit arm lists the forms and calls it"
-          "src/Buk.Mir/BorrowIssue.fs",
           "canonicalDisjointSource",
           1,
           "open question: absence answer (no loan/access/place/fact) for unlisted forms"
@@ -282,10 +286,6 @@ module internal FactProducerGateAllowlist =
           "remainingCarrier",
           1,
           "closed: precision recognizer: absence takes the conservative path (no narrowing, whole place, unknown index)"
-          "src/Buk.Mir/BorrowIssue.fs",
-          "unverifiedCall",
-          2,
-          "open question: absence answer (no loan/access/place/fact) for unlisted forms"
           "src/Buk.Mir/BorrowIssue.fs",
           "value",
           1,

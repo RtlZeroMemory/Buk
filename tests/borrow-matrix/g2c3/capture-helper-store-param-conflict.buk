@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2c3 boundary: the closure retains src's view in out through a retaining callee, so Carry's contract retains src in out and writing b while o still reads it conflicts at the caller.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Set(change o: Span[u8], s: Span[u8]) { o = s; }
+func Carry(change out: Span[u8], src: Span[u8])
+{
+    var w: scoped func change() = [change out, src] || { Set(change out, src[0..1]); };
+    w();
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [7; 4];
+    var b: [u8; 4] = [42; 4];
+    var o = a.AsSpan();
+    Carry(change o, b.AsSpan());
+    b[0] = 1;
+    return Head(o);
+}

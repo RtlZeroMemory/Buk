@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM351
-// known-failure: wrong-code <none> WRONG CODE on base: a closure moves a Change-captured callable into another Change capture through a retaining callee (Reset(change f, take g)); callbackStores recovers the capture's exit value without following call retentions (G2C3: recoverValues must follow call retentions)
 // G2c2 review a F2 (q14): f then runs g's closure (writes a) while s views a (ran 42, aliasing).
 module Main;
 func HeadI(sp: Span[i32]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(v) => v, }; }

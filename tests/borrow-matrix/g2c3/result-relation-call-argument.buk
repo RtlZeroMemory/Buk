@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G2c3 respelling of result-relation-store-local-view: the callee-returned view of a local is retained into the Change parameter by a second callee (`Set(change out, Slice(lv))`).
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsSpan().Count()); }
+func Slice(s: Span[u8]): Span[u8] { return s[0..1]; }
+func Set(change o: Span[u8], s: Span[u8]) { o = s; }
+func Carry(change out: Span[u8]) { var local: [u8; 4] = [9; 4]; let lv = local.AsSpan(); Set(change out, Slice(lv)); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var o = a.AsSpan(); Carry(change o); let k = Clobber(); return Head(o); }

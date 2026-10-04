@@ -787,6 +787,70 @@ module internal BorrowCalls =
         ownsResult call || borrowsResult call || not (resultTransfers call).IsEmpty
 
 
+    /// The calls one program point makes and the (target, source) retention pairs each
+    /// one's contract states (CARRIED-LOAN-CONTAINERS-001): an instruction's direct calls,
+    /// or a terminator's call or container mutator (MirFacts.mutatorRetention). The pairs
+    /// are RelationDescriptor.retentions (stated, inferred, or a mutator's); a foreign or
+    /// runtime-link import, which no verification covers, keeps every Take and Look
+    /// argument in every Change argument unless its contract states retention (BA1:
+    /// unknown is not independence). Interface slots and callable types retain nothing
+    /// unless they state it: their implementations must refine them (SEM356, SEM359).
+    let internal retainingCalls (boundary: BorrowBoundaryFacts) (instruction: MirInstruction option) roots terminator =
+        let unverified target =
+            Map.tryFind target boundary.Calls.Imports
+            |> Option.exists (fun callee -> callee.Ffi.IsSome || callee.RuntimeLinkRole.IsSome)
+
+        let unverifiedValue value =
+            match BorrowForms.call value with
+            | ValueCall.DirectCall(target, _) -> unverified target
+            | ValueCall.ScopeCall _
+            | ValueCall.InterfaceCall _
+            | ValueCall.CallableCall _
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> false
+
+        let retained unverifiedCall (signature: BoundarySignature, relations, arguments: MirValue list) =
+            let pairs =
+                match RelationDescriptor.retentions signature relations with
+                | [] when unverifiedCall -> BoundarySignature.conservativeRetentions signature
+                | pairs -> pairs
+
+            signature, pairs, arguments
+
+        match instruction with
+        | Some _ ->
+            [ for value in roots |> List.collect values do
+                  match directCall boundary value with
+                  | Some(signature, _, relations, _, arguments) ->
+                      yield retained (unverifiedValue value) (signature, relations, arguments)
+                  | None -> () ]
+        | None ->
+            let unverifiedCall =
+                match terminator with
+                | Some(MirInvoke(target, _, _, _))
+                | Some(MirInvokeNoPanic(target, _, _))
+                | Some(MirInvokePanic(target, _, _, _))
+                | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> unverified target
+                | _ -> false
+
+            terminatorCall boundary terminator
+            |> Option.map (fun (signature, _, relations, _, arguments) -> signature, relations, arguments)
+            |> Option.orElse (MirFacts.mutatorRetention terminator)
+            |> Option.map (retained unverifiedCall)
+            |> Option.toList
+
+    /// The place a retention's Change argument names: its own place, or for an element
+    /// reached through a checked index, the indexed array (a covering place).
+    let rec internal retentionTargetPlace (blocks: Map<BlockId, MirBlock>) typeDefinitions (argument: MirValue) =
+        match argument.Kind with
+        | MirPass(_, _, _, _, nested) -> retentionTargetPlace blocks typeDefinitions nested
+        | MirInvokeSuccess predecessor ->
+            match Map.tryFind predecessor blocks |> Option.bind _.Terminator with
+            | Some(MirCheckedBinary(operand, MirFixedArrayIndex, _, _, _, _)) ->
+                retentionTargetPlace blocks typeDefinitions operand
+            | _ -> None
+        | _ -> place typeDefinitions [] argument
+
     let eventPlace =
         function
         | NextChange place

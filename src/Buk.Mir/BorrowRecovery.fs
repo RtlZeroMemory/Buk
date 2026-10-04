@@ -1336,6 +1336,14 @@ module internal BorrowRecovery =
         | CallerView of MirValue
         | UnnamedOrigin
 
+    // What a store into `path` of a local leaves for a selection of that local: the rest
+    // of the selection inside the stored value, or the stored value's selected carrier.
+    let private storedSelection prefix selection path =
+        if startsWith path selection then
+            Some(prefix, List.skip path.Length selection)
+        else
+            selectedCarrier prefix selection path |> Option.map (fun prefix -> prefix, [])
+
     let rec private recoverValues
         (context: BorrowRecoveryFacts)
         allocationBackingOnly
@@ -1559,6 +1567,9 @@ module internal BorrowRecovery =
 
             for mutationPoint in mutations do
                 recoverCallbackStores recovery local (prefix, selection, at, fallback, visiting) mutationPoint
+
+                if recovery.Graph.FunctionBody.FunctionId <> context.Function.FunctionId then
+                    recoverCallRetentions recovery local (prefix, selection, at, fallback, visiting) mutationPoint
         // A revisit of the same load along a definition cycle (a loop that narrows the
         // local) adds no origin: the first visit already follows every reaching
         // definition (FR-14).
@@ -1593,25 +1604,10 @@ module internal BorrowRecovery =
                     RecoveryProblem.set recoveryProblem
                     <| Some "MIR061 recursive callback store origin is not admitted"
                 else
-                    let path = destination.Projections
-
-                    let selected =
-                        if startsWith path selection then
-                            Some(prefix, List.skip path.Length selection)
-                        else
-                            selectedCarrier prefix selection path |> Option.map (fun prefix -> prefix, [])
-
-                    match selected with
+                    match storedSelection prefix selection destination.Projections with
                     | Some(storePrefix, storeSelection) ->
                         for named, originPrefix, originSelection in origins () do
-                            let selected =
-                                if startsWith originPrefix storeSelection then
-                                    Some(storePrefix, List.skip originPrefix.Length storeSelection)
-                                else
-                                    selectedCarrier storePrefix storeSelection originPrefix
-                                    |> Option.map (fun prefix -> prefix, [])
-
-                            match selected, named with
+                            match storedSelection storePrefix storeSelection originPrefix, named with
                             | None, _ -> ()
                             | Some(prefix, suffix), CapturedSource(capture, projections) ->
                                 pending.Push(
@@ -1643,6 +1639,53 @@ module internal BorrowRecovery =
                                         (BorrowRecoveryFacts.locationOf context mutationPoint))
                                     "MIR061 callback store origin is not admitted"
                     | None -> ()
+
+    // A call at a mutation point of a closure's body that retains an argument into the
+    // local through a Change argument (BorrowCalls.retainingCalls) leaves that argument's
+    // value in it (G2c3). Only a closure's recovery (callbackStores) follows retentions:
+    // in a recovered body's own graph, a retention's loans are issued into the target's
+    // carriers (BorrowIssue.callRetentions) and checked there (BorrowForwarding).
+    and private recoverCallRetentions
+        (recovery: BorrowValueRecovery)
+        local
+        (prefix, selection, at: PointId, fallback, visiting)
+        mutationPoint
+        =
+        let context = recovery.Facts
+        let graph = recovery.Graph
+        let instruction, roots = graph.Entries[mutationPoint]
+        let terminator = Map.tryFind mutationPoint graph.Terminators |> Option.flatten
+
+        let argumentPlace =
+            retentionTargetPlace graph.BlocksById context.Boundary.Calls.Definitions
+
+        for signature, pairs, arguments in retainingCalls context.Boundary instruction roots terminator do
+            for target, source in pairs do
+                let item boundary =
+                    BoundarySignature.item signature.HasReceiver boundary arguments
+
+                match item target |> Option.bind argumentPlace, item source with
+                | Some(destination: Place), Some value when destination.Root = local ->
+                    match storedSelection prefix selection destination.Projections with
+                    | Some(storePrefix, storeSelection) ->
+                        // A retention between parts of the arguments keeps the source's
+                        // whole value in the selected carrier.
+                        let storeSelection =
+                            if target.Path.IsEmpty && source.Path.IsEmpty then
+                                storeSelection
+                            else
+                                []
+
+                        recovery.Pending.Push(
+                            value,
+                            storePrefix,
+                            storeSelection,
+                            Some mutationPoint,
+                            fallback,
+                            Set.add (at, local, selection) visiting
+                        )
+                    | None -> ()
+                | _ -> ()
 
     // The Change captures of each closure invoked at a mutation point: the callee, the
     // invoking body's destination place, and the origins the callee's parameter holds

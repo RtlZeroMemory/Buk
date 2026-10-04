@@ -193,24 +193,13 @@ module internal BorrowIssue =
     // Every retention of one body's calls (CARRIED-LOAN-CONTAINERS-001): a target
     // argument whose type can hold a borrow or a callable keeps each source argument
     // that can hold one, or an allocator argument, whose scratch block's storage the
-    // target then keeps (G10B2B: issueScratchBackingLoans issues it). A call's retentions are its contract's
-    // (RelationDescriptor.retentions: stated, inferred, or a mutator's); a foreign or
-    // runtime-link import, which no verification covers, keeps every Take and Look
-    // argument in every Change argument unless its contract states retention (BA1:
-    // unknown is not independence). Interface slots and callable types retain nothing
-    // unless they state it: their implementations must refine them (SEM356, SEM359).
+    // target then keeps (G10B2B: issueScratchBackingLoans issues it). A call's retention
+    // pairs are BorrowCalls.retainingCalls'.
     let internal callRetentions (origins: BorrowOriginFacts) (recovery: BorrowRecoveryFacts) entries =
-        let imports = origins.Boundary.Calls.Imports
-        let directCall = directCall origins.Boundary
-        let terminatorCall = terminatorCall origins.Boundary
         let boundaryPlace = boundaryPlace origins
 
         let canHold typeId =
             canCarryLoan recovery Set.empty typeId || recovery.CallableTypes.Contains typeId
-
-        let unverified target =
-            Map.tryFind target imports
-            |> Option.exists (fun callee -> callee.Ffi.IsSome || callee.RuntimeLinkRole.IsSome)
 
         let terminators =
             origins.Blocks
@@ -220,28 +209,11 @@ module internal BorrowIssue =
 
         let continuations = continuations recovery
 
-        // The place a Change argument names: its boundary place, or for an element
-        // reached through a checked index, the indexed array (a covering place).
-        let rec argumentPlace (argument: MirValue) =
-            match argument.Kind with
-            | MirPass(_, _, _, _, nested) -> argumentPlace nested
-            | MirInvokeSuccess predecessor ->
-                match Map.tryFind predecessor origins.Blocks |> Option.bind _.Terminator with
-                | Some(MirCheckedBinary(operand, MirFixedArrayIndex, _, _, _, _)) -> argumentPlace operand
-                | _ -> None
-            | _ -> place origins.Boundary.Calls.Definitions [] argument
+        // The place a Change argument names: its boundary place, or its argument place.
+        let argumentPlace =
+            retentionTargetPlace origins.Blocks origins.Boundary.Calls.Definitions
 
-        let retained
-            point
-            issuePoint
-            unverifiedCall
-            (signature: BoundarySignature, relations, arguments: MirValue list)
-            =
-            let pairs =
-                match RelationDescriptor.retentions signature relations with
-                | [] when unverifiedCall -> BoundarySignature.conservativeRetentions signature
-                | pairs -> pairs
-
+        let retained point issuePoint (signature: BoundarySignature, pairs, arguments: MirValue list) =
             pairs
             |> List.choose (fun (target, source) ->
                 match
@@ -266,37 +238,14 @@ module internal BorrowIssue =
         [ for pointId, afterPoint, instruction, roots in entries do
               match instruction, afterPoint with
               | Some _, Some issuePoint ->
-                  for value in roots |> List.collect values do
-                      match directCall value with
-                      | Some(signature, _, relations, _, arguments) ->
-                          let unverifiedCall =
-                              match value.Kind with
-                              | MirCall(target, _) -> unverified target
-                              | _ -> false
-
-                          yield! retained pointId issuePoint unverifiedCall (signature, relations, arguments)
-                      | None -> ()
+                  for call in retainingCalls origins.Boundary instruction roots None do
+                      yield! retained pointId issuePoint call
               | _ ->
                   let terminator = Map.tryFind pointId terminators |> Option.flatten
 
-                  let call =
-                      terminatorCall terminator
-                      |> Option.map (fun (signature, _, relations, _, arguments) -> signature, relations, arguments)
-                      |> Option.orElse (MirFacts.mutatorRetention terminator)
-
-                  let unverifiedCall =
-                      match terminator with
-                      | Some(MirInvoke(target, _, _, _))
-                      | Some(MirInvokeNoPanic(target, _, _))
-                      | Some(MirInvokePanic(target, _, _, _))
-                      | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> unverified target
-                      | _ -> false
-
-                  match call with
-                  | Some call ->
+                  for call in retainingCalls origins.Boundary None roots terminator do
                       for issuePoint in continuations terminator do
-                          yield! retained pointId issuePoint unverifiedCall call
-                  | None -> () ]
+                          yield! retained pointId issuePoint call ]
 
     /// One function's loan issue: the facts it reads and the issue-local records its
     /// source forms share (retained backings, authorities, partition ancestry, children
