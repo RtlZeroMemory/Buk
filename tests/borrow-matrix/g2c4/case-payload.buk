@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G2c4 respelling: the callee-returned view of a local view is stored as a case payload into the creator's Change parameter.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsSpan().Count()); }
+func Slice(s: Span[u8]): Span[u8] { return s[0..1]; }
+func Carry(change o: Option[Span[u8]]) { var local: [u8; 4] = [9; 4]; let lv = local.AsSpan(); var w: scoped func change() = [change o, lv] || { o = .Some(Slice(lv)); }; w(); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var o: Option[Span[u8]] = .Some(a.AsSpan()); Carry(change o); let k = Clobber(); return match o { .Some(s) => Head(s), .None => 1, }; }

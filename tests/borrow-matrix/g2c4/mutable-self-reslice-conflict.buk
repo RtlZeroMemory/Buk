@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// G2c4 boundary of mutable-self-reslice (review a F2 s03): o still borrows the caller's a exclusively, so writing a while o is read conflicts.
+module Main;
+import Std.Kernel.{Range};
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func SliceM(s: MutableSpan[u8]): MutableSpan[u8] { let (h, r) = s.SplitAtMut(1); return h; }
+func HeadM(sp: MutableSpan[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Carry(change out: MutableSpan[u8]) { out = SliceM(out); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var o = a.AsMutableSpan(); Carry(change o); a[0] = 1; return HeadM(o); }

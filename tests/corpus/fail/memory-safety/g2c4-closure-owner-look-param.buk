@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM351
+// Twin of tests/borrow-matrix/g2c4/closure-owner-look-param.buk.
+// G2c4: a view of the creator's Look owner parameter, captured by the closure, stored into the Change parameter escapes as the direct `out = View(buf)` does.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsSpan().Count()); }
+func View(a: [u8; 4]): Span[u8] { return a.AsSpan(); }
+func Carry(change out: Span[u8], buf: [u8; 4]) { var w: scoped func change() = [change out, buf] || { out = View(buf); }; w(); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var b: [u8; 4] = [42; 4]; var o = a.AsSpan(); Carry(change o, b); let k = Clobber(); return Head(o); }

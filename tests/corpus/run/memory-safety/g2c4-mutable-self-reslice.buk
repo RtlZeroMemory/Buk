@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g2c4/mutable-self-reslice.buk.
+// G2c4 (MIR061 internal error before): a Change MutableSpan parameter resliced in place through an exclusive borrowing call.
+module Main;
+import Std.Kernel.{Range};
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsSpan().Count()); }
+func SliceM(s: MutableSpan[u8]): MutableSpan[u8] { let (h, r) = s.SplitAtMut(1); return h; }
+func HeadM(sp: MutableSpan[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Carry(change out: MutableSpan[u8]) { out = SliceM(out); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var o = a.AsMutableSpan(); Carry(change o); let k = Clobber(); return HeadM(o); }

@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error MIR061 internal compiler error on base: "forwarded relation cannot weaken its source loan" for `out = Slice(out)` (found by G2c3, outside its rule)
 // G2c3 valid neighbour: a callee-returned view of the Change parameter's own value stored back into it (a self reslice) is not an escape.
 module Main;
 import Std.Kernel.{Range};

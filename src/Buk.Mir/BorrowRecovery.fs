@@ -65,6 +65,14 @@ module internal BorrowRecovery =
           Imported: (LoanIssue * ResizeArray<Place>) list
           State: BorrowForwardingState }
 
+    // Whether an imported loan is one kind of the same borrow as `current`: issued at the
+    // same point, of the same place, into the same carriers (a call result's shared and
+    // backing loans, a carrier guard).
+    let private sameBorrow (current: LoanIssue) currentCarriers (issue: LoanIssue, carriers: ResizeArray<Place>) =
+        issue.Point = current.Point
+        && issue.Place = current.Place
+        && (carriers |> Seq.toList) = currentCarriers
+
     // The sources a view-carrier loan keeps: its own place where a shared loan
     // inherits an exclusive one, a lone backing inherits a lending loan, or a
     // selected child lies within every matching carrier; otherwise what it inherits,
@@ -139,11 +147,15 @@ module internal BorrowRecovery =
                 sources, dependencies, complete
 
     and private originalSourcesCore (expansion: SourceExpansion) visiting (current: LoanIssue) currentCarriers source =
+        // A loan's sources are what its place carried before the borrow: the other kinds
+        // of the same borrow are never among them, even where the borrowed place is its
+        // own carrier (a self reslice stored back, `out = Slice(out)`, G2c4).
         let candidates =
             expansion.Imported
-            |> List.filter (fun (_, carriers) ->
-                carriers
-                |> Seq.exists (fun carrier -> carries source carrier || carries carrier source))
+            |> List.filter (fun (issue, carriers) ->
+                not (sameBorrow current currentCarriers (issue, carriers))
+                && carriers
+                   |> Seq.exists (fun carrier -> carries source carrier || carries carrier source))
 
         let complete =
             candidates
@@ -197,11 +209,7 @@ module internal BorrowRecovery =
         let siblingKinds =
             expansion.Imported
             |> List.choose (fun (issue, carriers) ->
-                if
-                    issue.Point = current.Point
-                    && issue.Place = current.Place
-                    && (carriers |> Seq.toList) = currentCarriers
-                then
+                if sameBorrow current currentCarriers (issue, carriers) then
                     Some issue.Kind
                 else
                     None)
@@ -894,15 +902,19 @@ module internal BorrowRecovery =
         | _ -> Map.tryFind typeId fixedArrays |> Option.map _.ElementTypeId
 
     // The call a value's result comes from: an invocation's terminator or a direct call.
-    let private resultCall (recovery: BorrowValueRecovery) (value: MirValue) =
-        let terminatorCall = terminatorCall recovery.Facts.Boundary
-        let directCall = directCall recovery.Facts.Boundary
-
+    let private resultCall boundary (graph: BorrowStoreGraph) (value: MirValue) =
         match value.Kind with
         | MirInvokeSuccess predecessor ->
-            Map.tryFind predecessor recovery.Graph.BlocksById
-            |> Option.bind (fun block -> terminatorCall block.Terminator)
-        | _ -> directCall value
+            Map.tryFind predecessor graph.BlocksById
+            |> Option.bind (fun block -> terminatorCall boundary block.Terminator)
+        | _ -> directCall boundary value
+
+    // The arguments a borrowing call's result borrows, in the graph it is evaluated in;
+    // None for any other value (resultBorrowSources).
+    let private borrowedArguments boundary graph value =
+        resultCall boundary graph value
+        |> Option.map resultBorrowSources
+        |> Option.filter (List.isEmpty >> not)
 
     let rec private elementStorage (recovery: BorrowValueRecovery) visiting at (value: MirValue) =
         let recoveryProblem = recovery.Facts.Problem
@@ -974,7 +986,7 @@ module internal BorrowRecovery =
         | MirUnary((MirListAsSpan | MirListAsMutableSpan | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan), storage)
         | MirUnary(MirOwnedArrayAsPointer, storage) -> Some [ storage, at ]
         | _ ->
-            let call = resultCall recovery value
+            let call = resultCall recovery.Facts.Boundary recovery.Graph value
 
             call
             |> Option.bind (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
@@ -1017,7 +1029,7 @@ module internal BorrowRecovery =
     // recovery continues into the supplied value, as through an alias.
     let private transferredArguments (recovery: BorrowValueRecovery) (value: MirValue) =
         let appendProjections = appendProjections recovery.Facts.Boundary.Calls.Definitions
-        let call = resultCall recovery value
+        let call = resultCall recovery.Facts.Boundary recovery.Graph value
 
         match call with
         | Some((_, resultType, _, _, _) as call) ->
@@ -1090,7 +1102,7 @@ module internal BorrowRecovery =
         if not recovery.AllocationBackingOnly then
             []
         else
-            match resultCall recovery value with
+            match resultCall recovery.Facts.Boundary recovery.Graph value with
             | Some(_, resultType, relations, _, arguments) when
                 facts.AllocationBackedTypes.Contains resultType
                 && not (describesResult relations)
@@ -1408,6 +1420,13 @@ module internal BorrowRecovery =
 
         let found = recovery.Found
 
+        // In a closure body's graph a borrowing call's result is reported: its creator
+        // names it through the arguments it borrows (callbackStores, G2c4).
+        let reportsCall value =
+            reportsCall value
+            || recovery.Graph.FunctionBody.FunctionId <> context.Function.FunctionId
+               && (borrowedArguments context.Boundary recovery.Graph value).IsSome
+
         let operatorValue =
             checkedPredecessorValue context.Blocks value |> Option.defaultValue value
 
@@ -1722,6 +1741,53 @@ module internal BorrowRecovery =
                 | Some view -> CallerView view
                 | None -> UnnamedOrigin
 
+        // A borrowing call's result names what it borrows, as a direct store of it does
+        // (BorrowForwarding.storesBorrowedResult): a view argument's own origins at the
+        // call; an owner argument's storage is unnamed (G2c4). `visited` stops a call that
+        // reaches itself through its argument (a loop's `t = Slice(t)`): its other
+        // reaching definitions are already recovered.
+        let rec namedOrigins
+            calleeGraph
+            captureMap
+            activeFunctions
+            visited
+            point
+            (origin, prefix, selection, recovered)
+            =
+            let point =
+                match recovered with
+                | DefinedAt at -> Some at
+                | RootOrigin
+                | EntryOrigin -> point
+
+            match borrowedArguments context.Boundary calleeGraph origin, point with
+            | None, _ -> [ named calleeGraph captureMap origin, prefix, selection ]
+            | Some _, Some at when Set.contains (at, origin) visited -> []
+            | Some arguments, Some at ->
+                let visited = Set.add (at, origin) visited
+
+                [ for (argument: MirValue) in arguments do
+                      if canCarryView context argument.Type then
+                          for nested in
+                              recoverValues
+                                  context
+                                  allocationBackingOnly
+                                  reportsCall
+                                  activeFunctions
+                                  calleeGraph
+                                  (Some at)
+                                  (Some at)
+                                  argument do
+                              for named, _, nestedSelection in
+                                  namedOrigins calleeGraph captureMap activeFunctions visited (Some at) nested do
+                                  yield named, prefix, nestedSelection
+                      else
+                          // A view of an owner's storage (the closure's own or a captured
+                          // one) has no loan this body can issue: the closure's own check
+                          // rejects it (BorrowForwarding.storesBorrowedResult); fail closed.
+                          yield UnnamedOrigin, prefix, [] ]
+            | Some _, None -> [ UnnamedOrigin, prefix, selection ]
+
         [ for target, captures in Map.tryFind mutationPoint graph.Environments |> Option.defaultValue [] do
               match Map.tryFind target context.Boundary.Calls.Functions with
               | Some callee when captures.Length <= callee.Parameters.Length ->
@@ -1748,17 +1814,26 @@ module internal BorrowRecovery =
                                         { Kind = MirLoadLocal parameter.LocalId
                                           Type = parameter.Type }
 
-                                    for origin, originPrefix, originSelection, _ in
+                                    let activeFunctions = Set.add target activeFunctions
+
+                                    for found in
                                         recoverValues
                                             context
                                             allocationBackingOnly
                                             reportsCall
-                                            (Set.add target activeFunctions)
+                                            activeFunctions
                                             calleeGraph
                                             (Some exitPoint)
                                             (Some exitPoint)
                                             value do
-                                        named calleeGraph captureMap origin, originPrefix, originSelection ]
+                                        yield!
+                                            namedOrigins
+                                                calleeGraph
+                                                captureMap
+                                                activeFunctions
+                                                Set.empty
+                                                (Some exitPoint)
+                                                found ]
 
                           yield target, destination, origins
                       | None -> ()

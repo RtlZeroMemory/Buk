@@ -1,0 +1,11 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G2c4 (wrong code on base and in the first G2c4 candidate, review a F1 c01: read freed stack): the closure's owner capture lives in an inner block; the creator local it stores a callee-returned view into is read after the block.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsSpan().Count()); }
+func View(a: [u8; 4]): Span[u8] { return a.AsSpan(); }
+func Run(): i32 { var b: [u8; 4] = [42; 4]; var t = b.AsSpan(); if true { var local: [u8; 4] = [9; 4]; var w: scoped func change() = [change t, local] || { t = View(local); }; w(); } let k = Clobber(); return Head(t); }
+export func Main(): i32 { return Run(); }

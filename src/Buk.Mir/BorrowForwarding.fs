@@ -873,6 +873,22 @@ module internal BorrowForwarding =
                         |> Option.exists (fun definition ->
                             definition.Kind = MirViewStruct || MirFacts.isViewDescriptor definition.Kind)))))
 
+    // Whether a place is the whole referent of the view parameter a store targets: a
+    // self reslice stored back (`let t = Slice(out); out = t`) keeps only what the caller
+    // lent the parameter (G2c4). A view struct's fields hold separate referents, so only
+    // a view descriptor or StringView parameter qualifies.
+    let private ownReferent (context: ForwardingContext) target (source: Place) =
+        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
+
+        source.Root = target
+        && source.Projections.IsEmpty
+        && context.Recovery.Function.Parameters
+           |> List.exists (fun parameter ->
+               parameter.LocalId = target
+               && (parameter.Type = context.Recovery.Builtins.StringView
+                   || Map.tryFind parameter.Type typeDefinitions
+                      |> Option.exists (fun definition -> MirFacts.isViewDescriptor definition.Kind)))
+
     // Whether a value stored into a writable parameter holds a callable another
     // parameter supplied that no retention names (G2c2): it carries its caller's
     // capture loans, which this body cannot see, so a callable moved between two Change
@@ -1013,7 +1029,10 @@ module internal BorrowForwarding =
                         source.Root = carrier.Root
                         && selectCarrierPath source.Projections carrier.Projections |> Option.isSome))
                 && (carrierGuardIds.Contains issue.Loan
-                    || not (referentPlace issue.Place && retainedSource target issue.Place)))
+                    || not (
+                        referentPlace issue.Place
+                        && (retainedSource target issue.Place || ownReferent context target issue.Place)
+                    )))
 
         // A Change parameter that carries the allocation backing of a local allocator (a
         // scratch block's) outlives that allocation (G10B2), and one carrying a parameter
@@ -1053,8 +1072,7 @@ module internal BorrowForwarding =
         || (writable && storesCapture)
         || (writable && storesIncomingCallable check capturedTogether target pointId value)
         || (writable && storesRetainedValue check visited target (storedPlaces false))
-        || (writable
-            && storesBorrowedResult check visited capturedTogether target pointId value)
+        || (writable && storesBorrowedResult check visited target pointId value)
         || (writable && storesLocalAllocation)
 
     // A local that received retentions stands for the values retained into it: each is
@@ -1076,29 +1094,23 @@ module internal BorrowForwarding =
     // A borrowing call's result stored here keeps what the call borrows (G2c3), as the
     // same result held in a local and stored from there does (storesCarriedLoan): a view
     // argument's referent is checked as a stored value; an owner argument's storage is
-    // a view of it (storesDirectBorrow), an escape unless it is the target's own or a
-    // capture of the same closure (whose creator names it).
-    and private storesBorrowedResult (check: RetentionCheck) visited capturedTogether target pointId value =
+    // a view of it (storesDirectBorrow), an escape unless it is the target's own. A
+    // captured owner's storage escapes too, as a compiler-known view of it does: its
+    // creator has no loan of it to issue for the capture it lands in (G2c4).
+    and private storesBorrowedResult (check: RetentionCheck) visited target pointId value =
         let context = check.Context
         let place = place context.Origins.Boundary.Calls.Definitions
 
         // A backed result is a transfer or an allocation's backing: the recovery follows
         // the first, storesLocalAllocation checks the second.
         match resolvedCall context.Origins value with
-        | Some(signature, _, relations, _, arguments) ->
-            RelationDescriptor.lending signature relations
-            |> RelationDescriptor.relations
-            |> List.collect (function
-                | SharedBorrow({ Root = ResultRoot }, sources)
-                | ExclusiveBorrow({ Root = ResultRoot }, sources) -> sources
-                | _ -> [])
-            |> List.choose (fun source -> BoundarySignature.item signature.HasReceiver source arguments)
+        | Some call ->
+            resultBorrowSources call
             |> List.exists (fun argument ->
                 if canCarryBorrow context.Recovery Set.empty argument.Type then
                     unretained check visited target pointId argument
                 else
-                    place [] argument
-                    |> Option.exists (fun source -> source.Root <> target && not (capturedTogether source)))
+                    place [] argument |> Option.exists (fun source -> source.Root <> target))
         | None -> false
 
     let private rejectUnretainedStore (check: RetentionCheck) target pointId (value: MirValue) destination =

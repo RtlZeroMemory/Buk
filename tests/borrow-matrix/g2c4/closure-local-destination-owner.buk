@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G2c4 (accepted on base; its respellings read freed stack or miss a write conflict, review a F1): a closure stores a callee-returned view of its owner capture into its capture of a creator local. The creator has no loan of the captured storage to issue, so the closure rejects it, as it does the compiler-known `t = local.AsSpan()`; the valid neighbour is closure-owner-view-read.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func View(a: [u8; 4]): Span[u8] { return a.AsSpan(); }
+func Carry(): i32 { var local: [u8; 4] = [42; 4]; var t = local.AsSpan(); var w: scoped func change() = [change t, local] || { t = View(local); }; w(); return Head(t); }
+export func Main(): i32 { return Carry(); }

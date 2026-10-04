@@ -1,0 +1,10 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM351
+// G2c4 (wrong code on base and in the first G2c4 candidate, review a F1 c05: ran 1): a closure stores a callee-returned view of its owner capture into a creator local that viewed other storage; the creator writes the owner and reads the local.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func View(a: [u8; 4]): Span[u8] { return a.AsSpan(); }
+func Run(): i32 { var b: [u8; 4] = [42; 4]; var local: [u8; 4] = [42; 4]; var t = b.AsSpan(); var w: scoped func change() = [change t, local] || { t = View(local); }; w(); local[0] = 1; return Head(t); }
+export func Main(): i32 { return Run(); }

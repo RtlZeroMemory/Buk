@@ -387,6 +387,18 @@ module internal BorrowCalls =
                 |> Option.map (fun argument -> target, source, argument)
             | _ -> None)
 
+    /// The arguments a call's result borrows: the sources of its lending result
+    /// relations (a view argument's referent, an owner argument's storage). A store of
+    /// the result keeps what each one names (G2c3, G2c4).
+    let internal resultBorrowSources ((signature: BoundarySignature), _, relations, _, arguments: MirValue list) =
+        RelationDescriptor.lending signature relations
+        |> RelationDescriptor.relations
+        |> List.collect (function
+            | SharedBorrow({ Root = ResultRoot }, sources)
+            | ExclusiveBorrow({ Root = ResultRoot }, sources) -> sources
+            | _ -> [])
+        |> List.choose (boundaryArgument signature arguments)
+
     let rec private valueBoundaryAt (context: BorrowOriginFacts) visiting (value: MirValue) (path: string list) =
         let blocks = context.Blocks
         let snapshots = context.Snapshots

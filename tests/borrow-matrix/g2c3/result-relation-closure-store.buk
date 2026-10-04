@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM351
-// known-failure: wrong-code <none> WRONG CODE on base: a closure stores a callee-returned view of its Look capture into its Change capture (`out = Slice(lv)`); the creator's callback-store recovery does not follow a borrowing call's result into its borrowed arguments (found by G2c3; ran 1, dangling)
 // G2c3 closure respelling of result-relation-store-local-view: the closure stores a callee-returned view of its Look capture lv (a local view of the creator) into its capture out, a Change parameter of the creator.
 module Main;
 import Std.Kernel.{Range};

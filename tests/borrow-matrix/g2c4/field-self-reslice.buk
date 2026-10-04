@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// known-failure: false-rejection SEM351 a view struct's fields hold separate referents, so a reslice of one field stored back is checked as an escape (G2c4 admits only a view descriptor or StringView parameter's whole referent)
+// G2c4 respelling of result-relation-self-valid: a field of a Change view-struct parameter resliced in place.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsSpan().Count()); }
+func Slice(s: Span[u8]): Span[u8] { return s[0..1]; }
+view struct H { S: Span[u8]; }
+func Carry(change h: H) { h.S = Slice(h.S); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var h = H { S: a.AsSpan() }; Carry(change h); let k = Clobber(); return Head(h.S); }

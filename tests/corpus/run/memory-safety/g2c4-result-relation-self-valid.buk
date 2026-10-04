@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Twin of tests/borrow-matrix/g2c3/result-relation-self-valid.buk.
+// G2c4 (MIR061 internal error before): a callee-returned view of the Change parameter's own value stored back into it (an in-place reslice) is not an escape.
+module Main;
+import Std.Kernel.{Range};
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
+func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
+func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsSpan().Count()); }
+func Slice(s: Span[u8]): Span[u8] { return s[0..1]; }
+func Carry(change out: Span[u8]) { out = Slice(out); }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; var o = a.AsSpan(); Carry(change o); let k = Clobber(); return Head(o); }
