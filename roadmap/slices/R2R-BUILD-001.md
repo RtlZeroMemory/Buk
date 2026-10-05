@@ -8,7 +8,7 @@
 | Unblocks | the finishing map's "builds in under 5 s warm" criterion |
 | Decisions | WB4 (this slice carries the under-5 s row), WB2 (tiered PGO off); OG1; OD10 (harness-only publication) |
 | Profile | stdlib-core; lands solo (it touches `tools/` and shared build definitions) |
-| Status | Windows implementation and scoped qualification in the COMPILE-SCALE-002 draft; Linux execution open; not landed |
+| Status | landed for Windows with [COMPILE-SCALE-002](COMPILE-SCALE-002.md) (5 October 2026); Linux execution is unqualified and carried by [COMPILE-SCALE-003](COMPILE-SCALE-003.md) |
 
 ## Goal
 

@@ -157,7 +157,7 @@ The Era 1 proof.
 | Parses numbers, including floats | open | [PARSE-001](slices/PARSE-001.md), [FLOAT-001](slices/FLOAT-001.md) |
 | Groups with a HashMap | open | [HASH-001](slices/HASH-001.md), [HASHMAP-001](slices/HASHMAP-001.md) (after [DERIVE-001](slices/DERIVE-001.md), [RAWSTORAGE-001](slices/RAWSTORAGE-001.md)) |
 | Has Buk unit tests | open | [TEST-001](slices/TEST-001.md) |
-| Builds in under 5 s warm | open | [R2R-BUILD-001](slices/R2R-BUILD-001.md) implemented in draft PR 47: Windows unchanged/private edit 0.729/2.508 s, forced dependency-warm 2.497 s ([evidence](assessments/compiler-performance-r2r-2026-10-05.md)); Linux execution/final qualification/landing open. [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) and [WARM-BUILD-001](slices/WARM-BUILD-001.md) landed; [WARM-BUILD-002](slices/WARM-BUILD-002.md) queued in lane C. |
+| Builds in under 5 s warm | open | [R2R-BUILD-001](slices/R2R-BUILD-001.md) landed for Windows with [COMPILE-SCALE-002](slices/COMPILE-SCALE-002.md): unchanged/private edit 0.729/2.508 s, forced dependency-warm 2.497 s ([evidence](assessments/compiler-performance-r2r-2026-10-05.md)); Linux execution is unqualified ([COMPILE-SCALE-003](slices/COMPILE-SCALE-003.md)). [COMPILER-CACHE-001](slices/COMPILER-CACHE-001.md) and [WARM-BUILD-001](slices/WARM-BUILD-001.md) landed; [WARM-BUILD-002](slices/WARM-BUILD-002.md) queued in lane C. |
 | No hand-written `From` blocks | open | [DERIVE-001](slices/DERIVE-001.md), [ERROR-COMPOSE-001](slices/ERROR-COMPOSE-001.md) |
 | No `Ignore()` helpers | open | [SYNTAX-ERGO-001](slices/SYNTAX-ERGO-001.md) |
 | No `await` in synchronous code | open | [EXEC-ERGO-001](slices/EXEC-ERGO-001.md) |

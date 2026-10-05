@@ -6,7 +6,7 @@
 | Minimum review tier | C |
 | Depends on | COMPILE-SCALE-001; WARM-BUILD-001 (landed) |
 | Profile | stdlib-core |
-| Status | implementation-active |
+| Status | landed (5 October 2026): the delivered scope in [Landing](#landing-5-october-2026); the unmet throughput and latency targets moved to [COMPILE-SCALE-003](COMPILE-SCALE-003.md) |
 
 ## Goal
 
@@ -315,6 +315,32 @@ yet stable or bounded. No retained native host, true completed-product reuse,
 body-query scheduling, native partitions or live-memory plateau is delivered.
 
 Linux R2R execution is blocked before container build by the unavailable Docker
-Linux engine. Complete corpus, final Tier C review/S3 and landing remain open.
-The PR stays draft and the throughput/latency targets remain unmet. This feature
-stop is not clearance or authorization to land.
+Linux engine. The throughput/latency targets remain unmet.
+
+## Landing, 5 October 2026
+
+The owner asked for this work to be reviewed, repaired and landed, and for the
+remaining throughput work to wait until after the borrow fix round. The branch was
+rebased onto the fix round's `258e6069`. Its reconciliation keeps the fix round's
+borrow semantics where both changed one owner: `BodylessReading.borrowedPaths`
+keeps PERF-DIAMOND's per-walk memo for every resolver, and the frozen/demanding
+`BorrowShapeQuery` wrapper, whose only purpose was a narrower cache, is removed. The
+fact-producer allowlist follows the moved owners without growing. Landing requires
+`check`, a Tier C review and a `stdlib-core` S3 receipt for the rebased candidate.
+
+**Landed.** The shared compilation driver, the authenticated executable and
+library receipts (schema v3, object-only, no LLVM text), the shared admission,
+wire and dependency preparation products, the MIR proof and receipt reuse
+across phases and retained candidates, the shared CFG/dominance, ownership,
+conformance and source-metadata products, the panic-summary worklist, streaming
+fingerprints, the explicit `development` codegen profile, the Windows lock
+publication repair, GRANT-SCOPE-001's scope owner (decision F3, strict v5 grant
+records), native tool discovery and identity leases, and the ReadyToRun user
+compiler ([R2R-BUILD-001](R2R-BUILD-001.md)) for Windows.
+
+**Not achieved.** The 20x target, the faster corpus (no identical before/after
+corpus comparison was run), sub-second bsum edits, a retained native host,
+completed-link reuse for unchanged builds, body-level incremental work, native
+partitions, Linux R2R execution and a retained-memory plateau. These are
+[COMPILE-SCALE-003](COMPILE-SCALE-003.md), with the bottleneck analysis that
+orders them. GRANT-SCOPE-001's hostile-matrix acceptance is not claimed here.
