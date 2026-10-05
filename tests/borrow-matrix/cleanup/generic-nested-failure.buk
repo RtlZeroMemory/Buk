@@ -1,0 +1,21 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// Nested generic borrowed payloads remain observations across a controlled exit.
+module Main;
+union Holder[T] { Full(T), Empty }
+struct Nested { A: Holder[OwnedArray[i32]]; L: Holder[List[i32]]; }
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Observe[T](holder: Holder[T], read: func(T): i32, failHere: bool): i32 fails i32 {
+    if holder is .Full(value) { let result = read(value); if failHere { fail result; } return result; }
+    return 0;
+}
+export func Main(in storage: Allocator): i32 {
+    let array = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    var list = List[i32].Create(2) catch { _ => trap, };
+    list.AddReserved(42);
+    let holder = Nested { A: .Full(array), L: .Full(list) };
+    let a = Observe(holder.A, |values| Head(values.AsSpan()), true) catch { result => result, };
+    let l = Observe(holder.L, |values| Head(values.AsSpan()), true) catch { result => result, };
+    if a != 42 or l != 42 { return 1; }
+    return 42;
+}

@@ -15,6 +15,67 @@ open Xunit
 [<Trait("Slice", "mir")>]
 type MirVerifierTests() =
 
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR")>]
+    member _.``borrowed storage aliases reject owned stores and ownership transfers``(transfer: bool) =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; union Holder { Some(OwnedArray[i32]), None } func Borrow(held: Holder, take owned: OwnedArray[i32]): i32 { if held is .Some(alias) { return 42; } return 0; } export func Main(): i32 { return 42; }"
+
+        let mutable injected = false
+        let raw = Pipeline.value ready
+
+        let forged =
+            { raw with
+                Functions =
+                    raw.Functions
+                    |> List.map (fun function' ->
+                        match function'.Parameters |> List.tryFind (fun p -> p.Mode = Take) with
+                        | None -> function'
+                        | Some owned ->
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.collect (fun instruction ->
+                                                    match instruction with
+                                                    | MirStoreLocal(alias,
+                                                                    { Kind = MirCasePayload _
+                                                                      Type = typeId }) when typeId = owned.Type ->
+                                                        injected <- true
+
+                                                        let moved =
+                                                            { Kind =
+                                                                MirTransfer(
+                                                                    true,
+                                                                    None,
+                                                                    { Kind =
+                                                                        MirLoadLocal(
+                                                                            if transfer then alias else owned.LocalId
+                                                                        )
+                                                                      Type = typeId }
+                                                                )
+                                                              Type = typeId }
+
+                                                        if transfer then
+                                                            let destination =
+                                                                LocalId.create (LocalId.value alias + 1000000)
+
+                                                            [ instruction
+                                                              MirDeclareLocal(destination, false, typeId)
+                                                              MirStoreLocal(destination, moved) ]
+                                                        else
+                                                            [ instruction; MirStoreLocal(alias, moved) ]
+                                                    | _ -> [ instruction ]) }) }) }
+
+        Assert.True injected
+
+        match Pipeline.tryAdmitUnchecked (Pipeline.builtins ready) forged with
+        | Ok _ -> failwith "admitted ownership transfer or fresh allocation into a borrowed storage alias"
+        | Error problem -> Assert.Contains((if transfer then "MIR032" else "MIR056"), problem)
+
     [<Fact; Trait("Category", "MIR")>]
     member _.``source tables share across phases but every ordered input and current function domain remain guarded``
         ()

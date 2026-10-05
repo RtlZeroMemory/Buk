@@ -18,6 +18,23 @@ open Xunit
 [<Trait("Slice", "syntax")>]
 type BindingHirTests() =
 
+    [<Theory;
+      InlineData("Keep(take token)");
+      InlineData("let alias = token; Keep(take alias)");
+      Trait("Category", "Semantics")>]
+    member _.``held token pattern transfer is a located borrowed binding diagnostic``(useToken: string) =
+        let source =
+            $"module Main; union Holder {{ Full(MutableSpan[i32]), Empty }} struct Outer {{ Value: Holder; }} func Keep(take token: MutableSpan[i32]) {{ return; }} export func Main(): i32 {{ var values: [i32; 2] = [42; 2]; var holder = Outer {{ Value: .Full(values.AsMutableSpan()) }}; if holder.Value is .Full(token) {{ {useToken}; }} return 42; }}"
+
+        match Helpers.bind source with
+        | Ok _ -> failwith "a borrowed pattern token was transferable"
+        | Error diagnostics ->
+            let diagnostic = Assert.Single diagnostics
+            Assert.Equal("SEM207", diagnostic.Id)
+            Assert.True(diagnostic.Range.IsSome)
+            Assert.Contains("borrowed", diagnostic.Message)
+            Assert.DoesNotContain("Look parameter", diagnostic.Message)
+
     [<Fact; Trait("Category", "Semantics")>]
     member _.``builtin stable type keys preserve canonical spellings and reject ordinal neighbors``() =
         let keys =

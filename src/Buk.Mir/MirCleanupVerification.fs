@@ -24,6 +24,23 @@ type internal MirRetirementFacts =
 module internal MirCleanupVerification =
     open MirFacts
 
+    let rec private borrowedProjectionRoot (value: MirValue) =
+        match value.Kind with
+        | MirLoadLocal local -> Some local
+        | MirField(receiver, _)
+        | MirCasePayload(receiver, _, _, _)
+        | MirBinary(receiver, MirFixedArrayIndex, _)
+        | MirUnary(MirViewRead, receiver)
+        | MirOpaquePack(_, receiver)
+        | MirErasedPack(_, _, receiver)
+        | MirTransfer(false, _, receiver) -> borrowedProjectionRoot receiver
+        | _ -> None
+
+    let private borrowedStoredValue definitions borrowed value =
+        (borrowedProjectionRoot value
+         |> Option.exists (fun root -> Set.contains root borrowed))
+        || lendsHeldWriteToken definitions false value
+
     let borrowedLocals
         expectedPhase
         (genericParameterTypes: Set<TypeId>)
@@ -73,18 +90,6 @@ module internal MirCleanupVerification =
                     None)
             |> Set.ofList
 
-        let rec projectionRoot (value: MirValue) =
-            match value.Kind with
-            | MirLoadLocal local -> Some local
-            | MirField(receiver, _)
-            | MirCasePayload(receiver, _, _, _)
-            | MirBinary(receiver, MirFixedArrayIndex, _)
-            | MirUnary(MirViewRead, receiver)
-            | MirOpaquePack(_, receiver)
-            | MirErasedPack(_, _, receiver)
-            | MirTransfer(false, _, receiver) -> projectionRoot receiver
-            | _ -> None
-
         let stores =
             function'.Blocks
             |> List.collect (fun block ->
@@ -102,9 +107,7 @@ module internal MirCleanupVerification =
 
             for local, value in stores do
                 if
-                    (projectionRoot value
-                     |> Option.exists (fun root -> borrowed.Contains root || changeRoots.Contains root)
-                     || lendsHeldWriteToken typeDefinitions false value)
+                    borrowedStoredValue typeDefinitions borrowed value
                     && Map.tryFind local localTypes |> Option.exists isBorrowedType
                 then
                     let next = Set.add local borrowed
@@ -135,6 +138,40 @@ module internal MirCleanupVerification =
             |> Set.ofList
 
         Set.difference borrowed changeRoots
+
+    // Whole-body borrowing is not permission to discard a fresh storage owner.
+    // Reject mixed stores at admission, before reclaim insertion uses that fact.
+    // Change roots are deliberately absent: replacing the caller's slot is valid.
+    let private invalidBorrowedStorageStores definitions storageTypes sources (function': MirFunction) =
+        let changeRoots =
+            function'.Parameters
+            |> List.filter (fun parameter -> parameter.Mode = Change)
+            |> List.map _.LocalId
+            |> Set.ofList
+
+        let aliases = Set.difference sources changeRoots
+
+        function'.Blocks
+        |> List.exists (fun block ->
+            block.Instructions
+            |> List.exists (function
+                | MirStoreLocal(local, value)
+                | MirSnapshotLocal(local, value) ->
+                    aliases.Contains local
+                    && Set.contains value.Type storageTypes
+                    && not (borrowedStoredValue definitions sources value)
+                | MirDeclareLocal _
+                | MirStoreField _
+                | MirEvaluate _
+                | MirRetireLocal _
+                | MirStorageDead _
+                | MirStorageReclaim _
+                | MirRegisterCleanup _
+                | MirCancellationSnapshot _
+                | MirSuspendPoint _
+                | MirRunCleanups _
+                | MirReserveArgument _
+                | MirReleaseArgument _ -> false))
 
     let verifyCleanupFlow
         expectedPhase
@@ -1159,6 +1196,9 @@ module internal MirCleanupVerification =
         let aggregateRetirementShape = aggregateRetirementShape retirementFacts
         let projectionPair = projectionPair retirementFacts
 
+        let storageTypes =
+            storageReachableTypes effectiveTypeDefinitions retirementFacts.FixedArrays effectiveTypes
+
         let invalidTransferPlacement =
             effectiveFunctions
             |> List.exists (fun function' ->
@@ -1170,6 +1210,13 @@ module internal MirCleanupVerification =
                             retirementCopy
                             effectiveTypeDefinitions
                             function')
+
+                let invalidMixed =
+                    invalidBorrowedStorageStores
+                        effectiveTypeDefinitions
+                        storageTypes
+                        borrowedPatternLocals.Value
+                        function'
 
                 function'.Blocks
                 |> List.exists (fun block ->
@@ -1199,13 +1246,6 @@ module internal MirCleanupVerification =
                             validTransferValue false payload
                         | _ -> false
 
-                    let rec projectionRoot (value: MirValue) =
-                        match value with
-                        | { Kind = MirLoadLocal local } -> Some local
-                        | { Kind = MirField(receiver, _) }
-                        | { Kind = MirCasePayload(receiver, _, _, _) } -> projectionRoot receiver
-                        | _ -> None
-
                     let borrowedPatternLocals = borrowedPatternLocals.Value
 
                     let validBorrowedPatternProjection (value: MirValue) =
@@ -1215,9 +1255,7 @@ module internal MirCleanupVerification =
                             | MirLoadLocal local -> borrowedPatternLocals.Contains local
                             | MirField _
                             | MirCasePayload _ ->
-                                projectionRoot value
-                                |> Option.exists (fun local -> borrowedPatternLocals.Contains local)
-                                || lendsHeldWriteToken effectiveTypeDefinitions false value
+                                borrowedStoredValue effectiveTypeDefinitions borrowedPatternLocals value
                             | _ -> false)
 
                     let validExplicitLocalTransfer (value: MirValue) =
@@ -1447,6 +1485,6 @@ module internal MirCleanupVerification =
                                 )
                             | _ -> false)
 
-                    invalid))
+                    invalidMixed || invalid))
 
         invalidTransferPlacement

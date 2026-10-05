@@ -8,7 +8,7 @@
 | Unblocks | `if held is .Full(values)` over a Look parameter |
 | Decisions | DG1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | implemented in BORROW-CLEANUP-001 PR; owner review/merge pending |
 
 ## Goal
 
@@ -46,3 +46,15 @@ SEM207; the `is` form reaches MIR032.
 ## After the borrow story (BORROW-CLOSEOUT-001)
 
 Still open on `3ebacc43` and on `f6db3b2d` (after story 2): the repro is MIR032 (probe ib01; backlog IE-14). See the [borrow backlog](../assessments/borrow-backlog-2026-09.md).
+
+## BORROW-CLEANUP-001 PR evidence
+
+The settled borrowed-pattern rule permits observing the borrowed List or
+OwnedArray descriptor while its holder remains the final backing owner.
+Transferring that descriptor is SEM207. The historical ib01 expectation is now
+explicitly exit 42, verified against the built candidate; generic nested
+return/failure fixtures additionally read real data and count exactly one
+holder release. Malformed borrowed transfers remain MIR032 and mixed owning
+stores into a borrowed alias are rejected by admission. See the
+[implementation and evidence](../assessments/borrow-cleanup-001/README.md).
+The related c03/u02/u03 alias joins remain excluded for BORROW-ALIASES-001.

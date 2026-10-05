@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM207
+// expect-error: SEM151
+// deps: Std.Kernel, Std.Memory
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+struct H { A: Option[OwnedArray[i32]]; }
+struct L { A: Option[List[i32]]; }
+func F(h: H, in storage: Allocator): i32 { var b = Make(in: storage); if h.A is .Some(a) { b = a; } return Head(b.AsSpan()); }
+export func Main(in storage: Allocator): i32 { let h = H { A: .Some(Make(in: storage)) }; return F(h, in: storage); }

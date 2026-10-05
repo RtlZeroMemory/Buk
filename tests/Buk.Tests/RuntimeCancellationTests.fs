@@ -19,6 +19,226 @@ open Xunit
 [<Trait("Category", "Async")>]
 [<Trait("Slice", "runtime")>]
 type RuntimeCancellationTests() =
+    static let replacementSource =
+        """@link(test) module Main;
+import Std.Kernel.{Discharge};
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_body(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_after(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func body_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func after_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Resource {
+    Value: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "count semantic cleanup independently of backing release" { mark_cleanup(self.Value); }
+        return;
+    }
+}
+enum RejectedBodyDischarge { Value }
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {
+    func Discharge(take rejected: RuntimeHostBody[C,i32,i32]) [noalloc, no_panic, no_trap] {
+        use owned = take rejected;
+        return;
+    }
+}
+func Make(tag: i32, in storage: Allocator): OwnedArray[i32] {
+    unsafe "associate the next allocation with a distinct owner identity" { tag_next(tag); }
+    return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+}
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Swap[C](runtime: Runtime[C], change values: OwnedArray[i32], take incoming: OwnedArray[i32], in storage: Allocator): i32 {
+    use resource = Resource { Value: 7 };
+    values = Make(2, in: storage);
+    let local = Make(4, in: storage);
+    unsafe "prove replacement cleanup completed before the suspension" {
+        if frees(1) != 1 or frees(2) != 0 { return 1; }
+        mark_body();
+    }
+    await runtime.Yield();
+    unsafe "prove the post-await continuation was or was not reached" { mark_after(); }
+    return Head(incoming.AsSpan()) + Head(local.AsSpan());
+}
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 fails i32 {
+    var values = Make(1, in: storage);
+    let incoming = Make(3, in: storage);
+    let result = await Swap(runtime, change values, take incoming, in: storage);
+    unsafe "the caller owns replacement backing after normal callee completion" {
+        if result != 84 or frees(2) != 0 or frees(3) != 1 or frees(4) != 1 { return 2; }
+    }
+    return Head(values.AsSpan());
+}
+func Recover(take error: RuntimeRunError[i32]): i32 {
+    return match error {
+        .Capacity(capacity) => match capacity { .FrameSlotsExhausted => 42, _ => 0, },
+        _ => 0,
+    };
+}
+export func Main(in storage: Allocator): i32 {
+    let config = RuntimeConfig.Create(1, 8, FRAME_SLOTS, 4096) catch { _ => trap, };
+    let result = RuntimeHost.Run[_,i32,i32](
+        config,
+        |runtime| await Serve(runtime, in: storage),
+        bodyDischarge: RejectedBodyDischarge.Value,
+        in: storage,
+    ) catch { error => Recover(take error), };
+    unsafe "every allocation has exactly one release after terminal runtime drain" {
+        if result != 42 { return 3; }
+        if body_count() != 1 { return 4; }
+        if after_count() != EXPECT_AFTER { return 5; }
+        if cleanup_count() != 1 { return 6; }
+        if duplicate_frees() != 0 { return 7; }
+        if allocation_errors() != 0 { return 8; }
+        return 42;
+    }
+}"""
+
+    static let allocationOracle =
+        """#ifdef _WIN32
+__declspec(dllimport) void ExitProcess(unsigned int);
+#endif
+typedef unsigned long DWORD;
+typedef unsigned long long SIZE_T;
+__declspec(align(16)) static unsigned char backing[262144];
+struct Allocation { void* address; int tag; int releases; };
+static struct Allocation allocations[32];
+static SIZE_T offset;
+static int count, pending_tag, duplicates, unknowns, bodies, afters, cleanups;
+void tag_next(int value) { pending_tag = value; }
+void mark_body(void) { bodies += 1; }
+void mark_after(void) { afters += 1; }
+void mark_cleanup(int value) { if (value == 7) cleanups += 1; else cleanups += 100; }
+int body_count(void) { return bodies; }
+int after_count(void) { return afters; }
+int cleanup_count(void) { return cleanups; }
+int duplicate_frees(void) { return duplicates; }
+int frees(int tag) {
+    int result = 0;
+    for (int i = 0; i < count; i++) if (allocations[i].tag == tag) result += allocations[i].releases;
+    return result;
+}
+int allocation_errors(void) {
+    int errors = unknowns;
+    for (int i = 0; i < count; i++) if (allocations[i].releases != 1) errors += 1;
+    for (int tag = 1; tag <= 4; tag++) {
+        int matches = 0;
+        for (int i = 0; i < count; i++) if (allocations[i].tag == tag) matches += 1;
+        if (matches != 1) errors += 1;
+    }
+    return errors;
+}
+void* GetProcessHeap(void) { return (void*)1; }
+void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) {
+    (void)heap; (void)flags;
+    SIZE_T size = (bytes + 15) & ~((SIZE_T)15);
+    if (size == 0) size = 16;
+    if (count == 32 || size > sizeof(backing) - offset) return (void*)0;
+    void* result = backing + offset;
+    offset += size;
+    allocations[count].address = result;
+    allocations[count].tag = pending_tag;
+    pending_tag = 0;
+    count += 1;
+    return result;
+}
+void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) {
+    (void)heap; (void)flags; (void)value; (void)bytes;
+    return (void*)0;
+}
+int HeapFree(void* heap, DWORD flags, void* value) {
+    (void)heap; (void)flags;
+    for (int i = 0; i < count; i++) if (allocations[i].address == value) {
+        if (allocations[i].releases != 0) {
+            duplicates += 1;
+#ifdef _WIN32
+            ExitProcess(allocations[i].tag == 2 && bodies == 1 && afters == 0 && frees(1) == 1 ? 71 : 72);
+#else
+            __builtin_trap();
+#endif
+        }
+        allocations[i].releases += 1;
+        return 1;
+    }
+    unknowns += 1;
+    return 1;
+}"""
+
+    static let borrowedSource =
+        """@link(test) module Main;
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+union Holder[T] { Full(T), Empty }
+struct Nested { A: Holder[OwnedArray[i32]]; L: Holder[List[i32]]; }
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+func Observe[T](holder: Holder[T], read: func(T): i32, failHere: bool): i32 fails i32 {
+    if holder is .Full(value) {
+        let result = read(value);
+        if failHere { fail result; }
+        return result;
+    }
+    return 0;
+}
+func Read(in storage: Allocator): i32 {
+    unsafe "tag the array holder backing" { tag_next(1); }
+    let array = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    unsafe "tag the list holder backing" { tag_next(2); }
+    var list = List[i32].Create(2) catch { _ => trap, };
+    list.AddReserved(42);
+    let holder = Nested { A: .Full(array), L: .Full(list) };
+    let a = Observe(holder.A, |values| Head(values.AsSpan()), FAIL_HERE) catch { result => result, };
+    let l = Observe(holder.L, |values| Head(values.AsSpan()), FAIL_HERE) catch { result => result, };
+    unsafe "observation aliases release no backing while the holder lives" {
+        if a != 42 or l != 42 or frees(1) != 0 or frees(2) != 0 { return 1; }
+    }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 {
+    let result = Read(in: storage);
+    unsafe "the holder reclaims both allocations once, without semantic cleanup" {
+        if result != 42 { return 2; }
+        if duplicate_frees() != 0 { return 3; }
+        if allocation_errors() != 0 { return 4; }
+        if cleanup_count() != 0 { return 5; }
+        return 42;
+    }
+}"""
+
+    [<Theory>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``borrowed generic nested storage patterns keep one holder owner on return and failure``(failHere: bool) =
+        let source =
+            borrowedSource.Replace("FAIL_HERE", if failHere then "true" else "false")
+
+        let native = allocationOracle.Replace("tag <= 4", "tag <= 2")
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"runtime-borrowed-pattern-{failHere}"
+            source
+            native
+            (RuntimeSupport.expectExit 42)
+
+    [<Theory>]
+    [<InlineData(3, 0)>]
+    [<InlineData(8, 1)>]
+    member _.``Change replacement has one final caller owner on completion and cancellation``(slots: int, after: int) =
+        let source =
+            replacementSource.Replace("FRAME_SLOTS", string slots).Replace("EXPECT_AFTER", string after)
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"runtime-change-replacement-{slots}"
+            source
+            allocationOracle
+            (RuntimeSupport.expectExit 42)
+
 
     [<Fact>]
     member _.``nested capacity failure cancels active owners in exact reverse order``() =

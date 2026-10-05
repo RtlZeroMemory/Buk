@@ -1843,6 +1843,74 @@ module internal MirTransforms =
 
                 Ok(specialized, suspensionConflicts)))
 
+    // Cancellation reclaims final owners after semantic cleanup. Availability is
+    // already ownership-filtered by addReclaims; field-qualified pre-invocation
+    // rollback remains distinct from a borrowed slot's final backing.
+    let private cancellationStorageReclaims
+        (storageTypes: Set<TypeId>)
+        (localTypes: Map<LocalId, TypeId>)
+        order
+        (takenPlaces: MirTerminator option -> MirRollbackPlace list)
+        kind
+        terminator
+        (available: Set<LocalId>)
+        actions
+        =
+        // Semantic owner cleanup consumes the elements, but storage ownership
+        // remains live until its backing is reclaimed. Keep that second phase
+        // explicit in the cancellation plan instead of relying on a later
+        // closure or function-level cleanup that may never run.
+        let semanticReclaims =
+            actions
+            |> List.choose (function
+                | MirStaticCleanup(local, typeId, _)
+                | MirIntrinsicCleanup(local, typeId, _) when storageTypes.Contains typeId ->
+                    Some
+                        { Root = local
+                          FieldPath = []
+                          Type = typeId }
+                | MirStaticPlaceCleanup(place, _)
+                | MirIntrinsicPlaceCleanup(place, _) when storageTypes.Contains place.Type -> Some place
+                | _ -> None)
+            |> Set.ofList
+
+        let reclaimOrder =
+            match kind with
+            | AwaitCancellation ->
+                let operands = takenPlaces terminator |> List.rev
+                let operandRoots = operands |> List.map _.Root |> Set.ofList
+
+                operands
+                @ (order
+                   |> List.rev
+                   |> List.filter (operandRoots.Contains >> not)
+                   |> List.map (fun local ->
+                       { Root = local
+                         FieldPath = []
+                         Type = localTypes[local] }))
+            | InvokeCancellation ->
+                order
+                |> List.rev
+                |> List.map (fun local ->
+                    { Root = local
+                      FieldPath = []
+                      Type = localTypes[local] })
+
+        let reclaims =
+            reclaimOrder
+            |> List.choose (fun place ->
+                if
+                    storageTypes.Contains place.Type
+                    && (not place.FieldPath.IsEmpty
+                        || available.Contains place.Root
+                        || semanticReclaims.Contains place)
+                then
+                    Some place
+                else
+                    None)
+
+        reclaims
+
     let primitiveWithWork (checkWork: unit -> unit) builtins (body: UncheckedMir) =
         let definitions =
             body.Types
@@ -3069,6 +3137,16 @@ module internal MirTransforms =
                         Blocks = function'.Blocks |> List.map (fun block -> rewritten[block.Id]) }
 
         let addReclaims (function': MirFunction) =
+            // Change retains restoration availability in the verifier, but neither
+            // it nor a borrowed pattern alias owns final backing in this callee.
+            let borrowed =
+                MirCleanupVerification.borrowedLocals
+                    Primitive
+                    Set.empty
+                    (copyQueries builtins definitions fixedArrays (copyBoundTypes body)).Bound
+                    definitions
+                    function'
+
             let changedParameters =
                 function'.Parameters
                 |> List.choose (fun parameter ->
@@ -3245,7 +3323,10 @@ module internal MirTransforms =
                     | MirStoreLocal(local, value) ->
                         available <- retirements available value
 
-                        if Map.tryFind local localTypes |> Option.exists boxTypes.Contains then
+                        if
+                            not (borrowed.Contains local)
+                            && (Map.tryFind local localTypes |> Option.exists boxTypes.Contains)
+                        then
                             available <- Set.add local available
                     | MirStoreField(_, _, value) -> available <- retirements available value
                     | MirEvaluate value -> available <- retirements available value
@@ -3360,63 +3441,16 @@ module internal MirTransforms =
 
                                             let available = retiredByActions available actions
 
-                                            // Semantic owner cleanup consumes the elements, but storage ownership
-                                            // remains live until its backing is reclaimed. Keep that second phase
-                                            // explicit in the cancellation plan instead of relying on a later
-                                            // closure or function-level cleanup that may never run.
-                                            let semanticReclaims =
-                                                actions
-                                                |> List.choose (function
-                                                    | MirStaticCleanup(local, typeId, _)
-                                                    | MirIntrinsicCleanup(local, typeId, _) when
-                                                        boxTypes.Contains typeId
-                                                        ->
-                                                        Some
-                                                            { Root = local
-                                                              FieldPath = []
-                                                              Type = typeId }
-                                                    | MirStaticPlaceCleanup(place, _)
-                                                    | MirIntrinsicPlaceCleanup(place, _) when
-                                                        boxTypes.Contains place.Type
-                                                        ->
-                                                        Some place
-                                                    | _ -> None)
-                                                |> Set.ofList
-
-                                            let reclaimOrder =
-                                                match kind with
-                                                | AwaitCancellation ->
-                                                    let operands = takenPlaces block.Terminator |> List.rev
-                                                    let operandRoots = operands |> List.map _.Root |> Set.ofList
-
-                                                    operands
-                                                    @ (order
-                                                       |> List.rev
-                                                       |> List.filter (operandRoots.Contains >> not)
-                                                       |> List.map (fun local ->
-                                                           { Root = local
-                                                             FieldPath = []
-                                                             Type = localTypes[local] }))
-                                                | InvokeCancellation ->
-                                                    order
-                                                    |> List.rev
-                                                    |> List.map (fun local ->
-                                                        { Root = local
-                                                          FieldPath = []
-                                                          Type = localTypes[local] })
-
                                             let reclaims =
-                                                reclaimOrder
-                                                |> List.choose (fun place ->
-                                                    if
-                                                        boxTypes.Contains place.Type
-                                                        && (not place.FieldPath.IsEmpty
-                                                            || available.Contains place.Root
-                                                            || semanticReclaims.Contains place)
-                                                    then
-                                                        Some place
-                                                    else
-                                                        None)
+                                                cancellationStorageReclaims
+                                                    boxTypes
+                                                    localTypes
+                                                    order
+                                                    takenPlaces
+                                                    kind
+                                                    block.Terminator
+                                                    available
+                                                    actions
 
                                             MirCancellationSnapshot(kind, origins, actions, reclaims, reclaims)
                                         | other -> other) }

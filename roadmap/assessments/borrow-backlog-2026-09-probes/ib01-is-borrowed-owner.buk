@@ -1,5 +1,5 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM207
+// expect-verdict: accept 42
 module Main;
 union Holder { Full(List[u32]), Empty }
 func Size(values: List[u32]): i32 { return 42; }

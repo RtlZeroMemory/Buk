@@ -2527,6 +2527,7 @@ module internal MirFlowVerification =
                             && (available
                                 |> Set.exists (fun local ->
                                     not (borrowedStorageParameters.Contains local)
+                                    && not (ownershipFacts.BorrowedLocals.Contains local)
                                     && (Map.tryFind local locals
                                         |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
                                         |> Option.exists (fun definition ->

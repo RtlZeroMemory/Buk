@@ -1,0 +1,14 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// IE-14 (INTERNAL1): a storage payload bound by `is` out of a Look holder is a borrowed binding; the holder keeps (and reclaims) the storage.
+// List twin: the binding is unused (MIR042 must not call it an unreclaimed owner).
+module Main;
+struct L { A: Option[List[i32]]; }
+func R(l: L): i32 { if l.A is .Some(a) { return 42; } return 0; }
+export func Main(in storage: Allocator): i32
+{
+    var list = List[i32].Create(2) catch { _ => trap, };
+    list.AddReserved(42);
+    let l = L { A: .Some(list) };
+    return R(l);
+}
