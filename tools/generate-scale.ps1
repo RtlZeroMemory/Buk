@@ -871,6 +871,7 @@ $description = [ordered]@{
     edit = [ordered]@{
         path = $editPath
         replacement = "edit/$editPath"
+        expectedExit = 1
         expectedStdout = "$expectedEdit`n"
     }
 }

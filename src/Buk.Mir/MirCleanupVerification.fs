@@ -27,10 +27,8 @@ module internal MirCleanupVerification =
     let borrowedLocals
         expectedPhase
         (genericParameterTypes: Set<TypeId>)
-        (copyBound: CopyBounds<TypeId>)
-        (builtins: BuiltinTypes)
+        (isCopy: TypeId -> bool)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (fixedArrays: Map<TypeId, MirFixedArray>)
         (function': MirFunction)
         =
         let localTypes =
@@ -43,9 +41,6 @@ module internal MirCleanupVerification =
                        | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
                        | _ -> None)))
             |> Map.ofList
-
-        let isCopy typeId =
-            isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays copyBound typeId
 
         let isBorrowedType typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
@@ -123,14 +118,12 @@ module internal MirCleanupVerification =
     let borrowedOwnershipLocals
         expectedPhase
         (genericParameterTypes: Set<TypeId>)
-        (copyBound: CopyBounds<TypeId>)
-        (builtins: BuiltinTypes)
+        (isCopy: TypeId -> bool)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (fixedArrays: Map<TypeId, MirFixedArray>)
         (function': MirFunction)
         =
         let borrowed =
-            borrowedLocals expectedPhase genericParameterTypes copyBound builtins typeDefinitions fixedArrays function'
+            borrowedLocals expectedPhase genericParameterTypes isCopy typeDefinitions function'
 
         let changeRoots =
             function'.Parameters
@@ -145,9 +138,9 @@ module internal MirCleanupVerification =
 
     let verifyCleanupFlow
         expectedPhase
-        (builtins: BuiltinTypes)
         (boundaryTypes: MirBoundaryTypeFacts)
         (exactCleanupOwners: Set<TypeId>)
+        (copyType: TypeId -> bool)
         (function': MirFunction)
         =
         let typeDefinitions = boundaryTypes.Definitions
@@ -309,11 +302,6 @@ module internal MirCleanupVerification =
                     captures
                     |> List.choose (fun (local, mode, _, _) -> if mode = Take then Some local else None))
             |> Set.ofList
-
-        let fixedArrays = boundaryTypes.FixedArrays
-
-        let copyType typeId =
-            isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays CopyBounds.concrete typeId
 
         let completeCleanupOwnerCarrier (value: MirValue) =
             match value.Kind, Map.tryFind value.Type typeDefinitions with
@@ -938,9 +926,6 @@ module internal MirCleanupVerification =
               |> List.choose (fun function' -> if function'.IsCleanup then function'.OwnerTypeId else None) ]
         |> Set.ofList
 
-    let retirementCopy (context: MirRetirementFacts) typeId =
-        isDispositionCopyTypeUnder context.Builtins context.Definitions context.FixedArrays context.CopyBound typeId
-
     // Generic Option[I.Item] / adapter structs keep template FieldIds while the
     // stored local carries the substituted payload. Identity is the field, not
     // the unsubstituted parameter type.
@@ -985,13 +970,14 @@ module internal MirCleanupVerification =
                     Kind = MirCasePayload(replaced, caseId, field, consuming) })
         | _ -> None
 
-    let caseHasOnlyCopyFields (context: MirRetirementFacts) receiverType caseId =
+    let caseHasOnlyCopyFields (context: MirRetirementFacts) isCopy receiverType caseId =
         Map.tryFind receiverType context.Definitions
         |> Option.bind (fun definition -> definition.Cases |> List.tryFind (fun case -> case.CaseId = caseId))
-        |> Option.exists (fun case -> case.Fields |> List.forall (fun field -> retirementCopy context field.Type))
+        |> Option.exists (fun case -> case.Fields |> List.forall (fun field -> isCopy field.Type))
 
     let rec exactRetirementCover
         (context: MirRetirementFacts)
+        isCopy
         (function': MirFunction)
         allowRootCleanup
         ownerType
@@ -1018,9 +1004,9 @@ module internal MirCleanupVerification =
 
                            match tails with
                            | [ [] ] -> true
-                           | [] -> retirementCopy context field.Type
+                           | [] -> isCopy field.Type
                            | _ when tails |> List.exists List.isEmpty -> false
-                           | _ -> exactRetirementCover context function' false field.Type tails)
+                           | _ -> exactRetirementCover context isCopy function' false field.Type tails)
 
                 match definition.Kind with
                 | MirStruct
@@ -1168,14 +1154,23 @@ module internal MirCleanupVerification =
         (effectiveFunctions: MirFunction list)
         (genericParameterTypes: Set<TypeId>)
         (retirementFacts: MirRetirementFacts)
+        (retirementCopy: TypeId -> bool)
         =
-        let retirementCopy = retirementCopy retirementFacts
         let aggregateRetirementShape = aggregateRetirementShape retirementFacts
         let projectionPair = projectionPair retirementFacts
 
         let invalidTransferPlacement =
             effectiveFunctions
             |> List.exists (fun function' ->
+                let borrowedPatternLocals =
+                    lazy
+                        (borrowedLocals
+                            expectedPhase
+                            genericParameterTypes
+                            retirementCopy
+                            effectiveTypeDefinitions
+                            function')
+
                 function'.Blocks
                 |> List.exists (fun block ->
                     let validReturnSpill local value =
@@ -1211,15 +1206,7 @@ module internal MirCleanupVerification =
                         | { Kind = MirCasePayload(receiver, _, _, _) } -> projectionRoot receiver
                         | _ -> None
 
-                    let borrowedPatternLocals =
-                        borrowedLocals
-                            expectedPhase
-                            genericParameterTypes
-                            retirementFacts.CopyBound
-                            builtins
-                            effectiveTypeDefinitions
-                            retirementFacts.FixedArrays
-                            function'
+                    let borrowedPatternLocals = borrowedPatternLocals.Value
 
                     let validBorrowedPatternProjection (value: MirValue) =
                         not (retirementCopy value.Type)

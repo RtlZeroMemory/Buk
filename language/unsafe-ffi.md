@@ -60,6 +60,13 @@ exact semantic-role set; package names and filesystem locations grant nothing.
 A package cannot self-grant. Truth and unsafe maps record every trusted
 declaration and grant provenance.
 
+The v5 resolved graph scope binds every current requesting package and its full
+dependency closure by source, and all packages by manifest, resolved location,
+edges and native facts. Target, toolchain and compiler build remain bound.
+Ordinary application source outside requesting closures may change without a
+new grant. Current source declarations still recompute requests and existing
+per-module checks still apply; the narrower source scope admits no new authority.
+
 ## Raw pointers and initialization
 
 The complete raw family is:

@@ -195,8 +195,11 @@ module internal SourceFreeCompilationHost =
     /// closure, verified, combined and prepared into binding imports once. Builds and the semantic
     /// services (`bukc facts`) share this preparation and ConsumerBinding, so both resolve a
     /// package's names through one route.
-    let prepareConsumerImports target (dependencies, names) =
-        combinedOverlay target dependencies
+    let prepareConsumerImports wireMemo (queries: QueryExecutor) target (dependencies, names) =
+        let projectedApplications =
+            dependencies |> List.collect (snd >> _.Bundle >> Projection.typeApplications)
+
+        queries.Measure("import-overlay", fun () -> combinedOverlay target dependencies)
         |> Result.mapError DependencyFailure
         |> Result.bind (fun targetOverlay ->
             let requiredForDependency required dependency =
@@ -212,10 +215,9 @@ module internal SourceFreeCompilationHost =
 
             dependencies
             |> List.map (fun (required, dependency) -> requiredForDependency required dependency, dependency)
-            |> compileSourceFreeClosure (names: ImportedNameSelection).MemberDemand
-            |> Result.map List.rev
+            |> fun selected ->
+                prepareWireCompilation wireMemo queries (names: ImportedNameSelection).MemberDemand selected
             |> Result.mapError DependencyFailure
-            |> Result.bind (combineSourceFreeCompilations >> Result.mapError DependencyFailure)
             |> Result.bind (fun compilation ->
                 let contracts: ImportedContractSet =
                     { Contracts = compilation.Contracts
@@ -243,19 +245,29 @@ module internal SourceFreeCompilationHost =
                     |> List.collect (snd >> _.AuthenticatedTypeKeys >> Set.toList)
                     |> Set.ofList
 
-                let catalog = ImportedTypeCatalog.prepare catalogs contracts authenticatedTypeKeys
+                let catalog =
+                    queries.Measure(
+                        "import-type-catalog",
+                        fun () -> ImportedTypeCatalog.prepare catalogs contracts authenticatedTypeKeys
+                    )
+
                 let builtins = SemanticContext.builtins (ImportedTypeCatalog.currentContext catalog)
 
-                ImportedDeclarations.prepare catalog contracts targetOverlay.AsyncAbis
+                queries.Measure(
+                    "import-declarations",
+                    fun () -> ImportedDeclarations.prepare catalog contracts targetOverlay.AsyncAbis
+                )
                 |> Result.map (fun prepared ->
                     { TargetOverlay = targetOverlay
                       Compilation = compilation
-                      Prepared = ImportedGenericHir.prepare prepared
+                      ProjectionTypeApplications = projectedApplications
+                      Prepared =
+                        queries.Measure("import-generic-inventory", fun () -> ImportedGenericHir.prepare prepared)
                       Types = ImportedTypeCatalog.typeIndex catalog
                       Builtins = builtins })
                 |> Result.mapError ConsumerVerification))
 
-    let compileSourceFreeModules
+    let compilePreparedSourceFreeModules
         work
         rawFfiPackage
         rawFfiAuthority
@@ -267,202 +279,200 @@ module internal SourceFreeCompilationHost =
         package
         target
         (sources: PackageSources)
-        (dependencies, names)
+        (consumer: SourceFreeConsumerImports)
         =
-        // The sf-* spans split the package compile by phase for `bukc measure`; Measure
-        // runs the computation directly when measurement is off.
-        work.Queries.Measure("sf-import-prepare", fun () -> prepareConsumerImports target (dependencies, names))
-        |> Result.bind (fun consumer ->
-            let targetOverlay = consumer.TargetOverlay
-            let compilation = consumer.Compilation
-            let builtins = consumer.Builtins
-            let prepared = consumer.Prepared
-            let types = consumer.Types
+        let targetOverlay = consumer.TargetOverlay
+        let compilation = consumer.Compilation
+        let builtins = consumer.Builtins
+        let prepared = consumer.Prepared
+        let types = consumer.Types
 
-            let text = PackageSources.text sources
+        let text = PackageSources.text sources
 
-            let parsed =
-                work.Queries.Measure(
-                    "sf-parse",
-                    fun () -> Parser.parsePackageWithCancellation work.Cancellation sources
-                )
+        let parsed =
+            work.Queries.Measure("sf-parse", fun () -> Parser.parsePackageWithCancellation work.Cancellation sources)
 
-            work.Queries.Measure(
-                "sf-bind",
-                fun () ->
-                    parsed
-                    |> ConsumerBinding.bind
-                        (checkInferenceWork work)
-                        prepared
-                        rawFfiPackage
-                        rawFfiAuthority
-                        trustedAuthority
-                        canonicalStdAuthority
-            )
+        work.Queries.Measure(
+            "sf-bind",
+            fun () ->
+                parsed
+                |> ConsumerBinding.bind
+                    (checkInferenceWork work)
+                    prepared
+                    rawFfiPackage
+                    rawFfiAuthority
+                    trustedAuthority
+                    canonicalStdAuthority
+        )
+        |> Result.mapError ConsumerDiagnostics
+        |> Result.map (fun bound -> text, bound)
+        |> Result.bind (fun (text, bound) ->
+            (if requireExecutable then
+                 EntryPoint.validateExecutable builtins bound
+             else
+                 match package with
+                 | None -> Error []
+                 | Some _ -> Ok { Module = bound; Main = None })
             |> Result.mapError ConsumerDiagnostics
-            |> Result.map (fun bound -> text, bound)
-            |> Result.bind (fun (text, bound) ->
-                (if requireExecutable then
-                     EntryPoint.validateExecutable builtins bound
-                 else
-                     match package with
-                     | None -> Error []
-                     | Some _ -> Ok { Module = bound; Main = None })
-                |> Result.mapError ConsumerDiagnostics
-                |> Result.bind (fun program ->
-                    work.Queries.Measure("sf-hir-lower", fun () -> ConsumerBinding.lowerHir prepared program)
-                    |> Result.mapError (function
-                        | ImportedCompletionDiagnostics diagnostics -> ConsumerDiagnostics diagnostics
-                        | ImportedCompletionInvalid problem -> ConsumerVerification problem))
-                |> Result.bind (fun hir ->
-                    work.Queries.Measure(
-                        "sf-hir-verify",
-                        fun () -> (if requireExecutable then Hir.verify else Hir.verifyLibrary) builtins hir
-                    )
-                    |> Result.mapError ConsumerVerification)
-                |> Result.map (fun hir -> text, bound, ImportedGenericHir.imports prepared, types, hir))
-            |> Result.bind (fun (text, bound, imports, types, hir) ->
-                let generic =
-                    work.Queries.Measure("sf-mir-lower", fun () -> Pipeline.lower builtins hir)
-
-                // MIR admission classifies each rejection; the consumer only presents it.
-                let mirFailure = MirSourceDiagnostics.failure text generic >> consumerFailure
-
-                // Imported templates join by identity; projection pairs each with the key its
-                // import resolved, so a local type of the same name never displaces one.
-                let projectionBound =
-                    { bound with
-                        TypeTemplates =
-                            ((imports.TypeTemplates
-                              |> List.map (fun template ->
-                                  { template with
-                                      Definition =
-                                          { template.Definition with
-                                              Exported = false } }))
-                             @ bound.TypeTemplates)
-                            |> List.distinctBy _.Definition.TypeId
-                        TypeApplications =
-                            ((imports.TypeApplications |> List.filter _.Concrete) @ bound.TypeApplications)
-                            |> List.distinctBy _.TypeId
-                        FixedArrays = (imports.FixedArrays @ bound.FixedArrays) |> List.distinctBy _.TypeId
-                        ImportedFunctions = bound.ImportedFunctions |> List.distinctBy _.FunctionId
-                        ImportedFunctionTemplates =
-                            imports.FunctionTemplates |> List.map _.Function |> List.distinctBy _.FunctionId }
-
+            |> Result.bind (fun program ->
+                work.Queries.Measure("sf-hir-lower", fun () -> ConsumerBinding.lowerHir prepared program)
+                |> Result.mapError (function
+                    | ImportedCompletionDiagnostics diagnostics -> ConsumerDiagnostics diagnostics
+                    | ImportedCompletionInvalid problem -> ConsumerVerification problem))
+            |> Result.bind (fun hir ->
                 work.Queries.Measure(
-                    "sf-mir-instantiate",
-                    fun () -> Pipeline.instantiateWithWork (checkMirWork work) generic
+                    "sf-hir-verify",
+                    fun () -> (if requireExecutable then Hir.verify else Hir.verifyLibrary) builtins hir
                 )
-                |> Result.bind (fun mir ->
-                    work.Queries.Measure(
-                        "sf-mir-specialize",
-                        fun () -> Pipeline.specializeWithWork (checkMirWork work) mir
-                    ))
-                |> Result.bind (fun mir ->
-                    work.Queries.Measure(
-                        "sf-mir-primitive",
-                        fun () -> Pipeline.primitiveWithWork (checkMirWork work) mir
-                    ))
-                |> Result.bind (fun mir ->
-                    work.Queries.Measure(
-                        "sf-mir-codegen-ready",
-                        fun () -> Pipeline.codegenReadyWithWork (checkMirWork work) mir
-                    ))
-                |> Result.mapError mirFailure
-                |> Result.bind (fun mir ->
-                    work.Queries.Measure(
-                        "source-free-abi-plan",
-                        fun () -> Abi.planForLoaderProfile loaderProfile target toolchainObservation mir
-                    )
-                    |> Result.bind (fun unit ->
-                        let planned =
-                            unit.Layout.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+                |> Result.mapError ConsumerVerification)
+            |> Result.map (fun hir -> text, bound, ImportedGenericHir.imports prepared, types, hir))
+        |> Result.bind (fun (text, bound, imports, types, hir) ->
+            let driver =
+                CompilationDriver(
+                    PhysicalPhases(work.Queries, "sf-"),
+                    builtins,
+                    checkMirWork work,
+                    MirSourceDiagnostics.failure text,
+                    fun () -> Ok hir
+                )
 
-                        let mismatch =
-                            targetOverlay.Layouts
-                            |> List.tryPick (fun (key, contract) ->
-                                if contract.Size = 0 && contract.Alignment = 1 then
-                                    None
-                                else
-                                    match Map.tryFind key types with
-                                    | None -> None
-                                    | Some typeId ->
-                                        match Map.tryFind typeId planned with
-                                        | Some layout when
-                                            layout.Size = contract.Size && layout.Alignment = contract.Alignment
-                                            ->
-                                            None
-                                        | Some _ -> Some(StableKey.value key)
-                                        | None -> None)
+            let generic =
+                driver.Generic()
+                |> Result.defaultWith (fun _ -> invalidOp "verified HIR lowering failed")
 
-                        match mismatch with
-                        | Some key -> Error $"BKI503 target layout mismatch for '{key}'"
-                        | None when requireExecutable ->
+            // Imported templates join by identity; projection pairs each with the key its
+            // import resolved, so a local type of the same name never displaces one.
+            let projectionBound = ConsumerBinding.projectionBound imports bound
+
+            driver.Mir()
+            |> Result.mapError consumerFailure
+            |> Result.bind (fun mir ->
+                work.Queries.Measure(
+                    "source-free-abi-plan",
+                    fun () -> Abi.planVerifiedForLoaderProfile loaderProfile target toolchainObservation mir
+                )
+                |> Result.bind (fun verified ->
+                    let unit = Abi.value verified
+
+                    let planned =
+                        unit.Layout.Types |> List.map (fun value -> value.TypeId, value) |> Map.ofList
+
+                    let mismatch =
+                        targetOverlay.Layouts
+                        |> List.tryPick (fun (key, contract) ->
+                            if contract.Size = 0 && contract.Alignment = 1 then
+                                None
+                            else
+                                match Map.tryFind key types with
+                                | None -> None
+                                | Some typeId ->
+                                    match Map.tryFind typeId planned with
+                                    | Some layout when
+                                        layout.Size = contract.Size && layout.Alignment = contract.Alignment
+                                        ->
+                                        None
+                                    | Some _ -> Some(StableKey.value key)
+                                    | None -> None)
+
+                    match mismatch with
+                    | Some key -> Error $"BKI503 target layout mismatch for '{key}'"
+                    | None when requireExecutable ->
+                        work.Queries.Measure(
+                            "llvm-emit",
+                            fun () ->
+                                Backend.emitVerifiedObjectWithAsyncAbiAnchors targetOverlay.AsyncAbiAnchors verified
+                        )
+                        |> Result.map (fun artifact -> artifact, Map.empty, unit)
+                    | None ->
+                        let provided =
+                            package
+                            |> Option.map (fun package ->
+                                Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
+                            |> Option.defaultValue unit.Runtime.AsyncAbiSymbol
+
+                        match package with
+                        | None -> Error "library emission requires a package identity"
+                        | Some package ->
                             work.Queries.Measure(
-                                "llvm-emit",
-                                fun () -> Backend.emitObjectWithAsyncAbiAnchors targetOverlay.AsyncAbiAnchors unit
+                                "sf-projection",
+                                fun () ->
+                                    Projection.projectModuleWithClosureAndSymbols
+                                        compilation.Contracts
+                                        compilation.Generics
+                                        compilation.Relations
+                                        (compilation.TypeApplications @ consumer.ProjectionTypeApplications
+                                         |> List.distinctBy _.TypeKey)
+                                        package
+                                        projectionCohort
+                                        builtins
+                                        projectionBound
+                                        hir
+                                        (Pipeline.contracts generic)
+                                        []
+                                        None
+                                        None
                             )
-                            |> Result.map (fun artifact -> artifact, Map.empty, unit)
-                        | None ->
-                            let provided =
-                                package
-                                |> Option.map (fun package ->
-                                    Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
-                                |> Option.defaultValue unit.Runtime.AsyncAbiSymbol
-
-                            match package with
-                            | None -> Error "library emission requires a package identity"
-                            | Some package ->
+                            |> Result.mapError (sprintf "%A")
+                            |> Result.bind (fun (_, symbols) ->
                                 work.Queries.Measure(
-                                    "sf-projection",
+                                    "llvm-emit",
                                     fun () ->
-                                        Projection.projectModuleWithClosureAndSymbols
-                                            compilation.Contracts
-                                            compilation.Generics
-                                            compilation.Relations
-                                            (compilation.TypeApplications
-                                             @ (dependencies
-                                                |> List.collect (snd >> _.Bundle >> Projection.typeApplications))
-                                             |> List.distinctBy _.TypeKey)
-                                            package
-                                            projectionCohort
-                                            builtins
-                                            projectionBound
-                                            hir
-                                            (Pipeline.contracts generic)
-                                            []
-                                            None
-                                            None
+                                        Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
+                                            symbols
+                                            provided
+                                            targetOverlay.AsyncAbiAnchors
+                                            verified
                                 )
-                                |> Result.mapError (sprintf "%A")
-                                |> Result.bind (fun (_, symbols) ->
-                                    work.Queries.Measure(
-                                        "llvm-emit",
-                                        fun () ->
-                                            Backend.emitLibraryObjectWithAsyncAbiAnchors
-                                                symbols
-                                                provided
-                                                targetOverlay.AsyncAbiAnchors
-                                                unit
-                                    )
-                                    |> Result.map (fun artifact -> artifact, symbols, unit)))
-                    |> Result.mapError ConsumerVerification
-                    |> Result.map (fun (artifact, symbols, codegenUnit) ->
-                        { Bound = bound
-                          FunctionSymbols = symbols
-                          ProjectionBound = projectionBound
-                          ProjectionDeclarations = compilation.Contracts
-                          ProjectionGenerics = compilation.Generics
-                          ProjectionRelations = compilation.Relations
-                          ProjectionTypeApplications =
-                            compilation.TypeApplications
-                            @ (dependencies |> List.collect (snd >> _.Bundle >> Projection.typeApplications))
-                            |> List.distinctBy _.TypeKey
-                          Hir = hir
-                          Contracts = Pipeline.contracts generic
-                          Mir = mir
-                          Abi = codegenUnit
-                          Artifact = artifact }))))
+                                |> Result.map (fun artifact -> artifact, symbols, unit)))
+                |> Result.mapError ConsumerVerification
+                |> Result.map (fun (artifact, symbols, codegenUnit) ->
+                    { Bound = bound
+                      FunctionSymbols = symbols
+                      ProjectionBound = projectionBound
+                      ProjectionDeclarations = compilation.Contracts
+                      ProjectionGenerics = compilation.Generics
+                      ProjectionRelations = compilation.Relations
+                      ProjectionTypeApplications =
+                        compilation.TypeApplications @ consumer.ProjectionTypeApplications
+                        |> List.distinctBy _.TypeKey
+                      Hir = hir
+                      Contracts = Pipeline.contracts generic
+                      Mir = mir
+                      Abi = codegenUnit
+                      Artifact = artifact })))
+
+    // All source-free compilation demands enter one preparation owner. A native physical
+    // receipt can defer this demand only under exact admitted dependency-content identity.
+    let compileSourceFreeModules
+        wireMemo
+        work
+        rawFfiPackage
+        rawFfiAuthority
+        trustedAuthority
+        canonicalStdAuthority
+        loaderProfile
+        toolchainObservation
+        requireExecutable
+        package
+        target
+        sources
+        imports
+        =
+        work.Queries.Measure("sf-import-prepare", fun () -> prepareConsumerImports wireMemo work.Queries target imports)
+        |> Result.bind (
+            compilePreparedSourceFreeModules
+                work
+                rawFfiPackage
+                rawFfiAuthority
+                trustedAuthority
+                canonicalStdAuthority
+                loaderProfile
+                toolchainObservation
+                requireExecutable
+                package
+                target
+                sources
+        )
 
     let querySourceFree work compute =
         work.Queries.Evaluate(
@@ -536,6 +546,7 @@ module internal SourceFreeCompilationHost =
                 selectPublished sources [ dependency, true ]
                 |> Result.bind (
                     compileSourceFreeModules
+                        None
                         work
                         ""
                         None
@@ -630,7 +641,7 @@ module internal SourceFreeCompilationHost =
                 load (SemanticContext.create ()) [] packages
                 |> Result.bind (selectPublished sources)
                 |> Result.bind (
-                    compileSourceFreeModules work "" None None None selected observation true None target sources
+                    compileSourceFreeModules None work "" None None None selected observation true None target sources
                 ))
             // Consumer diagnostics leave in the member files' coordinates.
             |> Result.mapError (function

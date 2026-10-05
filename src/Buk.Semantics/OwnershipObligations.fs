@@ -365,64 +365,70 @@ module OwnershipObligations =
         let isBuiltin typeId =
             CopyBounds.proves typeId bounds || isCopyScalar typeId
 
-        let results = Dictionary<_, bool>()
-        let active = HashSet<_>()
-        let stack = Stack<_>()
-        let mutable nodes = 0
-        let mutable edges = 0
-        let mutable bounded = true
-        stack.Push(root, false, [])
+        // A scalar or authenticated Copy bound already answers the root query.
+        // Avoid allocating a graph walk for that common case; other roots keep
+        // the same per-query node/edge limits and callback order.
+        if isBuiltin root then
+            true
+        else
+            let results = Dictionary<_, bool>()
+            let active = HashSet<_>()
+            let stack = Stack<_>()
+            let mutable nodes = 0
+            let mutable edges = 0
+            let mutable bounded = true
+            stack.Push(root, false, [])
 
-        while bounded && stack.Count > 0 do
-            let typeId, expanded, members = stack.Pop()
+            while bounded && stack.Count > 0 do
+                let typeId, expanded, members = stack.Pop()
 
-            if expanded then
-                let result =
-                    members
-                    |> List.forall (fun memberType ->
-                        match results.TryGetValue memberType with
-                        | true, result -> result
-                        | _ -> active.Contains memberType)
+                if expanded then
+                    let result =
+                        members
+                        |> List.forall (fun memberType ->
+                            match results.TryGetValue memberType with
+                            | true, result -> result
+                            | _ -> active.Contains memberType)
 
-                active.Remove typeId |> ignore
-                results[typeId] <- result
-            elif results.ContainsKey typeId || active.Contains typeId then
-                ()
-            else
-                nodes <- nodes + 1
-                bounded <- nodes <= maxNodes
+                    active.Remove typeId |> ignore
+                    results[typeId] <- result
+                elif results.ContainsKey typeId || active.Contains typeId then
+                    ()
+                else
+                    nodes <- nodes + 1
+                    bounded <- nodes <= maxNodes
 
-                if bounded then
-                    if isBuiltin typeId then
-                        results[typeId] <- true
-                    else
-                        match tryShape typeId with
-                        | Some(DispositionAggregate(false, false, members)) ->
-                            edges <- edges + members.Length
-                            bounded <- edges <= maxEdges
+                    if bounded then
+                        if typeId <> root && isBuiltin typeId then
+                            results[typeId] <- true
+                        else
+                            match tryShape typeId with
+                            | Some(DispositionAggregate(false, false, members)) ->
+                                edges <- edges + members.Length
+                                bounded <- edges <= maxEdges
 
-                            if bounded then
-                                active.Add typeId |> ignore
-                                stack.Push(typeId, true, members)
+                                if bounded then
+                                    active.Add typeId |> ignore
+                                    stack.Push(typeId, true, members)
 
-                                members
-                                |> List.rev
-                                |> List.iter (fun memberType -> stack.Push(memberType, false, []))
-                        | Some(DispositionFixedArray(0UL, _)) -> results[typeId] <- true
-                        | Some(DispositionFixedArray(_, elementType)) ->
-                            edges <- edges + 1
-                            bounded <- edges <= maxEdges
+                                    members
+                                    |> List.rev
+                                    |> List.iter (fun memberType -> stack.Push(memberType, false, []))
+                            | Some(DispositionFixedArray(0UL, _)) -> results[typeId] <- true
+                            | Some(DispositionFixedArray(_, elementType)) ->
+                                edges <- edges + 1
+                                bounded <- edges <= maxEdges
 
-                            if bounded then
-                                active.Add typeId |> ignore
-                                stack.Push(typeId, true, [ elementType ])
-                                stack.Push(elementType, false, [])
-                        | _ -> results[typeId] <- false
+                                if bounded then
+                                    active.Add typeId |> ignore
+                                    stack.Push(typeId, true, [ elementType ])
+                                    stack.Push(elementType, false, [])
+                            | _ -> results[typeId] <- false
 
-        bounded
-        && (match results.TryGetValue root with
-            | true, result -> result
-            | _ -> false)
+            bounded
+            && (match results.TryGetValue root with
+                | true, result -> result
+                | _ -> false)
 
     let private combine obligations =
         let required = obligations |> List.filter ((<>) NoDispositionObligation)

@@ -88,7 +88,7 @@ module internal BorrowCalls =
     let internal callable (context: BorrowCallFacts) target arguments =
         let arguments = parameterOrdered arguments
 
-        match Map.tryFind target context.Functions with
+        match context.FunctionAt target with
         | Some callee ->
             Some(
                 functionSignature callee,
@@ -213,7 +213,7 @@ module internal BorrowCalls =
     // One total terminator owner supplies both callable relations and the separate
     // constructor-storage relation. Initializers keep the callback as the call while
     // the constructor backing stays indexed by the constructor's own arguments.
-    let private terminatorCallReadings (context: BorrowBoundaryFacts) =
+    let private deriveTerminatorCallReadings (context: BorrowBoundaryFacts) =
         function
         | Some(MirInvoke(target, arguments, _, _))
         | Some(MirInvokeNoPanic(target, arguments, _))
@@ -255,6 +255,17 @@ module internal BorrowCalls =
         | Some MirUnreachable
         | None -> None, None
 
+    let private terminatorCallReadings (context: BorrowBoundaryFacts) terminator =
+        match terminator with
+        | None -> None, None
+        | Some value ->
+            match context.CallReadings.Terminators.TryGetValue value with
+            | true, reading -> reading
+            | _ ->
+                let reading = deriveTerminatorCallReadings context terminator
+                context.CallReadings.Terminators[value] <- reading
+                reading
+
     let internal terminatorCall (context: BorrowBoundaryFacts) terminator =
         terminatorCallReadings context terminator |> fst
 
@@ -274,23 +285,29 @@ module internal BorrowCalls =
         | ValueCall.NotACall -> None
 
     let internal directCall (boundaryFacts: BorrowBoundaryFacts) (value: MirValue) =
-        let callable = callable boundaryFacts.Calls
-        let effectiveInterfaceRelations = effectiveInterfaceRelations boundaryFacts
+        match boundaryFacts.CallReadings.Values.TryGetValue value with
+        | true, reading -> reading
+        | _ ->
+            match BorrowForms.call value with
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> None
+            | call ->
+                let reading =
+                    match call with
+                    | ValueCall.DirectCall(target, arguments)
+                    // A structured callback scope reads its trusted boundary contract.
+                    | ValueCall.ScopeCall(target, arguments) -> callable boundaryFacts.Calls target arguments
+                    | ValueCall.InterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
+                        effectiveInterfaceRelations boundaryFacts subject interfaceId interfaceArguments target
+                        |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
+                            signature, resultType, relations, accessSummary, parameterOrdered arguments)
+                    | ValueCall.CallableCall(callable, arguments) ->
+                        callableValue boundaryFacts.Calls callable arguments
+                    | ValueCall.InvokedCall _
+                    | ValueCall.NotACall -> None
 
-        match BorrowForms.call value with
-        | ValueCall.DirectCall(target, arguments)
-        // A structured callback scope is a call of its trusted scope function: its body
-        // closure is an argument whose captures are call arguments (BA2).
-        | ValueCall.ScopeCall(target, arguments) -> callable target arguments
-        | ValueCall.InterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
-            effectiveInterfaceRelations subject interfaceId interfaceArguments target
-            |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
-                signature, resultType, relations, accessSummary, parameterOrdered arguments)
-        | ValueCall.CallableCall(callable, arguments) -> callableValue boundaryFacts.Calls callable arguments
-        // An invoke result's call is the predecessor's terminator (terminatorCall, resolvedCall);
-        // a value that is no call resolves no call boundary.
-        | ValueCall.InvokedCall _
-        | ValueCall.NotACall -> None
+                boundaryFacts.CallReadings.Values[value] <- reading
+                reading
 
 
     let internal compilerKnownLoan (typeDefinitions: Map<TypeId, MirTypeDefinition>) (loanValue: MirValue) =
@@ -628,7 +645,7 @@ module internal BorrowCalls =
     // A call's failure disposition is authenticated with its callee contract. Keep
     // this lookup beside resolvedCall so borrowing consumers share the same call forms.
     let private targetTakeFailureDispositions (context: BorrowBoundaryFacts) target =
-        Map.tryFind target context.Calls.Functions
+        context.Calls.FunctionAt target
         |> Option.map _.TakeFailureDispositions
         |> Option.orElseWith (fun () ->
             Map.tryFind target context.Calls.Imports |> Option.map _.TakeFailureDispositions)
@@ -722,7 +739,7 @@ module internal BorrowCalls =
         let calls = context.Boundary.Calls
 
         let targetRoles target =
-            Map.tryFind target calls.Functions
+            calls.FunctionAt target
             |> Option.map (fun function' -> function'.Parameters |> List.map _.Role)
             |> Option.orElseWith (fun () -> Map.tryFind target calls.Imports |> Option.map _.ParameterRoles)
             |> Option.orElseWith (fun () ->

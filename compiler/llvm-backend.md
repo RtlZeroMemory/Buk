@@ -73,8 +73,14 @@ their semantic identity never collapses to a generic timestamp.
 ## Current admission and native lifetime
 
 `BackendApi.fs` accepts raw `CodegenUnit` values for rendering and object emission.
-Every route calls `Abi.admit` once before entering `LlvmModule`; rejected plans
-return `LLVM001` without creating a native context or module. `LlvmModule` and
+Raw routes call `Abi.admit` once before entering `LlvmModule`; rejected plans
+return `LLVM001` without creating a native context or module. Successful ABI
+planning constructs the same opaque `VerifiedCodegenUnit` directly. Compiler
+sessions and physical package builds pass that sealed product to the backend,
+so its layout and runtime plans are constructed once. Literal byte payloads are
+frozen at binding or capsule decoding and expose read-only spans or copies; raw
+inspection views share those immutable bytes. Replacing a raw plan or body requires
+ordinary full raw admission. `LlvmModule` and
 `LlvmLowering.emit` require the opaque `VerifiedCodegenUnit`. LLVM verification
 then checks the translated module before rendering or object emission; it does
 not replace Codegen admission.
@@ -103,6 +109,21 @@ failures, retaining exception details. Other body exceptions, including
 cancellation and out-of-memory failures, propagate rather than becoming source
 diagnostics. These lifetime mechanics do not assert that native cleanup or
 filesystem deletion can never fail.
+
+The host observes the current Windows working directory, PATH order and files
+directly when selecting the linker, avoiding a child `where.exe` for each
+request. Explicit linker paths are resolved once and hashed freshly. A normal
+host observation may reuse a digest while a read-only handle pins the same local
+file identity: Windows [sharing rules](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)
+deny writing, replacement and deletion while that handle is open, and
+[FILE_ID_INFO](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_info)
+compares volume and file identity for the newly opened selected path. The host
+retains at most one handle for an absolute, nonrenewing one-second lease,
+including idle expiry; a miss releases it before hashing another file. Named
+streams, remote or unqualified files use fresh hashing. A link plan consumes
+the captured typed toolchain observation, then independently hashes its current
+inputs immediately before process launch. The lease is a host discovery
+optimization and never replaces final link-plan verification.
 
 The backend retains LLVM TargetData checks against admitted sizes, offsets and
 alignments. C scalar widths, foreign integer lanes, Atomic Bool byte storage,

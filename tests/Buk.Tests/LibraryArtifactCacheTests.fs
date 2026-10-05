@@ -66,6 +66,30 @@ module private CacheFixture =
 
     let manifest root = Path.Combine(root, "app", "buk.toml")
 
+    let rootOnly source =
+        let root = create ()
+
+        write
+            root
+            "app/buk.toml"
+            "[package]\nname = \"cache-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+
+        write root "app/src/main.buk" source
+        root
+
+    let buildWith memo cancellation limits root output =
+        NativeBuild.buildWithSessionMeasured
+            memo
+            (PackageCompilation.createSessionWithPolicyMeasured cancellation limits (manifest root) true)
+            true
+            (Path.Combine(root, output))
+            true
+
+    let calls name (queries: QueryExecutor) =
+        queries.PhaseRecords()
+        |> List.filter (fun phase -> phase.Name = name)
+        |> List.sumBy _.CallCount
+
     /// A private store and key directory for one test.
     type Environment =
         { Cache: string
@@ -85,15 +109,22 @@ module private CacheFixture =
             Settings = (name, value) :: (environment.Settings |> List.filter (fst >> (<>) name)) }
 
     let entries (environment: Environment) =
-        let directory = Path.Combine(environment.Cache, "library-v1")
+        let directory = Path.Combine(environment.Cache, "package-v2")
 
         if Directory.Exists directory then
-            Directory.GetFiles(directory, "*.entry") |> Array.sort
+            Directory.GetFiles(directory, "*.entry")
+            |> Array.filter (fun path -> Path.GetFileNameWithoutExtension(path).Length = 64)
+            |> Array.sort
         else
             [||]
 
+    let bundle (entry: LibraryArtifactStore.Entry) =
+        match entry.Receipt with
+        | LibraryArtifactStore.LibraryInterface bytes -> bytes
+        | _ -> failwith "expected a library receipt"
+
     let temporaries (environment: Environment) =
-        let directory = Path.Combine(environment.Cache, "library-v1")
+        let directory = Path.Combine(environment.Cache, "package-v2")
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, "*.tmp")
@@ -212,6 +243,61 @@ open CacheFixture
 [<Trait("Slice", "native"); Trait("Category", "LibraryCache")>]
 type LibraryArtifactCacheTests() =
 
+    [<Fact>]
+    member _.``executable receipts are bounded before encoding and cannot enter the library role``() =
+        let root = create ()
+
+        let key =
+            LibraryCacheKey.obtainIn (Path.Combine(root, "keys"))
+            |> Result.mapError _.Message
+            |> Helpers.get
+
+        let directory = Path.Combine(root, "store")
+
+        let store =
+            LibraryArtifactStore.open' directory key LibraryArtifactStore.defaultMaxBytes
+
+        let hash = ContentHash.ofString "role-and-bounds"
+
+        let receipt raw =
+            LibraryArtifactStore.ExecutableCompilation
+                { RawLlvmText = raw
+                  LlvmText = ""
+                  CodegenIdentity = "policy" }
+
+        let product raw : LibraryArtifactStore.Entry =
+            { Receipt = receipt raw
+              Object = [| 1uy |]
+              Work = [] }
+
+        let exact = String('x', LibraryArtifactStore.maxExecutableReceiptBytes - 13)
+
+        Assert.Equal(
+            int64 LibraryArtifactStore.maxExecutableReceiptBytes,
+            LibraryArtifactStore.receiptEncodedBytes (receipt exact)
+        )
+
+        Assert.True((LibraryArtifactStore.encode store hash (product exact)).IsSome)
+        let allocated = GC.GetAllocatedBytesForCurrentThread()
+        Assert.True((LibraryArtifactStore.encode store hash (product (exact + "x"))).IsNone)
+        // The caller's new string is the only large allocation; no serialized image is built.
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < int64 exact.Length * 3L)
+        let small = product "é"
+        LibraryArtifactStore.publish store hash small |> Helpers.get
+
+        let executable =
+            Directory.GetFiles(directory, "executable-*.entry") |> Array.exactlyOne
+
+        File.Copy(executable, Path.Combine(directory, ContentHash.value hash + ".entry"))
+
+        match LibraryArtifactStore.lookup store LibraryArtifactStore.Library hash with
+        | LibraryArtifactStore.Rejected "role" -> ()
+        | other -> failwithf "an executable receipt entered the library role: %A" other
+
+        match LibraryArtifactStore.lookup store LibraryArtifactStore.Executable hash with
+        | LibraryArtifactStore.Hit entry -> Assert.Equal(small, entry)
+        | other -> failwithf "an executable receipt failed round-trip: %A" other
+
     [<Fact; Trait("Category", "Native")>]
     member _.``a fresh process reuses every library and builds the identical executable``() =
         let root = create ()
@@ -220,6 +306,8 @@ type LibraryArtifactCacheTests() =
 
         Assert.Equal(2L, span "library-store-miss" cold)
         Assert.Equal(2L, span "library-store-publish" cold)
+        Assert.Equal(1L, span "executable-store-miss" cold)
+        Assert.Equal(1L, span "executable-store-publish" cold)
         Assert.True(compiledLibraries cold > 0L)
         Assert.Equal(2, (entries environment).Length)
         Assert.Empty(temporaries environment)
@@ -227,10 +315,58 @@ type LibraryArtifactCacheTests() =
         let warm = measure environment (manifest root) (Path.Combine(root, "warm"))
         Assert.Equal(2L, span "library-store-hit" warm)
         Assert.Equal(0L, span "library-store-miss" warm)
+        Assert.Equal(1L, span "executable-store-hit" warm)
+        Assert.Equal(0L, span "compile-consumer" warm)
         Assert.Equal(0L, compiledLibraries warm)
         Assert.Equal<byte>(cold.Executable, warm.Executable)
         Assert.Equal(42, cold.ExitCode)
         Assert.Equal(42, warm.ExitCode)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``an executable receipt is rejected on corruption and edits invalidate it independently``() =
+        let root = create ()
+        let environment = environment root
+        let manifest = manifest root
+        let cold = measure environment manifest (Path.Combine(root, "cold"))
+
+        let entry =
+            Directory.GetFiles(Path.Combine(environment.Cache, "package-v2"), "executable-*.entry")
+            |> Array.exactlyOne
+
+        flip entry headerLength
+        let rejected = measure environment manifest (Path.Combine(root, "rejected"))
+        Assert.Equal(2L, span "library-store-hit" rejected)
+        Assert.Equal(1L, span "executable-store-rejected" rejected)
+        Assert.Equal(1L, span "compile-consumer" rejected)
+        Assert.Equal<byte>(cold.Executable, rejected.Executable)
+
+        write
+            root
+            "app/src/main.buk"
+            "module Main; import Cache.Mid.{Mid}; export func Main(): i32 { return Mid() + 1; }"
+
+        let edited = measure environment manifest (Path.Combine(root, "edited"))
+        Assert.Equal(2L, span "library-store-hit" edited)
+        Assert.Equal(1L, span "executable-store-miss" edited)
+        Assert.Equal(43, edited.ExitCode)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``diagnostic pass verification executes without either artifact cache``() =
+        let root = create ()
+        let environment = environment root
+        measure environment (manifest root) (Path.Combine(root, "cold")) |> ignore
+
+        let diagnosing =
+            measure
+                (withSetting "BUK_LLVM_VERIFY_EACH" "1" environment)
+                (manifest root)
+                (Path.Combine(root, "diagnosing"))
+
+        Assert.Equal(0L, span "library-store-hit" diagnosing)
+        Assert.Equal(0L, span "library-cache-hit" diagnosing)
+        Assert.Equal(0L, span "executable-store-hit" diagnosing)
+        Assert.Equal(1L, span "compile-consumer" diagnosing)
+        Assert.True(compiledLibraries diagnosing > 0L)
 
     [<Fact; Trait("Category", "Native")>]
     member _.``damaged or truncated entries are rejected with a reason and rebuilt``() =
@@ -371,7 +507,7 @@ type LibraryArtifactCacheTests() =
             bukcIn environment [ "cache"; "clean"; "--rotate-key" ]
 
         Assert.True((exitCode = 0), error)
-        Assert.Contains("removed 2 library cache entries", output)
+        Assert.Contains("removed 3 compilation cache entries", output)
         Assert.Contains("deleted the cache key", output)
         Assert.Empty(entries environment)
         Assert.False(File.Exists(Path.Combine(environment.Keys, "library-cache.key")))
@@ -395,6 +531,15 @@ type LibraryArtifactCacheTests() =
             let sample = measure environment manifest (Path.Combine(root, name))
             Assert.True((hits = span "library-store-hit" sample), $"{name} hits: {sample.Spans}")
             Assert.True((misses = span "library-store-miss" sample), $"{name} misses: {sample.Spans}")
+
+            if name <> "unchanged" then
+                Assert.Equal(1L, span "executable-store-miss" sample)
+                Assert.Equal(0L, span "executable-store-hit" sample)
+                Assert.Equal(1L, span "compile-consumer" sample)
+            else
+                Assert.Equal(1L, span "executable-store-hit" sample)
+                Assert.Equal(0L, span "compile-consumer" sample)
+
             sample
 
         // One source byte of the dependent library: the leaf still hits.
@@ -452,6 +597,16 @@ type LibraryArtifactCacheTests() =
         let text = File.ReadAllText sample
         Assert.Contains("\"library-store-miss\"", text)
         Assert.DoesNotContain("\"library-store-hit\"", text)
+        use document = JsonDocument.Parse text
+
+        let count name =
+            document.RootElement.GetProperty("phases").EnumerateArray()
+            |> Seq.filter (fun phase -> phase.GetProperty("name").GetString() = name)
+            |> Seq.sumBy (fun phase -> phase.GetProperty("callCount").GetInt64())
+
+        Assert.Equal(1L, count "executable-store-miss")
+        Assert.Equal(0L, count "executable-store-hit")
+        Assert.Equal(1L, count "compile-consumer")
 
         // Unchanged inputs hit again, also with the in-process memo turned off.
         expect "unchanged" 3L 0L |> ignore
@@ -940,10 +1095,16 @@ type LibraryArtifactCacheTests() =
         let admitted trust image =
             Projection.admissionInputs trust package CompilationHost.projectionCohort image
             |> Projection.admit
-            |> Result.map (Projection.consume >> Projection.publicContract)
+            |> Result.map Projection.consume
 
         let original = admitted CompilationHost.localProjectionTrust image |> Helpers.get
-        Assert.Equal(original, admitted trust resealed |> Helpers.get)
+        let resigned = admitted trust resealed |> Helpers.get
+        Assert.Equal(Projection.publicContract original, Projection.publicContract resigned)
+
+        Assert.Equal(
+            Projection.physicalContentIdentity CancellationToken.None original,
+            Projection.physicalContentIdentity CancellationToken.None resigned
+        )
 
         match admitted CompilationHost.localProjectionTrust resealed with
         | Error(AuthenticationFailed message) -> Assert.Contains("BKI404", message)
@@ -1007,6 +1168,611 @@ type LibraryArtifactCacheTests() =
         LibraryCompilationMemo.attachStore memo (lazy (LibraryArtifactStore.Enabled store))
         memo, Path.Combine(root, "memo-store")
 
+    [<Theory; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    [<InlineData("generic", "BKI229"); InlineData("target", "BKI305")>]
+    member this.``root receipts cannot hide changed transitive capsule or target contents``
+        (kind: string, expected: string)
+        =
+        let root = create ()
+
+        write root "base/src/base.buk" "module Cache.Base; export func Base[T](marker: T): i32 { marker; return 40; }"
+
+        write
+            root
+            "mid/src/mid.buk"
+            "module Cache.Mid; import Cache.Base.{Base}; export func Mid[T](marker: T): i32 { return Base[T](marker) + 2; }"
+
+        write
+            root
+            "app/src/main.buk"
+            "module Main; import Cache.Mid.{Mid}; export func Main(): i32 { return Mid(true); }"
+
+        let memo, directory = this.MemoWithStore root
+
+        let cold, _ =
+            buildWith memo CancellationToken.None QueryLimits.defaults root "cold"
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run cold.ExecutablePath)
+        let baseBytes = File.ReadAllBytes(Path.Combine(root, "cold/cache-base.bki"))
+
+        let key =
+            LibraryCacheKey.obtainIn (Path.Combine(root, "memo-keys"))
+            |> Result.mapError _.Message
+            |> Helpers.get
+
+        let store =
+            LibraryArtifactStore.open' directory key LibraryArtifactStore.defaultMaxBytes
+
+        let path, libraryKey, entry =
+            Directory.GetFiles(directory, "*.entry")
+            |> Array.choose (fun path ->
+                ContentHash.tryParse (Path.GetFileNameWithoutExtension path)
+                |> Option.bind (fun libraryKey ->
+                    match LibraryArtifactStore.decode store libraryKey (File.ReadAllBytes path) with
+                    | LibraryArtifactStore.Hit entry when bundle entry = baseBytes -> Some(path, libraryKey, entry)
+                    | _ -> None))
+            |> Array.exactlyOne
+
+        let forgedPath = Path.Combine(root, "forged.bki")
+        File.WriteAllBytes(forgedPath, baseBytes)
+        let package = StableKey.create "cache-base" |> Helpers.get
+
+        let admit () =
+            Projection.readImage forgedPath
+            |> Result.bind (fun image ->
+                Projection.admissionInputs
+                    CompilationHost.localProjectionTrust
+                    package
+                    CompilationHost.projectionCohort
+                    image
+                |> Projection.admit)
+            |> Helpers.get
+            |> Projection.consume
+
+        let original = admit ()
+
+        let section, rewrite =
+            if kind = "generic" then
+                let hash =
+                    Projection.declarations original
+                    |> List.choose _.GenericCapsule
+                    |> List.exactlyOne
+
+                let rewrite bytes =
+                    let capsule = ProjectionCodec.decodeGeneric hash bytes |> Helpers.get
+                    let mutable changes = 0
+
+                    let rec change (node: GenericHirNode) =
+                        let kind =
+                            if node.Kind = "i32" && node.Numbers = [ 40L ] then
+                                changes <- changes + 1
+                                "xxx"
+                            else
+                                node.Kind
+
+                        { node with
+                            Kind = kind
+                            Children = node.Children |> List.map change }
+
+                    let rewritten =
+                        { capsule with
+                            Definitions =
+                                capsule.Definitions
+                                |> List.map (fun definition ->
+                                    { definition with
+                                        Body = definition.Body |> List.map change }) }
+
+                    Assert.Equal(1, changes)
+                    ProjectionCodec.encodeGeneric rewritten
+
+                $"generics/{ContentHash.value hash}", rewrite
+            else
+                let hash = Projection.targetHashes original |> List.exactlyOne
+
+                $"targets/{Helpers.target.Triple}/{ContentHash.value hash}",
+                (fun bytes -> ProjectionFixture.replaceAscii "64" "32" bytes)
+
+        let oldHash, newHash = ProjectionFixture.rewriteSection forgedPath section rewrite
+
+        let declarationHashes =
+            if kind = "generic" then
+                // A capsule is content addressed. Keep its directory name and public
+                // pointer consistent so public admission succeeds and preparation
+                // independently refuses the hostile body. PublicContract excludes
+                // these physical references, so it remains unchanged.
+                let oldName = section
+                let newName = $"generics/{newHash}"
+
+                let renamed =
+                    File.ReadAllBytes forgedPath |> ProjectionFixture.replaceAscii oldName newName
+
+                File.WriteAllBytes(forgedPath, renamed)
+                let old = ContentHash.tryParse oldHash |> Option.get
+                let replacement = ContentHash.tryParse newHash |> Option.get
+
+                let before, after =
+                    ProjectionFixture.rewriteSection forgedPath "declarations" (fun bytes ->
+                        ProjectionCodec.decodeDeclarations bytes
+                        |> Helpers.get
+                        |> List.map (fun declaration ->
+                            if declaration.GenericCapsule = Some old then
+                                { declaration with
+                                    GenericCapsule = Some replacement }
+                            else
+                                declaration)
+                        |> ProjectionCodec.encodeDeclarations)
+
+                Some(before, after)
+            else
+                None
+
+        ProjectionFixture.rewriteSection forgedPath "manifest" (fun bytes ->
+            let manifest = ProjectionCodec.decodeManifest bytes |> Helpers.get
+            let replacement = ContentHash.tryParse newHash |> Option.get
+
+            let sections =
+                manifest.Sections
+                |> List.map (fun (name, hash) ->
+                    if name = section then
+                        (if kind = "generic" then $"generics/{newHash}" else name), replacement
+                    elif name = "declarations" && declarationHashes.IsSome then
+                        name, ContentHash.tryParse (snd declarationHashes.Value) |> Option.get
+                    else
+                        name, hash)
+
+            ProjectionCodec.encodeManifest
+                CompilationHost.localProjectionSigner
+                manifest.Package
+                manifest.Cohort
+                manifest.PublicContract
+                sections)
+        |> ignore
+
+        let changed = admit ()
+        Assert.Equal(Projection.publicContract original, Projection.publicContract changed)
+
+        Assert.NotEqual(
+            Projection.physicalContentIdentity CancellationToken.None original,
+            Projection.physicalContentIdentity CancellationToken.None changed
+        )
+
+        // The local owner may authenticate a rewritten entry under the SAME library key.
+        // Its public contract is unchanged; only full contents can invalidate the root.
+        let forged =
+            { entry with
+                Receipt = LibraryArtifactStore.LibraryInterface(File.ReadAllBytes forgedPath) }
+
+        File.WriteAllBytes(path, LibraryArtifactStore.encode store libraryKey forged |> Option.get)
+
+        let failure output =
+            let fresh, _ = this.MemoWithStore root
+
+            match buildWith fresh CancellationToken.None QueryLimits.defaults root output with
+            | Error(InfrastructureFailure problem) as result ->
+                Assert.Contains(expected, problem)
+                result
+            | Error other -> failwithf "changed %s contents failed through another owner: %A" kind other
+            | Ok _ -> failwithf "root receipt hid changed %s contents" kind
+
+        let cachedFailure = failure "cached-negative"
+
+        for receipt in Directory.GetFiles(directory, "executable-*.entry") do
+            File.Delete receipt
+
+        Assert.Equal(cachedFailure, failure "ordinary-negative")
+
+    [<Theory; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    [<InlineData("profile");
+      InlineData("toolchain");
+      InlineData("depth");
+      InlineData("evaluations");
+      InlineData("retained")>]
+    member this.``root import preparation retains priority over speculative policy and query capacity``
+        (boundary: string)
+        =
+        let root = create ()
+
+        write
+            root
+            "app/buk.toml"
+            "[package]\nname = \"cache-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nbase = { path = \"../base\" }\n"
+
+        write
+            root
+            "app/src/main.buk"
+            "module Main; import Cache.Base.{Base}; export func Main(): i32 { return Base() + 2; }"
+
+        let session, linker =
+            PackageCompilation.createSessionWithPolicyMeasured
+                CancellationToken.None
+                QueryLimits.defaults
+                (manifest root)
+                true
+            |> Helpers.get
+
+        let target =
+            Buk.Project.Target.admittedTargets
+            |> List.find (fun target -> target.Triple <> session.Snapshot.Target.Triple)
+
+        let snapshot =
+            { session.Snapshot with
+                Target = target
+                Profile =
+                    if boundary = "profile" then
+                        "unsupported-profile"
+                    else
+                        session.Snapshot.Profile
+                ToolchainIdentity =
+                    if boundary = "toolchain" then
+                        "unsupported-toolchain"
+                    else
+                        session.Snapshot.ToolchainIdentity }
+
+        let limits =
+            match boundary with
+            | "depth" ->
+                { QueryLimits.defaults with
+                    MaxDepth = 1 }
+            | "evaluations" ->
+                { QueryLimits.defaults with
+                    MaxEvaluations = 2 }
+            | "retained" ->
+                { QueryLimits.defaults with
+                    MaxRetainedQueries = 2 }
+            | _ -> QueryLimits.defaults
+
+        let build memo name =
+            let request =
+                PackageCompilation.sessionFromSnapshot
+                    memo
+                    CancellationToken.None
+                    (QueryExecutor(limits, measure = true))
+                    snapshot
+
+            NativeBuild.buildWithSessionMeasured memo (Ok(request, linker)) false (Path.Combine(root, name)) true
+            |> function
+                | Error(InfrastructureFailure problem) ->
+                    Assert.Contains("BKI501", problem)
+                    problem
+                | other -> failwithf "root preparation lost diagnostic priority at %s: %A" boundary other
+
+        let expected = build (LibraryCompilationMemo.create 0) "disabled"
+        let fresh, directory = this.MemoWithStore root
+        Assert.Equal(expected, build fresh "enabled")
+        Assert.Empty(Directory.GetFiles(directory, "executable-*.entry"))
+
+    [<Fact; Trait("Category", "Native")>]
+    member this.``cancelled root builds keep cancellation distinct with disabled and warmed stores``() =
+        let root = rootOnly "module Main; export func Main(): i32 { return 42; }"
+        let warm, directory = this.MemoWithStore root
+
+        buildWith warm CancellationToken.None QueryLimits.defaults root "seed"
+        |> Helpers.get
+        |> ignore
+
+        let entriesBefore =
+            Directory.GetFiles(directory, "*.entry") |> Array.map File.ReadAllBytes
+
+        for memo in [ LibraryCompilationMemo.create 0; warm ] do
+            use cancellation = new CancellationTokenSource()
+
+            let session =
+                PackageCompilation.createSessionWithPolicyMeasured
+                    cancellation.Token
+                    QueryLimits.defaults
+                    (manifest root)
+                    true
+                |> Helpers.get
+
+            let count = LibraryCompilationMemo.count memo
+            cancellation.Cancel()
+
+            match
+                NativeBuild.buildWithSessionMeasured memo (Ok session) true (Path.Combine(root, "cancelled")) true
+            with
+            | Error CompilationCancelled -> ()
+            | other -> failwithf "cancelled native root changed failure category: %A" other
+
+            Assert.Equal(count, LibraryCompilationMemo.count memo)
+            Assert.False(Directory.Exists(Path.Combine(root, "cancelled")))
+
+        Assert.Equal<byte array>(entriesBefore, Directory.GetFiles(directory, "*.entry") |> Array.map File.ReadAllBytes)
+
+    [<Fact; Trait("Category", "Native")>]
+    member this.``root receipt replay preserves actual work and exact inference capacity boundaries``() =
+        let root =
+            rootOnly
+                "module Main; func Keep[T](value: T): T requires T: Copy { return value; } export func Main(): i32 { return Keep(42); }"
+
+        let memo, directory = this.MemoWithStore root
+
+        let cold, coldQueries =
+            buildWith memo CancellationToken.None QueryLimits.defaults root "cold"
+            |> Helpers.get
+
+        let fresh, _ = this.MemoWithStore root
+
+        let warm, warmQueries =
+            buildWith fresh CancellationToken.None QueryLimits.defaults root "warm"
+            |> Helpers.get
+
+        Assert.Equal(1L, calls "executable-store-hit" warmQueries)
+        Assert.Equal(0L, calls "compile-consumer" warmQueries)
+        Assert.Equal<byte>(File.ReadAllBytes cold.ObjectPath, File.ReadAllBytes warm.ObjectPath)
+        Assert.Equal<byte>(File.ReadAllBytes cold.ExecutablePath, File.ReadAllBytes warm.ExecutablePath)
+        let expected = coldQueries.Statistics().RequestWork
+        Assert.Equal<Map<string, int64>>(expected, warmQueries.Statistics().RequestWork)
+        let inference = int expected["inference-work"]
+        Assert.True(inference > 0)
+
+        let limits =
+            { QueryLimits.defaults with
+                MaxInferenceWork = inference }
+
+        let exact, _ = this.MemoWithStore root
+
+        buildWith exact CancellationToken.None limits root "exact"
+        |> Helpers.get
+        |> ignore
+
+        let entryCount = Directory.GetFiles(directory, "*.entry").Length
+        let insufficient, _ = this.MemoWithStore root
+
+        match
+            buildWith
+                insufficient
+                CancellationToken.None
+                { limits with
+                    MaxInferenceWork = inference - 1 }
+                root
+                "capacity"
+        with
+        | Error(CompilationCapacity capacity) ->
+            Assert.Equal("inference-work", capacity.Limit)
+            Assert.Equal(inference - 1, capacity.Maximum)
+            Assert.Equal(int64 inference, capacity.Observed)
+        | other -> failwithf "root inference boundary did not fail at maximum + 1: %A" other
+
+        Assert.Equal(0, LibraryCompilationMemo.count insufficient)
+        Assert.Equal(entryCount, Directory.GetFiles(directory, "*.entry").Length)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "FFI")>]
+    member this.``captured root authority survives ABA without publishing under an ungranted key``() =
+        let root =
+            rootOnly
+                "module Main; trusted func Boundary(value: i32): i32 { return value; } func Drive(): i32 { return await Boundary(42); } export func Main(): i32 { return 42; }"
+
+        let grant =
+            Service.grantResolvedAuthority (manifest root) [ "cache-app" ] |> Helpers.get
+
+        let session, _ =
+            PackageCompilation.createSessionWithPolicyMeasured
+                CancellationToken.None
+                QueryLimits.defaults
+                (manifest root)
+                true
+            |> Helpers.get
+
+        let snapshot = session.Snapshot
+
+        let work =
+            CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+
+        let captured =
+            FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits snapshot
+            |> Helpers.get
+
+        let key authorities =
+            LibraryCompilationMemo.key snapshot work snapshot authorities []
+
+        let grantedKey = key captured
+        File.WriteAllText(grant, File.ReadAllText grant, UTF8Encoding(true))
+        let bytes = File.ReadAllBytes grant
+        File.Delete grant
+        // A live key authentication here used to record "none" while the binder
+        // retained granted authority. The exact image now owns both observations.
+        Assert.Equal(grantedKey, key captured)
+
+        let absent =
+            FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits snapshot
+            |> Helpers.get
+
+        Assert.NotEqual(grantedKey, key absent)
+        let _, trusted, _ = FfiBindgen.authoritiesFor captured snapshot
+        let _, untrusted, _ = FfiBindgen.authoritiesFor absent snapshot
+        Assert.True(trusted.IsSome)
+        Assert.True(untrusted.IsNone)
+        File.WriteAllBytes(grant, bytes)
+
+        let withBom =
+            FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits snapshot
+            |> Helpers.get
+
+        let _, trustedWithBom, _ = FfiBindgen.authoritiesFor withBom snapshot
+        Assert.True(trustedWithBom.IsSome)
+        let memo, directory = this.MemoWithStore root
+
+        buildWith memo CancellationToken.None QueryLimits.defaults root "granted"
+        |> Helpers.get
+        |> ignore
+
+        let fresh, _ = this.MemoWithStore root
+
+        let _, queries =
+            buildWith fresh CancellationToken.None QueryLimits.defaults root "warm"
+            |> Helpers.get
+
+        Assert.Equal(1L, calls "executable-store-hit" queries)
+        let count = Directory.GetFiles(directory, "*.entry").Length
+
+        let missing output =
+            let fresh, _ = this.MemoWithStore root
+            let result = buildWith fresh CancellationToken.None QueryLimits.defaults root output
+
+            let uncached =
+                buildWith
+                    (LibraryCompilationMemo.create 0)
+                    CancellationToken.None
+                    QueryLimits.defaults
+                    root
+                    (output + "-uncached")
+
+            match result, uncached with
+            | Error(UserDiagnostics [ actual ]), Error(UserDiagnostics [ expected ]) ->
+                Assert.Equal("PRJ032", actual.Id)
+                Assert.Equal(expected, actual)
+            | other -> failwithf "an ungranted root reused a granted product or changed diagnostics: %A" other
+
+            Assert.Equal(0, LibraryCompilationMemo.count fresh)
+            Assert.Equal(count, Directory.GetFiles(directory, "*.entry").Length)
+
+        File.Delete grant
+        missing "removed"
+        // A signed grant for a previous source identity is equally insufficient.
+        File.WriteAllBytes(grant, bytes)
+        File.AppendAllText(Path.Combine(root, "app/src/main.buk"), "\n")
+        missing "stale"
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "FFI")>]
+    member this.``generated authority receipts without grants replay and fail closed after removal or tampering``() =
+        let root = create ()
+        let target = Buk.Project.Target.admittedHost () |> Helpers.get
+        let header = Path.Combine(root, "base/vendor/basic.h")
+        write root "base/vendor/basic.h" "int unused_identity(int value);"
+        let generated = Path.Combine(root, "base/src/a-raw.buk")
+
+        FfiBindgen.generateConfigured
+            { Target = target.Triple
+              ClangPath = "clang"
+              IncludeRoots = []
+              Defines = []
+              ClangOptions = [] }
+            header
+            "Cache.Raw"
+            "system"
+            generated
+        |> Helpers.get
+        |> ignore
+
+        let sdkName = if OperatingSystem.IsWindows() then "Kernel32.lib" else "c"
+
+        write
+            root
+            "base/buk.toml"
+            $"""[package]
+name = "cache-base"
+kind = "library"
+root = "src"
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Cache.Raw"]
+[native.system]
+headers = ["vendor/basic.h"]
+[native.system.targets."{target.Triple}"]
+order = [{{ input = "system" }}]
+[native.system.targets."{target.Triple}".inputs.system]
+kind = "system-library"
+name = "{sdkName}"
+"""
+
+        let receipt = generated + ".receipt.json"
+        File.WriteAllText(receipt, File.ReadAllText receipt, UTF8Encoding(true))
+        let memo, directory = this.MemoWithStore root
+
+        buildWith memo CancellationToken.None QueryLimits.defaults root "receipt-cold"
+        |> Helpers.get
+        |> ignore
+
+        let fresh, _ = this.MemoWithStore root
+
+        let warm, queries =
+            buildWith fresh CancellationToken.None QueryLimits.defaults root "receipt-warm"
+            |> Helpers.get
+
+        Assert.Equal(2L, calls "library-store-hit" queries)
+        Assert.Equal(1L, calls "executable-store-hit" queries)
+        Assert.Equal(42, Helpers.run warm.ExecutablePath)
+        let count = Directory.GetFiles(directory, "*.entry").Length
+
+        let reject output =
+            let fresh, _ = this.MemoWithStore root
+            let actual = buildWith fresh CancellationToken.None QueryLimits.defaults root output
+
+            let expected =
+                buildWith
+                    (LibraryCompilationMemo.create 0)
+                    CancellationToken.None
+                    QueryLimits.defaults
+                    root
+                    (output + "-uncached")
+
+            match actual, expected with
+            | Error(PackageDiagnostics(sources, diagnostics)), Error(PackageDiagnostics(uncachedSources, uncached)) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "PRJ032")
+                Assert.Equal<Diagnostic list>(uncached, diagnostics)
+                Assert.Equal<string list>(uncachedSources |> List.map _.SourceFile, sources |> List.map _.SourceFile)
+            | other -> failwithf "a missing generated authority receipt changed admission: %A" other
+
+            Assert.Equal(0, LibraryCompilationMemo.count fresh)
+            Assert.Equal(count, Directory.GetFiles(directory, "*.entry").Length)
+
+        File.Delete receipt
+        reject "receipt-removed"
+        File.WriteAllText(receipt, "{}")
+        reject "receipt-forged"
+
+    [<Fact; Trait("Category", "Native")>]
+    member this.``a retained executable demands one captured inspection after its files change``() =
+        let root = create ()
+
+        let build memo output =
+            NativeBuild.buildWithSessionMeasured
+                memo
+                (PackageCompilation.createSessionWithPolicyMeasured
+                    CancellationToken.None
+                    QueryLimits.defaults
+                    (manifest root)
+                    true)
+                true
+                output
+                true
+            |> Helpers.get
+
+        let coldMemo, _ = this.MemoWithStore root
+        let cold, coldQueries = build coldMemo (Path.Combine(root, "cold"))
+        Assert.True(calls "sf-import-prepare" coldQueries > 0L)
+        let expectedHir = cold.HirText.Value |> Helpers.get
+        let expectedMir = cold.MirText.Value |> Helpers.get
+        let freshMemo, _ = this.MemoWithStore root
+        let warm, queries = build freshMemo (Path.Combine(root, "warm"))
+
+        let calls name =
+            queries.PhaseRecords()
+            |> List.filter (fun phase -> phase.Name = name)
+            |> List.sumBy _.CallCount
+
+        Assert.Equal(1L, calls "executable-store-hit")
+        Assert.Equal(0L, calls "sf-import-prepare")
+        Assert.Equal(0L, calls "compile-consumer")
+        Assert.False(warm.Bound.IsValueCreated)
+        Assert.False(warm.HirText.IsValueCreated)
+        Assert.False(warm.MirText.IsValueCreated)
+        write root "app/src/main.buk" "this is not Buk"
+        File.Delete warm.ObjectPath
+        let hir = Task.Run(fun () -> warm.HirText.Value |> Helpers.get)
+        let mir = Task.Run(fun () -> warm.MirText.Value |> Helpers.get)
+        let bound = Task.Run(fun () -> warm.Bound.Value |> Helpers.get)
+        Assert.Equal(expectedHir, hir.GetAwaiter().GetResult())
+        Assert.Equal(expectedMir, mir.GetAwaiter().GetResult())
+
+        Assert.Equal<FunctionId list>(
+            (cold.Bound.Value |> Helpers.get).Functions |> List.map _.FunctionId,
+            bound.GetAwaiter().GetResult().Functions |> List.map _.FunctionId
+        )
+
+        Assert.Equal(0L, calls "compile-consumer")
+
     [<Fact; Trait("Category", "Native")>]
     member this.``authority inputs that change during compilation fail closed and nothing is retained or published``() =
         let root = create ()
@@ -1034,7 +1800,13 @@ type LibraryArtifactCacheTests() =
                     LibraryCompilationMemo.obtain
                         memo
                         work
-                        (LibraryCompilationMemo.key app work library [])
+                        (LibraryCompilationMemo.key
+                            app
+                            work
+                            library
+                            (FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits app
+                             |> Helpers.get)
+                            [])
                         (fun bytes -> Ok bytes)
                         (PackageCompilation.authorityBracketed inputs "grant-A" compile)),
                 fun _ -> ContentHash.ofString "cache-test"
@@ -1079,7 +1851,13 @@ type LibraryArtifactCacheTests() =
                     LibraryCompilationMemo.obtain
                         fresh
                         work
-                        (LibraryCompilationMemo.key app work library [])
+                        (LibraryCompilationMemo.key
+                            app
+                            work
+                            library
+                            (FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits app
+                             |> Helpers.get)
+                            [])
                         (fun bytes -> Ok bytes)
                         (fun () -> failwith "a stored entry must be served")),
                 fun _ -> ContentHash.ofString "cache-test"
@@ -1106,7 +1884,13 @@ type LibraryArtifactCacheTests() =
                 LibraryCompilationMemo.obtain
                     refusing
                     measured
-                    (LibraryCompilationMemo.key app measured library [])
+                    (LibraryCompilationMemo.key
+                        app
+                        measured
+                        library
+                        (FfiBindgen.captureAuthorities measured.Cancellation measured.Queries.Limits app
+                         |> Helpers.get)
+                        [])
                     (fun _ -> Error "admission")
                     compile),
             fun _ -> ContentHash.ofString "cache-test"
@@ -1176,13 +1960,13 @@ type LibraryArtifactCacheTests() =
                       first
                       firstKey
                       { firstEntry with
-                          Bundle = secondEntry.Bundle }
+                          Receipt = secondEntry.Receipt }
 
                   forge
                       second
                       secondKey
                       { secondEntry with
-                          Bundle = firstEntry.Bundle })
+                          Receipt = firstEntry.Receipt })
               "a damaged interface section",
               "malformed-interface",
               (fun () ->
@@ -1190,13 +1974,13 @@ type LibraryArtifactCacheTests() =
                       first
                       firstKey
                       { firstEntry with
-                          Bundle = damagedSection firstEntry.Bundle }
+                          Receipt = LibraryArtifactStore.LibraryInterface(damagedSection (bundle firstEntry)) }
 
                   forge
                       second
                       secondKey
                       { secondEntry with
-                          Bundle = damagedSection secondEntry.Bundle })
+                          Receipt = LibraryArtifactStore.LibraryInterface(damagedSection (bundle secondEntry)) })
               "an interface that is not a bundle",
               "malformed-interface",
               (fun () ->
@@ -1204,13 +1988,13 @@ type LibraryArtifactCacheTests() =
                       first
                       firstKey
                       { firstEntry with
-                          Bundle = "not a bundle"B }
+                          Receipt = LibraryArtifactStore.LibraryInterface "not a bundle"B }
 
                   forge
                       second
                       secondKey
                       { secondEntry with
-                          Bundle = "not a bundle"B }) ]
+                          Receipt = LibraryArtifactStore.LibraryInterface "not a bundle"B }) ]
 
         for name, reason, damage in cases do
             for path, bytes in pristine do
@@ -1248,7 +2032,7 @@ type LibraryArtifactCacheTests() =
         let directory = Path.Combine(root, "store")
 
         let entry (fill: byte) : LibraryArtifactStore.Entry =
-            { Bundle = Array.create 1000 fill
+            { Receipt = LibraryArtifactStore.LibraryInterface(Array.create 1000 fill)
               Object = Array.create 100 fill
               Work = [] }
 
@@ -1280,8 +2064,8 @@ type LibraryArtifactCacheTests() =
         age keys[1] 2.0
 
         // A hit on the older entry makes the other one least recently used.
-        match LibraryArtifactStore.lookup store keys[0] with
-        | LibraryArtifactStore.Hit hit -> Assert.Equal<byte>((entry 1uy).Bundle, hit.Bundle)
+        match LibraryArtifactStore.lookup store LibraryArtifactStore.Library keys[0] with
+        | LibraryArtifactStore.Hit hit -> Assert.Equal<byte>(bundle (entry 1uy), bundle hit)
         | other -> failwithf "expected a hit, got %A" other
 
         LibraryArtifactStore.publish store keys[2] (entry 3uy) |> Helpers.get
@@ -1295,7 +2079,7 @@ type LibraryArtifactCacheTests() =
 
         // Every survivor is complete.
         for libraryKey in [ keys[2]; keys[3] ] do
-            match LibraryArtifactStore.lookup store libraryKey with
+            match LibraryArtifactStore.lookup store LibraryArtifactStore.Library libraryKey with
             | LibraryArtifactStore.Hit _ -> ()
             | other -> failwithf "a surviving entry is not complete: %A" other
 
@@ -1317,7 +2101,7 @@ type LibraryArtifactCacheTests() =
 
         // Each writer publishes its own complete entry, uniformly filled with its index.
         let entry (writer: int) : LibraryArtifactStore.Entry =
-            { Bundle = Array.create (64 * 1024) (byte writer)
+            { Receipt = LibraryArtifactStore.LibraryInterface(Array.create (64 * 1024) (byte writer))
               Object = Array.create (16 * 1024) (byte writer)
               Work = [] }
 
@@ -1337,14 +2121,14 @@ type LibraryArtifactCacheTests() =
                 start.SignalAndWait()
 
                 for _ in 1 .. rounds * 4 do
-                    match LibraryArtifactStore.lookup store libraryKey with
+                    match LibraryArtifactStore.lookup store LibraryArtifactStore.Library libraryKey with
                     | LibraryArtifactStore.Hit hit ->
-                        let fill = hit.Bundle[0]
+                        let fill = (bundle hit)[0]
 
                         let uniform =
-                            hit.Bundle |> Array.forall ((=) fill)
+                            bundle hit |> Array.forall ((=) fill)
                             && hit.Object |> Array.forall ((=) fill)
-                            && hit.Bundle.Length = 64 * 1024
+                            && (bundle hit).Length = 64 * 1024
                             && hit.Object.Length = 16 * 1024
 
                         observations.Add(if uniform then "hit" else "mixed")
@@ -1369,7 +2153,7 @@ type LibraryArtifactCacheTests() =
         Assert.True(published |> Seq.exists id)
         Assert.Empty(Directory.GetFiles(Path.Combine(root, "store"), "*.tmp"))
 
-        match LibraryArtifactStore.lookup store libraryKey with
+        match LibraryArtifactStore.lookup store LibraryArtifactStore.Library libraryKey with
         | LibraryArtifactStore.Hit _ -> ()
         | other -> failwithf "the raced key holds no complete entry: %A" other
 
@@ -1392,13 +2176,13 @@ type LibraryArtifactCacheTests() =
         Directory.CreateDirectory(Path.Combine(directory, ContentHash.value libraryKey + ".entry"))
         |> ignore
 
-        match LibraryArtifactStore.lookup store libraryKey with
+        match LibraryArtifactStore.lookup store LibraryArtifactStore.Library libraryKey with
         | LibraryArtifactStore.Miss
         | LibraryArtifactStore.Rejected "malformed" -> ()
         | other -> failwithf "a directory was read as an entry: %A" other
 
         let entry: LibraryArtifactStore.Entry =
-            { Bundle = [| 1uy |]
+            { Receipt = LibraryArtifactStore.LibraryInterface [| 1uy |]
               Object = [| 2uy |]
               Work = [] }
 

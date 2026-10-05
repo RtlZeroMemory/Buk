@@ -1337,7 +1337,7 @@ export func Main(): i32 {{ var kept: [u8; 2] = [1, 1]; var target: [u8; 1] = [2]
         Assert.Equal(2, repeatStatistics.DependencyEdges)
         let importedBytes = firstStatistics.RequestWork["imported-bytes"]
         Assert.True(importedBytes > 0L)
-        Assert.Empty(repeatStatistics.RequestWork)
+        Assert.Equal<Map<string, int64>>(firstStatistics.RequestWork, repeatStatistics.RequestWork)
 
         let exactBytes =
             QueryExecutor(

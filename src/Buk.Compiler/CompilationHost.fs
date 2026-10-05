@@ -6,6 +6,7 @@
 // Why and how:
 // Keeps fresh QueryExecutor work and process-scoped signer/trust lifetimes separate; maps domain failures at host boundaries.
 // Opt-in measurement reuses that work executor so native/package spans share one accounting owner.
+// Native discovery observes current paths; one bounded live-file lease amortizes linker hashing without weakening prelaunch checks.
 namespace Buk.Compiler
 
 open System
@@ -15,6 +16,8 @@ open System.IO
 open System.IO.Compression
 open System.Text
 open System.Text.Json
+open System.Runtime.InteropServices
+open Microsoft.Win32.SafeHandles
 open Buk.Backend.Llvm
 open Buk.Base
 open Buk.Codegen
@@ -126,19 +129,37 @@ module internal CompilationHost =
                 projectDiagnostic category problem)
             |> UserDiagnostics
 
+    // where.exe searches the current directory, then PATH. Resolve the fixed
+    // executable name directly, observing the current PATH and files each time.
+    let findWindowsLinker currentDirectory (searchPath: string) =
+        seq {
+            yield currentDirectory
+
+            if not (isNull searchPath) then
+                yield! searchPath.Split(';')
+        }
+        |> Seq.tryPick (fun directory ->
+            try
+                let path =
+                    Path.GetFullPath(Path.Combine(directory.Trim('"'), "lld-link.exe"), currentDirectory)
+
+                if File.Exists path then Some path else None
+            with
+            | :? ArgumentException
+            | :? NotSupportedException
+            | :? PathTooLongException -> None)
+
     let private discoverLinker () =
-        let windows = OperatingSystem.IsWindows()
-
-        let start =
-            ProcessStartInfo((if windows then "where.exe" else "which"), (if windows then "lld-link.exe" else "clang"))
-
-        let located = ChildProcess.run start
-
-        if located.ExitCode = 0 then
-            located.StandardOutput.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
-            |> Array.tryHead
+        if OperatingSystem.IsWindows() then
+            findWindowsLinker (Directory.GetCurrentDirectory()) (Environment.GetEnvironmentVariable "PATH")
         else
-            None
+            let located = ChildProcess.run (ProcessStartInfo("which", "clang"))
+
+            if located.ExitCode = 0 then
+                located.StandardOutput.Split([| '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+                |> Array.tryHead
+            else
+                None
 
     let findLinker () = discoverLinker ()
 
@@ -154,6 +175,138 @@ module internal CompilationHost =
     let toolchainObservation linker =
         ToolchainObservation.create (toolchainIdentity linker)
 
+    [<Struct; StructLayout(LayoutKind.Sequential)>]
+    type private FileIdentity =
+        { Volume: uint64
+          Low: uint64
+          High: uint64 }
+
+    [<DllImport("kernel32.dll", SetLastError = true)>]
+    extern bool private GetFileInformationByHandleEx(
+        SafeFileHandle handle,
+        int informationClass,
+        FileIdentity& information,
+        uint32 size
+    )
+
+    [<DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)>]
+    extern uint32 private GetFinalPathNameByHandleW(SafeFileHandle handle, StringBuilder path, uint32 size, uint32 flags)
+
+    let private localFileIdentity linker (stream: FileStream) =
+        if not (OperatingSystem.IsWindows()) then
+            None
+        else
+            let supplied = Path.GetFullPath linker
+
+            let supplied =
+                if supplied.StartsWith("\\\\?\\", StringComparison.Ordinal) then
+                    supplied.Substring 4
+                else
+                    supplied
+
+            let path = StringBuilder(512)
+
+            let length =
+                GetFinalPathNameByHandleW(stream.SafeFileHandle, path, uint32 path.Capacity, 0u)
+
+            let name = path.ToString()
+            // Qualify local fixed drives only; unknown/remote providers hash freshly.
+            // File ids identify the file, not its alternate data streams.
+            if
+                supplied.IndexOf(':', 2) >= 0
+                || length = 0u
+                || length >= uint32 path.Capacity
+                || not (name.StartsWith("\\\\?\\", StringComparison.Ordinal))
+                || name.Length < 7
+                || name[5] <> ':'
+                || name.IndexOf(':', 6) >= 0
+            then
+                None
+            elif DriveInfo(Path.GetPathRoot(name.Substring 4)).DriveType <> DriveType.Fixed then
+                None
+            else
+                let mutable identity = Unchecked.defaultof<FileIdentity>
+                // FILE_ID_INFO: volume serial followed by a 128-bit file id.
+                if
+                    GetFileInformationByHandleEx(stream.SafeFileHandle, 18, &identity, 24u)
+                    && (identity.Low <> 0UL || identity.High <> 0UL)
+                then
+                    Some identity
+                else
+                    None
+
+    // A one-second absolute lease amortizes concurrent host requests. FileShare.Read
+    // prevents byte mutation while the retained handle lives. A fresh handle/file-id
+    // comparison observes PATH and junction changes; timestamps are never evidence.
+    // Idle pins expire too, so a long-lived host does not prevent toolchain upgrades.
+    type PinnedToolchainFingerprints() =
+        let gate = obj ()
+        let mutable retained: (FileIdentity * FileStream * string * int64) option = None
+        let mutable disposed = false
+        let mutable computations = 0
+
+        let release () =
+            retained |> Option.iter (fun (_, stream, _, _) -> stream.Dispose())
+            retained <- None
+
+        let expire () =
+            match retained with
+            | Some(_, _, _, started) when Stopwatch.GetElapsedTime(started) >= TimeSpan.FromSeconds 1.0 -> release ()
+            | _ -> ()
+
+        let timer = new Threading.Timer((fun _ -> lock gate expire), null, 100, 100)
+
+        member _.Identity linker =
+            let stream = File.OpenRead linker
+            let mutable transferred = false
+
+            try
+                // Probe this private live handle outside the gate: a slow provider
+                // must not prevent the timer from releasing an unrelated idle pin.
+                let identity = localFileIdentity linker stream
+
+                lock gate (fun () ->
+                    if disposed then
+                        raise (ObjectDisposedException "PinnedToolchainFingerprints")
+
+                    expire ()
+
+                    match identity, retained with
+                    | Some current, Some(previous, _, value, _) when current = previous -> value
+                    | _ ->
+                        release ()
+
+                        let value =
+                            ContentHash.ofStream stream |> ContentHash.value |> Abi.toolchainIdentity
+
+                        computations <- computations + 1
+
+                        match identity with
+                        | Some current ->
+                            retained <- Some(current, stream, value, Stopwatch.GetTimestamp())
+                            transferred <- true
+                        | None -> ()
+
+                        value)
+            finally
+                if not transferred then
+                    stream.Dispose()
+
+        member _.DigestComputations = lock gate (fun () -> computations)
+        member _.Release() = lock gate release
+
+        interface IDisposable with
+            member _.Dispose() =
+                timer.Dispose()
+
+                lock gate (fun () ->
+                    disposed <- true
+                    release ())
+
+    let private hostFingerprints = new PinnedToolchainFingerprints()
+
+    let hostToolchainIdentity linker = hostFingerprints.Identity linker
+
     let dependencyTarget target hash dependency =
         if not (Target.isAdmitted target) then
             Error(WrongTarget $"BKI502 target '{target.Triple}' is not admitted")
@@ -165,67 +318,42 @@ module internal CompilationHost =
                 else
                     Ok overlay)
 
-    let private createSessionWithLoaderProfileMeasuredForLinker
-        cancellation
-        limits
-        manifestPath
-        loaderProfile
-        measure
-        target
-        linker
-        =
-        let toolchain = toolchainIdentity linker
-
+    let private loadWorkspaceForLinker cancellation limits manifestPath loaderProfile target linker toolchain =
         match Loader.loadWithPolicy cancellation limits manifestPath target loaderProfile toolchain with
-        | Ok snapshot ->
-            Ok(
-                CompilerSession(snapshot, QueryExecutor(limits, measure = measure), cancellation),
-                Path.GetFullPath linker
-            )
+        | Ok snapshot -> Ok(snapshot, Path.GetFullPath linker)
         | Error problems -> Error(projectFailure problems)
 
     // The normal route delegates to the shared private helper after discovery;
     // qualification can supply an isolated host observation without changing
     // admission or launching it.
-    let createSessionWithLoaderProfileMeasuredAtLinker cancellation limits manifestPath loaderProfile measure linker =
+    let loadWorkspaceAtLinker cancellation limits manifestPath loaderProfile linker =
         match Target.admittedHost () with
         | Error problem -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | Ok target ->
-            createSessionWithLoaderProfileMeasuredForLinker
+            let linker = Path.GetFullPath linker
+
+            loadWorkspaceForLinker
                 cancellation
                 limits
                 manifestPath
                 loaderProfile
-                measure
                 target
-                (Path.GetFullPath linker)
-            |> Result.map fst
+                linker
+                (toolchainIdentity linker)
 
-    let createSessionWithLoaderProfileMeasured cancellation limits manifestPath loaderProfile measure =
+    let loadWorkspace cancellation limits manifestPath loaderProfile =
         match Target.admittedHost (), findLinker () with
         | Error problem, _ -> Error(UserDiagnostics [ projectDiagnostic Unsupported problem ])
         | _, None -> Error(InfrastructureFailure "TOOL001 native linker was not found")
         | Ok target, Some linker ->
-            createSessionWithLoaderProfileMeasuredForLinker
+            loadWorkspaceForLinker
                 cancellation
                 limits
                 manifestPath
                 loaderProfile
-                measure
                 target
                 linker
-
-    let createSessionWithPolicyMeasured cancellation limits manifestPath measure =
-        createSessionWithLoaderProfileMeasured cancellation limits manifestPath "release" measure
-
-    let createSessionWithLoaderProfile cancellation limits manifestPath loaderProfile =
-        createSessionWithLoaderProfileMeasured cancellation limits manifestPath loaderProfile false
-
-    let createSessionWithPolicy cancellation limits manifestPath =
-        createSessionWithPolicyMeasured cancellation limits manifestPath false
-
-    let createSession manifestPath =
-        createSessionWithPolicy System.Threading.CancellationToken.None QueryLimits.defaults manifestPath
+                (hostToolchainIdentity linker)
 
     // UserDiagnostics carry file ids, not text, and a request root's file ids name its member
     // files. Presentation re-resolves them through the same host loader route; an empty list
@@ -233,7 +361,7 @@ module internal CompilationHost =
     let rootDiagnosticSource manifestPath : DiagnosticSource list =
         match Target.admittedHost (), findLinker () with
         | Ok target, Some linker ->
-            Loader.load manifestPath target "release" (toolchainIdentity linker)
+            Loader.load manifestPath target "release" (hostToolchainIdentity linker)
             |> Result.map (fun snapshot -> Diagnostics.packageSources snapshot.Sources)
             |> Result.defaultValue []
         | _ -> []
@@ -406,6 +534,7 @@ module internal CompilationHost =
 
     let createLinkPlanManyWithNativeAccounted
         (queries: QueryExecutor option)
+        (observation: ToolchainObservation option)
         target
         linker
         objects
@@ -434,7 +563,12 @@ module internal CompilationHost =
                 run "link-sdk-discover" (fun () -> resolvedSdkLibraries true target inputs order)
 
             run "link-plan-create" (fun () ->
-                LinkPlan.createManyWithNative
+                let create =
+                    match observation with
+                    | Some observed -> LinkPlan.createManyWithNativeForToolchain observed
+                    | None -> LinkPlan.createManyWithNative
+
+                create
                     { SystemLibraryPaths = system
                       SystemLibraryHashes = hashes
                       SdkLibraries = sdk }
@@ -447,7 +581,7 @@ module internal CompilationHost =
                     runtime))
 
     let createLinkPlanManyWithNative target linker objects output inputs order runtime =
-        createLinkPlanManyWithNativeAccounted None target linker objects output inputs order runtime
+        createLinkPlanManyWithNativeAccounted None None target linker objects output inputs order runtime
 
     let createLinkPlanMany target linker objects output =
         createLinkPlanManyWithNative target linker objects output [] [] { Payloads = [] }

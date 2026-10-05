@@ -1,8 +1,8 @@
 // What this file is:
-// LibraryArtifactStore, the persistent per-user store of compiled dependency libraries.
+// LibraryArtifactStore, the persistent per-user store of tagged library and executable compilations.
 // What it does:
-// Keeps one file per complete library key holding the producer-verified .bki bytes, the backend
-// object bytes and the request-work trace, authenticated as one unit by the per-user cache key.
+// Keeps one file per complete compilation key holding a library .bki or executable LLVM receipt,
+// backend object bytes and request-work trace, authenticated as one unit by the per-user cache key.
 // Looks entries up with one bounded read into a private image, publishes them by atomic rename,
 // evicts whole entries least recently used first under a size cap, and cleans the store.
 // Why and how:
@@ -10,12 +10,13 @@
 // and every payload, so a flipped byte, a truncation, an interface or object taken from another
 // entry, an entry renamed to another key or an entry signed by another (rotated or foreign) key
 // is rejected with a reason and the library is rebuilt. Each entry is a single file, so eviction
-// and clean never separate a manifest from its payloads. Writers build a private temporary file
+// and clean never separate a receipt from its payloads. Writers build a private temporary file
 // in the store directory and rename it into place; readers never see a partial entry, and two
 // writers of one key both leave a complete entry. Orphaned temporary files of interrupted writers
 // are removed by later publications once they are stale. A hit is only a trust source: the
-// caller still admits the bundle through the ordinary route (LibraryCompilationMemo,
-// PackageCompilation). Store settings: BUK_CACHE_DIR (location), BUK_CACHE_MAX_BYTES (size cap;
+// caller still admits library bundles through the ordinary route and checks current executable
+// consumer inputs before physical reuse (LibraryCompilationMemo, PackageCompilation, NativeBuild).
+// Store settings: BUK_CACHE_DIR (location), BUK_CACHE_MAX_BYTES (size cap;
 // 0 or an invalid value disables the store).
 namespace Buk.Compiler
 
@@ -29,9 +30,29 @@ open Buk.Semantics
 
 module internal LibraryArtifactStore =
 
+    type Role =
+        | Library
+        | Executable
+
+    // Executable receipts certify physical compilation only. They carry no
+    // imported semantic authority or snapshot-local HIR/MIR identities.
+    type ExecutableReceipt =
+        { RawLlvmText: string
+          LlvmText: string
+          CodegenIdentity: string }
+
+    type Receipt =
+        | LibraryInterface of byte array
+        | ExecutableCompilation of ExecutableReceipt
+
+    let role =
+        function
+        | LibraryInterface _ -> Library
+        | ExecutableCompilation _ -> Executable
+
     /// One stored compilation: exactly what the producer verified and emitted.
     type Entry =
-        { Bundle: byte array
+        { Receipt: Receipt
           Object: byte array
           Work: WorkCharge list }
 
@@ -52,9 +73,9 @@ module internal LibraryArtifactStore =
         | Miss
         | Rejected of reason: string
 
-    let private schema = "buk.library-cache-entry.v1"
+    let private schema = "buk.package-cache-entry.v2"
 
-    let private magic = Encoding.ASCII.GetBytes "BUKLCE01"
+    let private magic = Encoding.ASCII.GetBytes "BUKPCE02"
 
     let private entryExtension = ".entry"
 
@@ -71,13 +92,17 @@ module internal LibraryArtifactStore =
 
     let maxBundleBytes = 16 * 1024 * 1024
 
+    // Raw and post-emission LLVM texts share one bounded executable receipt.
+    // The measured 50k program carries 81.3 MB of raw/final LLVM text.
+    let maxExecutableReceiptBytes = 128 * 1024 * 1024
+
     let maxObjectBytes = 256 * 1024 * 1024
 
     let maxTraceBytes = 4 * 1024 * 1024
 
     let private maxEntryBytes =
         int64 headerLength
-        + int64 maxBundleBytes
+        + int64 maxExecutableReceiptBytes
         + int64 maxObjectBytes
         + int64 maxTraceBytes
         + int64 macLength
@@ -154,44 +179,129 @@ module internal LibraryArtifactStore =
         LibraryCacheKey.authenticate store.Key schema bytes count
 
     /// The complete entry file for key: header, payloads and the HMAC over all of them.
+    let private encodedStringBytes (value: string) =
+        let length = int64 (Encoding.UTF8.GetByteCount value)
+        let mutable remaining = length
+        let mutable prefix = 1L
+
+        while remaining >= 128L do
+            prefix <- prefix + 1L
+            remaining <- remaining >>> 7
+
+        length + prefix
+
+    let receiptEncodedBytes =
+        function
+        | LibraryInterface bundle -> 1L + int64 bundle.Length
+        | ExecutableCompilation receipt ->
+            1L
+            + encodedStringBytes receipt.RawLlvmText
+            + encodedStringBytes receipt.LlvmText
+            + encodedStringBytes receipt.CodegenIdentity
+
+    let private receiptWithinBound receipt =
+        match receipt with
+        | LibraryInterface bundle -> bundle.Length <= maxBundleBytes
+        | ExecutableCompilation _ -> receiptEncodedBytes receipt <= int64 maxExecutableReceiptBytes
+
+    let private traceEncodedBytes charges =
+        4L
+        + (charges
+           |> List.sumBy (fun charge ->
+               21L
+               + encodedStringBytes charge.Limit
+               + (charge.Distinct |> Option.map encodedStringBytes |> Option.defaultValue 0L)))
+
+    let private encodeReceipt receipt =
+        use stream = new MemoryStream()
+        use writer = new BinaryWriter(stream, UTF8Encoding(false, true))
+
+        match receipt with
+        | LibraryInterface bundle ->
+            writer.Write 0uy
+            writer.Write bundle
+        | ExecutableCompilation receipt ->
+            writer.Write 1uy
+            writer.Write receipt.RawLlvmText
+            writer.Write receipt.LlvmText
+            writer.Write receipt.CodegenIdentity
+
+        writer.Flush()
+        stream.ToArray()
+
+    let private decodeReceipt (bytes: byte array) =
+        try
+            use stream = new MemoryStream(bytes, false)
+            use reader = new BinaryReader(stream, UTF8Encoding(false, true))
+
+            let receipt =
+                match reader.ReadByte() with
+                | 0uy -> Some(LibraryInterface(reader.ReadBytes(bytes.Length - 1)))
+                | 1uy ->
+                    Some(
+                        ExecutableCompilation
+                            { RawLlvmText = reader.ReadString()
+                              LlvmText = reader.ReadString()
+                              CodegenIdentity = reader.ReadString() }
+                    )
+                | _ -> None
+
+            if stream.Position = stream.Length then
+                receipt |> Option.filter receiptWithinBound
+            else
+                None
+        with
+        | :? IOException
+        | :? FormatException
+        | :? ArgumentException -> None
+
     let encode store (key: ContentHash) (entry: Entry) =
-        let trace = encodeTrace entry.Work
-        let keyText = Encoding.ASCII.GetBytes(libraryKeyText key)
-
-        if keyText.Length <> libraryKeyLength then
-            invalidArg (nameof key) "library keys are SHA-256 content hashes"
-
+        // Reject before serializing: an optional cache cannot allocate unbounded images.
         if
-            entry.Bundle.Length > maxBundleBytes
+            not (receiptWithinBound entry.Receipt)
             || entry.Object.Length > maxObjectBytes
-            || trace.Length > maxTraceBytes
+            || traceEncodedBytes entry.Work > int64 maxTraceBytes
         then
             None
         else
-            let body = headerLength + entry.Bundle.Length + entry.Object.Length + trace.Length
+            let trace = encodeTrace entry.Work
+            let receipt = encodeReceipt entry.Receipt
+            let keyText = Encoding.ASCII.GetBytes(libraryKeyText key)
 
-            let bytes = Array.zeroCreate<byte> (body + macLength)
-            let mutable offset = 0
+            if keyText.Length <> libraryKeyLength then
+                invalidArg (nameof key) "library keys are SHA-256 content hashes"
 
-            let put (source: byte array) =
-                Buffer.BlockCopy(source, 0, bytes, offset, source.Length)
-                offset <- offset + source.Length
+            if
+                receipt.Length > maxExecutableReceiptBytes
+                || entry.Object.Length > maxObjectBytes
+                || trace.Length > maxTraceBytes
+            then
+                None
+            else
+                let body = headerLength + receipt.Length + entry.Object.Length + trace.Length
 
-            let putLength (value: int) =
-                BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(offset, 4), value)
-                offset <- offset + 4
+                let bytes = Array.zeroCreate<byte> (body + macLength)
+                let mutable offset = 0
 
-            put magic
-            put (LibraryCacheKey.keyId store.Key)
-            put keyText
-            putLength entry.Bundle.Length
-            putLength entry.Object.Length
-            putLength trace.Length
-            put entry.Bundle
-            put entry.Object
-            put trace
-            put (authenticate store bytes body)
-            Some bytes
+                let put (source: byte array) =
+                    Buffer.BlockCopy(source, 0, bytes, offset, source.Length)
+                    offset <- offset + source.Length
+
+                let putLength (value: int) =
+                    BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(offset, 4), value)
+                    offset <- offset + 4
+
+                put magic
+                put (LibraryCacheKey.keyId store.Key)
+                put keyText
+                putLength receipt.Length
+                putLength entry.Object.Length
+                putLength trace.Length
+                put receipt
+                put entry.Object
+                put trace
+                put (authenticate store bytes body)
+                Some bytes
 
     /// Decodes and authenticates one entry image for key, or names why it is rejected.
     let decode store (key: ContentHash) (bytes: byte array) =
@@ -215,7 +325,7 @@ module internal LibraryArtifactStore =
 
             if
                 bundleLength < 0
-                || bundleLength > maxBundleBytes
+                || bundleLength > maxExecutableReceiptBytes
                 || objectLength < 0
                 || objectLength > maxObjectBytes
                 || traceLength < 0
@@ -251,17 +361,17 @@ module internal LibraryArtifactStore =
 
                     let trace = bytes[headerLength + bundleLength + objectLength .. body - 1]
 
-                    match decodeTrace trace with
-                    | None -> Rejected "malformed"
-                    | Some work ->
+                    match decodeReceipt bundle, decodeTrace trace with
+                    | Some receipt, Some work ->
                         Hit
-                            { Bundle = bundle
+                            { Receipt = receipt
                               Object = object
                               Work = work }
+                    | _ -> Rejected "malformed"
 
     // ---- Locations and configuration --------------------------------------------------------
 
-    let private storeDirectoryName = "library-v1"
+    let private storeDirectoryName = "package-v2"
 
     /// The store root: BUK_CACHE_DIR, else the platform's per-user cache directory.
     let root () =
@@ -319,7 +429,7 @@ module internal LibraryArtifactStore =
         if maxBytes <= 0L then
             Disabled
                 { Reason = "disabled-by-setting"
-                  Message = "BUK_CACHE_MAX_BYTES disables the persistent library cache" }
+                  Message = "BUK_CACHE_MAX_BYTES disables the persistent compilation cache" }
         else
             match root () with
             | None ->
@@ -333,8 +443,9 @@ module internal LibraryArtifactStore =
 
     // ---- Reading ----------------------------------------------------------------------------
 
-    let private entryPath store (key: ContentHash) =
-        Path.Combine(store.Directory, libraryKeyText key + entryExtension)
+    let private entryPath store role (key: ContentHash) =
+        let prefix = if role = Executable then "executable-" else ""
+        Path.Combine(store.Directory, prefix + libraryKeyText key + entryExtension)
 
     // Only a plain file is an entry. A directory, link, device or pipe under an entry name is
     // refused before it is opened (opening a pipe would block); Linux asks statx for the kind.
@@ -385,8 +496,8 @@ module internal LibraryArtifactStore =
                 else Ok bytes
 
     /// Looks up key. A hit refreshes the entry's recency for eviction.
-    let lookup store (key: ContentHash) =
-        let path = entryPath store key
+    let lookup store expectedRole (key: ContentHash) =
+        let path = entryPath store expectedRole key
 
         try
             if not (File.Exists path) then
@@ -396,6 +507,7 @@ module internal LibraryArtifactStore =
                 | Error reason -> Rejected reason
                 | Ok bytes ->
                     match decode store key bytes with
+                    | Hit entry when role entry.Receipt <> expectedRole -> Rejected "role"
                     | Hit _ as hit ->
                         try
                             File.SetLastAccessTimeUtc(path, DateTime.UtcNow)
@@ -500,7 +612,7 @@ module internal LibraryArtifactStore =
             | :? IOException
             | :? UnauthorizedAccessException as problem ->
                 Error
-                    $"removed {count} library cache entries ({bytes} bytes) before the store could not be listed: {problem.Message}"
+                    $"removed {count} compilation cache entries ({bytes} bytes) before the store could not be listed: {problem.Message}"
 
     /// `bukc cache clean [--rotate-key]`: removes every entry of the configured store and, with
     /// rotateKey, deletes the cache key so the next build generates a new one.
@@ -508,7 +620,7 @@ module internal LibraryArtifactStore =
     // be removed is an error that still says what was.
     let private cleanedSummary rotateKey root (count: int) (bytes: int64) (kept: int) =
         let removed =
-            $"removed {count} library cache entries ({bytes} bytes) from {entriesDirectory root}"
+            $"removed {count} compilation cache entries ({bytes} bytes) from {entriesDirectory root}"
 
         let rotation =
             if not rotateKey then
@@ -552,7 +664,7 @@ module internal LibraryArtifactStore =
         | None -> Error "oversized"
         | Some bytes when int64 bytes.Length > store.MaxBytes -> Error "oversized"
         | Some bytes ->
-            let path = entryPath store key
+            let path = entryPath store (role entry.Receipt) key
 
             let temporary =
                 Path.Combine(store.Directory, $"{libraryKeyText key}.{Guid.NewGuid():N}{temporaryExtension}")

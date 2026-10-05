@@ -1,13 +1,17 @@
-# What this file is: the compile-time scaling measurement of COMPILE-SCALE-001,
+# What this file is: the compile-time workflow and scaling measurement,
 # run by `pwsh ./tools/buk.ps1 scale`.
 # What it does: generates the Buk and Rust scaling programs with
-# tools/generate-scale.ps1, copies bsum as the real-code point, then measures
-# each program in interleaved rounds: a cold build (empty compiler cache), a warm
-# build (the same cache, no change) and a rebuild after a one-module edit, plus
+# tools/generate-scale.ps1, retains bsum/Rift/Weave and their edit variants, then
+# measures cold, dependency-warm, unchanged, private and public edits and facts.
+# Generated programs carry cold/warm/edit cells, plus
 # `cargo build` (cold, no-op, one-module edit) and `cargo check` for Rust. Every
 # built program runs and its exit code and stdout are checked against the
 # generator's model. It writes results.json (every sample and the per-cell
 # medians) and prints a readable table.
+# -BaselineCompiler alternates a preserved historical compiler and the verified
+# candidate, with independent caches. Compiler assembly/configuration hashes and
+# generated output hashes accompany the samples; a historical binary is never
+# validation evidence for the current tree.
 # Why and how: the compiler's own spans (`bukc measure native`, including the
 # sf-* phase spans of the package compile) give the per-phase split, managed
 # allocations and peak working set. Caches, Cargo target directories and build
@@ -22,13 +26,18 @@
 [CmdletBinding()]
 param(
     [string] $Bukc,
+    [string] $BaselineCompiler,
+    [ValidateSet('scale', 'bsum', 'rift', 'weave')] [string[]] $Workloads = @('scale', 'bsum'),
     [string] $RepositoryRoot,
+    [object] $CandidateIdentity,
     [string] $OutputDirectory,
     [int[]] $Sizes = @(1000, 5000, 20000, 50000),
     [ValidateRange(1, 20)] [int] $Repeat = 3,
     [ValidateRange(0, 2147483647)] [int] $Seed = 1,
     [switch] $SkipRust,
     [switch] $SkipBsum,
+    [switch] $SessionEdits,
+    [switch] $Trace,
     [switch] $SelfTest
 )
 Set-StrictMode -Version Latest
@@ -41,7 +50,7 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 # code, wall time and output. Both pipes drain concurrently. Standard input is an
 # empty pipe, so a measured program that reads it (bsum without arguments) sees
 # end of input instead of waiting on the console.
-function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory, [hashtable] $Environment) {
+function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory, [hashtable] $Environment, [byte[]] $InputBytes = @()) {
     $start = [Diagnostics.ProcessStartInfo]::new($File)
     foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
     $start.WorkingDirectory = $Directory
@@ -50,15 +59,17 @@ function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory
     $start.RedirectStandardError = $true
     $start.RedirectStandardInput = $true
     if ($Environment) { foreach ($entry in $Environment.GetEnumerator()) { $start.Environment[$entry.Key] = $entry.Value } }
+    $startedUtc = [DateTimeOffset]::UtcNow.ToString('O')
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $process = [Diagnostics.Process]::Start($start)
     try {
-        $process.StandardInput.Close()
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
+        if ($InputBytes.Length) { $process.StandardInput.BaseStream.Write($InputBytes, 0, $InputBytes.Length) }
+        $process.StandardInput.Close()
         $process.WaitForExit()
         $timer.Stop()
-        return [pscustomobject]@{ exitCode = $process.ExitCode; milliseconds = $timer.Elapsed.TotalMilliseconds; stdout = $stdout.GetAwaiter().GetResult(); stderr = $stderr.GetAwaiter().GetResult() }
+        return [pscustomobject]@{ startedUtc = $startedUtc; completedUtc = [DateTimeOffset]::UtcNow.ToString('O'); exitCode = $process.ExitCode; milliseconds = $timer.Elapsed.TotalMilliseconds; processCpuMilliseconds = $process.TotalProcessorTime.TotalMilliseconds; peakWorkingSetBytes = $process.PeakWorkingSet64; stdout = $stdout.GetAwaiter().GetResult(); stderr = $stderr.GetAwaiter().GetResult() }
     }
     finally { $process.Dispose() }
 }
@@ -67,6 +78,87 @@ function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory
 # The size cap is pinned so a caller's BUK_CACHE_MAX_BYTES (0 turns the store off)
 # can never turn a warm cell into a cold one.
 function Get-BukEnvironment([string] $Cache) { return @{ BUK_CACHE_DIR = $Cache; BUK_CACHE_KEY_DIR = $keyDirectory; BUK_CACHE_MAX_BYTES = '4294967296' } }
+
+# Independent evidence checks, using the canonical BKI archive directory layout.
+function Get-BkiContent([byte[]] $Bytes) {
+    $encoding = [Text.UTF8Encoding]::new($false, $true)
+    $stream = [IO.MemoryStream]::new($Bytes, $false)
+    $reader = [IO.BinaryReader]::new($stream, [Text.UTF8Encoding]::new($false, $true))
+    try {
+        if ($Bytes.Length -gt 16MB -or [Text.Encoding]::ASCII.GetString($reader.ReadBytes(8)) -cne 'BUKBKI01') { throw 'invalid BKI image' }
+        $count = $reader.ReadInt32()
+        if ($count -lt 1 -or $count -gt 256) { throw 'invalid BKI section count' }
+        $sections = [ordered]@{}
+        $entries = [Collections.Generic.List[object]]::new()
+        $previous = $null
+        for ($i = 0; $i -lt $count; $i++) {
+            $length = $reader.ReadUInt16()
+            if ($length -lt 1 -or $length -gt 240) { throw 'invalid BKI section name' }
+            $name = $encoding.GetString($reader.ReadBytes($length))
+            if ($name -cnotmatch '^[a-z0-9][a-z0-9._/-]*$' -or ($null -ne $previous -and [StringComparer]::Ordinal.Compare($previous, $name) -ge 0)) { throw 'noncanonical BKI section name/order' }
+            $previous = $name
+            $offset = $reader.ReadInt64(); $length = $reader.ReadInt32()
+            $declared = [Text.Encoding]::ASCII.GetString($reader.ReadBytes(64))
+            if ($offset -lt 0 -or $length -lt 0 -or $length -gt 4MB -or $offset + $length -gt $Bytes.Length -or $sections.Contains($name)) { throw 'invalid BKI section bounds' }
+            $entries.Add(@{ offset = $offset; length = $length })
+            $payload = [byte[]]::new($length)
+            [Array]::Copy($Bytes, $offset, $payload, 0, $length)
+            $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($payload)).ToLowerInvariant()
+            if ($hash -cne $declared) { throw "BKI section hash mismatch: $name" }
+            if ($name -ceq 'manifest') {
+                # Only process authority/signature rows are nondeterministic.
+                $text = $encoding.GetString($payload)
+                $rows = @($text.Split("`n"))
+                if ($rows.Count -lt 6 -or $rows[-1] -cne '' -or $rows[0] -cnotmatch '^package\t[^\r\n]+$' -or $rows[1] -cnotmatch '^cohort\t[^\r\n]+$' -or $rows[2] -cnotmatch '^public\t[a-f0-9]{64}$' -or $rows[3] -cnotmatch '^authority\t[a-f0-9]{64}$' -or $rows[-2] -cnotmatch '^signature\t[A-Za-z0-9+/]+={0,2}$' -or @($rows | Where-Object { $_ -cmatch '^authority\t' }).Count -ne 1 -or @($rows | Where-Object { $_ -cmatch '^signature\t' }).Count -ne 1) { throw 'noncanonical BKI manifest signing rows' }
+                $null = [Convert]::FromBase64String($rows[-2].Substring(10))
+                $canonical = [regex]::Replace($text, '(?m)^(authority|signature)\t[^\n]*\n', '')
+                $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonical))).ToLowerInvariant()
+                $length = [Text.Encoding]::UTF8.GetByteCount($canonical)
+            }
+            $sections[$name] = [ordered]@{ bytes = $length; sha256 = $hash }
+        }
+        $expectedOffset = $stream.Position
+        foreach ($entry in $entries) {
+            if ($entry.offset -ne $expectedOffset) { throw 'noncanonical BKI payload offsets' }
+            $expectedOffset += $entry.length
+        }
+        if ($expectedOffset -ne $Bytes.Length -or -not $sections.Contains('manifest')) { throw 'noncanonical BKI archive extent/manifest' }
+        return $sections
+    }
+    finally { $reader.Dispose(); $stream.Dispose() }
+}
+
+function Assert-CacheSplit([string] $Id, [string] $Scenario, [int] $Expected, $Phases, [int] $ExpectedMisses = -1) {
+    $calls = { param($name) if ($Phases.Contains($name)) { $Phases[$name].calls } else { 0 } }
+    foreach ($name in @('library-store-rejected', 'library-store-disabled', 'library-store-publish-failed')) {
+        if ((& $calls $name) -ne 0) { throw "$Id has invalid dependency cache disposition: $name" }
+    }
+    $hits = & $calls 'library-store-hit'; $misses = & $calls 'library-store-miss'; $published = & $calls 'library-store-publish'
+    if ($ExpectedMisses -lt 0) { $ExpectedMisses = if ($Scenario -ceq 'cold') { $Expected } else { 0 } }
+    if ($hits -ne ($Expected - $ExpectedMisses) -or $misses -ne $ExpectedMisses -or $published -ne $ExpectedMisses) {
+        throw "$Id dependency cache count: $hits hits, $misses misses, $published publications, expected $($Expected - $ExpectedMisses)/$ExpectedMisses/$ExpectedMisses"
+    }
+}
+
+function Assert-ArtifactParity($Left, $Right, [string] $Context) {
+    foreach ($field in @('outputHashes', 'bkiContents')) {
+        $leftValues = $Left[$field]; $rightValues = $Right[$field]
+        $names = @($leftValues.Keys | Where-Object { $field -cne 'outputHashes' -or -not $_.EndsWith('.bki') } | Sort-Object -CaseSensitive)
+        $otherNames = @($rightValues.Keys | Where-Object { $field -cne 'outputHashes' -or -not $_.EndsWith('.bki') } | Sort-Object -CaseSensitive)
+        if (($names -join '|') -cne ($otherNames -join '|')) { throw "artifact name set differs: $field $Context" }
+        foreach ($name in $names) {
+            if (($leftValues[$name] | ConvertTo-Json -Depth 6 -Compress) -cne ($rightValues[$name] | ConvertTo-Json -Depth 6 -Compress)) { throw "artifact content differs: $name $Context" }
+        }
+    }
+}
+
+function Get-CompilerHashes([string] $Path) {
+    $hashes = [ordered]@{}
+    foreach ($file in Get-ChildItem -LiteralPath (Split-Path -Parent $Path) -File | Where-Object { $_.Extension -in @('.dll', '.exe') -or $_.Name -like '*.runtimeconfig.json' -or $_.Name -like '*.deps.json' } | Sort-Object Name) {
+        $hashes[$file.Name] = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+    }
+    return $hashes
+}
 
 # ---- Rust toolchain ----
 
@@ -141,38 +233,216 @@ function New-GeneratedProgram([string] $Language, [int] $Lines) {
     return [pscustomobject]@{
         name = "$Language-$Lines"; language = $Language; size = $Lines; directory = $directory; lines = $description.lines
         modules = $description.files; expectedExit = $description.expectedExit; expectedStdout = $description.expectedStdout
-        editPath = $description.edit.path; editReplacement = $description.edit.replacement; editStdout = $description.edit.expectedStdout; editExit = $null
+        editPath = $description.edit.path; editReplacement = $description.edit.replacement; editStdout = $description.edit.expectedStdout; editExit = $description.edit.expectedExit
         base = [IO.File]::ReadAllText((Join-Path $directory $description.edit.path))
+        state = 'base'; grantScopes = @{}
     }
 }
 
-# bsum as real code: a copy (tracked files are never edited) whose dependency
-# paths point back at lib/. Its one-module edit appends a comment line.
-function New-BsumProgram {
-    $source = Join-Path $root 'dogfood/bsum'
-    $directory = Join-Path $runDirectory 'programs/bsum'
-    $null = New-Item -ItemType Directory -Path (Join-Path $directory 'src')
-    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'src') -File) { Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $directory "src/$($file.Name)") }
-    $lib = [IO.Path]::GetRelativePath($directory, (Join-Path $root 'lib')).Replace('\', '/')
-    $manifest = [IO.File]::ReadAllText((Join-Path $source 'buk.toml')).Replace('"../../lib/', """$lib/")
-    [IO.File]::WriteAllText((Join-Path $directory 'buk.toml'), $manifest, $utf8)
-    $editPath = 'src/aggregate.buk'
-    $base = [IO.File]::ReadAllText((Join-Path $directory $editPath))
-    $null = New-Item -ItemType Directory -Path (Join-Path $directory 'edit/src')
-    [IO.File]::WriteAllText((Join-Path $directory "edit/$editPath"), $base + "// compile-scale edit`n", $utf8)
+function Write-ScaleJson([string] $Path, $Value) {
+    $temporary = $Path + '.' + [Guid]::NewGuid().ToString('N')
+    try {
+        [IO.File]::WriteAllText($temporary, ($Value | ConvertTo-Json -Depth 40) + "`n", $utf8)
+        [IO.File]::Move($temporary, $Path, $true)
+    }
+    finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary } }
+}
+
+function Write-ScalePartialResults {
+    Write-ScaleJson (Join-Path $runDirectory 'results.partial.json') ([ordered]@{ schemaVersion = 'buk.compile-scale.v1'; seed = $Seed; repeat = $Repeat; completedRounds = $completedRounds; currentRound = $round; sizes = @($Sizes); workloads = $Workloads; toolchain = $toolchain; setups = @($setups); samples = @($samples); sessionSamples = @($sessionSamples) })
+}
+
+function Replace-Exactly([string] $Text, [string] $Before, [string] $After, [int] $Expected) {
+    $count = [regex]::Matches($Text, [regex]::Escape($Before)).Count
+    if ($count -ne $Expected) { throw "edit recipe expected $Expected occurrences of '$Before', got $count" }
+    return $Text.Replace($Before, $After)
+}
+
+function New-DogfoodProgram([string] $Name) {
+    $package = switch ($Name) { 'bsum' { 'bsum' }; 'rift' { 'Rift' }; 'weave' { 'Weave' } }
+    $directory = Join-Path $runDirectory "programs/dogfood/$package"
+    $null = New-Item -ItemType Directory -Force -Path $directory
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root "dogfood/$package/src") -File) {
+        $destination = Join-Path $directory "src/$($file.Name)"
+        $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination)
+        Copy-Item -LiteralPath $file.FullName -Destination $destination
+    }
+    Copy-Item -LiteralPath (Join-Path $root "dogfood/$package/buk.toml") -Destination $directory
+    $base = [ordered]@{}
+    $private = [ordered]@{}
+    $public = [ordered]@{}
+    $bodyPath = Join-Path $directory $(if ($Name -ceq 'bsum') { 'src/output.buk' } else { 'src/main.buk' })
+    $base[$bodyPath] = [IO.File]::ReadAllText($bodyPath)
+    $private[$bodyPath] = switch ($Name) {
+        'bsum' { Replace-Exactly $base[$bodyPath] '.Bytes => "bytes"' '.Bytes => "octet"' 1 }
+        'rift' { Replace-Exactly $base[$bodyPath] '\"equal\"' '\"same\"' 2 }
+        'weave' { Replace-Exactly $base[$bodyPath] 'if not first { output.Write(" "); }' 'if not first { output.Write(", "); }' 1 }
+    }
+    $publicManifest = [IO.Path]::GetFullPath((Join-Path $runDirectory $(if ($Name -ceq 'rift') { 'programs/lib/Std.IO/buk.toml' } else { 'programs/lib/Std.Kernel/buk.toml' })))
+    $publicPath = Join-Path (Split-Path -Parent $publicManifest) $(if ($Name -ceq 'rift') { 'src/io.buk' } else { 'src/format.buk' })
+    $oldName = if ($Name -ceq 'rift') { 'ReadUpTo' } else { 'WriteRune' }
+    $newName = if ($Name -ceq 'rift') { 'ReadAtMost' } else { 'WriteCodePoint' }
+    $base[$publicPath] = [IO.File]::ReadAllText($publicPath)
+    $public[$publicPath] = Replace-Exactly $base[$publicPath] $oldName $newName 2
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $directory 'src') -File) {
+        $text = [IO.File]::ReadAllText($file.FullName)
+        $occurrences = [regex]::Matches($text, [regex]::Escape($oldName)).Count
+        if ($occurrences) {
+            $base[$file.FullName] = $text
+            $public[$file.FullName] = Replace-Exactly $text $oldName $newName $occurrences
+        }
+    }
+    if ($public.Count -lt 2) { throw "$Name public edit did not update a consumer" }
     $std = @(Get-DependencyClosure (Join-Path $directory 'buk.toml'))
-    return [pscustomobject]@{
-        name = 'bsum'; language = 'buk'; size = 0; directory = $directory; lines = (Get-SourceLines (Join-Path $directory 'src') '*.buk')
-        modules = @(Get-ChildItem -LiteralPath (Join-Path $directory 'src') -File).Count; expectedExit = 0; expectedStdout = $null
-        editPath = $editPath; editReplacement = "edit/$editPath"; editStdout = $null; editExit = 0; base = $base
-        stdPackages = $std.Count
-        stdLines = (@($std | ForEach-Object { Get-SourceLines (Join-Path (Split-Path -Parent $_) 'src') '*.buk' }) | Measure-Object -Sum).Sum
+    $affected = @($std | Where-Object { $_ -ceq $publicManifest -or $publicManifest -cin @(Get-DependencyClosure $_) })
+    $program = [pscustomobject]@{
+        name = $Name; language = 'buk'; size = 0; directory = $directory; real = $true; state = 'base'; grantScopes = @{}
+        lines = Get-SourceLines (Join-Path $directory 'src') '*.buk'; modules = @(Get-ChildItem -LiteralPath (Join-Path $directory 'src') -File).Count
+        baseFiles = $base; privateFiles = $private; publicFiles = $public; publicAffected = $affected
+        stdPackages = $std.Count; stdLines = (@($std | ForEach-Object { Get-SourceLines (Join-Path (Split-Path -Parent $_) 'src') '*.buk' }) | Measure-Object -Sum).Sum
+    }
+    foreach ($state in @('base', 'private', 'public')) {
+        $variant = Join-Path $runDirectory "variants/$Name/$state"
+        foreach ($path in $base.Keys) {
+            $text = if ($state -ceq 'private' -and $private.Contains($path)) { $private[$path] } elseif ($state -ceq 'public' -and $public.Contains($path)) { $public[$path] } else { $base[$path] }
+            $destination = Join-Path $variant ([IO.Path]::GetRelativePath((Join-Path $runDirectory 'programs'), $path))
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination)
+            [IO.File]::WriteAllText($destination, $text, $utf8)
+        }
+    }
+    return $program
+}
+
+function Get-ProgramInputHashes($Program) {
+    $manifestName = if ($Program.language -ceq 'rust') { 'Cargo.toml' } else { 'buk.toml' }
+    $paths = @((Join-Path $Program.directory $manifestName)) + @(Get-ChildItem -LiteralPath (Join-Path $Program.directory 'src') -File -Recurse | ForEach-Object FullName)
+    if ($Program.PSObject.Properties['inputDirectory']) { $paths += @(Get-ChildItem -LiteralPath $Program.inputDirectory -File -Recurse | ForEach-Object FullName) }
+    foreach ($manifest in $(if ($Program.language -ceq 'buk') { Get-DependencyClosure (Join-Path $Program.directory 'buk.toml') } else { @() })) {
+        $paths += $manifest
+        $paths += @(Get-ChildItem -LiteralPath (Split-Path -Parent $manifest) -File -Recurse | Where-Object { $_.FullName -notmatch '[\\/](bin|obj|\.buk)[\\/]' -and $_.Name -cne 'buk.lock' } | ForEach-Object FullName)
+    }
+    $hashes = [ordered]@{}
+    foreach ($path in $paths | Sort-Object -Unique -CaseSensitive) {
+        $hashes[[IO.Path]::GetRelativePath($runDirectory, $path).Replace('\', '/')] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    return $hashes
+}
+
+function Get-ProgramAuthorityHashes($Program) {
+    $hashes = [ordered]@{}
+    $grantDirectory = Join-Path $Program.directory '.buk'
+    $paths = if (Test-Path -LiteralPath $grantDirectory) { @(Get-ChildItem -LiteralPath $grantDirectory -File -Filter 'resolved-authority.*.grant.json' | ForEach-Object FullName) } else { @() }
+    foreach ($manifest in @((Join-Path $Program.directory 'buk.toml')) + @(Get-DependencyClosure (Join-Path $Program.directory 'buk.toml'))) {
+        $paths += @(Get-ChildItem -LiteralPath (Join-Path (Split-Path -Parent $manifest) 'src') -File -Recurse -Filter '*.receipt.json' | ForEach-Object FullName)
+    }
+    foreach ($path in $paths | Sort-Object -Unique -CaseSensitive) { $hashes[[IO.Path]::GetRelativePath($runDirectory, $path).Replace('\', '/')] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
+    return $hashes
+}
+
+function Remove-ExecutableEntries([string] $Cache) {
+    $prefix = [IO.Path]::GetFullPath($scratch).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    $cachePath = [IO.Path]::GetFullPath($Cache)
+    if (-not $cachePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'executable cache removal escaped private scratch' }
+    $store = Join-Path $cachePath 'package-v2'
+    if (Test-Path -LiteralPath $store) {
+        Assert-CleanTarget (Join-Path $store 'guard') $store (Split-Path -Parent (Split-Path -Parent $scratch))
+        foreach ($file in Get-ChildItem -LiteralPath $store -File -Filter 'executable-*.entry') {
+            if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'linked executable cache entry' }
+            Remove-Item -LiteralPath $file.FullName
+        }
     }
 }
 
-function Set-ProgramSource($Program, [switch] $Edited) {
+function New-DogfoodCases($Program) {
+    $directory = Join-Path $runDirectory "inputs/$($Program.name)"
+    $null = New-Item -ItemType Directory -Force -Path $directory
+    $cases = [Collections.Generic.List[object]]::new()
+    function Add-Case($Name, [string[]] $Arguments, [int] $Exit, [string] $Stdout, [string] $Stderr = '', [byte[]] $InputBytes = @()) {
+        $cases.Add([pscustomobject]@{ name = $Name; arguments = $Arguments; expectedExit = $Exit; expectedStdout = $Stdout; expectedStderr = $Stderr; inputBytes = $InputBytes })
+    }
+    if ($Program.name -ceq 'bsum') {
+        [IO.File]::WriteAllText((Join-Path $directory 'sales.csv'), "region,item,units`nnorth,`"widget, large`",4`n`nsouth,gadget,7`neast,gizmo", $utf8)
+        [IO.File]::WriteAllText((Join-Path $directory 'crlf.csv'), "a,b`r`nc,d`r`n`r`ne`r`n", $utf8)
+        [IO.File]::WriteAllText((Join-Path $directory 'chunked.csv'), "p`n" + ("a,b`r`n" * 1000), $utf8)
+        [IO.File]::WriteAllText((Join-Path $directory 'empty.csv'), '', $utf8)
+        $heading = 'lines  bytes  blank  min  max  file'
+        Add-Case 'csv-boundary' @('--csv', 'sales.csv', 'crlf.csv', 'chunked.csv', 'empty.csv') 0 ((@($heading, '    5     68      1    2    3  sales.csv', '    4     15      1    1    2  crlf.csv', ' 1001   5002      0    1    2  chunked.csv', '    0      0      0    0    0  empty.csv', ' 1010   5085      2    1    3  total') -join "`n") + "`n")
+        Add-Case 'stdin-tsv' @('--tsv') 0 "$heading`n    4     15      1    1    1  -`n" '' ([IO.File]::ReadAllBytes((Join-Path $directory 'crlf.csv')))
+        Add-Case 'missing-then-valid' @('missing.csv', 'sales.csv') 1 "$heading`n    5     68      1    2    3  sales.csv`n" "bsum: cannot read 'missing.csv': native error 2`n"
+    }
+    elseif ($Program.name -ceq 'rift') {
+        foreach ($name in @('left', 'right', 'different')) { [IO.File]::WriteAllBytes((Join-Path $directory "$name.bin"), [byte[]]@(0, 1, 2, $(if ($name -ceq 'different') { 4 } else { 3 }), 255)) }
+        foreach ($side in @('left', 'right', 'changed')) {
+            $null = New-Item -ItemType Directory -Force -Path (Join-Path $directory "$side/nested")
+            $order = if ($side -ceq 'left') { @('b.txt', 'a.txt', 'nested/données.txt') } else { @('nested/données.txt', 'a.txt', 'b.txt') }
+            foreach ($name in $order) { [IO.File]::WriteAllText((Join-Path $directory "$side/$name"), $(if ($side -ceq 'changed' -and $name -ceq 'nested/données.txt') { 'changed nested contents' } else { $name }), $utf8) }
+        }
+        Add-Case 'equal-file' @('file', 'left.bin', 'right.bin') 0 "{`"equal`":true}`n"
+        Add-Case 'different-file' @('file', 'left.bin', 'different.bin') 1 "{`"equal`":false}`n"
+        Add-Case 'ordered-unicode-directory' @('dir', 'left', 'right') 0 "{`"equal`":true}`n"
+        Add-Case 'different-nested-directory' @('dir', 'left', 'changed') 1 "{`"equal`":false}`n"
+        Add-Case 'missing-file' @('file', 'left.bin', 'missing.bin') 2 '' "rift: operational failure`n"
+    }
+    else {
+        Add-Case 'diamond' @('A', 'A>B', 'A>C', 'B>D', 'C>D', 'D>E') 0 "A B C D E`n"
+        Add-Case 'reordered-diamond' @('A', 'D>E', 'C>D', 'B>D', 'A>C', 'A>B') 0 "A B C D E`n"
+        Add-Case 'singleton' @('H') 0 "H`n"
+        Add-Case 'usage' @() 2 '' "usage: weave <A-H> [A>B ...]`n"
+    }
+    $Program | Add-Member -NotePropertyName inputDirectory -NotePropertyValue $directory
+    $Program | Add-Member -NotePropertyName cases -NotePropertyValue @($cases)
+}
+
+function Assert-DogfoodOutput($Program, $Sample) {
+    foreach ($case in $Program.cases) {
+        $stdout = $case.expectedStdout
+        if ($Program.state -ceq 'private') {
+            $stdout = switch ($Program.name) { 'bsum' { $stdout.Replace('bytes', 'octet') }; 'rift' { $stdout.Replace('"equal"', '"same"') }; 'weave' { $stdout.Replace(' ', ', ') } }
+        }
+        $actual = Invoke-Child $Sample.executable $case.arguments $Program.inputDirectory $null $case.inputBytes
+        $Sample.checks += [ordered]@{ name = $case.name; arguments = $case.arguments; stdinSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([byte[]]$case.inputBytes)).ToLowerInvariant(); expectedExit = $case.expectedExit; expectedStdout = $stdout; expectedStderr = $case.expectedStderr; actual = $actual }
+        if ($actual.exitCode -ne $case.expectedExit -or $actual.stdout.Replace("`r`n", "`n") -cne $stdout -or $actual.stderr.Replace("`r`n", "`n") -cne $case.expectedStderr) { throw "$($Sample.id) failed runtime oracle $($case.name)" }
+    }
+}
+
+function Set-ProgramSource($Program, [switch] $Edited, [ValidateSet('base', 'private', 'public')] [string] $State = 'base') {
+    if ($Program.PSObject.Properties['real']) {
+        foreach ($path in $Program.baseFiles.Keys) { [IO.File]::WriteAllText($path, $Program.baseFiles[$path], $utf8) }
+        $changes = if ($State -ceq 'private') { $Program.privateFiles } elseif ($State -ceq 'public') { $Program.publicFiles } else { [ordered]@{} }
+        foreach ($path in $changes.Keys) { [IO.File]::WriteAllText($path, $changes[$path], $utf8) }
+        $Program.state = $State
+        return
+    }
     $text = if ($Edited) { [IO.File]::ReadAllText((Join-Path $Program.directory $Program.editReplacement)) } else { $Program.base }
     [IO.File]::WriteAllText((Join-Path $Program.directory $Program.editPath), $text, $utf8)
+    $Program.state = if ($Edited) { 'edit' } else { 'base' }
+}
+
+function Assert-InputHashes($Expected, $Actual, [string] $Context) {
+    if (($Expected | ConvertTo-Json -Compress) -cne ($Actual | ConvertTo-Json -Compress)) { throw "$Context fixture differs from frozen inputs" }
+}
+
+function Freeze-ProgramInputs($Program) {
+    $hashes = [ordered]@{}
+    if ($Program.PSObject.Properties['real']) {
+        foreach ($state in @('base', 'private', 'public')) { Set-ProgramSource $Program -State $state; $hashes[$state] = Get-ProgramInputHashes $Program }
+    }
+    else {
+        foreach ($state in @('base', 'edit')) { Set-ProgramSource $Program -Edited:($state -ceq 'edit'); $hashes[$state] = Get-ProgramInputHashes $Program }
+    }
+    Set-ProgramSource $Program
+    $Program | Add-Member -NotePropertyName frozenInputs -NotePropertyValue $hashes
+    Write-ScaleJson (Join-Path $runDirectory "inputs-$($Program.name).json") $hashes
+}
+
+function Remove-ScaleScratch([string] $Path) {
+    $resolved = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+    $scratchPath = [IO.Path]::GetFullPath($scratch).TrimEnd('\', '/')
+    if ($resolved -cne $scratchPath -and -not $resolved.StartsWith($scratchPath + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'cleanup escaped private scale scratch' }
+    if (Test-Path -LiteralPath $resolved) {
+        Assert-CleanTarget $resolved (Split-Path -Parent $resolved) (Split-Path -Parent (Split-Path -Parent $scratch))
+        Remove-TreeWithoutFollowing (Get-Item -LiteralPath $resolved -Force)
+    }
 }
 
 # The arguments of one printed `bukc authority grant` command, admitted only when
@@ -186,38 +456,139 @@ function ConvertTo-AdmittedGrant([string] $Command, [string] $Manifest) {
     return $tokens
 }
 
-# Issues the resolved-authority grant a generated or copied program needs: a
-# build without the grant stops at PRJ032 before compiling and names the exact
-# command. Only a grant for this program's own manifest and Std packages is
-# admitted. The probe runs once with the cache off, so it never warms a measured
-# cache; the grant is not re-probed (a confirming build would compile the whole
-# program), and a grant that is still insufficient fails the measurement itself.
+# Discover exact requested Std scopes once per compiler/program without a root
+# grant, then issue those grants for each frozen state. Every setup process is
+# retained and counted in workflow totals; no confirming native build is hidden.
 function Grant-Program($Program) {
     $manifest = Join-Path $Program.directory 'buk.toml'
-    $out = Join-Path $scratch ('grant-' + [Guid]::NewGuid().ToString('N'))
-    $probe = Invoke-Child $Bukc @('build', $manifest, '--out', $out) $Program.directory @{ BUK_CACHE_MAX_BYTES = '0'; BUK_CACHE_KEY_DIR = $keyDirectory }
-    if (Test-Path -LiteralPath $out) { Remove-Item -LiteralPath $out -Recurse -Force }
-    $commands = @([regex]::Matches($probe.stdout + $probe.stderr, 'run: bukc authority grant (?<rest>[^\r\n]+)') | ForEach-Object { $_.Groups['rest'].Value.Trim() } | Sort-Object -Unique)
-    if (-not $commands.Count) {
-        if ($probe.exitCode -ne 0) { throw "$($Program.name) does not build: $(($probe.stdout + $probe.stderr).Trim())" }
-        return
+    $id = "$($Program.name)-$compilerLabel-grant-r$round-" + [Guid]::NewGuid().ToString('N')
+    $record = [ordered]@{ id = $id; program = $Program.name; compiler = $compilerLabel; round = $round; state = $Program.state; validity = 'running'; failure = $null; invocations = @(); preservedGrants = [ordered]@{} }
+    try {
+        Assert-InputHashes $Program.frozenInputs[$Program.state] (Get-ProgramInputHashes $Program) $id
+        $environment = Get-BukEnvironment (Join-Path $scratch $id)
+        $environment.BUK_CACHE_MAX_BYTES = '0'
+        if (-not $Program.grantScopes.ContainsKey($compilerLabel)) {
+            $grantDirectory = Join-Path $Program.directory '.buk'
+            $evidenceDirectory = Join-Path $runDirectory "measurements/$id-grants"
+            if (Test-Path -LiteralPath $grantDirectory) {
+                foreach ($file in Get-ChildItem -LiteralPath $grantDirectory -File -Filter 'resolved-authority.*.grant.json') {
+                    Assert-CleanTarget $file.FullName $grantDirectory (Split-Path -Parent $runDirectory)
+                    if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'linked root grant in benchmark fixture' }
+                    $null = New-Item -ItemType Directory -Force -Path $evidenceDirectory
+                    $record.preservedGrants[$file.Name] = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+                    Move-Item -LiteralPath $file.FullName -Destination (Join-Path $evidenceDirectory $file.Name)
+                }
+            }
+            $arguments = @('build', $manifest, '--out', (Join-Path $runDirectory "measurements/$id-out"))
+            $probe = Invoke-Child $Bukc $arguments $Program.directory $environment
+            $record.invocations += [ordered]@{ arguments = $arguments; environment = $environment; result = $probe }
+            $commands = @([regex]::Matches($probe.stdout + $probe.stderr, 'run: bukc authority grant (?<rest>[^\r\n]+)') | ForEach-Object { $_.Groups['rest'].Value.Trim() } | Sort-Object -Unique)
+            if (-not $commands.Count -and $probe.exitCode -ne 0) { throw "$($Program.name) does not build: $(($probe.stdout + $probe.stderr).Trim())" }
+            $Program.grantScopes[$compilerLabel] = @(foreach ($command in $commands) { [ordered]@{ tokens = @(ConvertTo-AdmittedGrant $command $manifest) } })
+        }
+        $record.scopes = $Program.grantScopes[$compilerLabel]
+        foreach ($scope in $record.scopes) {
+            $arguments = @('authority', 'grant') + $scope.tokens
+            $grant = Invoke-Child $Bukc $arguments $Program.directory $environment
+            $record.invocations += [ordered]@{ arguments = $arguments; environment = $environment; result = $grant }
+            if ($grant.exitCode -ne 0) { throw "grant for $($Program.name) failed: $($grant.stderr.Trim())" }
+        }
+        Assert-InputHashes $Program.frozenInputs[$Program.state] (Get-ProgramInputHashes $Program) $id
+        $record.validity = 'valid'
     }
-    foreach ($command in $commands) {
-        $tokens = ConvertTo-AdmittedGrant $command $manifest
-        $grant = Invoke-Child $Bukc (@('authority', 'grant') + $tokens) $Program.directory $null
-        if ($grant.exitCode -ne 0) { throw "grant for $($Program.name) failed: $($grant.stderr.Trim())" }
+    catch { $record.validity = 'invalid'; $record.failure = $_.Exception.Message; throw }
+    finally {
+        $setups.Add($record)
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $runDirectory 'measurements')
+        Write-ScaleJson (Join-Path $runDirectory "measurements/$id.invocation.json") $record
+        Write-ScalePartialResults
     }
 }
 
 # ---- Samples ----
 
+# Native and retained edits use the same optional profiler command while keeping
+# the current private environment and failed-invocation envelope.
+function Invoke-Measurement($Program, [string] $Cache, $Sample, [string[]] $Arguments) {
+    $tracePath = if ($Trace) { Join-Path $runDirectory "measurements/$($Sample.id).nettrace" } else { $null }
+    $Sample.command = Get-BukMeasurementCommand $Bukc $Arguments $tracePath
+    $Sample.profiled = $Sample.command.profiled
+    $Sample.tracePath = $Sample.command.tracePath
+    $Sample.command.environment = Get-BukEnvironment $Cache
+    $Sample.invocation = Invoke-Child $Sample.command.executable $Sample.command.arguments $Program.directory $Sample.command.environment
+    if ($Sample.invocation.exitCode -eq 0) { Assert-BukMeasurementTrace $Sample.command }
+    return $Sample.invocation
+}
+
+# Supplemental in-process edit comparison uses the admitted base grant and an independent
+# cache/key. It never contributes to historical native/workflow ratios. Both edited
+# snapshots must agree on identity, work and object bytes; the compiler checks object parity.
+function Assert-SessionEditReport($Report) {
+    $labels = @('cold-check', 'retained-repeat-check', 'explain-after-check', 'retained-repeat-explain', 'codegen-after-explain', 'retained-repeat-codegen', 'edited-snapshot', 'edited-fresh-codegen', 'edited-reused-codegen', 'edited-fresh-object', 'edited-reused-object', 'released')
+    if ($Report.outcome -cne 'ok' -or ($Report.sessionOperations.label -join '|') -cne ($labels -join '|') -or @($Report.sessionOperations | Where-Object outcome -cne 'ok').Count) { throw 'session edit has incomplete successful operations' }
+    $fresh = @($Report.sessionOperations | Where-Object label -ceq 'edited-fresh-codegen')[0]
+    $reused = @($Report.sessionOperations | Where-Object label -ceq 'edited-reused-codegen')[0]
+    if (-not $fresh.snapshotIdentity -or $fresh.snapshotIdentity -cne $reused.snapshotIdentity -or $fresh.snapshotIdentity -ceq $Report.sessionOperations[0].snapshotIdentity) { throw 'session edit snapshot identities disagree or source did not change' }
+    if (($fresh.requestWork | ConvertTo-Json -Depth 8 -Compress) -cne ($reused.requestWork | ConvertTo-Json -Depth 8 -Compress)) { throw 'session edit request-work differs' }
+    if ($Report.codegenIdentity -cnotmatch '^[0-9a-f]{64}$') { throw 'session edit has no matching object-content identity' }
+}
+
+function Measure-SessionEdit($Program, [int] $Round) {
+    $id = "$($Program.name)-candidate-session-edit-r$Round"
+    $directory = Join-Path $runDirectory 'measurements'
+    $null = New-Item -ItemType Directory -Force -Path $directory
+    $json = Join-Path $directory "$id.json"
+    $sample = [ordered]@{ id = $id; program = $Program.name; round = $Round; profiled = [bool]$Trace; validity = 'running'; failure = $null; invocation = $null; fixtureHashesBefore = $null; authorityHashesBefore = $null; reportPath = $json }
+    $cache = Join-Path $scratch "$id-cache"
+    try {
+        $sample.fixtureHashesBefore = Get-ProgramInputHashes $Program
+        Assert-InputHashes $Program.frozenInputs['base'] $sample.fixtureHashesBefore $id
+        $sample.authorityHashesBefore = Get-ProgramAuthorityHashes $Program
+        if ($Program.PSObject.Properties['real']) {
+            $changed = @($Program.privateFiles.Keys)
+            if ($changed.Count -ne 1) { throw 'session edit requires one frozen private member' }
+            $member = [IO.Path]::GetRelativePath($Program.directory, $changed[0]).Replace('\', '/')
+            $relative = [IO.Path]::GetRelativePath((Join-Path $runDirectory 'programs'), $changed[0])
+            $replacement = Join-Path $runDirectory "variants/$($Program.name)/private/$relative"
+        }
+        else { $member = $Program.editPath; $replacement = Join-Path $Program.directory $Program.editReplacement }
+        $sample.replacementPath = $replacement
+        $sample.replacementHashBefore = (Get-FileHash -LiteralPath $replacement -Algorithm SHA256).Hash.ToLowerInvariant()
+        if (Test-Path -LiteralPath $json) { throw 'session sample path already exists' }
+        $arguments = @('measure', 'session', (Join-Path $Program.directory 'buk.toml'), '--requests', '--edit-member', $member, '--edit-source', $replacement, '--out', $json)
+        $null = Invoke-Measurement $Program $cache $sample $arguments
+        if ($sample.invocation.exitCode -ne 0) { throw "session edit failed: $(($sample.invocation.stdout + $sample.invocation.stderr).Trim())" }
+        $report = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json -Depth 100
+        Assert-SessionEditReport $report
+        $sample.operations = $report.sessionOperations
+        $sample.objectContentIdentity = $report.codegenIdentity
+        $sample.fixtureHashesAfter = Get-ProgramInputHashes $Program
+        Assert-InputHashes $sample.fixtureHashesBefore $sample.fixtureHashesAfter "$id source"
+        $sample.authorityHashesAfter = Get-ProgramAuthorityHashes $Program
+        Assert-InputHashes $sample.authorityHashesBefore $sample.authorityHashesAfter "$id authority"
+        $sample.replacementHashAfter = (Get-FileHash -LiteralPath $replacement -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($sample.replacementHashBefore -cne $sample.replacementHashAfter) { throw 'session replacement changed during measurement' }
+        $sample.validity = 'valid'
+    }
+    catch { $sample.validity = 'invalid'; $sample.failure = $_.Exception.Message; throw }
+    finally {
+        $sessionSamples.Add($sample)
+        Write-ScaleJson (Join-Path $directory "$id.invocation.json") $sample
+        Write-ScalePartialResults
+        Remove-ScaleScratch $cache
+    }
+}
+
 # Exclusive span times per phase group. The sf-* spans of compileSourceFreeModules
-# also run for dependency libraries inside compile-dependencies, so the split is
-# exact only when no library compiles: warm and edit builds, whose dependencies
-# are cache hits. A cold build reports the dependency compile and the root
-# compile (compile-consumer) as wholes.
+# also run inside compile-dependencies, including producer admission on cache
+# hits. Name-aggregated phases have no owner scope, so these groups may overlap
+# the inclusive dependency/root totals; they are never an exact wall-time split.
+# Cold builds report dependency/root totals and linking only.
 $PhaseGroups = [ordered]@{
-    imports = @('sf-import-prepare', 'import-admission-miss', 'import-admission-hit', 'import-parse')
+    imports = @('sf-import-prepare', 'import-admission-miss', 'import-admission-hit', 'import-admission-shared-hit', 'import-parse',
+        'import-library-environment', 'import-dependencies', 'import-load-closure', 'import-selection',
+        'import-overlay', 'import-wire-closure', 'import-wire-merge', 'import-wire-hit', 'import-type-catalog',
+        'import-declarations', 'import-generic-inventory')
     parse = @('sf-parse')
     bind = @('sf-bind')
     hir = @('sf-hir-lower', 'sf-hir-verify')
@@ -228,13 +599,16 @@ $PhaseGroups = [ordered]@{
     render = @('render-hir', 'render-mir')
 }
 
-function Measure-Buk($Program, [string] $Scenario, [string] $Cache, [int] $Round) {
-    $id = "$($Program.name)-$Scenario-r$Round"
-    $json = Join-Path $scratch "$id.json"
-    $out = Join-Path $scratch "$id-out"
-    $run = Invoke-Child $Bukc @('measure', 'native', (Join-Path $Program.directory 'buk.toml'), '--out', $json, '--build-out', $out) $Program.directory (Get-BukEnvironment $Cache)
+function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] $Round, $Sample) {
+    $id = "$($Program.name)-$compilerLabel-$Scenario-r$Round"
+    $evidenceDirectory = Join-Path $runDirectory 'measurements'
+    $json = Join-Path $evidenceDirectory "$id.json"
+    $out = Join-Path $evidenceDirectory "$id-out"
+    $arguments = @('measure', 'native', (Join-Path $Program.directory 'buk.toml'), '--out', $json, '--build-out', $out)
+    $run = Invoke-Measurement $Program $Cache $Sample $arguments
     if ($run.exitCode -ne 0) { throw "bukc measure failed for $id`: $(($run.stdout + $run.stderr).Trim())" }
     $compiler = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json
+    $Sample.counters = $compiler.counters
     $phases = [ordered]@{}
     foreach ($phase in $compiler.phases) { $phases[$phase.name] = [ordered]@{ inclusive = $phase.inclusiveMilliseconds; exclusive = $phase.exclusiveMilliseconds; allocated = $phase.allocatedBytes; calls = $phase.callCount } }
     $sum = { param($names) (@($names | Where-Object { $phases.Contains($_) } | ForEach-Object { $phases[$_].exclusive }) | Measure-Object -Sum).Sum }
@@ -244,47 +618,145 @@ function Measure-Buk($Program, [string] $Scenario, [string] $Cache, [int] $Round
     # The compile excludes the program run that `measure native` appends.
     $compile = $run.milliseconds - $runtime
     $cacheHits = if ($phases.Contains('library-store-hit')) { $phases['library-store-hit'].calls } else { 0 }
-    # A warm or edit build must take every dependency from the private cache.
-    if ($Scenario -cne 'cold' -and $cacheHits -eq 0) { throw "$id took no dependency from the private cache; the warm cell would be a cold build" }
+    foreach ($field in ([ordered]@{ wallMilliseconds = $compile; hostWallMilliseconds = $run.milliseconds; hostProcessCpuMilliseconds = $run.processCpuMilliseconds; compilerWallMilliseconds = $compiler.wallMilliseconds; processCpuMilliseconds = $compiler.processCpuMilliseconds; gcAllocatedBytes = $compiler.gcAllocatedBytes; peakWorkingSetBytes = $compiler.peakWorkingSetBytes; runtimeWallMilliseconds = $runtime; phases = $phases; cacheHits = $cacheHits; rootMilliseconds = $root }).GetEnumerator()) { $Sample[$field.Key] = $field.Value }
+    $misses = if ($Scenario -ceq 'public-dependent') { $Program.publicAffected.Count } else { -1 }
+    Assert-CacheSplit $id $Scenario (@(Get-DependencyClosure (Join-Path $Program.directory 'buk.toml')).Count) $phases $misses
+    foreach ($counter in $compiler.counters) {
+        if ($counter.value -gt 0 -and $counter.name -match '^(library|executable)-store-(publish-failed|rejected|disabled)') { throw "$id invalid cache outcome: $($counter.name)" }
+    }
+    if ($compilerLabel -ceq 'candidate') {
+        $exeHits = if ($phases.Contains('executable-store-hit')) { $phases['executable-store-hit'].calls } else { 0 }
+        $exeMisses = if ($phases.Contains('executable-store-miss')) { $phases['executable-store-miss'].calls } else { 0 }
+        $unchanged = $Scenario -cin @('warm', 'unchanged')
+        if (($unchanged -and ($exeHits -ne 1 -or $exeMisses -ne 0)) -or (-not $unchanged -and ($exeHits -ne 0 -or $exeMisses -ne 1))) { throw "$id has invalid executable cache counts: $exeHits hits, $exeMisses misses" }
+    }
+    if ($Scenario -ceq 'dependency-warm') {
+        foreach ($name in @('compile-consumer', 'sf-bind', 'sf-hir-lower', 'sf-mir-lower', 'llvm-emit')) {
+            if (-not $phases.Contains($name) -or $phases[$name].calls -le 0) { throw "$id dependency-warm omitted $name" }
+        }
+    }
     # A cold build compiles dependency libraries through the same sf-* spans, so it
     # carries only the groups that do not overlap compile-dependencies.
     $groups = [ordered]@{ dependencies = $dependencies }
     if ($Scenario -ceq 'cold') { $groups.link = & $sum $PhaseGroups.link }
     else {
         foreach ($group in $PhaseGroups.GetEnumerator()) { $groups[$group.Key] = & $sum $group.Value }
-        $groups.other = [Math]::Max(0, $compile - (@($groups.Values) | Measure-Object -Sum).Sum)
     }
     $executable = Get-ChildItem -LiteralPath $out -Filter '*.exe' -File | Select-Object -First 1
     if (-not $executable) { $executable = Get-ChildItem -LiteralPath $out -File | Where-Object { -not $_.Extension } | Select-Object -First 1 }
-    $check = Invoke-Child $executable.FullName @() $Program.directory $null
-    Remove-Item -LiteralPath $out -Recurse -Force
-    foreach ($evidence in @("$id.raw.ll", "$id.optimized.ll")) { $path = Join-Path $scratch $evidence; if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force } }
+    $Sample.executable = $executable.FullName
+    $check = if ($Program.PSObject.Properties['real']) { $null } else { Invoke-Child $executable.FullName @() $Program.directory $null }
+    if ($check) { $Sample.checks += [ordered]@{ name = 'generated-model'; actual = $check } }
+    $outputHashes = [ordered]@{}
+    $bkiContents = [ordered]@{}
+    $Sample.outputHashes = $outputHashes
+    $Sample.bkiContents = $bkiContents
+    foreach ($path in @("$id.raw.ll", "$id.optimized.ll")) {
+        $file = Get-Item -LiteralPath (Join-Path $evidenceDirectory $path)
+        if ($file.Length -le 0) { throw "$id missing LLVM evidence: $path" }
+    }
+    foreach ($file in @(Get-ChildItem -LiteralPath $out -File) + @(Get-Item -LiteralPath (Join-Path $evidenceDirectory "$id.raw.ll"), (Join-Path $evidenceDirectory "$id.optimized.ll") -ErrorAction SilentlyContinue)) {
+        if ($file.Extension -ceq '.bki') { $bkiContents[$file.Name] = Get-BkiContent ([IO.File]::ReadAllBytes($file.FullName)) }
+        $outputHashes[$file.Name.Replace($id, 'program')] = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+    }
     return [ordered]@{
-        program = $Program.name; language = 'buk'; tool = 'bukc'; scenario = $Scenario; round = $Round
-        wallMilliseconds = $compile; hostWallMilliseconds = $run.milliseconds; compilerWallMilliseconds = $compiler.wallMilliseconds
+        program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; scenario = $Scenario; round = $Round; outputHashes = $outputHashes; bkiContents = $bkiContents; startedUtc = $run.startedUtc; completedUtc = $run.completedUtc
+        runtimeWallMilliseconds = $runtime; wallMilliseconds = $compile; hostWallMilliseconds = $run.milliseconds; compilerWallMilliseconds = $compiler.wallMilliseconds
         processCpuMilliseconds = $compiler.processCpuMilliseconds; gcAllocatedBytes = $compiler.gcAllocatedBytes; peakWorkingSetBytes = $compiler.peakWorkingSetBytes
-        rootMilliseconds = $root; exitCode = $check.exitCode; stdout = $check.stdout
-        phaseSplitExact = $Scenario -cne 'cold'; groups = $groups; phases = $phases; cacheHits = $cacheHits
+        rootMilliseconds = $root; exitCode = if ($check) { $check.exitCode } else { $null }; stdout = if ($check) { $check.stdout } else { $null }; stderr = if ($check) { $check.stderr } else { $null }
+        phaseSplitExact = $false; groups = $groups; phases = $phases; cacheHits = $cacheHits
+    }
+}
+
+function Measure-Buk($Program, [string] $Scenario, [string] $Cache, [int] $Round) {
+    $id = "$($Program.name)-$compilerLabel-$Scenario-r$Round"
+    $evidenceDirectory = Join-Path $runDirectory 'measurements'
+    $null = New-Item -ItemType Directory -Force -Path $evidenceDirectory
+    $state = if ($Program.PSObject.Properties['real']) { $Program.state } elseif ($Scenario -ceq 'edit') { 'edit' } else { 'base' }
+    $sample = [ordered]@{ id = $id; program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; scenario = $Scenario; round = $Round; profiled = [bool]($Trace -and $Scenario -cne 'inspection'); cpuBasis = if ($Scenario -ceq 'inspection') { 'whole child process' } else { 'NativeBuild.measureNative interval; hostProcessCpuMilliseconds also retained' }; validity = 'running'; failure = $null; invocation = $null; fixtureState = $state; fixtureHashesBefore = $null; fixtureHashesAfter = $null; authorityHashesBefore = $null; authorityHashesAfter = $null; outputHashes = [ordered]@{}; bkiContents = [ordered]@{}; checks = @(); phaseSplitExact = $false }
+    try {
+        $sample.fixtureHashesBefore = Get-ProgramInputHashes $Program
+        Assert-InputHashes $Program.frozenInputs[$state] $sample.fixtureHashesBefore $id
+        $sample.authorityHashesBefore = Get-ProgramAuthorityHashes $Program
+        if ($Scenario -ceq 'inspection') {
+            $run = Invoke-Child $Bukc @('facts', 'check', (Join-Path $Program.directory 'buk.toml')) $Program.directory (Get-BukEnvironment $Cache)
+            $sample.invocation = $run
+            $sample.wallMilliseconds = $run.milliseconds
+            $sample.processCpuMilliseconds = $run.processCpuMilliseconds
+            $sample.hostProcessCpuMilliseconds = $run.processCpuMilliseconds
+            $sample.peakWorkingSetBytes = $run.peakWorkingSetBytes
+            $sample.gcAllocatedBytes = $null
+            $sample.rootMilliseconds = $null
+            $sample.groups = [ordered]@{}
+            $sample.phases = [ordered]@{}
+            [IO.File]::WriteAllText((Join-Path $evidenceDirectory "$id.facts.json"), $run.stdout, $utf8)
+            if ($run.exitCode -ne 0 -or $run.stderr) { throw "$id inspection failed: $($run.stderr)" }
+            $report = $run.stdout | ConvertFrom-Json -Depth 100
+            if (@($report.diagnostics | Where-Object { $_.severity -ceq 'error' }).Count -or -not @($report.facts | Where-Object { $_.kind -ceq 'check' }).Count) { throw "$id has no successful check fact" }
+            $sample.report = $report
+            $sample.outputHashes['facts.json'] = (Get-FileHash -LiteralPath (Join-Path $evidenceDirectory "$id.facts.json") -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+        else {
+            $native = Measure-BukNative $Program $Scenario $Cache $Round $sample
+            foreach ($field in $native.GetEnumerator()) { $sample[$field.Key] = $field.Value }
+            if ($Program.PSObject.Properties['real']) { Assert-DogfoodOutput $Program $sample }
+            else { Assert-Output $Program $sample -Edited:($Scenario -ceq 'edit') }
+        }
+        $sample.fixtureHashesAfter = Get-ProgramInputHashes $Program
+        Assert-InputHashes $Program.frozenInputs[$state] $sample.fixtureHashesAfter $id
+        $sample.authorityHashesAfter = Get-ProgramAuthorityHashes $Program
+        Assert-InputHashes $sample.authorityHashesBefore $sample.authorityHashesAfter "$id authority"
+        $sample.validity = 'valid'
+        return $sample
+    }
+    catch { $sample.validity = 'invalid'; $sample.failure = $_.Exception.Message; throw }
+    finally {
+        $samples.Add($sample)
+        Write-ScaleJson (Join-Path $evidenceDirectory "$id.invocation.json") $sample
+        Write-ScalePartialResults
     }
 }
 
 function Measure-Cargo($Program, [string] $Scenario, [string[]] $Arguments, [string] $Target, [int] $Round, [switch] $Run) {
-    $environment = @{} + $rust.environment
-    $environment.CARGO_TARGET_DIR = $Target
-    $environment.CARGO_INCREMENTAL = '1'
-    $build = Invoke-Child 'cargo' $Arguments $Program.directory $environment
-    if ($build.exitCode -ne 0) { throw "cargo $($Arguments -join ' ') failed for $($Program.name): $($build.stderr.Trim())" }
-    $sample = [ordered]@{ program = $Program.name; language = 'rust'; tool = "cargo $($Arguments[0])"; scenario = $Scenario; round = $Round; wallMilliseconds = $build.milliseconds; exitCode = $null; stdout = $null }
-    if ($Run) {
-        $check = Invoke-Child (Join-Path $Target ('debug/scale_program' + $(if ($IsWindows) { '.exe' } else { '' }))) @() $Program.directory $null
-        $sample.exitCode = $check.exitCode
-        $sample.stdout = $check.stdout
+    $id = "$($Program.name)-cargo-$Scenario-r$Round"
+    $state = if ($Scenario -cin @('edit', 'check-edit')) { 'edit' } else { 'base' }
+    $sample = [ordered]@{ id = $id; program = $Program.name; language = 'rust'; tool = "cargo $($Arguments[0])"; scenario = $Scenario; round = $Round; profiled = $false; cpuBasis = 'whole cargo process (descendant rustc excluded)'; validity = 'running'; failure = $null; invocation = $null; checks = @(); fixtureState = $state; fixtureHashesBefore = $null; fixtureHashesAfter = $null; exitCode = $null; stdout = $null; stderr = $null }
+    try {
+        $sample.fixtureHashesBefore = Get-ProgramInputHashes $Program
+        Assert-InputHashes $Program.frozenInputs[$state] $sample.fixtureHashesBefore $id
+        $environment = @{} + $rust.environment
+        $environment.CARGO_TARGET_DIR = $Target
+        $environment.CARGO_INCREMENTAL = '1'
+        $build = Invoke-Child 'cargo' $Arguments $Program.directory $environment
+        $sample.invocation = $build
+        foreach ($field in @('processCpuMilliseconds', 'peakWorkingSetBytes')) { $sample[$field] = $build.$field }
+        $sample.hostProcessCpuMilliseconds = $build.processCpuMilliseconds
+        $sample.wallMilliseconds = $build.milliseconds
+        if ($build.exitCode -ne 0) { throw "cargo $($Arguments -join ' ') failed for $($Program.name): $($build.stderr.Trim())" }
+        if ($Run) {
+            $check = Invoke-Child (Join-Path $Target ('debug/scale_program' + $(if ($IsWindows) { '.exe' } else { '' }))) @() $Program.directory $null
+            $sample.checks += [ordered]@{ name = 'generated-model'; actual = $check }
+            $sample.exitCode = $check.exitCode
+            $sample.stdout = $check.stdout
+            $sample.stderr = $check.stderr
+            Assert-Output $Program $sample -Edited:($state -ceq 'edit')
+        }
+        $sample.fixtureHashesAfter = Get-ProgramInputHashes $Program
+        Assert-InputHashes $Program.frozenInputs[$state] $sample.fixtureHashesAfter $id
+        $sample.validity = 'valid'
+        return $sample
     }
-    return $sample
+    catch { $sample.validity = 'invalid'; $sample.failure = $_.Exception.Message; throw }
+    finally {
+        $samples.Add($sample)
+        Write-ScaleJson (Join-Path $runDirectory "measurements/$id.invocation.json") $sample
+        Write-ScalePartialResults
+    }
 }
 
 function Assert-Output($Program, $Sample, [switch] $Edited) {
     if ($null -eq $Sample.exitCode) { return }
+    if ($Sample.stderr) { throw "$($Program.name) $($Sample.scenario) wrote stderr: $($Sample.stderr)" }
     $stdout = if ($Edited) { $Program.editStdout } else { $Program.expectedStdout }
     $exit = if ($Edited) { $Program.editExit } else { $Program.expectedExit }
     $actual = $Sample.stdout.Replace("`r`n", "`n")
@@ -316,121 +788,338 @@ function Invoke-SelfTest {
         if ((Get-Median $case.values) -ne $case.median) { throw "median of $($case.values -join ',') is not $($case.median)" }
     }
     if ($null -ne (Get-Median @())) { throw 'the median of no values is not null' }
+    Assert-CacheSplit 'self-test' 'cold' 2 ([ordered]@{ 'library-store-miss' = @{ calls = 2 }; 'library-store-publish' = @{ calls = 2 } })
+    Assert-CacheSplit 'self-test' 'warm' 2 ([ordered]@{ 'library-store-hit' = @{ calls = 2 } })
+    $refused = $false
+    try { Assert-CacheSplit 'self-test' 'warm' 2 ([ordered]@{ 'library-store-hit' = @{ calls = 2 }; 'library-store-miss' = @{ calls = 1 } }) } catch { $refused = $true }
+    if (-not $refused) { throw 'mixed dependency hits/misses accepted as warm' }
+    foreach ($phases in @([ordered]@{ 'library-store-miss' = @{ calls = 2 } }, [ordered]@{ 'library-store-hit' = @{ calls = 2 }; 'library-store-publish' = @{ calls = 1 } })) {
+        $refused = $false
+        try { Assert-CacheSplit 'self-test' $(if ($phases.Contains('library-store-miss')) { 'cold' } else { 'warm' }) 2 $phases } catch { $refused = $true }
+        if (-not $refused) { throw 'wrong publication count accepted' }
+    }
+    Assert-CacheSplit 'self-test' 'public-dependent' 3 ([ordered]@{ 'library-store-hit' = @{ calls = 1 }; 'library-store-miss' = @{ calls = 2 }; 'library-store-publish' = @{ calls = 2 } }) 2
+    Assert-InputHashes ([ordered]@{ 'src/main.buk' = 'frozen' }) ([ordered]@{ 'src/main.buk' = 'frozen' }) 'self-test'
+    $refused = $false
+    try { Assert-InputHashes ([ordered]@{ 'src/main.buk' = 'frozen' }) ([ordered]@{ 'src/main.buk' = 'drifted' }) 'self-test' } catch { $refused = $true }
+    if (-not $refused) { throw 'stable drifted fixture accepted' }
+    # Exercise the production envelope and cleanup with one failing input read.
+    $runDirectory = New-GeneratedDirectory 'buk-scale-self-test-'
+    $scratch = Join-Path $runDirectory 'scratch'
+    $null = New-Item -ItemType Directory -Path $scratch
+    $samples = [Collections.Generic.List[object]]::new(); $setups = [Collections.Generic.List[object]]::new(); $sessionSamples = [Collections.Generic.List[object]]::new()
+    $round = 1; $completedRounds = 0; $toolchain = @{}; $compilerLabel = 'candidate'
+    try {
+        function Get-ProgramInputHashes($Program) { throw 'self-test source admission failure' }
+        $refused = $false
+        try { $null = Measure-Buk ([pscustomobject]@{ name = 'fixture' }) 'cold' $scratch 1 } catch { $refused = $_.Exception.Message -like '*source admission failure*' }
+        if (-not $refused -or $samples.Count -ne 1 -or $samples[0].validity -cne 'invalid' -or $samples[0].invocation -or -not (Test-Path -LiteralPath (Join-Path $runDirectory 'measurements/fixture-candidate-cold-r1.invocation.json'))) { throw 'source admission failure lost its envelope' }
+        $refused = $false
+        try { Measure-SessionEdit ([pscustomobject]@{ name = 'fixture' }) 1 } catch { $refused = $_.Exception.Message -like '*source admission failure*' }
+        if (-not $refused -or $sessionSamples.Count -ne 1 -or $sessionSamples[0].validity -cne 'invalid' -or $sessionSamples[0].invocation -or -not (Test-Path -LiteralPath (Join-Path $runDirectory 'measurements/fixture-candidate-session-edit-r1.invocation.json'))) { throw 'session source admission failure lost its envelope' }
+        $store = Join-Path $scratch 'cache/package-v2'
+        $null = New-Item -ItemType Directory -Force -Path $store
+        [IO.File]::WriteAllText((Join-Path $store 'executable-test.entry'), 'root')
+        [IO.File]::WriteAllText((Join-Path $store 'library-test.entry'), 'dependency')
+        Remove-ExecutableEntries (Split-Path -Parent $store)
+        if ((Test-Path -LiteralPath (Join-Path $store 'executable-test.entry')) -or -not (Test-Path -LiteralPath (Join-Path $store 'library-test.entry'))) { throw 'root-only cache removal failed' }
+        if ($IsWindows) {
+            $outside = Join-Path $runDirectory 'outside'; $null = New-Item -ItemType Directory -Path $outside
+            [IO.File]::WriteAllText((Join-Path $outside 'executable-test.entry'), 'keep')
+            $linkedCache = Join-Path $scratch 'linked'; $null = New-Item -ItemType Directory -Path $linkedCache
+            $null = New-Item -ItemType Junction -Path (Join-Path $linkedCache 'package-v2') -Target $outside
+            $refused = $false
+            try { Remove-ExecutableEntries $linkedCache } catch { $refused = $_.Exception.Message -like '*parent is a link*' }
+            if (-not $refused -or -not (Test-Path -LiteralPath (Join-Path $outside 'executable-test.entry'))) { throw 'linked store removal escaped scratch' }
+        }
+        Remove-ScaleScratch $scratch
+        if (Test-Path -LiteralPath $scratch) { throw 'private scratch cleanup failed' }
+    }
+    finally { Remove-TreeWithoutFollowing (Get-Item -LiteralPath $runDirectory) }
+    $left = @{ outputHashes = [ordered]@{ 'a.obj' = 'a'; 'b.exe' = 'b' }; bkiContents = @{} }
+    $right = @{ outputHashes = [ordered]@{ 'b.exe' = 'b'; 'a.obj' = 'a' }; bkiContents = @{} }
+    Assert-ArtifactParity $left $right 'self-test'
+    $right.outputHashes['extra.obj'] = 'a'
+    $refused = $false
+    try { Assert-ArtifactParity $left $right 'self-test' } catch { $refused = $true }
+    if (-not $refused) { throw 'changed artifact filename set accepted' }
+    # Tiny independent wire fixtures: signing rows may change; archive layout
+    # and semantic payload bytes may not disappear from the comparison.
+    function New-TestArchive([string] $AuthorityRows, [string] $Body, [string] $Signature = 'AA==') {
+        $data = [Text.Encoding]::UTF8.GetBytes($Body)
+        $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($data)).ToLowerInvariant()
+        $manifest = "package`tBuk.Test`ncohort`tZml4dHVyZQ==`npublic`t$hash`n$AuthorityRows" + "section`taW5kZXgvYQ==`t$hash`nsection`taW5kZXgvYg==`t$hash`nsignature`t$Signature`n"
+        $sections = [ordered]@{ 'index/a' = $data; 'index/b' = $data; 'manifest' = [Text.Encoding]::UTF8.GetBytes($manifest) }
+        $stream = [IO.MemoryStream]::new(); $writer = [IO.BinaryWriter]::new($stream)
+        try {
+            $writer.Write([Text.Encoding]::ASCII.GetBytes('BUKBKI01')); $writer.Write([int]3)
+            $offset = 12 + (@($sections.Keys | ForEach-Object { 2 + $_.Length + 8 + 4 + 64 }) | Measure-Object -Sum).Sum
+            $positions = @()
+            foreach ($name in $sections.Keys) {
+                $writer.Write([uint16]$name.Length); $writer.Write([Text.Encoding]::ASCII.GetBytes($name))
+                $positions += $stream.Position
+                $writer.Write([long]$offset); $writer.Write([int]$sections[$name].Length)
+                $writer.Write([Text.Encoding]::ASCII.GetBytes([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($sections[$name])).ToLowerInvariant()))
+                $offset += $sections[$name].Length
+            }
+            foreach ($bytes in $sections.Values) { $writer.Write([byte[]]$bytes) }
+            return @{ bytes = $stream.ToArray(); positions = $positions }
+        }
+        finally { $writer.Dispose(); $stream.Dispose() }
+    }
+    $authority = 'authority' + "`t" + ('a' * 64) + "`n"
+    $base = New-TestArchive $authority 'first'
+    $canonical = Get-BkiContent $base.bytes | ConvertTo-Json -Depth 6 -Compress
+    $resealed = New-TestArchive ('authority' + "`t" + ('b' * 64) + "`n") 'first' 'AQ=='
+    if ((Get-BkiContent $resealed.bytes | ConvertTo-Json -Depth 6 -Compress) -cne $canonical) { throw 'signing-only BKI change differs' }
+    $changed = New-TestArchive $authority 'second'
+    if ((Get-BkiContent $changed.bytes | ConvertTo-Json -Depth 6 -Compress) -ceq $canonical) { throw 'semantic BKI change disappeared' }
+    $overlap = [byte[]]$base.bytes.Clone()
+    [BitConverter]::GetBytes([BitConverter]::ToInt64($overlap, $base.positions[0])).CopyTo($overlap, $base.positions[1])
+    $gap = [byte[]]$base.bytes.Clone()
+    [BitConverter]::GetBytes([BitConverter]::ToInt64($gap, $base.positions[0]) + 1L).CopyTo($gap, $base.positions[0])
+    $duplicate = New-TestArchive ($authority + $authority) 'first'
+    $missing = New-TestArchive '' 'first'
+    foreach ($bytes in @([byte[]]($base.bytes + 42), $overlap, $gap, $duplicate.bytes, $missing.bytes)) {
+        $refused = $false
+        try { $null = Get-BkiContent $bytes } catch { $refused = $true }
+        if (-not $refused) { throw 'malformed BKI image accepted' }
+    }
     Write-Host 'PASS compile-scale self-test'
 }
 
 if ($SelfTest) { Invoke-SelfTest; return }
 if (-not $Bukc -or -not $RepositoryRoot -or -not $OutputDirectory) { throw 'compile-scale.ps1 requires -Bukc, -RepositoryRoot and -OutputDirectory (or -SelfTest)' }
 $root = [IO.Path]::GetFullPath($RepositoryRoot)
+$requestedWorkloads = @($Workloads)
+$Workloads = @($Workloads | ForEach-Object { $_.ToLowerInvariant() } | Where-Object { -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique)
+if (-not $Workloads.Count) { throw 'no effective workloads selected' }
+$hasRust = 'scale' -cin $Workloads -and -not $SkipRust
 $runDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $runDirectory) { if (@(Get-ChildItem -LiteralPath $runDirectory -Force).Count) { throw "output directory $runDirectory is not empty" } }
 else { $null = New-Item -ItemType Directory -Path $runDirectory }
+if ($BaselineCompiler -and -not (Test-Path -LiteralPath $BaselineCompiler -PathType Leaf)) { throw 'baseline compiler does not exist' }
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('buk-scale-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $scratch
 $keyDirectory = Join-Path $scratch 'key'
+$compilers = @([pscustomobject]@{ label = 'candidate'; path = $Bukc })
+if ($BaselineCompiler) {
+    if (-not (Test-Path -LiteralPath $BaselineCompiler -PathType Leaf)) { throw 'baseline compiler does not exist' }
+    $compilers = @([pscustomobject]@{ label = 'baseline'; path = $BaselineCompiler }) + $compilers
+}
 
 try {
-    $rust = Get-RustEnvironment
+    $rust = if ($hasRust) { Get-RustEnvironment } else { [pscustomobject]@{ environment = @{}; toolset = $null } }
     $programs = [Collections.Generic.List[object]]::new()
-    if (-not $SkipBsum) { $programs.Add((New-BsumProgram)) }
-    foreach ($size in ($Sizes | Sort-Object)) {
-        $programs.Add((New-GeneratedProgram 'buk' $size))
-        if (-not $SkipRust) { $programs.Add((New-GeneratedProgram 'rust' $size)) }
+    if (@($Workloads | Where-Object { $_ -cne 'scale' -and -not ($_ -ceq 'bsum' -and $SkipBsum) }).Count) {
+        $files = (Invoke-Child 'git' @('-C', $root, 'ls-files', '--', 'lib') $root $null).stdout.Split("`n", [StringSplitOptions]::RemoveEmptyEntries)
+        foreach ($relative in $files) {
+            if ($relative.Trim().EndsWith('/buk.lock')) { continue }
+            $destination = Join-Path $runDirectory ("programs/" + $relative.Trim())
+            $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination)
+            Copy-Item -LiteralPath (Join-Path $root $relative.Trim()) -Destination $destination
+        }
+        foreach ($name in $Workloads | Where-Object { $_ -cne 'scale' -and -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique) {
+            $program = New-DogfoodProgram $name
+            New-DogfoodCases $program
+            $programs.Add($program)
+        }
     }
+    foreach ($size in $(if ('scale' -cin $Workloads) { $Sizes | Sort-Object } else { @() })) {
+        $programs.Add((New-GeneratedProgram 'buk' $size))
+        if ($hasRust) { $programs.Add((New-GeneratedProgram 'rust' $size)) }
+    }
+    if (-not $programs.Count) { throw 'no programs selected' }
+    foreach ($program in $programs) { Freeze-ProgramInputs $program }
     $toolchain = [ordered]@{
         bukc = $Bukc
         bukcSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $Bukc).Hash.ToLowerInvariant()
         repositoryCommit = (Invoke-Child 'git' @('-C', $root, 'rev-parse', 'HEAD') $root $null).stdout.Trim()
-        rustc = if ($SkipRust) { $null } else { ((Invoke-Child 'rustc' @('-V') $root $rust.environment).stdout.Trim()) }
-        cargo = if ($SkipRust) { $null } else { ((Invoke-Child 'cargo' @('-V') $root $rust.environment).stdout.Trim()) }
+        rustc = if ($hasRust) { ((Invoke-Child 'rustc' @('-V') $root $rust.environment).stdout.Trim()) } else { $null }
+        cargo = if ($hasRust) { ((Invoke-Child 'cargo' @('-V') $root $rust.environment).stdout.Trim()) } else { $null }
         rustLinker = $rust.toolset
         os = [Runtime.InteropServices.RuntimeInformation]::OSDescription
         processors = [Environment]::ProcessorCount
+        candidateIdentity = $CandidateIdentity
+        profiled = [bool]$Trace
+        profiler = if ($Trace) { (Get-Command dotnet-trace -ErrorAction Stop).Source } else { $null }
+        environment = [ordered]@{}
+        cachePolicy = 'private cache/key per compiler/program/round; limit 4294967296 bytes; dependency-warm removes only authenticated root entries; setup probes use disabled private caches'
+
+        compilers = @(foreach ($compiler in $compilers) {
+            $identity = Get-CompilerHashes $compiler.path
+            [ordered]@{ label = $compiler.label; path = $compiler.path; binaryHashes = $identity }
+        })
+    }
+    foreach ($name in @('DOTNET_gcServer', 'DOTNET_GCHeapCount', 'DOTNET_GCHeapHardLimit', 'DOTNET_TieredCompilation', 'DOTNET_TieredPGO', 'DOTNET_ReadyToRun', 'COMPlus_gcServer', 'COMPlus_GCHeapCount', 'COMPlus_GCHeapHardLimit', 'COMPlus_TieredCompilation', 'COMPlus_TieredPGO', 'COMPlus_ReadyToRun', 'BUK_LIBRARY_CACHE_ENTRIES', 'BUK_LLVM_VERIFY_EACH')) {
+        $toolchain.environment[$name] = [Environment]::GetEnvironmentVariable($name)
     }
     $samples = [Collections.Generic.List[object]]::new()
+    $setups = [Collections.Generic.List[object]]::new()
+    $sessionSamples = [Collections.Generic.List[object]]::new()
+    $completedRounds = 0
     # Interleaved: every round visits every program and scenario once, so
     # machine drift spreads over all cells instead of biasing one.
     for ($round = 1; $round -le $Repeat; $round++) {
         foreach ($program in $programs) {
             Write-Host "round $round/$Repeat $($program.name)"
             if ($program.language -ceq 'buk') {
-                $cache = Join-Path $scratch "cache-$($program.name)-r$round"
+              $order = @($compilers)
+              if ($round % 2 -eq 0) { [array]::Reverse($order) }
+              foreach ($compiler in $order) {
+                $Bukc = $compiler.path
+                $compilerLabel = $compiler.label
+                Write-Host "  $compilerLabel"
+                $cache = Join-Path $scratch "cache-$($program.name)-$compilerLabel-r$round"
+                $keyDirectory = Join-Path $scratch "key-$($program.name)-$compilerLabel-r$round"
+                if ($program.PSObject.Properties['real']) {
+                    try {
+                        Set-ProgramSource $program
+                        Grant-Program $program
+                        $null = Measure-Buk $program 'cold' $cache $round
+                        $null = Measure-Buk $program 'unchanged' $cache $round
+                        Remove-ExecutableEntries $cache
+                        $null = Measure-Buk $program 'dependency-warm' $cache $round
+                        Set-ProgramSource $program -State 'private'
+                        if ($compilerLabel -cne 'candidate') { Grant-Program $program }
+                        $null = Measure-Buk $program 'private-edit' $cache $round
+                        Set-ProgramSource $program -State 'public'
+                        Grant-Program $program
+                        $null = Measure-Buk $program 'public-dependent' $cache $round
+                        Set-ProgramSource $program
+                        Grant-Program $program
+                        $null = Measure-Buk $program 'inspection' $cache $round
+                        if ($SessionEdits -and $compilerLabel -ceq 'candidate') { Measure-SessionEdit $program $round }
+                    }
+                    finally { Set-ProgramSource $program }
+                    continue
+                }
                 Set-ProgramSource $program
                 Grant-Program $program
-                $sample = Measure-Buk $program 'cold' $cache $round; Assert-Output $program $sample; $samples.Add($sample)
-                $sample = Measure-Buk $program 'warm' $cache $round; Assert-Output $program $sample; $samples.Add($sample)
+                $null = Measure-Buk $program 'cold' $cache $round
+                $null = Measure-Buk $program 'warm' $cache $round
                 Set-ProgramSource $program -Edited
-                Grant-Program $program
-                $sample = Measure-Buk $program 'edit' $cache $round; Assert-Output $program $sample -Edited; $samples.Add($sample)
+                if ($compilerLabel -cne 'candidate') { Grant-Program $program }
+                $null = Measure-Buk $program 'edit' $cache $round
                 Set-ProgramSource $program
-                Remove-Item -LiteralPath $cache -Recurse -Force
+                if ($SessionEdits -and $compilerLabel -ceq 'candidate') { Measure-SessionEdit $program $round }
+                Remove-ScaleScratch $cache
+              }
             }
             else {
                 $target = Join-Path $scratch "target-$($program.name)-r$round"
                 $checkTarget = Join-Path $scratch "check-$($program.name)-r$round"
                 Set-ProgramSource $program
-                $sample = Measure-Cargo $program 'cold' @('build', '-q') $target $round -Run; Assert-Output $program $sample; $samples.Add($sample)
-                $sample = Measure-Cargo $program 'warm' @('build', '-q') $target $round -Run; Assert-Output $program $sample; $samples.Add($sample)
+                $null = Measure-Cargo $program 'cold' @('build', '-q') $target $round -Run
+                $null = Measure-Cargo $program 'warm' @('build', '-q') $target $round -Run
                 Set-ProgramSource $program -Edited
-                $sample = Measure-Cargo $program 'edit' @('build', '-q') $target $round -Run; Assert-Output $program $sample -Edited; $samples.Add($sample)
+                $null = Measure-Cargo $program 'edit' @('build', '-q') $target $round -Run
                 Set-ProgramSource $program
-                $samples.Add((Measure-Cargo $program 'check-cold' @('check', '-q') $checkTarget $round))
+                $null = Measure-Cargo $program 'check-cold' @('check', '-q') $checkTarget $round
                 Set-ProgramSource $program -Edited
-                $samples.Add((Measure-Cargo $program 'check-edit' @('check', '-q') $checkTarget $round))
+                $null = Measure-Cargo $program 'check-edit' @('check', '-q') $checkTarget $round
                 Set-ProgramSource $program
-                foreach ($directory in @($target, $checkTarget)) { Remove-Item -LiteralPath $directory -Recurse -Force }
+                foreach ($directory in @($target, $checkTarget)) { Remove-ScaleScratch $directory }
             }
         }
         # A run that fails later still leaves every completed round.
-        [IO.File]::WriteAllText((Join-Path $runDirectory 'results.partial.json'), ([ordered]@{ schemaVersion = 'buk.compile-scale.v1'; seed = $Seed; repeat = $Repeat; completedRounds = $round; sizes = @($Sizes); toolchain = $toolchain; samples = @($samples) } | ConvertTo-Json -Depth 8).Replace("`r`n", "`n") + "`n", $utf8)
+        $completedRounds = $round
+        Write-ScalePartialResults
     }
 
+    if (@($samples | Where-Object { $_.validity -cne 'valid' }).Count -or @($setups | Where-Object { $_.validity -cne 'valid' }).Count -or @($sessionSamples | Where-Object { $_.validity -cne 'valid' }).Count) { throw 'invalid evidence cannot produce a scorecard' }
+    foreach ($compiler in $toolchain.compilers) {
+        if (($compiler.binaryHashes | ConvertTo-Json -Compress) -cne ((Get-CompilerHashes $compiler.path) | ConvertTo-Json -Compress)) { throw "compiler changed during benchmark: $($compiler.label)" }
+    }
+    $comparisons = @(foreach ($candidate in $samples | Where-Object { $_.tool -ceq 'bukc-candidate' }) {
+        $baseline = @($samples | Where-Object { $_.tool -ceq 'bukc-baseline' -and $_.program -ceq $candidate.program -and $_.scenario -ceq $candidate.scenario -and $_.round -eq $candidate.round })
+        if (-not $baseline.Count) { continue }
+        $baseline = $baseline[0]
+        if (($baseline.fixtureHashesBefore | ConvertTo-Json -Compress) -cne ($candidate.fixtureHashesBefore | ConvertTo-Json -Compress)) { throw 'paired source fixtures differ' }
+        Assert-ArtifactParity $baseline $candidate "$($candidate.program) $($candidate.scenario)"
+        if ($Trace) { continue }
+        [ordered]@{ program = $candidate.program; scenario = $candidate.scenario; round = $candidate.round
+            wallSpeedup = $baseline.wallMilliseconds / $candidate.wallMilliseconds
+            cpuSpeedup = $baseline.processCpuMilliseconds / $candidate.processCpuMilliseconds
+            hostCpuSpeedup = $baseline.hostProcessCpuMilliseconds / $candidate.hostProcessCpuMilliseconds
+            allocationReduction = if ($null -ne $candidate.gcAllocatedBytes -and $candidate.gcAllocatedBytes -gt 0) { $baseline.gcAllocatedBytes / $candidate.gcAllocatedBytes } else { $null } }
+    })
     $cells = foreach ($program in $programs) {
-        foreach ($scenario in @('cold', 'warm', 'edit', 'check-cold', 'check-edit')) {
-            $group = @($samples | Where-Object { $_.program -ceq $program.name -and $_.scenario -ceq $scenario })
+      foreach ($tool in @($samples | Where-Object { $_.program -ceq $program.name } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
+        foreach ($scenario in @('cold', 'warm', 'edit', 'dependency-warm', 'unchanged', 'private-edit', 'public-dependent', 'inspection', 'check-cold', 'check-edit')) {
+            $group = @($samples | Where-Object { $_.program -ceq $program.name -and $_.scenario -ceq $scenario -and $_.tool -ceq $tool })
             if (-not $group.Count) { continue }
             $cell = [ordered]@{
                 program = $program.name; language = $program.language; lines = $program.lines; modules = $program.modules; scenario = $scenario; tool = $group[0].tool; samples = $group.Count
                 medianMilliseconds = Get-Median @($group | ForEach-Object { $_.wallMilliseconds })
                 minMilliseconds = (@($group | ForEach-Object { $_.wallMilliseconds }) | Measure-Object -Minimum).Minimum
                 maxMilliseconds = (@($group | ForEach-Object { $_.wallMilliseconds }) | Measure-Object -Maximum).Maximum
+                medianProcessCpuMilliseconds = Get-Median @($group | ForEach-Object { $_.processCpuMilliseconds })
+                medianHostProcessCpuMilliseconds = Get-Median @($group | ForEach-Object { $_.hostProcessCpuMilliseconds })
+                medianPeakWorkingSetBytes = Get-Median @($group | ForEach-Object { $_.peakWorkingSetBytes })
+                profiled = [bool]$group[0].profiled; cpuBasis = $group[0].cpuBasis
             }
-            if ($program.language -ceq 'buk') {
+            if ($program.language -ceq 'buk' -and $scenario -cne 'inspection') {
                 $cell.medianAllocatedBytes = Get-Median @($group | ForEach-Object { $_.gcAllocatedBytes })
-                $cell.medianPeakWorkingSetBytes = Get-Median @($group | ForEach-Object { $_.peakWorkingSetBytes })
                 $cell.medianRootMilliseconds = Get-Median @($group | ForEach-Object { $_.rootMilliseconds })
                 $cell.medianGroups = [ordered]@{}
-                $cell.medianProcessCpuMilliseconds = Get-Median @($group | ForEach-Object { $_.processCpuMilliseconds })
-                $cell.phaseSplitExact = $scenario -cne 'cold'
+                $cell.phaseSplitExact = $false
                 foreach ($name in $group[0].groups.Keys) { $cell.medianGroups[$name] = Get-Median @($group | ForEach-Object { $_.groups[$name] }) }
             }
-            if ($program.name -ceq 'bsum') { $cell.stdPackages = $program.stdPackages; $cell.stdLines = $program.stdLines }
+            if ($program.PSObject.Properties['real']) { $cell.stdPackages = $program.stdPackages; $cell.stdLines = $program.stdLines }
             $cell
         }
+      }
     }
+    $workflowScenarios = @('cold', 'unchanged', 'private-edit', 'public-dependent', 'inspection')
+    $workflows = @(foreach ($program in $programs | Where-Object { $_.PSObject.Properties['real'] }) {
+        foreach ($compiler in $compilers) {
+            for ($round = 1; $round -le $Repeat; $round++) {
+                $parts = @($samples | Where-Object { $_.program -ceq $program.name -and $_.tool -ceq "bukc-$($compiler.label)" -and $_.round -eq $round -and $_.scenario -cin $workflowScenarios })
+                if ($parts.Count -ne $workflowScenarios.Count) { throw 'incomplete practical workflow' }
+                $setup = @($setups | Where-Object { $_.program -ceq $program.name -and $_.compiler -ceq $compiler.label -and $_.round -eq $round } | ForEach-Object { $_.invocations | ForEach-Object { $_.result.milliseconds } })
+                $compileWall = (@($parts | ForEach-Object wallMilliseconds) | Measure-Object -Sum).Sum
+                $setupWall = ($setup | Measure-Object -Sum).Sum
+                [ordered]@{ program = $program.name; compiler = $compiler.label; round = $round; scenarios = $workflowScenarios; sampleIds = @($parts | ForEach-Object id); compilerWallMilliseconds = $compileWall; setupWallMilliseconds = $setupWall; wallMilliseconds = $compileWall + $setupWall }
+            }
+        }
+    })
+    $workflowComparisons = @(foreach ($candidate in $workflows | Where-Object { $_.compiler -ceq 'candidate' }) {
+        $baseline = @($workflows | Where-Object { $_.compiler -ceq 'baseline' -and $_.program -ceq $candidate.program -and $_.round -eq $candidate.round })
+        if (-not $Trace -and $baseline.Count -eq 1) { [ordered]@{ program = $candidate.program; round = $candidate.round; wallSpeedup = $baseline[0].wallMilliseconds / $candidate.wallMilliseconds } }
+    })
     $result = [ordered]@{
         schemaVersion = 'buk.compile-scale.v1'
-        seed = $Seed; repeat = $Repeat; sizes = @($Sizes)
+        seed = $Seed; repeat = $Repeat; sizes = if ('scale' -cin $Workloads) { @($Sizes) } else { @() }; requestedWorkloads = $requestedWorkloads; workloads = $Workloads
         toolchain = $toolchain
-        noisePolicy = "interleaved rounds (every program and scenario once per round), medians of $Repeat; wall time of the compiler process minus the program run; Buk process CPU time recorded; cold cells carry no phase split; shared machine"
+        noisePolicy = "interleaved rounds (every program, compiler and scenario once per round; alternate compiler order), medians of $Repeat; wall time of the compiler process minus the program run; Buk process CPU time recorded; cold cells carry no phase split; shared machine"
+        phaseGroupingPolicy = 'name-aggregated exclusive phases may overlap inclusive dependency/root totals; no exact wall-time partition or residual other is claimed'
+        profilePolicy = 'Trace runs are diagnostic only; no sample or workflow speed ratios are produced'
+        comparisons = $comparisons
+        workflowPolicy = 'cold -> unchanged -> private implementation edit -> consumed public-contract edit/dependent rebuild -> facts check; all required grant setup included; forced dependency-warm diagnostic reported separately; executable oracle processes excluded'
+        workflows = $workflows; workflowComparisons = $workflowComparisons
         cells = @($cells)
         samples = @($samples)
+        setups = @($setups)
+        sessionPolicy = 'supplemental candidate-only retained edits; independent caches; fixed fresh-before-reused order; current snapshot/work equality and object-byte parity; no runtime execution or historical workflow ratio'
+        sessionSamples = @($sessionSamples)
     }
-    [IO.File]::WriteAllText((Join-Path $runDirectory 'results.json'), ($result | ConvertTo-Json -Depth 8).Replace("`r`n", "`n") + "`n", $utf8)
+    Write-ScaleJson (Join-Path $runDirectory 'results.json') $result
 
     $table = [Text.StringBuilder]::new()
     $format = '{0,-12} {1,7} {2,-10} {3,9} {4,8} {5,8} {6,8} {7,7} {8,7} {9,8} {10,7} {11,7} {12,7} {13,8} {14,6} {15,6}'
     $null = $table.AppendLine(($format -f 'program', 'lines', 'scenario', 'median s', 'lines/s', 'alloc GB', 'peak MB', 'deps', 'root', 'imports', 'bind', 'hir', 'mir', 'codegen', 'link', 'other'))
     foreach ($cell in $cells) {
         $seconds = $cell.medianMilliseconds / 1000
-        $row = @($cell.program, $cell.lines, $cell.scenario, ('{0:0.00}' -f $seconds), ('{0:0}' -f ($cell.lines / [Math]::Max($seconds, 0.001))))
+        $label = if ($cell.language -ceq 'buk') { "$($cell.program)/$($cell.tool.Replace('bukc-', ''))" } else { $cell.program }
+        $row = @($label, $cell.lines, $cell.scenario, ('{0:0.00}' -f $seconds), ('{0:0}' -f ($cell.lines / [Math]::Max($seconds, 0.001))))
         if ($cell.Contains('medianGroups')) {
             $g = $cell.medianGroups
             $row += @(('{0:0.0}' -f ($cell.medianAllocatedBytes / 1e9)), ('{0:0}' -f ($cell.medianPeakWorkingSetBytes / 1e6)))
             $row += @($g.dependencies, $cell.medianRootMilliseconds) | ForEach-Object { '{0:0.0}' -f ($_ / 1000) }
-            # The phase split is exact only when no dependency library compiles (see $PhaseGroups).
+            # Detailed groups can overlap the inclusive dependency/root totals.
             if ($cell.scenario -ceq 'cold') { $row += @('-', '-', '-', '-', '-', ('{0:0.0}' -f ($g.link / 1000)), '-') }
-            else { $row += @($g.imports, ($g.parse + $g.bind), $g.hir, $g.mir, ($g.codegen + $g.projection), $g.link, ($g.other + $g.render)) | ForEach-Object { '{0:0.0}' -f ($_ / 1000) } }
+            else { $row += @($g.imports, ($g.parse + $g.bind), $g.hir, $g.mir, ($g.codegen + $g.projection), $g.link) | ForEach-Object { '{0:0.0}' -f ($_ / 1000) }; $row += '-' }
         }
         else { $row += @('-', '-', '-', '-', '-', '-', '-', '-', '-', '-', '-') }
         $null = $table.AppendLine(($format -f $row))
@@ -440,5 +1129,5 @@ try {
     Write-Host "RESULTS $(Join-Path $runDirectory 'results.json')"
 }
 finally {
-    if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
+    Remove-ScaleScratch $scratch
 }

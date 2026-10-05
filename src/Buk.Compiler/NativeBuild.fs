@@ -4,6 +4,8 @@
 // Native build, package, archive and opt-in nested timing of that path.
 // Why and how:
 // Uses one build implementation, deterministic package ordering and existing staging/process cleanup behavior.
+// Authenticated unchanged-root reuse requires full immutable import-content identity and replays
+// completed preparation/physical work; authority brackets and linking remain ordinary, and semantic inspections share a captured lazy compilation.
 // A root that fails to bind without authority it requested reports PRJ032 instead of the cascade.
 // Child processes (linker, measured executable) drain both output pipes concurrently through ChildProcess.
 // Measurement reuses CompilationWork's QueryExecutor so package, render and link costs are not confused with session queryBaseline.
@@ -81,7 +83,7 @@ module internal NativeBuild =
                 let work =
                     compilationWorkMeasured session.Cancellation session.Queries.Limits measure
 
-                let compiled, loadDependencyClosure, compileDependency =
+                let compiled, loadDependencyClosure, compileDependency, authorities =
                     libraryCompiler libraries work session.Snapshot staging
 
                 let compiledDependencies =
@@ -96,38 +98,146 @@ module internal NativeBuild =
                                 (Ok())
                     )
 
+                let authorityInputs () =
+                    FfiBindgen.authorityInputs work.Cancellation work.Queries.Limits session.Snapshot
+
                 compiledDependencies
-                |> Result.bind (fun () -> loadDependencyClosure session.Snapshot.Dependencies)
-                |> Result.bind (sourceFreeImports work session.Snapshot session.Snapshot)
-                |> Result.bind (fun imports ->
-                    querySourceFree work (fun () ->
-                        work.Queries.Measure(
-                            "compile-consumer",
+                |> Result.bind (fun () -> authorities)
+                |> Result.bind (fun authority ->
+                    loadDependencyClosure session.Snapshot.Dependencies
+                    |> Result.bind (sourceFreeImports work authority session.Snapshot)
+                    |> Result.map (fun imports -> authority, imports))
+                |> Result.bind (fun (authority, imports) ->
+                    // Capture authority and admitted imports while staging exists. Inspection
+                    // later uses these exact inputs, with its own work accounting, never files.
+                    let rawAuthority, trustedAuthority, canonicalAuthority =
+                        FfiBindgen.authoritiesFor authority session.Snapshot
+
+                    let explainAuthority = FfiBindgen.explainWithCaptured authority session.Snapshot
+
+                    let prepare inspectionWork =
+                        inspectionWork.Queries.Measure(
+                            "sf-import-prepare",
                             fun () ->
-                                compileSourceFreeModules
-                                    work
-                                    session.Snapshot.Manifest.Name
-                                    (FfiBindgen.authenticate session.Snapshot)
-                                    (FfiBindgen.authenticateTrusted session.Snapshot)
-                                    (FfiBindgen.authenticateCanonicalStd session.Snapshot)
-                                    session.Snapshot.Profile
-                                    (ToolchainObservation.create session.Snapshot.ToolchainIdentity)
-                                    true
-                                    None
+                                prepareConsumerImports
+                                    (LibraryCompilationMemo.wireMemo libraries)
+                                    inspectionWork.Queries
                                     session.Snapshot.Target
-                                    session.Snapshot.Sources
                                     imports
-                        ))
-                    |> Result.mapError (
-                        sourceFreeFailure
-                        >> function
-                            | UserDiagnostics diagnostics ->
-                                UserDiagnostics(
-                                    FfiBindgen.explainMissingAuthority session.Snapshot session.Snapshot diagnostics
-                                )
-                            | failure -> failure
-                    )
-                    |> Result.bind (fun compilation ->
+                        )
+                        |> Result.mapError sourceFreeFailure
+
+                    let compilePrepared inspectionWork consumer =
+                        querySourceFree inspectionWork (fun () ->
+                            inspectionWork.Queries.Measure(
+                                "compile-consumer",
+                                fun () ->
+                                    compilePreparedSourceFreeModules
+                                        inspectionWork
+                                        session.Snapshot.Manifest.Name
+                                        rawAuthority
+                                        trustedAuthority
+                                        canonicalAuthority
+                                        session.Snapshot.Profile
+                                        (ToolchainObservation.create session.Snapshot.ToolchainIdentity)
+                                        true
+                                        None
+                                        session.Snapshot.Target
+                                        session.Snapshot.Sources
+                                        consumer
+                            ))
+                        |> Result.mapError (
+                            sourceFreeFailure
+                            >> function
+                                | UserDiagnostics diagnostics -> UserDiagnostics(explainAuthority diagnostics)
+                                | failure -> failure
+                        )
+
+                    let mutable produced = None
+
+                    let compile inspectionWork =
+                        prepare inspectionWork |> Result.bind (compilePrepared inspectionWork)
+
+                    let compilePhysical consumer =
+                        compilePrepared work consumer
+                        |> Result.map (fun compilation ->
+                            produced <- Some compilation
+                            compilation.Artifact)
+
+                    let compileFresh () =
+                        prepare work |> Result.bind compilePhysical
+
+                    let physical =
+                        if LibraryCompilationMemo.executableReuseEnabled libraries work then
+                            Abi.identityForLoaderProfile
+                                session.Snapshot.Profile
+                                session.Snapshot.Target
+                                (ToolchainObservation.create session.Snapshot.ToolchainIdentity)
+                            |> function
+                                | Error _ ->
+                                    // A speculative lookup must not outrank preparation diagnostics.
+                                    compileFresh ()
+                                | Ok identity ->
+                                    let dependencies =
+                                        session.Snapshot.Dependencies
+                                        |> List.map (fun (alias, snapshot) ->
+                                            alias, compiled[snapshot.ManifestPath].Key)
+
+                                    let key =
+                                        // Bind every direct and transitive immutable image. A library
+                                        // key/public contract alone cannot prove its private capsules
+                                        // or target companions equal the receipt's prepared inputs.
+                                        let importedContents =
+                                            work.Queries.Measure(
+                                                "executable-import-identity",
+                                                fun () ->
+                                                    fst imports
+                                                    |> List.map (fun (_, dependency) ->
+                                                        Projection.physicalContentIdentity
+                                                            work.Cancellation
+                                                            dependency.Bundle)
+                                            )
+
+                                        LibraryCompilationMemo.executableKey
+                                            session.Snapshot
+                                            work
+                                            authority
+                                            dependencies
+                                            importedContents
+                                            identity
+
+                                    LibraryCompilationMemo.obtainExecutable
+                                        libraries
+                                        work
+                                        key
+                                        identity
+                                        (authorityBracketed
+                                            authorityInputs
+                                            (FfiBindgen.capturedInputs authority)
+                                            (fun () -> prepare work))
+                                        (fun consumer ->
+                                            (authorityBracketed
+                                                authorityInputs
+                                                (FfiBindgen.capturedInputs authority)
+                                                (fun () -> compilePhysical consumer)) ())
+                        else
+                            compileFresh ()
+
+                    authorityBracketed authorityInputs (FfiBindgen.capturedInputs authority) (fun () -> physical) ()
+                    |> Result.bind (fun artifact ->
+                        let inspection =
+                            lazy
+                                (match produced with
+                                 | Some compilation -> Ok compilation
+                                 | None ->
+                                     // One shared demand, fresh counters and captured inputs.
+                                     try
+                                         compile (compilationWork session.Cancellation session.Queries.Limits)
+                                         |> Result.mapError (CompilerFailure.localize session.Snapshot.Sources)
+                                     with
+                                     | :? OperationCanceledException -> Error CompilationCancelled
+                                     | problem -> Error(InfrastructureFailure $"CMP001 {problem}"))
+
                         let dependencyObjects =
                             compiled.Values
                             |> Seq.map _.ObjectPath
@@ -143,7 +253,7 @@ module internal NativeBuild =
                         let executablePath =
                             Path.Combine(outputRoot, stem + (if OperatingSystem.IsWindows() then ".exe" else ""))
 
-                        File.WriteAllBytes(objectPath, compilation.Artifact.ObjectBytes)
+                        File.WriteAllBytes(objectPath, artifact.ObjectBytes)
 
                         let publishedObjects =
                             dependencyObjects
@@ -168,6 +278,7 @@ module internal NativeBuild =
                                     fun () ->
                                         CompilationHost.createLinkPlanManyWithNativeAccounted
                                             (Some work.Queries)
+                                            (Some(ToolchainObservation.create session.Snapshot.ToolchainIdentity))
                                             session.Snapshot.Target
                                             linker
                                             (objectPath :: publishedObjects)
@@ -217,24 +328,37 @@ module internal NativeBuild =
                                         File.Copy(payload.SourcePath, destination, true)
 
                                     let hirText =
-                                        work.Queries.Measure("render-hir", fun () -> Hir.dump compilation.Hir)
+                                        lazy
+                                            (inspection.Value
+                                             |> Result.map (fun compilation ->
+                                                 work.Queries.Measure(
+                                                     "render-hir",
+                                                     fun () -> Hir.dump compilation.Hir
+                                                 )))
 
                                     let mirText =
-                                        work.Queries.Measure("render-mir", fun () -> Pipeline.dump compilation.Mir)
+                                        lazy
+                                            (inspection.Value
+                                             |> Result.map (fun compilation ->
+                                                 work.Queries.Measure(
+                                                     "render-mir",
+                                                     fun () -> Pipeline.dump compilation.Mir
+                                                 )))
 
                                     { ExecutablePath = executablePath
                                       ObjectPath = objectPath
-                                      Bound = compilation.ProjectionBound
+                                      Bound = lazy (inspection.Value |> Result.map _.ProjectionBound)
                                       HirText = hirText
                                       MirText = mirText
-                                      RawLlvmText = compilation.Artifact.RawLlvmText
-                                      LlvmText = compilation.Artifact.LlvmText
-                                      CodegenIdentity = compilation.Artifact.CodegenIdentity },
+                                      RawLlvmText = artifact.RawLlvmText
+                                      LlvmText = artifact.LlvmText
+                                      CodegenIdentity = artifact.CodegenIdentity },
                                     work.Queries))
 
                         linked))
-            with problem ->
-                Error(InfrastructureFailure $"CMP001 {problem}"))
+            with
+            | :? OperationCanceledException -> Error CompilationCancelled
+            | problem -> Error(InfrastructureFailure $"CMP001 {problem}"))
 
     // Root failures leave the build in the root package's member-file coordinates.
     let buildWithSessionMeasured libraries session refreshLock outputDirectory measure =
@@ -478,7 +602,8 @@ module internal NativeBuild =
                   MeasurementEnabled = true
                   Phases = phases
                   Queries = records
-                  Counters = counters }
+                  Counters = counters
+                  SessionOperations = None }
 
         match session with
         | Error failure ->

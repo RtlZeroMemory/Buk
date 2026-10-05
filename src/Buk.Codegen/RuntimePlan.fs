@@ -1289,9 +1289,9 @@ module RuntimePlan =
                           $"{field.Role}:{physicalIdentity field.Field.Type}:{field.Field.Index}:{field.Field.Offset}:{field.Field.Size}:{field.Field.Alignment}")
                       |> String.concat ","
                       $"ready-entry:{physicalIdentity RuntimeI64}:0:8:8"
-                      $"enqueue-program:{RuntimePrograms.enqueueProgram.ProgramBlocks}"
-                      $"allocate-program:{RuntimePrograms.allocateFrameProgram.ProgramBlocks}"
-                      $"release-program:{RuntimePrograms.releaseFrameProgram.ProgramBlocks}"
+                      $"enqueue-program:{RuntimePrograms.enqueueBlocksText.Value}"
+                      $"allocate-program:{RuntimePrograms.allocateFrameBlocksText.Value}"
+                      $"release-program:{RuntimePrograms.releaseFrameBlocksText.Value}"
                       string frameSize
                       string maximumAlignment
                       header
@@ -1520,9 +1520,9 @@ module RuntimePlan =
                   target.Triple
                   target.DataLayout
                   target.LinkerKind
-                  string RuntimePrograms.enqueueProgram
-                  string RuntimePrograms.allocateFrameProgram
-                  string RuntimePrograms.releaseFrameProgram
+                  RuntimePrograms.enqueueText.Value
+                  RuntimePrograms.allocateFrameText.Value
+                  RuntimePrograms.releaseFrameText.Value
                   runtimeHosts
                   |> Map.values
                   |> Seq.map normalizedHost

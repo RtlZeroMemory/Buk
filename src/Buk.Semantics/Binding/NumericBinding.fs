@@ -170,7 +170,7 @@ module internal NumericBinding =
         else
             decodeString tree token
             |> Result.map (fun value ->
-                { Kind = BoundStringConstant value
+                { Kind = BoundStringConstant(ImmutableBytes.ofArray value)
                   Type = builtins.StringView
                   Origin = token.Range })
 

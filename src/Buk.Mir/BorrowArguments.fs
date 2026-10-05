@@ -492,7 +492,6 @@ module internal BorrowArguments =
         =
         let retentionsAt = retentions |> List.groupBy _.Point |> Map.ofList
         let typeDefinitions = origins.Boundary.Calls.Definitions
-        let fixedArrays = origins.Boundary.FixedArrays
 
         let context =
             { Origins = origins
@@ -502,7 +501,7 @@ module internal BorrowArguments =
               ArgumentPlace = argumentPlace typeDefinitions origins.Blocks origins.Affine
               NamesArgumentPlace = namesArgumentPlace origins.Blocks
               WriteToken = MirParameterPassing.writeToken typeDefinitions
-              IsCopy = isDispositionCopyTypeUnder recovery.Builtins typeDefinitions fixedArrays recovery.CopyBound }
+              IsCopy = recovery.Copy.Bound }
 
         fun pointId call ->
             let own = Map.tryFind pointId retentionsAt |> Option.defaultValue []

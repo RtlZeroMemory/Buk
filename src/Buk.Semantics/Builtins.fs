@@ -146,9 +146,14 @@ module BuiltinTypeIdentity =
 
     let stableKey identity = "buk.builtin/" + name identity
 
-    let tryParseStableKey key =
+    // Index canonical spellings once; a negative projected key must not construct
+    // every builtin key and rescan the identity table for each candidate.
+    let private identitiesByStableKey =
         all
-        |> List.tryPick (fun (identity, _) -> if stableKey identity = key then Some identity else None)
+        |> List.map (fun (identity, _) -> stableKey identity, identity)
+        |> Map.ofList
+
+    let tryParseStableKey key = Map.tryFind key identitiesByStableKey
 
     let arity =
         function

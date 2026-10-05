@@ -58,7 +58,7 @@ module internal BorrowSolve =
     // witness search is introduced by this boundary.
     let internal solveBoundaryLoans
         (function': MirFunction)
-        (pointIds: Dictionary<BlockId * int, PointId>)
+        (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
         (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
         (unprovenIndexSources: ResizeArray<Place>)
         (structuredLoans: Set<LoanId>)
@@ -206,7 +206,7 @@ module internal BorrowSolve =
     let internal collectSharedClaims
         (origins: BorrowOriginFacts)
         (function': MirFunction)
-        (pointIds: Dictionary<BlockId * int, PointId>)
+        (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
         (sharedStrongClaims: ResizeArray<SharedStrongClaim>)
         entries
         =

@@ -1,9 +1,11 @@
 // What this file is:
-// BorrowRecovery owns loan-origin recovery: indexing, program points, store graphs, reaching stores and stable owners.
+// BorrowRecovery owns current-context loan-origin recovery, reaching stores and stable owners.
 // What it does:
-// Indexes a function's blocks, numbers its points, builds per-local store graphs, finds the stores that reach a use, expands loan sources along forwarded relations, recovers stable owner paths and recovers the borrow values a stored value carries.
+// Consumes MirFacts' immutable point/CFG products, derives current affine and captured-environment facts, finds the stores that reach a use, expands loan sources along forwarded relations and recovers stable owner paths and carried borrow values.
 // Why and how:
 // Loan issue, forwarding, exports and accesses all start from the values a local's reaching stores recover (D3 module 5). The work is bounded by the recovery problem, and caches live in the per-function fact records.
+// Each root owns fresh callee readings, affine/environment lazies and mutable recovery
+// state. Only the raw block-derived products are shared; callback demand order stays fixed.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -16,46 +18,6 @@ module internal BorrowRecovery =
     open BorrowPlaces
     open BorrowCalls
     open BorrowAffine
-
-    let internal indexFunction (mutableLocals: Set<LocalId>) (function': MirFunction) =
-        let blocks =
-            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
-
-        let localTypes =
-            (function'.Parameters
-             |> List.map (fun parameter -> parameter.LocalId, parameter.Type))
-            @ (function'.Blocks
-               |> List.collect (fun block ->
-                   block.Instructions
-                   |> List.choose (function
-                       | MirDeclareLocal(local, _, typeId) -> Some(local, typeId)
-                       | _ -> None)))
-            |> Map.ofList
-
-        let storeCounts =
-            function'.Blocks
-            |> List.collect _.Instructions
-            |> List.choose (function
-                | MirSnapshotLocal(local, _)
-                | MirStoreLocal(local, _) -> Some local
-                | _ -> None)
-            |> List.countBy id
-            |> Map.ofList
-
-        let stableStorage local =
-            not (mutableLocals.Contains local) || Map.tryFind local storeCounts = Some 1
-
-        let immutableInitializers =
-            function'.Blocks
-            |> List.collect _.Instructions
-            |> List.choose (function
-                | MirSnapshotLocal(local, value)
-                | MirStoreLocal(local, value) when stableStorage local && Map.tryFind local storeCounts = Some 1 ->
-                    Some(local, value)
-                | _ -> None)
-            |> Map.ofList
-
-        blocks, localTypes, storeCounts, immutableInitializers
 
     /// One forwarding pass's source expansion: the storage classification, the
     /// imported loans it expands, and its bounded cache and loan counter.
@@ -319,167 +281,96 @@ module internal BorrowRecovery =
 
         state.NextLoan, state.Problem
 
-    // Point IDs and recovery graphs are cached per root verification. Allocate points
-    // in body/block/instruction order, including a terminal exit slot; never share these
-    // local point allocation state between separate root verification calls.
-    let internal pointsFor
-        (functionPoints: Dictionary<FunctionId, Dictionary<BlockId * int, PointId>>)
-        (body: MirFunction)
+    let private graphEnvironments
+        context
+        initializers
+        (entries: Map<PointId, MirInstruction option * MirValue list>)
+        terminators
         =
-        match functionPoints.TryGetValue body.FunctionId with
-        | true, points -> points
-        | _ ->
-            let points = Dictionary<BlockId * int, PointId>()
+        let terminatorCall = terminatorCall context
 
-            for block in body.Blocks do
-                for index = 0 to block.Instructions.Length + 1 do
-                    points[(block.Id, index)] <- PointId.create points.Count
+        let capturedEnvironments root =
+            let pending = Stack<MirValue>()
+            let visited = HashSet<LocalId>()
+            let found = ResizeArray<FunctionId * MirValue list>()
+            pending.Push root
 
-            functionPoints.Add(body.FunctionId, points)
-            points
+            while pending.Count > 0 do
+                let value = pending.Pop()
 
-    let internal graphFor
+                match value.Kind with
+                | MirClosedThunk(target, captures, _, _, _) ->
+                    found.Add(target, List.map snd captures)
+                    captures |> List.iter (snd >> pending.Push)
+                | MirLoadLocal local when visited.Add local ->
+                    Map.tryFind local initializers |> Option.iter (List.iter pending.Push)
+                | _ -> MirValue.children value |> List.iter pending.Push
+
+            found |> Seq.toList
+
+        lazy
+            (entries
+             |> Map.map (fun at (_, roots) ->
+                 let found = ResizeArray<FunctionId * MirValue list>()
+                 let pending = Stack<MirValue>(roots)
+
+                 while pending.Count > 0 do
+                     let value = pending.Pop()
+
+                     match value.Kind with
+                     | MirCall(_, arguments)
+                     | MirInterfaceCall(_, _, _, arguments, _) ->
+                         arguments |> List.collect capturedEnvironments |> found.AddRange
+                     | MirCallableCall(callable, arguments) ->
+                         callable :: arguments |> List.collect capturedEnvironments |> found.AddRange
+                     | _ -> ()
+
+                     MirValue.children value |> List.iter pending.Push
+
+                 match Map.tryFind at terminators with
+                 | Some(Some(MirCallableInvoke(callable, arguments, _, _, _))) ->
+                     callable :: arguments |> List.collect capturedEnvironments |> found.AddRange
+                 | Some terminator ->
+                     terminatorCall terminator
+                     |> Option.iter (fun (_, _, _, _, arguments) ->
+                         arguments |> List.collect capturedEnvironments |> found.AddRange)
+                 | None -> ()
+
+                 found |> Seq.toList))
+
+    let internal graphShapeFor
         (context: BorrowBoundaryFacts)
-        (functionPoints: Dictionary<FunctionId, Dictionary<BlockId * int, PointId>>)
         (recoveryGraphs: Dictionary<FunctionId, BorrowStoreGraph>)
         (body: MirFunction)
         =
-        let pointsFor = pointsFor functionPoints
-        let terminatorCall = terminatorCall context
-
+        // The first successful graph for this FunctionId owns all later callback
+        // accesses in this root. Check it before demanding another row's products.
         match recoveryGraphs.TryGetValue body.FunctionId with
         | true, graph -> graph
         | _ ->
-            let points = pointsFor body
-            let point block index = points[(block, index)]
-
-            let entries =
-                [ for block in body.Blocks do
-                      for index, instruction in List.indexed block.Instructions do
-                          yield point block.Id index, (Some instruction, MirInstruction.values instruction)
-
-                      yield point block.Id block.Instructions.Length, (None, MirTerminator.blockValues block.Terminator)
-
-                      if
-                          block.Terminator.IsSome
-                          && (MirTerminator.blockSuccessors block.Terminator).IsEmpty
-                      then
-                          yield point block.Id (block.Instructions.Length + 1), (None, []) ]
-                |> Map.ofList
-
-            let terminators =
-                body.Blocks
-                |> List.map (fun block -> point block.Id block.Instructions.Length, block.Terminator)
-                |> Map.ofList
-
-            let predecessors =
-                [ for block in body.Blocks do
-                      for index = 0 to block.Instructions.Length - 1 do
-                          yield point block.Id index, point block.Id (index + 1)
-
-                      if
-                          block.Terminator.IsSome
-                          && (MirTerminator.blockSuccessors block.Terminator).IsEmpty
-                      then
-                          yield point block.Id block.Instructions.Length, point block.Id (block.Instructions.Length + 1)
-
-                      for target in MirTerminator.blockSuccessors block.Terminator do
-                          match points.TryGetValue((target, 0)) with
-                          | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint
-                          | _ -> () ]
-                |> List.groupBy snd
-                |> List.map (fun (target, values) -> target, List.map fst values)
-                |> Map.ofList
-
-            let initializers =
-                body.Blocks
-                |> List.collect _.Instructions
-                |> List.choose (function
-                    | MirSnapshotLocal(local, value)
-                    | MirStoreLocal(local, value) -> Some(local, value)
-                    | _ -> None)
-                |> List.groupBy fst
-                |> List.map (fun (local, values) -> local, List.map snd values)
-                |> Map.ofList
-
-            let capturedEnvironments root =
-                let pending = Stack<MirValue>()
-                let visited = HashSet<LocalId>()
-                let found = ResizeArray<FunctionId * MirValue list>()
-                pending.Push root
-
-                while pending.Count > 0 do
-                    let value = pending.Pop()
-
-                    match value.Kind with
-                    | MirClosedThunk(target, captures, _, _, _) ->
-                        found.Add(target, List.map snd captures)
-                        captures |> List.iter (snd >> pending.Push)
-                    | MirLoadLocal local when visited.Add local ->
-                        Map.tryFind local initializers |> Option.iter (List.iter pending.Push)
-                    | _ -> MirValue.children value |> List.iter pending.Push
-
-                found |> Seq.toList
+            let structure = context.StructureFor body
+            let shape = structure.Cfg.Graph.Value
 
             let environments =
-                entries
-                |> Map.map (fun at (_, roots) ->
-                    let found = ResizeArray<FunctionId * MirValue list>()
-                    let pending = Stack<MirValue>(roots)
-
-                    while pending.Count > 0 do
-                        let value = pending.Pop()
-
-                        match value.Kind with
-                        | MirCall(_, arguments)
-                        | MirInterfaceCall(_, _, _, arguments, _) ->
-                            arguments |> List.collect capturedEnvironments |> found.AddRange
-                        | MirCallableCall(callable, arguments) ->
-                            callable :: arguments |> List.collect capturedEnvironments |> found.AddRange
-                        | _ -> ()
-
-                        MirValue.children value |> List.iter pending.Push
-
-                    match Map.tryFind at terminators with
-                    | Some(Some(MirCallableInvoke(callable, arguments, _, _, _))) ->
-                        callable :: arguments |> List.collect capturedEnvironments |> found.AddRange
-                    | Some terminator ->
-                        terminatorCall terminator
-                        |> Option.iter (fun (_, _, _, _, arguments) ->
-                            arguments |> List.collect capturedEnvironments |> found.AddRange)
-                    | None -> ()
-
-                    found |> Seq.toList)
+                graphEnvironments context structure.Initializers shape.Entries shape.Terminators
 
             let graph =
                 { FunctionBody = body
-                  BlocksById = body.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
-                  Initializers =
-                    initializers
-                    |> Map.toList
-                    |> List.choose (function
-                        | local, [ value ] -> Some(local, value)
-                        | _ -> None)
-                    |> Map.ofList
-                  Affine = affineScope context.Calls body points
-                  Entry = point body.Blocks.Head.Id 0
-                  Exits =
-                    body.Blocks
-                    |> List.choose (fun block ->
-                        if
-                            block.Terminator.IsSome
-                            && (MirTerminator.blockSuccessors block.Terminator).IsEmpty
-                        then
-                            Some(point block.Id (block.Instructions.Length + 1))
-                        else
-                            None)
-                  Predecessors = predecessors
-                  Entries = entries
-                  Terminators = terminators
-                  Environments = environments }
+                  Structure = structure
+                  Shape = shape
+                  AffineFact = lazy (affineScope context.Calls structure.BlocksById body shape.PointIds)
+                  EnvironmentFact = environments }
 
             recoveryGraphs.Add(body.FunctionId, graph)
             graph
+
+    // Callback graphs preserve the old environments-before-affine evaluation order.
+    // The root requests the structural product early and forces affine at its old stage.
+    let internal graphFor context recoveryGraphs body =
+        let graph = graphShapeFor context recoveryGraphs body
+        graph.Environments |> ignore
+        graph.Affine |> ignore
+        graph
 
     /// Whether a value of the type can carry a view loan: a view or what can hold one.
     let internal canCarryView (context: BorrowRecoveryFacts) typeId =
@@ -759,7 +650,7 @@ module internal BorrowRecovery =
 
     let internal stableOwnerSources (context: BorrowRecoveryFacts) repeatedAllocations at root selection =
         let function' = context.Function
-        let graphFor = graphFor context.Boundary context.FunctionPoints context.Graphs
+        let graphFor = graphFor context.Boundary context.Graphs
         let recoveryProblem = context.Problem
         let storesReaching = storesReaching context
         let blocks = context.Blocks
@@ -1328,8 +1219,7 @@ module internal BorrowRecovery =
     /// each invocation (callbackStoredViews, G2c). Only whether the view is named
     /// matters here, so each capture stands for itself.
     let internal creatorNamesView (context: BorrowRecoveryFacts) (captures: Set<LocalId>) (view: MirValue) =
-        let graph =
-            graphFor context.Boundary context.FunctionPoints context.Graphs context.Function
+        let graph = graphFor context.Boundary context.Graphs context.Function
 
         let capturedValue local =
             if captures.Contains local then
@@ -1731,7 +1621,7 @@ module internal BorrowRecovery =
         mutationPoint
         =
         let place = place context.Boundary.Calls.Definitions
-        let graphFor = graphFor context.Boundary context.FunctionPoints context.Graphs
+        let graphFor = graphFor context.Boundary context.Graphs
         let callerView = callerView (compilerKnownLoan context.Boundary.Calls.Definitions)
 
         let named calleeGraph (captureMap: Map<LocalId, MirValue>) origin =
@@ -1791,7 +1681,7 @@ module internal BorrowRecovery =
             | Some _, None -> [ UnnamedOrigin, prefix, selection ]
 
         [ for target, captures in Map.tryFind mutationPoint graph.Environments |> Option.defaultValue [] do
-              match Map.tryFind target context.Boundary.Calls.Functions with
+              match context.Boundary.Calls.FunctionAt target with
               | Some callee when captures.Length <= callee.Parameters.Length ->
                   let parameters = List.take captures.Length callee.Parameters
 

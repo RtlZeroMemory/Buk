@@ -55,7 +55,6 @@ module internal SemanticOperations =
             Error CompilationCancelled
         else
             createSessionWithPolicy cancellation limits manifestPath
-            |> Result.map (withDependencyImports LibraryCompilationMemo.shared)
             |> Result.bind (fun (session, _) -> session.Diagnostics())
 
     let entryTypecheckLatest
@@ -510,7 +509,6 @@ module internal SemanticOperations =
             Error(InfrastructureFailure $"SVC001 unknown semantic report operation '{operation}'")
         else
             createSession manifestPath
-            |> Result.map (withDependencyImports LibraryCompilationMemo.shared)
             |> Result.bind (fun (session, _) ->
                 let sources = session.Snapshot.Sources
 
@@ -759,7 +757,13 @@ module internal SemanticOperations =
     let semanticDocumentExplanation subject (document: SemanticDocument) =
         let version, snapshot = document.Capture()
 
-        explainWithRepairs subject (CompilerSession(snapshot, QueryExecutor(document.Limits)))
+        explainWithRepairs
+            subject
+            (sessionFromSnapshot
+                LibraryCompilationMemo.shared
+                System.Threading.CancellationToken.None
+                (QueryExecutor(document.Limits))
+                snapshot)
         |> Result.map (fun report -> version, report)
 
     let applySemanticDocumentRepair (document: SemanticDocument) expectedVersion request =
@@ -768,7 +772,13 @@ module internal SemanticOperations =
         if version <> expectedVersion then
             Error(InfrastructureFailure "SVC016 document version is stale")
         else
-            applySemanticRepairInSession (CompilerSession(snapshot, QueryExecutor(document.Limits))) request
+            applySemanticRepairInSession
+                (sessionFromSnapshot
+                    LibraryCompilationMemo.shared
+                    System.Threading.CancellationToken.None
+                    (QueryExecutor(document.Limits))
+                    snapshot)
+                request
             |> Result.bind (fun repaired -> document.Update(expectedVersion, repaired.Source))
 
     let emitHirSingle manifestPath =
@@ -864,8 +874,8 @@ module internal SemanticOperations =
 
     let emitLlvmSingle manifestPath =
         createSession manifestPath
-        |> Result.bind (fun (session, _) -> session.CodegenUnit())
-        |> Result.bind (Backend.render >> Result.mapError InfrastructureFailure)
+        |> Result.bind (fun (session, _) -> session.VerifiedCodegenUnit())
+        |> Result.bind (Backend.renderVerified >> Result.mapError InfrastructureFailure)
 
     let emitLlvmWithOptimization (profile: string) raw manifestPath =
         let loaderProfile =
@@ -879,8 +889,8 @@ module internal SemanticOperations =
                 manifestPath
                 selected)
         |> Result.bind (fun (session, _) ->
-            session.CodegenUnit()
-            |> Result.bind (Backend.emitObject >> Result.mapError InfrastructureFailure)
+            session.VerifiedCodegenUnit()
+            |> Result.bind (Backend.emitVerifiedObject >> Result.mapError InfrastructureFailure)
             |> Result.map (fun artifact -> if raw then artifact.RawLlvmText else artifact.LlvmText))
 
     let emitCHeader manifestPath =
@@ -937,39 +947,53 @@ module internal SemanticOperations =
             |> Result.bind (fun _ -> session.CodegenUnit())
             |> Result.map (fun _ -> session.Queries.Records()))
 
+    // One fresh-request lifecycle for the API baseline and optional CLI measurements.
+    // Metadata snapshots follow the timer/allocation interval; records and phases retain
+    // prior observations, whereas request work resets and lifetime counters are differenced.
+    let private measureRequest (session: CompilerSession) label action record =
+        session.Queries.BeginRequest()
+        let before = session.Queries.Statistics()
+        let beforeCounters = session.Queries.Counters() |> Map.ofList
+        let allocated = GC.GetAllocatedBytesForCurrentThread()
+        let started = Stopwatch.GetTimestamp()
+        let outcome = action () |> Result.map ignore
+        let milliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds
+        let allocation = GC.GetAllocatedBytesForCurrentThread() - allocated
+
+        let counters =
+            session.Queries.Counters()
+            |> List.map (fun (name, amount) ->
+                name, amount - (Map.tryFind name beforeCounters |> Option.defaultValue 0L))
+
+        record label milliseconds allocation before (session.Queries.Statistics()) counters outcome
+        outcome
+
+    let private queryBaselineInSession (session: CompilerSession) afterCodegen record =
+        let measure label action =
+            measureRequest session label action record
+
+        measure "cold-check" session.Diagnostics
+        |> Result.bind (fun () -> measure "retained-repeat-check" session.Diagnostics)
+        |> Result.bind (fun () -> measure "explain-after-check" (fun () -> session.Explain "api"))
+        |> Result.bind (fun () -> measure "retained-repeat-explain" (fun () -> session.Explain "api"))
+        |> Result.bind (fun () -> measure "codegen-after-explain" session.CodegenUnit)
+        |> Result.bind (fun () -> measure "retained-repeat-codegen" session.CodegenUnit)
+        |> Result.bind (fun () -> afterCodegen |> Option.map (fun run -> run ()) |> Option.defaultValue (Ok()))
+        |> Result.bind (fun () ->
+            measure "released" (fun () ->
+                session.Queries.Release()
+                Ok()))
+
     let queryBaseline manifestPath =
         createSession manifestPath
         |> Result.bind (fun (session, _) ->
             let samples = ResizeArray<string * float * QueryRecord list * QueryStatistics>()
 
-            let measure label action =
-                session.Queries.BeginRequest()
-                let timer = Stopwatch.StartNew()
-
-                action ()
-                |> Result.map (fun _ ->
-                    timer.Stop()
-
-                    samples.Add(
-                        label,
-                        timer.Elapsed.TotalMilliseconds,
-                        session.Queries.Records(),
-                        session.Queries.Statistics()
-                    ))
-
-            measure "cold-check" session.Diagnostics
-            |> Result.bind (fun () -> measure "retained-repeat-check" session.Diagnostics)
-            |> Result.bind (fun () -> measure "explain-after-check" (fun () -> session.Explain "api"))
-            |> Result.bind (fun () -> measure "retained-repeat-explain" (fun () -> session.Explain "api"))
-            |> Result.bind (fun () -> measure "codegen-after-explain" session.CodegenUnit)
-            |> Result.bind (fun () -> measure "retained-repeat-codegen" session.CodegenUnit)
-            |> Result.bind (fun () ->
-                measure "released" (fun () ->
-                    session.Queries.Release()
-                    Ok()))
+            queryBaselineInSession session None (fun label milliseconds _ _ statistics _ _ ->
+                samples.Add(label, milliseconds, session.Queries.Records(), statistics))
             |> Result.map (fun () -> samples |> Seq.toList))
 
-    let measureSession manifestPath jsonPath =
+    let private measureSessionWithRequests requests edit manifestPath jsonPath =
         let proc = Process.GetCurrentProcess()
         proc.Refresh()
         let cpuStarted = proc.TotalProcessorTime
@@ -985,6 +1009,8 @@ module internal SemanticOperations =
                 true
 
         let loadMilliseconds = load.Elapsed.TotalMilliseconds
+        let operations = ResizeArray<MeasureSessionOperationV1>()
+        let mutable codegenIdentity = "not-emitted"
 
         let write outcome failure (queries: QueryExecutor option) =
             wall.Stop()
@@ -1004,7 +1030,7 @@ module internal SemanticOperations =
                   Mode = "session"
                   Manifest = Path.GetFullPath manifestPath
                   Profile = "baseline"
-                  CodegenIdentity = "not-emitted"
+                  CodegenIdentity = codegenIdentity
                   CorrectnessIdentity = "not-executed-by-compiler-measurement"
                   ExecutionExitCode = None
                   MeasuredObjectBytes = 0L
@@ -1014,7 +1040,11 @@ module internal SemanticOperations =
                   MeasuredAssemblyBytes = 0L
                   WarmupCount = 0
                   RepetitionCount = 1
-                  NoisePolicy = "single cold compiler invocation; runtime execution measured separately"
+                  NoisePolicy =
+                    if requests then
+                        "fresh requests with per-operation current-thread allocations and lifetime-counter deltas; query/phase snapshots retain prior observations; edit controls bind fresh with and without previous borrow proofs; edit query timers exclude snapshot loading and object-byte comparison; release measures query backing; no runtime execution"
+                    else
+                        "single cold compiler invocation; runtime execution measured separately"
                   HardwareIdentity = Environment.OSVersion.VersionString
                   Outcome = outcome
                   Failure = failure
@@ -1029,19 +1059,191 @@ module internal SemanticOperations =
                   MeasurementEnabled = true
                   Phases = phases
                   Queries = records
-                  Counters = counters }
+                  Counters = counters
+                  SessionOperations = if requests then Some(operations.ToArray()) else None }
 
         match session with
         | Error failure ->
             write "error" (compilerFailureText failure) None
             Error failure
         | Ok(session, _) ->
-            session.Queries.BeginRequest()
+            let record
+                (current: CompilerSession)
+                label
+                milliseconds
+                allocated
+                (before: QueryStatistics)
+                statistics
+                counters
+                result
+                =
+                let outcome, failure =
+                    match result with
+                    | Ok() -> "ok", ""
+                    | Error failure -> "error", compilerFailureText failure
 
-            session.Diagnostics()
-            |> Result.bind (fun _ -> session.Explain "api")
-            |> Result.bind (fun _ -> session.CodegenUnit())
-            |> Result.bind (fun _ -> session.CodegenUnit())
+                operations.Add
+                    { Label = label
+                      SnapshotIdentity = ContentHash.value current.Snapshot.Identity
+                      Outcome = outcome
+                      Failure = failure
+                      WallMilliseconds = milliseconds
+                      CurrentThreadAllocatedBytes = allocated
+                      RequestEvaluations = statistics.RequestEvaluations
+                      Evaluations = statistics.Evaluations - before.Evaluations
+                      ExecutedQueries = statistics.ExecutedQueries - before.ExecutedQueries
+                      CacheHits = statistics.CacheHits - before.CacheHits
+                      Cutoffs = statistics.Cutoffs - before.Cutoffs
+                      CacheEntries = statistics.CacheEntries
+                      RetainedBackingGenerations = statistics.RetainedBackingGenerations
+                      RequestWork = statistics.RequestWork |> Map.toList |> measureCounters
+                      Counters = measureCounters counters
+                      Queries = current.Queries.Records() |> List.map measureQuery |> List.toArray
+                      Phases = current.Queries.PhaseRecords() |> List.map measurePhase |> List.toArray }
+
+            let editedRequests =
+                edit
+                |> Option.map (fun (memberPath, replacementPath) () ->
+                    let editedSnapshot =
+                        lazy
+                            (try
+                                let member' =
+                                    PackageSources.members session.Snapshot.Sources
+                                    |> List.tryFind (fun member' -> member'.RelativePath = memberPath)
+
+                                match member' with
+                                | None ->
+                                    Error(
+                                        InfrastructureFailure
+                                            $"SVC017 edited package member '{memberPath}' was not found"
+                                    )
+                                | Some member' ->
+                                    let length = FileInfo(replacementPath).Length
+
+                                    if length > int64 session.Queries.Limits.MaxSourceBytes then
+                                        Error(
+                                            CompilationCapacity
+                                                { Key = "Document.Edit"
+                                                  Limit = "source-bytes"
+                                                  Maximum = session.Queries.Limits.MaxSourceBytes
+                                                  Observed = length }
+                                        )
+                                    else
+                                        Text.admit (Text.fileId member'.Source) (File.ReadAllBytes replacementPath)
+                                        |> Result.mapError (fun problem -> InfrastructureFailure $"SVC002 {problem}")
+                                        |> Result.bind (fun text ->
+                                            let bytes = Text.bytes text |> Array.length |> int64
+
+                                            let total =
+                                                PackageSources.members session.Snapshot.Sources
+                                                |> List.sumBy (fun other ->
+                                                    if other.RelativePath = memberPath then
+                                                        0L
+                                                    else
+                                                        int64 (Text.bytes other.Source).Length)
+                                                |> (+) bytes
+
+                                            let capacity limit maximum observed =
+                                                Error(
+                                                    CompilationCapacity
+                                                        { Key = "Document.Edit"
+                                                          Limit = limit
+                                                          Maximum = maximum
+                                                          Observed = observed }
+                                                )
+
+                                            if bytes > int64 session.Queries.Limits.MaxSourceBytes then
+                                                capacity "source-bytes" session.Queries.Limits.MaxSourceBytes bytes
+                                            elif total > int64 session.Queries.Limits.MaxTotalSourceBytes then
+                                                capacity
+                                                    "total-source-bytes"
+                                                    session.Queries.Limits.MaxTotalSourceBytes
+                                                    total
+                                            elif Text.hash text = Text.hash member'.Source then
+                                                Error(
+                                                    InfrastructureFailure
+                                                        "MEASURE002 edited member contents are unchanged"
+                                                )
+                                            else
+                                                PackageSources.replace memberPath text session.Snapshot.Sources
+                                                |> Result.mapError (fun problem ->
+                                                    InfrastructureFailure $"SVC017 {problem}"))
+                                        |> Result.map (fun sources ->
+                                            { session.Snapshot with
+                                                Sources = sources
+                                                Identity =
+                                                    ContentHash.ofString (
+                                                        ContentHash.value session.Snapshot.Identity
+                                                        + ":edit:"
+                                                        + ContentHash.value (PackageSources.identity sources)
+                                                    ) })
+                             with error ->
+                                 Error(InfrastructureFailure $"SVC017 {error.Message}"))
+
+                    measureRequest session "edited-snapshot" (fun () -> editedSnapshot.Value) (record session)
+                    |> Result.bind (fun () ->
+                        let snapshot = editedSnapshot.Value |> Result.toOption |> Option.get
+
+                        let queries () =
+                            QueryExecutor(session.Queries.Limits, measure = true)
+
+                        let control =
+                            sessionFromSnapshot
+                                LibraryCompilationMemo.shared
+                                session.Cancellation
+                                (queries ())
+                                snapshot
+
+                        let seeded = session.Candidate(snapshot, queries ())
+                        let mutable freshBytes = None
+
+                        try
+                            measureRequest control "edited-fresh-codegen" control.CodegenUnit (record control)
+                            |> Result.bind (fun () ->
+                                measureRequest seeded "edited-reused-codegen" seeded.CodegenUnit (record seeded))
+                            |> Result.bind (fun () ->
+                                measureRequest
+                                    control
+                                    "edited-fresh-object"
+                                    (fun () ->
+                                        control.ObjectFile()
+                                        |> Result.map (fun artifact -> freshBytes <- Some artifact.ObjectBytes))
+                                    (record control))
+                            |> Result.bind (fun () ->
+                                measureRequest
+                                    seeded
+                                    "edited-reused-object"
+                                    (fun () ->
+                                        seeded.ObjectFile()
+                                        |> Result.bind (fun artifact ->
+                                            if freshBytes = Some artifact.ObjectBytes then
+                                                codegenIdentity <-
+                                                    ContentHash.value (ContentHash.ofBytes artifact.ObjectBytes)
+
+                                                Ok()
+                                            else
+                                                Error(
+                                                    InfrastructureFailure
+                                                        "MEASURE001 edited fresh/reused object bytes differ"
+                                                )))
+                                    (record seeded))
+                        finally
+                            control.Queries.Release()
+                            seeded.Queries.Release()))
+
+            let result =
+                if requests then
+                    queryBaselineInSession session editedRequests (record session)
+                else
+                    session.Queries.BeginRequest()
+
+                    session.Diagnostics()
+                    |> Result.bind (fun _ -> session.Explain "api")
+                    |> Result.bind (fun _ -> session.CodegenUnit())
+                    |> Result.bind (fun _ -> session.CodegenUnit())
+                    |> Result.map ignore
+
+            result
             |> function
                 | Ok _ ->
                     write "ok" "" (Some session.Queries)
@@ -1049,6 +1251,15 @@ module internal SemanticOperations =
                 | Error failure ->
                     write "error" (compilerFailureText failure) (Some session.Queries)
                     Error failure
+
+    let measureSession manifestPath jsonPath =
+        measureSessionWithRequests false None manifestPath jsonPath
+
+    let measureSessionRequests manifestPath jsonPath =
+        measureSessionWithRequests true None manifestPath jsonPath
+
+    let measureSessionEditRequests memberPath replacementPath manifestPath jsonPath =
+        measureSessionWithRequests true (Some(memberPath, replacementPath)) manifestPath jsonPath
 
     let semanticReport operation manifestPath =
         createSession manifestPath
@@ -1063,15 +1274,17 @@ module internal SemanticOperations =
 
                 try
                     buildWithSession (Ok resolved) false output
-                    |> Result.map (fun artifact ->
-                        { SchemaVersion = 1
-                          Operation = operation
-                          SourceFingerprint =
-                            Text.hash (PackageSources.text session.Snapshot.Sources) |> ContentHash.value
-                          Diagnostics = []
-                          Facts = semanticFacts operation artifact.Bound []
-                          Fixes = []
-                          Tests = [] })
+                    |> Result.bind (fun artifact ->
+                        artifact.Bound.Value
+                        |> Result.map (fun bound ->
+                            { SchemaVersion = 1
+                              Operation = operation
+                              SourceFingerprint =
+                                Text.hash (PackageSources.text session.Snapshot.Sources) |> ContentHash.value
+                              Diagnostics = []
+                              Facts = semanticFacts operation bound []
+                              Fixes = []
+                              Tests = [] }))
                 finally
                     if Directory.Exists output then
                         Directory.Delete(output, true))
@@ -1086,16 +1299,16 @@ module internal SemanticOperations =
                     Path.Combine(Path.GetTempPath(), "buk-emit-" + Guid.NewGuid().ToString("N"))
 
                 try
-                    buildWithSession (Ok resolved) false output |> Result.map select
+                    buildWithSession (Ok resolved) false output |> Result.bind select
                 finally
                     if Directory.Exists output then
                         Directory.Delete(output, true))
 
     let emitHir manifestPath =
-        emitResolved manifestPath emitHirSingle _.HirText
+        emitResolved manifestPath emitHirSingle (fun artifact -> artifact.HirText.Value)
 
     let emitMir manifestPath =
-        emitResolved manifestPath emitMirSingle _.MirText
+        emitResolved manifestPath emitMirSingle (fun artifact -> artifact.MirText.Value)
 
     let emitLlvm manifestPath =
-        emitResolved manifestPath emitLlvmSingle _.LlvmText
+        emitResolved manifestPath emitLlvmSingle (fun artifact -> Ok artifact.LlvmText)

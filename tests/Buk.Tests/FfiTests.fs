@@ -37,6 +37,112 @@ type FfiTests() =
 
         Binding.bindFfiModule "Buk.Tests" authority context tree
 
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``retained flow proof invalidates a removed imported result provenance contract``() =
+        let source =
+            "@link(test) module Main; export extern unsafe func identity(pointer: Ptr[i32], count: C.Size): Ptr[i32]; func Prepare(value: i32): i32 { return value; } func Rebuild(values: Span[i32]): usize { unsafe \"the treaty preserves this live span and its bounded extent\" { let pointer = identity(values.AsPointer(), C.Size.From(values.Count())); let rebuilt = Span.FromRaw(pointer, values.Count()); return rebuilt.Count(); } } export func Main(): i32 { return 0; }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+        let bound = source |> Helpers.parse |> bindFfiModule context |> Helpers.get
+
+        let imported =
+            bound.ImportedFunctions |> List.find (fun row -> row.Name = "identity")
+
+        let result = { Root = ResultRoot; Path = [] }
+        let backing = { Root = ParameterRoot 0; Path = [] }
+
+        let relations =
+            RelationDescriptor.create [ SharedBorrow(result, [ backing ]); BackedBy(result, [ backing ]) ]
+            |> Helpers.get
+
+        let hir proof =
+            let imports =
+                bound.ImportedFunctions
+                |> List.map (fun row ->
+                    if row.FunctionId <> imported.FunctionId then
+                        row
+                    else
+                        { row with
+                            Ffi =
+                                row.Ffi
+                                |> Option.map (fun ffi ->
+                                    { ffi with
+                                        TreatyIdentity = Some "sha256:treaty"
+                                        ResultProvenance = proof })
+                            Relations = relations })
+
+            { bound with
+                ImportedFunctions = imports }
+            |> EntryPoint.validateExecutable builtins
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        let good =
+            hir (
+                Some
+                    { BackingParameter = 0
+                      LengthParameter = 1 }
+            )
+
+        let bad = hir None
+        let goodFunctions = (MirLowering.lower builtins good).Functions
+        let badFunctions = (MirLowering.lower builtins bad).Functions
+        Assert.Equal<MirFunction list>(goodFunctions, badFunctions)
+        Assert.True(MirBorrow.sameFunctions (List.zip goodFunctions badFunctions))
+        let originalGeneric = Pipeline.lowerWithReuse None builtins good
+        let originalInstantiated = Pipeline.instantiate originalGeneric |> Helpers.get
+
+        // Prepare reaches the shared preparation owner first; Rebuild must be
+        // an actual eligible receipt before testing its metadata invalidation.
+        Assert.Equal(2L, (Pipeline.reuseCounts originalInstantiated |> Map.ofList)["generic-flow-captured"])
+
+        let originalPrimitive =
+            originalInstantiated
+            |> Pipeline.specialize
+            |> Helpers.get
+            |> Pipeline.primitive
+            |> Helpers.get
+
+        let seed = Pipeline.reuseFacts originalPrimitive
+        Assert.True(seed.IsSome)
+
+        let repeated =
+            Pipeline.lowerWithReuse seed builtins good
+            |> Pipeline.instantiate
+            |> Helpers.get
+
+        Assert.Equal(2L, (Pipeline.reuseCounts repeated |> Map.ofList)["generic-flow-hits"])
+
+        let reject previous =
+            let generic = Pipeline.lowerWithReuse previous builtins bad
+
+            match Pipeline.instantiate generic with
+            | Error(SourceViolation violation as rejection) ->
+                Assert.Equal("MIR083 raw reconstruction is missing provenance", violation.VerifierProblem)
+                let located = Pipeline.locateSourceViolation generic violation
+                let rule = List.exactlyOne located.LocatedRules
+                Assert.Equal(RawReconstructionUnproven MissingProvenance, rule.Violation.Rule)
+                Assert.True(rule.PointOrigin.IsSome)
+
+                let diagnostics =
+                    match MirSourceDiagnostics.failure (Helpers.source source) generic rejection with
+                    | UserDiagnostics values -> values
+                    | other -> failwithf "expected located source diagnostic, got %A" other
+
+                violation, located, diagnostics
+            | other -> failwithf "expected MIR083 source rejection, got %A" other
+
+        let cold = reject None
+        let reused = reject seed
+        Assert.Equal(cold, reused)
+        let _, _, diagnostics = reused
+        let diagnostic = List.exactlyOne diagnostics
+        Assert.Equal("SEM397", diagnostic.Id)
+        Assert.True(diagnostic.Range.IsSome)
+
     [<Fact>]
     member _.``toolchain fingerprinting does not buffer the linker executable``() =
         let root =
@@ -2544,7 +2650,7 @@ name = "{sdkName}"
         let grant =
             System.Text.Json.JsonSerializer.Deserialize<ResolvedAuthorityGrant>(File.ReadAllText grantPath)
 
-        Assert.Equal("buk.resolved-authority.v4", grant.Schema)
+        Assert.Equal("buk.resolved-authority.v5", grant.Schema)
 
         { grant with
             Schema = "buk.resolved-authority.v2" }
@@ -2553,8 +2659,429 @@ name = "{sdkName}"
 
         Assert.True((FfiBindgen.authenticateTrustedIn snapshot (dependencySnapshot "allowed")).IsNone)
 
+    [<Theory; Trait("Category", "FFI")>]
+    [<InlineData("app-body", true); InlineData("app-function", true); InlineData("app-module", true)>]
+    [<InlineData("mid-body", true); InlineData("sibling-body", true); InlineData("profile", true)>]
+    [<InlineData("trusted-body", false); InlineData("leaf-body", false); InlineData("unselected-body", false)>]
+    [<InlineData("drop-request", false); InlineData("add-trusted", false); InlineData("add-canonical", false)>]
+    [<InlineData("manifest", false); InlineData("leaf-manifest", false); InlineData("raw-request", false)>]
+    [<InlineData("native-input", false); InlineData("runtime", false); InlineData("resource", false)>]
+    [<InlineData("retarget", false); InlineData("add-edge", false); InlineData("remove-edge", false)>]
+    [<InlineData("target", false); InlineData("toolchain", false); InlineData("compiler", false)>]
+    [<InlineData("old-schema", false); InlineData("signature", false); InlineData("scope-tamper", false)>]
+    [<InlineData("requests-signed", false); InlineData("selected-signed", false); InlineData("scope-reordered", false)>]
+    [<InlineData("requests-reordered", false);
+      InlineData("requests-duplicated", false);
+      InlineData("foreign-snapshot", false)>]
+    [<InlineData("unknown-json", false); InlineData("duplicate-json", false); InlineData("nested-duplicate-json", false)>]
+    [<InlineData("native-order", false); InlineData("source-kind-signed", false); InlineData("scope-duplicated", false)>]
+    [<InlineData("same-location-case", true)>]
+    [<InlineData("app-remove-member", true); InlineData("app-rename-member", true)>]
+    [<InlineData("leaf-add-member", false);
+      InlineData("leaf-remove-member", false);
+      InlineData("leaf-rename-member", false)>]
+    member _.``authority scope binds current requests and complete downward closures``(change: string, accepted: bool) =
+        let root = Helpers.testArtifactRoot ("authority-scope-" + change)
+        let target = Target.admittedHost () |> Helpers.get
+
+        let write relative (text: string) =
+            let path = Path.Combine(root, relative)
+            Directory.CreateDirectory(Path.GetDirectoryName path) |> ignore
+            File.WriteAllText(path, text)
+
+        let package directory name source dependencies =
+            write (directory + "/src/main.buk") source
+
+            write
+                (directory + "/buk.toml")
+                ($"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nkind = \"library\"\nroot = \"src\"\n"
+                 + dependencies)
+
+        package "leaf" "scope-leaf" "module Leaf; export func Value(): i32 { return 1; }" ""
+
+        package
+            "trusted"
+            "scope-trusted"
+            "module Trusted; export trusted func Boundary(value: i32): i32 { return value; }"
+            "[dependencies]\nleaf = { path = \"../leaf\" }\n"
+
+        package
+            "mid"
+            "scope-mid"
+            "module Mid; export func Value(): i32 { return 2; }"
+            "[dependencies]\ntrusted = { path = \"../trusted\" }\n"
+
+        package "sibling" "scope-sibling" "module Sibling; export func Value(): i32 { return 3; }" ""
+
+        package
+            "unselected"
+            "scope-unselected"
+            "module Unselected; export trusted func Boundary(value: i32): i32 { return value; }"
+            ""
+
+        package
+            "app"
+            "scope-app"
+            "module Main; export func Main(): i32 { return 42; }"
+            "[dependencies]\nmid = { path = \"../mid\" }\nsibling = { path = \"../sibling\" }\nunselected = { path = \"../unselected\" }\n"
+
+        write "app/src/spare.buk" "module Spare; func Spare(): i32 { return 0; }"
+        write "leaf/src/spare.buk" "module Leaf.Spare; func Spare(): i32 { return 0; }"
+
+        for file in [ "input.lib"; "input.dll"; "header.h" ] do
+            write ("app/vendor/" + file) "initial native bytes"
+
+        File.AppendAllText(
+            Path.Combine(root, "app/buk.toml"),
+            $"\n[native.api]\nheaders = [\"vendor/header.h\"]\n[native.api.targets.\"{target.Triple}\"]\norder = [{{ input = \"api\" }}]\nruntime = [{{ id = \"payload\", path = \"vendor/input.dll\", destination = \"input.dll\", loader = \"input.dll\" }}]\n[native.api.targets.\"{target.Triple}\".inputs.api]\nkind = \"import-library\"\npath = \"vendor/input.lib\"\ndeployment = \"packaged\"\nloader = \"input.dll\"\nruntime = \"payload\"\n"
+        )
+
+        let load () =
+            Loader.load (Path.Combine(root, "app/buk.toml")) target "debug" "test"
+            |> Helpers.get
+
+        let find name snapshot =
+            AuthorityScope.packages snapshot
+            |> List.find (fun package -> package.Manifest.Name = name)
+
+        let original = load ()
+
+        let grantPath =
+            FfiBindgen.grantResolvedAuthority (Set.singleton "scope-trusted") original
+            |> Helpers.get
+
+        let originalBytes = File.ReadAllBytes grantPath
+
+        let grant =
+            System.Text.Json.JsonSerializer.Deserialize<ResolvedAuthorityGrant>(originalBytes)
+
+        Assert.True((FfiBindgen.authenticateTrustedIn original (find "scope-trusted" original)).IsSome)
+        Assert.True((FfiBindgen.authenticateTrustedIn original (find "scope-unselected" original)).IsNone)
+        Assert.Equal(2, grant.Requests.Length)
+
+        for row in grant.Scope.Packages do
+            Assert.Equal(
+                List.contains row.Package [ "scope-trusted"; "scope-leaf"; "scope-unselected" ],
+                row.SourceBound
+            )
+
+            Assert.Equal(row.SourceBound, row.SourceIdentity <> "")
+
+        let save signed (value: ResolvedAuthorityGrant) =
+            let value =
+                if not signed then
+                    value
+                else
+                    let payload =
+                        StructuralFingerprint.ofValue { value with Signature = "" }
+                        |> ContentHash.value
+                        |> System.Text.Encoding.UTF8.GetBytes
+
+                    let entropy =
+                        System.Text.Encoding.UTF8.GetBytes "buk-authority-v1:resolved-authority-grant"
+
+                    let signature =
+                        if OperatingSystem.IsWindows() then
+                            UserDataProtection.protect payload entropy
+                            |> Convert.ToBase64String
+                            |> fun bytes -> "dpapi:" + bytes
+                        else
+                            let key =
+                                Environment.GetEnvironmentVariable "BUK_AUTHORITY_SIGNING_KEY"
+                                |> System.Text.Encoding.UTF8.GetBytes
+                                |> System.Security.Cryptography.SHA256.HashData
+
+                            use hmac = new System.Security.Cryptography.HMACSHA256(key)
+
+                            hmac.ComputeHash(Array.concat [ entropy; [| 0uy |]; payload ])
+                            |> Convert.ToHexString
+                            |> fun bytes -> "hmac-sha256:" + bytes.ToLowerInvariant()
+
+                    { value with Signature = signature }
+
+            File.WriteAllText(grantPath, System.Text.Json.JsonSerializer.Serialize value)
+
+        let append relative (text: string) =
+            File.AppendAllText(Path.Combine(root, relative), text)
+
+        match change with
+        | "app-body" -> write "app/src/main.buk" "module Main; export func Main(): i32 { return 43; }"
+        | "app-function" -> append "app/src/main.buk" "\nfunc Added(): i32 { return 44; }"
+        | "app-module" -> write "app/src/extra.buk" "module Extra; export func Value(): i32 { return 45; }"
+        | "app-remove-member" -> File.Delete(Path.Combine(root, "app/src/spare.buk"))
+        | "app-rename-member" ->
+            File.Move(Path.Combine(root, "app/src/spare.buk"), Path.Combine(root, "app/src/renamed.buk"))
+        | "leaf-add-member" -> write "leaf/src/extra.buk" "module Leaf.Extra; func Added(): i32 { return 0; }"
+        | "leaf-remove-member" -> File.Delete(Path.Combine(root, "leaf/src/spare.buk"))
+        | "leaf-rename-member" ->
+            File.Move(Path.Combine(root, "leaf/src/spare.buk"), Path.Combine(root, "leaf/src/renamed.buk"))
+        | "mid-body" -> append "mid/src/main.buk" "\nfunc Added(): i32 { return 46; }"
+        | "sibling-body" -> append "sibling/src/main.buk" "\n// ordinary sibling edit"
+        | "trusted-body" -> append "trusted/src/main.buk" "\n// requesting package edit"
+        | "leaf-body" -> append "leaf/src/main.buk" "\nfunc Private(): i32 { return 47; }"
+        | "unselected-body" -> append "unselected/src/main.buk" "\n// unselected requester edit"
+        | "drop-request" ->
+            write "unselected/src/main.buk" "module Unselected; export func Boundary(value: i32): i32 { return value; }"
+        | "add-trusted" -> append "app/src/main.buk" "\nexport trusted func Boundary(value: i32): i32 { return value; }"
+        | "add-canonical" -> append "app/src/main.buk" "\nexport interface Option { func Value(self): i32; }"
+        | "manifest" -> append "app/buk.toml" "\n# complete manifest bytes matter"
+        | "leaf-manifest" -> append "leaf/buk.toml" "\n# closure manifest edit"
+        | "raw-request" -> append "app/buk.toml" "\n[unsafe]\nraw_ffi = \"audited\"\nraw_ffi_modules = [\"Main\"]\n"
+        | "native-input" -> append "app/vendor/input.lib" "changed"
+        | "runtime" -> append "app/vendor/input.dll" "changed"
+        | "resource" -> append "app/vendor/header.h" "changed"
+        | "old-schema" ->
+            save
+                false
+                { grant with
+                    Schema = "buk.resolved-authority.v4" }
+        | "signature" -> save false { grant with Signature = "forged" }
+        | "compiler" ->
+            save
+                true
+                { grant with
+                    Scope =
+                        { grant.Scope with
+                            CompilerBuildIdentity = "different compiler" } }
+        | "scope-tamper" ->
+            save
+                false
+                { grant with
+                    Scope = { grant.Scope with Identity = "forged" } }
+        | "requests-signed" -> save true { grant with Requests = grant.Packages }
+        | "selected-signed" ->
+            save
+                true
+                { grant with
+                    Packages = grant.Packages @ grant.Packages }
+        | "scope-reordered" ->
+            save
+                true
+                { grant with
+                    Scope =
+                        { grant.Scope with
+                            Packages = List.rev grant.Scope.Packages } }
+        | "scope-duplicated" ->
+            save
+                true
+                { grant with
+                    Scope =
+                        { grant.Scope with
+                            Packages = grant.Scope.Packages @ grant.Scope.Packages } }
+        | "source-kind-signed" ->
+            save
+                true
+                { grant with
+                    Scope =
+                        { grant.Scope with
+                            Packages =
+                                grant.Scope.Packages
+                                |> List.map (fun row -> { row with SourceKind = "registry" }) } }
+        | "requests-reordered" ->
+            save
+                true
+                { grant with
+                    Requests = List.rev grant.Requests }
+        | "requests-duplicated" ->
+            save
+                true
+                { grant with
+                    Requests = grant.Requests @ grant.Requests }
+        | "unknown-json" ->
+            File.WriteAllText(
+                grantPath,
+                System.Text.Encoding.UTF8.GetString(originalBytes).Insert(1, "\"Unknown\": 1,")
+            )
+        | "duplicate-json" ->
+            File.WriteAllText(
+                grantPath,
+                System.Text.Encoding.UTF8
+                    .GetString(originalBytes)
+                    .Replace("\"Root\":", "\"Root\": \"ignored\", \"Root\":")
+            )
+        | "nested-duplicate-json" ->
+            File.WriteAllText(
+                grantPath,
+                System.Text.Encoding.UTF8
+                    .GetString(originalBytes)
+                    .Replace(
+                        "\"CompilerBuildIdentity\":",
+                        "\"CompilerBuildIdentity\": \"ignored\", \"CompilerBuildIdentity\":"
+                    )
+            )
+        | "profile"
+        | "retarget"
+        | "add-edge"
+        | "remove-edge"
+        | "target"
+        | "toolchain"
+        | "foreign-snapshot"
+        | "native-order"
+        | "same-location-case" -> ()
+        | _ -> failwithf "unknown authority scope injection %s" change
+
+        let current =
+            if change = "same-location-case" && OperatingSystem.IsWindows() then
+                Loader.load (Path.Combine(root, "app/buk.toml").ToUpperInvariant()) target "debug" "test"
+                |> Helpers.get
+            else
+                load ()
+
+        let current =
+            match change with
+            | "profile" -> { current with Profile = "o2" }
+            | "retarget" ->
+                { current with
+                    Dependencies =
+                        current.Dependencies
+                        |> List.map (fun (alias, dependency) ->
+                            alias,
+                            if alias = "sibling" then
+                                find "scope-leaf" current
+                            else
+                                dependency) }
+            | "add-edge" ->
+                { current with
+                    Dependencies = ("added", find "scope-leaf" current) :: current.Dependencies }
+            | "remove-edge" ->
+                { current with
+                    Dependencies = current.Dependencies |> List.filter (fst >> (<>) "sibling") }
+            | "target" ->
+                { current with
+                    Target =
+                        { current.Target with
+                            DataLayout = current.Target.DataLayout + "-changed" } }
+            | "toolchain" ->
+                { current with
+                    ToolchainIdentity = "changed toolchain" }
+            | "native-order" ->
+                { current with
+                    NativeOrder = [ ResolvedWholeArchive current.NativeInputs.Head.Id ] }
+            | _ -> current
+
+        let trusted =
+            if change = "foreign-snapshot" then
+                find "scope-trusted" original
+            else
+                find "scope-trusted" current
+
+        Assert.Equal(accepted, (FfiBindgen.authenticateTrustedIn current trusted).IsSome)
+
+        if accepted then
+            Assert.Equal<byte>(originalBytes, File.ReadAllBytes grantPath)
+
+            let scope =
+                AuthorityScope.compute
+                    System.Threading.CancellationToken.None
+                    CompilerBuildIdentity.value.Value
+                    (grant.Scope.Packages |> List.filter _.RequestsAuthority |> List.map _.Location)
+                    current
+                    (AuthorityScope.packages current)
+
+            Assert.Equal(grant.Scope, scope)
+
+            if change <> "profile" && change <> "same-location-case" then
+                Assert.NotEqual(original.Identity, current.Identity)
+        elif change <> "foreign-snapshot" then
+            let diagnostic =
+                { Id = "SEM122"
+                  Category = Semantic
+                  Stage = "binding"
+                  FileId = None
+                  Range = None
+                  Message = "missing trusted authority"
+                  Related = []
+                  Notes = [] }
+
+            let explanation =
+                FfiBindgen.explainMissingAuthority current trusted [ diagnostic ]
+                |> List.exactlyOne
+
+            Assert.Equal("PRJ032", explanation.Id)
+
+            let fact =
+                match change with
+                | "native-input"
+                | "native-order"
+                | "runtime"
+                | "resource" -> "native inputs"
+                | "manifest"
+                | "leaf-manifest"
+                | "raw-request" -> "manifest bytes"
+                | "trusted-body"
+                | "leaf-body"
+                | "unselected-body"
+                | "leaf-add-member"
+                | "leaf-remove-member"
+                | "leaf-rename-member" -> "requesting closure source"
+                | "add-trusted"
+                | "add-canonical"
+                | "drop-request" -> "authority requests"
+                | "compiler" -> "compiler build identity"
+                | "toolchain" -> "toolchain identity"
+                | "target" -> "target identity"
+                | _ -> "existing grant"
+
+            Assert.Contains(explanation.Notes, fun note -> note.Contains(fact, StringComparison.Ordinal))
+
     [<Fact; Trait("Category", "FFI")>]
-    member _.``canonical semantic authority is receipt bound exact and path independent``() =
+    member _.``numeric authority state and image identities consume one bounded capture``() =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; export trusted func Boundary(value: i32): i32 { return value; } export func Main(): i32 { return 42; }"
+
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let snapshot =
+            Loader.load manifest (Target.admittedHost () |> Helpers.get) "debug" "test"
+            |> Helpers.get
+
+        let path =
+            FfiBindgen.grantResolvedAuthority (Set.singleton "test") snapshot |> Helpers.get
+
+        let bytes = File.ReadAllBytes path
+
+        let capture limits =
+            FfiBindgen.captureAuthorities System.Threading.CancellationToken.None limits snapshot
+
+        let first = capture QueryLimits.defaults |> Helpers.get
+        use cancelled = new System.Threading.CancellationTokenSource()
+        cancelled.Cancel()
+
+        Assert.Equal(
+            Error CompilationCancelled,
+            FfiBindgen.captureAuthorities cancelled.Token QueryLimits.defaults snapshot
+        )
+
+        let inputs = FfiBindgen.capturedInputs first
+
+        let foreign =
+            { snapshot with
+                Profile = "foreign snapshot" }
+
+        let raw, trusted, canonical = FfiBindgen.authoritiesFor first foreign
+        Assert.True(raw.IsNone && trusted.IsNone && canonical.IsNone)
+        Assert.True((FfiBindgen.authenticateTrustedIn snapshot foreign).IsNone)
+        File.Delete path
+        Assert.True((FfiBindgen.capturedState first |> List.exactlyOne).Trusted)
+        let absent = capture QueryLimits.defaults |> Helpers.get
+        Assert.False((FfiBindgen.capturedState absent |> List.exactlyOne).Trusted)
+        Assert.NotEqual<(string * string option) list>(inputs, FfiBindgen.capturedInputs absent)
+        File.WriteAllBytes(path, bytes)
+        let restored = capture QueryLimits.defaults |> Helpers.get
+        Assert.Equal<(string * string option) list>(inputs, FfiBindgen.capturedInputs restored)
+        Assert.True((FfiBindgen.capturedState restored |> List.exactlyOne).Trusted)
+
+        match
+            capture
+                { QueryLimits.defaults with
+                    MaxManifestBytes = bytes.Length - 1 }
+        with
+        | Error(CompilationCapacity capacity) -> Assert.Equal("authority-bytes", capacity.Limit)
+        | result -> Assert.Fail($"expected bounded authority image rejection, got {result}")
+
+    [<Fact; Trait("Category", "FFI")>]
+    member _.``canonical semantic authority is exact and bound to the resolved root location``() =
         let root =
             Path.Combine(Path.GetTempPath(), "buk-canonical-authority-" + Guid.NewGuid().ToString("N"))
 
@@ -2608,7 +3135,7 @@ name = "{sdkName}"
             Loader.load (Path.Combine(copied, "buk.toml")) target "debug" "test"
             |> Helpers.get
 
-        Assert.True((FfiBindgen.authenticateCanonicalStd relocated).IsSome)
+        Assert.True((FfiBindgen.authenticateCanonicalStd relocated).IsNone)
 
         File.AppendAllText(Path.Combine(copied, "src", "main.buk"), "\n// stale identity")
 

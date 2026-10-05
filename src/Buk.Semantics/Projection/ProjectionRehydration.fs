@@ -375,7 +375,7 @@ module internal ProjectionRehydration =
                     | true, value -> finish (HirUnsignedConstant value)
                     | _ -> Error(VerificationFailed "BKI229 malformed generic unsigned constant")
                 | "string", [], bytes, [], [], [] when bytes |> List.forall (fun value -> value >= 0L && value <= 255L) ->
-                    finish (HirStringConstant(bytes |> List.map byte |> List.toArray))
+                    finish (HirStringConstant(bytes |> List.map byte |> List.toArray |> ImmutableBytes.ofArray))
                 | "bool", [], [], [ value ], [], [] -> finish (HirBooleanConstant value)
                 | "unit", [], [], [], [], [] -> finish HirUnitConstant
                 | "local", [], [ index ], [], [], [] -> local index |> Result.bind (HirLocal >> finish)

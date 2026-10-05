@@ -26,6 +26,12 @@
       "assembly": "Buk.Project"
     },
     {
+      "id": "authority-scope",
+      "state": "actual",
+      "productionOwner": "Buk.Project.AuthorityScope",
+      "assembly": "Buk.Project"
+    },
+    {
       "id": "query-executor",
       "state": "actual",
       "productionOwner": "Buk.Semantics.Query",
@@ -614,7 +620,7 @@
         "src/Buk.Base/TokenReach.fs"
       ],
       "uses": [],
-      "stateLifetime": "Immutable identity and relation vocabulary; no mutable compilation state. StructuralFingerprint caches reflection readers per CLR type for the process lifetime and keeps its encoder state per call.",
+      "stateLifetime": "Immutable identity and relation vocabulary; no mutable compilation state. StructuralFingerprint caches metadata count and field readers per CLR type for the process lifetime and keeps its encoder, compact work frames and active iterators per call. Collections stream in their original canonical order; iterator continuations consume no encoded nodes, and completed iterators close before the last child. Record fields retain the same canonical field order without per-record arrays. Failure drains current iterators and publishes no partial identity. BoundaryRelations bodyless readings memoize each type's relative borrowed paths within one walk, only for subtrees walked without a recursive cut.",
       "constructs": []
     },
     {
@@ -638,7 +644,8 @@
     {
       "id": "project",
       "ownerIds": [
-        "package-loader"
+        "package-loader",
+        "authority-scope"
       ],
       "files": [
         "src/Buk.Project/Project.fs"
@@ -646,7 +653,7 @@
       "uses": [
         "syntax"
       ],
-      "stateLifetime": "One package load; resolved snapshots and dependency facts escape as data.",
+      "stateLifetime": "One package load; resolved snapshots and dependency facts escape as data. AuthorityScope owns one current graph computation from fresh requester paths, binding all manifests, normalized locations/edges, native facts and build environment; source is bound only for every requester and its downward dependency closure. Full compilation identities remain separate and unchanged.",
       "constructs": []
     },
     {
@@ -695,7 +702,7 @@
         "syntax",
         "project"
       ],
-      "stateLifetime": "SemanticContext owns IDs for one compilation; Query owns request cache/accounting, including captured request-work traces that reused products replay. SemanticTypeGraph owns concrete containment state: one eagerly built reverse graph, per-needle closures and a cumulative work counter per existing caller lifetime. HIR retains one such state per substitution-map cache key; other graph walks keep invocation-local traversal state and supplied work callbacks.",
+      "stateLifetime": "SemanticContext owns IDs for one compilation; Query owns request cache/accounting. Successful query products retain own charge runs and fingerprinted child demands; each request replays current products once, and explicit physical receipts observe their own exact work traces. SemanticTypeGraph owns concrete containment state: one eagerly built reverse graph, per-needle closures and a cumulative work counter per existing caller lifetime. HIR retains one such state per substitution-map cache key; other graph walks keep invocation-local traversal state and supplied work callbacks.",
       "constructs": []
     },
     {
@@ -782,7 +789,7 @@
         "syntax",
         "semantic-types"
       ],
-      "stateLifetime": "One module binding. DeclarationIndex and the declaration-family owners retain ordered registration and concrete stores; DeclarationCompletion owns demand recursion and shared SemanticContext. BodyState owns per-body availability, cleanup/capture/expected-type state and scoped local evidence origins. ExpressionInference retains immutable local type summaries and monotone equations for one expression; ClosureBinding/PatternBinding project result and arm types without runtime locals. The host Query request owns cumulative inference work/cancellation; semantic IDs remain in SemanticContext. BodyBinding sequences ordinary syntax and concrete declaration requests with pre/finally context synchronization and body-before-dependency diagnostics. Preparation returns the initializer runner before recursive execution; Binding closes the sole initializer callback and drains growing application/body collections in phase order. FunctionSummaries and ExecutionBinding own their existing fixed-point analyses. Binding publishes completed declarations and bodies; EntryPoint separately selects executable policy. BodyBindingServices and its synchronization record are deleted. Family workers preserve candidate order, identity allocation authority, work limits and diagnostic precedence; no alternate binder or callback table remains.",
+      "stateLifetime": "One module binding. ModuleScope prepares all-kind declared/import/prelude claim sets after import resolution and shares a persistent unbound representative map for each input name table; per-module updates preserve exact binding precedence, ordered duplicate rows and the distinct raw first-row synthesized fallback. Imported identity callbacks still run in their original folds. DeclarationIndex and the declaration-family owners retain ordered registration and concrete stores; DeclarationCompletion owns demand recursion and shared SemanticContext. BodyState owns per-body availability, cleanup/capture/expected-type state and scoped local evidence origins. ExpressionInference retains immutable local type summaries and monotone equations for one expression; ClosureBinding/PatternBinding project result and arm types without runtime locals. The host Query request owns cumulative inference work/cancellation; semantic IDs remain in SemanticContext. BodyBinding sequences ordinary syntax and concrete declaration requests with pre/finally context synchronization and body-before-dependency diagnostics. Preparation returns the initializer runner before recursive execution; Binding closes the sole initializer callback and drains growing application/body collections in phase order. FunctionSummaries and ExecutionBinding own their existing fixed-point analyses. Binding publishes completed declarations and bodies; EntryPoint separately selects executable policy. BodyBindingServices and its synchronization record are deleted. Conformance method selection indexes ordered local/import headers within one fulfillment invocation, observing append-only declaration growth before each lookup and freezing its current candidate list before compatibility callbacks. Family workers preserve candidate order, identity allocation authority, work limits and diagnostic precedence; no alternate binder or callback table remains.",
       "constructs": []
     },
     {
@@ -825,7 +832,7 @@
         "binding",
         "entry-policy"
       ],
-      "stateLifetime": "One lowering/normalization/verification invocation; shared completed facts remain invocation-local, body capture/unsafe state is fresh per body, and accepted output retains normalized HIR plus entry policy.",
+      "stateLifetime": "One lowering/normalization/verification invocation; shared completed facts remain invocation-local, body capture/unsafe state is fresh per body, and accepted output retains normalized HIR plus entry policy. Complete borrowed-local pattern and ownership products are derived on first exact-body-reference demand under the five frozen normalized catalogs and shared across recursive checks; conservative Copy root capacity limits remain independent, and the query closure is never retained by accepted output. HIR body-origin sets are prepared once from the current normalized program, preserving distinct imported-body, local-generic and imported-generic classifications; application and opaque-access rows widen only imported-body.",
       "constructs": [
         "VerifiedHir: sole checked construction in Hir/HirVerification.fs; HirVerification.fsi hides representation from later units and friend assemblies"
       ]
@@ -865,7 +872,7 @@
         "semantic-core",
         "hir"
       ],
-      "stateLifetime": "One source projection or bundle; loaded companion observation and trust remain distinct.",
+      "stateLifetime": "One source projection or immutable bundle admission; each consumer retains its own loaded-section observations. Admission retains immutable public capsule input maps/identity sets and completed guarded public conformance comparisons. Combined private verification still runs with fresh graph, Copy and normalization budgets, replaying original pair-matching work.",
       "constructs": [
         "ProjectionBundle alone constructs authenticated bundle, capsule and selected-definition handles"
       ]
@@ -946,7 +953,7 @@
         "semantic-core",
         "hir"
       ],
-      "stateLifetime": "One program phase or function analysis; raw workers precede opaque MirAdmission and consume explicit facts.",
+      "stateLifetime": "One program phase or function analysis; raw workers precede opaque MirAdmission and consume explicit facts. Each immutable sealed phase root owns one lazy complete canonical authority/body fingerprint, independent of lineage facts and raw hostile pre/post-forge hashing. Panic classification owns reverse dependencies and a monotone queue per invocation, separating function events, binding targets, base slots and immediate slot applications; final sets retain the original fixed-point semantics. Weak-key exact-function header facts share a second weak-key exact-block-list CFG owner through the opaque lineage. Ordered raw block catalogs and independently demanded graph shape, dominance and source observations share only complete immutable products; current parameter headers remain distinct. One provider spans relation refinements without retaining current catalogs or callbacks; raw entry derives fresh products and preserves ordered duplicates. Conformance indexes share ordered raw rows and lazy parameter sets under weak exact-list keys; rewritten lists miss, while current catalogs, prerequisite checks, substitutions and matching work remain invocation-local. Original application/conversion provenance remains shared program facts; current contract probes share first-row interface-method and application-template indexes, while materialization shares its distinct last-row complete interface-method map; dominance uses function-local bitsets. MirFacts owns pure function CFG products; BorrowRecovery creates a fresh root-local wrapper consumed by recovery, affine and access analysis, with current affine/environment facts demanded at their existing stages. Async observers visit original value occurrences in ordered postorder without rebuilding trees; transforms retain their canonical rebuilding owner and specialization charges remain current. Pure call readings are root-local; all positive and absent callee probes pass the same lookup owner. Successful admissions retain immutable borrow certificates guarded by complete current environment/root facts and actual positive/absent callee reads, excluding every crossing-owner invocation. Adjacent phases and retained candidates consume proofs after full admission; rebuilt functions require one joint two-way MirValue sharing correspondence across caller and observed callees, rebased to current rows. Physical CodegenReady consumes without collecting replacements. Retained candidates carry bounded collections for five admitted phases; same-phase complete function verification receipts additionally guard current immutable type/call/dispatch/retirement/authority catalogs and ordered body-free headers, root constants and protected owners, then consume the same borrow proof. The first solver-reaching root prepares shared state normally. Receipt eligibility excludes every work callback, substitution/normalization/failure and crossing entry. One bounded atomic source-metadata entry guards all six ordered source tables through the opaque phase lineage, preserving raw duplicate/invalid-row facts. Authentication, unsafe observations and origin consumption, the current generic function domain, cleanup, authority and final constants remain fresh; hostile entry derives fresh source facts and rederives all function checks. Retained candidates also carry bounded pre-postprocessing per-body lowering products after successful whole SemanticGeneric admission: exact current typed HIR plus complete resolved callback/catalog inputs, actual first-local/count receipts and replay through SemanticContext; global preparation, source/unsafe authentication, application snapshot allocations, cleanup contracts and summaries remain fresh. No callbacks, queries or mutable catalogs escape. Query release prevents extracting completed products for new candidates; receiving-session seeds retain their bounded lifetime. Summary snapshots preserve SCC order and duplicate-ID overwrite semantics. Application ordinals with an existing exact memo can leave the always-visit set only after first snapshot publication; current template changes refresh them, and normalization-entering applications retain original ordered visits and budgets. Dense-ID shifts miss safely; stable payload rehydration and physical-process edited reuse remain unfinished.",
       "constructs": [
         "MirAdmission alone constructs MirBody and VerifiedCodegenReady"
       ]
@@ -978,9 +985,9 @@
         "projection",
         "mir"
       ],
-      "stateLifetime": "One target plan over admitted MIR. Layout/ABI/native-thread/runtime owners construct immutable physical facts; Codegen.fsi hides VerifiedCodegenUnit and Abi.admit checks complete replanning equality at the existing backend boundary. LinkPlan.fsi hides launch admission; host-resolved immutable paths/hashes are checked against current files before process launch. Raw LinkPlan is co-located with its same-named module/signature as required by F#; LinkPlanModel owns shared inputs and runtime package facts.",
+      "stateLifetime": "One target plan over admitted MIR. Layout/ABI/native-thread/runtime owners construct immutable physical facts; Codegen.fsi hides VerifiedCodegenUnit. Successful planning seals its product directly; Abi.admit retains complete replanning equality for raw inputs at the backend boundary. LinkPlan.fsi hides launch admission; plan creation may consume the host's typed captured toolchain observation, but host-resolved paths/hashes are freshly checked against current bytes before process launch. Raw LinkPlan is co-located with its same-named module/signature as required by F#; LinkPlanModel owns shared inputs and runtime package facts.",
       "constructs": [
-        "VerifiedCodegenUnit: Abi.admit in Codegen.fs; representation hidden by Codegen.fsi",
+        "VerifiedCodegenUnit: successful Abi planning or exact Abi.admit in Codegen.fs; representation hidden by Codegen.fsi",
         "VerifiedLinkPlan: LinkPlan.verify in LinkPlan.fs; representation hidden by LinkPlan.fsi"
       ]
     },
@@ -1020,7 +1027,7 @@
         "mir",
         "codegen"
       ],
-      "stateLifetime": "One admitted native module emission. Context/module/target-machine ownership stays in LlvmModule; functions and generated helpers own their builders and local/block/invoke state. Type/symbol/helper caches remain within the native context. Raw public Backend methods admit once; LlvmModule and LlvmLowering consume VerifiedCodegenUnit. LLVM translates planned physical data and charges actual cleanup emission work.",
+      "stateLifetime": "One admitted native module emission. Context/module/target-machine ownership stays in LlvmModule; functions and generated helpers own their builders and local/block/invoke state. Type/symbol/helper caches remain within the native context; size lookup uses the existing admitted layout index. Raw public Backend methods admit once; planner-sealed host products enter the same LlvmModule/LlvmLowering owner without replanning. Both native owners require VerifiedCodegenUnit. LLVM translates planned physical data and charges actual cleanup emission work.",
       "constructs": []
     },
     {
@@ -1036,11 +1043,13 @@
       "files": [
         "src/Buk.Compiler/ChildProcess.fs",
         "src/Buk.Compiler/ServiceModel.fs",
+        "src/Buk.Compiler/CompilerBuildIdentity.fs",
         "src/Buk.Compiler/MirSourceDiagnostics.fs",
         "src/Buk.Compiler/UserDataProtection.fs",
         "src/Buk.Compiler/FfiBindgen.fs",
         "src/Buk.Compiler/SemanticServices.fs",
         "src/Buk.Compiler/SemanticExplanations.fs",
+        "src/Buk.Compiler/CompilationDriver.fs",
         "src/Buk.Compiler/CompilerSession.fs",
         "src/Buk.Compiler/CanonicalFixes.fs",
         "src/Buk.Compiler/NumericPolicy.fs",
@@ -1073,7 +1082,7 @@
         "codegen",
         "llvm"
       ],
-      "stateLifetime": "CompilerSession/query lifetime or one package build; process signer/trust pair retain their current lifetimes. LibraryCompilationMemo retains verified library bytes and request-work traces for the process lifetime in a bounded LRU keyed by content; each build materializes its own staged copies. When the bukc host attaches it, LibraryArtifactStore persists those libraries per user across processes as single-file entries authenticated by the LibraryCacheKey HMAC key (DPAPI user scope on Windows, a user-only file on Linux; UserDataProtection owns DPAPI for it and FfiBindgen); a hit is re-signed with the process signer and re-admitted before use. ImportAdmission retains one admission outcome (an immutable admitted .bki image or its rejection) per admission identity for one CompilationWork, and hands each consumer of an admitted image its own handle. CompilationHost owns SDK/VS/compiler-runtime discovery and immutable native input observations; stack-probe discovery retains its process-lazy lifetime. NativeBuild revalidates link inputs immediately before launch.",
+      "stateLifetime": "CompilerSession/query lifetime or one package build; PackageCompilation constructs sessions with the same lazy prepared-import route for every package, and CompilationDriver owns their five admitted MIR transitions; process signer/trust pair retain their current lifetimes. LibraryCompilationMemo retains successful tagged package products and request-work traces in one process-bounded LRU; each build materializes fresh staged copies. Enabled CLI hosts attach LibraryArtifactStore, whose package-v2 entries authenticate library .bki or executable LLVM receipts plus object/work payloads with the existing per-user HMAC key (DPAPI on Windows, user-only file on Linux; UserDataProtection owns DPAPI for it and FfiBindgen). Library hits are re-signed and re-admitted. Exact executable hits require full immutable direct/transitive import-content identity and current authority brackets, replaying prior preparation work instead of preparing again; captured immutable inputs share one lazy ordinary semantic inspection under fresh accounting. Aggregate and default in-process hosts do not use persistent/root reuse. ImportAdmission retains request-local admission outcomes and gives each consumer its own handle. LibraryCompilationMemo additionally owns successful immutable admissions in an LRU bounded by its configured entry count and 128 MiB total input images; current work charges precede either lookup, current IDs/authorities/observations remain fresh, and diagnostic verification disables process reuse. Capsule outcomes retain only actual generic-section hashes under the admitted cohort. SourceFreeDependencies owns one replaceable successful wire closure per enabled library memo, guarded by ordered exact admissions, required keys, cohorts, catalog membership, authentication and both member demands. It retains immutable wire rows and an ordered load recipe, bounded independently by 128 MiB distinct input images, 32768 load entries and 1048576 output rows or HIR nodes. Every hit invokes the original current-consumer load APIs in order and reconstructs fresh generic authorities; current admission charges, declaration preparation and combined overlay precede lookup. Failed or over-cap closures publish nothing and preserve the preceding receipt. CompilationHost observes current SDK/VS/PATH inputs; stack-probe discovery keeps its process-lazy lifetime. One Windows local live-file identity/digest pin has an absolute one-second lease with idle expiry; unqualified files and explicit linker sessions hash freshly. NativeBuild independently rehashes link inputs immediately before launch.",
       "constructs": []
     }
   ],

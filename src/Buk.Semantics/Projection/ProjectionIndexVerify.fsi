@@ -9,7 +9,24 @@ namespace Buk.Semantics
 open Buk.Base
 
 module internal ProjectionIndexVerify =
-    val normalizeScalarConstantWithEvidence:
+    /// Completed public head comparisons, owned by one immutable admission; no admission authority.
+    type PublicConformanceComparisons
+
+    val createPublicConformanceComparisons:
+        TypeApplicationContract list -> ConformanceContract list -> PublicConformanceComparisons
+
+    val validBoundaryPlacePathsIndexed:
+        Map<StableKey, DeclarationContract> ->
+        Map<StableKey, TypeApplicationContract> ->
+        bool ->
+        ParameterContract list ->
+        BoundaryPlace list ->
+            bool
+
+    val normalizeScalarConstantWithEvidenceIndexed:
+        Map<StableKey, DeclarationContract> ->
+        Map<StableKey, TypeApplicationContract> ->
+        Map<StableKey, FixedArrayContract> ->
         ConstantEvaluationBudget ->
         (ContentHash -> Result<RelationSummary, BkiError>) ->
         DeclarationContract list ->
@@ -36,7 +53,12 @@ module internal ProjectionIndexVerify =
         ScalarConstantTermContract ->
             Result<ScalarConstantTermContract, BkiError>
 
-    val signatureSelectionEvidence:
+    val signatureSelectionEvidenceIndexed:
+        Map<StableKey, DeclarationContract> ->
+        Map<StableKey, TypeApplicationContract> ->
+        Map<StableKey, FixedArrayContract> ->
+        Map<StableKey, ScalarConstantTermContract> ->
+        Map<StableKey, StableKey> ->
         ConstantEvaluationBudget ->
         (ContentHash -> Result<RelationSummary, BkiError>) ->
         DeclarationContract list ->
@@ -114,6 +136,7 @@ module internal ProjectionIndexVerify =
         Map<StableKey, TypeApplicationContract> -> StableKey -> StableKey -> (StableKey * StableKey) list option
 
     val verifySemanticIndex:
+        PublicConformanceComparisons option ->
         StableKey ->
         (ContentHash -> Result<RelationSummary, BkiError>) ->
         (ContentHash -> bool) ->
@@ -125,3 +148,20 @@ module internal ProjectionIndexVerify =
         FixedArrayContract list ->
         ConformanceContract list ->
             Result<unit, BkiError>
+
+    val verifySemanticIndexIndexed:
+        Map<StableKey, DeclarationContract> ->
+        Map<StableKey, TypeApplicationContract> ->
+        Map<StableKey, FixedArrayContract> ->
+            (PublicConformanceComparisons option
+                -> StableKey
+                -> (ContentHash -> Result<RelationSummary, BkiError>)
+                -> (ContentHash -> bool)
+                -> (ContentHash -> bool)
+                -> Set<StableKey>
+                -> Set<StableKey>
+                -> DeclarationContract list
+                -> TypeApplicationContract list
+                -> FixedArrayContract list
+                -> ConformanceContract list
+                -> Result<unit, BkiError>)

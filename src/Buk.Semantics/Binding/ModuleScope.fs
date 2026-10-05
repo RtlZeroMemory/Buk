@@ -17,6 +17,8 @@
 // keyed by (module, name), with the using module taken from the package-space range of each use.
 // A name the using module does not bind still resolves to a representative declaration, so the
 // use is reported once at its own range as not visible, instead of cascading as unknown.
+// Each name table shares one persistent unbound view; modules override only the names their
+// declarations, imports or prelude claim. Synthesized uses retain the distinct raw first row.
 namespace Buk.Semantics
 
 open System.Collections.Generic
@@ -46,6 +48,7 @@ module internal ModuleScope =
               // each import resolved, when the binder was given it).
               PackageImports: Map<string, int> array
               DependencyImports: Map<string, ImportedName option> array
+              ClaimedNames: Set<string> array
               Imported: ImportedNames
               Reported: Dictionary<int * string, Diagnostic> }
 
@@ -151,6 +154,17 @@ module internal ModuleScope =
                     | Some imported -> Prelude imported
                     | None -> Unbound
 
+    let private selectUnbound scope name candidates =
+        let visible =
+            Map.tryFind name scope.Declared
+            |> Option.defaultValue []
+            |> List.filter (fun value -> value.Visibility <> PrivateVisibility)
+            |> List.map _.Module
+
+        candidates
+        |> List.tryFind (fun candidate -> visible |> List.contains candidate)
+        |> Option.orElse (List.tryHead candidates)
+
     // Among the member modules that declare `name` in one table (`candidates`, in source order),
     // the one a use in module `using` names. A name `using` does not bind at all is not visible
     // there; a candidate (a non-private one first) is returned so resolution proceeds and the
@@ -169,16 +183,7 @@ module internal ModuleScope =
                 None
         | FromDependency _
         | Prelude _ -> None
-        | Unbound ->
-            let visible =
-                Map.tryFind name scope.Declared
-                |> Option.defaultValue []
-                |> List.filter (fun value -> value.Visibility <> PrivateVisibility)
-                |> List.map _.Module
-
-            candidates
-            |> List.tryFind (fun candidate -> visible |> List.contains candidate)
-            |> Option.orElse (List.tryHead candidates)
+        | Unbound -> selectUnbound scope name candidates
 
     /// Builds the per-module view of one name table from its entries (name, declaration range,
     /// value), each belonging to the member module that contains its range.
@@ -194,13 +199,32 @@ module internal ModuleScope =
                 name, values |> Seq.map snd |> Seq.distinctBy fst |> Seq.toList)
             |> Seq.toList
 
+        let byName = Map.ofList grouped
+
+        let unbound =
+            grouped
+            |> List.choose (fun (name, values) ->
+                selectUnbound scope name (values |> List.map fst)
+                |> Option.map (fun index -> name, values |> List.find (fst >> (=) index) |> snd))
+            |> Map.ofList
+
+        // All unclaimed names have the same representative in every module.
+        // Persistent updates preserve that shared base instead of rebuilding the
+        // whole catalog per module. Every kind claims its name: a wrong-kind own
+        // declaration or unresolved import must remove the representative.
         let perModule =
-            Array.init scope.Modules.Length (fun using ->
-                grouped
-                |> List.choose (fun (name, values) ->
-                    select scope using name (values |> List.map fst)
-                    |> Option.map (fun index -> name, values |> List.find (fst >> (=) index) |> snd))
-                |> Map.ofList)
+            scope.ClaimedNames
+            |> Array.mapi (fun using names ->
+                names
+                |> Set.fold
+                    (fun table name ->
+                        match Map.tryFind name byName with
+                        | None -> table
+                        | Some values ->
+                            match select scope using name (values |> List.map fst) with
+                            | Some index -> Map.add name (values |> List.find (fst >> (=) index) |> snd) table
+                            | None -> Map.remove name table)
+                    unbound)
 
         { PerModule = perModule
           Fallback = grouped |> List.map (fun (name, values) -> name, snd values.Head) |> Map.ofList }
@@ -274,6 +298,28 @@ module internal ModuleScope =
             match indexAt scope.Modules range.Start with
             | Some index -> table.PerModule[index]
             | None -> table.Fallback
+
+    // Prepare after all imports finish. Traverse declarations once across every
+    // kind; each module then retains only its actual claims plus the shared prelude.
+    let private claimedNames
+        (declared: Map<string, Declared list>)
+        (packages: Map<string, int> array)
+        (dependencies: Map<string, ImportedName option> array)
+        (imported: ImportedNames)
+        =
+        let prelude = imported.Prelude |> Map.keys |> Set.ofSeq
+
+        let names =
+            Array.init packages.Length (fun index ->
+                Seq.append (Map.keys packages[index]) (Map.keys dependencies[index])
+                |> Set.ofSeq
+                |> Set.union prelude)
+
+        for KeyValue(name, values) in declared do
+            for value in values do
+                names[value.Module] <- Set.add name names[value.Module]
+
+        names
 
     /// Builds the scope and reports module-graph problems: duplicate module names, invalid
     /// intra-package imports and names bound twice in one module (SEM370).
@@ -466,6 +512,7 @@ module internal ModuleScope =
           Declared = declared
           PackageImports = packageImports
           DependencyImports = dependencyImports
+          ClaimedNames = claimedNames declared packageImports dependencyImports imported
           Imported = imported
           Reported = Dictionary() },
         problems |> Seq.toList

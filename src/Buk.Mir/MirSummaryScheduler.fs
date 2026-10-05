@@ -118,6 +118,7 @@ module internal MirSummaryScheduler =
           // The EL1 classifier and the structural substitution of P3c.
           Classifier: BorrowClassifier
           Substitute: Map<TypeId, TypeId> -> TypeId -> TypeId
+          SubstitutionConstantRequests: unit -> int64
           // The templates: one whose result depends on its type arguments leaves it
           // undescribed, and each application completes it (P3c).
           Templates: Set<FunctionId>
@@ -170,6 +171,39 @@ module internal MirSummaryScheduler =
         let catalog =
             MirRelationInference.catalogWithWork ignore builtins typeDefinitions fixedArrays
 
+        let substitute, substitution =
+            MirMaterialization.structuralTypeSubstitutionCatalogWithWork ignore builtins constantFailures body
+
+        let mutable latestBoundary: (Map<FunctionId, MirFunction> * MirConformance list * BorrowBoundaryFacts) option =
+            None
+
+        let structureFor = MirFacts.functionStructures ()
+
+        let boundary functions conformances =
+            match latestBoundary with
+            | Some(previousFunctions, previousConformances, facts) when
+                obj.ReferenceEquals(previousFunctions, functions)
+                && obj.ReferenceEquals(previousConformances, conformances)
+                ->
+                facts
+            | _ ->
+                let facts =
+                    { Calls =
+                        { FunctionAt = BorrowModel.functionLookup (fun _ _ -> ()) functions
+                          Imports = imports
+                          InterfaceMethods = interfaceMethods
+                          Definitions = typeDefinitions
+                          CallableRelations = callableRelations }
+                      StructureFor = structureFor
+                      Constructors = constructors
+                      TypeApplications = typeApplications
+                      FixedArrays = fixedArrays
+                      Conformances = conformanceIndex conformances
+                      CallReadings = BorrowModel.callReadings () }
+
+                latestBoundary <- Some(functions, conformances, facts)
+                facts
+
         { Builtins = builtins
           TypeDefinitions = typeDefinitions
           FixedArrays = fixedArrays
@@ -181,20 +215,10 @@ module internal MirSummaryScheduler =
             |> Set.add builtins.StringView
           Classifier =
             MirParameterPassing.borrowClassifier builtins.StringView parameters.Contains typeDefinitions fixedArrays
-          Substitute = MirMaterialization.structuralTypeSubstitutionWithWork ignore builtins constantFailures body
+          Substitute = substitute
+          SubstitutionConstantRequests = fun () -> substitution.ConstantNormalizationRequests
           Templates = body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList
-          Boundary =
-            fun functions conformances ->
-                { Calls =
-                    { Functions = functions
-                      Imports = imports
-                      InterfaceMethods = interfaceMethods
-                      Definitions = typeDefinitions
-                      CallableRelations = callableRelations }
-                  Constructors = constructors
-                  TypeApplications = typeApplications
-                  FixedArrays = fixedArrays
-                  Conformances = conformances } }
+          Boundary = boundary }
 
     // A body's result needs a relation contract when it can carry a borrow or its
     // allocation backing depends on an input, and some path returns it.
@@ -1170,7 +1194,8 @@ module internal MirSummaryScheduler =
     /// SemanticGeneric body-bearing function's and template's relation and access contracts.
     type internal ProducedContracts =
         { Body: UncheckedMir
-          States: Map<FunctionId, MirContractStates> }
+          States: Map<FunctionId, MirContractStates>
+          Counts: (string * int64) list }
 
     /// P3, P3b and P3c (compiler/borrow-solver.md, "Summary production on MIR: the phase
     /// schedule"). Every local body and template whose relations its source does not
@@ -1246,6 +1271,7 @@ module internal MirSummaryScheduler =
             |> Map.ofList
 
         let mutable conformances = body.Conformances
+        let hasForwardedConformances = body.Conformances |> List.exists forwarded
         let states = Dictionary<FunctionId, ContractState>()
 
         for id in stated do
@@ -1253,18 +1279,62 @@ module internal MirSummaryScheduler =
 
         // An application reads its template's current contract (P3c); one that does not
         // match its template keeps its own, which the export check then rejects.
+        // The application, signature, constraints and type catalog are fixed for this
+        // production. Cache only calculations that never entered constant
+        // normalization, including failed or zero-charge attempts. Other calls retain
+        // their original budget and normalization work. The non-normalizing path
+        // reads fixed catalogs; missing-array failures are private and discarded.
+        let constantFreeCatalog =
+            body.ConstantArguments.IsEmpty
+            && (body.FixedArrays
+                |> List.forall (fun array ->
+                    match array.Length with
+                    | KnownExtent _ -> true
+                    | DependentExtent _ -> false))
+            && (body.Types
+                |> List.forall (fun definition ->
+                    match definition.Kind with
+                    | MirSmallList(_, _, DependentExtent _) -> false
+                    | _ -> true))
+
+        // Keep the latest result per application object, not ID: malformed duplicate
+        // IDs must retain functionsNow's existing list overwrite order.
+        let applicationContracts =
+            Dictionary<MirFunctionApplication, RelationDescriptor * RelationDescriptor>(HashIdentity.Reference)
+
+        let mutable applicationEvaluations = 0L
+        let mutable applicationElisions = 0L
+
         let applicationContract (application: MirFunctionApplication) =
+            applicationEvaluations <- applicationEvaluations + 1L
+
             match Map.tryFind application.TemplateFunctionId templates with
             | Some template ->
-                let template =
-                    { template with
-                        Function = Map.find application.TemplateFunctionId current }
+                let function' = Map.find application.TemplateFunctionId current
 
-                applicationRelations program.Classifier program.TypeDefinitions program.Substitute template application
-                |> Result.defaultValue application.Relations
+                match applicationContracts.TryGetValue application with
+                | true, (previous, relations) when previous = function'.Relations -> relations
+                | _ ->
+                    let constantRequests = program.SubstitutionConstantRequests()
+
+                    let relations =
+                        applicationRelations
+                            program.Classifier
+                            program.TypeDefinitions
+                            program.Substitute
+                            { template with Function = function' }
+                            application
+                        |> Result.defaultValue application.Relations
+
+                    if constantRequests = program.SubstitutionConstantRequests() then
+                        applicationContracts[application] <- function'.Relations, relations
+                    else
+                        applicationContracts.Remove application |> ignore
+
+                    relations
             | None -> application.Relations
 
-        let functionsNow () =
+        let rebuildFunctions () =
             body.FunctionApplications
             |> List.fold
                 (fun functions application ->
@@ -1277,30 +1347,147 @@ module internal MirSummaryScheduler =
                     | None -> functions)
                 current
 
+        // Disjoint rows retain their current snapshot nodes. A budget-sensitive
+        // catalog revisits every application without an existing exact memo, plus
+        // changed templates, in original ordinal order. Only a call that would
+        // already return from applicationContracts before any substitution or
+        // normalization entry can be elided. Its first publication always runs.
+        // Constant-free catalogs preserve their existing changed-member order;
+        // malformed collisions preserve the original complete fold.
+        let applicationIds = body.FunctionApplications |> List.map _.FunctionId
+
+        let incrementalFunctions =
+            owned.Length = ownedIds.Count
+            && applicationIds.Length = (Set.ofList applicationIds).Count
+            && (applicationIds |> List.forall (ownedIds.Contains >> not))
+
+        let applications = body.FunctionApplications |> List.toArray
+
+        let applicationsByTemplate =
+            body.FunctionApplications
+            |> List.indexed
+            |> List.groupBy (snd >> _.TemplateFunctionId)
+            |> List.map (fun (id, rows) -> id, rows |> List.map fst)
+            |> Map.ofList
+
+        let nonReusableApplications = SortedSet<int>(seq { 0 .. applications.Length - 1 })
+
+        let changedFunctions = HashSet<FunctionId>(ownedIds)
+        let mutable functionSnapshot = current
+
+        let setCurrent id function' =
+            current <- Map.add id function' current
+            changedFunctions.Add id |> ignore
+
+        let functionsNow () =
+            if not incrementalFunctions then
+                rebuildFunctions ()
+            else
+                for id in changedFunctions do
+                    let template = Map.find id current
+                    functionSnapshot <- Map.add id template functionSnapshot
+
+                let visits =
+                    if constantFreeCatalog then
+                        changedFunctions
+                        |> Seq.collect (fun id -> Map.tryFind id applicationsByTemplate |> Option.defaultValue [])
+                        |> Seq.toArray
+                    else
+                        let pending = SortedSet<int>(nonReusableApplications)
+
+                        for id in changedFunctions do
+                            for index in Map.tryFind id applicationsByTemplate |> Option.defaultValue [] do
+                                pending.Add index |> ignore
+
+                        pending |> Seq.toArray
+
+                applicationElisions <- applicationElisions + int64 (applications.Length - visits.Length)
+
+                for index in visits do
+                    let application = applications[index]
+
+                    match Map.tryFind application.TemplateFunctionId current with
+                    | Some template ->
+                        let relations = applicationContract application
+
+                        if
+                            Map.tryFind application.FunctionId functionSnapshot
+                            |> Option.exists (fun previous -> previous.Relations = relations)
+                        then
+                            ()
+                        else
+                            functionSnapshot <-
+                                Map.add
+                                    application.FunctionId
+                                    (applicationMember template application relations)
+                                    functionSnapshot
+
+                        // The application snapshot is current before its ordinal may
+                        // leave the always-visit set. A later template update puts it
+                        // back in the scheduled union, even after bottom or ceiling.
+                        match applicationContracts.TryGetValue application with
+                        | true, (previous, _) when previous = template.Relations ->
+                            nonReusableApplications.Remove index |> ignore
+                        | _ -> nonReusableApplications.Add index |> ignore
+                    | None -> ()
+
+                changedFunctions.Clear()
+                functionSnapshot
+
         let finalized = HashSet<FunctionId>()
 
+        // Slot contracts read only interfaces, application-template identities and
+        // conformance relations. A pass freezes this map just as it freezes functions.
+        let mutable lastSlots = None
+
+        let slotsNow () =
+            match lastSlots with
+            | Some(previous, slots) when obj.ReferenceEquals(previous, conformances) -> slots
+            | _ ->
+                let slots = slotContracts interfaces applicationTemplates conformances
+                lastSlots <- Some(conformances, slots)
+                slots
+
         let deriveReadyConformances () =
-            let functions = functionsNow ()
+            // The former visit also charged constant normalization when no row
+            // forwarded a contract. Retain that schedule for budget-sensitive catalogs.
+            if not hasForwardedConformances && not constantFreeCatalog then
+                functionsNow () |> ignore
 
-            let forwards (member': MirFunction) =
-                forwardedContract program (callReading program functions conformances member') member' = Some
-                    member'.Relations
+            if hasForwardedConformances then
+                let functions = functionsNow ()
 
-            conformances <-
-                conformances
-                |> List.map (fun conformance ->
-                    if
-                        forwarded conformance
-                        && conformance.MethodBindings
-                           |> List.forall (fun binding ->
-                               let target = memberOf binding.Target
-                               not (ownedIds.Contains target) || finalized.Contains target)
-                    then
-                        { conformance with
-                            AssociatedRelations =
-                                associatedRelations program.Classifier interfaces functions forwards conformance }
-                    else
-                        conformance)
+                let forwards (member': MirFunction) =
+                    forwardedContract program (callReading program functions conformances member') member' = Some
+                        member'.Relations
+
+                let mutable changed = false
+
+                let derived =
+                    conformances
+                    |> List.map (fun conformance ->
+                        if
+                            forwarded conformance
+                            && conformance.MethodBindings
+                               |> List.forall (fun binding ->
+                                   let target = memberOf binding.Target
+                                   not (ownedIds.Contains target) || finalized.Contains target)
+                        then
+                            let relations =
+                                associatedRelations program.Classifier interfaces functions forwards conformance
+
+                            if relations <> conformance.AssociatedRelations then
+                                changed <- true
+
+                                { conformance with
+                                    AssociatedRelations = relations }
+                            else
+                                conformance
+                        else
+                            conformance)
+
+                if changed then
+                    conformances <- derived
 
         for members in components (owned |> List.map _.FunctionId) (fun id -> Map.find id successors) do
             let inferred = members |> List.filter (stated.Contains >> not)
@@ -1313,12 +1500,10 @@ module internal MirSummaryScheduler =
             for id in inferred do
                 let function' = Map.find id current
 
-                current <-
-                    Map.add
-                        id
-                        { function' with
-                            Relations = bottom program function' }
-                        current
+                setCurrent
+                    id
+                    { function' with
+                        Relations = bottom program function' }
 
             let mutable changed = not inferred.IsEmpty
             let mutable passes = 0
@@ -1327,14 +1512,14 @@ module internal MirSummaryScheduler =
                 changed <- false
                 passes <- passes + 1
                 let functions = functionsNow ()
-                let slots = slotContracts interfaces applicationTemplates conformances
+                let slots = slotsNow ()
 
                 for id in inferred do
                     let function' = Map.find id current
 
                     match inferContract program slots functions conformances function' with
                     | Some relations when relations <> function'.Relations ->
-                        current <- Map.add id { function' with Relations = relations } current
+                        setCurrent id { function' with Relations = relations }
                         changed <- true
                     | _ -> ()
 
@@ -1344,12 +1529,12 @@ module internal MirSummaryScheduler =
 
                     match ceiling program function' with
                     | Ok relations ->
-                        current <- Map.add id { function' with Relations = relations } current
+                        setCurrent id { function' with Relations = relations }
                         states[id] <- Explicit
                     | Error _ -> states[id] <- Unavailable
             else
                 let functions = functionsNow ()
-                let slots = slotContracts interfaces applicationTemplates conformances
+                let slots = slotsNow ()
 
                 for id in inferred do
                     let function' = Map.find id current
@@ -1407,7 +1592,10 @@ module internal MirSummaryScheduler =
                 pair.Key,
                 { RelationState = pair.Value
                   AccessState = if stated.Contains pair.Key then Explicit else Verified })
-            |> Map.ofSeq }
+            |> Map.ofSeq
+          Counts =
+            [ "summary-application-calls", applicationEvaluations
+              "summary-application-elisions", applicationElisions ] }
 
     /// P3, P3b and P3c with the schedule's pass budget: a component whose members name
     /// `places` boundary places in all (latticePaths) may iterate places x places + 1

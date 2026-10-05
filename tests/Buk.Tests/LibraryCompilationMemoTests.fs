@@ -100,7 +100,7 @@ module private LibraryMemoFixture =
     let buildWith memo refreshLock manifestPath output =
         NativeBuild.buildWithSessionMeasured
             memo
-            (CompilationHost.createSessionWithPolicyMeasured
+            (PackageCompilation.createSessionWithPolicyMeasured
                 CancellationToken.None
                 QueryLimits.defaults
                 manifestPath
@@ -165,12 +165,32 @@ type LibraryCompilationMemoTests() =
         let manifest = LibraryMemoFixture.manifest root
         let memo = LibraryCompilationMemo.create 8
 
+        let session, linker =
+            PackageCompilation.createSessionWithPolicyMeasured CancellationToken.None QueryLimits.defaults manifest true
+            |> Helpers.get
+
         let cold, coldQueries =
-            LibraryMemoFixture.build memo manifest (Path.Combine(root, "cold"))
+            NativeBuild.buildWithSessionMeasured memo (Ok(session, linker)) true (Path.Combine(root, "cold")) true
+            |> Helpers.get
 
         Assert.Equal(2L, LibraryMemoFixture.misses coldQueries)
         Assert.Equal(0L, LibraryMemoFixture.hits coldQueries)
         Assert.Equal(2, LibraryCompilationMemo.count memo)
+
+        // Native root preparation must publish to the supplied memo. Probe with
+        // fresh consumers from that scope; a process-global wire owner would miss.
+        let importQueries = QueryExecutor(QueryLimits.defaults, measure = true)
+
+        PackageCompilation.consumerImports
+            memo
+            CancellationToken.None
+            QueryLimits.defaults
+            importQueries
+            session.Snapshot
+        |> Helpers.get
+        |> ignore
+
+        Assert.Equal(1L, LibraryMemoFixture.calls importQueries "import-wire-hit")
 
         let warm, warmQueries =
             LibraryMemoFixture.build memo manifest (Path.Combine(root, "warm"))
@@ -182,6 +202,7 @@ type LibraryCompilationMemoTests() =
             LibraryMemoFixture.build (LibraryCompilationMemo.create 0) manifest (Path.Combine(root, "unmemoized"))
 
         Assert.Equal(2L, LibraryMemoFixture.calls unmemoizedQueries "library-cache-disabled")
+        Assert.Equal(0L, LibraryMemoFixture.calls unmemoizedQueries "import-wire-hit")
 
         Assert.Equal(
             0L,
@@ -441,9 +462,21 @@ type LibraryCompilationMemoTests() =
         Assert.Equal(1L, LibraryMemoFixture.hits warmQueries)
         Assert.Equal(1, LibraryCompilationMemo.count memo)
 
-        // Editing the root stales its grant. The key's authority scope changes with it, so the
-        // retained granted library is not served and the gap is reported again.
-        File.AppendAllText(Path.Combine(root, "app", "src", "main.buk"), "\n")
+        // Ordinary application edits preserve the grant and unchanged dependency entry,
+        // while full root source identity still forces the edited executable to compile.
+        let appSource = Path.Combine(root, "app", "src", "main.buk")
+        File.WriteAllText(appSource, File.ReadAllText(appSource).Replace("return 42;", "return 43;"))
+
+        let edited, editedQueries =
+            LibraryMemoFixture.build memo manifest (Path.Combine(root, "edited"))
+
+        Assert.Equal(43, Helpers.run edited.ExecutablePath)
+        Assert.Equal(1L, LibraryMemoFixture.hits editedQueries)
+        Assert.Equal(1, LibraryCompilationMemo.count memo)
+
+        // A requesting package's private bytes remain bound, so retained products cannot
+        // hide that stale authority even when no public contract changed.
+        File.AppendAllText(librarySource, "\n// requesting source changed")
 
         Assert.Contains(
             missingAuthority "stale",
@@ -462,7 +495,13 @@ type LibraryCompilationMemoTests() =
         let defaults = LibraryMemoFixture.work QueryLimits.defaults
 
         let key root work snapshot =
-            LibraryCompilationMemo.key root work snapshot []
+            LibraryCompilationMemo.key
+                root
+                work
+                snapshot
+                (FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits root
+                 |> Helpers.get)
+                []
             |> LibraryCompilationMemo.keyValue
 
         let baseline = key app defaults library
@@ -523,7 +562,13 @@ type LibraryCompilationMemoTests() =
                 LibraryCompilationMemo.obtain
                     memo
                     request
-                    (LibraryCompilationMemo.key root work snapshot [])
+                    (LibraryCompilationMemo.key
+                        root
+                        work
+                        snapshot
+                        (FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits root
+                         |> Helpers.get)
+                        [])
                     LibraryMemoFixture.noStore
                     (fun () ->
                         compilations <- compilations + 1
@@ -572,7 +617,13 @@ type LibraryCompilationMemoTests() =
         let memo = LibraryCompilationMemo.create 4
 
         let key =
-            LibraryCompilationMemo.key app (LibraryMemoFixture.work QueryLimits.defaults) library []
+            LibraryCompilationMemo.key
+                app
+                (LibraryMemoFixture.work QueryLimits.defaults)
+                library
+                (FfiBindgen.captureAuthorities CancellationToken.None QueryLimits.defaults app
+                 |> Helpers.get)
+                []
 
         use compiling = new ManualResetEventSlim(false)
         use finish = new ManualResetEventSlim(false)
@@ -639,7 +690,14 @@ type LibraryCompilationMemoTests() =
             { QueryLimits.defaults with
                 MaxInferenceWork = 15 }
 
-        let key = LibraryCompilationMemo.key app (LibraryMemoFixture.work limits) library []
+        let key =
+            LibraryCompilationMemo.key
+                app
+                (LibraryMemoFixture.work limits)
+                library
+                (FfiBindgen.captureAuthorities CancellationToken.None limits app |> Helpers.get)
+                []
+
         let memo = LibraryCompilationMemo.create 4
         let mutable compilations = 0
 

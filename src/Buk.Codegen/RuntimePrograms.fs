@@ -171,6 +171,15 @@ module internal RuntimePrograms =
                 Operations = []
                 Terminator = Trap } ] }
 
+    // These fixed immutable programs have the same lifetime as their ABI text.
+    // Keep the exact existing representation; blocks are demanded only for async functions.
+    let enqueueText = lazy (string enqueueProgram)
+    let allocateFrameText = lazy (string allocateFrameProgram)
+    let releaseFrameText = lazy (string releaseFrameProgram)
+    let enqueueBlocksText = lazy (string enqueueProgram.ProgramBlocks)
+    let allocateFrameBlocksText = lazy (string allocateFrameProgram.ProgramBlocks)
+    let releaseFrameBlocksText = lazy (string releaseFrameProgram.ProgramBlocks)
+
     let runtimeHostProgram
         (allocation: RuntimeAllocationPlan)
         (completion: AsyncCompletionPlan)

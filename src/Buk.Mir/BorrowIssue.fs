@@ -94,14 +94,7 @@ module internal BorrowIssue =
                 @ (captures
                    |> List.collect (fun (_, capture) ->
                        match capture.Kind with
-                       | MirPass(_, Take, false, _, passed) when
-                           isDispositionCopyTypeUnder
-                               context.Builtins
-                               origins.Boundary.Calls.Definitions
-                               origins.Boundary.FixedArrays
-                               context.CopyBound
-                               passed.Type
-                           ->
+                       | MirPass(_, Take, false, _, passed) when context.Copy.Bound passed.Type ->
                            match place [] passed with
                            | Some source -> [ Some value, SnapshotPlace source ]
                            | None -> walk results passed
@@ -340,7 +333,7 @@ module internal BorrowIssue =
     let private storedBorrowValues (context: LoanIssueContext) point (root: MirValue) =
         let recovery = context.Recovery
         let resolvedCall = resolvedCall context.Origins
-        let graphFor = graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs
+        let graphFor = graphFor recovery.Boundary recovery.Graphs
 
         let borrowingCall value =
             resolvedCall value |> Option.exists borrowsResult
@@ -1482,8 +1475,7 @@ module internal BorrowIssue =
     let private scratchAllocatorOwners (context: LoanIssueContext) (at: PointId) (value: MirValue) =
         let recovery = context.Recovery
 
-        let graph =
-            graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs recovery.Function
+        let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
 
         let scratchOwners =
             recovery.Function.Blocks
@@ -1714,8 +1706,7 @@ module internal BorrowIssue =
             let recovery = context.Recovery
             let origins = context.Origins
 
-            let graph =
-                graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs recovery.Function
+            let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
 
             let scratchCall value =
                 resolvedCall origins value
@@ -1841,7 +1832,7 @@ module internal BorrowIssue =
     let private issueCallbackStoredViews (context: LoanIssueContext) pointId afterPoint =
         let recovery = context.Recovery
         let resolvedCall = resolvedCall context.Origins
-        let graphFor = graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs
+        let graphFor = graphFor recovery.Boundary recovery.Graphs
 
         let borrowingCall value =
             resolvedCall value |> Option.exists borrowsResult
@@ -2014,7 +2005,6 @@ module internal BorrowIssue =
         =
         let builtins = recovery.Builtins
         let typeDefinitions = recovery.Boundary.Calls.Definitions
-        let fixedArrays = recovery.Boundary.FixedArrays
 
         let canCarryBorrow _ typeId =
             typeId = builtins.StringView || recovery.BorrowTypes.Contains typeId
@@ -2026,8 +2016,7 @@ module internal BorrowIssue =
             | MirPass(_, _, _, _, nested)
             | MirTransfer(_, _, nested) -> detachedScalar nested
             | MirUnary(MirViewRead, _) when
-                isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays CopyBounds.concrete value.Type
-                && not (canCarryBorrow Set.empty value.Type)
+                recovery.Copy.Concrete value.Type && not (canCarryBorrow Set.empty value.Type)
                 ->
                 true
             | MirBinary _ when not (canCarryBorrow Set.empty value.Type) -> true

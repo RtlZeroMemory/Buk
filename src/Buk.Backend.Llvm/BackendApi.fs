@@ -1,7 +1,7 @@
 // What this file is:
 // Backend is the public raw-plan adapter to native LLVM emission.
 // What it does:
-// Admits each supplied plan once before invoking the token-only native owner.
+// Admits raw supplied plans once; planner-sealed products enter the same token-only native owner.
 // Why and how:
 // All rendering and object routes share this boundary. Failed exact-plan
 // admission preserves LLVM001 and allocates no native context or module.
@@ -11,6 +11,15 @@ open Buk.Codegen
 
 [<RequireQualifiedAccess>]
 module Backend =
+    let renderVerified = LlvmModule.render
+    let emitVerifiedObject = LlvmModule.emitObject
+
+    let emitVerifiedObjectWithAsyncAbiAnchors required =
+        LlvmModule.emitObjectWithAsyncAbiAnchors required
+
+    let emitVerifiedLibraryObjectWithAsyncAbiAnchors symbols provided required =
+        LlvmModule.emitLibraryObjectWithAsyncAbiAnchors symbols provided required
+
     let private withVerified action (unit: CodegenUnit) =
         match Abi.admit unit with
         | Some verified -> action verified

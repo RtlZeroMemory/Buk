@@ -3,8 +3,8 @@
 // What it does:
 // Drives ImportAdmission directly over fixture bundles (sharing, per-consumer handles, byte flips after
 // admission, forged and wrongly addressed bundles, concurrent consumers, distinct charging) and checks
-// the session owners end to end: a numeric-policy session charges exactly its distinct bundles, and a
-// shared session never lends one root's authority to another.
+// the request/process boundary (exact identity, independent observations and budgets, bounded LRU,
+// hostile lazy sections and concurrency). Numeric-policy and native roots retain current authority.
 // Why and how:
 // Each test owns its session, files and memo, so results do not depend on other tests that share the
 // process-wide memo. Bundle sizes for the numeric-policy expectation come from an independent
@@ -19,6 +19,7 @@ open Buk.Base
 open Buk.Compiler
 open Buk.Project
 open Buk.Semantics
+open Microsoft.FSharp.Reflection
 open Xunit
 
 module private ImportAdmissionFixture =
@@ -45,6 +46,14 @@ module private ImportAdmissionFixture =
 
     let hits queries = calls queries "import-admission-hit"
     let misses queries = calls queries "import-admission-miss"
+
+    let sharedHits queries =
+        calls queries "import-admission-shared-hit"
+
+    let session cache =
+        let session = ImportAdmission.create ()
+        ImportAdmission.attachCache session (Some cache)
+        session
 
     let copy (path: string) name =
         let target = Path.Combine(Path.GetDirectoryName path, name)
@@ -116,8 +125,1069 @@ trusted = {{ path = \"../trusted\" }}
         write root $"{name}/src/main.buk" source
         Path.Combine(root, name, "buk.toml")
 
+    let wireMemo () =
+        SourceFreeDependencies.createWireMemo 134217728L 32768 1048576
+
+    let dependency context bundle =
+        SourceFreeDependencies.rehydrateSourceFreeDependency context ProjectionFixture.cohort bundle
+
+    let freshDependency context admitted =
+        dependency context (Projection.consume admitted)
+
+    let wire demand memo dependencies =
+        let queries = queries ()
+
+        let result =
+            SourceFreeDependencies.prepareWireCompilation memo queries demand dependencies
+
+        result, calls queries "import-wire-hit"
+
+    let demand = ImportedNameSelection.empty.MemberDemand
+
+    let wireFacts (compilation: SourceFreeCompilation) =
+        { compilation with
+            GenericAuthorities = [] }
+
+    // Hostile cache-input fixtures keep the production representation private.
+    // Reflection changes only named fields of the actual owner's dependency.
+    let dependencyField name (dependency: SourceFreeDependency) : 'field =
+        FSharpType.GetRecordFields(typeof<SourceFreeDependency>, true)
+        |> Array.find (fun field -> field.Name = name)
+        |> fun field -> field.GetValue dependency |> unbox<'field>
+
+    let dependencyWith changes (dependency: SourceFreeDependency) =
+        let fields = FSharpType.GetRecordFields(typeof<SourceFreeDependency>, true)
+        let values = FSharpValue.GetRecordFields(dependency, true)
+
+        for name, value in changes do
+            let index = fields |> Array.findIndex (fun field -> field.Name = name)
+            values[index] <- value
+
+        FSharpValue.MakeRecord(typeof<SourceFreeDependency>, values, true)
+        |> unbox<SourceFreeDependency>
+
+    let dependencyBundle dependency : VerifiedBundle = dependencyField "Bundle" dependency
+    let dependencyCatalog dependency : ImportedDeclarationCatalog = dependencyField "Catalog" dependency
+
 [<Trait("Slice", "projection")>]
 type ImportAdmissionTests() =
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Query")>]
+    member _.``stable wire receipts replay current loads and authorities across new consumer IDs``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let bundle =
+                ImportAdmissionFixture.admit (ImportAdmission.create ()) (ImportAdmissionFixture.queries ()) path
+                |> Helpers.get
+
+            let admitted = Projection.admission bundle
+            let memo = ImportAdmissionFixture.wireMemo ()
+            let required = [ ProjectionFixture.map; ProjectionFixture.cell ]
+
+            let run memo context =
+                let dependency = ImportAdmissionFixture.freshDependency context admitted
+
+                let result, hits =
+                    ImportAdmissionFixture.wire ImportAdmissionFixture.demand memo [ required, dependency ]
+
+                dependency, Helpers.get result, hits
+
+            let first, cold, coldHits = run (Some memo) (Helpers.semanticContext ())
+
+            let _, advanced =
+                SemanticContext.addType (ImportedTypeCatalog.context (ImportAdmissionFixture.dependencyCatalog first))
+
+            let fresh, expected, disabledHits = run None advanced
+            let current, reused, reusedHits = run (Some memo) advanced
+            Assert.Equal(0L, coldHits)
+            Assert.Equal(0L, disabledHits)
+            Assert.Equal(1L, reusedHits)
+            Assert.Equal(ImportAdmissionFixture.wireFacts expected, ImportAdmissionFixture.wireFacts reused)
+            Assert.Equal<string list>(Service.dependencyLoadedSections fresh, Service.dependencyLoadedSections current)
+
+            Assert.Equal<GenericCapsule list>(
+                expected.GenericAuthorities |> List.map Projection.capsuleFacts,
+                reused.GenericAuthorities |> List.map Projection.capsuleFacts
+            )
+
+            Assert.NotEmpty(reused.GenericAuthorities)
+            Assert.NotSame(cold.GenericAuthorities.Head, reused.GenericAuthorities.Head)
+            let untouched = ImportAdmissionFixture.freshDependency advanced admitted
+            let initial = Service.dependencyLoadedSections untouched
+            Assert.NotEqual<string list>(initial, Service.dependencyLoadedSections current)
+            Assert.Equal<string list>(initial, Service.dependencyLoadedSections untouched)
+
+            let contracts (compilation: SourceFreeCompilation) : ImportedContractSet =
+                { Contracts = compilation.Contracts
+                  TypeApplications = compilation.TypeApplications
+                  FixedArrays = compilation.FixedArrays
+                  Conformances = compilation.Conformances
+                  Relations = compilation.Relations
+                  Generics = compilation.Generics
+                  GenericAuthorities = compilation.GenericAuthorities
+                  CanonicalDisjointFunctionKeys = Set.empty
+                  Names = ImportedNameSelection.empty }
+
+            let typeId dependency compilation =
+                ImportedTypeCatalog.prepare
+                    [ ImportAdmissionFixture.dependencyCatalog dependency ]
+                    (contracts compilation)
+                    Set.empty
+                |> ImportedTypeCatalog.tryType ProjectionFixture.cell
+                |> Option.get
+
+            Assert.NotEqual(typeId first cold, typeId current reused)
+            Assert.Equal(typeId fresh expected, typeId current reused))
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Query")>]
+    member _.``wire receipt keys cover ordered demands membership authority cohort and admission``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let first =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+                |> Helpers.get
+
+            let admitted = Projection.admission (ImportAdmissionFixture.dependencyBundle first)
+
+            let fresh () =
+                ImportAdmissionFixture.freshDependency (Helpers.semanticContext ()) admitted
+
+            let required = [ ProjectionFixture.map; ProjectionFixture.cell ]
+
+            let verifyChange demand required change =
+                let memo = ImportAdmissionFixture.wireMemo ()
+                let seed = fresh ()
+
+                ImportAdmissionFixture.wire
+                    ImportAdmissionFixture.demand
+                    (Some memo)
+                    [ [ ProjectionFixture.map; ProjectionFixture.cell ], seed ]
+                |> fst
+                |> Helpers.get
+                |> ignore
+
+                let expected =
+                    ImportAdmissionFixture.wire demand None [ required, change (fresh ()) ] |> fst
+
+                let actual, hits =
+                    ImportAdmissionFixture.wire demand (Some memo) [ required, change (fresh ()) ]
+
+                Assert.Equal(0L, hits)
+
+                Assert.Equal(
+                    expected |> Result.map ImportAdmissionFixture.wireFacts,
+                    actual |> Result.map ImportAdmissionFixture.wireFacts
+                )
+
+            verifyChange
+                { ImportAdmissionFixture.demand with
+                    Names = Set.singleton "Changed" }
+                required
+                id
+
+            verifyChange
+                { ImportAdmissionFixture.demand with
+                    BuiltinStatic = Set.singleton (BuiltinTypeIdentity.I32, "Changed") }
+                required
+                id
+
+            verifyChange ImportAdmissionFixture.demand (List.rev required) id
+
+            verifyChange ImportAdmissionFixture.demand required (fun dependency ->
+                ImportAdmissionFixture.dependencyWith
+                    [ "AuthenticatedTypeKeys", box (Set.singleton ProjectionFixture.cell) ]
+                    dependency)
+
+            verifyChange ImportAdmissionFixture.demand required (fun dependency ->
+                ImportAdmissionFixture.dependencyWith [ "Cohort", box "wrong-cohort" ] dependency)
+
+            verifyChange ImportAdmissionFixture.demand required (fun dependency ->
+                ImportAdmissionFixture.dependencyWith
+                    [ "Catalog", box (ImportedTypeCatalog.rehydrate (Helpers.semanticContext ()) []) ]
+                    dependency)
+
+            verifyChange ImportAdmissionFixture.demand required (fun _ ->
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+                |> Helpers.get)
+
+            let memo = ImportAdmissionFixture.wireMemo ()
+
+            let slots () =
+                [ [ ProjectionFixture.map ], fresh (); [ ProjectionFixture.cell ], fresh () ]
+
+            ImportAdmissionFixture.wire ImportAdmissionFixture.demand (Some memo) (slots ())
+            |> fst
+            |> Helpers.get
+            |> ignore
+
+            let expected =
+                ImportAdmissionFixture.wire ImportAdmissionFixture.demand None (slots () |> List.rev)
+                |> fst
+                |> Helpers.get
+
+            let actual, hits =
+                ImportAdmissionFixture.wire ImportAdmissionFixture.demand (Some memo) (slots () |> List.rev)
+
+            Assert.Equal(0L, hits)
+
+            Assert.Equal(
+                ImportAdmissionFixture.wireFacts expected,
+                ImportAdmissionFixture.wireFacts (Helpers.get actual)
+            ))
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Query")>]
+    member _.``wire misses failures and retention bounds preserve the last completed receipt``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let first =
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+                |> Helpers.get
+
+            let admitted = Projection.admission (ImportAdmissionFixture.dependencyBundle first)
+
+            let fresh () =
+                ImportAdmissionFixture.freshDependency (Helpers.semanticContext ()) admitted
+
+            let required = [ ProjectionFixture.map; ProjectionFixture.cell ]
+            let bytes = Projection.admittedImageLength admitted
+
+            for memo in
+                [ SourceFreeDependencies.createWireMemo 0L 32768 1048576
+                  SourceFreeDependencies.createWireMemo (bytes - 1L) 32768 1048576
+                  SourceFreeDependencies.createWireMemo bytes 0 1048576
+                  SourceFreeDependencies.createWireMemo bytes 1 1048576
+                  SourceFreeDependencies.createWireMemo bytes 32768 0 ] do
+                for _ in 1..2 do
+                    let result, hits =
+                        ImportAdmissionFixture.wire ImportAdmissionFixture.demand (Some memo) [ required, fresh () ]
+
+                    Helpers.get result |> ignore
+                    Assert.Equal(0L, hits)
+
+            let memo = SourceFreeDependencies.createWireMemo bytes 32768 1048576
+
+            let run required =
+                ImportAdmissionFixture.wire
+                    ImportAdmissionFixture.demand
+                    (Some memo)
+                    [ required, fresh (); required, fresh () ]
+
+            let expected, firstHits = run required
+            Helpers.get expected |> ignore
+            Assert.Equal(0L, firstHits)
+            Assert.Equal(1L, run required |> snd)
+            Assert.Equal(0L, run (List.rev required) |> snd)
+            Assert.Equal(1L, run (List.rev required) |> snd)
+            Assert.Equal(0L, run required |> snd)
+            Assert.Equal(1L, run required |> snd)
+
+            // Probe the accepted retention frontier through the public owner, then
+            // test its exact boundary and predecessor without exposing receipt fields.
+            let minimum create =
+                let fits limit =
+                    let memo = create limit
+
+                    let run () =
+                        ImportAdmissionFixture.wire ImportAdmissionFixture.demand (Some memo) [ required, fresh () ]
+
+                    run () |> fst |> Helpers.get |> ignore
+                    run () |> snd = 1L
+
+                let mutable lower = 0
+                let mutable upper = 1048576
+                Assert.True(fits upper)
+
+                while upper - lower > 1 do
+                    let middle = lower + (upper - lower) / 2
+                    if fits middle then upper <- middle else lower <- middle
+
+                Assert.True(fits upper)
+                Assert.False(fits (upper - 1))
+
+            minimum (fun limit -> SourceFreeDependencies.createWireMemo bytes limit 1048576)
+            minimum (fun limit -> SourceFreeDependencies.createWireMemo bytes 32768 limit)
+            let missing = ProjectionFixture.key "model/core/function/absent"
+
+            for _ in 1..2 do
+                let result, hits = run [ missing ]
+                Assert.Equal(Error(MissingSection "declaration/model/core/function/absent"), result)
+                Assert.Equal(0L, hits)
+
+            Assert.Equal(1L, run required |> snd)
+
+            Assert.True(
+                LibraryCompilationMemo.wireMemo (LibraryCompilationMemo.create 0)
+                |> Option.isNone
+            )
+
+            Assert.Throws<ArgumentException>(fun () -> SourceFreeDependencies.createWireMemo -1L 1 1 |> ignore)
+            |> ignore)
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Query")>]
+    member _.``fresh work shares admitted facts while charging and allocating for its own consumers``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let memo = LibraryCompilationMemo.create 2
+
+            let request () =
+                let work =
+                    CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true
+
+                LibraryCompilationMemo.attachAdmissions memo work
+
+                let charge identity bytes =
+                    work.Queries.ChargeDistinctWork(
+                        "imported-bytes",
+                        QueryLimits.defaults.MaxImportedBytes,
+                        identity,
+                        bytes
+                    )
+                    |> CompilerFailure.ofQueryResult
+
+                let handles =
+                    work.Queries.Evaluate(
+                        QueryKey.create<VerifiedBundle list> "shared-admissions",
+                        work.Cancellation,
+                        (fun () ->
+                            [ for _ in 1..2 ->
+                                  ImportAdmission.admit
+                                      work.Imports
+                                      work.Queries
+                                      charge
+                                      ProjectionFixture.verifier
+                                      ProjectionFixture.package
+                                      ProjectionFixture.cohort
+                                      path
+                                  |> Helpers.get ]
+                            |> Ok),
+                        fun _ -> ContentHash.ofString "shared-admissions"
+                    )
+                    |> Helpers.get
+
+                Assert.Equal(1, ImportAdmission.count work.Imports)
+                Assert.Equal(1L, ImportAdmissionFixture.hits work.Queries)
+
+                Assert.Equal(
+                    Some(FileInfo(path).Length),
+                    work.Queries.Statistics().RequestWork |> Map.tryFind "imported-bytes"
+                )
+
+                handles.Head, work.Queries
+
+            let first, firstQueries = request ()
+            let initial = Projection.loadedSections first
+            let hash = ImportAdmissionFixture.capsule first
+
+            let load handle =
+                Projection.loadGeneric hash ProjectionFixture.cohort handle |> Helpers.get
+
+            let firstCapsule = load first
+            let second, secondQueries = request ()
+            Assert.NotSame(first, second)
+            Assert.Same(Projection.admission first, Projection.admission second)
+            Assert.Equal(1L, ImportAdmissionFixture.misses firstQueries)
+            Assert.Equal(0L, ImportAdmissionFixture.sharedHits firstQueries)
+            Assert.Equal(0L, ImportAdmissionFixture.misses secondQueries)
+            Assert.Equal(1L, ImportAdmissionFixture.sharedHits secondQueries)
+            Assert.Equal<string list>(initial, Projection.loadedSections second)
+            let secondCapsule = load second
+            Assert.Same(Projection.capsuleFacts firstCapsule, Projection.capsuleFacts secondCapsule)
+            Assert.Equal<string list>(Projection.loadedSections first, Projection.loadedSections second)
+
+            let host = Target.admittedHost () |> Helpers.get
+
+            let other =
+                Target.admittedTargets |> List.find (fun target -> target.Triple <> host.Triple)
+
+            let targetHash = Projection.targetHashes first |> List.exactlyOne
+            Projection.loadTarget targetHash host.Triple first |> Helpers.get |> ignore
+
+            match Projection.loadTarget targetHash other.Triple second with
+            | Error(WrongTarget message) -> Assert.Contains("BKI501", message)
+            | other -> failwithf "shared process admission lent its consumer's target: %A" other
+
+            // Wire identity can be shared, but rehydration uses the current allocation frontier.
+            let rehydrate context handle =
+                ImportedTypeCatalog.rehydrate context (Projection.declarations handle)
+
+            let firstCatalog = rehydrate (Helpers.semanticContext ()) first
+            let _, advanced = SemanticContext.addType (ImportedTypeCatalog.context firstCatalog)
+            let secondCatalog = rehydrate advanced second
+
+            let importedTypes catalog handle capsule =
+                let contracts =
+                    { Contracts = Projection.declarations handle
+                      TypeApplications = Projection.typeApplications handle
+                      FixedArrays = Projection.fixedArrays handle
+                      Conformances = Projection.conformances handle
+                      Relations = [ ProjectionFixture.relation ]
+                      Generics = [ Projection.capsuleFacts capsule ]
+                      GenericAuthorities = [ capsule ]
+                      CanonicalDisjointFunctionKeys = Set.empty
+                      Names = ImportedNameSelection.empty }
+
+                ImportedTypeCatalog.prepare [ catalog ] contracts Set.empty
+
+            let firstType =
+                ImportedTypeCatalog.tryType ProjectionFixture.cell (importedTypes firstCatalog first firstCapsule)
+                |> Option.get
+
+            let secondType =
+                ImportedTypeCatalog.tryType ProjectionFixture.cell (importedTypes secondCatalog second secondCapsule)
+                |> Option.get
+
+            Assert.NotEqual(firstType, secondType)
+
+            secondQueries.Release()
+            let third, thirdQueries = request ()
+            Assert.Same(Projection.admission first, Projection.admission third)
+            Assert.Equal<string list>(initial, Projection.loadedSections third)
+            Assert.Equal(1L, ImportAdmissionFixture.sharedHits thirdQueries)
+
+            File.Delete path
+
+            let missing =
+                CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+
+            LibraryCompilationMemo.attachAdmissions memo missing
+
+            Assert.True(ImportAdmissionFixture.admit missing.Imports thirdQueries path |> Result.isError)
+
+            Assert.Equal(0, ImportAdmission.count missing.Imports)
+            load third |> ignore)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``disabled library memos do not secretly share process admissions``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            for capacity in [ 0; LibraryCompilationMemo.configuredCapacity "bad" ] do
+                let memo = LibraryCompilationMemo.create capacity
+
+                let request () =
+                    let work =
+                        CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true
+
+                    LibraryCompilationMemo.attachAdmissions memo work
+
+                    let handle =
+                        ImportAdmissionFixture.admit work.Imports work.Queries path |> Helpers.get
+
+                    let again =
+                        ImportAdmissionFixture.admit work.Imports work.Queries path |> Helpers.get
+
+                    Assert.Same(Projection.admission handle, Projection.admission again)
+                    Assert.Equal(1L, ImportAdmissionFixture.hits work.Queries)
+                    Assert.Equal(1L, ImportAdmissionFixture.misses work.Queries)
+                    Assert.Equal(0L, ImportAdmissionFixture.sharedHits work.Queries)
+                    handle
+
+                Assert.NotSame(Projection.admission (request ()), Projection.admission (request ())))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``process admission reuse honors the host diagnostic verification policy``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let memo = LibraryCompilationMemo.create 2
+
+            let request () =
+                let work =
+                    CompilationHost.compilationWorkMeasured CancellationToken.None QueryLimits.defaults true
+
+                LibraryCompilationMemo.attachAdmissions memo work
+
+                let handle =
+                    ImportAdmissionFixture.admit work.Imports work.Queries path |> Helpers.get
+
+                handle, work.Queries
+
+            let first, _ = request ()
+            let second, queries = request ()
+
+            if Environment.GetEnvironmentVariable "BUK_LLVM_VERIFY_EACH" = "1" then
+                Assert.True(LibraryCompilationMemo.wireMemo memo |> Option.isNone)
+                Assert.NotSame(Projection.admission first, Projection.admission second)
+                Assert.Equal(1L, ImportAdmissionFixture.misses queries)
+                Assert.Equal(0L, ImportAdmissionFixture.sharedHits queries)
+            else
+                Assert.True(LibraryCompilationMemo.wireMemo memo |> Option.isSome)
+                Assert.Same(Projection.admission first, Projection.admission second)
+                Assert.Equal(0L, ImportAdmissionFixture.misses queries)
+                Assert.Equal(1L, ImportAdmissionFixture.sharedHits queries))
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Query")>]
+    member _.``a warm process hit charges before lookup and refuses the exact current crossing``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let cache = ImportAdmission.createCache 1 Int64.MaxValue
+            let warm = ImportAdmissionFixture.session cache
+
+            ImportAdmissionFixture.admit warm (ImportAdmissionFixture.queries ()) path
+            |> Helpers.get
+            |> ignore
+
+            let size = FileInfo(path).Length
+
+            let request maximum cancellation =
+                let queries = ImportAdmissionFixture.queries ()
+                let session = ImportAdmissionFixture.session cache
+                let mutable outcome = None
+
+                let charge identity bytes =
+                    queries.ChargeDistinctWork("imported-bytes", maximum, identity, bytes)
+                    |> CompilerFailure.ofQueryResult
+
+                let evaluation =
+                    queries.Evaluate(
+                        QueryKey.create<int> "current-import-charge",
+                        cancellation,
+                        (fun () ->
+                            outcome <-
+                                Some(
+                                    ImportAdmission.admit
+                                        session
+                                        queries
+                                        charge
+                                        ProjectionFixture.verifier
+                                        ProjectionFixture.package
+                                        ProjectionFixture.cohort
+                                        path
+                                )
+
+                            Ok 0),
+                        ContentHash.ofString << string
+                    )
+
+                session, queries, outcome, evaluation
+
+            let refused, queries, outcome, evaluation =
+                request (int size - 1) CancellationToken.None
+
+            match outcome with
+            | Some(Error(CompilationCapacity capacity)) ->
+                Assert.Equal("imported-bytes", capacity.Limit)
+                Assert.Equal(int size - 1, capacity.Maximum)
+                Assert.Equal(size, capacity.Observed)
+            | result -> failwithf "warm admission bypassed current byte crossing: %A" result
+
+            Assert.True(Result.isError evaluation)
+            Assert.Equal(0, ImportAdmission.count refused)
+            Assert.Equal(0L, ImportAdmissionFixture.sharedHits queries)
+            Assert.Equal(0L, ImportAdmissionFixture.misses queries)
+
+            let accepted, acceptedQueries, acceptedOutcome, acceptedEvaluation =
+                request (int size) CancellationToken.None
+
+            Assert.True(Result.isOk acceptedEvaluation)
+            Assert.True(acceptedOutcome |> Option.exists Result.isOk)
+            Assert.Equal(1, ImportAdmission.count accepted)
+            Assert.Equal(1L, ImportAdmissionFixture.sharedHits acceptedQueries)
+
+            use cancelled = new CancellationTokenSource()
+            cancelled.Cancel()
+
+            let session, cancelledQueries, cancelledOutcome, cancelledEvaluation =
+                request (int size) cancelled.Token
+
+            Assert.True(Result.isError cancelledEvaluation)
+            Assert.True(cancelledOutcome.IsNone)
+            Assert.Equal(0, ImportAdmission.count session)
+            Assert.Equal(0L, ImportAdmissionFixture.sharedHits cancelledQueries))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``process admissions separate every trust input and never share admission rejections``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let cache = ImportAdmission.createCache 2 Int64.MaxValue
+
+            let first = ImportAdmissionFixture.session cache
+
+            let original =
+                ImportAdmissionFixture.admit first (ImportAdmissionFixture.queries ()) path
+                |> Helpers.get
+
+            let _, otherTrust = ProjectionAuthority.createEphemeral ()
+
+            for trust, package, cohort, diagnostic in
+                [ otherTrust, ProjectionFixture.package, ProjectionFixture.cohort, "BKI404"
+                  ProjectionFixture.verifier, ProjectionFixture.key "other", ProjectionFixture.cohort, "BKI402"
+                  ProjectionFixture.verifier, ProjectionFixture.package, "other", "BKI403" ] do
+                for _ in 1..2 do
+                    let session = ImportAdmissionFixture.session cache
+                    let queries = ImportAdmissionFixture.queries ()
+
+                    let admit () =
+                        ImportAdmission.admit session queries ImportAdmissionFixture.free trust package cohort path
+
+                    let failure () =
+                        match admit () with
+                        | Error(InfrastructureFailure message) ->
+                            Assert.Contains(diagnostic, message)
+                            message
+                        | other -> failwithf "changed admission input accepted: %A" other
+
+                    Assert.Equal(failure (), failure ())
+                    Assert.Equal(1L, ImportAdmissionFixture.misses queries)
+                    Assert.Equal(1L, ImportAdmissionFixture.hits queries)
+                    Assert.Equal(0L, ImportAdmissionFixture.sharedHits queries)
+                    Assert.Equal(0, ImportAdmission.count session)
+
+            let later =
+                ImportAdmissionFixture.admit
+                    (ImportAdmissionFixture.session cache)
+                    (ImportAdmissionFixture.queries ())
+                    path
+                |> Helpers.get
+
+            Assert.Same(Projection.admission original, Projection.admission later))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``changed dormant capsule bytes cannot borrow a retained process proof``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let cache = ImportAdmission.createCache 2 Int64.MaxValue
+
+            let request () =
+                let queries = ImportAdmissionFixture.queries ()
+
+                let handle =
+                    ImportAdmissionFixture.admit (ImportAdmissionFixture.session cache) queries path
+                    |> Helpers.get
+
+                handle, queries
+
+            let originalBytes = File.ReadAllBytes path
+            let first, _ = request ()
+            let hash = ImportAdmissionFixture.capsule first
+
+            let original =
+                Projection.loadGeneric hash ProjectionFixture.cohort first |> Helpers.get
+
+            let wireMemo = ImportAdmissionFixture.wireMemo ()
+
+            let wire handle =
+                ImportAdmissionFixture.wire
+                    ImportAdmissionFixture.demand
+                    (Some wireMemo)
+                    [ [ ProjectionFixture.map ], ImportAdmissionFixture.dependency (Helpers.semanticContext ()) handle ]
+
+            let expectedWire =
+                wire first |> fst |> Helpers.get |> ImportAdmissionFixture.wireFacts
+
+            let hostile =
+                { ProjectionFixture.generic with
+                    Definitions =
+                        ProjectionFixture.generic.Definitions
+                        |> List.map (fun definition ->
+                            if definition.DefinitionKey = ProjectionFixture.privateMap then
+                                { definition with Body = [] }
+                            else
+                                definition) }
+                |> Projection.rehashGenericCapsule
+
+            let input = ProjectionFixture.input ()
+
+            let changedInput =
+                { input with
+                    Generics = [ hostile ]
+                    Declarations =
+                        input.Declarations
+                        |> List.map (fun declaration ->
+                            if declaration.GenericCapsule = Some hash then
+                                { declaration with
+                                    GenericCapsule = Some hostile.Hash }
+                            else
+                                declaration) }
+
+            Projection.emit ProjectionFixture.trust path changedInput
+            |> Helpers.get
+            |> ignore
+
+            let changed, changedQueries = request ()
+            Assert.NotSame(Projection.admission first, Projection.admission changed)
+            Assert.Equal(Projection.publicContract first, Projection.publicContract changed)
+            Assert.Equal(1L, ImportAdmissionFixture.misses changedQueries)
+            Assert.Equal(0L, ImportAdmissionFixture.sharedHits changedQueries)
+
+            let repeated, repeatedQueries = request ()
+            Assert.Same(Projection.admission changed, Projection.admission repeated)
+            Assert.Equal(1L, ImportAdmissionFixture.sharedHits repeatedQueries)
+
+            for handle in [ changed; repeated ] do
+                let result, hits = wire handle
+                Assert.Equal(0L, hits)
+
+                match result with
+                | Error(VerificationFailed message) -> Assert.Contains("empty-body", message)
+                | other -> failwithf "hostile private image reused an earlier wire closure: %A" other
+
+                match Projection.loadGeneric hostile.Hash ProjectionFixture.cohort handle with
+                | Error(VerificationFailed message) ->
+                    Assert.Contains("BKI229", message)
+                    Assert.Contains("invalid executable definitions", message)
+                    Assert.Contains("empty-body", message)
+                | Error other -> failwithf "changed dormant capsule reported another failure: %A" other
+                | Ok _ -> failwith "changed dormant capsule borrowed old proof"
+
+                Assert.Contains($"generics/{ContentHash.value hostile.Hash}", Projection.loadedSections handle)
+
+            Assert.Equal<string list>(Projection.loadedSections changed, Projection.loadedSections repeated)
+
+            File.WriteAllBytes(path, originalBytes)
+            let restored, restoredQueries = request ()
+            Assert.Same(Projection.admission first, Projection.admission restored)
+            Assert.Equal(1L, ImportAdmissionFixture.sharedHits restoredQueries)
+
+            let restoredWire, wireHits = wire restored
+            Assert.Equal(1L, wireHits)
+            Assert.Equal(expectedWire, restoredWire |> Helpers.get |> ImportAdmissionFixture.wireFacts)
+
+            let capsule =
+                Projection.loadGeneric hash ProjectionFixture.cohort restored |> Helpers.get
+
+            Assert.Same(Projection.capsuleFacts original, Projection.capsuleFacts capsule))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``process admission LRU bounds entries and total bytes without invalidating live consumers``() =
+        ProjectionFixture.withBundle (fun root path ->
+            let variant name marker =
+                let variantPath = Path.Combine(root, name + ".bki")
+                let input = ProjectionFixture.input ()
+
+                let native =
+                    Projection.nativeCompanion [ ProjectionFixture.key $"model.runtime.{marker}" ]
+
+                Projection.emit
+                    ProjectionFixture.trust
+                    variantPath
+                    { input with
+                        Tooling = None
+                        Native = Some native }
+                |> Helpers.get
+                |> ignore
+
+                variantPath
+
+            let second = variant "second" 1uy
+            let third = variant "third" 2uy
+            let size path = FileInfo(path).Length
+
+            let request cache path =
+                let queries = ImportAdmissionFixture.queries ()
+
+                let handle =
+                    ImportAdmissionFixture.admit (ImportAdmissionFixture.session cache) queries path
+                    |> Helpers.get
+
+                handle, queries
+
+            for cache in
+                [ ImportAdmission.createCache 0 Int64.MaxValue
+                  ImportAdmission.createCache 1 0L
+                  ImportAdmission.createCache 1 (size path - 1L) ] do
+                let first, _ = request cache path
+                let next, queries = request cache path
+                Assert.NotSame(Projection.admission first, Projection.admission next)
+                Assert.Equal(1L, ImportAdmissionFixture.misses queries)
+
+            let exact = ImportAdmission.createCache 1 (size path)
+            let first, _ = request exact path
+            let next, _ = request exact path
+            Assert.Same(Projection.admission first, Projection.admission next)
+
+            let entries = ImportAdmission.createCache 2 Int64.MaxValue
+            let first, _ = request entries path
+            let secondHandle, _ = request entries second
+            let touched, _ = request entries path
+            Assert.Same(Projection.admission first, Projection.admission touched)
+            request entries third |> ignore
+            let stillFirst, _ = request entries path
+            Assert.Same(Projection.admission first, Projection.admission stillFirst)
+            let evictedSecond, _ = request entries second
+            Assert.NotSame(Projection.admission secondHandle, Projection.admission evictedSecond)
+
+            let bytes = ImportAdmission.createCache 3 (size second + size third)
+            let secondHandle, _ = request bytes second
+            let thirdHandle, _ = request bytes third
+            let stillSecond, _ = request bytes second
+            Assert.Same(Projection.admission secondHandle, Projection.admission stillSecond)
+
+            let below = ImportAdmission.createCache 3 (size second + size third - 1L)
+            let evictedSecond, _ = request below second
+            let retainedThird, _ = request below third
+            let stillThird, _ = request below third
+            Assert.Same(Projection.admission retainedThird, Projection.admission stillThird)
+            let newSecond, _ = request below second
+            Assert.NotSame(Projection.admission evictedSecond, Projection.admission newSecond)
+            let stillThird, _ = request bytes third
+            Assert.Same(Projection.admission thirdHandle, Projection.admission stillThird)
+
+            // An oversized image is served normally and does not evict a useful smaller image.
+            let smaller = ImportAdmission.createCache 2 (size second)
+            let retained, _ = request smaller second
+            Assert.True(size path > size second)
+            request smaller path |> ignore
+            let retainedAgain, _ = request smaller second
+            Assert.Same(Projection.admission retained, Projection.admission retainedAgain)
+
+            let hash = ImportAdmissionFixture.capsule first
+
+            Projection.loadGeneric hash ProjectionFixture.cohort first
+            |> Helpers.get
+            |> ignore
+
+            Projection.loadGeneric hash ProjectionFixture.cohort secondHandle
+            |> Helpers.get
+            |> ignore)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``concurrent fresh requests publish one shared admission with isolated observations``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let cache = ImportAdmission.createCache 2 Int64.MaxValue
+            use start = new Barrier(8)
+
+            let consumers =
+                [| for _ in 1..8 ->
+                       Task.Run(fun () ->
+                           let queries = ImportAdmissionFixture.queries ()
+                           let session = ImportAdmissionFixture.session cache
+                           start.SignalAndWait()
+                           let handle = ImportAdmissionFixture.admit session queries path |> Helpers.get
+
+                           let capsule =
+                               Projection.loadGeneric
+                                   (ImportAdmissionFixture.capsule handle)
+                                   ProjectionFixture.cohort
+                                   handle
+                               |> Helpers.get
+
+                           handle, capsule) |]
+                |> Task.WhenAll
+                |> _.Result
+
+            let first, capsule = consumers[0]
+            let before = Projection.loadedSections first
+
+            Projection.loadTooling ProjectionFixture.tooling.Hash first
+            |> Helpers.get
+            |> ignore
+
+            for index in 1..7 do
+                let handle, laterCapsule = consumers[index]
+                Assert.NotSame(first, handle)
+                Assert.Same(Projection.admission first, Projection.admission handle)
+                Assert.Same(Projection.capsuleFacts capsule, Projection.capsuleFacts laterCapsule)
+                Assert.Equal<string list>(before, Projection.loadedSections handle))
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``a refused warm charge does not refresh process admission recency``() =
+        ProjectionFixture.withBundle (fun root path ->
+            let cache = ImportAdmission.createCache 2 Int64.MaxValue
+
+            let request path =
+                ImportAdmissionFixture.admit
+                    (ImportAdmissionFixture.session cache)
+                    (ImportAdmissionFixture.queries ())
+                    path
+                |> Helpers.get
+
+            let variant name =
+                let path = Path.Combine(root, name + ".bki")
+                let input = ProjectionFixture.input ()
+                let native = Projection.nativeCompanion [ ProjectionFixture.key name ]
+
+                Projection.emit ProjectionFixture.trust path { input with Native = Some native }
+                |> Helpers.get
+                |> ignore
+
+                path
+
+            let secondPath = variant "second"
+            let thirdPath = variant "third"
+            let first = request path
+            let second = request secondPath
+            let refusedSession = ImportAdmissionFixture.session cache
+
+            let capacity =
+                { Key = "imports"
+                  Limit = "imported-bytes"
+                  Maximum = 0
+                  Observed = FileInfo(path).Length }
+
+            let refuse _ _ = Error(CompilationCapacity capacity)
+
+            match
+                ImportAdmission.admit
+                    refusedSession
+                    (ImportAdmissionFixture.queries ())
+                    refuse
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+            with
+            | Error(CompilationCapacity actual) -> Assert.Equal(capacity, actual)
+            | other -> failwithf "refused warm hit was accepted: %A" other
+
+            request thirdPath |> ignore
+            Assert.Same(Projection.admission second, Projection.admission (request secondPath))
+            Assert.NotSame(Projection.admission first, Projection.admission (request path)))
+
+    [<Fact; Trait("Category", "Projection"); Trait("Category", "Query")>]
+    member _.``cold and shared admissions record the same ordered distinct work and second image crossing``() =
+        ProjectionFixture.withBundle (fun root path ->
+            let otherPath = Path.Combine(root, "other.bki")
+            let input = ProjectionFixture.input ()
+
+            Projection.emit ProjectionFixture.trust otherPath { input with Tooling = None }
+            |> Helpers.get
+            |> ignore
+
+            let cache = ImportAdmission.createCache 2 Int64.MaxValue
+            let wireMemo = ImportAdmissionFixture.wireMemo ()
+
+            for path in [ path; otherPath ] do
+                ImportAdmissionFixture.admit
+                    (ImportAdmissionFixture.session cache)
+                    (ImportAdmissionFixture.queries ())
+                    path
+                |> Helpers.get
+                |> ignore
+
+            let total = 7L + FileInfo(path).Length + FileInfo(otherPath).Length
+
+            let request shared maximum =
+                let session =
+                    if shared then
+                        ImportAdmissionFixture.session cache
+                    else
+                        ImportAdmission.create ()
+
+                let queries = ImportAdmissionFixture.queries ()
+                let mutable receipt: WorkCharge list = []
+                let mutable outcomes: Result<unit, CompilerFailure> list = []
+
+                let charge identity bytes =
+                    queries.ChargeDistinctWork("imported-bytes", maximum, identity, bytes)
+                    |> CompilerFailure.ofQueryResult
+
+                let evaluation =
+                    queries.Evaluate(
+                        QueryKey.create<int> "ordered-imports",
+                        CancellationToken.None,
+                        (fun () ->
+                            queries.ChargeWork("imported-bytes", maximum, 7L) |> Helpers.get
+
+                            let values, trace =
+                                queries.CaptureWork(fun () ->
+                                    [ path; path; otherPath ]
+                                    |> List.map (fun path ->
+                                        ImportAdmission.admit
+                                            session
+                                            queries
+                                            charge
+                                            ProjectionFixture.verifier
+                                            ProjectionFixture.package
+                                            ProjectionFixture.cohort
+                                            path
+                                        |> Result.bind (fun handle ->
+                                            let dependency =
+                                                ImportAdmissionFixture.dependency
+                                                    (Helpers.semanticContext ())
+                                                    handle
+
+                                            SourceFreeDependencies.prepareWireCompilation
+                                                (if shared then Some wireMemo else None)
+                                                queries
+                                                ImportAdmissionFixture.demand
+                                                [ [ ProjectionFixture.map; ProjectionFixture.cell ], dependency ]
+                                            |> Result.map ignore
+                                            |> Result.mapError (
+                                                DependencyFailure >> CompilationHost.sourceFreeFailure
+                                            ))))
+
+                            outcomes <- values
+                            receipt <- trace
+                            Ok 0),
+                        ContentHash.ofString << string
+                    )
+
+                outcomes, receipt, evaluation, queries.Statistics().RequestWork
+
+            for maximum in [ int total; int total - 1 ] do
+                let cold, coldReceipt, coldEvaluation, coldWork = request false maximum
+                let shared, sharedReceipt, sharedEvaluation, sharedWork = request true maximum
+                Assert.Equal<Result<unit, CompilerFailure> list>(cold, shared)
+                Assert.Equal<WorkCharge list>(coldReceipt, sharedReceipt)
+                Assert.Equal(coldEvaluation, sharedEvaluation)
+                Assert.Equal<Map<string, int64>>(coldWork, sharedWork)
+                Assert.Equal(Some total, sharedWork |> Map.tryFind "imported-bytes")
+                Assert.Equal(3, sharedReceipt.Length)
+                Assert.Equal(sharedReceipt[0].Distinct, sharedReceipt[1].Distinct)
+                Assert.NotEqual(sharedReceipt[0].Distinct, sharedReceipt[2].Distinct)
+                Assert.Equal(Ok(), shared[0])
+                Assert.Equal(Ok(), shared[1])
+
+                if maximum = int total then
+                    Assert.Equal(Ok(), shared[2])
+                else
+                    match shared[2] with
+                    | Error(CompilationCapacity capacity) ->
+                        Assert.Equal("imported-bytes", capacity.Limit)
+                        Assert.Equal(total, capacity.Observed)
+                        Assert.Equal(maximum, capacity.Maximum)
+                    | other -> failwithf "second exact image did not cross current capacity: %A" other)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``physical content identity binds dormant actual bytes without demanding them``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let admit () =
+                Projection.readImage path
+                |> Result.bind (fun image ->
+                    Projection.admissionInputs
+                        ProjectionFixture.verifier
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        image
+                    |> Projection.admit)
+                |> Helpers.get
+                |> Projection.consume
+
+            let original = admit ()
+            let observed = Projection.loadedSections original
+            let identity = Projection.physicalContentIdentity CancellationToken.None original
+            Assert.Equal<string list>(observed, Projection.loadedSections original)
+            let name = $"tooling/{ContentHash.value ProjectionFixture.tooling.Hash}"
+
+            let oldHash, newHash =
+                ProjectionFixture.rewriteSection path name (fun bytes ->
+                    bytes[0] <- bytes[0] ^^^ 1uy
+                    bytes)
+
+            // Keep the authenticated expected hash unchanged: only the dormant actual
+            // payload differs. Admission still succeeds until that section is demanded.
+            File.ReadAllBytes path
+            |> ProjectionFixture.replaceAscii newHash oldHash
+            |> fun bytes -> File.WriteAllBytes(path, bytes)
+
+            let changed = admit ()
+            Assert.Equal(Projection.publicContract original, Projection.publicContract changed)
+            Assert.NotEqual(identity, Projection.physicalContentIdentity CancellationToken.None changed)
+            Assert.Equal(identity, Projection.physicalContentIdentity CancellationToken.None original)
+            Assert.Equal<string list>(observed, Projection.loadedSections changed)
+
+            match Projection.loadTooling ProjectionFixture.tooling.Hash changed with
+            | Error(HashMismatch _) -> ()
+            | other -> failwithf "dormant payload lost its ordinary hash rejection: %A" other
+
+            use cancellation = new CancellationTokenSource()
+            cancellation.Cancel()
+
+            Assert.Throws<OperationCanceledException>(fun () ->
+                Projection.physicalContentIdentity cancellation.Token original |> ignore)
+            |> ignore)
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``a session admits identical bytes once and gives each consumer its own handle``() =
@@ -241,19 +1311,19 @@ type ImportAdmissionTests() =
 
             Assert.NotEmpty roots
 
-            let staged =
-                ProjectionTypeIndex.projectedDispositionCopyUnder declarations applications arrays CopyBounds.concrete
+            let prepare () =
+                let index = ProjectionTypeIndex.projectedTypeIndex declarations applications arrays
+
+                ProjectionTypeIndex.projectedDispositionCopyIndexed
+                    index.Declarations
+                    index.Applications
+                    index.Arrays
+                    CopyBounds.concrete
+
+            let staged = prepare ()
 
             for root in roots @ List.rev roots do
-                Assert.Equal(
-                    ProjectionTypeIndex.projectedDispositionCopyUnder
-                        declarations
-                        applications
-                        arrays
-                        CopyBounds.concrete
-                        root,
-                    staged root
-                ))
+                Assert.Equal(prepare () root, staged root))
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``bytes changed after admission are admitted afresh and never served shared``() =
@@ -606,7 +1676,7 @@ type ImportAdmissionTests() =
                       let work =
                           CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
 
-                      let _, _, compile =
+                      let _, _, compile, _ =
                           PackageCompilation.libraryCompiler (LibraryCompilationMemo.create 0) work snapshot output
 
                       compile snapshot |> Helpers.get |> ignore
@@ -649,7 +1719,7 @@ type ImportAdmissionTests() =
 
             let output = Path.Combine(root, "replay", Guid.NewGuid().ToString("N"))
             Directory.CreateDirectory output |> ignore
-            let _, _, compile = PackageCompilation.libraryCompiler memo work snapshot output
+            let _, _, compile, _ = PackageCompilation.libraryCompiler memo work snapshot output
             compile snapshot |> Helpers.get |> ignore
 
             let hits =
@@ -692,20 +1762,20 @@ type ImportAdmissionTests() =
             { CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults with
                 BoundAggregateWork = true }
 
-        let compileTrusted manifest output =
+        let compileTrusted work manifest output =
             let app = Loader.load manifest target "release" toolchain |> Helpers.get
             let library = app.Dependencies |> List.exactlyOne |> snd
             let staging = Path.Combine(root, output)
             Directory.CreateDirectory staging |> ignore
-            let _, _, compile = PackageCompilation.libraryCompiler memo work app staging
+            let _, _, compile, _ = PackageCompilation.libraryCompiler memo work app staging
             compile library
 
-        compileTrusted granted "granted-out" |> Helpers.get |> ignore
+        compileTrusted work granted "granted-out" |> Helpers.get |> ignore
         let admitted = ImportAdmission.count work.Imports
         Assert.True(admitted > 0)
 
         // The ungranted root shares the session's admissions and memo but not the grant.
-        match compileTrusted ungranted "ungranted-out" with
+        match compileTrusted work ungranted "ungranted-out" with
         | Error(PackageDiagnostics([ source ], [ diagnostic ])) ->
             Assert.Equal(librarySource, source.SourceFile)
             Assert.Equal("PRJ032", diagnostic.Id)
@@ -713,3 +1783,14 @@ type ImportAdmissionTests() =
 
         // The failed compilation retained nothing in the session.
         Assert.Equal(admitted, ImportAdmission.count work.Imports)
+
+        let fresh =
+            CompilationHost.compilationWork CancellationToken.None QueryLimits.defaults
+
+        match compileTrusted fresh ungranted "ungranted-fresh-out" with
+        | Error(PackageDiagnostics([ source ], [ diagnostic ])) ->
+            Assert.Equal(librarySource, source.SourceFile)
+            Assert.Equal("PRJ032", diagnostic.Id)
+        | result -> failwithf "shared process memo lent a root's authority to fresh work: %A" result
+
+        Assert.Equal(0, ImportAdmission.count fresh.Imports)

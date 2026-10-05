@@ -156,7 +156,7 @@ and HirExpressionKind =
     | HirInt32Constant of int32
     | HirInt64Constant of int64
     | HirUnsignedConstant of uint64
-    | HirStringConstant of byte array
+    | HirStringConstant of ImmutableBytes
     | HirBooleanConstant of bool
     | HirUnitConstant
     | HirLocal of LocalId

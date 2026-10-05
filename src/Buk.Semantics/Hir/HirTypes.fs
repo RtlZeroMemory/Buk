@@ -1463,24 +1463,26 @@ module internal HirTypes =
                 Map.tryFind functionId functionApplications
                 |> Option.bind (fun application -> Map.tryFind application.TemplateFunctionId opaqueAccessRows))
 
-        typeDefinitions
-        |> Map.toSeq
-        |> Seq.choose (fun (owner, definition) ->
-            match definition.Kind, definition.Fields with
-            | HirOpaque _, [ representation ] when
-                access
-                |> Option.exists (fun access ->
+        match access with
+        | None -> Set.empty
+        | Some access when access.Operations.IsEmpty -> Set.empty
+        | Some access ->
+            typeDefinitions
+            |> Map.toSeq
+            |> Seq.choose (fun (owner, definition) ->
+                match definition.Kind, definition.Fields with
+                | HirOpaque _, [ representation ] when
                     opaqueOperationAllowedWithFacts
                         applications
                         access
                         owner
                         representation.FieldId
                         OpaqueDirect
-                        AccessTake)
-                ->
-                Some(owner, representation.FieldId)
-            | _ -> None)
-        |> Set.ofSeq
+                        AccessTake
+                    ->
+                    Some(owner, representation.FieldId)
+                | _ -> None)
+            |> Set.ofSeq
 
 
     // A complete product may move one carried field from its root while rebuilding

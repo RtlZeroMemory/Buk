@@ -3,6 +3,13 @@
 This document owns query keys, dependencies, execution, cutoff, cancellation,
 cycles, telemetry, lifetimes, and publication.
 
+`buk.ps1 measure -Mode session -Requests` measures fresh requests through one
+retained compiler session, using the same operation sequence as `Service.queryBaseline`.
+Each operation records elapsed time, current-thread allocation, fresh request work
+and lifetime-counter deltas. Query and phase snapshots retain prior observations;
+the release operation measures cleanup. This is semantic request latency, with no
+object emission or execution, and is separate from native workflow speed ratios.
+
 One executor serves clean/warm CLI, retained service, LSP, formatter, docs,
 explain, maps, and tests. A clean build is a cold cache.
 
@@ -42,6 +49,27 @@ toolchain policy, not a new telemetry service or a second query graph.
 A product reused across requests carries the ordered request-work trace captured
 while it was computed (`CaptureWork`); reuse replays it (`ReplayWork`) so the
 same limit, first crossing and totals result as from recomputation.
+The executor now retains each successful query's own charge runs and ordered
+child demands. A new request replays each current query product once, including
+shared children, with the original charging query as the capacity owner. A
+fingerprint cutoff resolves a child's current work recipe; recomputation replaces
+the query's recipe even when its value fingerprint is unchanged. Query-depth,
+evaluation and retention limits still count actual `Evaluate` attempts.
+Explicit receipt captures observe a child once within that capture even if it
+already ran before the capture began. Internal replay does not duplicate that
+receipt observation or record child charges as parent self work.
+An outer child failure has no stable result fingerprint. A caller that handles
+one may return its result, but it and observing ancestors remain unretained.
+Source diagnostics represented as successful inner results remain cacheable.
+
+`CompilationDriver` now owns the five admitted MIR transitions for sessions,
+leaf libraries and source-free compilation. Sessions retain typed phase queries;
+physical compilation keeps phase products within its existing request envelope.
+Every session binds through the prepared-import provider, including packages
+without dependencies. Import preparation stays lazy; candidate repairs prepare
+their own source snapshot through the same provider.
+This consolidation does not yet implement stable per-body products, source-edit
+rehydration or persistent query storage.
 
 Required families include ParseFile, ModuleHeader, PackageGraph,
 ResolveNativeDependencies, PackageNativeRequirements, NativeLinkClosure,

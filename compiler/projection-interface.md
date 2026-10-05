@@ -443,16 +443,39 @@ handle with its own record of observed sections. An admission is a function of
 exactly one `AdmissionInputs` value: the image, the trust key, the expected
 package and the cohort. Its content identity (`admissionIdentity`) hashes all of
 these, so a compilation session may serve one admission, or one rejection, to
-every consumer with an identical identity. Authority, target and profile are
+every consumer with an identical identity. The bounded process library memo may
+also retain successful immutable admissions across requests; admission failures
+remain request-local. Every current request charges its imported-byte budget
+before either lookup and every consumer receives a fresh handle. Authority, target and profile are
 not admission inputs. Each consumer applies them to its own handle
 (grant-scoped authenticated keys and FFI/trusted checks, `loadTarget`'s
 overlay-triple check), so a shared admission never lends one consumer's facts
 to another. Sharing an admission never shares a consumer's grants and never
 skips a consumer's target or authority checks. An admission likewise keeps the
-outcome of each executable-capsule verification, keyed by the capsule hash and
-the consumer's expected cohort (every other verification input is part of the
-admission). A later consumer receives the same outcome and records the same
-observed sections as a fresh verification would.
+outcome of each executable-capsule verification for actual generic-section keys
+under the admitted cohort (every other verification input is part of the
+admission). Both successful and rejected actual capsules may be retained.
+Missing hashes and other cohorts run the same verifier without retention, so
+arbitrary probes cannot grow that table. A later consumer receives the same
+outcome and records the same observed sections as a fresh verification would.
+An admission also retains its semantic declaration list (including admitted opaque
+representations), immutable declaration/application/array maps, public nested
+identity sets and associated slots. A capsule overlays private declarations and
+arrays with last-row precedence; applications retain the first public row, then
+the first private row for a missing key. Combined raw lists still drive duplicate,
+scalar-budget and semantic-index checks. Graph state and traversal budgets are
+fresh per capsule, and Copy resolution state is fresh per root. These stored
+inputs do not certify any combined public/private outcome. Combined semantic-index,
+Copy and scalar-evidence checks use these same immutable maps. Raw lists still own
+duplicate checks and budget charging, and scalar normalization state remains fresh
+per term. Scalar recipes are selected from raw declarations before indexing, retaining
+their original precedence even for malformed duplicates.
+Completed public conformance head comparisons are also retained by that admission.
+Capsule verification reuses a pair only for its original public records and
+unchanged application lookups, including recorded missing lookups. Pair order
+is significant. Each verification replays the original matching visits within
+its own work bound; private conformance interactions, parent selection and
+associated-item contract substitution still run through the shared verifier.
 
 The persistent build cache (implemented by COMPILER-CACHE-001) adds a per-user
 local trust root for cached bundles and objects
@@ -464,6 +487,21 @@ contract) and then passes this admission route like a freshly emitted bundle.
 The cache authenticates reuse by the same user on the same machine only. It is
 not a security boundary against same-user code, and local cache trust never
 becomes distribution trust.
+
+The same local cache owner also authenticates exact executable physical
+products (COMPILE-SCALE-002). Such a receipt contains object/LLVM bytes and
+request-work evidence, with complete compiler/source/dependency/target/policy
+identity; it contains no transferable semantic IDs or import authority. Current
+dependency admission and grant checks still run before reuse. The executable key
+also binds every direct and transitive admitted image's complete manifest fields
+(except the ephemeral signer/signature), directory section names/lengths/expected
+hashes and actual immutable section bytes. This digest neither loads nor verifies
+lazy sections. Only an exact prior successful preparation can replace consumer
+import preparation and its target checks; changed contents take the ordinary
+checked route. Preparation runs inside captured compilation work on a miss.
+A requested semantic inspection takes that ordinary route once over captured
+immutable inputs, with fresh work accounting. This does not change projection
+admission inputs or grant distribution trust to a locally cached product.
 
 The ratified distribution target replaces ephemeral-only producer signing
 with persisted explicit public-key pins at this same ProjectionTrust boundary.

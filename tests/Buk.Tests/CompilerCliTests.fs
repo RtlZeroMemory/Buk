@@ -130,6 +130,7 @@ type CompilerCliTests() =
     [<InlineData("measure|native|m|--build-out|b|--profile|o2|--out|s",
                  "measure native [m] --build-out=b --out=s --profile=o2")>]
     [<InlineData("measure|session|m|--out|s", "measure session [m] --out=s")>]
+    [<InlineData("measure|session|m|--out|s|--requests", "measure session [m] --out=s --requests")>]
     [<InlineData("resolve|m", "resolve [m]")>]
     [<InlineData("resolve|m|--profile|o2", "resolve [m] --profile=o2")>]
     [<InlineData("resolve|--profile|o2|m", "resolve [m] --profile=o2")>]
@@ -512,6 +513,210 @@ type CompilerCliTests() =
 
         Assert.Equal<byte[]>(written, File.ReadAllBytes lock)
 
+    [<Theory; Trait("Category", "Query")>]
+    [<InlineData(true)>]
+    [<InlineData(false)>]
+    member _.``session request measurement retains work and partial outcomes``(valid: bool) =
+        let source =
+            if valid then
+                "module Main; export func Main(): i32 { return 42; }"
+            else
+                "module Main; export func Main(): i32 { return missing; }"
+
+        let root = Helpers.tempSourcePackage source
+        let manifest = Path.Combine(root, "buk.toml")
+        let sample = Path.Combine(root, "requests.json")
+        let result = Service.measureSessionRequests manifest sample
+        Assert.Equal(valid, Result.isOk result)
+        use document = JsonDocument.Parse(File.ReadAllText sample)
+
+        let operations =
+            document.RootElement.GetProperty("sessionOperations").EnumerateArray()
+            |> Seq.toArray
+
+        Assert.Equal((if valid then 7 else 3), operations.Length)
+        Assert.Equal("cold-check", operations[0].GetProperty("label").GetString())
+        Assert.Equal("retained-repeat-check", operations[1].GetProperty("label").GetString())
+        Assert.Equal(0L, operations[1].GetProperty("executedQueries").GetInt64())
+        Assert.True(operations[1].GetProperty("cacheHits").GetInt64() > 0L)
+
+        Assert.Equal(
+            operations[0].GetProperty("requestWork").GetRawText(),
+            operations[1].GetProperty("requestWork").GetRawText()
+        )
+
+        for operation in operations do
+            Assert.True(operation.GetProperty("wallMilliseconds").GetDouble() >= 0.0)
+            Assert.True(operation.GetProperty("currentThreadAllocatedBytes").GetInt64() >= 0L)
+
+        for operation in
+            operations
+            |> Array.filter (fun item -> item.GetProperty("label").GetString() <> "released") do
+            let phases =
+                operation.GetProperty("phases").EnumerateArray()
+                |> Seq.map (fun phase ->
+                    phase.GetProperty("name").GetString(), phase.GetProperty("callCount").GetInt64())
+                |> Map.ofSeq
+
+            Assert.Equal(1L, phases["consumer-imports"])
+            Assert.Equal(1L, phases["source-binding"])
+
+            for phase in
+                [ "import-library-environment"
+                  "import-dependencies"
+                  "import-load-closure"
+                  "import-selection"
+                  "import-overlay"
+                  "import-wire-closure"
+                  "import-wire-merge"
+                  "import-type-catalog"
+                  "import-declarations"
+                  "import-generic-inventory" ] do
+                Assert.Equal(1L, phases[phase])
+
+        let last = Array.last operations
+
+        if valid then
+            Assert.Empty(last.GetProperty("phases").EnumerateArray())
+
+            Assert.Equal<string array>(
+                [| "cold-check"
+                   "retained-repeat-check"
+                   "explain-after-check"
+                   "retained-repeat-explain"
+                   "codegen-after-explain"
+                   "retained-repeat-codegen"
+                   "released" |],
+                operations
+                |> Array.map (fun operation -> operation.GetProperty("label").GetString())
+            )
+
+            for original, repeated in [ 2, 3; 4, 5 ] do
+                Assert.Equal(0L, operations[repeated].GetProperty("executedQueries").GetInt64())
+                Assert.True(operations[repeated].GetProperty("cacheHits").GetInt64() > 0L)
+
+                Assert.Equal(
+                    operations[original].GetProperty("requestWork").GetRawText(),
+                    operations[repeated].GetProperty("requestWork").GetRawText()
+                )
+
+            Assert.Equal("released", last.GetProperty("label").GetString())
+            Assert.Equal(0, last.GetProperty("retainedBackingGenerations").GetInt32())
+            Assert.Equal(0, last.GetProperty("queries").GetArrayLength())
+            let defaultSample = Path.Combine(root, "default.json")
+            Service.measureSession manifest defaultSample |> Helpers.get
+            use ordinary = JsonDocument.Parse(File.ReadAllText defaultSample)
+            Assert.DoesNotContain("sessionOperations", ordinary.RootElement.EnumerateObject() |> Seq.map _.Name)
+        else
+            Assert.Equal("explain-after-check", last.GetProperty("label").GetString())
+            Assert.Equal("error", last.GetProperty("outcome").GetString())
+            Assert.Contains("SEM015", last.GetProperty("failure").GetString())
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``session request measurement preserves a workspace load failure``() =
+        let root = Helpers.testArtifactRoot "measure-load-failure"
+        Directory.CreateDirectory root |> ignore
+        let sample = Path.Combine(root, "requests.json")
+
+        Assert.True(
+            Service.measureSessionRequests (Path.Combine(root, "absent.toml")) sample
+            |> Result.isError
+        )
+
+        use document = JsonDocument.Parse(File.ReadAllText sample)
+        Assert.Equal("error", document.RootElement.GetProperty("outcome").GetString())
+        Assert.NotEmpty(document.RootElement.GetProperty("failure").GetString())
+        Assert.Equal(0, document.RootElement.GetProperty("sessionOperations").GetArrayLength())
+
+    [<Theory; Trait("Category", "Query"); InlineData(true); InlineData(false)>]
+    member _.``edited session measurement compares fresh binding and retained borrow proofs``(valid: bool) =
+        let root =
+            Helpers.tempSourcePackage
+                "module Main; func Answer(): i32 { return 42; } func Stay(): i32 { return 0; } export func Main(): i32 { return Answer() + Stay(); }"
+
+        let replacement = Path.Combine(root, "replacement.buk")
+
+        File.WriteAllText(
+            replacement,
+            if valid then
+                "module Main; func Answer(): i32 { return 43; } func Stay(): i32 { return 0; } export func Main(): i32 { return Answer() + Stay(); }"
+            else
+                "module Main; export func Main(): i32 { return missing; }"
+        )
+
+        let sample = Path.Combine(root, "edit.json")
+
+        let result =
+            Service.measureSessionEditRequests "src/main.buk" replacement (Path.Combine(root, "buk.toml")) sample
+
+        Assert.Equal(valid, Result.isOk result)
+        use document = JsonDocument.Parse(File.ReadAllText sample)
+
+        let operations =
+            document.RootElement.GetProperty("sessionOperations").EnumerateArray()
+            |> Seq.toArray
+
+        Assert.Equal("edited-snapshot", operations[6].GetProperty("label").GetString())
+        Assert.Equal("edited-fresh-codegen", operations[7].GetProperty("label").GetString())
+
+        Assert.NotEqual<string>(
+            operations[0].GetProperty("snapshotIdentity").GetString(),
+            operations[7].GetProperty("snapshotIdentity").GetString()
+        )
+
+        if valid then
+            Assert.Equal("edited-reused-codegen", operations[8].GetProperty("label").GetString())
+
+            Assert.Equal(
+                operations[7].GetProperty("snapshotIdentity").GetString(),
+                operations[8].GetProperty("snapshotIdentity").GetString()
+            )
+
+            Assert.Equal(
+                operations[7].GetProperty("requestWork").GetRawText(),
+                operations[8].GetProperty("requestWork").GetRawText()
+            )
+
+            let hits =
+                operations[8].GetProperty("counters").EnumerateArray()
+                |> Seq.find (fun counter ->
+                    counter.GetProperty("name").GetString() = "instantiated-generic-borrow-hits")
+
+            Assert.True(hits.GetProperty("value").GetInt64() > 0L)
+            Assert.NotEqual<string>("not-emitted", document.RootElement.GetProperty("codegenIdentity").GetString())
+            Assert.Equal("released", (Array.last operations).GetProperty("label").GetString())
+        else
+            Assert.Equal(8, operations.Length)
+            Assert.Equal("error", operations[7].GetProperty("outcome").GetString())
+            Assert.Contains("SEM015", operations[7].GetProperty("failure").GetString())
+
+    [<Theory; Trait("Category", "Query"); InlineData("--edit-member"); InlineData("--edit-source")>]
+    member _.``session edit CLI requires both inputs and fresh requests``(flag: string) =
+        let root = Helpers.tempPackage 42
+        let manifest = Path.Combine(root, "buk.toml")
+
+        for arguments in
+            [ [ "measure"
+                "session"
+                manifest
+                "--out"
+                Path.Combine(root, "sample.json")
+                "--requests"
+                flag
+                "unused" ]
+              [ "measure"
+                "session"
+                manifest
+                "--out"
+                Path.Combine(root, "sample.json")
+                "--edit-member"
+                "src/main.buk"
+                "--edit-source"
+                "unused" ] ] do
+            let code, _, error = runCompilerIn root arguments
+            Assert.Equal(64, code)
+            Assert.Contains("session edits require", error)
+
     // COMPILE-SCALE-001: `measure native` splits the root package compile into one span per
     // phase (sf-*), each entered once for a package without dependency libraries, and a
     // plain build of the same package produces the same object bytes.
@@ -540,7 +745,10 @@ type CompilerCliTests() =
         let measuredOut = Path.Combine(root, "measured")
 
         let measured, _, measuredError =
-            runCompilerIn root [ "measure"; "native"; manifest; "--out"; sample; "--build-out"; measuredOut ]
+            runCompilerWith
+                [ "BUK_CACHE_MAX_BYTES", "0" ]
+                root
+                [ "measure"; "native"; manifest; "--out"; sample; "--build-out"; measuredOut ]
 
         Assert.True((measured = 0), measuredError)
         use document = JsonDocument.Parse(File.ReadAllText sample)
@@ -570,7 +778,7 @@ type CompilerCliTests() =
         let plainOut = Path.Combine(root, "plain")
 
         let built, _, builtError =
-            runCompilerIn root [ "build"; manifest; "--out"; plainOut ]
+            runCompilerWith [ "BUK_CACHE_MAX_BYTES", "0" ] root [ "build"; manifest; "--out"; plainOut ]
 
         Assert.True((built = 0), builtError)
 
@@ -769,8 +977,22 @@ type CompilerCliTests() =
         let artifact = Service.build manifest output |> Helpers.get
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-        // Any change to the granted graph makes the grant stale; the gate says so.
-        File.AppendAllText(Path.Combine(Path.GetDirectoryName manifest, "src", "main.buk"), "\n")
+        // Ordinary application edits preserve the graph grant in both service and CLI.
+        let appSource = Path.Combine(Path.GetDirectoryName manifest, "src", "main.buk")
+        File.WriteAllText(appSource, File.ReadAllText(appSource).Replace("return 42;", "return 43;"))
+        let edited = Service.build manifest output |> Helpers.get
+        Assert.Equal(43, Helpers.run edited.ExecutablePath)
+
+        let editedStatus, _, editedError =
+            runCompiler [ "build"; manifest; "--out"; output ]
+
+        Assert.True((editedStatus = 0), editedError)
+
+        // A requesting package's private source remains bound and is reported stale.
+        let kernelSource =
+            Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName manifest), "Std.Kernel", "src", "kernel.buk")
+
+        File.AppendAllText(kernelSource, "\n// bound requesting package source edit")
 
         match Service.build manifest output with
         | Error(PackageDiagnostics(_, [ diagnostic ])) ->
@@ -788,6 +1010,22 @@ type CompilerCliTests() =
             |> Array.filter (fun line -> not (line.StartsWith(" ", StringComparison.Ordinal)))
 
         Assert.Equal<string array>([| lines[0] |], lines)
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``native builds render HIR and MIR only when requested``() =
+        let root =
+            Helpers.tempSourcePackage "module Main; export func Main(): i32 { return 42; }"
+
+        let manifest = Path.Combine(root, "buk.toml")
+        let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.False(artifact.HirText.IsValueCreated)
+        Assert.False(artifact.MirText.IsValueCreated)
+        Assert.Equal(Service.emitHir manifest |> Helpers.get, artifact.HirText.Value |> Helpers.get)
+        Assert.True(artifact.HirText.IsValueCreated)
+        Assert.False(artifact.MirText.IsValueCreated)
+        Assert.Equal(Service.emitMir manifest |> Helpers.get, artifact.MirText.Value |> Helpers.get)
+        Assert.True(artifact.MirText.IsValueCreated)
 
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``an ungranted canonical owner that binds correctly does not fail the build``() =
@@ -873,7 +1111,7 @@ type CompilerCliTests() =
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``every Flag spelling is parsed and every command-table flag is a Flag``() =
         let spellings = CommandLine.allFlags |> List.map CommandLine.spelling |> set
-        Assert.Equal(13, spellings.Count)
+        Assert.Equal(16, spellings.Count)
         Assert.Equal<Set<string>>(spellings, Set.union CommandLine.optionFlags CommandLine.switchFlags)
         Assert.Empty(Set.intersect CommandLine.optionFlags CommandLine.switchFlags)
 

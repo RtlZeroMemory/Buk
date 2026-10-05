@@ -24,7 +24,7 @@ module internal LlvmValues =
         (llvmModule: LLVMModuleRef)
         (stringViewType: LLVMTypeRef)
         (stringLiterals: Dictionary<string, LLVMValueRef>)
-        (bytes: byte array)
+        (bytes: ImmutableBytes)
         =
         let pointer = LLVMTypeRef.CreatePointer(context.Int8Type, 0u)
 
@@ -32,7 +32,7 @@ module internal LlvmValues =
             if bytes.Length = 0 then
                 LLVMValueRef.CreateConstPointerNull pointer
             else
-                let key = Convert.ToHexString bytes
+                let key = Convert.ToHexString(bytes.AsSpan())
 
                 match stringLiterals.TryGetValue key with
                 | true, globalValue -> globalValue
@@ -48,9 +48,8 @@ module internal LlvmValues =
                     globalValue.Initializer <-
                         LLVMValueRef.CreateConstArray(
                             context.Int8Type,
-                            bytes
-                            |> Array.map (fun value ->
-                                LLVMValueRef.CreateConstInt(context.Int8Type, uint64 value, false))
+                            Array.init bytes.Length (fun index ->
+                                LLVMValueRef.CreateConstInt(context.Int8Type, uint64 bytes[index], false))
                         )
 
                     let zero = LLVMValueRef.CreateConstInt(context.Int32Type, 0UL, false)
@@ -529,6 +528,10 @@ module internal LlvmValues =
                 let inner =
                     if length = 0UL then
                         innerType.Undef
+                    elif item.IsConstant && length <= uint64 Int32.MaxValue then
+                        // Inserting constants one at a time makes LLVM refold the whole array
+                        // for each element. Bulk construction keeps its canonical constant form.
+                        LLVMValueRef.CreateConstArray(llvmType payload, Array.create (int length) item)
                     else
                         [ 0UL .. length - 1UL ]
                         |> List.fold

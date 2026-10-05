@@ -35,6 +35,10 @@ matters. When two lanes must touch the same file (commonly
 edits small and local, and never reformat unrelated code. BINDER-SPLIT-001 runs
 only when L1/L2 have no slice in flight.
 
+[COMPILE-SCALE-002](COMPILE-SCALE-002.md) is active under the owner's
+4 October 2026 compiler performance request. It measures the existing scaling
+programs and corpus before changing the compiler and ends at a results PR.
+
 Parked or frozen (do not start without an owner decision): DIST-001
 (source-free distribution, formerly "D10"; branch
 `codex/d10-source-free-libraries` at 4052722, parked by P7),

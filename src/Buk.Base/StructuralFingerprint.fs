@@ -9,8 +9,10 @@
 // fingerprint. This walker encodes every node with an explicit type reference, union case
 // tag and collection length. An explicit work stack keeps deep values off the call stack,
 // and a node bound fails closed on cyclic or unexpectedly large values instead of hashing
-// a partial encoding. Reflection readers are cached per CLR type for the process lifetime;
-// the cache holds metadata only, never compilation values.
+// a partial encoding. Collections stream in their original order using metadata counts;
+// completed iterators are released before the last child, keeping singleton chains flat.
+// Reflection readers are cached per CLR type for the process lifetime; the cache holds
+// metadata only, never compilation values.
 namespace Buk.Base
 
 open System
@@ -18,6 +20,7 @@ open System.Buffers.Binary
 open System.Collections
 open System.Collections.Concurrent
 open System.Collections.Generic
+open System.Linq.Expressions
 open System.Numerics
 open System.Reflection
 open System.Security.Cryptography
@@ -45,10 +48,11 @@ module StructuralFingerprint =
         | BigInteger
         | Text
         | Bytes
+        | FrozenBytes
         | Enumeration of Type * signed: bool
-        | Sequence of Type
-        | Record of Type * (obj -> obj array)
-        | Union of Type * (obj -> int) * (obj -> obj array) array
+        | Sequence of Type * (obj -> int)
+        | Record of Type * (obj -> obj) array
+        | Union of Type * (obj -> int) * Func<obj, obj> array array
         | Tuple of Type * (obj -> obj array)
         | KeyValue of Type * PropertyInfo * PropertyInfo
 
@@ -68,6 +72,17 @@ module StructuralFingerprint =
     let private isGeneric (definition: Type) (candidate: Type) =
         candidate.IsGenericType && candidate.GetGenericTypeDefinition() = definition
 
+    let private collectionCount (runtimeType: Type) =
+        let property =
+            runtimeType.GetProperty(
+                if isGeneric typedefof<list<obj>> runtimeType then
+                    "Length"
+                else
+                    "Count"
+            )
+
+        fun value -> property.GetValue value |> unbox<int>
+
     // F# compiles union cases with fields to nested subclasses of the union type. Walk to the
     // declaring union so every case of one union shares a type reference and a tag reader.
     let rec private declaringUnion (candidate: Type) =
@@ -76,7 +91,17 @@ module StructuralFingerprint =
         | parent when FSharpType.IsUnion(parent, true) -> declaringUnion parent
         | _ -> candidate
 
-    let private classify (runtimeType: Type) =
+    // Case fields may belong to a nested CLR case subclass, a struct or the union
+    // itself. Use the actual property's declaring type and compile only metadata.
+    // Individual getters avoid constructing one temporary object array per node.
+    let private unionFieldReader (field: PropertyInfo) =
+        let input = Expression.Parameter(typeof<obj>, "value")
+        let instance = Expression.Convert(input, field.DeclaringType)
+        let property = Expression.Property(instance, field)
+        let boxed = Expression.Convert(property, typeof<obj>)
+        Expression.Lambda<Func<obj, obj>>(boxed, input).Compile()
+
+    let rec private classify (runtimeType: Type) =
         if runtimeType = typeof<bool> then
             Boolean
         elif runtimeType = typeof<char> then
@@ -113,6 +138,8 @@ module StructuralFingerprint =
             Text
         elif runtimeType = typeof<byte array> then
             Bytes
+        elif runtimeType = typeof<ImmutableBytes> then
+            FrozenBytes
         elif runtimeType.IsEnum then
             let signed =
                 match Type.GetTypeCode(Enum.GetUnderlyingType runtimeType) with
@@ -124,7 +151,7 @@ module StructuralFingerprint =
 
             Enumeration(runtimeType, signed)
         elif runtimeType.IsSZArray then
-            Sequence runtimeType
+            Sequence(runtimeType, fun value -> (value :?> Array).Length)
         // Lists are unions structurally; encoding them as sequences keeps long lists flat
         // instead of one nested node per cons cell. Map, Set and ResizeArray enumerate in a
         // deterministic order (key order or insertion order of an immutable snapshot).
@@ -134,29 +161,40 @@ module StructuralFingerprint =
             || isGeneric typedefof<Set<int>> runtimeType
             || isGeneric typedefof<ResizeArray<obj>> runtimeType
         then
-            Sequence runtimeType
+            Sequence(runtimeType, collectionCount runtimeType)
         elif isGeneric typedefof<KeyValuePair<obj, obj>> runtimeType then
             KeyValue(runtimeType, runtimeType.GetProperty "Key", runtimeType.GetProperty "Value")
         elif FSharpType.IsTuple runtimeType then
             Tuple(runtimeType, FSharpValue.PreComputeTupleReader runtimeType)
         elif FSharpType.IsRecord(runtimeType, true) then
-            Record(runtimeType, FSharpValue.PreComputeRecordReader(runtimeType, true))
+            Record(
+                runtimeType,
+                FSharpType.GetRecordFields(runtimeType, true)
+                |> Array.map FSharpValue.PreComputeRecordFieldReader
+            )
         else
             let union = declaringUnion runtimeType
 
             if FSharpType.IsUnion(union, true) then
-                let readers =
-                    FSharpType.GetUnionCases(union, true)
-                    |> Array.map (fun case -> FSharpValue.PreComputeUnionReader(case, true))
+                if union <> runtimeType then
+                    // Case subclasses alias the canonical table, so encountering another
+                    // case cannot compile every field reader of this union again.
+                    shapes.GetOrAdd(union, Func<Type, Shape>(classify))
+                else
+                    let readers =
+                        FSharpType.GetUnionCases(union, true)
+                        |> Array.map (fun case -> case.GetFields() |> Array.map unionFieldReader)
 
-                Union(union, FSharpValue.PreComputeUnionTagReader(union, true), readers)
+                    Union(union, FSharpValue.PreComputeUnionTagReader(union, true), readers)
             else
                 // Unordered collections, functions and arbitrary classes have no deterministic
                 // structural identity here. Refuse them rather than hashing reference identity.
                 invalidOp $"structural fingerprint does not support values of type '{runtimeType.FullName}'"
 
+    let private shapeFactory = Func<Type, Shape>(classify)
+
     let private shapeOf (runtimeType: Type) =
-        shapes.GetOrAdd(runtimeType, Func<Type, Shape>(classify))
+        shapes.GetOrAdd(runtimeType, shapeFactory)
 
     // Assembly-qualified names would tie persisted identities (locks, grants) to assembly
     // versions. Namespace-qualified names with recursively named generic arguments identify
@@ -173,6 +211,7 @@ module StructuralFingerprint =
             value.FullName
 
     let private names = ConcurrentDictionary<Type, string>()
+    let private nameFactory = Func<Type, string>(stableName)
 
     // Walk-local encoder state: a buffered SHA-256 stream and the first-use index of each
     // canonical type. Both live for exactly one `ofValue` call.
@@ -235,7 +274,7 @@ module StructuralFingerprint =
         | false, _ ->
             encoder.Types.Add(canonical, encoder.Types.Count)
             writeByte encoder NewTypeTag
-            writeText encoder (names.GetOrAdd(canonical, Func<Type, string>(stableName)))
+            writeText encoder (names.GetOrAdd(canonical, nameFactory))
 
     let private canonicalType shape (runtimeType: Type) =
         match shape with
@@ -243,9 +282,16 @@ module StructuralFingerprint =
         | Union(value, _, _)
         | Tuple(value, _)
         | KeyValue(value, _, _)
-        | Sequence value
+        | Sequence(value, _)
         | Enumeration(value, _) -> value
+        // Freezing a payload changes ownership, not its canonical content identity.
+        | FrozenBytes -> typeof<byte array>
         | _ -> runtimeType
+
+    // Negative Remaining denotes one encoded node; a nonnegative value denotes
+    // an iterator continuation. Only node frames consume the existing node bound.
+    [<Struct>]
+    type private Work = { Value: obj; Remaining: int }
 
     /// Returns the SHA-256 identity of the complete structural encoding of `value`.
     /// Equal immutable values produce equal fingerprints; any difference in a field,
@@ -260,59 +306,108 @@ module StructuralFingerprint =
               Types = Dictionary<Type, int>() }
 
         // Children are pushed in reverse so they pop, and therefore encode, in field order.
-        let pending = Stack<obj>()
+        let pending = Stack<Work>()
+        let activeSequences = Stack<IEnumerator>()
         let mutable nodes = 0L
+
+        let push value =
+            pending.Push { Value = value; Remaining = -1 }
 
         let pushChildren (children: obj array) =
             for index in children.Length - 1 .. -1 .. 0 do
-                pending.Push children[index]
+                push children[index]
 
-        pending.Push(box value)
+        let closeSequence () =
+            // Remove before disposal so exception cleanup cannot dispose it twice.
+            match activeSequences.Pop() with
+            | :? IDisposable as disposable -> disposable.Dispose()
+            | _ -> ()
 
-        while pending.Count > 0 do
-            nodes <- nodes + 1L
+        push (box value)
 
-            if nodes > MaximumNodes then
-                invalidOp $"structural fingerprint exceeded {MaximumNodes} nodes; the value is cyclic or unbounded"
+        try
+            while pending.Count > 0 do
+                let work = pending.Pop()
 
-            match pending.Pop() with
-            | null -> writeByte encoder NullTag
-            | current ->
-                let runtimeType = current.GetType()
-                let shape = shapeOf runtimeType
-                writeType encoder (canonicalType shape runtimeType)
+                if work.Remaining >= 0 then
+                    let iterator = work.Value :?> IEnumerator
 
-                match shape with
-                | Boolean -> writeByte encoder (if unbox<bool> current then 1uy else 0uy)
-                | Character -> writeLength encoder (uint64 (unbox<char> current))
-                | SignedInteger read -> writeUInt64 encoder (uint64 (read current))
-                | UnsignedInteger read -> writeUInt64 encoder (read current)
-                | Single -> writeUInt64 encoder (uint64 (BitConverter.SingleToUInt32Bits(unbox<float32> current)))
-                | Double -> writeUInt64 encoder (BitConverter.DoubleToUInt64Bits(unbox<float> current))
-                | DecimalNumber ->
-                    for part in Decimal.GetBits(unbox<decimal> current) do
-                        writeUInt64 encoder (uint64 (uint32 part))
-                | BigInteger -> writeBytes encoder ((unbox<BigInteger> current).ToByteArray())
-                | Text -> writeText encoder (unbox<string> current)
-                | Bytes -> writeBytes encoder (unbox<byte array> current)
-                | Enumeration(_, true) -> writeUInt64 encoder (uint64 (Convert.ToInt64 current))
-                | Enumeration(_, false) -> writeUInt64 encoder (Convert.ToUInt64 current)
-                | Sequence _ ->
-                    let items = ResizeArray<obj>()
+                    if not (iterator.MoveNext()) then
+                        invalidOp "structural fingerprint collection changed during encoding"
 
-                    for item in current :?> IEnumerable do
-                        items.Add item
+                    let child = iterator.Current
 
-                    writeLength encoder (uint64 items.Count)
-                    pushChildren (items.ToArray())
-                | Record(_, read) -> pushChildren (read current)
-                | Tuple(_, read) -> pushChildren (read current)
-                | Union(_, tag, readers) ->
-                    let case = tag current
-                    let fields = readers[case]
-                    writeLength encoder (uint64 case)
-                    pushChildren (fields current)
-                | KeyValue(_, key, item) -> pushChildren [| key.GetValue current; item.GetValue current |]
+                    if work.Remaining = 1 then
+                        if iterator.MoveNext() then
+                            invalidOp "structural fingerprint collection changed during encoding"
+
+                        closeSequence ()
+                    else
+                        pending.Push
+                            { work with
+                                Remaining = work.Remaining - 1 }
+
+                    push child
+                else
+                    nodes <- nodes + 1L
+
+                    if nodes > MaximumNodes then
+                        invalidOp
+                            $"structural fingerprint exceeded {MaximumNodes} nodes; the value is cyclic or unbounded"
+
+                    match work.Value with
+                    | null -> writeByte encoder NullTag
+                    | current ->
+                        let runtimeType = current.GetType()
+                        let shape = shapeOf runtimeType
+                        writeType encoder (canonicalType shape runtimeType)
+
+                        match shape with
+                        | Boolean -> writeByte encoder (if unbox<bool> current then 1uy else 0uy)
+                        | Character -> writeLength encoder (uint64 (unbox<char> current))
+                        | SignedInteger read -> writeUInt64 encoder (uint64 (read current))
+                        | UnsignedInteger read -> writeUInt64 encoder (read current)
+                        | Single ->
+                            writeUInt64 encoder (uint64 (BitConverter.SingleToUInt32Bits(unbox<float32> current)))
+                        | Double -> writeUInt64 encoder (BitConverter.DoubleToUInt64Bits(unbox<float> current))
+                        | DecimalNumber ->
+                            for part in Decimal.GetBits(unbox<decimal> current) do
+                                writeUInt64 encoder (uint64 (uint32 part))
+                        | BigInteger -> writeBytes encoder ((unbox<BigInteger> current).ToByteArray())
+                        | Text -> writeText encoder (unbox<string> current)
+                        | Bytes -> writeBytes encoder (unbox<byte array> current)
+                        | FrozenBytes ->
+                            let bytes = unbox<ImmutableBytes> current
+                            writeLength encoder (uint64 bytes.Length)
+                            flush encoder
+                            encoder.Hash.AppendData(bytes.AsSpan())
+                        | Enumeration(_, true) -> writeUInt64 encoder (uint64 (Convert.ToInt64 current))
+                        | Enumeration(_, false) -> writeUInt64 encoder (Convert.ToUInt64 current)
+                        | Sequence(_, count) ->
+                            let length = count current
+                            writeLength encoder (uint64 length)
+
+                            if length > 0 then
+                                let iterator = (current :?> IEnumerable).GetEnumerator()
+                                activeSequences.Push iterator
+                                pending.Push { Value = iterator; Remaining = length }
+                        | Record(_, readers) ->
+                            for index in readers.Length - 1 .. -1 .. 0 do
+                                push (readers[index]current)
+                        | Tuple(_, read) -> pushChildren (read current)
+                        | Union(_, tag, readers) ->
+                            let case = tag current
+                            let fields = readers[case]
+                            writeLength encoder (uint64 case)
+
+                            for index in fields.Length - 1 .. -1 .. 0 do
+                                push (fields[index].Invoke current)
+                        | KeyValue(_, key, item) ->
+                            push (item.GetValue current)
+                            push (key.GetValue current)
+        finally
+            while activeSequences.Count > 0 do
+                closeSequence ()
 
         flush encoder
 

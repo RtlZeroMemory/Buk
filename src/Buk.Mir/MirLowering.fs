@@ -3,8 +3,9 @@
 // What it does:
 // Preserves ordered operand evaluation, local allocation and source correspondence.
 // Why and how:
-// Facts and mutable work remain within the existing invocation; semantic IDs,
-// ordering, diagnostics and work checkpoints keep their original owners.
+// Mutable drafts remain invocation-local. Retained candidates compare complete
+// immutable body/catalog inputs and replay hidden-local allocations through the
+// same ID owner; source authentication, summaries and admission still run fresh.
 namespace Buk.Mir
 
 open System.Collections.Generic
@@ -20,6 +21,41 @@ type private BlockDraft =
 module internal MirLowering =
     open MirFacts
     open MirRelationInference
+
+    // These are the actual immutable inputs of lowerFunction and its callbacks,
+    // after global HIR preparation. Context frontiers do not describe their meaning.
+    type private LoweringEnvironment =
+        { UnresolvedTypes: Set<TypeId>
+          CopyBound: CopyBounds<TypeId>
+          Builtins: BuiltinTypes
+          NeverType: TypeId option
+          FixedArrays: Map<TypeId, HirFixedArray>
+          Types: Map<TypeId, HirTypeDefinition>
+          Applications: Map<TypeId, HirTypeApplication>
+          ApplicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>
+          Fields: Map<FieldId, HirFieldDefinition>
+          Cases: Map<CaseId, HirCaseDefinition>
+          ExactCleanupOwners: Set<TypeId>
+          CleanupFunctions: Map<TypeId, FunctionId>
+          TypeParameters: Set<TypeId>
+          InterfaceParameters: Set<TypeId>
+          FunctionPassing: Map<FunctionId, MirParameterPassing list>
+          PanicFunctions: Set<FunctionId>
+          PanicInterfaceMethods: Set<FunctionId>
+          InterfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>
+          ViewTypeIds: Set<TypeId>
+          ViewTypes: Set<TypeId>
+          RuntimeHostRoles: Map<FunctionId, RuntimeHostSemanticRoles> }
+
+    type private LoweredBody =
+        { Input: HirBody
+          Output: MirFunction * MirSourcePoint list
+          FirstLocal: LocalId option
+          LocalCount: int }
+
+    // Admission publishes this bounded immutable product only after the whole
+    // SemanticGeneric phase succeeds. No context, closure or mutable draft escapes.
+    type LoweredBodies = private LoweredBodies of LoweringEnvironment * Map<FunctionId, LoweredBody>
 
     // The local at the root of a place expression (fields and fixed-array elements).
     let rec private placeRoot (expression: HirExpression) =
@@ -3820,7 +3856,7 @@ module internal MirLowering =
             |> Seq.toList },
         (sourcePoints |> Seq.toList)
 
-    let lower builtins (verifiedHir: VerifiedHir) =
+    let lowerWithReuse previous retain builtins (verifiedHir: VerifiedHir) =
         let hir = Hir.value verifiedHir
 
         let canonicalDisjointFunctionId = hir.CanonicalDisjointFunctionId
@@ -4360,32 +4396,76 @@ module internal MirLowering =
                                imported.Relations) ]
             |> Map.ofList
 
-        let lowerBody =
+        let unresolvedTypes =
+            Set.union
+                typeParameters
+                (hir.TypeApplications
+                 |> List.filter (fun application -> not application.Concrete)
+                 |> List.map _.TypeId
+                 |> Set.ofList)
+
+        let copyBound = Hir.copyBoundTypes hir
+        let neverType = Map.tryFind NeverType hir.AuthenticatedTypes
+
+        let exactCleanupOwners =
+            Set.ofList (
+                (hir.Bodies |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId)
+                @ (hir.FunctionTemplates
+                   |> List.map _.Body
+                   |> List.filter _.IsCleanup
+                   |> List.choose _.OwnerTypeId)
+                @ (hir.ImportedFunctions |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId)
+            )
+
+        let runtimeHostRoles = HirPrimitiveAuthority.runtimeHosts hir.PrimitiveAuthority
+
+        let environment =
+            if retain then
+                Some
+                    { UnresolvedTypes = unresolvedTypes
+                      CopyBound = copyBound
+                      Builtins = builtins
+                      NeverType = neverType
+                      FixedArrays = fixedArrays
+                      Types = typeDefinitions
+                      Applications = applications
+                      ApplicationsByKey = applicationsByKey
+                      Fields = fieldDefinitions
+                      Cases = cases
+                      ExactCleanupOwners = exactCleanupOwners
+                      CleanupFunctions = cleanupFunctions
+                      TypeParameters = typeParameters
+                      InterfaceParameters = interfaceParameters
+                      FunctionPassing = functionPassing
+                      PanicFunctions = panicFunctions
+                      PanicInterfaceMethods = panicInterfaceMethods
+                      InterfaceMethods = interfaceMethods
+                      ViewTypeIds = viewTypeIds
+                      ViewTypes = viewTypes
+                      RuntimeHostRoles = runtimeHostRoles }
+            else
+                None
+
+        let previousBodies =
+            match previous, environment with
+            | Some(LoweredBodies(previousEnvironment, bodies)), Some current when previousEnvironment = current ->
+                bodies
+            | _ -> Map.empty
+
+        let lowerBodyFresh allocateLocal =
             lowerFunction
                 allocateLocal
-                (Set.union
-                    typeParameters
-                    (hir.TypeApplications
-                     |> List.filter (fun application -> not application.Concrete)
-                     |> List.map _.TypeId
-                     |> Set.ofList))
-                (Hir.copyBoundTypes hir)
+                unresolvedTypes
+                copyBound
                 builtins
-                (fun typeId -> Map.tryFind NeverType hir.AuthenticatedTypes = Some typeId)
+                (fun typeId -> neverType = Some typeId)
                 fixedArrays
                 typeDefinitions
                 applications
                 applicationsByKey
                 fieldDefinitions
                 cases
-                (Set.ofList (
-                    (hir.Bodies |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId)
-                    @ (hir.FunctionTemplates
-                       |> List.map _.Body
-                       |> List.filter _.IsCleanup
-                       |> List.choose _.OwnerTypeId)
-                    @ (hir.ImportedFunctions |> List.filter _.IsCleanup |> List.choose _.OwnerTypeId)
-                ))
+                exactCleanupOwners
                 cleanupFunctions
                 lendCapable
                 functionPassing
@@ -4393,7 +4473,60 @@ module internal MirLowering =
                 panicInterfaceMethods
                 interfaceMethods
                 carriesView
-                (HirPrimitiveAuthority.runtimeHosts hir.PrimitiveAuthority)
+                runtimeHostRoles
+
+        let mutable candidates = Map.empty
+        let mutable attempts = 0L
+        let mutable hits = 0L
+        let mutable replayedLocals = 0L
+
+        let lowerBody body =
+            if not retain then
+                lowerBodyFresh allocateLocal body
+            else
+                attempts <- attempts + 1L
+
+                let previous =
+                    Map.tryFind body.FunctionId previousBodies
+                    |> Option.filter (fun previous ->
+                        previous.Input = body
+                        && (previous.FirstLocal.IsNone
+                            || Some(fst (SemanticContext.addLocal localContext)) = previous.FirstLocal))
+
+                let current =
+                    match previous with
+                    | Some previous ->
+                        // The allocator is still the sole ID owner. Replaying its
+                        // calls preserves the frontier for every subsequent body
+                        // and the later generic-application snapshot allocations.
+                        for _ in 1 .. previous.LocalCount do
+                            allocateLocal () |> ignore
+
+                        hits <- hits + 1L
+                        replayedLocals <- replayedLocals + int64 previous.LocalCount
+                        { previous with Input = body }
+                    | None ->
+                        let mutable firstLocal = None
+                        let mutable localCount = 0
+
+                        let observedAllocateLocal () =
+                            let local = allocateLocal ()
+
+                            if firstLocal.IsNone then
+                                firstLocal <- Some local
+
+                            localCount <- localCount + 1
+                            local
+
+                        let output = lowerBodyFresh observedAllocateLocal body
+
+                        { Input = body
+                          Output = output
+                          FirstLocal = firstLocal
+                          LocalCount = localCount }
+
+                candidates <- Map.add body.FunctionId current candidates
+                current.Output
 
         let loweredTemplates =
             hir.FunctionTemplates
@@ -5048,4 +5181,17 @@ module internal MirLowering =
               LocalOrigins = sourceLocalOrigins
               Functions = loweredBodies |> List.map (fun (_, (function', _)) -> function') }
 
-        lowered
+        lowered,
+        (environment
+         |> Option.map (fun environment -> LoweredBodies(environment, candidates))),
+        (if retain then
+             [ "lowering-attempts", attempts
+               "lowering-hits", hits
+               "lowering-captured", int64 candidates.Count
+               "lowering-replayed-locals", replayedLocals ]
+         else
+             [])
+
+    let lower builtins verifiedHir =
+        let body, _, _ = lowerWithReuse None false builtins verifiedHir
+        body

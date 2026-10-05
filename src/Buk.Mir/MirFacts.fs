@@ -1,12 +1,19 @@
 // What this file is:
 // MirFacts owns finite MIR type, call and value observations.
 // What it does:
-// Builds current-call structural observations and shared ordered value walks.
+// Shares raw block catalogs, point graphs, dominance and ordered source observations;
+// derives header-local facts and current type/call observations separately.
 // Why and how:
-// Value and type queries share immutable catalogs built for one verification. Crossing and normalization scratch retain that request lifetime, so queries do not become global caches.
+// Value and type queries share immutable catalogs. Exact conformance-list references share only ordered index facts through weak keys; matching, crossing and normalization scratch retain each invocation's lifetime.
+// Exact ordered block-list references share only pure CFG products through weak keys.
+// Graph shape and dominance remain independent demands; mutable analysis state stays fresh.
 namespace Buk.Mir
 
+open System
 open System.Collections.Generic
+open System.Collections.ObjectModel
+open System.Runtime.CompilerServices
+open System.Threading
 open Buk.Base
 open Buk.Semantics
 
@@ -17,7 +24,51 @@ type internal MirFunctionFacts =
       EntryBlock: BlockId
       BlockIds: Set<BlockId>
       ReachableBlocks: Set<BlockId>
-      Dominators: Map<BlockId, Set<BlockId>> }
+      Dominates: BlockId -> BlockId -> bool }
+
+// Point lists retain duplicate edges and exclude synthetic exits from flow; recovery
+// maps retain last-row precedence and include exits. Point enumeration preserves the
+// original dictionary insertion order, including aliased IDs in hostile raw blocks.
+type internal MirFunctionGraph =
+    { PointIds: IReadOnlyDictionary<BlockId * int, PointId>
+      FlowEntries: (PointId * PointId option * MirInstruction option * MirValue list) list
+      FlowEdges: (PointId * PointId) list
+      FlowSuccessors: Map<PointId, PointId list>
+      FlowPredecessors: Map<PointId, PointId list>
+      Initializers: Map<LocalId, MirValue>
+      Entry: PointId
+      Exits: PointId list
+      Predecessors: Map<PointId, PointId list>
+      Entries: Map<PointId, MirInstruction option * MirValue list>
+      Terminators: Map<PointId, MirTerminator option> }
+
+type internal MirFunctionCfg =
+    { BlocksById: Map<BlockId, MirBlock>
+      BlockIds: Set<int>
+      Declarations: (LocalId * bool * TypeId) list
+      ScratchLocals: Set<LocalId>
+      Initializers: Map<LocalId, MirValue list>
+      StoreCounts: Map<LocalId, int>
+      Graph: Lazy<MirFunctionGraph>
+      Flow: Lazy<MirFunctionFacts>
+      SourceObservations:
+          Lazy<(BlockId * int * UnsafeReconstructionEvidence) list * (BlockId * int * HirUnsafeCallTarget) list> }
+
+// Current parameter declarations remain outside the block product. No flow verdict,
+// authority, callee-dependent affine/environment result or mutable loan state is shared.
+type internal MirFunctionStructure =
+    { Cfg: MirFunctionCfg
+      LocalEntries: (LocalId * bool * TypeId) list
+      LocalTypes: Map<LocalId, TypeId>
+      MutableLocals: Set<LocalId> }
+
+    member facts.BlocksById = facts.Cfg.BlocksById
+    member facts.BlockIds = facts.Cfg.BlockIds
+    member facts.Declarations = facts.Cfg.Declarations
+    member facts.ScratchLocals = facts.Cfg.ScratchLocals
+    member facts.Initializers = facts.Cfg.Initializers
+    member facts.StoreCounts = facts.Cfg.StoreCounts
+    member facts.SourceObservations = facts.Cfg.SourceObservations
 
 // Boundary lookups retain application/constructor template fallback before cleanup
 // classification. All catalogs are immutable for this verification invocation.
@@ -29,11 +80,30 @@ type internal MirBoundaryTypeFacts =
       Templates: Map<TypeId, MirTypeDefinition>
       FixedArrays: Map<TypeId, MirFixedArray> }
 
+// Root answers belong to one frozen catalog and bound family. These queries never
+// escape into retained proof environments or substitute cached child walk results.
+type internal MirCopyQueries =
+    { Bound: TypeId -> bool
+      Concrete: TypeId -> bool }
+
 type internal MirCrossingFacts =
     { Builtins: BuiltinTypes
       Definitions: Map<TypeId, MirTypeDefinition>
       FixedArrays: Map<TypeId, MirFixedArray>
-      State: CrossingState<TypeId> }
+      State: CrossingState<TypeId>
+      mutable Queries: int64 }
+
+// Rows retain source order and duplicate IDs. The selection owner still applies
+// last-row precedence after matching, including hostile catalogs.
+type internal MirConformanceIndex =
+    private | MirConformanceIndex of
+        MirConformance list *
+        Map<InterfaceId * int, (MirConformance * Lazy<Set<TypeId>>) list>
+
+// Contract probes select the first raw method/application row, independently
+// of the last-row dispatch maps. A missing first template remains missing.
+type internal MirInterfaceSlotIndex =
+    private | MirInterfaceSlotIndex of Map<FunctionId, MirInterfaceMethod> * Map<FunctionId, FunctionId>
 
 type internal MirTypeFacts =
     { Builtins: BuiltinTypes
@@ -41,11 +111,15 @@ type internal MirTypeFacts =
       ExpectedPhase: MirPhase
       Definitions: Map<TypeId, MirTypeDefinition>
       FixedArrays: Map<TypeId, MirFixedArray>
+      Copy: MirCopyQueries
+      RequiresCleanup: TypeId -> bool
       Constructors: Map<TypeId, MirTypeConstructor>
       TypeApplications: Map<TypeId, MirTypeApplication>
+      Conformances: MirConformanceIndex
       Functions: Map<FunctionId, MirFunction>
       Imports: Map<FunctionId, MirImportedFunction>
       FunctionApplications: Map<FunctionId, MirFunctionApplication>
+      InterfaceSlots: MirInterfaceSlotIndex
       ValidTypes: Set<TypeId>
       Fields: Map<FieldId, TypeId * TypeId>
       EffectiveFunctions: MirFunction list
@@ -67,6 +141,441 @@ type internal MirCallFacts =
       NonPanicSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option> }
 
 module internal MirFacts =
+    // One traversal preserves each consumer's original root order and LIFO child
+    // order. Targets remain potential obligations until the current catalog checks them.
+    let private sourceObservations (blocks: MirBlock list) =
+        let evidence = ResizeArray<BlockId * int * UnsafeReconstructionEvidence>()
+        let calls = ResizeArray<BlockId * int * HirUnsafeCallTarget>()
+        let pending = Stack<MirValue>()
+
+        let walk block index root =
+            pending.Push root
+
+            while pending.Count > 0 do
+                let current = pending.Pop()
+
+                match current.Kind with
+                | MirUnary((MirViewFromRaw item | MirMutViewFromRaw item), _)
+                | MirBinary(_, (MirSpanFromRaw item | MirMutableSpanFromRaw item), _) ->
+                    evidence.Add(block, index, item)
+                | MirFunctionAddress target
+                | MirCall(target, _) -> calls.Add(block, index, HirUnsafeFunction target)
+                | MirCallableCall(callable, _) -> calls.Add(block, index, HirUnsafeCallable callable.Type)
+                // Observations belong to the forms above; nested values are still
+                // visited below. New value forms must make this choice explicitly.
+                | MirConstantParameter _
+                | MirScalarConstantRecipe _
+                | MirInt32Constant _
+                | MirInt64Constant _
+                | MirUnsignedConstant _
+                | MirStringConstant _
+                | MirBooleanConstant _
+                | MirUnitConstant
+                | MirLoadLocal _
+                | MirInterfaceMethodAddress _
+                | MirTransfer _
+                | MirPass _
+                | MirClosedThunk _
+                | MirInterfaceCall _
+                | MirOpaquePack _
+                | MirErasedPack _
+                | MirUnary _
+                | MirBinary _
+                | MirAtomicOperation _
+                | MirIntegerNamed _
+                | MirStructuredCallbackScope _
+                | MirProduct _
+                | MirFixedArrayValue _
+                | MirFixedArrayRepeat _
+                | MirField _
+                | MirSumCase _
+                | MirCaseTest _
+                | MirCasePayload _
+                | MirInvokeSuccess _
+                | MirInvokeFailure _
+                | MirAwait _
+                | MirScratchAllocator _ -> ()
+
+                MirValue.children current |> List.iter pending.Push
+
+        for block in blocks do
+            block.Instructions
+            |> List.iteri (fun index instruction ->
+                MirInstruction.values instruction |> List.iter (walk block.Id index))
+
+            let index = block.Instructions.Length
+            MirTerminator.blockValues block.Terminator |> List.iter (walk block.Id index)
+
+            match block.Terminator with
+            | Some(MirInvoke(target, _, _, _))
+            | Some(MirInvokeNoPanic(target, _, _))
+            | Some(MirInvokePanic(target, _, _, _))
+            | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> calls.Add(block.Id, index, HirUnsafeFunction target)
+            | Some(MirCallableInvoke(callable, _, _, _, _)) ->
+                calls.Add(block.Id, index, HirUnsafeCallable callable.Type)
+            | Some(MirReturn _)
+            | Some(MirFail _)
+            | Some(MirInterfaceInvokeNoPanic _)
+            | Some(MirInterfaceInvoke _)
+            | Some(MirInterfaceInvokePanic _)
+            | Some(MirInterfaceInvokeFailurePanic _)
+            | Some(MirBoxCreate _)
+            | Some(MirSystemBoxAllocate _)
+            | Some(MirListReserve _)
+            | Some(MirSystemListReserve _)
+            | Some(MirSmallListAdd _)
+            | Some(MirSmallListSet _)
+            | Some(MirCheckedBinary _)
+            | Some(MirCheckedBinaryFailure _)
+            | Some(MirCheckedRefCount _)
+            | Some(MirTryResult _)
+            | Some MirPanic
+            | Some MirTrap
+            | Some(MirGoto _)
+            | Some(MirBranch _)
+            | Some MirUnreachable
+            | None -> ()
+
+        List.ofSeq evidence, List.ofSeq calls
+
+    let private scratchOwner (value: MirValue) =
+        match value.Kind with
+        | MirScratchAllocator(owner, _) -> Some owner
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _ -> None
+
+    // Call only after the coordinator rejects empty/invalid block tables. Reachability
+    // grows from the first block along successor edges. Dominators are the greatest
+    // fixed point of D(entry) = {entry}, D(b) = {} for an unreachable b, and
+    // D(b) = {b} + the intersection of D(p) over every predecessor p of a reachable b,
+    // unreachable predecessors included (their empty set empties the intersection).
+    // The iteration starts from the reachable set and only shrinks, so it reaches the
+    // same unique fixed point in any visiting order; it runs over dense block indexes
+    // with one bitset per block instead of rebuilding Maps of Sets on every pass.
+    // These loops keep their finite graph behavior, without a new work charge.
+    let private createFlowFacts (blocks: MirBlock list) =
+        let predecessors =
+            blocks
+            |> List.collect (fun block ->
+                MirTerminator.blockSuccessors block.Terminator
+                |> List.map (fun target -> target, block.Id))
+            |> List.groupBy fst
+            |> List.map (fun (target, entries) -> target, entries |> List.map snd |> Set.ofList)
+            |> Map.ofList
+
+        let entryBlock = blocks.Head.Id
+        let blockIds = blocks |> List.map _.Id |> Set.ofList
+        let blocks = Set.toArray blockIds
+        let count = blocks.Length
+        let words = (count + 63) / 64
+        let indexOf = Dictionary<BlockId, int>(count)
+
+        for index in 0 .. count - 1 do
+            indexOf[blocks[index]] <- index
+
+        let entry = indexOf[entryBlock]
+
+        // Predecessors are always block ids, so every index lookup succeeds.
+        let incoming =
+            blocks
+            |> Array.map (fun block ->
+                match Map.tryFind block predecessors with
+                | Some sources -> sources |> Seq.map (fun source -> indexOf[source]) |> Seq.toArray
+                | None -> [||])
+
+        let successors = Array.init count (fun _ -> ResizeArray<int>())
+
+        for target in 0 .. count - 1 do
+            for source in incoming[target] do
+                successors[source].Add target
+
+        let reachable = Array.zeroCreate<bool> count
+        let pending = Stack<int>()
+        reachable[entry] <- true
+        pending.Push entry
+
+        while pending.Count > 0 do
+            for target in successors[pending.Pop()] do
+                if not reachable[target] then
+                    reachable[target] <- true
+                    pending.Push target
+
+        let reachableBlocks =
+            blocks
+            |> Seq.indexed
+            |> Seq.filter (fun (index, _) -> reachable[index])
+            |> Seq.map snd
+            |> Set.ofSeq
+
+        let singleton index =
+            let bits = Array.zeroCreate<uint64> words
+            bits[index / 64] <- 1UL <<< (index % 64)
+            bits
+
+        let reachableBits = Array.zeroCreate<uint64> words
+
+        for index in 0 .. count - 1 do
+            if reachable[index] then
+                reachableBits[index / 64] <- reachableBits[index / 64] ||| (1UL <<< (index % 64))
+
+        let dominators =
+            Array.init count (fun index ->
+                if index = entry then singleton entry
+                elif reachable[index] then Array.copy reachableBits
+                else Array.zeroCreate<uint64> words)
+
+        let next = Array.zeroCreate<uint64> words
+        let mutable changed = true
+
+        while changed do
+            changed <- false
+
+            for index in 0 .. count - 1 do
+                if index <> entry && reachable[index] then
+                    let sources = incoming[index]
+
+                    if sources.Length = 0 then
+                        Array.fill next 0 words 0UL
+                    else
+                        Array.blit dominators[sources[0]] 0 next 0 words
+
+                        for position in 1 .. sources.Length - 1 do
+                            let other = dominators[sources[position]]
+
+                            for word in 0 .. words - 1 do
+                                next[word] <- next[word] &&& other[word]
+
+                    next[index / 64] <- next[index / 64] ||| (1UL <<< (index % 64))
+                    let current = dominators[index]
+                    let mutable same = true
+
+                    for word in 0 .. words - 1 do
+                        if current[word] <> next[word] then
+                            same <- false
+                            current[word] <- next[word]
+
+                    if not same then
+                        changed <- true
+
+        // Keep the completed bitsets private. Admission only asks membership;
+        // expanding every row into a persistent Set duplicates the quadratic table.
+        let dominates source target =
+            match indexOf.TryGetValue source, indexOf.TryGetValue target with
+            | (true, source), (true, target) -> dominators[target][source / 64] &&& (1UL <<< (source % 64)) <> 0UL
+            | _ -> false
+
+        { Predecessors = predecessors
+          EntryBlock = entryBlock
+          BlockIds = blockIds
+          ReachableBlocks = reachableBlocks
+          Dominates = dominates }
+
+    // Preserve the old Count-before-assignment numbering, including overwrites
+    // and insertion order for duplicate raw block IDs. No mutable table escapes.
+    let private pointIds (blocks: MirBlock list) =
+        let points = Dictionary<BlockId * int, PointId>()
+
+        for block in blocks do
+            for index = 0 to block.Instructions.Length + 1 do
+                points[(block.Id, index)] <- PointId.create points.Count
+
+        ReadOnlyDictionary<BlockId * int, PointId>(points) :> IReadOnlyDictionary<BlockId * int, PointId>
+
+    let private orderedGraphEntries (blocks: MirBlock list) point =
+        // Ordered flow entries retain duplicates; recovery maps retain last-wins
+        // point semantics and add synthetic exits. Neither projects from the other.
+        [ for block in blocks do
+              for index, instruction in List.indexed block.Instructions do
+                  yield
+                      point block.Id index,
+                      Some(point block.Id (index + 1)),
+                      Some instruction,
+                      MirInstruction.values instruction,
+                      true
+
+              yield
+                  point block.Id block.Instructions.Length, None, None, MirTerminator.blockValues block.Terminator, true
+
+              if
+                  block.Terminator.IsSome
+                  && (MirTerminator.blockSuccessors block.Terminator).IsEmpty
+              then
+                  yield point block.Id (block.Instructions.Length + 1), None, None, [], false ]
+
+    let private orderedGraphEdges (blocks: MirBlock list) (points: IReadOnlyDictionary<BlockId * int, PointId>) point =
+        [ for block in blocks do
+              for index = 0 to block.Instructions.Length - 1 do
+                  yield point block.Id index, point block.Id (index + 1), true
+
+              if
+                  block.Terminator.IsSome
+                  && (MirTerminator.blockSuccessors block.Terminator).IsEmpty
+              then
+                  yield point block.Id block.Instructions.Length, point block.Id (block.Instructions.Length + 1), false
+
+              for target in MirTerminator.blockSuccessors block.Terminator do
+                  match points.TryGetValue((target, 0)) with
+                  | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint, true
+                  | _ -> () ]
+
+    let private createGraph (blocks: MirBlock list) initializers =
+        let points = pointIds blocks
+        let point block index = points[(block, index)]
+        let orderedEntries = orderedGraphEntries blocks point
+
+        let flowEntries =
+            orderedEntries
+            |> List.choose (fun (at, next, instruction, values, flow) ->
+                if flow then Some(at, next, instruction, values) else None)
+
+        let entries =
+            orderedEntries
+            |> List.map (fun (at, _, instruction, values, _) -> at, (instruction, values))
+            |> Map.ofList
+
+        let terminators =
+            blocks
+            |> List.map (fun block -> point block.Id block.Instructions.Length, block.Terminator)
+            |> Map.ofList
+
+        let orderedEdges = orderedGraphEdges blocks points point
+
+        let flowEdges =
+            orderedEdges
+            |> List.choose (fun (source, target, flow) -> if flow then Some(source, target) else None)
+
+        let predecessors =
+            orderedEdges
+            |> List.map (fun (source, target, _) -> source, target)
+            |> List.groupBy snd
+            |> List.map (fun (target, values) -> target, List.map fst values)
+            |> Map.ofList
+
+        { PointIds = points
+          FlowEntries = flowEntries
+          FlowEdges = flowEdges
+          FlowSuccessors = flowEdges |> List.groupBy fst |> Map.ofList |> Map.map (fun _ -> List.map snd)
+          FlowPredecessors = flowEdges |> List.groupBy snd |> Map.ofList |> Map.map (fun _ -> List.map fst)
+          Initializers =
+            initializers
+            |> Map.toList
+            |> List.choose (function
+                | local, [ value ] -> Some(local, value)
+                | _ -> None)
+            |> Map.ofList
+          Entry = point blocks.Head.Id 0
+          Exits =
+            blocks
+            |> List.choose (fun block ->
+                if
+                    block.Terminator.IsSome
+                    && (MirTerminator.blockSuccessors block.Terminator).IsEmpty
+                then
+                    Some(point block.Id (block.Instructions.Length + 1))
+                else
+                    None)
+          Predecessors = predecessors
+          Entries = entries
+          Terminators = terminators }
+
+    let private functionCfg (blocks: MirBlock list) =
+        let instructions = blocks |> List.collect _.Instructions
+
+        let declarations = instructions |> List.choose MirInstruction.declaration
+
+        let initializers =
+            instructions
+            |> List.choose MirInstruction.wholeDefinition
+            |> List.groupBy fst
+            |> List.map (fun (local, values) -> local, List.map snd values)
+            |> Map.ofList
+
+        { BlocksById = blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+          BlockIds = blocks |> List.map (fun block -> BlockId.value block.Id) |> Set.ofList
+          Declarations = declarations
+          ScratchLocals =
+            instructions
+            |> List.choose (fun instruction ->
+                match MirInstruction.store instruction with
+                | Some(MirInstructionStore.WholeLocal(local, value)) -> scratchOwner value |> Option.filter ((=) local)
+                | Some(MirInstructionStore.SnapshotLocal _)
+                | Some(MirInstructionStore.Field _)
+                | None -> None)
+            |> Set.ofList
+          Initializers = initializers
+          StoreCounts = initializers |> Map.map (fun _ values -> values.Length)
+          // Independent pure demands keep their original failure/demand stages.
+          // PublicationOnly publishes completed products, never a thrown result.
+          Graph =
+            Lazy<MirFunctionGraph>((fun () -> createGraph blocks initializers), LazyThreadSafetyMode.PublicationOnly)
+          Flow = Lazy<MirFunctionFacts>((fun () -> createFlowFacts blocks), LazyThreadSafetyMode.PublicationOnly)
+          SourceObservations = lazy (sourceObservations blocks) }
+
+    let private functionStructure cfgFor (function': MirFunction) =
+        let cfg = cfgFor function'.Blocks
+
+        let localEntries =
+            (function'.Parameters
+             |> List.map (fun parameter -> parameter.LocalId, parameter.Mode <> Look, parameter.Type))
+            @ cfg.Declarations
+
+        { Cfg = cfg
+          LocalEntries = localEntries
+          LocalTypes = localEntries |> List.map (fun (local, _, type') -> local, type') |> Map.ofList
+          MutableLocals =
+            localEntries
+            |> List.choose (fun (local, mutable', _) -> if mutable' then Some local else None)
+            |> Set.ofList }
+
+    /// Lineage-local header facts use exact function keys; pure CFG facts use exact
+    /// ordered block-list keys. Neither crosses into current callee/authority verdicts.
+    /// Weak keys release obsolete versions even when lazy products refer to their inputs.
+    let functionStructures () =
+        let cfgs = ConditionalWeakTable<MirBlock list, MirFunctionCfg>()
+        let structures = ConditionalWeakTable<MirFunction, MirFunctionStructure>()
+
+        let createCfg =
+            ConditionalWeakTable<MirBlock list, MirFunctionCfg>.CreateValueCallback(functionCfg)
+
+        let cfgFor blocks = cfgs.GetValue(blocks, createCfg)
+
+        let create =
+            ConditionalWeakTable<MirFunction, MirFunctionStructure>.CreateValueCallback(functionStructure cfgFor)
+
+        fun function' -> structures.GetValue(function', create)
+
     // The type parameters of a program's templates, interfaces and conformances: a
     // value of one may carry a borrow once substituted (BA1).
     let typeParameters (body: UncheckedMir) =
@@ -286,13 +795,13 @@ module internal MirFacts =
     let dominates (facts: MirFunctionFacts) source target =
         facts.ReachableBlocks.Contains source
         && facts.ReachableBlocks.Contains target
-        && (Map.tryFind target facts.Dominators |> Option.exists (Set.contains source))
+        && facts.Dominates source target
 
 
 
     // `copyBound` is the proven Copy bound of the checked context (decision GC4); every
-    // other type parameter has no shape and is not Copy. A monomorphic body passes
-    // CopyBounds.concrete.
+    // other type parameter has no shape and is not Copy. A monomorphic body has
+    // no proven parameter bounds.
     let isDispositionCopyTypeUnder
         (builtins: BuiltinTypes)
         (definitions: Map<TypeId, MirTypeDefinition>)
@@ -311,6 +820,36 @@ module internal MirFacts =
                     |> Option.map (fun array ->
                         OwnershipObligations.fixedArrayCopyShape array.Length array.ElementTypeId))
             typeId
+
+    // Only a complete root return is reusable. The owning walk still starts with
+    // fresh cycle tables and node/edge limits on every miss; a cached suffix must
+    // never shorten a different root's capacity accounting or cycle reasoning.
+    let private completeRootQueries (query: TypeId -> bool) =
+        let answers = Dictionary<TypeId, bool>()
+
+        fun root ->
+            match answers.TryGetValue root with
+            | true, answer -> answer
+            | false, _ ->
+                let answer = query root
+                answers.Add(root, answer)
+                answer
+
+    let copyQueries builtins definitions fixedArrays copyBound =
+        let concreteBound = CopyBounds.concrete
+
+        let bound =
+            completeRootQueries (isDispositionCopyTypeUnder builtins definitions fixedArrays copyBound)
+
+        { Bound = bound
+          Concrete =
+            if copyBound = concreteBound then
+                bound
+            else
+                completeRootQueries (isDispositionCopyTypeUnder builtins definitions fixedArrays concreteBound) }
+
+    let cleanupQuery builtins boundaryTypes =
+        completeRootQueries (requiresCleanup builtins boundaryTypes)
 
     // The one definition of a place a Change argument or a mutator receiver may name:
     // a mutable local, a field of such a place, any field reached through a MutView,
@@ -635,12 +1174,38 @@ module internal MirFacts =
         | AmbiguousExactConformance
         | ExactConformance of MirConformance * Map<TypeId, TypeId>
 
+    let private createConformanceIndex (conformances: MirConformance list) =
+        conformances
+        |> List.groupBy (fun row -> row.InterfaceId, row.InterfaceArguments.Length)
+        |> List.map (fun (key, rows) ->
+            key,
+            rows
+            |> List.map (fun row -> row, lazy (row.Parameters |> List.map _.TypeId |> Set.ofList)))
+        |> Map.ofList
+        |> fun index -> MirConformanceIndex(conformances, index)
+
+    // SCC boundaries and adjacent phases often retain the same raw list while
+    // their other catalogs change. Share only this immutable index, including
+    // ordered duplicate rows; selection still reads current catalogs and charges
+    // every match. Weak keys release obsolete lists even though the value owns
+    // its original rows. Rebuilt or reordered lists receive independent indexes.
+    let private conformanceIndexes =
+        ConditionalWeakTable<MirConformance list, MirConformanceIndex>()
+
+    let private createConformanceIndexCallback =
+        ConditionalWeakTable<MirConformance list, MirConformanceIndex>.CreateValueCallback(createConformanceIndex)
+
+    let conformanceIndex conformances =
+        conformanceIndexes.GetValue(conformances, createConformanceIndexCallback)
+
+    let conformanceRows (MirConformanceIndex(rows, _)) = rows
+
     let selectExactConformanceWithConstraints
         (constructors: Map<TypeId, MirTypeConstructor>)
         (typeApplications: Map<TypeId, MirTypeApplication>)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
-        (conformances: MirConformance list)
+        (MirConformanceIndex(_, conformances))
         available
         (actual: TypeId)
         (interfaceId: InterfaceId)
@@ -711,23 +1276,24 @@ module internal MirFacts =
                         Some [ left.ElementTypeId, right.ElementTypeId ]
                     | _ -> None
 
-        let matchConformance actual interfaceId (interfaceArguments: TypeId list) (conformance: MirConformance) =
-            let parameters = conformance.Parameters |> List.map _.TypeId |> Set.ofList
+        let candidates interfaceId arity =
+            Map.tryFind (interfaceId, arity) conformances |> Option.defaultValue []
 
-            if
-                conformance.InterfaceId <> interfaceId
-                || conformance.InterfaceArguments.Length <> interfaceArguments.Length
-            then
-                None
-            else
-                SemanticTypeGraph.tryMatchPairs
-                    chargeMatch
-                    parameters
-                    matchChildren
-                    ((conformance.TargetTypeId, actual)
-                     :: List.zip conformance.InterfaceArguments interfaceArguments)
-                |> Option.filter (fun bindings ->
-                    parameters |> Set.forall (fun parameter -> Map.containsKey parameter bindings))
+        let matchConformance
+            actual
+            (interfaceArguments: TypeId list)
+            (conformance: MirConformance, parameters: Lazy<Set<TypeId>>)
+            =
+            let parameters = parameters.Value
+
+            SemanticTypeGraph.tryMatchPairs
+                chargeMatch
+                parameters
+                matchChildren
+                ((conformance.TargetTypeId, actual)
+                 :: List.zip conformance.InterfaceArguments interfaceArguments)
+            |> Option.filter (fun bindings ->
+                parameters |> Set.forall (fun parameter -> Map.containsKey parameter bindings))
 
         let requirements bindings (constraints: MirConstraint list) =
             constraints
@@ -738,10 +1304,10 @@ module internal MirFacts =
                 |> List.map (fun typeId -> Map.tryFind typeId bindings |> Option.defaultValue typeId))
 
         let prerequisitesSatisfied bindings constraints =
-            let candidates (subject, requiredInterface, arguments) =
-                conformances
-                |> List.choose (fun candidate ->
-                    matchConformance subject requiredInterface arguments candidate
+            let candidates (subject, requiredInterface, arguments: TypeId list) =
+                candidates requiredInterface arguments.Length
+                |> List.choose (fun (candidate, parameters) ->
+                    matchConformance subject arguments (candidate, parameters)
                     |> Option.map (fun bindings ->
                         candidate.ConformanceId,
                         candidate.ParentConformanceId,
@@ -753,9 +1319,9 @@ module internal MirFacts =
                 (requirements bindings constraints)
 
         let matching =
-            conformances
-            |> List.choose (fun conformance ->
-                matchConformance actual interfaceId interfaceArguments conformance
+            candidates interfaceId interfaceArguments.Length
+            |> List.choose (fun (conformance, parameters) ->
+                matchConformance actual interfaceArguments (conformance, parameters)
                 |> Option.filter (fun bindings ->
                     // Exact interned generic targets already own their associated
                     // bindings. Empty available cannot re-prove I: Iterator /
@@ -904,9 +1470,12 @@ module internal MirFacts =
         { Builtins = builtins
           Definitions = definitions
           FixedArrays = fixedArrays
-          State = Concurrency.createCrossingState () }
+          State = Concurrency.createCrossingState ()
+          Queries = 0L }
 
     let queryCrossingFacts (facts: MirCrossingFacts) root =
+        // Even a cached/scalar query is an observation of the shared crossing owner.
+        facts.Queries <- facts.Queries + 1L
         let builtins = facts.Builtins
         let typeDefinitions = facts.Definitions
         let fixedArrays = facts.FixedArrays
@@ -1144,17 +1713,34 @@ module internal MirFacts =
     // A generic interface method is invoked through a specialized application
     // of its slot. The application is the same method: exit, effect and
     // blocking facts of the call read the slot's declared contract.
-    let interfaceSlotMethod (body: UncheckedMir) slot =
-        let methods = body.Interfaces |> List.collect _.Methods
+    let interfaceSlotIndex (interfaces: MirInterface list) (applications: MirFunctionApplication list) =
+        let addFirst key value rows =
+            if Map.containsKey key rows then
+                rows
+            else
+                Map.add key value rows
 
-        methods
-        |> List.tryFind (fun method' -> method'.FunctionId = slot)
+        let methods =
+            interfaces
+            |> List.fold
+                (fun rows interface' ->
+                    interface'.Methods
+                    |> List.fold (fun rows method' -> addFirst method'.FunctionId method' rows) rows)
+                Map.empty
+
+        let templates =
+            applications
+            |> List.fold
+                (fun rows application -> addFirst application.FunctionId application.TemplateFunctionId rows)
+                Map.empty
+
+        MirInterfaceSlotIndex(methods, templates)
+
+    let interfaceSlotMethod (MirInterfaceSlotIndex(methods, templates)) slot =
+        Map.tryFind slot methods
         |> Option.orElseWith (fun () ->
-            body.FunctionApplications
-            |> List.tryFind (fun application -> application.FunctionId = slot)
-            |> Option.bind (fun application ->
-                methods
-                |> List.tryFind (fun method' -> method'.FunctionId = application.TemplateFunctionId)))
+            Map.tryFind slot templates
+            |> Option.bind (fun template -> Map.tryFind template methods))
 
     // Discharge addresses name the interface method. A specialized application
     // of that slot is the same method with interface arguments already stored
@@ -1580,7 +2166,6 @@ module internal MirFacts =
         let typeApplications = input.TypeApplications
         let typeDefinitions = input.Definitions
         let fixedArrays = input.FixedArrays
-        let body = input.Body
 
         match
             selectExactConformance
@@ -1588,7 +2173,7 @@ module internal MirFacts =
                 typeApplications
                 typeDefinitions
                 fixedArrays
-                body.Conformances
+                input.Conformances
                 subject
                 interfaceId
                 interfaceArguments
@@ -1622,7 +2207,6 @@ module internal MirFacts =
 
     let functionBodyEffectFacts (input: MirTypeFacts) functionId =
         let functionsById = input.Functions
-        let body = input.Body
         let typeDefinitions = input.Definitions
         let functionEffectFacts = functionEffectFacts input
 
@@ -1643,7 +2227,7 @@ module internal MirFacts =
                 | MirCall(target, arguments) -> EffectFacts.join (nested arguments) (functionEffectFacts target)
                 | MirInterfaceCall(_, _, slot, arguments, _) ->
                     let contract =
-                        interfaceSlotMethod body slot
+                        interfaceSlotMethod input.InterfaceSlots slot
                         |> Option.map (fun method' ->
                             { Domains = method'.Effects
                               Blocking = method'.Blocking })
@@ -1713,7 +2297,7 @@ module internal MirFacts =
                 | _ -> EffectFacts.none
 
             let interfaceFacts slot =
-                interfaceSlotMethod body slot
+                interfaceSlotMethod input.InterfaceSlots slot
                 |> Option.map (fun method' ->
                     { Domains = method'.Effects
                       Blocking = method'.Blocking })
@@ -2114,6 +2698,4 @@ module internal MirFacts =
 
     /// The Copy reading of Take-failure disposition rows (IE-04): under the body's Copy bound,
     /// the scope the binder publishes them under (FunctionSummaries.summaryCopyBounds).
-    let internal summaryDispositionCopy (types: MirTypeFacts) =
-        let bound = copyBoundTypes types.Body
-        isDispositionCopyTypeUnder types.Builtins types.Definitions types.FixedArrays bound
+    let internal summaryDispositionCopy (types: MirTypeFacts) = types.Copy.Bound

@@ -42,11 +42,18 @@ type internal BoundaryWitnesses =
       Suspensions: SuspensionConflict list
       Rules: MirRuleViolation list }
 
+type internal BorrowCallReading = BoundarySignature * TypeId * RelationDescriptor * AccessSummary option * MirValue list
+
+type internal BorrowCallReadings =
+    { Values: Dictionary<MirValue, BorrowCallReading option>
+      Terminators: Dictionary<MirTerminator, BorrowCallReading option * BorrowCallReading option> }
+
 // Body-level catalogs of one boundary-loan verification. Every function of the body
 // reads the same catalogs and the type sets derived from them, so a verification
 // derives them once (boundaryLoanProgram) instead of once per function.
 type internal BoundaryLoanProgram =
     { Builtins: BuiltinTypes
+      StructureFor: MirFunction -> MirFunctionStructure
       Constructors: Map<TypeId, MirTypeConstructor>
       TypeApplications: Map<TypeId, MirTypeApplication>
       TypeDefinitions: Map<TypeId, MirTypeDefinition>
@@ -58,7 +65,7 @@ type internal BoundaryLoanProgram =
       ScopeBodies: Set<FunctionId>
       ImportedFunctions: Map<FunctionId, MirImportedFunction>
       InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
-      Conformances: MirConformance list
+      Conformances: MirConformanceIndex
       // The admitted contract states (BA6): P6 checks a Verified contract by equality
       // (MirSummaryScheduler) and reports an Explicit one's violation as the source's.
       ContractStates: Map<FunctionId, MirContractStates>
@@ -80,6 +87,7 @@ type internal BoundaryLoanProgram =
       // Copy bounds they state: argument authority reads both (BORROW-OWNERS-002).
       TypeParameters: Set<TypeId>
       CopyBound: CopyBounds<TypeId>
+      Copy: MirCopyQueries
       // Exact local stores authenticated as adjacent fields of a retired aggregate.
       // TokenReach uses these occurrence facts only for its Moves bit.
       AggregateProjectionStores: Map<FunctionId, Set<BlockId * int>>
@@ -98,9 +106,20 @@ type internal BoundaryLoanProgram =
 module internal BorrowModel =
     open MirFacts
 
+    // Every body probe, including absence before import fallback, passes this owner.
+    let functionLookup observe functions target =
+        let row = Map.tryFind target functions
+        observe target row
+        row
+
+    let callReadings () =
+        { Values = Dictionary<MirValue, BorrowCallReading option>(HashIdentity.Reference)
+          Terminators =
+            Dictionary<MirTerminator, BorrowCallReading option * BorrowCallReading option>(HashIdentity.Reference) }
+
     // Immutable callable modes shared by affine invalidation and reaching-store recovery.
     type BorrowCallFacts =
-        { Functions: Map<FunctionId, MirFunction>
+        { FunctionAt: FunctionId -> MirFunction option
           Imports: Map<FunctionId, MirImportedFunction>
           InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
           Definitions: Map<TypeId, MirTypeDefinition>
@@ -110,10 +129,12 @@ module internal BorrowModel =
     // Boundary resolution consumes concrete tables; imported fallback rules stay here.
     type BorrowBoundaryFacts =
         { Calls: BorrowCallFacts
+          StructureFor: MirFunction -> MirFunctionStructure
           Constructors: Map<TypeId, MirTypeConstructor>
           TypeApplications: Map<TypeId, MirTypeApplication>
           FixedArrays: Map<TypeId, MirFixedArray>
-          Conformances: MirConformance list }
+          Conformances: MirConformanceIndex
+          CallReadings: BorrowCallReadings }
 
     type BorrowForwardingState =
         { Cache: Dictionary<LoanId * Place, Place list * Set<LoanId>>
@@ -136,15 +157,27 @@ module internal BorrowModel =
 
     type BorrowStoreGraph =
         { FunctionBody: MirFunction
-          BlocksById: Map<BlockId, MirBlock>
-          Initializers: Map<LocalId, MirValue>
-          Affine: AffineScope
-          Entry: PointId
-          Exits: PointId list
-          Predecessors: Map<PointId, PointId list>
-          Entries: Map<PointId, MirInstruction option * MirValue list>
-          Terminators: Map<PointId, MirTerminator option>
-          Environments: Map<PointId, (FunctionId * MirValue list) list> }
+          Structure: MirFunctionStructure
+          Shape: MirFunctionGraph
+          AffineFact: Lazy<AffineScope>
+          EnvironmentFact: Lazy<Map<PointId, (FunctionId * MirValue list) list>> }
+
+        member graph.BlocksById = graph.Structure.BlocksById
+        member graph.LocalTypes = graph.Structure.LocalTypes
+        member graph.StoreCounts = graph.Structure.StoreCounts
+        member graph.PointIds = graph.Shape.PointIds
+        member graph.FlowEntries = graph.Shape.FlowEntries
+        member graph.FlowEdges = graph.Shape.FlowEdges
+        member graph.FlowSuccessors = graph.Shape.FlowSuccessors
+        member graph.FlowPredecessors = graph.Shape.FlowPredecessors
+        member graph.Initializers = graph.Shape.Initializers
+        member graph.Entry = graph.Shape.Entry
+        member graph.Exits = graph.Shape.Exits
+        member graph.Predecessors = graph.Shape.Predecessors
+        member graph.Entries = graph.Shape.Entries
+        member graph.Terminators = graph.Shape.Terminators
+        member graph.Affine = graph.AffineFact.Value
+        member graph.Environments = graph.EnvironmentFact.Value
 
     type BorrowOwnerPathState =
         { mutable Work: int
@@ -155,10 +188,10 @@ module internal BorrowModel =
           // The body's type parameters and Copy bounds (BoundaryLoanProgram).
           TypeParameters: Set<TypeId>
           CopyBound: CopyBounds<TypeId>
+          Copy: MirCopyQueries
           CanonicalDisjointFunctionId: FunctionId option
           Boundary: BorrowBoundaryFacts
           Function: MirFunction
-          FunctionPoints: Dictionary<FunctionId, Dictionary<BlockId * int, PointId>>
           Graphs: Dictionary<FunctionId, BorrowStoreGraph>
           ReachingStores:
               Dictionary<
@@ -178,7 +211,7 @@ module internal BorrowModel =
           // When the function is a structured scope body: its capture parameters, which
           // the scope's caller holds until Scope joins the children (G1b).
           ScopeBodyCaptures: Set<LocalId> option
-          PointIds: Dictionary<BlockId * int, PointId>
+          PointIds: IReadOnlyDictionary<BlockId * int, PointId>
           Problem: BorrowRecoveryProblem }
 
     // Located rule violations of the function a recovery describes, shared by the
@@ -293,6 +326,7 @@ module internal BorrowModel =
           RepeatedAllocations: Dictionary<PointId, bool> }
 
     let internal boundaryLoanProgram
+        (structureFor: MirFunction -> MirFunctionStructure)
         (builtins: BuiltinTypes)
         (constructors: Map<TypeId, MirTypeConstructor>)
         (typeApplications: Map<TypeId, MirTypeApplication>)
@@ -303,7 +337,7 @@ module internal BorrowModel =
         (closureCaptures: Map<FunctionId, Set<LocalId>>)
         (importedFunctions: Map<FunctionId, MirImportedFunction>)
         (interfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>)
-        (conformances: MirConformance list)
+        (conformances: MirConformanceIndex)
         (contractStates: Map<FunctionId, MirContractStates>)
         (sourceLocals: Set<FunctionId * LocalId>)
         (patternLocals: Set<FunctionId * LocalId>)
@@ -350,6 +384,7 @@ module internal BorrowModel =
             MirRelationInference.catalogWithWork ignore builtins typeDefinitions fixedArrays
 
         { Builtins = builtins
+          StructureFor = structureFor
           Constructors = constructors
           TypeApplications = typeApplications
           TypeDefinitions = typeDefinitions
@@ -368,6 +403,7 @@ module internal BorrowModel =
           Templates = templates
           TypeParameters = typeParameters
           CopyBound = copyBound
+          Copy = MirFacts.copyQueries builtins typeDefinitions fixedArrays copyBound
           AggregateProjectionStores = aggregateProjectionStores
           CallableRelations =
             MirFacts.callableCallRelationsFor builtins typeParameters.Contains typeDefinitions fixedArrays

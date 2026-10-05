@@ -35,6 +35,8 @@ module internal ProjectionBundle =
     val authenticate: ProjectionTrust -> StableKey -> string -> ParsedBundle -> Result<AuthenticatedBundle, BkiError>
     val verify: AuthenticatedBundle -> Result<VerifiedBundle, BkiError>
     val admission: VerifiedBundle -> AdmittedBundle
+    /// Exact private input-image size; does not load lazy sections or expose bytes.
+    val admittedImageLength: AdmittedBundle -> int64
     val consume: AdmittedBundle -> VerifiedBundle
     val admissionInputs: ProjectionTrust -> StableKey -> string -> BundleImage -> AdmissionInputs
     val admissionIdentity: AdmissionInputs -> ContentHash
@@ -49,6 +51,9 @@ module internal ProjectionBundle =
     /// The bundle's conformance index (decision MR5), verified against its conformances.
     val conformanceIndex: VerifiedBundle -> ConformanceIndexEntry list
     val publicContract: VerifiedBundle -> ContentHash
+    /// Exact admitted manifest/section contents, independent of ephemeral re-signing.
+    /// Hashes actual immutable bytes without loading or admitting lazy sections.
+    val physicalContentIdentity: System.Threading.CancellationToken -> VerifiedBundle -> ContentHash
     val package: VerifiedBundle -> StableKey
     val loadedSections: VerifiedBundle -> string list
     val targetHashes: VerifiedBundle -> ContentHash list

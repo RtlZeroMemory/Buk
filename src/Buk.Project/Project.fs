@@ -165,6 +165,144 @@ type SourceInventory =
       Sources: (string * SourceText) list
       Identity: ContentHash }
 
+// What this module is: AuthorityScope owns the resolved graph identity signed by grants.
+// What it does: Binds manifests, locations, edges, environment and native facts throughout
+// the graph, and Buk source only in every current requester's downward dependency closure.
+// Why and how: Application body edits must keep authority without narrowing compilation keys.
+// Request paths come from the caller's current parse-derived declarations, never a grant;
+// closure state is local to this computation and no snapshot/build identity is substituted.
+[<RequireQualifiedAccess>]
+module AuthorityScope =
+    type Package =
+        { Location: string
+          Package: string
+          Version: string
+          SourceKind: string
+          ManifestSha256: string
+          RequestsAuthority: bool
+          SourceBound: bool
+          SourceIdentity: string
+          NativeIdentity: string
+          Target: TargetIdentity
+          ToolchainIdentity: string
+          Dependencies: (string * string) list
+          Identity: string }
+
+    type Scope =
+        { RootLocation: string
+          Target: TargetIdentity
+          ToolchainIdentity: string
+          CompilerBuildIdentity: string
+          Packages: Package list
+          Identity: string }
+
+    let location path =
+        let absolute =
+            Path.GetFullPath(path).Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar)
+
+        if OperatingSystem.IsWindows() then
+            absolute.ToUpperInvariant()
+        else
+            absolute
+
+    let packages (root: WorkspaceSnapshot) =
+        let pending = Collections.Generic.Stack<WorkspaceSnapshot>()
+        let visited = Collections.Generic.HashSet<string>()
+        let values = ResizeArray<WorkspaceSnapshot>()
+        pending.Push root
+
+        while pending.Count > 0 do
+            let current = pending.Pop()
+
+            if visited.Add(location current.ManifestPath) then
+                values.Add current
+                current.Dependencies |> List.rev |> List.iter (snd >> pending.Push)
+
+        values |> Seq.toList
+
+    let compute
+        (cancellation: CancellationToken)
+        compilerBuildIdentity
+        requestingManifestPaths
+        (root: WorkspaceSnapshot)
+        (packages: WorkspaceSnapshot list)
+        =
+        let requesting = requestingManifestPaths |> Seq.map location |> Set.ofSeq
+        let bound = Collections.Generic.HashSet<string>()
+        let pending = Collections.Generic.Stack<WorkspaceSnapshot>()
+
+        packages
+        |> List.filter (fun package -> Set.contains (location package.ManifestPath) requesting)
+        |> List.iter pending.Push
+
+        // A requester binds dependencies, not its ancestors: App -> Mid -> Trusted -> Leaf
+        // excludes App/Mid sources and includes Trusted/Leaf, even if only Trusted is granted.
+        while pending.Count > 0 do
+            cancellation.ThrowIfCancellationRequested()
+            let current = pending.Pop()
+
+            if bound.Add(location current.ManifestPath) then
+                current.Dependencies |> List.iter (snd >> pending.Push)
+
+        let rows =
+            packages
+            |> List.map (fun snapshot ->
+                cancellation.ThrowIfCancellationRequested()
+                let path = location snapshot.ManifestPath
+
+                let row =
+                    { Location = path
+                      Package = snapshot.Manifest.Name
+                      Version = snapshot.Manifest.Version
+                      SourceKind = "path"
+                      ManifestSha256 = ContentHash.value snapshot.Manifest.Hash
+                      RequestsAuthority = Set.contains path requesting
+                      SourceBound = bound.Contains path
+                      SourceIdentity =
+                        if bound.Contains path then
+                            PackageSources.identity snapshot.Sources |> ContentHash.value
+                        else
+                            ""
+                      NativeIdentity =
+                        StructuralFingerprint.ofValue (
+                            snapshot.NativeInputs
+                            |> List.map (fun input ->
+                                { input with
+                                    Path = input.Path |> Option.map location }),
+                            snapshot.NativeOrder,
+                            snapshot.RuntimePayloads
+                            |> List.map (fun payload ->
+                                { payload with
+                                    SourcePath = location payload.SourcePath }),
+                            snapshot.NativeResources
+                            |> List.map (fun resource ->
+                                { resource with
+                                    Path = location resource.Path })
+                        )
+                        |> ContentHash.value
+                      Target = snapshot.Target
+                      ToolchainIdentity = snapshot.ToolchainIdentity
+                      Dependencies =
+                        snapshot.Dependencies
+                        |> List.map (fun (alias, dependency) -> alias, location dependency.ManifestPath)
+                        |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(fst left, fst right))
+                      Identity = "" }
+
+                { row with
+                    Identity = StructuralFingerprint.ofValue row |> ContentHash.value })
+            |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left.Location, right.Location))
+
+        let scope =
+            { RootLocation = location root.ManifestPath
+              Target = root.Target
+              ToolchainIdentity = root.ToolchainIdentity
+              CompilerBuildIdentity = compilerBuildIdentity
+              Packages = rows
+              Identity = "" }
+
+        { scope with
+            Identity = StructuralFingerprint.ofValue scope |> ContentHash.value }
+
 // What this module is: Target is the finite native target identity owner.
 // What it does: Resolves triples and checks the exact data-layout/linker combination.
 // Why and how: A recognized triple alone is insufficient for Codegen admission; host

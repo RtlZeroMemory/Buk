@@ -61,13 +61,13 @@ module internal NumericPolicyService =
             result |> Result.mapError projectFailure, inputs
 
     let numericPolicyAuthority cancellation limits snapshot =
-        FfiBindgen.authorityInputs cancellation limits snapshot
-        |> Result.map (fun inputs ->
-            (inputs
+        FfiBindgen.captureAuthorities cancellation limits snapshot
+        |> Result.map (fun authorities ->
+            (FfiBindgen.capturedInputs authorities
              |> List.map (fun (path, hash) ->
                  { NumericPolicyAuthorityInputV1.Path = path
                    Sha256 = hash })),
-            FfiBindgen.authorityState cancellation snapshot)
+            FfiBindgen.capturedState authorities)
 
     let numericPolicyQualificationInputs cancellation limits manifest triple snapshot loadInputs =
         let authority =
@@ -443,7 +443,7 @@ module internal NumericPolicyService =
                                                     Directory.CreateDirectory staging |> ignore
 
                                                     try
-                                                        let _, _, compileLibrary =
+                                                        let _, _, compileLibrary, _ =
                                                             libraryCompiler
                                                                 LibraryCompilationMemo.shared
                                                                 work

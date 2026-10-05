@@ -44,5 +44,18 @@ module LinkPlan =
             Result<LinkPlan, string>
 
     val verify: ResolvedLinkInputs -> LinkPlan -> Result<VerifiedLinkPlan, string>
+
+    val internal createManyWithNativeForToolchain:
+        ToolchainObservation ->
+        ResolvedLinkInputs ->
+        TargetIdentity ->
+        string ->
+        string list ->
+        string ->
+        NativeLinkInput list ->
+        NativeLinkItem list ->
+        RuntimePackagePlan ->
+            Result<LinkPlan, string>
+
     val matchesToolchainIdentity: string -> LinkPlan -> bool
     val value: VerifiedLinkPlan -> LinkPlan

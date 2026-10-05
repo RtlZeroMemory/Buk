@@ -13,6 +13,7 @@ type internal HirExpressionFacts =
     { CrossingState: CrossingState<TypeId> }
 
 // Body check inputs and invocation-local traversal state; never retained by VerifiedHir.
+// Body origin sets freeze the three distinct classifications for this normalized program.
 type internal HirBodyVerificationContext =
     { ActiveAssociatedSubstitutions: HirSubstitutionState
       AllocatorConstrainedTypes: Set<TypeId>
@@ -27,6 +28,7 @@ type internal HirBodyVerificationContext =
       BodyNonBlockingCache: IReadOnlyDictionary<FunctionId, bool>
       BodyRoles: Map<FunctionId, ParameterRole list>
       BoundaryApplicationTemplates: Map<TypeId, TypeId>
+      BorrowedLocals: HirBody -> HirBorrowedLocals
       Builtins: BuiltinTypes
       CallExecutions: Map<FunctionId, ExecutionKind>
       CallRuntimeHostEntries: Map<FunctionId, bool>
@@ -48,8 +50,11 @@ type internal HirBodyVerificationContext =
       FixedArraysByKey: Map<TypeId * ConstantExtent, TypeId>
       FunctionApplicationsById: Map<FunctionId, HirFunctionApplication>
       GenericParameterTypes: Set<TypeId>
+      ImportedBodyIds: Set<FunctionId>
       ImportedFunctionsById: Map<FunctionId, HirImportedFunction>
+      ImportedGenericBodyIds: Set<FunctionId>
       InterfaceMethods: Map<FunctionId, InterfaceId * HirInterface * HirInterfaceMethod>
+      LocalGenericBodyIds: Set<FunctionId>
       OpaqueByType: Map<TypeId, HirOpaqueInterface>
       OpaqueAccessRows: Map<FunctionId, HirOpaqueAccess>
       OpaqueOwnerRows: Map<FunctionId, TypeId>
@@ -82,29 +87,16 @@ module internal HirExpressionVerification =
         | _ -> false
 
     let importedBodyWithFacts (context: HirBodyVerificationContext) (verifyingBody: HirBody option) =
-        let importedFunctionTemplateIds =
-            context.Program.ImportedFunctionTemplates |> List.map _.FunctionId |> Set.ofList
-
         verifyingBody
-        |> Option.exists (fun body ->
-            importedFunctionTemplateIds.Contains body.FunctionId
-            || (Map.tryFind body.FunctionId context.FunctionApplicationsById
-                |> Option.exists (fun application ->
-                    importedFunctionTemplateIds.Contains application.TemplateFunctionId))
-            || Map.containsKey body.FunctionId context.OpaqueAccessRows)
+        |> Option.exists (fun body -> context.ImportedBodyIds.Contains body.FunctionId)
 
     let localGenericBodyWithFacts (context: HirBodyVerificationContext) (verifyingBody: HirBody option) =
         verifyingBody
-        |> Option.exists (fun body ->
-            context.Program.FunctionTemplates
-            |> List.exists (fun template -> template.Body.FunctionId = body.FunctionId))
+        |> Option.exists (fun body -> context.LocalGenericBodyIds.Contains body.FunctionId)
 
     let importedGenericBodyWithFacts (context: HirBodyVerificationContext) (verifyingBody: HirBody option) =
         verifyingBody
-        |> Option.exists (fun body ->
-            context.Program.ImportedFunctionTemplateBodyIds.Contains body.FunctionId
-            || (context.Program.ImportedFunctionTemplates
-                |> List.exists (fun template -> template.FunctionId = body.FunctionId)))
+        |> Option.exists (fun body -> context.ImportedGenericBodyIds.Contains body.FunctionId)
 
     let sealedOwnedWithFacts context importedBody localGenericBody _importedGenericBody typeId =
         context.SealedOwnedTypes.Contains typeId
@@ -1197,7 +1189,7 @@ module internal HirExpressionVerification =
             | HirInt64Constant number when IntegerConversion.signedConstantFits builtins expression.Type number -> Ok()
             | HirUnsignedConstant number when IntegerConversion.unsignedConstantFits builtins expression.Type number ->
                 Ok()
-            | HirStringConstant _ when expression.Type = builtins.StringView -> Ok()
+            | HirStringConstant bytes when expression.Type = builtins.StringView && ImmutableBytes.isValid bytes -> Ok()
             | HirBooleanConstant _ when expression.Type = builtins.Bool -> Ok()
             | HirUnitConstant when expression.Type = builtins.Unit -> Ok()
             | HirScratchAllocator(_, KnownExtent _) when expression.Type = builtins.Allocator -> Ok()
@@ -3416,26 +3408,12 @@ module internal HirExpressionVerification =
     and borrowedPatternLocalsWithFacts (context: HirBodyVerificationContext) (verifyingBody: HirBody option) =
         match verifyingBody with
         | None -> Set.empty
-        | Some body ->
-            HirBorrowedFacts.borrowedPatternLocals
-                context.GenericParameterTypes
-                context.CopyBoundTypes
-                context.Builtins
-                context.FixedArrays
-                context.TypeDefinitions
-                body
+        | Some body -> (context.BorrowedLocals body).Pattern
 
     and borrowedOwnershipLocalsWithFacts (context: HirBodyVerificationContext) (verifyingBody: HirBody option) =
         match verifyingBody with
         | None -> Set.empty
-        | Some body ->
-            HirBorrowedFacts.borrowedOwnershipLocals
-                context.GenericParameterTypes
-                context.CopyBoundTypes
-                context.Builtins
-                context.FixedArrays
-                context.TypeDefinitions
-                body
+        | Some body -> (context.BorrowedLocals body).Ownership
 
     and verifyConditionWithFacts
         (context: HirBodyVerificationContext, usedUnsafeCalls: HashSet<HirUnsafeCallSite>, verifyingBody: HirBody option)

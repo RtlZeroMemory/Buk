@@ -28,6 +28,27 @@ open Xunit
 
 [<Trait("Slice", "syntax")>]
 type ModuleNamespaceTests() =
+    static let directModuleScope imported files =
+        let tree =
+            files
+            |> List.map (fun (file, text: string) -> $"C:/scope/src/{file}", $"src/{file}", Encoding.UTF8.GetBytes text)
+            |> PackageSources.create "C:/scope/buk.toml" None
+            |> Result.mapError string
+            |> Helpers.get
+            |> Parser.parsePackage
+
+        Assert.Empty tree.Diagnostics
+        let scope, problems = ModuleScope.create tree imported
+        Assert.Empty problems
+
+        let range name =
+            let member' =
+                tree.Modules |> List.find (fun value -> PackageModules.name value = name)
+
+            member'.Path.Head.Range
+
+        scope, range
+
     // Writes `text` at `relative` under `root`.
     static let write (root: string) (relative: string) (text: string) =
         let path = Path.Combine(root, relative)
@@ -93,6 +114,211 @@ type ModuleNamespaceTests() =
     static let runPublished (artifact: BuildArtifact) (compiled: SourceFreeConsumerCompilation) (directory: string) =
         NativeSupport.linkPublishedConsumer artifact compiled.Artifact.ObjectBytes [] directory
         |> Helpers.run
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``module views preserve unbound public choice raw fallback and ordered duplicates``() =
+        let scope, range =
+            directModuleScope
+                ImportedNames.empty
+                [ "a.buk",
+                  "module Private; func Choice(): i32 { return 1; } internal func Order(): i32 { return 1; } func OnlyPrivate(): i32 { return 1; }"
+                  "b.buk",
+                  "module Public; internal func Choice(): i32 { return 2; } internal func Order(): i32 { return 2; }"
+                  "c.buk", "module Use;" ]
+
+        let entries =
+            [ "Choice", range "Private", "private-first"
+              "Choice", range "Public", "public"
+              "Choice", range "Private", "private-duplicate"
+              "Order", range "Public", "public-order"
+              "Order", range "Private", "private-order"
+              "OnlyPrivate", range "Private", "only-private"
+              "Undeclared", range "Private", "undeclared" ]
+
+        let observed = ResizeArray<string>()
+
+        let table =
+            ModuleScope.view
+                scope
+                (seq {
+                    for name, range, value in entries do
+                        observed.Add name
+                        yield name, range, value
+                })
+
+        Assert.Equal<string list>(entries |> List.map (fun (name, _, _) -> name), List.ofSeq observed)
+
+        let common =
+            Map.ofList [ "OnlyPrivate", "only-private"; "Undeclared", "undeclared" ]
+
+        Assert.Equal<Map<string, string>>(
+            common |> Map.add "Choice" "private-first" |> Map.add "Order" "private-order",
+            ModuleScope.at scope table (range "Private")
+        )
+
+        let publicView =
+            common |> Map.add "Choice" "public" |> Map.add "Order" "public-order"
+
+        Assert.Equal<Map<string, string>>(publicView, ModuleScope.at scope table (range "Public"))
+        Assert.Equal<Map<string, string>>(publicView, ModuleScope.at scope table (range "Use"))
+
+        let fallback =
+            common |> Map.add "Choice" "private-first" |> Map.add "Order" "public-order"
+
+        Assert.Equal<Map<string, string>>(fallback, ModuleScope.at scope table SyntheticOrigin.range)
+
+        Assert.Equal<Map<string, string>>(
+            fallback,
+            ModuleScope.at scope table (TextRange.create System.Int32.MaxValue 1)
+        )
+
+        let reordered = ModuleScope.view scope (List.rev entries)
+        Assert.Equal("private-duplicate", (ModuleScope.at scope reordered (range "Private"))["Choice"])
+        Assert.Equal("private-order", (ModuleScope.at scope reordered (range "Use"))["Order"])
+        Assert.Equal("public", (ModuleScope.at scope table (range "Use"))["Choice"])
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``module views retain all-kind claims and exact unresolved import precedence``() =
+        let function' identity =
+            ImportedName.Function(FunctionId.create identity)
+
+        let type' identity =
+            ImportedName.Type(TypeId.create identity)
+
+        let imported =
+            { ImportedNames.empty with
+                Modules = Map.ofList [ "Using", Map.ofList [ "DepRight", function' 1; "DepWrong", type' 2 ] ]
+                Prelude =
+                    Map.ofList
+                        [ "OwnFunction", function' 3
+                          "OwnType", function' 3
+                          "OwnAlias", function' 3
+                          "OwnInterface", function' 3
+                          "OwnConstant", function' 3
+                          "WrongPackage", function' 3
+                          "DepWrong", function' 3
+                          "DepMissing", function' 3
+                          "PreludeGood", function' 4
+                          "PreludeWrong", type' 5 ] }
+
+        let scope, range =
+            directModuleScope
+                imported
+                [ "a.buk",
+                  "module Own; func OwnFunction(): i32 { return 1; } struct OwnType { } type OwnAlias = i32; interface OwnInterface { } const OwnConstant: i32 = 1;"
+                  "b.buk",
+                  "module Provider; internal func ExactPackage(): i32 { return 1; } internal struct WrongPackage { }"
+                  "c.buk",
+                  "module Using; import Provider.{ExactPackage, WrongPackage}; import Ext.{DepRight, DepWrong, DepMissing};" ]
+
+        let ownNames =
+            [ "OwnFunction"; "OwnType"; "OwnAlias"; "OwnInterface"; "OwnConstant" ]
+
+        let own =
+            ModuleScope.view
+                scope
+                ([ for name in ownNames do
+                       yield name, range "Provider", "unrelated" ]
+                 @ [ "OwnFunction", range "Own", "own" ])
+
+        Assert.Equal<Map<string, string>>(Map.ofList [ "OwnFunction", "own" ], ModuleScope.at scope own (range "Own"))
+
+        let pick =
+            function
+            | ImportedName.Function identity -> Some $"function-{FunctionId.value identity}"
+            | _ -> None
+
+        let owned = ModuleScope.withImported scope pick own
+
+        Assert.Equal<Map<string, string>>(
+            Map.ofList
+                [ "OwnFunction", "own"
+                  "DepRight", "function-1"
+                  "DepWrong", "function-3"
+                  "DepMissing", "function-3"
+                  "WrongPackage", "function-3"
+                  "PreludeGood", "function-4" ],
+            ModuleScope.at scope owned (range "Own")
+        )
+
+        let imports =
+            ModuleScope.view
+                scope
+                [ "ExactPackage", range "Provider", "package"
+                  "WrongPackage", range "Own", "wrong-kind"
+                  "DepRight", range "Own", "unrelated"
+                  "DepWrong", range "Own", "unrelated"
+                  "DepMissing", range "Own", "unrelated"
+                  "PreludeGood", range "Own", "unrelated"
+                  "PreludeWrong", range "Own", "unrelated" ]
+
+        Assert.Equal<Map<string, string>>(
+            Map.ofList [ "ExactPackage", "package" ],
+            ModuleScope.at scope imports (range "Using")
+        )
+
+        let resolved = ModuleScope.withImported scope pick imports
+
+        Assert.Equal<Map<string, string>>(
+            Map.ofList
+                [ "ExactPackage", "package"
+                  "DepRight", "function-1"
+                  "PreludeGood", "function-4"
+                  "OwnFunction", "function-3"
+                  "OwnType", "function-3"
+                  "OwnAlias", "function-3"
+                  "OwnInterface", "function-3"
+                  "OwnConstant", "function-3" ],
+            ModuleScope.at scope resolved (range "Using")
+        )
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``module views preserve unnamed filtering named bindings and single-module outside ranges``() =
+        let function' identity =
+            ImportedName.Function(FunctionId.create identity)
+
+        let imported =
+            { ImportedNames.empty with
+                Modules = Map.ofList [ "Named", Map.ofList [ "Same", function' 2; "Filtered", function' 3 ] ]
+                Prelude = Map.ofList [ "P", function' 4 ]
+                Unnamed =
+                    Map.ofList
+                        [ "Same", function' 1
+                          "Filtered", ImportedName.Type(TypeId.create 1)
+                          "P", function' 5 ] }
+
+        let scope, range =
+            directModuleScope
+                imported
+                [ "a.buk", "module Named; import Ext.{Same, Filtered};"
+                  "b.buk", "module Use;" ]
+
+        let pick =
+            function
+            | ImportedName.Function identity -> Some(FunctionId.value identity)
+            | _ -> None
+
+        let table = ModuleScope.view scope Seq.empty |> ModuleScope.withImported scope pick
+        let unbound = Map.ofList [ "Same", 1; "Filtered", 3; "P", 4 ]
+        Assert.Equal<Map<string, int>>(unbound, ModuleScope.at scope table (range "Use"))
+        Assert.Equal<Map<string, int>>(unbound, ModuleScope.at scope table SyntheticOrigin.range)
+
+        Assert.Equal<Map<string, int>>(
+            Map.ofList [ "Same", 2; "Filtered", 3; "P", 4 ],
+            ModuleScope.at scope table (range "Named")
+        )
+
+        let single, singleRange =
+            directModuleScope
+                { ImportedNames.empty with
+                    Modules = Map.ofList [ "Only", Map.ofList [ "Wrong", ImportedName.Type(TypeId.create 2) ] ] }
+                [ "only.buk", "module Only; import Ext.{Wrong};" ]
+
+        let singleTable =
+            ModuleScope.view single [ "Wrong", singleRange "Only", "wrong-kind" ]
+
+        Assert.Empty(ModuleScope.at single singleTable (TextRange.create System.Int32.MaxValue 1))
+        Assert.Equal("wrong-kind", (ModuleScope.at single singleTable SyntheticOrigin.range)["Wrong"])
 
     [<Fact; Trait("Category", "Native")>]
     member _.``a named import binds the declaration it names, not a same-named one reached through a signature``() =

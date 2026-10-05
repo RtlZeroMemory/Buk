@@ -1,5 +1,12 @@
 # Mid-Level Intermediate Representation
 
+Text literals share one private immutable byte owner from binding or capsule
+decoding through HIR and MIR. Construction copies once; inspection cannot mutate
+the retained payload. F# content equality and ordering and the canonical byte-array
+fingerprint encoding stay unchanged. The private owner's debug display has its
+own depth bound, so deeply nested `%A` inspection can truncate sooner; it does
+not supply an admission identity or emitted literal bytes.
+
 This document owns the single phase-typed MIR, semantic operations, phase
 transitions, verification, and backend boundary.
 
@@ -12,6 +19,78 @@ transitions, verification, and backend boundary.
 These are states of one schema. MIR has functions, locals, single-assignment
 temporaries, places, basic blocks, and one terminator per block. LLVM owns
 general SSA optimization.
+
+Current verification shares immutable program facts within each existing
+phase: an ordered conformance index, original application/conversion provenance
+and per-function dominance bitsets. Borrow graph/recovery facts have the lifetime
+defined by the [borrow owner](borrow-solver.md#performance-discipline).
+Bodyless borrow-shape queries retain completed acyclic answers only for a frozen
+resolver; the binder's growing semantic context remains demanding. Summary
+iterations memoize relations only while the constant-normalization request
+counter is unchanged and publish function-map snapshots without changing SCC
+boundaries, duplicate-ID fallback, budget charging or diagnostic order. These
+remain shared facts under the existing admissions.
+
+`MirFacts` owns raw function structure and ordered source observations, shared
+only for an identical immutable function through the opaque phase lineage.
+Weak keys permit obsolete and failed descendants to be collected. Ordered
+duplicate rows remain available to admission; lookup tables retain last-row
+precedence. No-op argument-window and retirement transforms preserve the
+original function and value graph while retaining every existing work charge.
+
+`MirContracts` also shares raw source tables through that opaque phase lineage.
+One bounded entry guards all six ordered block, local, pattern-local, point,
+function-origin and local-origin tables. It retains duplicate and invalid-row
+facts, not an admission result. Source-map authentication, current unsafe
+observations and consumed unsafe origins, and the current SemanticGeneric
+function domain are checked on every admission in their original diagnostic
+order. Raw entry points derive fresh source facts.
+
+Successful phase admission also retains bounded borrow certificates. A phase
+may reuse an empty successful borrow result for an equal function, matching
+mutable/canonical/aggregate-store facts, the same complete immutable borrow
+environment, and unchanged observed positive and absent callee rows. Rebuilt
+rows must preserve the joint caller/callee value-reference graph, including
+argument-window values; structural equality alone does not prove that sharing.
+Any invocation of the shared crossing owner prevents certificate publication,
+including cached and scalar queries. Global source metadata, types, cleanup,
+authority and final constant checks still execute. Raw and hostile admission
+always derive function results afresh. Physical CodegenReady consumes the
+Primitive borrow proofs without collecting replacements. Retained sessions
+carry a bounded immutable proof collection for all five admitted phases.
+`CompilerSession.Candidate` observes only already completed, clean phase query
+products and copies those proofs into fresh binding and a fresh executor.
+Hits rebind certificates to the current rows, without returning old IR or solver
+state. Dense-ID shifts safely miss; stable payload relocation remains unfinished.
+Query release removes published backing from candidate extraction. A session's
+one previous immutable proof seed has that session's lifetime; release measures
+query-backing cleanup only. Physical builds receive no previous-session seed.
+
+Retained candidates can also reuse a successful complete function verification
+in the same phase. The flow owner compares current immutable type, call,
+dispatch, retirement and authority catalogs once, including ordered raw and
+effective body-free function headers; root constants and protected-owner facts
+compare separately. Its root graph must match, and the borrow owner rebinds
+its actual positive/absent callee proof through the same joint sharing guard.
+The first solver-reaching root always executes to prepare shared state at its
+original work position. Only already-prepared roots with no work callback,
+substitution entry, constant normalization/failure or crossing entry qualify.
+Successful whole-phase admission publishes current receipts; query release,
+errors, capacity and cancellation grant no reusable completed product. A miss
+runs the original function verifier. Shifted identities still miss safely.
+
+The same bounded seed can retain completed per-body HIR-to-MIR lowering products.
+The sole lowering owner compares the exact current typed HIR body, including
+source and unsafe origins, and all resolved catalogs used by its callbacks.
+Hidden-local allocation is its only external effect: a receipt records the
+first allocated ID and actual allocation count, including retracted temporaries.
+A hit probes the current next ID through `SemanticContext`, then replays that
+owner's calls in the original template/body order. Bodies allocating no locals
+can hit despite an unrelated frontier change. Global preparation, cleanup
+contracts, source authentication, generic application snapshot allocations,
+summary production and complete admission remain fresh. The pending product
+becomes reusable only after successful whole SemanticGeneric admission.
+Moved IDs or source origins safely miss; no context or callback is retained.
 
 Collection Add/Set cleanup flow follows its two dispositions. After receiver/index
 evaluation, success consumes and disarms the incoming payload; rejection keeps

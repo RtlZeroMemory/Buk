@@ -712,7 +712,7 @@ and BoundExpressionKind =
     | BoundInt32Constant of int32
     | BoundInt64Constant of int64
     | BoundUnsignedConstant of uint64
-    | BoundStringConstant of byte array
+    | BoundStringConstant of ImmutableBytes
     | BoundBooleanConstant of bool
     | BoundUnitConstant
     | BoundLocal of LocalId

@@ -15,8 +15,10 @@ open System.Text
 open Buk.Base
 open Buk.Codegen
 open Buk.Compiler
+open Buk.Mir
 open Buk.Project
 open Buk.Semantics
+open Buk.SourceSyntax
 open Xunit
 
 type internal ChainLibrary =
@@ -196,6 +198,46 @@ module internal CapsuleChains =
 
 [<Trait("Slice", "native")>]
 type CapsuleDispatchTests() =
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Query"); Trait("Category", "Native")>]
+    member _.``API inspection completes imported generic await bodies``(exportForwarder: bool) =
+        let library =
+            CapsuleChains.library
+                "AwaitLib"
+                []
+                "module AwaitLib; export func Generic[T](value: T, func waiter(): i32 suspends always): i32 { value; return await waiter(); }"
+
+        let forwarder, target =
+            if exportForwarder then
+                "export func Relay[T](value: T, func waiter(): i32 suspends always): i32 { return await Generic(value, waiter); }",
+                "Relay"
+            else
+                "", "Generic"
+
+        let root, _, built =
+            CapsuleChains.build
+                [ library ]
+                ($"module Main; import AwaitLib.{{Generic}}; {forwarder} func Drive(func waiter(): i32 suspends always): i32 {{ return await {target}(true, waiter); }} export func Main(): i32 {{ return 42; }}")
+                [ "AwaitLib" ]
+                []
+
+        Assert.Equal(42, Helpers.run (built |> Helpers.get).ExecutablePath)
+        let manifest = Path.Combine(root, "buk.toml")
+        let samples = Service.queryBaseline manifest |> Helpers.get
+        Assert.Equal(7, samples.Length)
+        let _, _, _, repeated = samples[3]
+        Assert.Equal(1L, repeated.CacheHits - (let _, _, _, first = samples[2] in first.CacheHits))
+
+        let unavailable result =
+            match result with
+            | Error(InfrastructureFailure problem) -> Assert.StartsWith("SVC007", problem)
+            | other -> failwithf "expected the source-dependency service boundary, got %A" other
+
+        // The session's projection is shared by build/measurement; the public source
+        // explanation adapter still explicitly rejects dependency packages.
+        Service.semanticExplanation "api" manifest |> unavailable
+        let document = Service.openSemanticDocument manifest |> Helpers.get
+        Service.semanticDocumentExplanation "api" document |> unavailable
+
 
     // A dispatch inside an imported generic's body on a type the consumer
     // never names resolves through the capsule, not the consumer's imports.
@@ -871,8 +913,174 @@ type CapsuleDispatchTests() =
         let consumer =
             "module Main; import Mid.{GetG, Inner, Render}; export func Main(): i32 { let w = GetG(1); return w.N + w.V + Inner(9) + Render(true); }"
 
-        CapsuleChains.assertBothPaths libraries consumer [ "cpd-tmid" ] [ "cpd-tkern", false; "cpd-tmid", true ]
-        |> ignore
+        let _, output =
+            CapsuleChains.assertBothPaths libraries consumer [ "cpd-tmid" ] [ "cpd-tkern", false; "cpd-tmid", true ]
+
+        // Distinct owner images and multiple closure rounds must replay every current
+        // dependency's loads, including the hidden template owner's fresh authorities.
+        let admissions =
+            [ for name, direct in [ "cpd-tkern", false; "cpd-tmid", true ] ->
+                  CapsuleChains.load output name |> Helpers.get |> Projection.admission, direct ]
+
+        let target = Target.admittedHost () |> Helpers.get
+
+        let sources =
+            Text.admit (SourceFileId.create 1) (Encoding.UTF8.GetBytes consumer)
+            |> Helpers.get
+            |> PackageSources.single "" ""
+
+        let memo = SourceFreeDependencies.createWireMemo 134217728L 32768 1048576
+
+        let named =
+            admissions[1]
+            |> fst
+            |> Projection.consume
+            |> Projection.declarations
+            |> List.filter (fun declaration ->
+                Set.ofList [ "GetG"; "Inner"; "Render" ] |> Set.contains declaration.Name)
+            |> List.map (fun declaration -> declaration.Name, declaration.DeclarationKey)
+
+        Assert.Equal(3, named.Length)
+        let required = named |> List.map snd
+
+        let names: ImportedNameSelection =
+            { Modules = Map.ofList [ "Main", named ]
+              DirectPackages = Set.singleton "cpd-tmid"
+              Importable = Set.ofList required
+              MemberDemand =
+                { Names = Set.singleton "N"
+                  BuiltinStatic = Set.empty } }
+
+        let selected dependencies =
+            List.zip [ []; required ] dependencies, names
+
+        let prepare memo =
+            let mutable context = SemanticContext.create ()
+
+            let dependencies =
+                admissions
+                |> List.map (fun (admitted, direct) ->
+                    let bundle = Projection.consume admitted
+
+                    let dependency =
+                        SourceFreeDependencies.rehydrateSourceFreeDependency
+                            context
+                            CompilationHost.projectionCohort
+                            bundle
+
+                    context <-
+                        ImportedTypeCatalog.rehydrate context (Projection.declarations bundle)
+                        |> ImportedTypeCatalog.context
+
+                    dependency, direct)
+
+            let queries = QueryExecutor(QueryLimits.defaults, measure = true)
+
+            let prepared =
+                SourceFreeCompilationHost.prepareConsumerImports
+                    memo
+                    queries
+                    target
+                    (selected (dependencies |> List.map fst))
+                |> Helpers.get
+
+            dependencies |> List.map fst, prepared, queries
+
+        let _, seed, seedQueries = prepare (Some memo)
+        let expectedDependencies, expected, _ = prepare None
+        let currentDependencies, current, queries = prepare (Some memo)
+
+        let hits (queries: QueryExecutor) =
+            queries.PhaseRecords()
+            |> List.filter (fun phase -> phase.Name = "import-wire-hit")
+            |> List.sumBy _.CallCount
+
+        Assert.Equal(0L, hits seedQueries)
+        Assert.Equal(1L, hits queries)
+
+        let wires (imports: SourceFreeConsumerImports) =
+            { imports.Compilation with
+                GenericAuthorities = [] }
+
+        Assert.Equal(wires expected, wires current)
+
+        Assert.Equal<GenericCapsule list>(
+            expected.Compilation.GenericAuthorities |> List.map Projection.capsuleFacts,
+            current.Compilation.GenericAuthorities |> List.map Projection.capsuleFacts
+        )
+
+        Assert.NotEmpty(current.Compilation.GenericAuthorities)
+        Assert.NotSame(seed.Compilation.GenericAuthorities.Head, current.Compilation.GenericAuthorities.Head)
+
+        Assert.Equal<string list list>(
+            expectedDependencies |> List.map Service.dependencyLoadedSections,
+            currentDependencies |> List.map Service.dependencyLoadedSections
+        )
+
+        let compile imports =
+            let work =
+                CompilationHost.compilationWork System.Threading.CancellationToken.None QueryLimits.defaults
+
+            let linker = CompilationHost.findLinker () |> Option.get
+
+            SourceFreeCompilationHost.querySourceFree work (fun () ->
+                SourceFreeCompilationHost.compilePreparedSourceFreeModules
+                    work
+                    ""
+                    None
+                    None
+                    None
+                    "release"
+                    (CompilationHost.toolchainObservation linker)
+                    true
+                    None
+                    target
+                    sources
+                    imports)
+            |> Helpers.get
+
+        let freshCompilation = compile expected
+        let reusedCompilation = compile current
+        Assert.Equal<byte>(freshCompilation.Artifact.ObjectBytes, reusedCompilation.Artifact.ObjectBytes)
+
+        Assert.Equal(
+            Pipeline.verifiedFingerprint freshCompilation.Mir,
+            Pipeline.verifiedFingerprint reusedCompilation.Mir
+        )
+
+        let concurrent =
+            [| for _ in 1..4 -> System.Threading.Tasks.Task.Run(fun () -> prepare (Some memo)) |]
+            |> System.Threading.Tasks.Task.WhenAll
+            |> fun pending -> pending.GetAwaiter().GetResult()
+
+        for dependencies, imports, queries in concurrent do
+            Assert.Equal(1L, hits queries)
+            Assert.Equal(wires expected, wires imports)
+
+            Assert.Equal<string list list>(
+                expectedDependencies |> List.map Service.dependencyLoadedSections,
+                dependencies |> List.map Service.dependencyLoadedSections
+            )
+
+            Assert.NotSame(current.Compilation.GenericAuthorities.Head, imports.Compilation.GenericAuthorities.Head)
+
+        // Overlay rejection precedes a warm wire lookup and typed preparation.
+        let other =
+            Target.admittedTargets |> List.find (fun other -> other.Triple <> target.Triple)
+
+        let rejectedQueries = QueryExecutor(QueryLimits.defaults, measure = true)
+
+        match
+            SourceFreeCompilationHost.prepareConsumerImports
+                (Some memo)
+                rejectedQueries
+                other
+                (selected currentDependencies)
+        with
+        | Error(DependencyFailure(WrongTarget message)) -> Assert.Contains("BKI501", message)
+        | other -> failwithf "warm wires bypassed the current overlay: %A" other
+
+        Assert.Equal(0L, hits rejectedQueries)
 
     // A hidden transitive function never masks a direct import of the same
     // name, whichever package name sorts last (CP4).

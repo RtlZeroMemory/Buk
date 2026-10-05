@@ -57,8 +57,8 @@ and ResolvedTrustedPrimitive =
 type ResolvedAuthorityGrant =
     { Schema: string
       Root: string
-      RootIdentity: string
-      Target: string
+      Scope: AuthorityScope.Scope
+      Requests: ResolvedAuthorityPackage list
       Packages: ResolvedAuthorityPackage list
       Signature: string }
 
@@ -138,21 +138,7 @@ module FfiBindgen =
         protect "bindgen-receipt" (receiptPayload receipt)
 
     let private grantPayload (grant: ResolvedAuthorityGrant) =
-        let packages =
-            grant.Packages
-            |> List.map (fun package ->
-                String.concat
-                    "|"
-                    [ package.Package
-                      package.ManifestSha256
-                      package.Identity
-                      String.concat "," package.RawFfiModules
-                      String.concat "," package.CanonicalSemantics
-                      (package.TrustedPrimitives
-                       |> List.map (fun primitive -> $"{primitive.Declaration}={primitive.Primitive}")
-                       |> String.concat ",") ])
-
-        String.concat "\n" [ grant.Schema; grant.Root; grant.RootIdentity; grant.Target; yield! packages ]
+        StructuralFingerprint.ofValue { grant with Signature = "" } |> ContentHash.value
 
     let private signGrant (grant: ResolvedAuthorityGrant) =
         protect "resolved-authority-grant" (grantPayload grant)
@@ -204,23 +190,6 @@ module FfiBindgen =
                       Primitive = primitive })))
         |> List.distinct
         |> List.sort
-
-    // Share already encountered manifest/identity pairs while retaining dependency order.
-    // The set belongs to this graph walk and is not a persistent authority cache.
-    let private flatten (snapshot: WorkspaceSnapshot) =
-        let pending = Collections.Generic.Stack<WorkspaceSnapshot>()
-        let visited = Collections.Generic.HashSet<string * ContentHash>()
-        let values = ResizeArray<WorkspaceSnapshot>()
-        pending.Push snapshot
-
-        while pending.Count > 0 do
-            let current = pending.Pop()
-
-            if visited.Add(current.ManifestPath, current.Identity) then
-                values.Add current
-                current.Dependencies |> List.rev |> List.iter (snd >> pending.Push)
-
-        values |> Seq.toList
 
     // Canonical identities this package owns through its package, module and declaration
     // names. Only these make its declarations depend on canonical authority to bind as written.
@@ -294,11 +263,11 @@ module FfiBindgen =
     let private authorityFactsBySnapshot =
         Runtime.CompilerServices.ConditionalWeakTable<WorkspaceSnapshot, AuthorityFacts>()
 
-    let private authorityFacts (snapshot: WorkspaceSnapshot) =
+    let private authorityFactsWithCancellation cancellation (snapshot: WorkspaceSnapshot) =
         authorityFactsBySnapshot.GetValue(
             snapshot,
             fun snapshot ->
-                let tree = Parser.parsePackage snapshot.Sources
+                let tree = Parser.parsePackageWithCancellation cancellation snapshot.Sources
                 let owned = ownedCanonicalSemantics snapshot tree
 
                 { DeclaredModules = tree.Modules |> List.map PackageModules.name
@@ -307,46 +276,20 @@ module FfiBindgen =
                   RequestedSemantics = canonicalSemantics tree owned }
         )
 
-    // Resolved authority is about source/native declarations, not machine-code policy.
-    // Keep optimization profile out of this identity so one authenticated grant serves
-    // baseline and opt-in LLVM profiles without weakening source or native invalidation.
-    let rec private authorityIdentity (snapshot: WorkspaceSnapshot) =
-        let nativeIdentity =
-            [ snapshot.NativeInputs
-              |> List.map (fun input -> $"{input.Id}={ContentHash.value input.Identity}")
-              |> String.concat ","
-              snapshot.NativeOrder |> StructuralFingerprint.ofValue |> ContentHash.value
-              snapshot.RuntimePayloads
-              |> List.map (fun payload ->
-                  $"{payload.Id}:{payload.Destination}:{payload.Loader}={ContentHash.value payload.Identity}")
-              |> String.concat ","
-              snapshot.NativeResources
-              |> List.map (fun resource ->
-                  $"{resource.Dependency}:{resource.Kind}={ContentHash.value resource.Identity}")
-              |> String.concat "," ]
-            |> String.concat "|"
-
-        String.concat
-            "|"
-            [ ContentHash.value snapshot.Manifest.Hash
-              ContentHash.value (PackageSources.identity snapshot.Sources)
-              snapshot.Dependencies
-              |> List.map (fun (alias, dependency) -> $"{alias}={authorityIdentity dependency}")
-              |> String.concat ","
-              nativeIdentity
-              snapshot.Target.Triple
-              snapshot.ToolchainIdentity ]
-        |> ContentHash.ofString
+    let private authorityFacts snapshot =
+        authorityFactsWithCancellation System.Threading.CancellationToken.None snapshot
 
     // The grant row a package's current declarations request, from its parse-once facts.
-    let private requestedRow (snapshot: WorkspaceSnapshot) =
+    let private requestedRow (cancellation: System.Threading.CancellationToken) (snapshot: WorkspaceSnapshot) =
+        cancellation.ThrowIfCancellationRequested()
+
         let rawFfiModules =
             if snapshot.Manifest.RawFfiRequested then
                 snapshot.Manifest.RawFfiModules |> List.distinct |> List.sort
             else
                 []
 
-        let facts = authorityFacts snapshot
+        let facts = authorityFactsWithCancellation cancellation snapshot
         let trustedPrimitives = facts.RequestedPrimitives
         let canonicalSemantics = facts.RequestedSemantics
 
@@ -356,19 +299,39 @@ module FfiBindgen =
             Some
                 { Package = snapshot.Manifest.Name
                   ManifestSha256 = ContentHash.value snapshot.Manifest.Hash
-                  Identity = ContentHash.value (authorityIdentity snapshot)
+                  Identity = ""
                   RawFfiModules = rawFfiModules
                   CanonicalSemantics = canonicalSemantics
                   TrustedPrimitives = trustedPrimitives }
 
-    let private graphPackages (root: WorkspaceSnapshot) =
-        flatten root
-        |> List.distinctBy (fun (snapshot: WorkspaceSnapshot) -> snapshot.ManifestPath)
+    let private graphPackages = AuthorityScope.packages
 
-    let private requestedRows packages =
-        packages |> List.choose requestedRow |> List.sortBy _.Package
+    // Every request, including an unselected optional protocol request, seeds the closure.
+    // The current snapshot's parse-once facts are the only producer of that classification.
+    let private requestedScope cancellation root packages =
+        let rows =
+            packages
+            |> List.choose (fun snapshot -> requestedRow cancellation snapshot |> Option.map (fun row -> snapshot, row))
 
-    let private grantPackages (root: WorkspaceSnapshot) = graphPackages root |> requestedRows
+        let scope =
+            AuthorityScope.compute
+                cancellation
+                CompilerBuildIdentity.value.Value
+                (rows |> List.map (fun (snapshot, _) -> snapshot.ManifestPath))
+                root
+                packages
+
+        let identities =
+            scope.Packages |> List.map (fun row -> row.Location, row.Identity) |> Map.ofList
+
+        let requested =
+            rows
+            |> List.map (fun (snapshot, row) ->
+                { row with
+                    Identity = Map.find (AuthorityScope.location snapshot.ManifestPath) identities })
+            |> List.sortBy (fun row -> row.Package, row.Identity)
+
+        scope, requested
 
     // Publish only a fully flushed grant file. The same-directory temporary is removed
     // after failure as well as success; readers never use a partially written final path.
@@ -399,7 +362,9 @@ module FfiBindgen =
                 File.Delete temporary
 
     let grantResolvedAuthority (selected: Set<string>) (root: WorkspaceSnapshot) =
-        let requested = grantPackages root
+        let scope, requested =
+            requestedScope System.Threading.CancellationToken.None root (graphPackages root)
+
         let available = requested |> List.map _.Package |> Set.ofList
         let unknown = Set.difference selected available
 
@@ -415,10 +380,10 @@ module FfiBindgen =
             Error "resolved graph does not request RawFfi or trusted authority"
         else
             let grant =
-                { Schema = "buk.resolved-authority.v4"
+                { Schema = "buk.resolved-authority.v5"
                   Root = root.Manifest.Name
-                  RootIdentity = ContentHash.value (authorityIdentity root)
-                  Target = root.Target.Triple
+                  Scope = scope
+                  Requests = requested
                   Packages = packages
                   Signature = "" }
 
@@ -433,13 +398,13 @@ module FfiBindgen =
 
     // Missing receipts are inputs too: a later grant can change admission without changing
     // source bytes. Record both missing paths and bounded hashes for host invalidation.
-    let authorityInputs
+    let private authorityImages
         (cancellation: System.Threading.CancellationToken)
         (limits: QueryLimits)
         (root: WorkspaceSnapshot)
         =
         grantPath root
-        :: (flatten root
+        :: (graphPackages root
             |> List.map (fun snapshot -> (PackageSources.primary snapshot.Sources).Path + ".receipt.json"))
         |> List.distinct
         |> List.sortWith (fun left right -> StringComparer.Ordinal.Compare(left, right))
@@ -470,60 +435,142 @@ module FfiBindgen =
                             if stream.ReadByte() <> -1 then
                                 Error(InfrastructureFailure "authority input changed while reading")
                             else
-                                Ok((path, Some(ContentHash.value (ContentHash.ofBytes bytes))) :: values)))
+                                Ok((path, Some bytes) :: values)))
             (Ok [])
         |> Result.map List.rev
 
+    let private imageIdentities images =
+        images
+        |> List.map (fun (path, bytes) -> path, bytes |> Option.map (ContentHash.ofBytes >> ContentHash.value))
+
+    let authorityInputs cancellation limits root =
+        try
+            authorityImages cancellation limits root |> Result.map imageIdentities
+        with :? OperationCanceledException ->
+            Error CompilationCancelled
+
     // Recompute requested rows from the current graph before checking the signature.
     // A correctly signed stale, duplicate or reordered grant is still not current authority.
-    let private validGrant (root: WorkspaceSnapshot) (requested: ResolvedAuthorityPackage list) =
+    let private authorityText (bytes: byte array) =
+        use stream = new MemoryStream(bytes, false)
+        use reader = new StreamReader(stream)
+        reader.ReadToEnd()
+
+    let private grantJson =
+        JsonSerializerOptions(
+            AllowDuplicateProperties = false,
+            UnmappedMemberHandling = Serialization.JsonUnmappedMemberHandling.Disallow
+        )
+
+    let private validGrantImage
+        (root: WorkspaceSnapshot)
+        (scope: AuthorityScope.Scope)
+        (requested: ResolvedAuthorityPackage list)
+        (bytes: byte array)
+        =
+        try
+            let grant =
+                JsonSerializer.Deserialize<ResolvedAuthorityGrant>(authorityText bytes, grantJson)
+
+            let canonicalGranted =
+                grant.Packages
+                |> List.distinct
+                |> List.sortBy (fun package -> package.Package, package.Identity)
+
+            let rowsAreCurrent =
+                grant.Packages = canonicalGranted
+                && not grant.Packages.IsEmpty
+                && (grant.Packages
+                    |> List.forall (fun granted ->
+                        requested
+                        |> List.exists (fun current -> current.Identity = granted.Identity && current = granted)))
+
+            if grant.Schema <> "buk.resolved-authority.v5" then
+                Error "grant schema changed; v5 authority scope is required"
+            elif not (verify "resolved-authority-grant" (grantPayload grant) grant.Signature) then
+                Error "grant signature or signed fields changed"
+            elif
+                grant.Root <> root.Manifest.Name
+                || grant.Scope.RootLocation <> scope.RootLocation
+            then
+                Error "resolved root location or package changed"
+            elif grant.Scope.Target <> scope.Target then
+                Error "target identity changed"
+            elif grant.Scope.ToolchainIdentity <> scope.ToolchainIdentity then
+                Error "toolchain identity changed"
+            elif grant.Scope.CompilerBuildIdentity <> scope.CompilerBuildIdentity then
+                Error "compiler build identity changed"
+            elif grant.Scope <> scope then
+                let previous =
+                    grant.Scope.Packages |> List.map (fun row -> row.Location, row) |> Map.ofList
+
+                let changed =
+                    scope.Packages
+                    |> List.tryPick (fun row ->
+                        match Map.tryFind row.Location previous with
+                        | None -> Some $"resolved package location changed: {row.Package}"
+                        | Some old when old.ManifestSha256 <> row.ManifestSha256 ->
+                            Some $"manifest bytes changed: {row.Package}"
+                        | Some old when old.NativeIdentity <> row.NativeIdentity ->
+                            Some $"native inputs, order, runtime payloads or resources changed: {row.Package}"
+                        | Some old when old.Dependencies <> row.Dependencies ->
+                            Some $"resolved dependency edges changed: {row.Package}"
+                        | Some old when old.RequestsAuthority <> row.RequestsAuthority ->
+                            Some $"authority requests changed: {row.Package}"
+                        | Some old when old.SourceBound <> row.SourceBound ->
+                            Some $"requesting dependency closure changed: {row.Package}"
+                        | Some old when old.SourceIdentity <> row.SourceIdentity ->
+                            Some $"requesting closure source changed: {row.Package}"
+                        | Some old when old <> row -> Some $"package scope facts changed: {row.Package}"
+                        | Some _ -> None)
+                    |> Option.defaultValue "resolved graph membership or canonical scope record changed"
+
+                Error changed
+            elif grant.Requests <> requested then
+                Error "requesting packages or declarations changed"
+            elif not rowsAreCurrent then
+                Error "selected authority rows changed, are duplicated or are not canonical"
+            else
+                Ok grant
+        with _ ->
+            Error "grant record is malformed or cannot be authenticated"
+
+
+    let private validGrant root scope requested =
         try
             let path = grantPath root
 
-            if not (File.Exists path) then
-                None
+            if File.Exists path then
+                validGrantImage root scope requested (File.ReadAllBytes path)
             else
-                let grant =
-                    JsonSerializer.Deserialize<ResolvedAuthorityGrant>(File.ReadAllText path)
-
-                let canonicalGranted =
-                    grant.Packages
-                    |> List.distinct
-                    |> List.sortBy (fun package -> package.Package, package.Identity)
-
-                let rowsAreCurrent =
-                    grant.Packages = canonicalGranted
-                    && not grant.Packages.IsEmpty
-                    && (grant.Packages
-                        |> List.forall (fun granted ->
-                            requested
-                            |> List.exists (fun current -> current.Identity = granted.Identity && current = granted)))
-
-                if
-                    grant.Schema = "buk.resolved-authority.v4"
-                    && grant.Root = root.Manifest.Name
-                    && grant.RootIdentity = ContentHash.value (authorityIdentity root)
-                    && grant.Target = root.Target.Triple
-                    && rowsAreCurrent
-                    && verify "resolved-authority-grant" (grantPayload { grant with Signature = "" }) grant.Signature
-                then
-                    Some grant
-                else
-                    None
+                Error "no grant exists"
         with _ ->
-            None
+            Error "grant record cannot be read"
 
     let private grantedRow (grant: ResolvedAuthorityGrant) (snapshot: WorkspaceSnapshot) =
-        grant.Packages
-        |> List.tryFind (fun package ->
-            package.Package = snapshot.Manifest.Name
-            && package.Identity = ContentHash.value (authorityIdentity snapshot))
+        grant.Scope.Packages
+        |> List.tryFind (fun row -> row.Location = AuthorityScope.location snapshot.ManifestPath)
+        |> Option.bind (fun row ->
+            grant.Packages
+            |> List.tryFind (fun package ->
+                package.Package = snapshot.Manifest.Name && package.Identity = row.Identity))
 
     let private authenticateResolvedGrant root snapshot =
-        validGrant root (grantPackages root)
-        |> Option.bind (fun grant ->
-            grantedRow grant snapshot
-            |> Option.map (fun package -> package, grantIdentity grant))
+        let packages = graphPackages root
+        // Live callers must supply a member of this exact immutable loaded graph. Captured
+        // callers below already iterate those members; a foreign/stale snapshot cannot borrow
+        // a current row merely because its path and package name match.
+        if packages |> List.exists (fun current -> obj.ReferenceEquals(current, snapshot)) then
+            let scope, requested =
+                requestedScope System.Threading.CancellationToken.None root packages
+
+            validGrant root scope requested
+            |> Result.toOption
+            |> Option.bind (fun grant ->
+                grantedRow grant snapshot
+                |> Option.map (fun package -> package, grantIdentity grant))
+        else
+            None
 
     let private semanticArguments (configuration: BindgenConfiguration) headerPath =
         [ $"--target={configuration.Target}"
@@ -548,53 +595,54 @@ module FfiBindgen =
 
     // A generated-source receipt authorizes exactly the module it was generated for, and only
     // while the header, Clang configuration and generated bytes are those it signed.
-    let private receiptAuthorizes (snapshot: WorkspaceSnapshot) moduleName =
-        let receiptPath = (PackageSources.primary snapshot.Sources).Path + ".receipt.json"
+    let private receiptAuthorizesImage (snapshot: WorkspaceSnapshot) moduleName (bytes: byte array) =
 
         try
-            if not (File.Exists receiptPath) then
-                false
-            else
-                let receipt =
-                    JsonSerializer.Deserialize<BindgenReceipt>(File.ReadAllText receiptPath)
+            let receipt = JsonSerializer.Deserialize<BindgenReceipt>(authorityText bytes)
 
-                let sourceHash =
-                    File.ReadAllBytes (PackageSources.primary snapshot.Sources).Path
-                    |> SHA256.HashData
-                    |> Convert.ToHexString
-                    |> fun value -> value.ToLowerInvariant()
+            let sourceHash =
+                Text.hash (PackageSources.primary snapshot.Sources).Source |> ContentHash.value
 
-                let configurationMatches =
-                    snapshot.Manifest.NativeDependencies
-                    |> List.filter (fun dependency -> dependency.Name = receipt.NativeDependency)
-                    |> List.exists (fun dependency ->
-                        let configuration: BindgenConfiguration =
-                            { Target = snapshot.Target.Triple
-                              ClangPath =
-                                if dependency.Clang = "sdk-default" then
-                                    "clang"
-                                else
-                                    dependency.Clang
-                              IncludeRoots =
-                                Loader.nativeResources snapshot dependency.Name NativeIncludeRoot
-                                |> List.map _.Path
-                              Defines = dependency.Defines
-                              ClangOptions = dependency.ClangOptions }
+            let configurationMatches =
+                snapshot.Manifest.NativeDependencies
+                |> List.filter (fun dependency -> dependency.Name = receipt.NativeDependency)
+                |> List.exists (fun dependency ->
+                    let configuration: BindgenConfiguration =
+                        { Target = snapshot.Target.Triple
+                          ClangPath =
+                            if dependency.Clang = "sdk-default" then
+                                "clang"
+                            else
+                                dependency.Clang
+                          IncludeRoots =
+                            Loader.nativeResources snapshot dependency.Name NativeIncludeRoot
+                            |> List.map _.Path
+                          Defines = dependency.Defines
+                          ClangOptions = dependency.ClangOptions }
 
-                        Loader.nativeResources snapshot dependency.Name NativeHeader
-                        |> List.exists (fun header ->
-                            (File.ReadAllBytes header.Path
-                             |> SHA256.HashData
-                             |> Convert.ToHexString
-                             |> fun value -> value.ToLowerInvariant()) = receipt.HeaderSha256
-                            && configurationHash configuration header.Path = receipt.ConfigurationSha256))
+                    Loader.nativeResources snapshot dependency.Name NativeHeader
+                    |> List.exists (fun header ->
+                        (ContentHash.value header.Identity) = receipt.HeaderSha256
+                        && configurationHash configuration header.Path = receipt.ConfigurationSha256))
 
-                receipt.Schema = "buk.bindgen-receipt.v2"
-                && receipt.Target = snapshot.Target.Triple
-                && receipt.ModuleName = moduleName
-                && sourceHash = receipt.OutputSha256
-                && configurationMatches
-                && verify "bindgen-receipt" (receiptPayload { receipt with Signature = "" }) receipt.Signature
+            receipt.Schema = "buk.bindgen-receipt.v2"
+            && receipt.Target = snapshot.Target.Triple
+            && receipt.ModuleName = moduleName
+            && sourceHash = receipt.OutputSha256
+            && configurationMatches
+            && verify "bindgen-receipt" (receiptPayload { receipt with Signature = "" }) receipt.Signature
+        with _ ->
+            false
+
+
+    let private receiptAuthorizes (snapshot: WorkspaceSnapshot) moduleName =
+        try
+            let path = (PackageSources.primary snapshot.Sources).Path + ".receipt.json"
+
+            File.Exists path
+            && (File.ReadAllBytes (PackageSources.primary snapshot.Sources).Path
+                |> ContentHash.ofBytes) = Text.hash (PackageSources.primary snapshot.Sources).Source
+            && receiptAuthorizesImage snapshot moduleName (File.ReadAllBytes path)
         with _ ->
             false
 
@@ -615,14 +663,14 @@ module FfiBindgen =
     // A resolved grant or matching generated-source receipt is evidence for that request,
     // not permission inferred merely from a declaration spelling. The authority covers exactly
     // the requested modules the evidence names.
-    let authenticateIn (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) =
+    let private rawAuthority granted receiptAuthorizes (snapshot: WorkspaceSnapshot) =
         let requested = rawFfiRequestedModules snapshot
 
         if requested.IsEmpty || Loader.verifyNativeResources snapshot |> Result.isError then
             None
         else
             let granted =
-                authenticateResolvedGrant root snapshot
+                granted
                 |> Option.map (fun (package, receipt) ->
                     requested
                     |> List.filter (fun module' -> package.RawFfiModules |> List.contains module'),
@@ -633,7 +681,7 @@ module FfiBindgen =
                 Ffi.grantRawFfi true snapshot.Manifest.Name (Set.ofList modules) receipt
                 |> Result.toOption
             | _ ->
-                match requested |> List.filter (receiptAuthorizes snapshot) with
+                match requested |> List.filter receiptAuthorizes with
                 | [] -> None
                 | modules ->
                     Ffi.grantRawFfi
@@ -643,10 +691,13 @@ module FfiBindgen =
                         ((PackageSources.primary snapshot.Sources).Path + ".receipt.json")
                     |> Result.toOption
 
+    let authenticateIn root snapshot =
+        rawAuthority (authenticateResolvedGrant root snapshot) (receiptAuthorizes snapshot) snapshot
+
     let authenticate snapshot = authenticateIn snapshot snapshot
 
-    let authenticateTrustedIn (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) =
-        match authenticateResolvedGrant root snapshot with
+    let private trustedAuthority granted (snapshot: WorkspaceSnapshot) =
+        match granted with
         | Some(package, receipt) when not package.TrustedPrimitives.IsEmpty ->
             let primitives =
                 package.TrustedPrimitives
@@ -665,16 +716,22 @@ module FfiBindgen =
                 |> Result.toOption
         | _ -> None
 
+    let authenticateTrustedIn root snapshot =
+        trustedAuthority (authenticateResolvedGrant root snapshot) snapshot
+
     let authenticateTrusted snapshot = authenticateTrustedIn snapshot snapshot
 
-    let authenticateCanonicalStdIn root snapshot =
-        authenticateResolvedGrant root snapshot
+    let private canonicalAuthority (snapshot: WorkspaceSnapshot) granted =
+        granted
         |> Option.bind (fun (package, receipt) ->
             Ffi.grantCanonicalStd
                 (not package.CanonicalSemantics.IsEmpty)
                 snapshot.Manifest.Name
                 (Set.ofList package.CanonicalSemantics)
                 receipt)
+
+    let authenticateCanonicalStdIn root snapshot =
+        canonicalAuthority snapshot (authenticateResolvedGrant root snapshot)
 
     let authenticateCanonicalStd snapshot =
         authenticateCanonicalStdIn snapshot snapshot
@@ -691,29 +748,54 @@ module FfiBindgen =
     /// authority facts and one grant validation: owned canonical identities, trusted primitives
     /// and the manifest's RawFfi module request. Builtin protocol spellings are excluded because
     /// an ungranted one only leaves that declaration ordinary.
-    let private authorityRequests (root: WorkspaceSnapshot) =
-        let packages = graphPackages root
-        let grant = validGrant root (requestedRows packages)
+    let private resolvedAuthorities (cancellation: System.Threading.CancellationToken) packages grant receipt =
+        packages
+        |> List.map (fun snapshot ->
+            cancellation.ThrowIfCancellationRequested()
+
+            let granted =
+                grant
+                |> Option.bind (fun value ->
+                    grantedRow value snapshot |> Option.map (fun row -> row, grantIdentity value))
+
+            snapshot.ManifestPath,
+            (snapshot,
+             (rawAuthority granted (receipt snapshot) snapshot,
+              trustedAuthority granted snapshot,
+              canonicalAuthority snapshot granted)))
+        |> Map.ofList
+
+    let private authorityRequestsFrom
+        root
+        packages
+        grant
+        (authorities:
+            Map<
+                string,
+                WorkspaceSnapshot * (RawFfiAuthority option * TrustedAuthority option * CanonicalStdAuthority option)
+             >)
+        grantExists
+        grantFailure
+        =
 
         let requests =
             packages
             |> List.choose (fun snapshot ->
                 let facts = authorityFacts snapshot
                 let rawFfiModules = rawFfiRequestedModules snapshot
-                let row = grant |> Option.bind (fun grant -> grantedRow grant snapshot)
+                let _, (raw, trusted, canonical) = Map.find snapshot.ManifestPath authorities
 
                 let rawFfiCovered () =
-                    Loader.verifyNativeResources snapshot |> Result.isOk
-                    && rawFfiModules
-                       |> List.forall (fun module' ->
-                           row |> Option.exists (fun row -> row.RawFfiModules |> List.contains module')
-                           || receiptAuthorizes snapshot module')
+                    raw
+                    |> Option.exists (fun authority ->
+                        rawFfiModules
+                        |> List.forall (fun module' -> Ffi.authorizeModule snapshot.Manifest.Name module' authority))
 
                 let requested =
                     [ if not facts.OwnedSemantics.IsEmpty then
-                          yield "canonical semantics", row.IsSome
+                          yield "canonical semantics", canonical.IsSome
                       if not facts.RequestedPrimitives.IsEmpty then
-                          yield "trusted primitives", row.IsSome
+                          yield "trusted primitives", trusted.IsSome
                       if not rawFfiModules.IsEmpty then
                           yield "raw FFI", rawFfiCovered () ]
 
@@ -732,7 +814,26 @@ module FfiBindgen =
             |> Option.map (fun grant -> grant.Packages |> List.map _.Package)
             |> Option.defaultValue []
 
-        requests, granted, grantPath root, File.Exists(grantPath root)
+        requests, granted, grantPath root, grantExists, grantFailure
+
+    let private authorityRequests root =
+        let packages = graphPackages root
+
+        let scope, requested =
+            requestedScope System.Threading.CancellationToken.None root packages
+
+        let result = validGrant root scope requested
+        let grant = Result.toOption result
+
+        authorityRequestsFrom
+            root
+            packages
+            grant
+            (resolvedAuthorities System.Threading.CancellationToken.None packages grant receiptAuthorizes)
+            (File.Exists(grantPath root))
+            (match result with
+             | Error reason -> Some reason
+             | Ok _ -> None)
 
     /// Explains a package's failed binding by missing authority. When `snapshot` itself
     /// requested authority that no current grant or receipt supplies, it was bound without that
@@ -747,11 +848,16 @@ module FfiBindgen =
     /// owns a canonical identity its build never relies on binds correctly without authority,
     /// so no pre-binding check can reject the graph without rejecting valid builds. Authority
     /// stays a deliberate human act: this names the command and never writes a grant.
-    let explainMissingAuthority (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) (diagnostics: Diagnostic list) =
+    let private explainCapturedAuthority
+        (root: WorkspaceSnapshot)
+        (snapshot: WorkspaceSnapshot)
+        inputs
+        (diagnostics: Diagnostic list)
+        =
         if diagnostics.IsEmpty then
             diagnostics
         else
-            let requests, granted, path, grantExists = authorityRequests root
+            let requests, granted, path, grantExists, grantFailure = inputs
 
             match
                 requests
@@ -796,6 +902,7 @@ module FfiBindgen =
                          @ quote root.ManifestPath :: (packages |> List.map quote))
 
                 let reasons = String.concat ", " missing.Reasons
+                let changedFact = Option.defaultValue "authority scope changed" grantFailure
 
                 { Id = "PRJ032"
                   Category = Project
@@ -812,25 +919,111 @@ module FfiBindgen =
                           $"binding {missing.Package} without it reported {cascade.Length} diagnostic(s); the first: {first.Id} {first.Message}"
                       | [] -> ()
                       if grantExists then
-                          $"existing grant {path} does not cover the current graph; a package, its sources or native inputs changed since it was granted"
+                          $"existing grant {path} does not cover the current graph; {changedFact}"
                       else
                           $"no grant exists at {path}" ] }
                 :: retained
 
-    let authorityState (cancellation: System.Threading.CancellationToken) root =
-        flatten root
-        |> List.map (fun snapshot ->
-            cancellation.ThrowIfCancellationRequested()
+    /// A deferred inspection reports the authority state of the successful build,
+    /// rather than reading grants, receipts or native files after staging is gone.
+    let captureMissingAuthority root snapshot =
+        let inputs = authorityRequests root
+        fun diagnostics -> explainCapturedAuthority root snapshot inputs diagnostics
 
-            { NumericPolicyAuthorityStateV1.Manifest = snapshot.ManifestPath
-              RawFfi = (authenticateIn root snapshot).IsSome
-              Trusted = (authenticateTrustedIn root snapshot).IsSome
-              CanonicalStd = (authenticateCanonicalStdIn root snapshot).IsSome })
+    /// One build's exact authenticated authority graph. Grant and receipt images are read
+    /// once with request bounds. Every key, binder, import and diagnostic reads this capture;
+    /// an A/absent/A file change cannot mix a no-authority key with granted compilation.
+    type internal CapturedAuthorities =
+        private
+            { Inputs: (string * string option) list
+              Packages:
+                  Map<
+                      string,
+                      WorkspaceSnapshot *
+                      (RawFfiAuthority option * TrustedAuthority option * CanonicalStdAuthority option)
+                   >
+              Root: WorkspaceSnapshot
+              Requests: AuthorityRequest list * string list * string * bool * string option }
 
-    let authenticateBuiltinProtocolIn root snapshot identity (declarations: (string * StableKey) list) =
+    let internal captureAuthorities (cancellation: System.Threading.CancellationToken) limits root =
+        try
+            authorityImages cancellation limits root
+            |> Result.map (fun images ->
+                let lookup = images |> Map.ofList
+                let image path = Map.find path lookup
+                let packages = graphPackages root
+                let scope, requested = requestedScope cancellation root packages
+
+                let grant =
+                    image (grantPath root)
+                    |> Option.map (validGrantImage root scope requested)
+                    |> Option.defaultValue (Error "no grant exists")
+
+                let currentGrant = Result.toOption grant
+
+                let receipt (snapshot: WorkspaceSnapshot) moduleName =
+                    image ((PackageSources.primary snapshot.Sources).Path + ".receipt.json")
+                    |> Option.exists (receiptAuthorizesImage snapshot moduleName)
+
+                let authorities = resolvedAuthorities cancellation packages currentGrant receipt
+
+                { Inputs = imageIdentities images
+                  Packages = authorities
+                  Root = root
+                  Requests =
+                    authorityRequestsFrom
+                        root
+                        packages
+                        currentGrant
+                        authorities
+                        (image (grantPath root)).IsSome
+                        (match grant with
+                         | Error reason -> Some reason
+                         | Ok _ -> None) })
+        with :? OperationCanceledException ->
+            Error CompilationCancelled
+
+    let internal capturedInputs authorities = authorities.Inputs
+
+    let internal authoritiesFor authorities (snapshot: WorkspaceSnapshot) =
+        match Map.tryFind snapshot.ManifestPath authorities.Packages with
+        | Some(current, grants) when obj.ReferenceEquals(current, snapshot) -> grants
+        | _ -> None, None, None
+
+    let internal capturedCanonical authorities snapshot =
+        let _, _, canonical = authoritiesFor authorities snapshot
+        canonical
+
+    let internal explainWithCaptured authorities (snapshot: WorkspaceSnapshot) diagnostics =
+        match Map.tryFind snapshot.ManifestPath authorities.Packages with
+        | Some(current, _) when obj.ReferenceEquals(current, snapshot) ->
+            explainCapturedAuthority authorities.Root snapshot authorities.Requests diagnostics
+        | _ -> diagnostics
+
+    let explainMissingAuthority root snapshot (diagnostics: Diagnostic list) =
+        if diagnostics.IsEmpty then
+            diagnostics
+        else
+            captureMissingAuthority root snapshot diagnostics
+
+    let internal capturedState authorities =
+        authorities.Packages
+        |> Map.toList
+        |> List.map (fun (path, (_, (raw, trusted, canonical))) ->
+            { NumericPolicyAuthorityStateV1.Manifest = path
+              RawFfi = raw.IsSome
+              Trusted = trusted.IsSome
+              CanonicalStd = canonical.IsSome })
+
+    let internal authenticateBuiltinProtocol
+        canonical
+        (snapshot: WorkspaceSnapshot)
+        identity
+        (declarations: (string * StableKey) list)
+        =
         let semantic = BuiltinProtocolIdentity.stableKey identity
 
-        authenticateCanonicalStdIn root snapshot
+        canonical
         |> Option.filter (Ffi.authorizeCanonicalStd snapshot.Manifest.Name semantic)
         |> Option.bind (fun _ ->
             declarations
@@ -840,6 +1033,9 @@ module FfiBindgen =
             |> function
                 | [ declaration ] -> Some declaration
                 | _ -> None)
+
+    let authenticateBuiltinProtocolIn root snapshot identity declarations =
+        authenticateBuiltinProtocol (authenticateCanonicalStdIn root snapshot) snapshot identity declarations
 
     let private text (element: JsonElement) (name: string) =
         match element.TryGetProperty name with

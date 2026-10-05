@@ -21,6 +21,243 @@ open Xunit
 [<Trait("Slice", "backend")>]
 type BackendTests() =
 
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``literal views cannot mutate retained semantic and sealed native products``() =
+        let bound =
+            Helpers.bind
+                "module Main; func Marker(): StringView { return \"abc\"; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = bound |> Hir.lower |> Hir.verify builtins |> Helpers.get
+        let marker = (Hir.value hir).Bodies |> List.find (fun body -> body.Name = "Marker")
+
+        let hirBytes =
+            marker.Statements
+            |> List.choose (function
+                | HirReturn(_, { Kind = HirStringConstant bytes }, _) -> Some bytes
+                | _ -> None)
+            |> List.exactlyOne
+
+        let boundBytes =
+            (bound.Module.Functions |> List.find (fun body -> body.Name = "Marker")).Body.Statements
+            |> List.choose (function
+                | BoundReturn(_, { Kind = BoundStringConstant bytes }, _) -> Some bytes
+                | _ -> None)
+            |> List.exactlyOne
+
+        let generic = Pipeline.lower builtins hir
+
+        let finish () =
+            generic
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+
+        let ready = finish ()
+
+        let mirBytes =
+            (Pipeline.value ready).Functions
+            |> List.find (fun body -> body.FunctionId = marker.FunctionId)
+            |> _.Blocks
+            |> List.choose (fun block ->
+                match block.Terminator with
+                | Some(MirReturn { Kind = MirStringConstant bytes }) -> Some bytes
+                | _ -> None)
+            |> List.exactlyOne
+
+        let planned = Abi.planVerified Helpers.target ready |> Helpers.get
+        let expected = Backend.emitVerifiedObject planned |> Helpers.get
+        let boundIdentity = StructuralFingerprint.ofValue bound
+        let hirIdentity = Hir.value hir |> Hir.fingerprint
+        let hirText = Hir.dump hir
+        let mirText = Pipeline.dump ready
+        let mirIdentity = Pipeline.verifiedFingerprint ready
+
+        for bytes in [ boundBytes; hirBytes; mirBytes ] do
+            let copy = bytes.ToArray()
+            copy[0] <- byte 'X'
+            Assert.Equal<byte>([| byte 'a'; byte 'b'; byte 'c' |], bytes.ToArray())
+
+        Assert.Equal(boundIdentity, StructuralFingerprint.ofValue bound)
+        Assert.Equal(hirIdentity, Hir.value hir |> Hir.fingerprint)
+        Assert.Equal(hirText, Hir.dump hir)
+        Assert.Equal(mirText, Pipeline.dump ready)
+        Assert.Equal(mirIdentity, Pipeline.verifiedFingerprint ready)
+        Assert.Equal(mirIdentity, finish () |> Pipeline.verifiedFingerprint)
+        let actual = Backend.emitVerifiedObject planned |> Helpers.get
+        Assert.Equal(expected.RawLlvmText, actual.RawLlvmText)
+        Assert.Equal(expected.LlvmText, actual.LlvmText)
+        Assert.Equal(expected.CodegenIdentity, actual.CodegenIdentity)
+        Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
+
+        let repeated =
+            finish ()
+            |> Abi.planVerified Helpers.target
+            |> Helpers.get
+            |> Backend.emitVerifiedObject
+            |> Helpers.get
+
+        Assert.Equal(expected.RawLlvmText, repeated.RawLlvmText)
+        Assert.Equal(expected.LlvmText, repeated.LlvmText)
+        Assert.Equal(expected.CodegenIdentity, repeated.CodegenIdentity)
+        Assert.Equal<byte>(expected.ObjectBytes, repeated.ObjectBytes)
+
+        let rawHir = Hir.value hir
+        let nullLiteral = Unchecked.defaultof<ImmutableBytes>
+
+        let forgedHir =
+            { rawHir with
+                Bodies =
+                    rawHir.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId <> marker.FunctionId then
+                            body
+                        else
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirReturn(local, ({ Kind = HirStringConstant _ } as value), origin) ->
+                                            HirReturn(
+                                                local,
+                                                { value with
+                                                    Kind = HirStringConstant nullLiteral },
+                                                origin
+                                            )
+                                        | statement -> statement) }) }
+
+        match Hir.verify builtins forgedHir with
+        | Error problem -> Assert.StartsWith("HIR003", problem)
+        | Ok _ -> failwith "a null HIR text literal was admitted"
+
+        let rawMir = Pipeline.value ready
+
+        let forgedMir =
+            { rawMir with
+                Functions =
+                    rawMir.Functions
+                    |> List.map (fun body ->
+                        if body.FunctionId <> marker.FunctionId then
+                            body
+                        else
+                            { body with
+                                Blocks =
+                                    body.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Terminator =
+                                                block.Terminator
+                                                |> Option.map (function
+                                                    | MirReturn({ Kind = MirStringConstant _ } as value) ->
+                                                        MirReturn
+                                                            { value with
+                                                                Kind = MirStringConstant nullLiteral }
+                                                    | terminator -> terminator) }) }) }
+
+        match Pipeline.tryAdmitUnchecked builtins forgedMir with
+        | Error problem -> Assert.StartsWith("MIR006", problem)
+        | Ok _ -> failwith "a null text literal was admitted"
+
+        let replaceLiteral (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Terminator =
+                                            block.Terminator
+                                            |> Option.map (function
+                                                | MirReturn({ Kind = MirStringConstant _ } as value) ->
+                                                    MirReturn
+                                                        { value with
+                                                            Kind =
+                                                                MirStringConstant(ImmutableBytes.ofArray [| 88uy |]) }
+                                                | terminator -> terminator) }) }) }
+
+        Assert.Equal(
+            Error "MIR064 CodegenReady body differs from authenticated content",
+            Pipeline.tryAdmitCodegenReadyUnchecked replaceLiteral ready
+        )
+
+    [<Theory; Trait("Category", "LLVM")>]
+    [<InlineData("release")>]
+    [<InlineData("o2")>]
+    [<InlineData("size")>]
+    member _.``planner sealed units emit the exact raw admitted product``(profile: string) =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; struct Pair { First: i32; Second: i32; } func Answer(): i32 fails i32 { return 42; } export func Main(): i32 { let values: [Pair; 3] = [Pair { First: 20, Second: 22 }; 3]; return Answer() catch { _ => values[0].First + values[0].Second, }; }"
+
+        let root =
+            Helpers.tempSourcePackage "module Main; export func Main(): i32 { return 42; }"
+
+        let session, _ =
+            PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let observation =
+            (session.CodegenUnit() |> Helpers.get).ToolchainObservation |> Option.get
+
+        let verified =
+            Abi.planVerifiedForLoaderProfile profile Helpers.target observation ready
+            |> Helpers.get
+
+        let raw =
+            Abi.planForLoaderProfile profile Helpers.target observation ready |> Helpers.get
+
+        Assert.Equal(raw, Abi.value verified)
+        Assert.True(Abi.verify raw)
+        Assert.Equal(Backend.render raw |> Helpers.get, Backend.renderVerified verified |> Helpers.get)
+        let expected = Backend.emitObject raw |> Helpers.get
+        let actual = Backend.emitVerifiedObject verified |> Helpers.get
+        Assert.Equal(expected.RawLlvmText, actual.RawLlvmText)
+        Assert.Equal(expected.LlvmText, actual.LlvmText)
+        Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
+        Assert.Equal(expected.CodegenIdentity, actual.CodegenIdentity)
+        let forged = { raw with ModuleName = "forged" }
+        Assert.True(Abi.admit forged |> Option.isNone)
+        Assert.Equal(Error $"LLVM001 unsupported target '{raw.Abi.Target.Triple}'", Backend.render forged)
+
+    [<Fact; Trait("Category", "LLVM"); Trait("Category", "Async")>]
+    member _.``planner sealed async plans preserve anchors and library object bytes``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Pause(waiter: erased Waiter): i32 { let live = 1; return live + await waiter.Wait(); } export func Main(): i32 { return 42; }"
+
+        let verified = Abi.planVerified Helpers.target ready |> Helpers.get
+        let raw = Abi.value verified
+        Assert.Single raw.Runtime.AsyncFunctions |> ignore
+        let required = [ raw.Runtime.AsyncAbiSymbol ]
+        let expected = Backend.emitObjectWithAsyncAbiAnchors required raw |> Helpers.get
+
+        let actual =
+            Backend.emitVerifiedObjectWithAsyncAbiAnchors required verified |> Helpers.get
+
+        Assert.Equal(expected.RawLlvmText, actual.RawLlvmText)
+        Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
+        let provided = raw.Runtime.AsyncAbiSymbol
+
+        let expectedLibrary =
+            Backend.emitLibraryObjectWithAsyncAbiAnchors Map.empty provided required raw
+            |> Helpers.get
+
+        let actualLibrary =
+            Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors Map.empty provided required verified
+            |> Helpers.get
+
+        Assert.Equal(expectedLibrary.RawLlvmText, actualLibrary.RawLlvmText)
+        Assert.Equal<byte>(expectedLibrary.ObjectBytes, actualLibrary.ObjectBytes)
+        let mismatch = [ provided + "_wrong" ]
+        let expectedMismatch = Backend.emitObjectWithAsyncAbiAnchors mismatch raw
+        let actualMismatch = Backend.emitVerifiedObjectWithAsyncAbiAnchors mismatch verified
+        Assert.Equal(expectedMismatch, actualMismatch)
+
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     member _.``failure ABI keeps success and failure tags stable``() =
         let source =
@@ -108,6 +345,51 @@ type BackendTests() =
 
         Assert.NotEmpty artifact.ObjectBytes
         Assert.Contains("ret i32", artifact.LlvmText)
+
+    [<Theory; Trait("Category", "LLVM"); Trait("Category", "Native")>]
+    [<InlineData(0, 0); InlineData(1, 0); InlineData(3, 0); InlineData(4096, 0)>]
+    [<InlineData(0, 42); InlineData(1, 42); InlineData(3, 42); InlineData(4096, 42)>]
+    member _.``constant fixed-array repeats retain exact payloads and empty shape``(length: int, item: int) =
+        let compositeLength = min length 3
+
+        let access =
+            if length = 0 then
+                ""
+            else
+                $"if bytes[{length - 1}] != {item} {{ return 1; }} if integers[{length - 1}] != {item} {{ return 2; }} if nested[{compositeLength - 1}][1] != {item} {{ return 3; }} if cells[{compositeLength - 1}].Value != {item} {{ return 4; }}"
+
+        let root =
+            Helpers.tempSourcePackage
+                $"module Main; struct Cell {{ Value: i32; }} export func Main(): i32 {{ let bytes: [u8; {length}] = [{item}; {length}]; let integers: [i32; {length}] = [{item}; {length}]; let nested: [[i32; 2]; {compositeLength}] = [[{item}; 2]; {compositeLength}]; let cells: [Cell; {compositeLength}] = [Cell {{ Value: {item} }}; {compositeLength}]; {access} return 42; }}"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains($"[{length} x i8]", artifact.RawLlvmText)
+        Assert.Contains($"[{length} x i32]", artifact.RawLlvmText)
+
+        if length = 0 then
+            Assert.Contains("undef", artifact.RawLlvmText)
+
+        // Retain the ordinary artifacts for before/after emitter byte comparisons.
+        File.WriteAllText(Path.Combine(root, "raw.ll"), artifact.RawLlvmText)
+        File.WriteAllText(Path.Combine(root, "optimized.ll"), artifact.LlvmText)
+
+    [<Theory; Trait("Category", "LLVM"); Trait("Category", "Native")>]
+    [<InlineData(0); InlineData(3)>]
+    member _.``zero size fixed-array repeats keep their logical extent``(length: int) =
+        let root =
+            Helpers.tempSourcePackage
+                $"module Main; export func Main(): i32 {{ let values: [[i32; 0]; {length}] = [[]; {length}]; if values.Count() != {length} {{ return 1; }} return 42; }}"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        Assert.Contains($"[{length} x " + "%buk_type_", artifact.RawLlvmText)
 
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     member _.``captured allocator operations authenticate and dispatch through provider tables``() =

@@ -18,7 +18,11 @@ module internal MirVerification =
     open MirBorrow
     open MirValueVerification
 
-    let internal verifyUncheckedWithWork
+    let internal verifyUncheckedWithStructures
+        (structureFor: MirFunction -> MirFunctionStructure)
+        (sourceMetadataFor: UncheckedMir -> MirContracts.SourceMetadata)
+        (borrowReuse: BorrowReuse option)
+        (flowReuse: MirFlowVerification.FlowReuse option)
         (checkWork: unit -> unit)
         (expectedPhase: MirPhase)
         (builtins: BuiltinTypes)
@@ -239,10 +243,16 @@ module internal MirVerification =
             let exactCleanupOwners =
                 MirCleanupVerification.exactCleanupOwners body effectiveFunctions
 
+            let fixedArrays =
+                body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+            let copyQueries =
+                MirFacts.copyQueries builtins effectiveTypeDefinitions fixedArrays copyBoundTypes
+
             let retirementFacts: MirRetirementFacts =
                 { Builtins = builtins
                   Definitions = effectiveTypeDefinitions
-                  FixedArrays = body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+                  FixedArrays = fixedArrays
                   ExactCleanupOwners = exactCleanupOwners
                   CopyBound = copyBoundTypes }
 
@@ -255,6 +265,7 @@ module internal MirVerification =
                     effectiveFunctions
                     genericParameterTypes
                     retirementFacts
+                    copyQueries.Bound
 
             let invalidGenericMetadata =
                 MirContracts.invalidGenericMetadata
@@ -279,9 +290,6 @@ module internal MirVerification =
                 body.TypeApplications
                 |> List.map (fun application -> (application.TemplateTypeId, application.Arguments), application)
                 |> Map.ofList
-
-            let fixedArrays =
-                body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
             let crossingState =
                 MirFacts.createCrossingFacts builtins effectiveTypeDefinitions fixedArrays
@@ -797,7 +805,13 @@ module internal MirVerification =
                   FixedArrays = fixedArrays }
 
             let verifyCleanupFlow =
-                MirCleanupVerification.verifyCleanupFlow expectedPhase builtins boundaryTypes exactCleanupOwners
+                MirCleanupVerification.verifyCleanupFlow
+                    expectedPhase
+                    boundaryTypes
+                    exactCleanupOwners
+                    copyQueries.Concrete
+
+            let requiresCleanup = MirFacts.cleanupQuery builtins boundaryTypes
 
             let allocatorConstrainedTypes =
                 body.FunctionTemplates
@@ -846,11 +860,23 @@ module internal MirVerification =
 
             let applicationSignatures =
                 MirMaterialization.applicationSignatures checkWork substitutionCatalog body functionTemplatesById
+
+            let functionsById =
+                effectiveFunctions
+                |> List.map (fun function' -> function'.FunctionId, function')
+                |> Map.ofList
+
+            let importedFunctionsById =
+                body.ImportedFunctions
+                |> List.map (fun imported -> imported.FunctionId, imported)
+                |> Map.ofList
+
+            let applicationSignatures =
+                applicationSignatures
                 |> List.filter (fun (id, _) ->
                     expectedPhase <> SemanticGeneric
-                    || (effectiveFunctions |> List.exists (fun function' -> function'.FunctionId = id))
-                    || (body.ImportedFunctions
-                        |> List.exists (fun function' -> function'.FunctionId = id)))
+                    || Map.containsKey id functionsById
+                    || Map.containsKey id importedFunctionsById)
 
             let neverType = Map.tryFind NeverType body.AuthenticatedTypes
 
@@ -877,23 +903,15 @@ module internal MirVerification =
                         collapseFailure function'.FailureType)))
                 |> Map.ofList
 
-            let functionsById =
-                effectiveFunctions
-                |> List.map (fun function' -> function'.FunctionId, function')
-                |> Map.ofList
-
             let compilerPrimitives =
                 functionsById |> Map.map (fun _ function' -> function'.CompilerPrimitive)
 
             let closureCaptures = closureCaptureParameters checkWork body effectiveFunctions
 
-            let importedFunctionsById =
-                body.ImportedFunctions
-                |> List.map (fun imported -> imported.FunctionId, imported)
-                |> Map.ofList
-
             let invalidSourceMetadata =
                 MirContracts.invalidSourceMetadata
+                    structureFor
+                    sourceMetadataFor
                     expectedPhase
                     body
                     typeDefinitions
@@ -906,11 +924,15 @@ module internal MirVerification =
                   ExpectedPhase = expectedPhase
                   Definitions = typeDefinitions
                   FixedArrays = fixedArrays
+                  Copy = copyQueries
+                  RequiresCleanup = requiresCleanup
                   Constructors = constructors
                   TypeApplications = typeApplications
+                  Conformances = substitutionCatalog.Conformances
                   Functions = functionsById
                   Imports = importedFunctionsById
                   FunctionApplications = functionEffectApplicationsById
+                  InterfaceSlots = MirFacts.interfaceSlotIndex body.Interfaces body.FunctionApplications
                   ValidTypes = validTypes
                   Fields = fields
                   EffectiveFunctions = effectiveFunctions
@@ -919,7 +941,7 @@ module internal MirVerification =
             let callFacts = MirCallContracts.analyze typeFacts
             let bodyIds = effectiveFunctions |> List.map _.BodyId |> Set.ofList
 
-            let invalidCleanupRoles = MirContracts.invalidCleanupRoles typeFacts boundaryTypes
+            let invalidCleanupRoles = MirContracts.invalidCleanupRoles typeFacts
 
             let localIds =
                 effectiveFunctions
@@ -948,7 +970,7 @@ module internal MirVerification =
                 |> Map.ofList
 
             let hiddenFacts =
-                MirContracts.hiddenMetadata typeFacts boundaryTypes effectiveTypes interfacesById opaqueTypes
+                MirContracts.hiddenMetadata typeFacts effectiveTypes interfacesById opaqueTypes
 
             let dispatchFacts: MirDispatchFacts =
                 { Types = typeFacts
@@ -1033,6 +1055,7 @@ module internal MirVerification =
 
                 let functionFacts: MirFunctionVerificationFacts =
                     { Types = typeFacts
+                      StructureFor = structureFor
                       Calls = callFacts
                       Dispatch = dispatchFacts
                       BoundaryTypes = boundaryTypes
@@ -1061,30 +1084,59 @@ module internal MirVerification =
                       OpaqueOwnedTypes = opaqueOwnedTypes
                       SealedTypes = sealedTypes
                       SealedOwnedTypes = sealedOwnedTypes
+                      ProvenanceTypeApplications =
+                        body.TypeApplications
+                        |> List.map (fun application -> application.TypeId, application)
+                        |> Map.ofList
+                      ExactConversionFunctions =
+                        Map.tryFind FromProtocol body.AuthenticatedProtocols
+                        |> Option.map (fun interfaceId ->
+                            let implementations =
+                                body.Conformances
+                                |> List.filter (_.InterfaceId >> (=) interfaceId)
+                                |> List.collect _.MethodBindings
+                                |> List.map _.Target
+                                |> Set.ofList
+
+                            body.FunctionApplications
+                            |> List.choose (fun application ->
+                                if implementations.Contains application.TemplateFunctionId then
+                                    Some application.FunctionId
+                                else
+                                    None)
+                            |> Set.ofList
+                            |> Set.union implementations)
+                        |> Option.defaultValue Set.empty
+                      BorrowReuse = borrowReuse
                       BoundaryLoans =
                         lazy
-                            (BorrowModel.boundaryLoanProgram
-                                builtins
-                                constructors
-                                typeApplications
-                                typeDefinitions
-                                fixedArrays
-                                crossingState
-                                functionsById
-                                closureCaptures
-                                importedFunctionsById
-                                interfaceMethods
-                                body.Conformances
-                                contractStates
-                                (Set.ofList body.SourceLocals)
-                                (Set.ofList body.SourcePatternLocals)
-                                body.FunctionApplications
-                                (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
-                                genericParameterTypes
-                                copyBoundTypes
-                                aggregateProjectionStores) }
+                            (let program =
+                                BorrowModel.boundaryLoanProgram
+                                    structureFor
+                                    builtins
+                                    constructors
+                                    typeApplications
+                                    typeDefinitions
+                                    fixedArrays
+                                    crossingState
+                                    functionsById
+                                    closureCaptures
+                                    importedFunctionsById
+                                    interfaceMethods
+                                    typeFacts.Conformances
+                                    contractStates
+                                    (Set.ofList body.SourceLocals)
+                                    (Set.ofList body.SourcePatternLocals)
+                                    body.FunctionApplications
+                                    (body.FunctionTemplates |> List.map _.Function.FunctionId |> Set.ofList)
+                                    genericParameterTypes
+                                    copyBoundTypes
+                                    aggregateProjectionStores
 
-                let verifyFunction = MirFlowVerification.verifyFunction checkWork functionFacts
+                             { program with Copy = copyQueries }) }
+
+                let verifyFunction =
+                    MirFlowVerification.verifyFunctionWithReuse flowReuse checkWork functionFacts
 
                 cleanupFlowProblem
                 |> Option.map (InvariantViolation >> Error)
@@ -1115,6 +1167,46 @@ module internal MirVerification =
                         |> String.concat "\n"
                         |> InvariantViolation
                         |> Error)
+
+    // Raw entry points derive fresh observations; only the admission owner can carry
+    // exact immutable function products through its opaque phase lineage.
+    let internal verifyUncheckedWithWork
+        checkWork
+        phase
+        builtins
+        primitives
+        signatures
+        importedOpaqueBodyIds
+        opaqueAccessRows
+        importedFunctionIds
+        fieldProjectionFunctionIds
+        opaqueOwnerRows
+        opaqueOwnedTypes
+        sealedTypes
+        sealedOwnedTypes
+        contractStates
+        body
+        =
+        verifyUncheckedWithStructures
+            (MirFacts.functionStructures ())
+            (MirContracts.sourceMetadata ())
+            None
+            None
+            checkWork
+            phase
+            builtins
+            primitives
+            signatures
+            importedOpaqueBodyIds
+            opaqueAccessRows
+            importedFunctionIds
+            fieldProjectionFunctionIds
+            opaqueOwnerRows
+            opaqueOwnedTypes
+            sealedTypes
+            sealedOwnedTypes
+            contractStates
+            body
 
     let internal verifyUnchecked phase builtins primitives signatures body =
         verifyUncheckedWithWork

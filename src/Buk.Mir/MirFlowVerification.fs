@@ -3,7 +3,7 @@
 // What it does:
 // Checks values, instructions, successors and controlled exits; joins assignment, ownership and case facts.
 // Why and how:
-// CFG facts are immutable after construction; each function receives fresh mutable
+// MirFacts owns independently demanded immutable CFG/dominance products; each function receives fresh mutable
 // flow state. Existing iteration/edge order is preserved so admission diagnostics
 // and queue scheduling retain the same precedence. The boundary borrow solver runs first;
 // its problem, with its witnesses, is the function's rejection whenever it reports one.
@@ -21,22 +21,21 @@ type internal MirFlowState =
       mutable Problem: string option
       mutable Rule: MirRuleViolation option }
 
-// Immutable inputs for local value retirement; no verifier/solver callback is retained.
+// Current-pass inputs for local value retirement; no verifier/solver callback is retained.
 type internal MirOwnershipFacts =
-    { Builtins: BuiltinTypes
-      Definitions: Map<TypeId, MirTypeDefinition>
-      FixedArrays: Map<TypeId, MirFixedArray>
+    { Definitions: Map<TypeId, MirTypeDefinition>
       Function: MirFunction
       Phase: MirPhase
       GenericParameters: Set<TypeId>
       LocalTypes: Map<LocalId, TypeId>
       BorrowedLocals: Set<LocalId>
-      CopyBound: CopyBounds<TypeId> }
+      Copy: TypeId -> bool }
 
 // The coordinator freezes these catalogs after ordered program checks. Shared crossing
 // and substitution state keep their invocation lifetime; function flow state stays local.
 type internal MirFunctionVerificationFacts =
     { Types: MirTypeFacts
+      StructureFor: MirFunction -> MirFunctionStructure
       Calls: MirCallFacts
       Dispatch: MirDispatchFacts
       BoundaryTypes: MirBoundaryTypeFacts
@@ -65,8 +64,12 @@ type internal MirFunctionVerificationFacts =
       OpaqueOwnedTypes: Set<TypeId>
       SealedTypes: Set<TypeId>
       SealedOwnedTypes: Set<TypeId>
+      // Provenance reads original body applications, excluding materialized rows.
+      ProvenanceTypeApplications: Map<TypeId, MirTypeApplication>
+      ExactConversionFunctions: Set<FunctionId>
       // Derived on the first function that reaches the boundary solver, then shared.
-      BoundaryLoans: Lazy<BoundaryLoanProgram> }
+      BoundaryLoans: Lazy<BoundaryLoanProgram>
+      BorrowReuse: BorrowReuse option }
 // One simulation owns this mutable block state. Instructions publish their complete
 // next triple in source order; the terminator reads that triple and emits edge facts.
 type private MirBlockState =
@@ -80,6 +83,182 @@ module internal MirFlowVerification =
     open MirMaterialization
     open MirBorrow
     open MirValueVerification
+
+    // Immutable catalogs actually consumed below this boundary. Body-free headers
+    // preserve both ordered first-row and effective last-row lookup meanings. Source
+    // metadata remains freshly authenticated by the coordinator before any root hit.
+    type private FlowEnvironment =
+        { Builtins: BuiltinTypes
+          Phase: MirPhase
+          AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
+          AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
+          OptionRoles: Map<TypeId, OptionSemanticRoles>
+          Definitions: Map<TypeId, MirTypeDefinition>
+          FixedArrays: Map<TypeId, MirFixedArray>
+          Constructors: Map<TypeId, MirTypeConstructor>
+          Applications: Map<TypeId, MirTypeApplication>
+          Conformances: MirConformance list
+          Interfaces: MirInterface list
+          Imports: Map<FunctionId, MirImportedFunction>
+          FunctionApplications: Map<FunctionId, MirFunctionApplication>
+          RawFunctionApplications: MirFunctionApplication list
+          FunctionTemplates: MirFunctionTemplate list
+          ErasedInterfaces: MirErasedInterface list
+          TypeParameters: Set<TypeId>
+          ValidTypes: Set<TypeId>
+          Fields: Map<FieldId, TypeId * TypeId>
+          Signatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
+          RawHeaders: MirFunction list
+          EffectiveHeaders: MirFunction list
+          FunctionHeaders: Map<FunctionId, MirFunction>
+          Calls: MirCallFacts
+          BoundaryTypes: MirBoundaryTypeFacts
+          OpaqueTypes: Map<TypeId, TypeId>
+          InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
+          UnavailableRelations: Set<FunctionId>
+          Cases: Map<CaseId, TypeId * MirCaseDefinition>
+          CompilerPrimitives: Map<FunctionId, CompilerPrimitive option>
+          ConcurrencyPrimitives: Map<FunctionId, ConcurrencyPrimitive option>
+          ConcurrencySignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
+          OpaqueInterfaces: Map<TypeId, InterfaceId>
+          GenericParameters: Set<TypeId>
+          UnresolvedSnapshots: Set<TypeId>
+          StorageReachable: Set<TypeId>
+          Executions: Map<FunctionId, ExecutionKind>
+          Retirement: MirRetirementFacts
+          ExactCleanupOwners: Set<TypeId>
+          AllocatorConstraints: Set<TypeId>
+          TypeTemplates: Map<TypeId, MirTypeTemplate>
+          ImportedFunctions: Set<FunctionId>
+          ImportedTemplates: Set<FunctionId>
+          ImportedOpaqueBodies: Set<FunctionId>
+          OpaqueAccess: Map<FunctionId, MirOpaqueAccess>
+          FieldProjections: Map<FunctionId, Set<TypeId * FieldId>>
+          OpaqueOwners: Map<FunctionId, TypeId>
+          OpaqueOwnedTypes: Set<TypeId>
+          SealedTypes: Set<TypeId>
+          SealedOwnedTypes: Set<TypeId>
+          ProvenanceApplications: Map<TypeId, MirTypeApplication>
+          ConversionFunctions: Set<FunctionId>
+          Specializations: MirSpecializationSelection list }
+
+    type private FlowCertificate =
+        { Function: MirFunction
+          Constants: Map<TypeId, TypeId>
+          ProtectedOwners: (Map<BlockId, Set<LocalId>> * Map<BlockId * int, Set<LocalId>>) option }
+
+    type FlowCertificates = private FlowCertificates of FlowEnvironment * Map<FunctionId, FlowCertificate>
+
+    // Candidates are published only after the entire phase/authority admission succeeds.
+    // No query, solver callback, normalization or old verification context escapes.
+    type FlowReuse =
+        private
+            { Previous: FlowCertificates option
+              mutable Current:
+                  (MirFunctionVerificationFacts * FlowEnvironment * Map<FunctionId, FlowCertificate>) option
+              Candidates: Dictionary<FunctionId, FlowCertificate>
+              mutable Attempts: int64
+              mutable Hits: int64
+              mutable Captured: int64 }
+
+    let flowReuse previous =
+        { Previous = previous
+          Current = None
+          Candidates = Dictionary()
+          Attempts = 0L
+          Hits = 0L
+          Captured = 0L }
+
+    let flowReuseCounts reuse =
+        [ "flow-attempts", reuse.Attempts
+          "flow-hits", reuse.Hits
+          "flow-captured", reuse.Captured ]
+
+    let flowCertificates reuse =
+        match reuse.Current with
+        | Some(_, environment, _) when reuse.Candidates.Count > 0 ->
+            Some(
+                FlowCertificates(environment, reuse.Candidates |> Seq.map (fun row -> row.Key, row.Value) |> Map.ofSeq)
+            )
+        | _ -> None
+
+    let private flowEnvironment (context: MirFunctionVerificationFacts) =
+        let types = context.Types
+        let body = types.Body
+        let header (function': MirFunction) = { function' with Blocks = [] }
+
+        { Builtins = types.Builtins
+          Phase = types.ExpectedPhase
+          AuthenticatedTypes = body.AuthenticatedTypes
+          AuthenticatedProtocols = body.AuthenticatedProtocols
+          OptionRoles = body.OptionRoles
+          Definitions = types.Definitions
+          FixedArrays = types.FixedArrays
+          Constructors = types.Constructors
+          Applications = types.TypeApplications
+          Conformances = body.Conformances
+          Interfaces = body.Interfaces
+          Imports = types.Imports
+          FunctionApplications = types.FunctionApplications
+          RawFunctionApplications = body.FunctionApplications
+          FunctionTemplates =
+            body.FunctionTemplates
+            |> List.map (fun template ->
+                { template with
+                    Function = header template.Function })
+          ErasedInterfaces = body.ErasedInterfaces
+          TypeParameters = MirFacts.typeParameters body
+          ValidTypes = types.ValidTypes
+          Fields = types.Fields
+          Signatures = types.Signatures
+          RawHeaders = body.Functions |> List.map header
+          EffectiveHeaders = types.EffectiveFunctions |> List.map header
+          FunctionHeaders = types.Functions |> Map.map (fun _ function' -> header function')
+          Calls = context.Calls
+          BoundaryTypes = context.BoundaryTypes
+          OpaqueTypes = context.Dispatch.OpaqueTypes
+          InterfaceMethods = context.Dispatch.InterfaceMethods
+          UnavailableRelations = context.Dispatch.UnavailableRelations
+          Cases = context.Cases
+          CompilerPrimitives = context.CompilerPrimitives
+          ConcurrencyPrimitives = context.ConcurrencyPrimitives
+          ConcurrencySignatures = context.ConcurrencySignatures
+          OpaqueInterfaces = context.OpaqueInterfaces
+          GenericParameters = context.GenericParameterTypes
+          UnresolvedSnapshots = context.UnresolvedSnapshotTypes
+          StorageReachable = context.StorageReachableTypes
+          Executions = context.ExecutionByFunction
+          Retirement = context.Retirement
+          ExactCleanupOwners = context.ExactCleanupOwners
+          AllocatorConstraints = context.AllocatorConstrainedTypes
+          TypeTemplates = context.TypeTemplates
+          ImportedFunctions = context.ImportedFunctionIds
+          ImportedTemplates = context.ImportedFunctionTemplateIds
+          ImportedOpaqueBodies = context.ImportedOpaqueBodyIds
+          OpaqueAccess = context.OpaqueAccessRows
+          FieldProjections = context.FieldProjectionFunctionIds
+          OpaqueOwners = context.OpaqueOwnerRows
+          OpaqueOwnedTypes = context.OpaqueOwnedTypes
+          SealedTypes = context.SealedTypes
+          SealedOwnedTypes = context.SealedOwnedTypes
+          ProvenanceApplications = context.ProvenanceTypeApplications
+          ConversionFunctions = context.ExactConversionFunctions
+          Specializations = body.SpecializationSelections }
+
+    let private compatibleFlow reuse context =
+        match reuse.Current with
+        | Some(previous, _, certificates) when obj.ReferenceEquals(previous, context) -> certificates
+        | _ ->
+            let environment = flowEnvironment context
+
+            let certificates =
+                match reuse.Previous with
+                | Some(FlowCertificates(previous, certificates)) when previous = environment -> certificates
+                | _ -> Map.empty
+
+            reuse.Candidates.Clear()
+            reuse.Current <- Some(context, environment, certificates)
+            certificates
 
     let private canonicalDisjointPredicates
         (builtins: BuiltinTypes)
@@ -134,165 +313,6 @@ module internal MirFlowVerification =
 
             Some(conjunction bounds, conjunction distinct)
         | _ -> None
-    // Call only after the coordinator rejects empty/invalid block tables. Reachability
-    // grows from the first block along successor edges. Dominators are the greatest
-    // fixed point of D(entry) = {entry}, D(b) = {} for an unreachable b, and
-    // D(b) = {b} + the intersection of D(p) over every predecessor p of a reachable b,
-    // unreachable predecessors included (their empty set empties the intersection).
-    // The iteration starts from the reachable set and only shrinks, so it reaches the
-    // same unique fixed point in any visiting order; it runs over dense block indexes
-    // with one bitset per block instead of rebuilding Maps of Sets on every pass.
-    // These loops keep their finite graph behavior, without a new work charge.
-    let functionFacts (function': MirFunction) =
-        let predecessors =
-            function'.Blocks
-            |> List.collect (fun block ->
-                match block.Terminator with
-                | Some(MirInvoke(_, _, success, failure))
-                | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _)) -> [ success, block.Id; failure, block.Id ]
-                | Some(MirBoxCreate(_, _, _, success, failure, initialization))
-                | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
-                    MirInitializationPlan.successors success failure initialization
-                    |> List.map (fun target -> target, block.Id)
-                | Some(MirListReserve(_, _, success, failure))
-                | Some(MirSystemListReserve(_, _, success, failure))
-                | Some(MirSmallListAdd(_, _, success, failure))
-                | Some(MirSmallListSet(_, _, _, success, failure))
-                | Some(MirTryResult(_, _, success, _, failure))
-                | Some(MirBranch(_, success, failure)) -> [ success, block.Id; failure, block.Id ]
-                | Some(MirCheckedBinary(_, _, _, _, success, panic)) -> [ success, block.Id; panic, block.Id ]
-                | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure, _, _)) ->
-                    [ success, block.Id; failure, block.Id ]
-                | Some(MirCheckedRefCount(_, _, _, success, panic)) -> [ success, block.Id; panic, block.Id ]
-                | Some(MirInvokePanic(_, _, success, panic)) -> [ success, block.Id; panic, block.Id ]
-                | Some(MirInvokeNoPanic(_, _, success)) -> [ success, block.Id ]
-                | Some(MirInterfaceInvokeNoPanic(_, _, _, _, success, _)) -> [ success, block.Id ]
-                | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic, _)) ->
-                    [ success, block.Id; panic, block.Id ]
-                | Some(MirInvokeFailurePanic(_, _, success, failure, panic)) ->
-                    [ success, block.Id; failure, block.Id; panic, block.Id ]
-                | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic, _)) ->
-                    [ success, block.Id; failure, block.Id; panic, block.Id ]
-                | Some(MirCallableInvoke(_, _, success, failure, panic)) ->
-                    [ yield success, block.Id
-                      yield! failure |> Option.map (fun target -> target, block.Id) |> Option.toList
-                      yield! panic |> Option.map (fun target -> target, block.Id) |> Option.toList ]
-                | Some(MirGoto target) -> [ target, block.Id ]
-                | _ -> [])
-            |> List.groupBy fst
-            |> List.map (fun (target, entries) -> target, entries |> List.map snd |> Set.ofList)
-            |> Map.ofList
-
-        let entryBlock = function'.Blocks.Head.Id
-        let blockIds = function'.Blocks |> List.map _.Id |> Set.ofList
-        let blocks = Set.toArray blockIds
-        let count = blocks.Length
-        let words = (count + 63) / 64
-        let indexOf = Dictionary<BlockId, int>(count)
-
-        for index in 0 .. count - 1 do
-            indexOf[blocks[index]] <- index
-
-        let entry = indexOf[entryBlock]
-
-        // Predecessors are always block ids, so every index lookup succeeds.
-        let incoming =
-            blocks
-            |> Array.map (fun block ->
-                match Map.tryFind block predecessors with
-                | Some sources -> sources |> Seq.map (fun source -> indexOf[source]) |> Seq.toArray
-                | None -> [||])
-
-        let successors = Array.init count (fun _ -> ResizeArray<int>())
-
-        for target in 0 .. count - 1 do
-            for source in incoming[target] do
-                successors[source].Add target
-
-        let reachable = Array.zeroCreate<bool> count
-        let pending = Stack<int>()
-        reachable[entry] <- true
-        pending.Push entry
-
-        while pending.Count > 0 do
-            for target in successors[pending.Pop()] do
-                if not reachable[target] then
-                    reachable[target] <- true
-                    pending.Push target
-
-        let reachableBlocks =
-            blocks
-            |> Seq.indexed
-            |> Seq.filter (fun (index, _) -> reachable[index])
-            |> Seq.map snd
-            |> Set.ofSeq
-
-        let singleton index =
-            let bits = Array.zeroCreate<uint64> words
-            bits[index / 64] <- 1UL <<< (index % 64)
-            bits
-
-        let reachableBits = Array.zeroCreate<uint64> words
-
-        for index in 0 .. count - 1 do
-            if reachable[index] then
-                reachableBits[index / 64] <- reachableBits[index / 64] ||| (1UL <<< (index % 64))
-
-        let dominators =
-            Array.init count (fun index ->
-                if index = entry then singleton entry
-                elif reachable[index] then Array.copy reachableBits
-                else Array.zeroCreate<uint64> words)
-
-        let next = Array.zeroCreate<uint64> words
-        let mutable changed = true
-
-        while changed do
-            changed <- false
-
-            for index in 0 .. count - 1 do
-                if index <> entry && reachable[index] then
-                    let sources = incoming[index]
-
-                    if sources.Length = 0 then
-                        Array.fill next 0 words 0UL
-                    else
-                        Array.blit dominators[sources[0]] 0 next 0 words
-
-                        for position in 1 .. sources.Length - 1 do
-                            let other = dominators[sources[position]]
-
-                            for word in 0 .. words - 1 do
-                                next[word] <- next[word] &&& other[word]
-
-                    next[index / 64] <- next[index / 64] ||| (1UL <<< (index % 64))
-                    let current = dominators[index]
-                    let mutable same = true
-
-                    for word in 0 .. words - 1 do
-                        if current[word] <> next[word] then
-                            same <- false
-                            current[word] <- next[word]
-
-                    if not same then
-                        changed <- true
-
-        let members (bits: uint64 array) =
-            let found = ResizeArray<BlockId>()
-
-            for index in 0 .. count - 1 do
-                if bits[index / 64] &&& (1UL <<< (index % 64)) <> 0UL then
-                    found.Add blocks[index]
-
-            Set.ofSeq found
-
-        { Predecessors = predecessors
-          EntryBlock = entryBlock
-          BlockIds = blockIds
-          ReachableBlocks = reachableBlocks
-          Dominators =
-            Seq.init count (fun index -> blocks[index], members dominators[index])
-            |> Map.ofSeq }
 
     let dedicatedEdge (facts: MirFunctionFacts) predecessor successor =
         Map.tryFind successor facts.Predecessors = Some(Set.singleton predecessor)
@@ -371,13 +391,7 @@ module internal MirFlowVerification =
             state.Incoming.Add(target, (assigned, available, facts))
             state.Queue.Enqueue target
 
-    let private isCopy (context: MirOwnershipFacts) typeId =
-        MirFacts.isDispositionCopyTypeUnder
-            context.Builtins
-            context.Definitions
-            context.FixedArrays
-            context.CopyBound
-            typeId
+    let private isCopy (context: MirOwnershipFacts) typeId = context.Copy typeId
 
     // Call arguments are checked for overlap before retirement, then evaluated in
     // source order. Only the owning local (or sole non-Copy field) may be retired;
@@ -571,15 +585,15 @@ module internal MirFlowVerification =
         let executionByFunction = context.ExecutionByFunction
         let protectedOwnersByFunction = context.ProtectedOwnersByFunction
         let exactCleanupOwners = context.ExactCleanupOwners
-        let retirementCopy = MirCleanupVerification.retirementCopy context.Retirement
+        let retirementCopy = typeFacts.Copy.Bound
         let replaceLocalRoot = MirCleanupVerification.replaceLocalRoot
         let projectionPath = MirCleanupVerification.projectionPath context.Retirement
 
         let caseHasOnlyCopyFields =
-            MirCleanupVerification.caseHasOnlyCopyFields context.Retirement
+            MirCleanupVerification.caseHasOnlyCopyFields context.Retirement retirementCopy
 
         let exactRetirementCover =
-            MirCleanupVerification.exactRetirementCover context.Retirement
+            MirCleanupVerification.exactRetirementCover context.Retirement retirementCopy
 
         let aggregateRetirementShape =
             MirCleanupVerification.aggregateRetirementShape context.Retirement
@@ -595,7 +609,7 @@ module internal MirFlowVerification =
                 | _ -> discharge
 
             match discharge.Kind with
-            | MirUnsignedConstant 0UL when not (MirFacts.requiresCleanup builtins boundaryTypes payloadType) -> true
+            | MirUnsignedConstant 0UL when not (typeFacts.RequiresCleanup payloadType) -> true
             | _ ->
                 validDischargeAddress
                     builtins
@@ -615,8 +629,7 @@ module internal MirFlowVerification =
 
         let importedCleanup = MirFacts.importedCleanup builtins importedFunctionsById
 
-        let isMustDrop typeId =
-            MirFacts.requiresCleanup builtins boundaryTypes typeId
+        let isMustDrop = typeFacts.RequiresCleanup
 
         // Backed owners reclaim their payload through the storage-owner path.
         // A payload may still require Discharge, but that does not require a
@@ -685,8 +698,7 @@ module internal MirFlowVerification =
         // An overwrite's Copy proof is the checked context's own (a template's `T: Copy`
         // bound holds in every instantiation); so is a Take owner's on a failure edge, the
         // bound its published disposition rows are derived under (IE-04).
-        let contextualCopy typeId =
-            isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays context.Retirement.CopyBound typeId
+        let contextualCopy = typeFacts.Copy.Bound
 
         let rec retirable visiting typeId =
             if contextualCopy typeId then
@@ -940,36 +952,12 @@ module internal MirFlowVerification =
                     |> List.forall (fun (index, instruction) -> validProvenanceInstruction block index instruction)))
 
         let rawProvenance =
-            let exactConversionFunctions =
-                Map.tryFind FromProtocol body.AuthenticatedProtocols
-                |> Option.map (fun interfaceId ->
-                    let implementations =
-                        body.Conformances
-                        |> List.filter (_.InterfaceId >> (=) interfaceId)
-                        |> List.collect _.MethodBindings
-                        |> List.map _.Target
-                        |> Set.ofList
-
-                    body.FunctionApplications
-                    |> List.choose (fun application ->
-                        if implementations.Contains application.TemplateFunctionId then
-                            Some application.FunctionId
-                        else
-                            None)
-                    |> Set.ofList
-                    |> Set.union implementations)
-                |> Option.defaultValue Set.empty
-
             Provenance.verifyFunction
                 builtins
                 typeDefinitions
-                (body.TypeApplications
-                 |> List.map (fun application -> application.TypeId, application)
-                 |> Map.ofList)
-                (body.ImportedFunctions
-                 |> List.map (fun imported -> imported.FunctionId, imported)
-                 |> Map.ofList)
-                exactConversionFunctions
+                context.ProvenanceTypeApplications
+                importedFunctionsById
+                context.ExactConversionFunctions
                 function'
 
         if not validAsyncPhase then
@@ -1025,47 +1013,22 @@ module internal MirFlowVerification =
         elif function'.Blocks.IsEmpty then
             Error(InvariantViolation "MIR011 function has no basic block")
         else
-            let ids =
-                function'.Blocks |> List.map (fun block -> BlockId.value block.Id) |> Set.ofList
-
-            let declarations =
-                function'.Blocks
-                |> List.collect (fun block ->
-                    block.Instructions
-                    |> List.choose (function
-                        | MirDeclareLocal(local, mutable', type') -> Some(local, mutable', type')
-                        | _ -> None))
-
-            let localEntries =
-                (function'.Parameters
-                 |> List.map (fun parameter -> parameter.LocalId, parameter.Mode <> Look, parameter.Type))
-                @ declarations
-
-            let locals =
-                localEntries |> List.map (fun (local, _, type') -> local, type') |> Map.ofList
-
-            let mutableLocals =
-                localEntries
-                |> List.choose (fun (local, mutable', _) -> if mutable' then Some local else None)
-                |> Set.ofList
+            let structure = context.StructureFor function'
+            let ids = structure.BlockIds
+            let declarations = structure.Declarations
+            let localEntries = structure.LocalEntries
+            let locals = structure.LocalTypes
+            let mutableLocals = structure.MutableLocals
 
             let borrowedPatternLocals =
                 MirCleanupVerification.borrowedOwnershipLocals
                     expectedPhase
                     genericParameterTypes
-                    context.Retirement.CopyBound
-                    builtins
+                    typeFacts.Copy.Bound
                     typeDefinitions
-                    fixedArrays
                     function'
 
-            let scratchLocals =
-                function'.Blocks
-                |> List.collect _.Instructions
-                |> List.choose (function
-                    | MirStoreLocal(local, { Kind = MirScratchAllocator(owner, _) }) when local = owner -> Some local
-                    | _ -> None)
-                |> Set.ofList
+            let scratchLocals = structure.ScratchLocals
 
             if
                 ids.Count <> function'.Blocks.Length
@@ -1089,12 +1052,16 @@ module internal MirFlowVerification =
                         None
 
                 let boundaryProblem, boundaryWitnesses =
-                    verifyBoundaryLoans context.BoundaryLoans.Value canonicalDisjointFunctionId mutableLocals function'
+                    verifyBoundaryLoansWithReuse
+                        context.BorrowReuse
+                        context.BoundaryLoans.Value
+                        canonicalDisjointFunctionId
+                        mutableLocals
+                        function'
 
                 let flowState = createState boundaryProblem
 
-                let blocks =
-                    function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+                let blocks = structure.BlocksById
 
                 let rec validCleanupValue (value: MirValue) =
                     (IntegerConversion.isPrimitiveScalar builtins value.Type
@@ -1191,7 +1158,7 @@ module internal MirFlowVerification =
                             else
                                 block.Instructions.IsEmpty))
 
-                let flowFacts = functionFacts function'
+                let flowFacts = structure.Cfg.Flow.Value
                 let dedicatedEdges = dedicatedEdges flowFacts
                 let dedicatedEdge = dedicatedEdge flowFacts
                 let dedicatedPanicEdges = dedicatedPanicEdges flowFacts
@@ -1360,14 +1327,7 @@ module internal MirFlowVerification =
                         |> Set.exists (fun (receiver, caseId) ->
                             match receiver.Kind, Map.tryFind caseId cases with
                             | MirLoadLocal root, Some(_, case) when root = local ->
-                                case.Fields
-                                |> List.forall (fun field ->
-                                    isDispositionCopyTypeUnder
-                                        builtins
-                                        typeDefinitions
-                                        fixedArrays
-                                        context.Retirement.CopyBound
-                                        field.Type)
+                                case.Fields |> List.forall (fun field -> typeFacts.Copy.Bound field.Type)
                             | _ -> false))
 
                 let unresolvedLocalOwner facts local =
@@ -1473,7 +1433,6 @@ module internal MirFlowVerification =
                             typeDefinitions
                             typeApplications
                             fixedArrays
-                            context.Retirement.CopyBound
                             crossingState
                             fields
                             cases
@@ -1587,8 +1546,7 @@ module internal MirFlowVerification =
                     | MirFixedArrayRepeat(value, _) -> usesLocal local value
                     | _ -> false
 
-                let isCopy typeId =
-                    isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays context.Retirement.CopyBound typeId
+                let isCopy = typeFacts.Copy.Bound
 
                 let isBox typeId =
                     Map.tryFind typeId typeDefinitions
@@ -1599,15 +1557,13 @@ module internal MirFlowVerification =
                         | _ -> false)
 
                 let ownershipFacts: MirOwnershipFacts =
-                    { Builtins = builtins
-                      Definitions = typeDefinitions
-                      FixedArrays = fixedArrays
+                    { Definitions = typeDefinitions
                       Function = function'
                       Phase = expectedPhase
                       GenericParameters = genericParameterTypes
                       LocalTypes = provenanceTypes
                       BorrowedLocals = borrowedPatternLocals
-                      CopyBound = context.Retirement.CopyBound }
+                      Copy = typeFacts.Copy.Bound }
 
                 let mutablePlace = MirFacts.mutablePlace typeDefinitions mutableLocals
 
@@ -3620,3 +3576,84 @@ module internal MirFlowVerification =
                               Rules = Option.toList flowState.Rule }
                     )
                 | None, None -> Ok()
+
+    // This first reusable subset has no work or shared semantic side effects. The
+    // supplied callback still owns every miss charge; a nonempty observed schedule
+    // is deliberately ineligible rather than introducing another work-replay owner.
+    // The first solver-reaching root always runs: forcing BoundaryLoans uses the
+    // coordinator's original callback and prepares shared state at its original point.
+    let verifyFunctionWithReuse reuse checkWork (context: MirFunctionVerificationFacts) (function': MirFunction) =
+        match reuse with
+        | None -> verifyFunction checkWork context function'
+        | Some reuse ->
+            reuse.Attempts <- reuse.Attempts + 1L
+            let certificates = compatibleFlow reuse context
+            let prepared = context.BoundaryLoans.IsValueCreated
+
+            let constants =
+                Map.tryFind (function'.FunctionId, function'.BodyId) context.ConstantParametersByBody
+                |> Option.defaultValue Map.empty
+
+            let protectedOwners =
+                Map.tryFind function'.FunctionId context.ProtectedOwnersByFunction
+
+            let reusable =
+                prepared
+                && (Map.tryFind function'.FunctionId certificates
+                    |> Option.exists (fun certificate ->
+                        certificate.Constants = constants
+                        && certificate.ProtectedOwners = protectedOwners
+                        && MirBorrow.sameFunctions [ certificate.Function, function' ]))
+                && (context.BorrowReuse
+                    |> Option.exists (fun borrow ->
+                        let canonical =
+                            if context.Types.Body.CanonicalDisjointFunctionIds.Contains function'.FunctionId then
+                                Some function'.FunctionId
+                            else
+                                None
+
+                        MirBorrow.reuseBoundaryLoans
+                            borrow
+                            context.BoundaryLoans.Value
+                            canonical
+                            (context.StructureFor function').MutableLocals
+                            function'))
+
+            let certificate () =
+                { Function = function'
+                  Constants = constants
+                  ProtectedOwners = protectedOwners }
+
+            if reusable then
+                reuse.Hits <- reuse.Hits + 1L
+                reuse.Candidates[function'.FunctionId] <- certificate ()
+                Ok()
+            else
+                let substitution = context.Dispatch.Substitution
+                let substitutions = substitution.SubstitutionRequests
+                let normalizations = substitution.ConstantNormalizationRequests
+                let failures = substitution.ConstantFailures.Count
+                let crossings = context.Crossing.Queries
+                let mutable charged = false
+
+                let observedWork () =
+                    charged <- true
+                    checkWork ()
+
+                let result = verifyFunction observedWork context function'
+
+                if
+                    prepared
+                    && Result.isOk result
+                    && not charged
+                    && substitutions = substitution.SubstitutionRequests
+                    && normalizations = substitution.ConstantNormalizationRequests
+                    && failures = substitution.ConstantFailures.Count
+                    && crossings = context.Crossing.Queries
+                    && (context.BorrowReuse
+                        |> Option.exists (fun borrow -> MirBorrow.hasBorrowCertificate borrow function'.FunctionId))
+                then
+                    reuse.Captured <- reuse.Captured + 1L
+                    reuse.Candidates[function'.FunctionId] <- certificate ()
+
+                result

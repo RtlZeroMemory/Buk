@@ -6,7 +6,7 @@
 // These values describe host outcomes; semantic identity allocation belongs to the imported catalog owner.
 namespace Buk.Compiler
 
-
+open System
 open Buk.Backend.Llvm
 open Buk.Base
 open Buk.Codegen
@@ -51,9 +51,10 @@ module CompilerFailure =
 type BuildArtifact =
     { ExecutablePath: string
       ObjectPath: string
-      Bound: BoundModule
-      HirText: string
-      MirText: string
+      // Inspection demands one ordinary checked compilation on an authenticated object hit.
+      Bound: Lazy<Result<BoundModule, CompilerFailure>>
+      HirText: Lazy<Result<string, CompilerFailure>>
+      MirText: Lazy<Result<string, CompilerFailure>>
       RawLlvmText: string
       LlvmText: string
       CodegenIdentity: string }
@@ -80,6 +81,25 @@ type MeasureQueryV1 =
       EvaluationCount: int64 }
 
 type MeasureCounterV1 = { Name: string; Value: int64 }
+
+type MeasureSessionOperationV1 =
+    { Label: string
+      SnapshotIdentity: string
+      Outcome: string
+      Failure: string
+      WallMilliseconds: float
+      CurrentThreadAllocatedBytes: int64
+      RequestEvaluations: int64
+      Evaluations: int64
+      ExecutedQueries: int64
+      CacheHits: int64
+      Cutoffs: int64
+      CacheEntries: int
+      RetainedBackingGenerations: int
+      RequestWork: MeasureCounterV1 array
+      Counters: MeasureCounterV1 array
+      Queries: MeasureQueryV1 array
+      Phases: MeasurePhaseV1 array }
 
 type MeasureSampleV1 =
     { SchemaVersion: string
@@ -111,7 +131,9 @@ type MeasureSampleV1 =
       MeasurementEnabled: bool
       Phases: MeasurePhaseV1 array
       Queries: MeasureQueryV1 array
-      Counters: MeasureCounterV1 array }
+      Counters: MeasureCounterV1 array
+      [<System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)>]
+      SessionOperations: MeasureSessionOperationV1 array option }
 
 type SemanticRangeV1 = { Start: int; Length: int }
 
@@ -263,6 +285,7 @@ type SourceFreeCompilation =
 type SourceFreeConsumerImports =
     { TargetOverlay: TargetOverlay
       Compilation: SourceFreeCompilation
+      ProjectionTypeApplications: TypeApplicationContract list
       Prepared: PreparedImportedDeclarations
       Types: Map<StableKey, TypeId>
       Builtins: BuiltinTypes }

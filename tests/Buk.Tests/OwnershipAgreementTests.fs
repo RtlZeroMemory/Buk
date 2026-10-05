@@ -90,6 +90,35 @@ module private OwnershipAgreementFixtures =
     let builtinCopyShape identity payload =
         OwnershipObligations.copyShape false false [] (BuiltinRepresentation(identity, payload))
 
+    let mirOwnershipDefinition typeId moveOnly mustDrop members : MirTypeDefinition =
+        { TypeId = typeId
+          Name = "Ownership"
+          Kind = MirStruct
+          Representation = None
+          Sealed = false
+          InlineOpaque = false
+          ModuleOwned = true
+          MoveOnlyRoot = moveOnly
+          MustDropRoot = mustDrop
+          NoSendRoot = false
+          NoSuspendRoot = false
+          Fields =
+            members
+            |> List.mapi (fun index memberType ->
+                { FieldId = FieldId.create index
+                  Name = "member"
+                  Type = memberType })
+          Cases = []
+          FiniteScalar = None }
+
+    let mirBoundary definitions arrays : MirBoundaryTypeFacts =
+        { Definitions = definitions
+          TypeApplications = Map.empty
+          ApplicationTemplates = Map.empty
+          ConstructorTemplates = Map.empty
+          Templates = Map.empty
+          FixedArrays = arrays }
+
     // Every case of an operator union by its name without the layer prefix.
     let operators<'op> (prefix: string) : Map<string, 'op> =
         FSharpType.GetUnionCases typeof<'op>
@@ -101,6 +130,306 @@ module private OwnershipAgreementFixtures =
 
 [<Trait("Slice", "semantics")>]
 type OwnershipAgreementTests() =
+    static let borrowedBody () =
+        let bound =
+            Helpers.bind
+                "module Main; @move_only struct Token { Value: i32; } func Read(token: Token): i32 { let alias = token; return alias.Value; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let program = Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Hir.value
+        let body = program.Bodies |> List.find (fun body -> body.Name = "Read")
+        let parameter = List.exactlyOne body.Parameters
+        Assert.Equal(Look, parameter.Mode)
+
+        let alias =
+            body.Statements
+            |> List.pick (function
+                | HirLocalDeclaration(local, _, _, _) -> Some local
+                | _ -> None)
+
+        builtins, program.Types |> List.map (fun row -> row.TypeId, row) |> Map.ofList, body, parameter, alias
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``HIR borrowed local facts preserve body and frozen environment distinctions``() =
+        let builtins, definitions, body, parameter, alias = borrowedBody ()
+        let full = Set.ofList [ parameter.LocalId; alias ]
+
+        let check generic bounds builtins arrays definitions body expectedPattern expectedOwnership =
+            Assert.Equal<Set<LocalId>>(
+                expectedPattern,
+                HirBorrowedFacts.borrowedPatternLocals generic bounds builtins arrays definitions body
+            )
+
+            Assert.Equal<Set<LocalId>>(
+                expectedOwnership,
+                HirBorrowedFacts.borrowedOwnershipLocals generic bounds builtins arrays definitions body
+            )
+
+            let query =
+                HirBorrowedFacts.createQueries generic bounds builtins arrays definitions
+
+            let product = query body
+            Assert.Equal<Set<LocalId>>(expectedPattern, product.Pattern)
+            Assert.Equal<Set<LocalId>>(expectedOwnership, product.Ownership)
+            Assert.Same(product, query body)
+            Assert.Same(product.Pattern, (query body).Pattern)
+            Assert.Same(product.Ownership, (query body).Ownership)
+
+        check Set.empty CopyBounds.concrete builtins Map.empty definitions body full full
+
+        let changed =
+            { body with
+                Parameters = [ { parameter with Mode = Change } ] }
+
+        check Set.empty CopyBounds.concrete builtins Map.empty definitions changed full (Set.singleton alias)
+
+        check
+            (Set.singleton parameter.Type)
+            CopyBounds.concrete
+            builtins
+            Map.empty
+            definitions
+            changed
+            Set.empty
+            Set.empty
+
+        check
+            (Set.singleton parameter.Type)
+            (CopyBounds.proven (Set.singleton parameter.Type))
+            builtins
+            Map.empty
+            definitions
+            body
+            Set.empty
+            Set.empty
+
+        let copyDefinition =
+            { definitions[parameter.Type] with
+                MoveOnlyRoot = false
+                MustDropRoot = false }
+
+        let copyDefinitions = Map.add parameter.Type copyDefinition definitions
+        check Set.empty CopyBounds.concrete builtins Map.empty copyDefinitions body Set.empty Set.empty
+        check Set.empty CopyBounds.concrete builtins Map.empty definitions body full full
+
+        // Raw producer probes isolate catalog meaning, independently of phase
+        // admission. Stores use the same projected root under each tested type.
+        let typed typeId =
+            { body with
+                Parameters = [ { parameter with Type = typeId } ]
+                Statements =
+                    [ HirLocalDeclaration(
+                          alias,
+                          false,
+                          { Kind = HirLocal parameter.LocalId
+                            Type = typeId
+                            Origin = body.Origin },
+                          body.Origin
+                      ) ] }
+
+        let unknown = TypeId.create 100000
+        let unknownBody = typed unknown
+        check Set.empty CopyBounds.concrete builtins Map.empty Map.empty unknownBody full full
+
+        let grown =
+            Map.ofList
+                [ unknown,
+                  { copyDefinition with
+                      TypeId = unknown
+                      Fields = []
+                      Cases = [] } ]
+
+        check Set.empty CopyBounds.concrete builtins Map.empty grown unknownBody Set.empty Set.empty
+        check Set.empty CopyBounds.concrete builtins Map.empty Map.empty unknownBody full full
+
+        let arrayType = TypeId.create 100001
+
+        let arrays extent : Map<TypeId, HirFixedArray> =
+            Map.ofList
+                [ arrayType,
+                  { TypeId = arrayType
+                    ElementTypeId = unknown
+                    Length = KnownExtent extent } ]
+
+        let arrayBody = typed arrayType
+        check Set.empty CopyBounds.concrete builtins (arrays 0UL) Map.empty arrayBody Set.empty Set.empty
+        check Set.empty CopyBounds.concrete builtins (arrays 1UL) Map.empty arrayBody full full
+
+        let preferred =
+            Map.ofList
+                [ arrayType,
+                  { copyDefinition with
+                      TypeId = arrayType
+                      Fields = []
+                      Cases = [] } ]
+
+        check Set.empty CopyBounds.concrete builtins (arrays 1UL) preferred arrayBody Set.empty Set.empty
+        check Set.empty CopyBounds.concrete builtins (arrays 1UL) Map.empty arrayBody full full
+
+        let scalarBody = typed builtins.I32
+        check Set.empty CopyBounds.concrete builtins Map.empty Map.empty scalarBody Set.empty Set.empty
+
+        check
+            Set.empty
+            CopyBounds.concrete
+            { builtins with
+                I32 = TypeId.create 100002 }
+            Map.empty
+            Map.empty
+            scalarBody
+            full
+            full
+
+        let original =
+            HirBorrowedFacts.createQueries Set.empty CopyBounds.concrete builtins Map.empty definitions
+
+        let copying =
+            HirBorrowedFacts.createQueries Set.empty CopyBounds.concrete builtins Map.empty copyDefinitions
+
+        let before = original body
+        Assert.Empty((copying body).Pattern)
+        Assert.Empty((copying body).Ownership)
+        Assert.Same(before, original body)
+        Assert.Equal<Set<LocalId>>(full, (original body).Pattern)
+        Assert.Equal<Set<LocalId>>(full, (original body).Ownership)
+
+        let viewType = TypeId.create 100003
+
+        let viewDefinitions kind =
+            Map.ofList
+                [ viewType,
+                  { copyDefinition with
+                      TypeId = viewType
+                      Kind = kind } ]
+
+        for kind in [ HirView parameter.Type; HirMutView parameter.Type ] do
+            check
+                Set.empty
+                (CopyBounds.proven (Set.singleton viewType))
+                builtins
+                Map.empty
+                (viewDefinitions kind)
+                (typed viewType)
+                full
+                full
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``HIR borrowed local queries share only exact complete bodies within one invocation``() =
+        let builtins, definitions, body, parameter, alias = borrowedBody ()
+
+        let query =
+            HirBorrowedFacts.createQueries Set.empty CopyBounds.concrete builtins Map.empty definitions
+
+        let original = query body
+        let expected = Set.ofList [ parameter.LocalId; alias ]
+        Assert.Equal<Set<LocalId>>(expected, original.Pattern)
+        Assert.Equal<Set<LocalId>>(expected, original.Ownership)
+        Assert.Same(original, query body)
+
+        let clone =
+            { body with
+                Parameters = body.Parameters |> List.toArray |> Array.toList }
+
+        Assert.Equal(body, clone)
+        let cloned = query clone
+        Assert.NotSame(original, cloned)
+        Assert.NotSame(original.Pattern, cloned.Pattern)
+        Assert.NotSame(original.Ownership, cloned.Ownership)
+        Assert.Equal<Set<LocalId>>(expected, cloned.Pattern)
+        Assert.Equal<Set<LocalId>>(expected, cloned.Ownership)
+
+        let withoutAlias = { body with Statements = [] }
+        Assert.Equal(body.FunctionId, withoutAlias.FunctionId)
+        Assert.Equal(body.BodyId, withoutAlias.BodyId)
+        let changed = query withoutAlias
+        Assert.NotSame(original, changed)
+        Assert.Equal<Set<LocalId>>(Set.singleton parameter.LocalId, changed.Pattern)
+        Assert.Equal<Set<LocalId>>(Set.singleton parameter.LocalId, changed.Ownership)
+        Assert.Same(original, query body)
+        Assert.Equal<Set<LocalId>>(expected, (query body).Pattern)
+
+        let independent =
+            HirBorrowedFacts.createQueries Set.empty CopyBounds.concrete builtins Map.empty definitions
+
+        Assert.NotSame(original, independent body)
+        Assert.Equal<Set<LocalId>>(expected, (independent body).Pattern)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``HIR borrowed local facts retain independent Copy root capacity boundaries``() =
+        let builtins, definitions, body, parameter, _ = borrowedBody ()
+
+        let definition =
+            { definitions[parameter.Type] with
+                MoveOnlyRoot = false
+                MustDropRoot = false }
+
+        let id index = TypeId.create (100000 + index)
+        let local index = LocalId.create (100000 + index)
+
+        let probe definitions roots expected =
+            let body =
+                { body with
+                    Parameters =
+                        roots
+                        |> List.mapi (fun index typeId ->
+                            { parameter with
+                                LocalId = local index
+                                Type = typeId })
+                    Statements = [] }
+
+            let query =
+                HirBorrowedFacts.createQueries Set.empty CopyBounds.concrete builtins Map.empty definitions
+
+            let product = query body
+
+            for _ in 1..2 do
+                Assert.Equal<Set<LocalId>>(
+                    expected,
+                    HirBorrowedFacts.borrowedPatternLocals
+                        Set.empty
+                        CopyBounds.concrete
+                        builtins
+                        Map.empty
+                        definitions
+                        body
+                )
+
+                Assert.Equal<Set<LocalId>>(expected, (query body).Pattern)
+                Assert.Equal<Set<LocalId>>(expected, (query body).Ownership)
+                Assert.Same(product, query body)
+
+        let chain =
+            [ for index in 0..16384 do
+                  yield
+                      id index,
+                      { definition with
+                          TypeId = id index
+                          Fields =
+                              if index < 16384 then
+                                  [ { FieldId = FieldId.create index
+                                      Name = "next"
+                                      Type = id (index + 1) } ]
+                              else
+                                  [] } ]
+            |> Map.ofList
+
+        probe chain [ id 1; id 0 ] (Set.singleton (local 1))
+        probe chain [ id 0; id 1 ] (Set.singleton (local 0))
+
+        for count, expected in [ 65536, Set.empty; 65537, Set.singleton (local 0) ] do
+            let wide =
+                { definition with
+                    TypeId = id 0
+                    Fields =
+                        List.replicate
+                            count
+                            { FieldId = FieldId.create 0
+                              Name = "member"
+                              Type = builtins.I32 } }
+
+            probe (Map.ofList [ id 0, wide ]) [ id 0 ] expected
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``storage roots agree with the canonical ownership class in every layer``() =
         let semantic = cases<SemanticTypeKind> "" "Type"
@@ -188,6 +517,212 @@ type OwnershipAgreementTests() =
         for identity, _ in BuiltinTypeIdentity.all do
             let typeId = BuiltinTypes.id builtins identity
             Assert.Equal(expected.Contains typeId, OwnershipObligations.isCopyScalar builtins typeId)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``Copy roots preserve scalar bound and graph callback behavior``() =
+        let observed = ResizeArray<string>()
+
+        let scalar id =
+            observed.Add($"scalar:{id}")
+            id = 1
+
+        let shape id =
+            observed.Add($"shape:{id}")
+
+            match id with
+            | 10 -> Some(DispositionAggregate(false, false, [ 1; 10 ]))
+            | _ -> None
+
+        let copy bounds root =
+            OwnershipObligations.isDispositionCopy bounds scalar shape root
+
+        Assert.True(copy CopyBounds.concrete 1)
+        Assert.Equal<string list>([ "scalar:1" ], List.ofSeq observed)
+        observed.Clear()
+        Assert.True(copy (CopyBounds.proven (Set.singleton 50)) 50)
+        Assert.Empty observed
+        Assert.True(copy CopyBounds.concrete 10)
+        Assert.Equal<string list>([ "scalar:10"; "shape:10"; "scalar:1" ], List.ofSeq observed)
+        observed.Clear()
+        Assert.False(copy CopyBounds.concrete 20)
+        Assert.Equal<string list>([ "scalar:20"; "shape:20" ], List.ofSeq observed)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``Copy graph node and edge limits retain their exact neighbors``() =
+        let chain count =
+            OwnershipObligations.isDispositionCopy
+                CopyBounds.concrete
+                (fun _ -> false)
+                (fun id -> Some(DispositionAggregate(false, false, if id + 1 < count then [ id + 1 ] else [])))
+                0
+
+        Assert.True(chain 16384)
+        Assert.False(chain 16385)
+
+        let wide count =
+            OwnershipObligations.isDispositionCopy
+                CopyBounds.concrete
+                ((=) 1)
+                (fun _ -> Some(DispositionAggregate(false, false, List.replicate count 1)))
+                0
+
+        Assert.True(wide 65536)
+        Assert.False(wide 65537)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``ownership query scopes retain complete root cycle and capacity answers``() =
+        let builtins = Helpers.semanticContext () |> SemanticContext.builtins
+        let id index = TypeId.create (100000 + index)
+
+        let cycle =
+            [ mirOwnershipDefinition (id 0) false false [ id 1; id 2 ]
+              mirOwnershipDefinition (id 1) false false [ id 0 ]
+              mirOwnershipDefinition (id 2) false true [] ]
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        for roots in [ [ id 0; id 1 ]; [ id 1; id 0 ] ] do
+            let copy = MirFacts.copyQueries builtins cycle Map.empty CopyBounds.concrete
+            let cleanup = MirFacts.cleanupQuery builtins (mirBoundary cycle Map.empty)
+
+            for root in roots @ roots do
+                Assert.False(copy.Bound root)
+                Assert.False(copy.Concrete root)
+                Assert.True(cleanup root)
+
+        // A completed suffix cannot supply internal answers to a different root's
+        // walk: adding its parent crosses the existing 16,384-node boundary.
+        let chain =
+            [ for index in 0..16384 do
+                  let members = if index < 16384 then [ id (index + 1) ] else []
+                  let definition = mirOwnershipDefinition (id index) false false members
+                  yield definition.TypeId, definition ]
+            |> Map.ofList
+
+        let copy = MirFacts.copyQueries builtins chain Map.empty CopyBounds.concrete
+        let cleanup = MirFacts.cleanupQuery builtins (mirBoundary chain Map.empty)
+        Assert.True(copy.Bound(id 1))
+        Assert.False(cleanup (id 1))
+        Assert.False(copy.Bound(id 0))
+        Assert.True(cleanup (id 0))
+        Assert.True(copy.Concrete(id 1))
+        Assert.False(copy.Concrete(id 0))
+
+        for count, expectedCopy in [ 65536, true; 65537, false ] do
+            let definition =
+                mirOwnershipDefinition (id 0) false false (List.replicate count builtins.I32)
+
+            let definitions = Map.ofList [ definition.TypeId, definition ]
+            let copy = MirFacts.copyQueries builtins definitions Map.empty CopyBounds.concrete
+            let cleanup = MirFacts.cleanupQuery builtins (mirBoundary definitions Map.empty)
+
+            for _ in 1..2 do
+                Assert.Equal(expectedCopy, copy.Bound(id 0))
+                Assert.Equal(not expectedCopy, cleanup (id 0))
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``ownership query scopes preserve bounds catalog meanings and boundary fallback``() =
+        let builtins = Helpers.semanticContext () |> SemanticContext.builtins
+        let parameter = TypeId.create 100000
+        let aggregate = TypeId.create 100001
+        let definition = mirOwnershipDefinition aggregate false false [ parameter ]
+        let definitions = Map.ofList [ aggregate, definition ]
+
+        let proven =
+            MirFacts.copyQueries builtins definitions Map.empty (CopyBounds.proven (Set.singleton parameter))
+
+        for _ in 1..2 do
+            Assert.True(proven.Bound parameter)
+            Assert.True(proven.Bound aggregate)
+            Assert.False(proven.Concrete parameter)
+            Assert.False(proven.Concrete aggregate)
+
+        let oldCopy = MirFacts.copyQueries builtins Map.empty Map.empty CopyBounds.concrete
+        let oldCleanup = MirFacts.cleanupQuery builtins (mirBoundary Map.empty Map.empty)
+        Assert.False(oldCopy.Bound aggregate)
+        Assert.False(oldCleanup aggregate)
+
+        let dropDefinition = mirOwnershipDefinition aggregate false true []
+        let changed = Map.ofList [ aggregate, dropDefinition ]
+
+        let changedCopy =
+            MirFacts.copyQueries builtins changed Map.empty CopyBounds.concrete
+
+        let changedCleanup = MirFacts.cleanupQuery builtins (mirBoundary changed Map.empty)
+        Assert.False(changedCopy.Bound aggregate)
+        Assert.True(changedCleanup aggregate)
+
+        let ordinary =
+            Map.ofList [ aggregate, mirOwnershipDefinition aggregate false false [] ]
+
+        Assert.True((MirFacts.copyQueries builtins ordinary Map.empty CopyBounds.concrete).Bound aggregate)
+        Assert.False((MirFacts.cleanupQuery builtins (mirBoundary ordinary Map.empty)) aggregate)
+        Assert.False(oldCopy.Bound aggregate)
+        Assert.False(oldCleanup aggregate)
+
+        // Cleanup asks for a shape before its scalar fallback; Copy's existing
+        // scalar fast path has the opposite precedence.
+        let scalar =
+            Map.ofList [ builtins.I32, mirOwnershipDefinition builtins.I32 false true [] ]
+
+        Assert.True((MirFacts.copyQueries builtins scalar Map.empty CopyBounds.concrete).Bound builtins.I32)
+        Assert.True((MirFacts.cleanupQuery builtins (mirBoundary scalar Map.empty)) builtins.I32)
+
+        let application, constructor = TypeId.create 100002, TypeId.create 100003
+
+        let boundary =
+            { mirBoundary Map.empty Map.empty with
+                ApplicationTemplates = Map.ofList [ application, aggregate ]
+                ConstructorTemplates = Map.ofList [ constructor, aggregate ]
+                Templates = changed }
+
+        let cleanup = MirFacts.cleanupQuery builtins boundary
+        Assert.True(cleanup application)
+        Assert.True(cleanup constructor)
+
+        let direct = MirFacts.cleanupQuery builtins { boundary with Definitions = ordinary }
+        Assert.False(direct application)
+        Assert.False(direct constructor)
+        Assert.True(cleanup application)
+
+    [<Fact; Trait("Category", "SemanticCore")>]
+    member _.``ownership query scopes preserve empty dependent array and opaque ownership``() =
+        let builtins = Helpers.semanticContext () |> SemanticContext.builtins
+        let element = TypeId.create 100000
+        let drop = mirOwnershipDefinition element false true []
+        let opaque = TypeId.create 100001
+
+        let opaqueDefinition =
+            { mirOwnershipDefinition opaque false false [] with
+                Kind = MirOpaque element }
+
+        let definitions = Map.ofList [ element, drop; opaque, opaqueDefinition ]
+
+        let arrays =
+            [ for index, extent in
+                  [ 0, KnownExtent 0UL
+                    1, KnownExtent 1UL
+                    2, DependentExtent(TypeId.create 100100) ] do
+                  let array: MirFixedArray =
+                      { TypeId = TypeId.create (100010 + index)
+                        ElementTypeId = element
+                        Length = extent }
+
+                  yield array.TypeId, array ]
+            |> Map.ofList
+
+        let copy = MirFacts.copyQueries builtins definitions arrays CopyBounds.concrete
+        let cleanup = MirFacts.cleanupQuery builtins (mirBoundary definitions arrays)
+
+        for _ in 1..2 do
+            Assert.False(copy.Bound opaque)
+            Assert.True(cleanup opaque)
+            Assert.True(copy.Bound(TypeId.create 100010))
+            Assert.False(cleanup (TypeId.create 100010))
+            Assert.False(copy.Bound(TypeId.create 100011))
+            Assert.True(cleanup (TypeId.create 100011))
+            Assert.False(copy.Bound(TypeId.create 100012))
+            Assert.True(cleanup (TypeId.create 100012))
 
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``a SmallList is Copy exactly when its payload is Copy``() =

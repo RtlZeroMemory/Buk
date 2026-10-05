@@ -10,6 +10,49 @@ open System.Collections.Generic
 open Buk.Base
 open Buk.Semantics
 
+// Certificates contain immutable inputs and actual positive/negative body reads.
+// Recovery graphs, crossing state, call memos and prior phase wrappers never escape.
+type internal BorrowEnvironment =
+    { Builtins: BuiltinTypes
+      Constructors: Map<TypeId, MirTypeConstructor>
+      Applications: Map<TypeId, MirTypeApplication>
+      Definitions: Map<TypeId, MirTypeDefinition>
+      Arrays: Map<TypeId, MirFixedArray>
+      Captures: Map<FunctionId, Set<LocalId>>
+      ScopeBodies: Set<FunctionId>
+      Imports: Map<FunctionId, MirImportedFunction>
+      InterfaceMethods: Map<FunctionId, InterfaceId * MirInterface * MirInterfaceMethod>
+      Conformances: MirConformance list
+      Contracts: Map<FunctionId, MirContractStates>
+      SourceLocals: Set<FunctionId * LocalId>
+      DeclaredLocals: Map<FunctionId, Set<LocalId>>
+      PatternLocals: Map<FunctionId, Set<LocalId>>
+      Templates: Set<FunctionId>
+      TypeParameters: Set<TypeId>
+      CopyBound: CopyBounds<TypeId> }
+
+type internal BorrowCertificate =
+    private
+        { Function: MirFunction
+          MutableLocals: Set<LocalId>
+          CanonicalDisjoint: FunctionId option
+          AggregateStores: Set<BlockId * int>
+          Reads: (FunctionId * MirFunction option) list }
+
+type internal BorrowCertificates = private BorrowCertificates of BorrowEnvironment * Map<FunctionId, BorrowCertificate>
+
+// One verification invocation stages candidates; only admission publishes them.
+type internal BorrowReuse =
+    private
+        { Collect: bool
+          Previous: BorrowCertificates list
+          mutable Current: (BoundaryLoanProgram * BorrowEnvironment * BorrowCertificates list) option
+          Candidates: Dictionary<FunctionId, BorrowCertificate>
+          mutable Attempts: int64
+          mutable Hits: int64
+          mutable Captured: int64
+          mutable Crossing: int64 }
+
 module internal MirBorrow =
     open MirFacts
     open BorrowModel
@@ -23,19 +66,188 @@ module internal MirBorrow =
     open BorrowAccesses
     open BorrowSolve
 
-    // The point edges of one function: through each block's instructions, and from
-    // its terminator slot to each successor's entry.
-    let private functionEdges (pointIds: Dictionary<BlockId * int, PointId>) (function': MirFunction) =
-        let point block index = pointIds[(block, index)]
+    let borrowReuseFrom collect previous =
+        { Collect = collect
+          Previous = previous
+          Current = None
+          Candidates = Dictionary()
+          Attempts = 0L
+          Hits = 0L
+          Captured = 0L
+          Crossing = 0L }
 
-        [ for block in function'.Blocks do
-              for index = 0 to block.Instructions.Length - 1 do
-                  yield point block.Id index, point block.Id (index + 1)
+    let borrowReuse collect previous =
+        borrowReuseFrom collect (Option.toList previous)
 
-              for target in MirTerminator.blockSuccessors block.Terminator do
-                  match pointIds.TryGetValue((target, 0)) with
-                  | true, targetPoint -> yield point block.Id block.Instructions.Length, targetPoint
-                  | _ -> () ]
+    let borrowReuseCounts (reuse: BorrowReuse) =
+        [ "borrow-attempts", reuse.Attempts
+          "borrow-hits", reuse.Hits
+          "borrow-captured", reuse.Captured
+          "borrow-crossing", reuse.Crossing ]
+
+    let private environment (program: BoundaryLoanProgram) =
+        { Builtins = program.Builtins
+          Constructors = program.Constructors
+          Applications = program.TypeApplications
+          Definitions = program.TypeDefinitions
+          Arrays = program.FixedArrays
+          Captures = program.ClosureCaptures
+          ScopeBodies = program.ScopeBodies
+          Imports = program.ImportedFunctions
+          InterfaceMethods = program.InterfaceMethods
+          Conformances = MirFacts.conformanceRows program.Conformances
+          Contracts = program.ContractStates
+          SourceLocals = program.SourceLocals
+          DeclaredLocals = program.DeclaredLocals
+          PatternLocals = program.PatternLocals
+          Templates = program.Templates
+          TypeParameters = program.TypeParameters
+          CopyBound = program.CopyBound }
+
+    let private compatibleCertificates (reuse: BorrowReuse) program =
+        match reuse.Current with
+        | Some(previousProgram, _, compatible) when obj.ReferenceEquals(previousProgram, program) -> compatible
+        | _ ->
+            let current = environment program
+
+            let compatible =
+                reuse.Previous
+                |> List.filter (fun (BorrowCertificates(previous, _)) -> previous = current)
+
+            reuse.Candidates.Clear()
+            reuse.Current <- Some(program, current, compatible)
+            compatible
+
+    // Structural equality alone erases sharing that structured callback and closure
+    // loan sets observe. Compare the joint caller/callee graph in both directions.
+    // When any row was rebuilt, even unchanged rows register their value identities.
+    let internal sameFunctions (pairs: (MirFunction * MirFunction) list) =
+        if
+            pairs
+            |> List.forall (fun (previous, current) -> obj.ReferenceEquals(previous, current))
+        then
+            true
+        elif pairs |> List.exists (fun (previous, current) -> previous <> current) then
+            false
+        else
+            let forward = Dictionary<MirValue, MirValue>(HashIdentity.Reference)
+            let backward = Dictionary<MirValue, MirValue>(HashIdentity.Reference)
+            let pending = Stack<MirValue * MirValue>()
+
+            let roots (function': MirFunction) =
+                [ for block in function'.Blocks do
+                      for instruction in block.Instructions do
+                          yield! MirInstruction.values instruction
+
+                          match MirInstruction.argumentWindow instruction with
+                          | Some(_, Some value) -> yield value
+                          | _ -> ()
+
+                      yield! MirTerminator.blockValues block.Terminator ]
+
+            for previous, current in pairs do
+                List.zip (roots previous) (roots current) |> List.iter pending.Push
+
+            let mutable equal = true
+
+            while equal && pending.Count > 0 do
+                let previous, current = pending.Pop()
+
+                match forward.TryGetValue previous, backward.TryGetValue current with
+                | (true, expected), (true, original) ->
+                    equal <-
+                        obj.ReferenceEquals(expected, current)
+                        && obj.ReferenceEquals(original, previous)
+                | (false, _), (false, _) ->
+                    forward.Add(previous, current)
+                    backward.Add(current, previous)
+
+                    List.zip (MirValue.children previous) (MirValue.children current)
+                    |> List.iter pending.Push
+                | _ -> equal <- false
+
+            equal
+
+    let private currentCertificate
+        (program: BoundaryLoanProgram)
+        canonicalDisjoint
+        mutableLocals
+        (function': MirFunction)
+        (certificate: BorrowCertificate)
+        =
+        if
+            certificate.MutableLocals <> mutableLocals
+            || certificate.CanonicalDisjoint <> canonicalDisjoint
+            || certificate.AggregateStores
+               <> (Map.tryFind function'.FunctionId program.AggregateProjectionStores
+                   |> Option.defaultValue Set.empty)
+        then
+            None
+        elif
+            obj.ReferenceEquals(certificate.Function, function')
+            && (certificate.Reads
+                |> List.forall (fun (target, expected) ->
+                    match expected, Map.tryFind target program.Functions with
+                    | None, None -> true
+                    | Some expected, Some current -> obj.ReferenceEquals(expected, current)
+                    | _ -> false))
+        then
+            Some certificate
+        else
+            let currentReads =
+                certificate.Reads
+                |> List.map (fun (target, _) -> target, Map.tryFind target program.Functions)
+
+            let pairs = ResizeArray<MirFunction * MirFunction>()
+            pairs.Add(certificate.Function, function')
+
+            let readsMatch =
+                List.zip certificate.Reads currentReads
+                |> List.forall (fun ((_, expected), (_, current)) ->
+                    match expected, current with
+                    | None, None -> true
+                    | Some expected, Some current ->
+                        pairs.Add(expected, current)
+                        true
+                    | _ -> false)
+
+            if readsMatch && sameFunctions (Seq.toList pairs) then
+                Some
+                    { certificate with
+                        Function = function'
+                        Reads = currentReads }
+            else
+                None
+
+    let borrowCertificates (reuse: BorrowReuse) =
+        match reuse.Current with
+        | Some(_, current, _) when reuse.Candidates.Count > 0 ->
+            Some(BorrowCertificates(current, reuse.Candidates |> Seq.map (fun row -> row.Key, row.Value) |> Map.ofSeq))
+        | _ -> None
+
+    let hasBorrowCertificate (reuse: BorrowReuse) functionId = reuse.Candidates.ContainsKey functionId
+
+    let private currentBorrowCertificate reuse program canonicalDisjoint mutableLocals (function': MirFunction) =
+        compatibleCertificates reuse program
+        |> List.tryPick (fun (BorrowCertificates(_, functions)) ->
+            Map.tryFind function'.FunctionId functions
+            |> Option.bind (currentCertificate program canonicalDisjoint mutableLocals function'))
+
+    let private acceptBorrowCertificate reuse (function': MirFunction) certificate =
+        reuse.Hits <- reuse.Hits + 1L
+
+        if reuse.Collect then
+            reuse.Candidates[function'.FunctionId] <- certificate
+
+    // The flow owner can consume the same proof without running a second loan check.
+    // A miss stages nothing; the ordinary verifier retains its original attempt order.
+    let reuseBoundaryLoans reuse program canonicalDisjoint mutableLocals function' =
+        match currentBorrowCertificate reuse program canonicalDisjoint mutableLocals function' with
+        | Some certificate ->
+            reuse.Attempts <- reuse.Attempts + 1L
+            acceptBorrowCertificate reuse function' certificate
+            true
+        | None -> false
 
     // The immutable locals stored exactly once that are not source locals. A source
     // pattern binding is a named local too: its value was evaluated where it bound, so a
@@ -67,27 +279,12 @@ module internal MirBorrow =
             | _ -> None)
         |> Map.ofList
 
-    // One entry per instruction (its point, the point after it, the instruction and
-    // its values) and per terminator slot (no successor point, no instruction).
-    let private functionEntries (pointIds: Dictionary<BlockId * int, PointId>) (function': MirFunction) =
-        let point block index = pointIds[(block, index)]
-
-        [ for block in function'.Blocks do
-              for index, instruction in block.Instructions |> List.indexed do
-                  yield
-                      point block.Id index,
-                      Some(point block.Id (index + 1)),
-                      Some instruction,
-                      MirInstruction.values instruction
-
-              yield point block.Id block.Instructions.Length, None, None, MirTerminator.blockValues block.Terminator ]
-
     // A borrowing initializer's result must be stored immediately into immutable
     // storage at the start of its success block.
     let private rejectUnmaterializedInitializers
         (originFacts: BorrowOriginFacts)
         (mutableLocals: Set<LocalId>)
-        (pointIds: Dictionary<BlockId * int, PointId>)
+        (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
         (function': MirFunction)
         entries
         (recoveryProblem: BorrowRecoveryProblem)
@@ -162,65 +359,64 @@ module internal MirBorrow =
           SharedStrongClaims = ResizeArray<SharedStrongClaim>()
           NextLoan = 0 }
 
-    let internal verifyBoundaryLoans
+    let private deriveBoundaryLoans
         (program: BoundaryLoanProgram)
+        functionAt
         (canonicalDisjointFunctionId: FunctionId option)
         (mutableLocals: Set<LocalId>)
         (function': MirFunction)
         =
-        let blocks, localTypes, storeCounts, immutableInitializers =
-            indexFunction mutableLocals function'
-
-        let functionPoints = Dictionary<FunctionId, Dictionary<BlockId * int, PointId>>()
-        let pointIds = pointsFor functionPoints function'
 
         let callFacts =
-            { Functions = program.Functions
+            { FunctionAt = functionAt
               Imports = program.ImportedFunctions
               InterfaceMethods = program.InterfaceMethods
               Definitions = program.TypeDefinitions
               CallableRelations = program.CallableRelations }
 
-        let edges = functionEdges pointIds function'
-        let affine = affineScope callFacts function' pointIds
-        let affineFacts = collectAffineFacts blocks affine pointIds function'
-
         let boundaryFacts: BorrowBoundaryFacts =
             { Calls = callFacts
+              StructureFor = program.StructureFor
               Constructors = program.Constructors
               TypeApplications = program.TypeApplications
               FixedArrays = program.FixedArrays
-              Conformances = program.Conformances }
+              Conformances = program.Conformances
+              CallReadings = callReadings () }
+
+        let recoveryGraphs = Dictionary<FunctionId, BorrowStoreGraph>()
+        let graph = graphShapeFor boundaryFacts recoveryGraphs function'
+        let blocks = graph.BlocksById
+        let pointIds = graph.PointIds
+        let affine = graph.Affine
+        let affineFacts = collectAffineFacts blocks affine pointIds function'
+        let entries = graph.FlowEntries
 
         let originFacts: BorrowOriginFacts =
             { Boundary = boundaryFacts
               Blocks = blocks
-              Initializers = immutableInitializers
+              Initializers = graph.Initializers
               Affine = affine
               Snapshots = snapshotSources ignore function'
               ArgumentTemporaries = argumentTemporaries program mutableLocals function' }
 
-        let entries = functionEntries pointIds function'
-        let collectedLoans = emptyCollectedLoans localTypes
+        let collectedLoans = emptyCollectedLoans graph.LocalTypes
         let recoveryProblem: BorrowRecoveryProblem = { Problem = None; Rule = None }
         rejectUnmaterializedInitializers originFacts mutableLocals pointIds function' entries recoveryProblem
 
         let backingClaimByLocal =
             collectSharedClaims originFacts function' pointIds collectedLoans.SharedStrongClaims entries
 
-        let recoveryGraphs = Dictionary<FunctionId, BorrowStoreGraph>()
-
         let invokedEnvironments =
-            (graphFor boundaryFacts functionPoints recoveryGraphs function').Environments
+            (graphFor boundaryFacts recoveryGraphs function').Environments
 
         let recoveryFacts: BorrowRecoveryFacts =
             { Builtins = program.Builtins
               TypeParameters = program.TypeParameters
               CopyBound = program.CopyBound
+              Copy = program.Copy
               CanonicalDisjointFunctionId = canonicalDisjointFunctionId
               Boundary = boundaryFacts
               Function = function'
-              FunctionPoints = functionPoints
               Graphs = recoveryGraphs
               ReachingStores =
                 Dictionary<
@@ -232,7 +428,7 @@ module internal MirBorrow =
               CallableTypes = program.CallableTypes
               CanHoldCallable = program.CanHoldCallable
               Blocks = blocks
-              StoreCounts = storeCounts
+              StoreCounts = graph.StoreCounts
               MutableLocals = mutableLocals
               ScopeBodyCaptures =
                 if program.ScopeBodies.Contains function'.FunctionId then
@@ -274,7 +470,7 @@ module internal MirBorrow =
 
         let accessFacts: BorrowAccessFacts =
             { AffineFacts = affineFacts
-              Edges = edges
+              Edges = graph.FlowEdges
               Crossing = program.Crossing
               StableOwnerTypes = program.StableOwnerTypes
               OwnerPaths = ownerPathState
@@ -284,11 +480,7 @@ module internal MirBorrow =
         // (OD2b); the solve still runs, but reports the rule instead of conflicts.
         BorrowTokenReach.firstSharedWrite
             program.TypeDefinitions
-            (MirFacts.isDispositionCopyTypeUnder
-                program.Builtins
-                program.TypeDefinitions
-                program.FixedArrays
-                program.CopyBound)
+            program.Copy.Bound
             (Map.tryFind function'.FunctionId program.AggregateProjectionStores
              |> Option.defaultValue Set.empty)
             (Map.tryFind function'.FunctionId program.DeclaredLocals
@@ -306,6 +498,78 @@ module internal MirBorrow =
                 "MIR067 a write token reached through shared access lends no write authority")
 
         solveAccesses originFacts recoveryFacts collectedLoans accessFacts entries
+
+    let internal verifyBoundaryLoansWithReuse
+        (reuse: BorrowReuse option)
+        (program: BoundaryLoanProgram)
+        canonicalDisjointFunctionId
+        mutableLocals
+        (function': MirFunction)
+        =
+        reuse |> Option.iter (fun reuse -> reuse.Attempts <- reuse.Attempts + 1L)
+
+        let certificate =
+            reuse
+            |> Option.bind (fun reuse ->
+                currentBorrowCertificate reuse program canonicalDisjointFunctionId mutableLocals function')
+
+        match certificate with
+        | Some certificate ->
+            reuse
+            |> Option.iter (fun reuse -> acceptBorrowCertificate reuse function' certificate)
+
+            None,
+            { Borrows = []
+              Suspensions = []
+              Rules = [] }
+        | None ->
+            let reads =
+                if reuse |> Option.exists _.Collect then
+                    Some(Dictionary<FunctionId, MirFunction option>())
+                else
+                    None
+
+            let observe target row =
+                reads |> Option.iter (fun reads -> reads[target] <- row)
+
+            let crossingQueries = program.Crossing.Queries
+
+            let problem, witnesses =
+                deriveBoundaryLoans
+                    program
+                    (functionLookup observe program.Functions)
+                    canonicalDisjointFunctionId
+                    mutableLocals
+                    function'
+
+            if program.Crossing.Queries <> crossingQueries then
+                reuse |> Option.iter (fun reuse -> reuse.Crossing <- reuse.Crossing + 1L)
+
+            if
+                problem.IsNone
+                && witnesses.Borrows.IsEmpty
+                && witnesses.Suspensions.IsEmpty
+                && witnesses.Rules.IsEmpty
+                && program.Crossing.Queries = crossingQueries
+            then
+                reuse
+                |> Option.filter _.Collect
+                |> Option.iter (fun reuse ->
+                    reuse.Captured <- reuse.Captured + 1L
+
+                    reuse.Candidates[function'.FunctionId] <-
+                        { Function = function'
+                          MutableLocals = mutableLocals
+                          CanonicalDisjoint = canonicalDisjointFunctionId
+                          AggregateStores =
+                            Map.tryFind function'.FunctionId program.AggregateProjectionStores
+                            |> Option.defaultValue Set.empty
+                          Reads = reads.Value |> Seq.map (fun row -> row.Key, row.Value) |> Seq.toList })
+
+            problem, witnesses
+
+    let internal verifyBoundaryLoans program canonicalDisjointFunctionId mutableLocals function' =
+        verifyBoundaryLoansWithReuse None program canonicalDisjointFunctionId mutableLocals function'
 
     let boundaryConflicts
         checkWork
@@ -338,6 +602,7 @@ module internal MirBorrow =
         let program =
             lazy
                 (boundaryLoanProgram
+                    (MirFacts.functionStructures ())
                     builtins
                     (body.TypeConstructors
                      |> List.map (fun constructor -> constructor.TypeId, constructor)
@@ -354,7 +619,7 @@ module internal MirBorrow =
                      |> List.map (fun imported -> imported.FunctionId, imported)
                      |> Map.ofList)
                     interfaceMethods
-                    body.Conformances
+                    (conformanceIndex body.Conformances)
                     contractStates
                     (Set.ofList body.SourceLocals)
                     (Set.ofList body.SourcePatternLocals)

@@ -15,6 +15,187 @@ open Xunit
 [<Trait("Slice", "mir")>]
 type MirVerifierTests() =
 
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``source tables share across phases but every ordered input and current function domain remain guarded``
+        ()
+        =
+        let bound =
+            Helpers.bind
+                "module Main; func Leaf(value: i32): i32 { let copied: i32 = value; return copied; } export func Main(): i32 { return Leaf(42); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let mutable source: UncheckedMir option = None
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                source <- Some body
+                body)
+            generic
+        |> Helpers.get
+
+        let source = source.Value
+        let tables = MirContracts.sourceMetadata ()
+        let original = tables source
+        Assert.Same(original, tables source)
+
+        let rebuilt =
+            { source with
+                SourceBlocks = List.map id source.SourceBlocks
+                SourceLocals = List.map id source.SourceLocals
+                SourcePatternLocals = List.map id source.SourcePatternLocals
+                SourcePoints = List.map id source.SourcePoints
+                FunctionOrigins = List.map id source.FunctionOrigins
+                LocalOrigins = List.map id source.LocalOrigins }
+
+        Assert.Same(original, tables rebuilt)
+
+        let ready =
+            generic
+            |> Pipeline.instantiate
+            |> Helpers.get
+            |> Pipeline.specialize
+            |> Helpers.get
+            |> Pipeline.primitive
+            |> Helpers.get
+            |> Pipeline.codegenReady
+            |> Helpers.get
+            |> Pipeline.value
+
+        Assert.Same(original, tables ready)
+
+        let check provider phase (body: UncheckedMir) =
+            MirContracts.invalidSourceMetadata
+                (MirFacts.functionStructures ())
+                provider
+                phase
+                body
+                (body.Types |> List.map (fun row -> row.TypeId, row) |> Map.ofList)
+                (body.Functions |> List.map (fun row -> row.FunctionId, row) |> Map.ofList)
+                (body.ImportedFunctions
+                 |> List.map (fun row -> row.FunctionId, row)
+                 |> Map.ofList)
+
+        Assert.Equal(None, check tables SemanticGeneric source)
+        Assert.Equal(None, check tables CodegenReady ready)
+
+        let mutations =
+            [ { source with
+                  SourceBlocks = source.SourceBlocks.Head :: source.SourceBlocks }
+              { source with
+                  SourceLocals = source.SourceLocals.Head :: source.SourceLocals }
+              { source with
+                  SourcePatternLocals = [ source.SourceLocals.Head ] }
+              { source with
+                  SourcePoints = source.SourcePoints.Head :: source.SourcePoints }
+              { source with
+                  FunctionOrigins = source.FunctionOrigins.Head :: source.FunctionOrigins }
+              { source with
+                  LocalOrigins = source.LocalOrigins.Head :: source.LocalOrigins }
+              { source with
+                  SourcePoints = List.rev source.SourcePoints }
+              { source with
+                  FunctionOrigins = List.rev source.FunctionOrigins } ]
+
+        for forged in mutations do
+            let seed = tables source
+            Assert.Same(seed, tables source)
+            Assert.NotSame(seed, tables forged)
+
+            Assert.Equal(
+                check (MirContracts.sourceMetadata ()) SemanticGeneric forged,
+                check tables SemanticGeneric forged
+            )
+
+            Assert.True((check tables SemanticGeneric forged).IsSome)
+            // The bounded last entry can be replaced; warm the unchanged seed again.
+            let seed = tables source
+            Assert.Same(seed, tables source)
+
+        let patternForgery = mutations[2]
+        Assert.Same(source.SourceMapProof, patternForgery.SourceMapProof)
+        Assert.Equal(Some "invalid source pattern local", check tables SemanticGeneric patternForgery)
+
+        let noFunctions =
+            { source with
+                Functions = []
+                FunctionTemplates = [] }
+
+        let seed = tables source
+        Assert.Same(seed, tables noFunctions)
+        Assert.Equal(Some "wrong semantic function origin domain", check tables SemanticGeneric noFunctions)
+        Assert.Equal(None, check tables Instantiated noFunctions)
+
+        System.Threading.Tasks.Parallel.For(
+            0,
+            54,
+            fun index ->
+                let current = if index % 9 = 8 then source else mutations[index % 9]
+
+                Assert.Equal(
+                    check (MirContracts.sourceMetadata ()) SemanticGeneric current,
+                    check tables SemanticGeneric current
+                )
+        )
+        |> ignore
+
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "Unsafe")>]
+    member _.``shared source facts keep unsafe target classification and origin consumption fresh``() =
+        let bound =
+            Helpers.bind
+                "module Main; unsafe func Secret(): i32 { return 42; } export func Main(): i32 { unsafe \"this caller provides the required authority\" { return Secret(); } }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let mutable source: UncheckedMir option = None
+
+        Pipeline.tryAdmitSemanticGenericUnchecked
+            (fun body ->
+                source <- Some body
+                body)
+            generic
+        |> Helpers.get
+
+        let source = source.Value
+        let tables = MirContracts.sourceMetadata ()
+
+        let check provider (body: UncheckedMir) =
+            MirContracts.invalidSourceMetadata
+                (MirFacts.functionStructures ())
+                provider
+                SemanticGeneric
+                body
+                (body.Types |> List.map (fun row -> row.TypeId, row) |> Map.ofList)
+                (body.Functions |> List.map (fun row -> row.FunctionId, row) |> Map.ofList)
+                (body.ImportedFunctions
+                 |> List.map (fun row -> row.FunctionId, row)
+                 |> Map.ofList)
+
+        Assert.NotEmpty(source.UnsafeCalls)
+        Assert.Equal(None, check tables source)
+        Assert.Equal(None, check tables source)
+
+        let changed =
+            { source with
+                Functions =
+                    source.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            UnsafeCallerObligation = false }) }
+
+        Assert.Same(tables source, tables changed)
+        Assert.Equal(Some "unsafe call evidence differs from authenticated source", check tables changed)
+        Assert.Equal(check (MirContracts.sourceMetadata ()) changed, check tables changed)
+        Assert.Equal(None, check tables source)
+
     // Constants of the SCALAR-001 widths and Rune fit their exact type in HIR and MIR:
     // i32 alone uses the Int32 form, other signed widths an in-range Int64 form, unsigned
     // widths and Rune an in-range unsigned form (Rune also a Unicode scalar value).
@@ -739,10 +920,8 @@ type MirVerifierTests() =
             MirCleanupVerification.borrowedLocals
                 CodegenReady
                 Set.empty
-                CopyBounds.concrete
-                builtins
+                (MirFacts.copyQueries builtins concreteDefinitions concreteArrays CopyBounds.concrete).Bound
                 concreteDefinitions
-                concreteArrays
                 concreteFunction
 
         Assert.True(concreteBorrowed.Contains concreteRoot)
@@ -791,10 +970,8 @@ type MirVerifierTests() =
                             MirCleanupVerification.borrowedLocals
                                 SemanticGeneric
                                 genericParameterTypes
-                                bound
-                                builtins
+                                (MirFacts.copyQueries builtins definitions arrays bound).Bound
                                 definitions
-                                arrays
                                 template.Function
 
                         // Unproven, a Look parameter of a type parameter is borrowed (GC4, D-4);
@@ -838,6 +1015,7 @@ type MirVerifierTests() =
                                 [ forgedFunction ]
                                 genericParameterTypes
                                 facts
+                                (MirFacts.copyQueries builtins definitions arrays facts.CopyBound).Bound
 
                         let missingAuthorityAccepts =
                             MirCleanupVerification.invalidTransferPlacement
@@ -848,6 +1026,7 @@ type MirVerifierTests() =
                                 [ forgedFunction ]
                                 Set.empty
                                 facts
+                                (MirFacts.copyQueries builtins definitions arrays facts.CopyBound).Bound
 
                         // A projection out of an unproven Look parameter is its borrowed alias
                         // (D-4); out of a Change parameter of a type parameter it is a move.

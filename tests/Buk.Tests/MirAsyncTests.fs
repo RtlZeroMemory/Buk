@@ -15,6 +15,250 @@ open Xunit
 [<Trait("Slice", "mir")>]
 type MirAsyncTests() =
 
+    [<Fact; Trait("Category", "Async")>]
+    member _.``async inventories preserve raw postorder occurrences and deep trees``() =
+        let template =
+            Helpers.codegenReadySource "module Main; export func Main(): i32 { return 42; }"
+            |> Pipeline.value
+            |> _.Functions
+            |> List.exactlyOne
+
+        let value kind : MirValue =
+            { Kind = kind
+              Type = template.ResultType }
+
+        let awaited id =
+            value (MirAwait(value (MirInvokeSuccess(BlockId.create id))))
+
+        let shared = awaited 17
+        let binary = value (MirBinary(awaited 91, MirAdd, shared))
+        Assert.Equal(Some(BlockId.create 17), MirAsync.invokeBlock binary)
+
+        let repeated = value (MirFixedArrayValue [ shared; awaited 3; shared ])
+        Assert.Equal(Some(BlockId.create 17), MirAsync.invokeBlock repeated)
+        Assert.Equal(Some(BlockId.create 17), MirAsync.invokeBlock (value (MirAwait repeated)))
+
+        Assert.Equal(
+            Some(BlockId.create 17),
+            MirAsync.invokeBlock (value (MirFixedArrayRepeat(shared, KnownExtent 0UL)))
+        )
+
+        Assert.Equal(
+            Some(BlockId.create 17),
+            MirAsync.invokeBlock (value (MirStructuredCallbackScope(template.FunctionId, [ binary ])))
+        )
+
+        Assert.Equal(None, MirAsync.invokeBlock (value (MirInvokeSuccess(BlockId.create 17))))
+        Assert.Equal(None, MirAsync.invokeBlock (value (MirAwait(value (MirInvokeFailure(BlockId.create 17))))))
+
+        let cloned = awaited 17
+        Assert.NotSame(shared, cloned)
+
+        Assert.Equal(
+            Some(BlockId.create 17),
+            MirAsync.invokeBlock (value (MirFixedArrayValue [ cloned; awaited 3; shared ]))
+        )
+
+        let mutable deep = shared
+
+        for _ in 1..30000 do
+            deep <- value (MirUnary(MirNegate, deep))
+
+        Assert.Equal(Some(BlockId.create 17), MirAsync.invokeBlock deep)
+
+        // Raw inventories establish order and multiplicity, not admission of these
+        // deliberately supplied closure/type/CFG shapes.
+        let cleanup marker : MirClosureCleanupPlan =
+            { Origins = []
+              Actions = []
+              Reclaims = [ FieldId.create marker, template.ResultType ] }
+
+        let c, d, a = cleanup 1, cleanup 2, cleanup 3
+
+        let closure plan captures =
+            value (MirClosedThunk(template.FunctionId, captures, template.ResultType, None, plan))
+
+        let childC, childD = closure c [], closure d []
+        let parent = closure a [ FieldId.create 9, childC; FieldId.create 2, childD ]
+
+        let cancellation marker : MirCancellationPlan =
+            { Origins = []
+              Actions = []
+              ReclaimOrigins = []
+              Reclaims =
+                [ { Root = LocalId.create marker
+                    FieldPath = []
+                    Type = template.ResultType } ] }
+
+        let point id plan =
+            { Point = id
+              BlockId = BlockId.create 8
+              InstructionIndex = 0
+              InvokeBlockId = None
+              LiveLocals = []
+              PendingLiveLocals = []
+              FrameClosureStores = []
+              Cancellation = plan
+              InvokeCancellation = Some plan }
+
+        let firstCancellation, secondCancellation = cancellation 1, cancellation 2
+
+        let raw =
+            { template with
+                Blocks =
+                    [ { Id = BlockId.create 8
+                        Instructions = [ MirEvaluate parent; MirEvaluate childC ]
+                        Terminator = Some(MirReturn childC) }
+                      { Id = BlockId.create 2
+                        Instructions = [ MirEvaluate childD ]
+                        Terminator = None } ]
+                Frame = Some { AwaitPoints = [ point 9 secondCancellation; point 1 firstCancellation ] } }
+
+        let inventory = (MirAsync.cleanupAuthority [ raw ])[raw.FunctionId]
+        Assert.Equal<MirClosureCleanupPlan list>([ c; d; a; c; c; d ], inventory.Closures)
+        Assert.Same(c, inventory.Closures[0])
+        Assert.Same(c, inventory.Closures[3])
+
+        Assert.Equal<(int * MirCancellationPlan * MirCancellationPlan option) list>(
+            [ 1, firstCancellation, Some firstCancellation
+              9, secondCancellation, Some secondCancellation ],
+            inventory.Cancellations
+        )
+
+        let wrapped =
+            { raw with
+                Blocks =
+                    [ { raw.Blocks.Head with
+                          Instructions =
+                              [ MirEvaluate(value (MirStructuredCallbackScope(template.FunctionId, [ parent ])))
+                                MirEvaluate(value (MirFixedArrayRepeat(childC, KnownExtent 0UL))) ]
+                          Terminator = None } ] }
+
+        Assert.Equal<MirClosureCleanupPlan list>(
+            [ c; d; a; c ],
+            (MirAsync.cleanupAuthority [ wrapped ] |> Map.find raw.FunctionId).Closures
+        )
+
+        let empty = { raw with Blocks = []; Frame = None }
+        let replaced = MirAsync.cleanupAuthority [ raw; empty ] |> Map.find raw.FunctionId
+        Assert.Empty replaced.Closures
+        Assert.Empty replaced.Cancellations
+
+    [<Fact; Trait("Category", "Async")>]
+    member _.``async specialization charges every occurrence at the exact observation boundary``() =
+        let template =
+            Helpers.codegenReadySource "module Main; export func Main(): i32 { return 42; }"
+            |> Pipeline.value
+            |> _.Functions
+            |> List.exactlyOne
+
+        let callableId = TypeId.create 1000000
+
+        let contract: CallableContract =
+            { UnsafeCallerObligation = false
+              Scoped = true
+              Escaping = false
+              NoAlloc = false
+              NonBlocking = false
+              Effects = Set.empty
+              Blocking = template.Blocking
+              NoPanic = false
+              NoTrap = false
+              Invocation = Look
+              ParameterModes = []
+              ParameterTypes = []
+              ResultType = template.ResultType
+              FailureType = None
+              Execution = Selectable
+              EntersRuntimeHost = false
+              Relations = template.Relations
+              AccessSummary = template.AccessSummary }
+
+        let definition: MirTypeDefinition =
+            { TypeId = callableId
+              Name = "Observed"
+              Kind = MirCallable contract
+              Representation = None
+              Sealed = false
+              InlineOpaque = false
+              ModuleOwned = false
+              MoveOnlyRoot = false
+              MustDropRoot = false
+              NoSendRoot = false
+              NoSuspendRoot = false
+              Fields = []
+              Cases = []
+              FiniteScalar = None }
+
+        let address: MirValue =
+            { Kind = MirFunctionAddress template.FunctionId
+              Type = callableId }
+
+        let mutable chain = address
+
+        for _ in 1..1022 do
+            chain <-
+                { Kind = MirTransfer(false, None, chain)
+                  Type = callableId }
+
+        let instructions =
+            [ MirEvaluate chain; MirEvaluate chain ]
+            @ List.replicate 1024 (MirEvaluate address)
+
+        let function' =
+            { template with
+                Execution = Direct
+                Frame = None
+                Parameters = []
+                CompilerPrimitive = None
+                ConcurrencyPrimitive = None
+                Blocks =
+                    [ { template.Blocks.Head with
+                          Instructions = instructions
+                          Terminator =
+                              Some(
+                                  MirReturn
+                                      { Kind = MirInt32Constant 42
+                                        Type = template.ResultType }
+                              ) } ] }
+
+        let run definitions body =
+            MirAsync.prepareSpecialization definitions [] [] [] None [] Set.empty [ body ]
+
+        let accepted definitions body =
+            let types, functions, conflicts = run definitions body |> Helpers.get
+            Assert.Empty conflicts
+            let selected = List.exactlyOne functions
+            Assert.Equal(Direct, selected.Execution)
+            Assert.Equal(None, selected.Frame)
+
+            match (List.exactlyOne types).Kind with
+            | MirCallable selected -> Assert.Equal(Direct, selected.Execution)
+            | _ -> failwith "callable observation changed its kind"
+
+        // Each selectable wrapper observes its full chain: twice the triangular
+        // 1023-node walk plus 1024 shared leaves is exactly 1,048,576 probes.
+        accepted [ definition ] function'
+
+        let over =
+            { function' with
+                Blocks =
+                    [ { function'.Blocks.Head with
+                          Instructions = instructions @ [ MirEvaluate address ] } ] }
+
+        let rejected () =
+            Assert.Equal(Error "MIR065 closure planning exceeded its bounded graph budget", run [ definition ] over)
+
+        rejected ()
+
+        accepted
+            [ { definition with
+                  Kind = MirCallable { contract with Execution = Direct } } ]
+            over
+
+        rejected ()
+        accepted [ definition ] function'
+
     [<Fact;
       Trait("Category", "HIR");
       Trait("Category", "MIR");

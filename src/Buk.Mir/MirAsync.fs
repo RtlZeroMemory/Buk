@@ -5,6 +5,8 @@
 // Why and how:
 // Per-function CFG flows retain borrowed closure dependencies across suspension;
 // closed producer observations refine Selectable execution before frame planning.
+// Observations walk original value occurrences in postorder; only transformations
+// rebuild trees. Explicit stacks retain child order and handle deep operands.
 // Frame/cancellation facts are checked again at phase boundaries, not treated as
 // physical backend layout or a general async-runtime implementation.
 namespace Buk.Mir
@@ -70,6 +72,26 @@ module internal MirAsync =
 
         mapped.Pop()
 
+    // Observation callbacks used to rebuild every node despite returning it
+    // unchanged. Visit the original occurrences in the same children-first order;
+    // sharing is deliberately not deduplicated because each occurrence can charge
+    // specialization work or contribute a distinct cleanup/call observation.
+    let private iterValue observe (value: MirValue) =
+        let pending = Stack<struct (bool * MirValue)>()
+        pending.Push(struct (false, value))
+
+        while pending.Count > 0 do
+            let struct (exiting, current) = pending.Pop()
+
+            if exiting then
+                observe current
+            else
+                pending.Push(struct (true, current))
+
+                MirValue.children current
+                |> List.rev
+                |> List.iter (fun child -> pending.Push(struct (false, child)))
+
     let private uses (value: MirValue) =
         let pending = Stack<MirValue>()
         let locals = HashSet<LocalId>()
@@ -84,26 +106,19 @@ module internal MirAsync =
 
         locals |> Set.ofSeq
 
-    let rec private containsAwait (value: MirValue) =
-        let nested = mapValue id value
+    let private containsAwait (value: MirValue) =
+        let pending = Stack<MirValue>()
+        let mutable found = false
+        pending.Push value
 
-        match nested.Kind with
-        | MirAwait _ -> true
-        | _ ->
-            let mutable found = false
+        while pending.Count > 0 && not found do
+            let current = pending.Pop()
 
-            mapValue
-                (fun child ->
-                    if child.Kind <> nested.Kind then
-                        match child.Kind with
-                        | MirAwait _ -> found <- true
-                        | _ -> ()
+            match current.Kind with
+            | MirAwait _ -> found <- true
+            | _ -> MirValue.children current |> List.iter pending.Push
 
-                    child)
-                nested
-            |> ignore
-
-            found
+        found
 
     let private stripAwait value =
         mapValue
@@ -116,31 +131,25 @@ module internal MirAsync =
     let invokeBlock (value: MirValue) =
         let mutable found = None
 
-        mapValue
+        iterValue
             (fun nested ->
                 match nested.Kind with
                 | MirAwait { Kind = MirInvokeSuccess block } -> found <- Some block
-                | _ -> ()
-
-                nested)
+                | _ -> ())
             value
-        |> ignore
 
         found
 
     let private callTargets (value: MirValue) =
         let targets = ResizeArray<FunctionId>()
 
-        mapValue
+        iterValue
             (fun nested ->
                 match nested.Kind with
                 | MirCall(target, _)
                 | MirInterfaceCall(_, _, target, _, _) -> targets.Add target
-                | _ -> ()
-
-                nested)
+                | _ -> ())
             value
-        |> ignore
 
         targets |> Seq.toList
 
@@ -153,15 +162,12 @@ module internal MirAsync =
             let closures = ResizeArray<MirClosureCleanupPlan>()
 
             let collect value =
-                mapValue
+                iterValue
                     (fun nested ->
                         match nested.Kind with
                         | MirClosedThunk(_, _, _, _, cleanup) -> closures.Add cleanup
-                        | _ -> ()
-
-                        nested)
+                        | _ -> ())
                     value
-                |> ignore
 
             for block in function'.Blocks do
                 block.Instructions |> List.collect MirInstruction.values |> List.iter collect
@@ -515,16 +521,13 @@ module internal MirAsync =
 
                 values
                 |> List.iter (fun value ->
-                    mapValue
+                    iterValue
                         (fun nested ->
                             match nested.Kind with
                             | MirInvokeSuccess predecessor
                             | MirInvokeFailure predecessor -> predecessors.Add predecessor
-                            | _ -> ()
-
-                            nested)
-                        value
-                    |> ignore)
+                            | _ -> ())
+                        value)
 
                 predecessors |> Seq.distinct |> Seq.toList
 
@@ -1021,16 +1024,13 @@ module internal MirAsync =
         let retiredLocals value =
             let mutable retired = Set.empty
 
-            mapValue
+            iterValue
                 (fun nested ->
                     match nested.Kind with
                     | MirTransfer(true, _, { Kind = MirLoadLocal local })
                     | MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) -> retired <- Set.add local retired
-                    | _ -> ()
-
-                    nested)
+                    | _ -> ())
                 value
-            |> ignore
 
             retired
 
@@ -1654,8 +1654,6 @@ module internal MirAsync =
                     | MirCall(target, arguments) -> inspectCall target arguments
                     | _ -> ()
 
-                    value
-
                 let inspectOccurrence (value: MirValue) =
                     if selectableCallableTypes.Contains value.Type then
                         let slot = valueSlot function'.FunctionId value.Type
@@ -1666,12 +1664,12 @@ module internal MirAsync =
 
                         observe slot value
 
-                    value
-
                 for block in function'.Blocks do
                     (block.Instructions |> List.collect MirInstruction.values)
                     @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
-                    |> List.iter (mapValue inspect >> mapValue inspectOccurrence >> ignore)
+                    |> List.iter (fun value ->
+                        iterValue inspect value
+                        iterValue inspectOccurrence value)
 
                     match block.Terminator with
                     | Some(MirInvoke(target, arguments, _, _))
@@ -1692,12 +1690,10 @@ module internal MirAsync =
                         | false, _ -> addressAndClosureUses[target] <- 1
                     | _ -> ()
 
-                    value
-
                 for block in function'.Blocks do
                     (block.Instructions |> List.collect MirInstruction.values)
                     @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
-                    |> List.iter (mapValue countAddressOrClosureUse >> ignore)
+                    |> List.iter (iterValue countAddressOrClosureUse)
 
             for KeyValue(target, uses) in addressAndClosureUses do
                 let authenticated =
@@ -1952,12 +1948,10 @@ module internal MirAsync =
                         | _ -> ())
                 | _ -> ()
 
-                value
-
             for block in function'.Blocks do
                 (block.Instructions |> List.collect MirInstruction.values)
                 @ (block.Terminator |> Option.map MirTerminator.values |> Option.defaultValue [])
-                |> List.iter (mapValue inspect >> ignore)
+                |> List.iter (iterValue inspect)
 
                 match block.Terminator with
                 | Some(MirCallableInvoke(callable, _, _, _, _)) ->

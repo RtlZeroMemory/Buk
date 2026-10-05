@@ -479,18 +479,42 @@ module internal ConformanceBinding =
             | _ -> TypeDefinitions.storedFields definition |> List.map _.Type
         | None -> []
 
-    let methodCandidates (headers: seq<FunctionHeader>) conformanceId name =
-        let explicit =
-            headers
-            |> Seq.filter (fun header -> header.ConformanceId = Some conformanceId && header.Name = name)
-            |> Seq.toList
+    let methodCandidates (headers: ResizeArray<FunctionHeader>) (imports: seq<FunctionHeader>) =
+        let localRows =
+            Dictionary<ConformanceId option * string, ResizeArray<FunctionHeader>>()
 
-        let inherent =
-            headers
-            |> Seq.filter (fun header -> header.ConformanceId.IsNone && header.Name = name)
-            |> Seq.toList
+        let importedRows =
+            Dictionary<ConformanceId option * string, ResizeArray<FunctionHeader>>()
 
-        if explicit.IsEmpty then inherent else explicit
+        let mutable indexed = 0
+
+        let add (rows: Dictionary<_, ResizeArray<FunctionHeader>>) (header: FunctionHeader) =
+            let key = header.ConformanceId, header.Name
+
+            match rows.TryGetValue key with
+            | true, group -> group.Add header
+            | false, _ -> rows.Add(key, ResizeArray([ header ]))
+
+        for header in imports do
+            add importedRows header
+
+        let lookup key =
+            [ for rows in [ localRows; importedRows ] do
+                  match rows.TryGetValue key with
+                  | true, group -> yield! group
+                  | false, _ -> () ]
+
+        fun conformanceId name ->
+            // Declaration demands append finite-scalar, interface-default and
+            // conformance headers during fulfillment. Observe them at the next
+            // lookup, preserving the original materialized candidate snapshot.
+            // Local declarations always precede imports, including new appends.
+            while indexed < headers.Count do
+                add localRows headers[indexed]
+                indexed <- indexed + 1
+
+            let explicit = lookup (Some conformanceId, name)
+            if explicit.IsEmpty then lookup (None, name) else explicit
 
     let methodArguments
         (conformance: ConformanceDraft)

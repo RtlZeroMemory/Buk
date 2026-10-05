@@ -152,7 +152,8 @@ module LinkPlan =
                                   [ "-Wl,--whole-archive"; value; "-Wl,--no-whole-archive" ])))
             (Ok [])
 
-    let createManyWithNative
+    let private createManyWithNativeCore
+        linkerIdentity
         (resolved: ResolvedLinkInputs)
         (target: TargetIdentity)
         linkerPath
@@ -195,12 +196,7 @@ module LinkPlan =
 
                 { Target = target
                   LinkerPath = fullLinkerPath
-                  LinkerIdentity =
-                    if File.Exists fullLinkerPath then
-                        use linker = File.OpenRead fullLinkerPath
-                        Some(ContentHash.ofStream linker)
-                    else
-                        None
+                  LinkerIdentity = linkerIdentity fullLinkerPath
                   ObjectPaths = objectPaths |> List.map Path.GetFullPath
                   OutputPath = Path.GetFullPath outputPath
                   EntrySymbol =
@@ -215,6 +211,47 @@ module LinkPlan =
                   SystemLibraryHashes = resolved.SystemLibraryHashes
                   SdkLibraries = resolved.SdkLibraries
                   Arguments = arguments }))
+
+    let createManyWithNative resolved target linkerPath objects output inputs order runtime =
+        createManyWithNativeCore
+            (fun path ->
+                if File.Exists path then
+                    use linker = File.OpenRead path
+                    Some(ContentHash.ofStream linker)
+                else
+                    None)
+            resolved
+            target
+            linkerPath
+            objects
+            output
+            inputs
+            order
+            runtime
+
+    // Native compilation already captured these bytes for its snapshot. Reuse
+    // that observation; verify still reads the selected file before launch.
+    let internal createManyWithNativeForToolchain
+        observation
+        resolved
+        target
+        linkerPath
+        objects
+        output
+        inputs
+        order
+        runtime
+        =
+        createManyWithNativeCore
+            (fun _ -> Abi.linkerIdentity observation)
+            resolved
+            target
+            linkerPath
+            objects
+            output
+            inputs
+            order
+            runtime
 
     let verify (resolved: ResolvedLinkInputs) (plan: LinkPlan) =
         let linkerName = Path.GetFileName plan.LinkerPath

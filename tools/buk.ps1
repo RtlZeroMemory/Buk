@@ -28,6 +28,9 @@ param(
     [switch] $Strict,           # numeric-policy
     [switch] $WithCompiler,     # harness-test
     [ValidateSet('native', 'session')] [string] $Mode,
+    [switch] $Requests,         # measure session: fresh requests in one retained compiler session
+    [string] $EditMember,       # measure session -Requests: package member to replace
+    [string] $EditSource,       # measure session -Requests: frozen replacement file
     [string] $Manifest,
     [ValidateSet('baseline', 'o2', 'o3', 'size', 'size-aggressive')] [string] $Optimization,
     [string] $BuildOut,
@@ -36,6 +39,10 @@ param(
     [ValidateRange(0, 2147483647)] [int] $Seed = 1,   # scale: generator seed
     [switch] $SkipRust,         # scale
     [switch] $SkipBsum,         # scale
+    [switch] $SessionEdits,     # scale: supplemental edited retained-session comparison
+    [switch] $Trace,            # measure/scale: diagnostic profiles only, never speed ratios
+    [string] $BaselineCompiler, # scale: historical compiler, interleaved with the verified candidate
+    [ValidateSet('scale', 'bsum', 'rift', 'weave')] [string[]] $Workloads = @('scale', 'bsum'),
     [string] $Step,             # profile-step (internal)
     [string] $Profile,          # validate/profile-step: a profile of development/agent-workflow-profiles.json
     [string] $Output,
@@ -92,8 +99,8 @@ $script:CommandHelp = @(
     @{ group = 'maintenance'; command = 'clean'; text = 'List (-Apply: delete) old generated test and Linux lane directories.'; example = 'clean [-Apply] [-RetentionHours 72] [-Measure]' }
     @{ group = 'maintenance'; command = 'restore'; text = 'Restore tools and packages; without -Locked lock files may change.'; example = 'restore [-Locked]' }
     @{ group = 'maintenance'; command = 'harness-test'; text = 'Harness self-tests (-WithCompiler adds real-compiler fixtures).'; example = 'harness-test [-WithCompiler]' }
-    @{ group = 'tools'; command = 'measure'; text = 'Time one bukc measure run on the verified build.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>]' }
-    @{ group = 'tools'; command = 'scale'; text = 'Compile-time scaling: generated Buk and Rust programs plus bsum, cold/warm/one-module edit (scratch caches).'; example = 'scale [-Sizes 1000,5000] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum]' }
+    @{ group = 'tools'; command = 'measure'; text = 'Time one compiler invocation; -Mode session -Requests also records fresh-request operation latency in a retained session.'; example = 'measure -Mode native -Manifest <buk.toml> -Output <sample.json> [-Optimization o2] [-BuildOut <dir>] | measure -Mode session -Requests -Manifest <buk.toml> -Output <sample.json>' }
+    @{ group = 'tools'; command = 'scale'; text = 'Compiler workflows: bsum/Rift/Weave cold, dependency-warm, unchanged, private/public edits and facts; supplementary generated Buk/Rust scaling and edited retained sessions. Private caches; optional historical compiler.'; example = 'scale [-Workloads scale,bsum,rift,weave] [-Sizes 1000,5000] [-Repeat 3] [-Seed 1] [-Output <run directory>] [-SkipRust] [-SkipBsum] [-SessionEdits] [-BaselineCompiler <bukc>]' }
     @{ group = 'tools'; command = 'numeric-policy'; text = 'Numeric-policy report for lib (-Strict), or -Check an existing report.'; example = 'numeric-policy [-Strict] [-Output <report.json>] | numeric-policy -Check -Output <report.json>' }
     @{ group = 'tools'; command = 'linux-test'; text = 'Build and test a committed copy of the candidate in the pinned Linux container.'; example = 'linux-test -Slice native' }
     @{ group = 'other'; command = 'help'; text = 'Show this command list (default).'; example = 'help' }
@@ -440,6 +447,56 @@ function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild
     $exitCode = $LASTEXITCODE
     if ($AllowFailure) { return $exitCode }
     if ($exitCode -ne 0) { throw "bukc $($Arguments[0]) failed with exit $exitCode" }
+}
+
+# One profiler command plan for native and retained-session measurements. The
+# caller keeps its existing process, fresh-output and evidence-envelope owner.
+function Get-BukMeasurementCommand([string] $Bukc, [string[]] $Arguments, [string] $TracePath) {
+    if ($TracePath) {
+        return [ordered]@{ executable = (Get-Command dotnet-trace -ErrorAction Stop).Source; arguments = @('collect', '--profile', 'dotnet-sampled-thread-time,gc-verbose', '--format', 'Speedscope', '--output', $TracePath, '--show-child-io', '--', $Bukc) + $Arguments; profiled = $true; tracePath = $TracePath }
+    }
+    return [ordered]@{ executable = $Bukc; arguments = $Arguments; profiled = $false; tracePath = $null }
+}
+
+# Profiler exit zero also permits conversion failures. A diagnostic sample needs
+# both completed outputs; its caller records any missing/malformed trace failure.
+function Assert-BukMeasurementTrace($MeasurementCommand) {
+    if (-not $MeasurementCommand.profiled) { return }
+    $speedscope = [IO.Path]::ChangeExtension($MeasurementCommand.tracePath, 'speedscope.json')
+    foreach ($path in @($MeasurementCommand.tracePath, $speedscope)) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) { throw "profiler wrote no completed trace: $path" }
+    }
+    # Speedscope may contain hundreds of MB of events. Skip each complete value
+    # with the runtime's streaming JSON reader; never retain its event graph.
+    $reader = [Newtonsoft.Json.JsonTextReader]::new([IO.StreamReader]::new($speedscope))
+    try {
+        if (-not $reader.Read() -or $reader.TokenType -ne [Newtonsoft.Json.JsonToken]::StartObject) { throw 'profiler wrote an incomplete Speedscope document' }
+        $hasFrames = $false; $hasProfiles = $false
+        while ($reader.Read() -and $reader.TokenType -ne [Newtonsoft.Json.JsonToken]::EndObject) {
+            if ($reader.TokenType -ne [Newtonsoft.Json.JsonToken]::PropertyName) { throw 'profiler wrote an incomplete Speedscope document' }
+            $property = [string]$reader.Value
+            if (-not $reader.Read()) { throw 'profiler wrote an incomplete Speedscope document' }
+            if ($property -ceq 'shared' -and $reader.TokenType -eq [Newtonsoft.Json.JsonToken]::StartObject) {
+                while ($reader.Read() -and $reader.TokenType -ne [Newtonsoft.Json.JsonToken]::EndObject) {
+                    if ($reader.TokenType -ne [Newtonsoft.Json.JsonToken]::PropertyName) { throw 'profiler wrote an incomplete Speedscope document' }
+                    $sharedProperty = [string]$reader.Value
+                    if (-not $reader.Read()) { throw 'profiler wrote an incomplete Speedscope document' }
+                    if ($sharedProperty -ceq 'frames' -and $reader.TokenType -eq [Newtonsoft.Json.JsonToken]::StartArray) { $hasFrames = $true }
+                    $reader.Skip()
+                }
+            }
+            elseif ($property -ceq 'profiles' -and $reader.TokenType -eq [Newtonsoft.Json.JsonToken]::StartArray) {
+                while ($reader.Read() -and $reader.TokenType -ne [Newtonsoft.Json.JsonToken]::EndArray) {
+                    if ($reader.TokenType -ne [Newtonsoft.Json.JsonToken]::StartObject) { throw 'profiler wrote an incomplete Speedscope document' }
+                    $hasProfiles = $true
+                    $reader.Skip()
+                }
+            }
+            else { $reader.Skip() }
+        }
+        if (-not $hasFrames -or -not $hasProfiles -or $reader.TokenType -ne [Newtonsoft.Json.JsonToken]::EndObject -or $reader.Depth -ne 0 -or $reader.Read()) { throw 'profiler wrote an incomplete Speedscope document' }
+    }
+    finally { $reader.Close() }
 }
 
 # Runs the verified bukc with --diagnostics json and returns its exit code and stderr text.
@@ -948,27 +1005,64 @@ function Invoke-Grants([string] $Manifest, [int] $MaxPasses = 3) {
 # already current) compiler invocation.
 function Invoke-Measure {
     if (-not $Mode -or -not $Manifest -or -not $Output) { throw 'measure requires -Mode native|session -Manifest <buk.toml> -Output <sample.json>' }
-    if ($Mode -ceq 'session' -and ($Optimization -or $BuildOut)) { throw '-Optimization and -BuildOut are only valid for native measurements' }
+    $measureMode = $Mode.ToLowerInvariant()
+    if ($measureMode -ceq 'session' -and ($Optimization -or $BuildOut)) { throw '-Optimization and -BuildOut are only valid for native measurements' }
+    if ($Requests -and $measureMode -cne 'session') { throw '-Requests is only valid for session measurements' }
+    if (($EditMember -or $EditSource) -and (-not $Requests -or -not $EditMember -or -not $EditSource)) { throw 'session edits require -Requests, -EditMember and -EditSource together' }
     $outputPath = [IO.Path]::GetFullPath($Output, $script:RepositoryRoot)
-    $arguments = @('measure', $Mode, $Manifest, '--out', $outputPath)
+    # A unique raw sample prevents a failed invocation from consuming an older report.
+    $samplePath = $outputPath + '.compiler-' + [Guid]::NewGuid().ToString('N') + '.json'
+    $arguments = @('measure', $measureMode, $Manifest, '--out', $samplePath)
+    if ($Requests) { $arguments += '--requests' }
+    if ($EditMember) { $arguments += @('--edit-member', $EditMember, '--edit-source', [IO.Path]::GetFullPath($EditSource, $script:RepositoryRoot)) }
     if ($BuildOut) { $arguments += @('--build-out', [IO.Path]::GetFullPath($BuildOut, $script:RepositoryRoot)) }
     if ($Optimization) { $arguments += @('--profile', $Optimization) }
     Ensure-ReleaseBuild
+    $tracePath = if ($Trace) { $samplePath + '.nettrace' } else { $null }
+    $measurementCommand = $null
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    Invoke-BukCompiler $arguments -RequireCurrentBuild
-    $timer.Stop()
-    Write-HarnessJson $outputPath ([ordered]@{ schemaVersion = 'buk.measure-host.v2'; mode = $Mode; hostProcessWallMilliseconds = $timer.Elapsed.TotalMilliseconds; compiler = Read-Json $outputPath })
-    Write-Host "PASS measure: $Mode wall=$([math]::Round($timer.Elapsed.TotalMilliseconds, 1))ms"
+    $exitCode = -1
+    $failure = $null
+    try {
+        if ($Trace) { $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $tracePath) }
+        $measurementCommand = Get-BukMeasurementCommand (Get-BukCompilerPath) $arguments $tracePath
+        $measurementCommand.environment = [ordered]@{}
+        foreach ($name in @('BUK_CACHE_DIR', 'BUK_CACHE_KEY_DIR', 'BUK_CACHE_MAX_BYTES')) { $measurementCommand.environment[$name] = [Environment]::GetEnvironmentVariable($name) }
+        if ($measurementCommand.profiled) {
+            Assert-ReleaseBuild
+            Add-HarnessCommand $measurementCommand.executable $measurementCommand.arguments
+            & $measurementCommand.executable @($measurementCommand.arguments) | Out-Host
+            $exitCode = $LASTEXITCODE
+            if ($exitCode -eq 0) { Assert-BukMeasurementTrace $measurementCommand }
+        }
+        else { $exitCode = Invoke-BukCompiler $arguments -RequireCurrentBuild -AllowFailure }
+    }
+    catch { $failure = $_.Exception.Message }
+    finally { $timer.Stop() }
+    $sample = $null
+    if (Test-Path -LiteralPath $samplePath -PathType Leaf) {
+        try { $sample = Read-Json $samplePath }
+        catch { $failure = $_.Exception.Message }
+    } elseif (-not $failure) { $failure = 'compiler wrote no fresh measurement sample' }
+    Write-HarnessJson $outputPath ([ordered]@{ schemaVersion = 'buk.measure-host.v2'; mode = $measureMode; profiled = [bool]$Trace; tracePath = $tracePath; command = $measurementCommand; hostProcessWallMilliseconds = $timer.Elapsed.TotalMilliseconds; compilerExitCode = $exitCode; failure = $failure; compilerSamplePath = $samplePath; compiler = $sample })
+    if ($failure) { throw "bukc measure failed: $failure (exit $exitCode)" }
+    if ($exitCode -ne 0) { throw "bukc measure failed with exit $exitCode" }
+    Write-Host "PASS measure: $measureMode wall=$([math]::Round($timer.Elapsed.TotalMilliseconds, 1))ms"
 }
 
 # Runs the compile-time scaling measurement (tools/compile-scale.ps1) on the
 # verified build. Results go to -Output (default .buk/scale/<timestamp>).
 function Invoke-Scale {
     Ensure-ReleaseBuild
+    $identity = Get-CandidateIdentity
+    $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
     $directory = if ($Output) { [IO.Path]::GetFullPath($Output, $script:RepositoryRoot) } else { Join-Path $script:RepositoryRoot ('.buk/scale/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')) }
-    $parameters = @{ Bukc = (Get-BukCompilerPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum }
+    $parameters = @{ Bukc = (Get-BukCompilerPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits }
+    if ($BaselineCompiler) { $parameters.BaselineCompiler = [IO.Path]::GetFullPath($BaselineCompiler, $script:RepositoryRoot) }
     if ($Sizes) { $parameters.Sizes = $Sizes }
     & (Join-Path $PSScriptRoot 'compile-scale.ps1') @parameters
+    Assert-SameIdentity $identity (Get-CandidateIdentity)
+    Assert-ReleaseBuild
 }
 
 # ---- Clean ----
@@ -1874,8 +1968,30 @@ function Test-ScaleGenerator {
         Assert-HarnessRejects 'scale generator into a non-empty directory' 'is not empty' { & $generate 'buk-a' 'buk' 7 }
         # At 500 lines seed 0 has no cross-module leaf call, so no edit can reach a dependent.
         Assert-HarnessRejects 'scale program without a cross-module leaf call' 'no cross-module leaf call' { & $generate 'buk-d' 'buk' 0 500 }
-        $selfTest = & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'compile-scale.ps1') -SelfTest 2>&1
-        if ($LASTEXITCODE -ne 0) { throw "compile-scale.ps1 -SelfTest failed: $selfTest" }
+        # The command plan preserves arguments as tokens and resolves no profiler
+        # for ordinary measurements. A fake resolver checks the trace branch.
+        $measurementArguments = @('measure', 'session', 'fixture with spaces/buk.toml', '--requests')
+        $plainMeasurement = Get-BukMeasurementCommand 'fixture bukc' $measurementArguments $null
+        if ($plainMeasurement.profiled -or $plainMeasurement.tracePath -or $plainMeasurement.executable -cne 'fixture bukc' -or ($plainMeasurement.arguments -join '|') -cne ($measurementArguments -join '|')) { throw 'ordinary measurement command changed argument boundaries' }
+        & {
+            function Get-Command([string] $Name) { if ($Name -cne 'dotnet-trace') { throw 'unexpected profiler lookup' }; return [pscustomobject]@{ Source = 'fixture profiler' } }
+            $profiledMeasurement = Get-BukMeasurementCommand 'fixture bukc' $measurementArguments 'trace with spaces.nettrace'
+            $expected = @('collect', '--profile', 'dotnet-sampled-thread-time,gc-verbose', '--format', 'Speedscope', '--output', 'trace with spaces.nettrace', '--show-child-io', '--', 'fixture bukc') + $measurementArguments
+            if (-not $profiledMeasurement.profiled -or $profiledMeasurement.tracePath -cne 'trace with spaces.nettrace' -or $profiledMeasurement.executable -cne 'fixture profiler' -or ($profiledMeasurement.arguments -join '|') -cne ($expected -join '|')) { throw 'profiled measurement command changed target or argument boundaries' }
+        }
+        $traceCommand = @{ profiled = $true; tracePath = (Join-Path $root 'missing.nettrace') }
+        Assert-HarnessRejects 'missing profiler conversion' 'no completed trace' { Assert-BukMeasurementTrace $traceCommand }
+        [IO.File]::WriteAllText($traceCommand.tracePath, 'trace fixture')
+        [IO.File]::WriteAllText([IO.Path]::ChangeExtension($traceCommand.tracePath, 'speedscope.json'), '{"shared":{"frames":[]},"profiles":[]}')
+        Assert-HarnessRejects 'incomplete profiler conversion' 'incomplete Speedscope' { Assert-BukMeasurementTrace $traceCommand }
+        $speedscopeFixture = [IO.Path]::ChangeExtension($traceCommand.tracePath, 'speedscope.json')
+        [IO.File]::WriteAllText($speedscopeFixture, '{"shared":{"frames":[]},"profiles":[{"events":[]}]}')
+        Assert-BukMeasurementTrace $traceCommand
+        foreach ($truncated in @('{"shared":{"frames":[]},"profiles":[{},', '{"shared":{"frames":[]},"profiles":[{"events":[{},')) {
+            [IO.File]::WriteAllText($speedscopeFixture, $truncated)
+            Assert-HarnessRejects 'truncated profiler conversion' '' { Assert-BukMeasurementTrace $traceCommand }
+        }
+        . (Join-Path $PSScriptRoot 'compile-scale.ps1') -SelfTest
     }
     finally { Remove-GeneratedDirectory $root 'buk-harness-scale-*' }
 }

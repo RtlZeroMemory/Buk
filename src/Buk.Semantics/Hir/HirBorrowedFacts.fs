@@ -5,10 +5,17 @@
 // into pattern locals for every downstream verifier.
 // Why and how:
 // HIR owns the semantic shape; MIR consumes this one result instead of
-// reimplementing the ownership walk against its lowered representation.
+// reimplementing the ownership walk against its lowered representation. HIR
+// verification shares complete body products on first demand within its frozen
+// invocation; raw callers still derive them with their own current catalogs.
 namespace Buk.Semantics
 
+open System.Collections.Generic
 open Buk.Base
+
+type internal HirBorrowedLocals =
+    { Pattern: Set<LocalId>
+      Ownership: Set<LocalId> }
 
 [<RequireQualifiedAccess>]
 module HirBorrowedFacts =
@@ -155,17 +162,7 @@ module HirBorrowedFacts =
 
         borrowed
 
-    let borrowedOwnershipLocals
-        (genericParameterTypes: Set<TypeId>)
-        (copyBound: CopyBounds<TypeId>)
-        (builtins: BuiltinTypes)
-        (fixedArrays: Map<TypeId, HirFixedArray>)
-        (typeDefinitions: Map<TypeId, HirTypeDefinition>)
-        (body: HirBody)
-        =
-        let borrowed =
-            borrowedPatternLocals genericParameterTypes copyBound builtins fixedArrays typeDefinitions body
-
+    let private ownershipLocals borrowed (body: HirBody) =
         let changeRoots =
             body.Parameters
             |> List.choose (fun parameter ->
@@ -176,3 +173,30 @@ module HirBorrowedFacts =
             |> Set.ofList
 
         Set.difference borrowed changeRoots
+
+    let borrowedOwnershipLocals genericParameterTypes copyBound builtins fixedArrays typeDefinitions body =
+        borrowedPatternLocals genericParameterTypes copyBound builtins fixedArrays typeDefinitions body
+        |> fun borrowed -> ownershipLocals borrowed body
+
+    // All five catalogs freeze before the sequential body checks. Exact body
+    // references share the complete fixed point across expression, condition and
+    // statement recursion. No body is walked before its first existing demand;
+    // failed derivation publishes nothing. Copy retains each root's independent
+    // graph limits, and ownership/unsafe/normalization state is never captured.
+    // This closure belongs to the verifier invocation, not its accepted output.
+    let internal createQueries genericParameterTypes copyBound builtins fixedArrays typeDefinitions =
+        let products = Dictionary<HirBody, HirBorrowedLocals>(HashIdentity.Reference)
+
+        fun body ->
+            match products.TryGetValue body with
+            | true, product -> product
+            | _ ->
+                let pattern =
+                    borrowedPatternLocals genericParameterTypes copyBound builtins fixedArrays typeDefinitions body
+
+                let product =
+                    { Pattern = pattern
+                      Ownership = ownershipLocals pattern body }
+
+                products.Add(body, product)
+                product

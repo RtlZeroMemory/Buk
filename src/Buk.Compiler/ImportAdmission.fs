@@ -13,7 +13,9 @@
 // of the identity's inputs within one compiler build, so an exactly matching identity is exactly
 // valid for its consumer, and so is a rejection. Changed bytes change the identity and are admitted
 // afresh, and authority, target and profile stay consumer-side facts that each consumer applies to
-// its own handle. The table lives only as long as its CompilationWork.
+// its own handle. Request outcomes live with CompilationWork. LibraryCompilationMemo may attach a
+// bounded process cache of successful immutable admissions; it retains no consumer handles or
+// request state. Admission failures stay request-local, and every hit still charges current work.
 namespace Buk.Compiler
 
 open System.Collections.Generic
@@ -22,24 +24,106 @@ open Buk.Semantics
 
 module internal ImportAdmission =
 
+    type private Entry =
+        { Admission: AdmittedBundle
+          ImageBytes: int64
+          Recency: LinkedListNode<ContentHash> }
+
+    /// Successful exact admissions, bounded by entry count and total retained input bytes.
+    /// Decoded immutable facts also live with each admission; this is not a heap-byte bound.
+    type Cache =
+        private
+            { Capacity: int
+              MaximumImageBytes: int64
+              Lock: obj
+              Entries: Dictionary<ContentHash, Entry>
+              Recency: LinkedList<ContentHash>
+              mutable ImageBytes: int64 }
+
+    let createCache capacity maximumImageBytes =
+        if capacity < 0 then
+            invalidArg (nameof capacity) "admission cache capacity cannot be negative"
+
+        if maximumImageBytes < 0L then
+            invalidArg (nameof maximumImageBytes) "admission cache image bound cannot be negative"
+
+        { Capacity = capacity
+          MaximumImageBytes = maximumImageBytes
+          Lock = obj ()
+          Entries = Dictionary<ContentHash, Entry>()
+          Recency = LinkedList<ContentHash>()
+          ImageBytes = 0L }
+
     /// One compilation session's admission outcomes by admission identity.
     type Session =
         private
             { Lock: obj
-              Outcomes: Dictionary<ContentHash, Result<AdmittedBundle, BkiError>> }
+              Outcomes: Dictionary<ContentHash, Result<AdmittedBundle, BkiError>>
+              mutable Shared: Cache option }
 
     let create () =
         { Lock = obj ()
-          Outcomes = Dictionary<ContentHash, Result<AdmittedBundle, BkiError>>() }
+          Outcomes = Dictionary<ContentHash, Result<AdmittedBundle, BkiError>>()
+          Shared = None }
+
+    /// The library owner attaches its cache before this work starts admitting dependencies.
+    let attachCache (session: Session) cache =
+        lock session.Lock (fun () -> session.Shared <- cache)
+
+    let private sharedCache (session: Session) =
+        lock session.Lock (fun () -> session.Shared)
+
+    let private touch (cache: Cache) (entry: Entry) =
+        cache.Recency.Remove entry.Recency
+        cache.Recency.AddLast entry.Recency
+        entry.Admission
+
+    let private sharedAdmission (cache: Cache option) identity =
+        cache
+        |> Option.bind (fun cache ->
+            lock cache.Lock (fun () ->
+                match cache.Entries.TryGetValue identity with
+                | true, entry -> Some(touch cache entry)
+                | _ -> None))
+
+    // Admission and callbacks run outside both locks. Racing successful admissions publish
+    // one immutable value, so distinct sessions also share that value's bounded capsule facts.
+    let private publishShared (cache: Cache option) identity imageBytes admission =
+        match cache with
+        | None -> admission
+        | Some cache ->
+            lock cache.Lock (fun () ->
+                match cache.Entries.TryGetValue identity with
+                | true, entry -> touch cache entry
+                | _ when cache.Capacity = 0 || imageBytes > cache.MaximumImageBytes -> admission
+                | _ ->
+                    while cache.Entries.Count >= cache.Capacity
+                          || cache.ImageBytes > cache.MaximumImageBytes - imageBytes do
+                        let oldest = cache.Recency.First
+                        cache.ImageBytes <- cache.ImageBytes - cache.Entries[oldest.Value].ImageBytes
+                        cache.Entries.Remove oldest.Value |> ignore
+                        cache.Recency.RemoveFirst()
+
+                    let recency = cache.Recency.AddLast identity
+
+                    cache.Entries.Add(
+                        identity,
+                        { Admission = admission
+                          ImageBytes = imageBytes
+                          Recency = recency }
+                    )
+
+                    cache.ImageBytes <- cache.ImageBytes + imageBytes
+                    admission)
 
     /// Number of successful admissions the session retains.
-    let count session =
+    let count (session: Session) =
         lock session.Lock (fun () -> session.Outcomes.Values |> Seq.filter Result.isOk |> Seq.length)
 
     let private admissionFailure (problem: BkiError) =
         InfrastructureFailure(sprintf "%A" problem)
 
-    let private retained session identity =
+    let private retained (session: Session) identity =
         lock session.Lock (fun () ->
             match session.Outcomes.TryGetValue identity with
             | true, outcome -> Some outcome
@@ -47,7 +131,7 @@ module internal ImportAdmission =
 
     // Concurrent consumers of one identity may both admit it; both outcomes are of the same
     // bytes under the same inputs, and every consumer continues from the first one published.
-    let private publish session identity outcome =
+    let private publish (session: Session) identity outcome =
         lock session.Lock (fun () ->
             match session.Outcomes.TryGetValue identity with
             | true, existing -> existing
@@ -63,7 +147,8 @@ module internal ImportAdmission =
     /// session: admission is a function of the identity's inputs, so its outcome, a shared
     /// admission or its rejection, is exactly the outcome for every later consumer of that
     /// identity. Any other image is opened, authenticated and verified afresh. Spans
-    /// import-admission-hit/-miss record the disposition.
+    /// import-admission-hit/-shared-hit/-miss record the disposition. Cross-request reuse
+    /// keeps only successful admissions, and consume always creates a fresh observation set.
     let admitImage session (queries: QueryExecutor) charge trust package cohort image =
         let inputs = Projection.admissionInputs trust package cohort image
         let identity = Projection.admissionIdentity inputs
@@ -74,10 +159,20 @@ module internal ImportAdmission =
                 match retained session identity with
                 | Some outcome -> queries.Measure("import-admission-hit", fun () -> outcome)
                 | None ->
-                    queries.Measure(
-                        "import-admission-miss",
-                        fun () -> Projection.admit inputs |> publish session identity
-                    )
+                    let cache = sharedCache session
+
+                    match sharedAdmission cache identity with
+                    | Some admission ->
+                        queries.Measure("import-admission-shared-hit", fun () -> Ok admission)
+                        |> publish session identity
+                    | None ->
+                        queries.Measure(
+                            "import-admission-miss",
+                            fun () ->
+                                Projection.admit inputs
+                                |> Result.map (publishShared cache identity (Projection.imageLength image))
+                                |> publish session identity
+                        )
 
             outcome |> Result.mapError admissionFailure |> Result.map Projection.consume)
 

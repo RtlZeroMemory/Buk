@@ -54,14 +54,14 @@ module internal BorrowForwarding =
     let private borrowResultValues (context: ForwardingContext) at root =
         let recovery = context.Recovery
         let function' = recovery.Function
-        let graphFor = graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs
+        let graphFor = graphFor recovery.Boundary recovery.Graphs
         let recoverBorrowValues = recoverBorrowValues recovery (fun _ -> false)
         recoverBorrowValues (Set.singleton function'.FunctionId) (graphFor function') at at root
 
     let private directBorrowResultValues (context: ForwardingContext) point root =
         let recovery = context.Recovery
         let function' = recovery.Function
-        let graphFor = graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs
+        let graphFor = graphFor recovery.Boundary recovery.Graphs
         let recoverBorrowValues = recoverBorrowValues recovery (fun _ -> false)
         recoverBorrowValues (Set.singleton function'.FunctionId) (graphFor function') None (Some point) root
 
@@ -140,7 +140,7 @@ module internal BorrowForwarding =
         let place = place typeDefinitions
         let valuePlaces = valuePlaces typeDefinitions
 
-        match Map.tryFind target context.Origins.Boundary.Calls.Functions with
+        match context.Origins.Boundary.Calls.FunctionAt target with
         | Some callee when callee.Parameters.Length >= List.length captures ->
             let capturePlaces =
                 List.zip (callee.Parameters |> List.take (List.length captures)) captures
@@ -234,7 +234,7 @@ module internal BorrowForwarding =
         =
         let recovery = context.Recovery
         let function' = recovery.Function
-        let graphFor = graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs
+        let graphFor = graphFor recovery.Boundary recovery.Graphs
         let storeAt = propagation.StoreAt
         let forwardedAt = propagation.ForwardedAt
 
@@ -690,7 +690,7 @@ module internal BorrowForwarding =
                 | _ -> ()
 
     let private ordinaryTarget (context: ForwardingContext) target =
-        match Map.tryFind target context.Origins.Boundary.Calls.Functions with
+        match context.Origins.Boundary.Calls.FunctionAt target with
         | Some callee -> not callee.UnsafeCallerObligation
         | None ->
             Map.tryFind target context.Origins.Boundary.Calls.Imports
@@ -919,8 +919,7 @@ module internal BorrowForwarding =
         let function' = recovery.Function
         let place = place context.Origins.Boundary.Calls.Definitions
 
-        let graph =
-            graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs function'
+        let graph = graphFor recovery.Boundary recovery.Graphs function'
 
         recoverAllocationBacking
             recovery
@@ -1588,8 +1587,7 @@ module internal BorrowForwarding =
         let recovery = context.Recovery
 
         if Map.containsKey pointId context.InvokedEnvironments then
-            let graph =
-                graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs recovery.Function
+            let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
 
             // A whole capture store re-points the creator's local (a view local stays a
             // local); a store into part of it writes what the local views, as a field

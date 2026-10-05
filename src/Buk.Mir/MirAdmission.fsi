@@ -12,9 +12,11 @@ open Buk.Semantics
 
 type MirBody<'phase>
 type VerifiedCodegenReady
+type MirReuseFacts
 
 module internal MirAdmission =
     val lower: BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
+    val lowerWithReuse: MirReuseFacts option -> BuiltinTypes -> VerifiedHir -> MirBody<SemanticGenericState>
     val contracts: MirBody<SemanticGenericState> -> ContractTable
     val verifiedContracts: MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>
     val checkedContracts: MirBody<SemanticGenericState> -> Result<ContractTable, MirRejection>
@@ -37,6 +39,10 @@ module internal MirAdmission =
     val nativeThreadTemplates: VerifiedCodegenReady -> NativeThreadTemplateAuthority
     val fingerprint: MirBody<'phase> -> ContentHash
     val verifiedFingerprint: VerifiedCodegenReady -> ContentHash
+    val reuseCounts: MirBody<'phase> -> (string * int64) list
+    val verifiedReuseCounts: VerifiedCodegenReady -> (string * int64) list
+    val reuseFacts: MirBody<'phase> -> MirReuseFacts option
+    val verifiedReuseFacts: VerifiedCodegenReady -> MirReuseFacts option
     val borrowConflictsWithWork: (unit -> unit) -> MirBody<SemanticGenericState> -> SourcedBorrowConflict list
     val borrowRelationExplanations: MirBody<SemanticGenericState> -> string list
 

@@ -3,7 +3,8 @@
 // What it does:
 // Composes physical ABI and runtime plans from admitted MIR, then exposes verification and a sealed admitted value.
 // Why and how:
-// Runtime planning follows successful physical planning. Admission replans against the recorded target and requires equality with the entire supplied unit before constructing its private wrapper.
+// Runtime planning follows successful physical planning and the planner seals its completed product.
+// Raw-input admission replans against the recorded target and requires complete equality.
 namespace Buk.Codegen
 
 open System
@@ -18,6 +19,8 @@ type VerifiedCodegenUnit = private VerifiedCodegenUnit of CodegenUnit
 
 [<RequireQualifiedAccess>]
 module Abi =
+    let value (VerifiedCodegenUnit unit) = unit
+
     // The host supplies this identity from the selected linker bytes. The prefix is
     // compiler policy; the hash is an observed input, not a machine allowlist.
     let private admittedToolchainPrefix = "dotnet-10.0.303|llvm-20.1.2|linker:"
@@ -36,6 +39,14 @@ module Abi =
             hash.Length = 64 && hash |> Seq.forall isHex
 
     let toolchainIdentity linkerHash = admittedToolchainPrefix + linkerHash
+
+    let linkerIdentity (observation: ToolchainObservation) =
+        let identity = ToolchainObservation.value observation
+
+        if validToolchainIdentity identity then
+            ContentHash.tryParse (identity.Substring admittedToolchainPrefix.Length)
+        else
+            None
 
     let private baseline target toolchainIdentity =
         { Profile = Baseline
@@ -158,18 +169,22 @@ module Abi =
                 |> Result.map (fun runtime ->
                     let body = Pipeline.value mir
 
-                    { ModuleName = body.ModuleName
-                      Mir = mir
-                      Builtins = Pipeline.builtins mir
-                      CExports = body.CExports |> Map.ofList
-                      Layout = layoutPlan
-                      Abi = abiPlan
-                      Runtime = runtime
-                      Policy = policy
-                      ToolchainObservation = observation }))
+                    VerifiedCodegenUnit
+                        { ModuleName = body.ModuleName
+                          Mir = mir
+                          Builtins = Pipeline.builtins mir
+                          CExports = body.CExports |> Map.ofList
+                          Layout = layoutPlan
+                          Abi = abiPlan
+                          Runtime = runtime
+                          Policy = policy
+                          ToolchainObservation = observation }))
+
+    let planVerified target mir =
+        planWithObservation None (baseline target "unbound") mir
 
     let plan target mir =
-        planWithObservation None (baseline target "unbound") mir
+        planVerified target mir |> Result.map value
 
     let loaderProfile (profile: string) =
         match profile.Trim().ToLowerInvariant() with
@@ -180,7 +195,7 @@ module Abi =
         | "size-aggressive" -> Ok "size-aggressive"
         | value -> Error $"CGN002 unsupported optimization profile '{value}'"
 
-    let planForLoaderProfile loaderProfile target observation mir =
+    let planVerifiedForLoaderProfile loaderProfile target observation mir =
         let toolchainIdentity = ToolchainObservation.value observation
 
         if not (validToolchainIdentity toolchainIdentity) then
@@ -189,10 +204,23 @@ module Abi =
             policyForLoaderProfile loaderProfile target toolchainIdentity
             |> Result.bind (fun policy -> planWithObservation (Some observation) policy mir)
 
+    let planForLoaderProfile loaderProfile target observation mir =
+        planVerifiedForLoaderProfile loaderProfile target observation mir
+        |> Result.map value
+
+    /// Physical policy identity for authenticated artifact lookup, using the planner's policy owner.
+    let identityForLoaderProfile loaderProfile target observation =
+        let toolchainIdentity = ToolchainObservation.value observation
+
+        if not (validToolchainIdentity toolchainIdentity) then
+            Error "CGN001 toolchain identity is missing or malformed"
+        else
+            policyForLoaderProfile loaderProfile target toolchainIdentity
+            |> Result.map CodegenPolicy.identity
+
     let verify unit =
-        planWithObservation unit.ToolchainObservation unit.Policy unit.Mir = Ok unit
+        (planWithObservation unit.ToolchainObservation unit.Policy unit.Mir
+         |> Result.map value) = Ok unit
 
     let admit unit =
         if verify unit then Some(VerifiedCodegenUnit unit) else None
-
-    let value (VerifiedCodegenUnit unit) = unit

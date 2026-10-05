@@ -16,6 +16,39 @@ open Xunit
 [<Trait("Slice", "runtime")>]
 type AsyncExecutionTests() =
     [<Fact>]
+    member _.``fixed runtime ABI text remains exact across cultures``() =
+        let original = Globalization.CultureInfo.CurrentCulture
+
+        try
+            let ready =
+                Helpers.codegenReadySource "module Main; export func Main(): i32 { return 42; }"
+
+            for name in [ ""; "fr-FR"; "ar-SA" ] do
+                Globalization.CultureInfo.CurrentCulture <- Globalization.CultureInfo.GetCultureInfo name
+                let runtime = Abi.plan Helpers.target ready |> Helpers.get |> _.Runtime
+                Assert.Empty runtime.RuntimeHosts
+                Assert.Empty runtime.AsyncFunctions
+
+                let expected =
+                    [ runtime.SchemaVersion
+                      runtime.CompilerCohort
+                      Helpers.target.Triple
+                      Helpers.target.DataLayout
+                      Helpers.target.LinkerKind
+                      string runtime.EnqueueProgram
+                      string runtime.AllocateFrameProgram
+                      string runtime.ReleaseFrameProgram
+                      ""
+                      "" ]
+                    |> String.concat "|"
+                    |> ContentHash.ofString
+                    |> ContentHash.value
+
+                Assert.Equal(expected, runtime.AsyncAbiDigest)
+        finally
+            Globalization.CultureInfo.CurrentCulture <- original
+
+    [<Fact>]
     member _.``Async ABI identity excludes process-local function IDs``() =
         let plan source =
             Helpers.codegenReadySource source

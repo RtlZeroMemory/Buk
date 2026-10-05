@@ -14,16 +14,87 @@
 // transition returns MirRejection: the borrow solver and the async planner classify their
 // own rejections as source violations with located witnesses; every other failure is an
 // invariant violation.
+// Each immutable sealed root owns one lazy complete authority/body fingerprint;
+// raw hostile admission still hashes its input independently before and after forging.
 namespace Buk.Mir
 
 open Buk.Base
 open Buk.Semantics
 
-type MirBody<'phase> = private MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir
+// Bounded immutable lowering products and admitted function proofs, detached from
+// queries, source sessions and mutable catalogs. Their respective production owners
+// recheck current inputs after fresh binding; this value grants no phase authority.
+type MirReuseFacts =
+    private | MirReuseFacts of
+        Map<MirPhase, BorrowCertificates> *
+        Map<MirPhase, MirFlowVerification.FlowCertificates> *
+        MirLowering.LoweredBodies option
+
+type private MirPhaseFacts =
+    { Structures: MirFunction -> MirFunctionStructure
+      SourceMetadata: UncheckedMir -> MirContracts.SourceMetadata
+      BorrowCertificates: BorrowCertificates option
+      Previous: MirReuseFacts option
+      Completed: MirReuseFacts option
+      PendingLowering: MirLowering.LoweredBodies option
+      ReuseCounts: (string * int64) list }
+
+type MirBody<'phase> =
+    private | MirBody of BuiltinTypes * EventEffectAuthority * UncheckedMir * MirPhaseFacts * Lazy<ContentHash>
+
 type VerifiedCodegenReady = private VerifiedCodegenReady of MirBody<CodegenReadyState>
 
 module internal MirAdmission =
     let private bodyFingerprint (body: UncheckedMir) = StructuralFingerprint.ofValue body
+
+    // Facts contain lineage callbacks, so the digest belongs to this sealed root,
+    // not a facts record copied into the next phase. Preserve the canonical pair.
+    let private createBody (builtins, authority, body, facts) : MirBody<'phase> =
+        MirBody(builtins, authority, body, facts, lazy (StructuralFingerprint.ofValue (authority, body)))
+
+    let private borrowReuse phase facts =
+        let previous =
+            facts.Previous
+            |> Option.bind (fun (MirReuseFacts(phases, _, _)) -> Map.tryFind phase phases)
+
+        MirBorrow.borrowReuseFrom true (Option.toList facts.BorrowCertificates @ Option.toList previous)
+
+    let private flowReuse phase facts =
+        facts.Completed
+        |> Option.map (fun _ ->
+            facts.Previous
+            |> Option.bind (fun (MirReuseFacts(_, phases, _)) -> Map.tryFind phase phases)
+            |> MirFlowVerification.flowReuse)
+
+    let private flowCounts reuse =
+        reuse
+        |> Option.map MirFlowVerification.flowReuseCounts
+        |> Option.defaultValue []
+
+    let private completedVerification phase reuse flow facts =
+        let certificates = MirBorrow.borrowCertificates reuse
+        let flowCertificates = flow |> Option.bind MirFlowVerification.flowCertificates
+
+        let update phase certificates phases =
+            match certificates with
+            | Some certificates -> Map.add phase certificates phases
+            | None -> Map.remove phase phases
+
+        { facts with
+            BorrowCertificates = certificates
+            Completed =
+                facts.Completed
+                |> Option.map (fun (MirReuseFacts(borrows, flows, lowered)) ->
+                    MirReuseFacts(
+                        update phase certificates borrows,
+                        update phase flowCertificates flows,
+                        (if phase = SemanticGeneric then
+                             facts.PendingLowering
+                         else
+                             lowered)
+                    ))
+            PendingLowering = None
+            ReuseCounts = MirBorrow.borrowReuseCounts reuse @ flowCounts flow }
 
     // P6's refinement check at SemanticGeneric: a contract that does not refine what its
     // source states is the program's error, which dominates the verifier's invariant for
@@ -59,7 +130,17 @@ module internal MirAdmission =
         |> Result.bind (verifyDerivation SemanticGeneric builtins authority)
         |> Result.bind (verifyRefinement builtins authority)
 
-    let private verifyWithWork checkWork phase builtins (authority: EventEffectAuthority) body =
+    let private verifyWithReuse
+        structureFor
+        sourceMetadataFor
+        borrowReuse
+        flowReuse
+        checkWork
+        phase
+        builtins
+        (authority: EventEffectAuthority)
+        body
+        =
         MirAuthority.verifyEventEffectAuthority authority body
         |> Result.mapError InvariantViolation
         |> Result.bind (fun authenticated ->
@@ -68,7 +149,11 @@ module internal MirAdmission =
             else
                 Ok authenticated)
         |> Result.bind (
-            MirVerification.verifyUncheckedWithWork
+            MirVerification.verifyUncheckedWithStructures
+                structureFor
+                sourceMetadataFor
+                borrowReuse
+                flowReuse
                 checkWork
                 phase
                 builtins
@@ -86,25 +171,50 @@ module internal MirAdmission =
         )
         |> Result.bind (verifyDerivation phase builtins authority)
 
+    let private verifyWithWork facts =
+        verifyWithReuse facts.Structures facts.SourceMetadata None None
+
     /// Lowers verified HIR and produces its body-derived contracts (P3, P3b, P3c and P5:
     /// the summary scheduler is their one producer, decision BA6); the authority keeps each
     /// contract's state for P6.
-    let lower builtins verifiedHir : MirBody<SemanticGenericState> =
-        let produced =
-            MirSummaryScheduler.produce builtins (MirLowering.lower builtins verifiedHir)
+    let private lowerWithFacts previous retain builtins verifiedHir : MirBody<SemanticGenericState> =
+        let previousLowering =
+            previous |> Option.bind (fun (MirReuseFacts(_, _, lowered)) -> lowered)
 
-        MirBody(
+        let lowered, pending, counts =
+            MirLowering.lowerWithReuse previousLowering retain builtins verifiedHir
+
+        let produced = MirSummaryScheduler.produce builtins lowered
+
+        createBody (
             builtins,
             MirAuthority.captureEventEffectAuthority builtins produced.States produced.Body,
-            produced.Body
+            produced.Body,
+            { Structures = MirFacts.functionStructures ()
+              SourceMetadata = MirContracts.sourceMetadata ()
+              BorrowCertificates = None
+              Previous = previous
+              Completed =
+                if retain then
+                    Some(MirReuseFacts(Map.empty, Map.empty, None))
+                else
+                    None
+              PendingLowering = pending
+              ReuseCounts = counts @ produced.Counts }
         )
+
+    let lower builtins verifiedHir =
+        lowerWithFacts None false builtins verifiedHir
+
+    let lowerWithReuse previous builtins verifiedHir =
+        lowerWithFacts previous true builtins verifiedHir
 
     /// The body-derived contracts projection publishes (P8): each body-bearing function's
     /// and template's relation and access contracts with their states, and each conformance's associated
     /// relations, exactly as the summary scheduler left them. A host reads it only from a
     /// body it has admitted (instantiation verifies SemanticGeneric first); a host that
     /// does not compile the body uses verifiedContracts.
-    let contracts (MirBody(_, authority, body): MirBody<SemanticGenericState>) : ContractTable =
+    let contracts (MirBody(_, authority, body, _, _): MirBody<SemanticGenericState>) : ContractTable =
         { Functions =
             body.Functions @ (body.FunctionTemplates |> List.map _.Function)
             |> List.choose (fun function' ->
@@ -124,8 +234,8 @@ module internal MirAdmission =
     /// The contract table of a body that passes SemanticGeneric admission: a host that
     /// publishes an interface without compiling the body reads its contracts through this,
     /// so it never publishes a contract that verification rejects (P6, P8).
-    let verifiedContracts (MirBody(builtins, authority, body) as generic: MirBody<SemanticGenericState>) =
-        verifyWithWork ignore SemanticGeneric builtins authority body
+    let verifiedContracts (MirBody(builtins, authority, body, facts, _) as generic: MirBody<SemanticGenericState>) =
+        verifyWithWork facts ignore SemanticGeneric builtins authority body
         |> Result.map (fun _ -> contracts generic)
 
     /// The contract table after P6's contract checks alone (re-derivation, SEM201, SEM356,
@@ -133,40 +243,82 @@ module internal MirAdmission =
     /// for a session's public view of a module whose bodies may still hold loan errors
     /// (explanation, API comparison): it publishes nothing, and a stated contract is shown
     /// as its source states it.
-    let checkedContracts (MirBody(builtins, authority, body) as generic: MirBody<SemanticGenericState>) =
+    let checkedContracts (MirBody(builtins, authority, body, _, _) as generic: MirBody<SemanticGenericState>) =
         verifyContracts builtins authority body
         |> Result.map (fun _ -> contracts generic)
 
     let instantiateWithWork
         checkWork
-        (MirBody(builtins, authority, body): MirBody<SemanticGenericState>)
+        (MirBody(builtins, authority, body, facts, _): MirBody<SemanticGenericState>)
         : Result<MirBody<InstantiatedState>, MirRejection> =
-        verifyWithWork checkWork SemanticGeneric builtins authority body
+        let genericReuse = borrowReuse SemanticGeneric facts
+        let genericFlow = flowReuse SemanticGeneric facts
+        let loweringCounts = facts.ReuseCounts
+
+        verifyWithReuse
+            facts.Structures
+            facts.SourceMetadata
+            (Some genericReuse)
+            genericFlow
+            checkWork
+            SemanticGeneric
+            builtins
+            authority
+            body
         |> Result.bind (fun _ ->
+            let genericFacts =
+                completedVerification SemanticGeneric genericReuse genericFlow facts
+
             MirTransforms.instantiateWithWork checkWork builtins body
             |> Result.mapError InvariantViolation
             |> Result.bind (fun instantiated ->
                 let authority = MirAuthority.afterInstantiation authority instantiated
+                let reuse = borrowReuse Instantiated genericFacts
+                let flow = flowReuse Instantiated genericFacts
 
-                verifyWithWork checkWork Instantiated builtins authority instantiated
-                |> Result.map (fun verified -> MirBody(builtins, authority, verified))))
+                verifyWithReuse
+                    facts.Structures
+                    facts.SourceMetadata
+                    (Some reuse)
+                    flow
+                    checkWork
+                    Instantiated
+                    builtins
+                    authority
+                    instantiated
+                |> Result.map (fun verified ->
+                    let facts = completedVerification Instantiated reuse flow genericFacts
+
+                    createBody (
+                        builtins,
+                        authority,
+                        verified,
+                        { facts with
+                            ReuseCounts =
+                                loweringCounts
+                                @ ((MirBorrow.borrowReuseCounts genericReuse @ flowCounts genericFlow)
+                                   |> List.map (fun (name, amount) -> "generic-" + name, amount))
+                                @ facts.ReuseCounts }
+                    ))))
 
     let instantiate body = instantiateWithWork ignore body
 
     let private prepareSpecializationWithWork
         checkWork
-        (MirBody(builtins, authority, body): MirBody<InstantiatedState>)
+        (MirBody(builtins, authority, body, facts, _): MirBody<InstantiatedState>)
         =
         checkWork ()
 
         MirTransforms.prepareSpecializationWithWork checkWork builtins body
         |> Result.mapError InvariantViolation
-        |> Result.map (fun (candidate, conflicts) -> builtins, authority, candidate, conflicts)
+        |> Result.map (fun (candidate, conflicts) -> builtins, authority, candidate, conflicts, facts)
 
     let specializeWithWork checkWork body : Result<MirBody<SpecializedState>, MirRejection> =
         prepareSpecializationWithWork checkWork body
-        |> Result.bind (fun (builtins, authority, specialized, conflicts) ->
+        |> Result.bind (fun (builtins, authority, specialized, conflicts, facts) ->
             let authority = MirAuthority.afterInstantiation authority specialized
+            let reuse = borrowReuse Specialized facts
+            let flow = flowReuse Specialized facts
 
             // A value live across a suspension is the source program's error; the async
             // planner's conflicts are the witnesses of that classification.
@@ -183,7 +335,11 @@ module internal MirAdmission =
                  MirAuthority.verifyEventEffectAuthority authority specialized
                  |> Result.mapError InvariantViolation)
             |> Result.bind (
-                MirVerification.verifyUncheckedWithWork
+                MirVerification.verifyUncheckedWithStructures
+                    facts.Structures
+                    facts.SourceMetadata
+                    (Some reuse)
+                    flow
                     checkWork
                     Specialized
                     builtins
@@ -199,13 +355,14 @@ module internal MirAdmission =
                     authority.SealedOwnedTypes
                     authority.ContractStates
             )
-            |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
+            |> Result.map (fun verified ->
+                createBody (builtins, authority, verified, completedVerification Specialized reuse flow facts)))
 
     let specialize body = specializeWithWork ignore body
 
     let primitiveWithWork
         checkWork
-        (MirBody(builtins, authority, body): MirBody<SpecializedState>)
+        (MirBody(builtins, authority, body, facts, _): MirBody<SpecializedState>)
         : Result<MirBody<PrimitiveState>, MirRejection> =
         checkWork ()
 
@@ -216,28 +373,71 @@ module internal MirAdmission =
                 { authority with
                     CleanupAuthority = MirAsync.cleanupAuthority primitive.Functions }
 
-            verifyWithWork checkWork Primitive builtins authority primitive
-            |> Result.map (fun verified -> MirBody(builtins, authority, verified)))
+            let reuse = borrowReuse Primitive facts
+            let flow = flowReuse Primitive facts
+
+            verifyWithReuse
+                facts.Structures
+                facts.SourceMetadata
+                (Some reuse)
+                flow
+                checkWork
+                Primitive
+                builtins
+                authority
+                primitive
+            |> Result.map (fun verified ->
+                createBody (builtins, authority, verified, completedVerification Primitive reuse flow facts)))
 
     let primitive body = primitiveWithWork ignore body
 
-    let codegenReadyWithWork checkWork (MirBody(builtins, authority, body): MirBody<PrimitiveState>) =
+    let codegenReadyWithWork checkWork (MirBody(builtins, authority, body, facts, _): MirBody<PrimitiveState>) =
         checkWork ()
         let ready = MirTransforms.codegenReadyWithWork checkWork body
 
-        verifyWithWork checkWork CodegenReady builtins authority ready
-        |> Result.map (fun verified -> VerifiedCodegenReady(MirBody(builtins, authority, verified)))
+        let reuse =
+            if facts.Completed.IsSome then
+                borrowReuse CodegenReady facts
+            else
+                MirBorrow.borrowReuse false facts.BorrowCertificates
+
+        let flow = flowReuse CodegenReady facts
+
+        verifyWithReuse
+            facts.Structures
+            facts.SourceMetadata
+            (Some reuse)
+            flow
+            checkWork
+            CodegenReady
+            builtins
+            authority
+            ready
+        |> Result.map (fun verified ->
+            let completed = completedVerification CodegenReady reuse flow facts
+
+            VerifiedCodegenReady(
+                createBody (
+                    builtins,
+                    authority,
+                    verified,
+                    { completed with
+                        BorrowCertificates = None }
+                )
+            ))
 
     let codegenReady body = codegenReadyWithWork ignore body
-    let value (VerifiedCodegenReady(MirBody(_, _, body))) = body
-    let builtins (VerifiedCodegenReady(MirBody(builtins, _, _))) = builtins
-    let nativeThreadTemplates (VerifiedCodegenReady(MirBody(_, authority, _))) = authority.NativeThreadTemplates
+    let value (VerifiedCodegenReady(MirBody(_, _, body, _, _))) = body
+    let builtins (VerifiedCodegenReady(MirBody(builtins, _, _, _, _))) = builtins
+    let nativeThreadTemplates (VerifiedCodegenReady(MirBody(_, authority, _, _, _))) = authority.NativeThreadTemplates
+    let reuseCounts (MirBody(_, _, _, facts, _)) = facts.ReuseCounts
+    let verifiedReuseCounts (VerifiedCodegenReady body) = reuseCounts body
+    let reuseFacts (MirBody(_, _, _, facts, _)) = facts.Completed
+    let verifiedReuseFacts (VerifiedCodegenReady body) = reuseFacts body
 
-    let fingerprint (MirBody(_, authority, body)) =
-        StructuralFingerprint.ofValue (authority, body)
+    let fingerprint (MirBody(_, _, _, _, digest)) = digest.Value
 
-    let verifiedFingerprint (VerifiedCodegenReady(MirBody(_, authority, body))) =
-        StructuralFingerprint.ofValue (authority, body)
+    let verifiedFingerprint (VerifiedCodegenReady body) = fingerprint body
 
     let private boundaryConflicts checkWork select builtins contractStates (body: UncheckedMir) =
         let constantFailures = ResizeArray<Diagnostic>()
@@ -285,23 +485,23 @@ module internal MirAdmission =
             functions
             aggregateProjectionStores
 
-    let borrowConflictsWithWork checkWork (MirBody(builtins, authority, body): MirBody<SemanticGenericState>) =
+    let borrowConflictsWithWork checkWork (MirBody(builtins, authority, body, _, _): MirBody<SemanticGenericState>) =
         boundaryConflicts checkWork _.Borrows builtins authority.ContractStates body
         |> List.map (BorrowDiagnostics.sourcedBorrowConflict body)
 
-    let borrowRelationExplanations (MirBody(_, _, body): MirBody<SemanticGenericState>) =
+    let borrowRelationExplanations (MirBody(_, _, body, _, _): MirBody<SemanticGenericState>) =
         BorrowDiagnostics.borrowRelationExplanations body
 
-    let suspensionConflictsWithWork checkWork (MirBody(_, _, source) as body) =
+    let suspensionConflictsWithWork checkWork (MirBody(_, _, source, _, _) as body) =
         instantiateWithWork checkWork body
         |> Result.bind (prepareSpecializationWithWork checkWork)
-        |> Result.map (fun (builtins, authority, prepared, crossingProblems) ->
+        |> Result.map (fun (builtins, authority, prepared, crossingProblems, _) ->
             ((crossingProblems |> List.map fst)
              @ boundaryConflicts checkWork _.Suspensions builtins authority.ContractStates prepared)
             |> List.distinct
             |> List.map (BorrowDiagnostics.sourcedSuspensionConflict source))
 
-    let locateSourceViolation (MirBody(_, _, generic): MirBody<SemanticGenericState>) violation =
+    let locateSourceViolation (MirBody(_, _, generic, _, _): MirBody<SemanticGenericState>) violation =
         BorrowDiagnostics.locate generic violation
 
     let tryAdmitUnchecked builtins body =
@@ -309,20 +509,40 @@ module internal MirAdmission =
         |> Result.mapError MirRejection.message
         |> Result.bind (fun _ -> Error "MIR064 unchecked CodegenReady admission requires verified authority")
 
-    let tryAdmitSemanticGenericUnchecked forge (MirBody(builtins, authority, body): MirBody<SemanticGenericState>) =
-        verifyWithWork ignore SemanticGeneric builtins authority (forge body)
+    let tryAdmitSemanticGenericUnchecked
+        forge
+        (MirBody(builtins, authority, body, _, _): MirBody<SemanticGenericState>)
+        =
+        verifyWithReuse
+            (MirFacts.functionStructures ())
+            (MirContracts.sourceMetadata ())
+            None
+            None
+            ignore
+            SemanticGeneric
+            builtins
+            authority
+            (forge body)
         |> Result.mapError MirRejection.message
         |> Result.map ignore
 
-    let tryAdmitInstantiatedUnchecked forge (MirBody(builtins, authority, body): MirBody<InstantiatedState>) =
-        verifyWithWork ignore Instantiated builtins authority (forge body)
+    let tryAdmitInstantiatedUnchecked forge (MirBody(builtins, authority, body, _, _): MirBody<InstantiatedState>) =
+        verifyWithReuse
+            (MirFacts.functionStructures ())
+            (MirContracts.sourceMetadata ())
+            None
+            None
+            ignore
+            Instantiated
+            builtins
+            authority
+            (forge body)
         |> Result.mapError MirRejection.message
         |> Result.map ignore
 
-    // The authenticated content is fingerprinted here, before the forge runs, rather than at
-    // admission: nothing else reads it, and a forge that mutates shared bytes in place is still
-    // compared against the content it received.
-    let tryAdmitCodegenReadyUnchecked forge (VerifiedCodegenReady(MirBody(builtins, authority, body))) =
+    // This raw body-only comparison is independent of the sealed authority/body digest.
+    // Hash before the forge runs so it is compared against the actual content it received.
+    let tryAdmitCodegenReadyUnchecked forge (VerifiedCodegenReady(MirBody(builtins, authority, body, _, _))) =
         let expectedFingerprint = bodyFingerprint body
         let forged = forge body
 

@@ -3,12 +3,12 @@
 // What it does:
 // Version-checks document updates and coordinates binding, verified IR, emission and explanations.
 // ConsumerBinding binds and lowers one package against prepared dependency imports; both this
-// session and the source-free host compile through it. A session built with a dependency-import
-// provider resolves imports through DependencyImports (MD6), and Candidate sessions for canonical
-// fixes keep that provider.
+// session and the source-free host compile through it. Every session resolves imports through
+// DependencyImports (MD6), and Candidate sessions for canonical fixes keep that provider.
 // Why and how:
 // Document mutation is locked; each session holds one immutable workspace snapshot and semantic
 // context while QueryExecutor owns caching, dependency tracking, cancellation and query limits.
+// CompilationDriver owns its admitted MIR phase queries, shared with physical package compilation.
 namespace Buk.Compiler
 
 open System.Threading
@@ -108,24 +108,46 @@ module internal ConsumerBinding =
         ImportedGenericHir.complete prepared program (Hir.lower program)
         |> Result.map _.Hir
 
+    /// Pairs imported templates with their resolved keys when publishing a consumer.
+    let projectionBound (imports: BindingImports) (bound: BoundModule) =
+        { bound with
+            TypeTemplates =
+                ((imports.TypeTemplates
+                  |> List.map (fun template ->
+                      { template with
+                          Definition =
+                              { template.Definition with
+                                  Exported = false } }))
+                 @ bound.TypeTemplates)
+                |> List.distinctBy _.Definition.TypeId
+            TypeApplications =
+                ((imports.TypeApplications |> List.filter _.Concrete) @ bound.TypeApplications)
+                |> List.distinctBy _.TypeId
+            FixedArrays = (imports.FixedArrays @ bound.FixedArrays) |> List.distinctBy _.TypeId
+            ImportedFunctions = bound.ImportedFunctions |> List.distinctBy _.FunctionId
+            ImportedFunctionTemplates = imports.FunctionTemplates |> List.map _.Function |> List.distinctBy _.FunctionId }
+
 // A session never follows document edits. The host captures a versioned snapshot and
 // constructs a session for that value; stage queries below share its context and executor.
 // `dependencyImports` prepares the package's dependency imports through the build's route
 // (PackageCompilation.consumerImports); a session given it binds and lowers through ConsumerBinding
-// with those imports, with or without dependencies. Without it a package binds with no import
-// resolution (QUERY-DRIVER-001 removes that route).
+// with those imports, with or without dependencies.
 type internal CompilerSession
     (
         snapshot: WorkspaceSnapshot,
         queries: QueryExecutor,
-        ?cancellation: CancellationToken,
-        ?dependencyImports: WorkspaceSnapshot -> Result<PreparedImportedDeclarations, CompilerFailure>
-    ) =
-    let cancellation = defaultArg cancellation CancellationToken.None
-
+        cancellation: CancellationToken,
+        dependencyImports:
+            QueryExecutor
+                -> WorkspaceSnapshot
+                -> Result<FfiBindgen.CapturedAuthorities * SourceFreeConsumerImports, CompilerFailure>,
+        ?previousMir: MirReuseFacts
+    ) as this =
     // Prepared once per session: the dependency closure is compiled and loaded only once.
+    // The provider owns separate work accounting; expose its actual preparation
+    // here so the enclosing BindModule time does not hide it as source binding.
     let preparedImports =
-        lazy (dependencyImports |> Option.map (fun prepare -> prepare snapshot))
+        lazy (queries.Measure("consumer-imports", fun () -> dependencyImports queries snapshot))
 
     let semantics = SemanticContext.create ()
     let builtins = SemanticContext.builtins semantics
@@ -147,6 +169,29 @@ type internal CompilerSession
         queries.Evaluate(QueryKey.create key, cancellation, compute, fingerprint)
         |> CompilerFailure.ofQueryResult
 
+    let lowerHir program =
+        preparedImports.Force()
+        |> Result.bind (fun (_, consumer) ->
+            ConsumerBinding.lowerHir consumer.Prepared program
+            |> Result.mapError (function
+                | ImportedCompletionDiagnostics diagnostics ->
+                    diagnostics
+                    |> List.map (Diagnostics.localize snapshot.Sources)
+                    |> Diagnostics.order
+                    |> UserDiagnostics
+                | ImportedCompletionInvalid problem -> InfrastructureFailure problem))
+
+    let compilation =
+        lazy
+            (CompilationDriver(
+                RetainedPhases(queries, cancellation, ":Main"),
+                builtins,
+                checkMirWork,
+                mirFailure,
+                (fun () -> this.Hir()),
+                ?previousMir = previousMir
+            ))
+
     member _.Snapshot = snapshot
     member _.Queries = queries
     member _.Cancellation = cancellation
@@ -154,9 +199,13 @@ type internal CompilerSession
     /// A session of another snapshot of this package (a candidate repair) that binds through the
     /// same route as this one, with its own query executor.
     member _.Candidate(candidate: WorkspaceSnapshot, candidateQueries: QueryExecutor) =
-        match dependencyImports with
-        | Some prepare -> CompilerSession(candidate, candidateQueries, cancellation, prepare)
-        | None -> CompilerSession(candidate, candidateQueries, cancellation)
+        let previous =
+            if compilation.IsValueCreated then
+                compilation.Value.ReuseFacts()
+            else
+                None
+
+        CompilerSession(candidate, candidateQueries, cancellation, dependencyImports, ?previousMir = previous)
 
     member _.BorrowDiagnostics(body) =
         query
@@ -212,10 +261,10 @@ type internal CompilerSession
                         queries.CheckWork(cancellation, "inference-work", queries.Limits.MaxInferenceWork)
 
                     // A package bound without authority it requested reports that gap instead.
-                    let explained bound =
+                    let explained authorities bound =
                         match bound with
                         | Error diagnostics ->
-                            Ok(Error(FfiBindgen.explainMissingAuthority snapshot snapshot diagnostics))
+                            Ok(Error(FfiBindgen.explainWithCaptured authorities snapshot diagnostics))
                         | Ok module' ->
                             TreatyVerifier.authenticateModule snapshot module'
                             |> Result.map (fst >> Ok)
@@ -225,31 +274,27 @@ type internal CompilerSession
                             )
 
                     match preparedImports.Force() with
-                    | None ->
-                        Binding.bindPackageModuleWithWork
-                            checkWork
-                            snapshot.Manifest.Name
-                            (FfiBindgen.authenticate snapshot)
-                            (FfiBindgen.authenticateTrusted snapshot)
-                            (FfiBindgen.authenticateCanonicalStd snapshot)
-                            semantics
-                            tree
-                        |> explained
-                    | Some(Ok prepared) ->
-                        ConsumerBinding.bind
-                            checkWork
-                            prepared
-                            snapshot.Manifest.Name
-                            (FfiBindgen.authenticate snapshot)
-                            (FfiBindgen.authenticateTrusted snapshot)
-                            (FfiBindgen.authenticateCanonicalStd snapshot)
-                            tree
-                        |> explained
+                    | Ok(authorities, consumer) ->
+                        let rawFfi, trusted, canonicalStd = FfiBindgen.authoritiesFor authorities snapshot
+
+                        queries.Measure(
+                            "source-binding",
+                            fun () ->
+                                ConsumerBinding.bind
+                                    checkWork
+                                    consumer.Prepared
+                                    snapshot.Manifest.Name
+                                    rawFfi
+                                    trusted
+                                    canonicalStd
+                                    tree
+                        )
+                        |> explained authorities
                     // Import resolution problems (SEM211, SEM212, ...) are this package's source
                     // diagnostics, reported exactly as a build reports them: no binding ran, so
                     // no missing authority explains them.
-                    | Some(Error(UserDiagnostics diagnostics)) -> Ok(Error diagnostics)
-                    | Some(Error failure) -> Error failure))
+                    | Error(UserDiagnostics diagnostics) -> Ok(Error diagnostics)
+                    | Error failure -> Error failure))
             (function
              | Ok program -> ContentHash.ofString ("ok|" + ContentHash.value (StructuralFingerprint.ofValue program))
              | Error diagnostics ->
@@ -319,25 +364,7 @@ type internal CompilerSession
                 |> Error)
 
     member this.HirBody() =
-        query
-            "HirBody:Main"
-            (fun () ->
-                this.Bind()
-                |> Result.bind (fun program ->
-                    match preparedImports.Force() with
-                    | None -> Ok(Hir.lower program)
-                    | Some prepared ->
-                        prepared
-                        |> Result.bind (fun prepared ->
-                            ConsumerBinding.lowerHir prepared program
-                            |> Result.mapError (function
-                                | ImportedCompletionDiagnostics diagnostics ->
-                                    diagnostics
-                                    |> List.map (Diagnostics.localize snapshot.Sources)
-                                    |> Diagnostics.order
-                                    |> UserDiagnostics
-                                | ImportedCompletionInvalid problem -> InfrastructureFailure problem))))
-            Hir.fingerprint
+        query "HirBody:Main" (fun () -> this.Bind() |> Result.bind lowerHir) Hir.fingerprint
 
     member this.Hir() =
         query
@@ -347,78 +374,41 @@ type internal CompilerSession
                 |> Result.bind (Hir.verify builtins >> Result.mapError InfrastructureFailure))
             (Hir.value >> Hir.fingerprint)
 
-    member this.MirGeneric() =
-        query "MirGeneric:Main" (fun () -> this.Hir() |> Result.map (Pipeline.lower builtins)) Pipeline.fingerprint
+    member _.MirGeneric() = compilation.Value.Generic()
+    member _.InstantiatedMir() = compilation.Value.Instantiated()
+    member _.SpecializedMir() = compilation.Value.Specialized()
+    member _.PrimitiveMir() = compilation.Value.Primitive()
+    member _.Mir() = compilation.Value.Mir()
 
-    // MIR admission classifies each rejection: a source violation becomes located user
-    // diagnostics and anything else a compiler invariant failure.
-    member this.InstantiatedMir() =
-        query
-            "InstantiateMir:Main"
-            (fun () ->
-                this.MirGeneric()
-                |> Result.bind (fun generic ->
-                    Pipeline.instantiateWithWork checkMirWork generic
-                    |> Result.mapError (mirFailure generic)))
-            Pipeline.fingerprint
-
-    member this.SpecializedMir() =
-        query
-            "SpecializeMir:Main"
-            (fun () ->
-                this.MirGeneric()
-                |> Result.bind (fun generic ->
-                    this.InstantiatedMir()
-                    |> Result.bind (Pipeline.specializeWithWork checkMirWork >> Result.mapError (mirFailure generic))))
-            Pipeline.fingerprint
-
-    member this.PrimitiveMir() =
-        query
-            "PrimitiveMir:Main"
-            (fun () ->
-                this.MirGeneric()
-                |> Result.bind (fun generic ->
-                    this.SpecializedMir()
-                    |> Result.bind (Pipeline.primitiveWithWork checkMirWork >> Result.mapError (mirFailure generic))))
-            Pipeline.fingerprint
-
-    member this.Mir() =
-        query
-            "CodegenReadyMir:Main"
-            (fun () ->
-                this.MirGeneric()
-                |> Result.bind (fun generic ->
-                    this.PrimitiveMir()
-                    |> Result.bind (
-                        Pipeline.codegenReadyWithWork checkMirWork
-                        >> Result.mapError (mirFailure generic)
-                    )))
-            Pipeline.verifiedFingerprint
-
-    member this.CodegenUnit() =
+    member this.VerifiedCodegenUnit() =
         query
             "CodegenUnit:Main"
             (fun () ->
                 this.Mir()
                 |> Result.bind (
-                    Abi.planForLoaderProfile
+                    Abi.planVerifiedForLoaderProfile
                         snapshot.Profile
                         snapshot.Target
                         (ToolchainObservation.create snapshot.ToolchainIdentity)
                     >> Result.mapError InfrastructureFailure
                 ))
-            (fun unit ->
+            (fun verified ->
+                let unit = Abi.value verified
+
                 ContentHash.ofString (
                     ContentHash.value (Pipeline.verifiedFingerprint unit.Mir)
                     + CodegenPolicy.identity unit.Policy
                 ))
 
+    member this.CodegenUnit() =
+        this.VerifiedCodegenUnit() |> Result.map Abi.value
+
     member this.ObjectFile() =
         query
             "ObjectFile:Main"
             (fun () ->
-                this.CodegenUnit()
-                |> Result.bind (Backend.emitObject >> Result.mapError InfrastructureFailure))
+                this.VerifiedCodegenUnit()
+                |> Result.bind (Backend.emitVerifiedObject >> Result.mapError InfrastructureFailure))
             (fun artifact -> ContentHash.ofBytes artifact.ObjectBytes)
 
     member this.PublicProjection() =
@@ -427,29 +417,38 @@ type internal CompilerSession
             (fun () ->
                 this.BindModule()
                 |> Result.bind (fun bound ->
-                    Hir.lower { Module = bound; Main = None }
-                    |> Hir.verifyLibrary builtins
-                    |> Result.mapError InfrastructureFailure
-                    |> Result.bind (fun hir ->
-                        let generic = Pipeline.lower builtins hir
+                    preparedImports.Force()
+                    |> Result.bind (fun (_, consumer) ->
+                        lowerHir { Module = bound; Main = None }
+                        |> Result.bind (Hir.verifyLibrary builtins >> Result.mapError InfrastructureFailure)
+                        |> Result.bind (fun hir ->
+                            let generic = Pipeline.lower builtins hir
 
-                        Pipeline.checkedContracts generic
-                        |> Result.mapError (mirFailure generic)
-                        |> Result.bind (fun contracts ->
-                            StableKey.create snapshot.Manifest.Name
-                            |> Result.mapError InfrastructureFailure
-                            |> Result.bind (fun package ->
-                                Projection.projectModule
-                                    package
-                                    ProjectionCohort.current
-                                    builtins
-                                    bound
-                                    hir
-                                    contracts
-                                    []
-                                    None
-                                    None
-                                |> Result.mapError (fun problem -> InfrastructureFailure $"{problem}"))))))
+                            Pipeline.checkedContracts generic
+                            |> Result.mapError (mirFailure generic)
+                            |> Result.bind (fun contracts ->
+                                StableKey.create snapshot.Manifest.Name
+                                |> Result.mapError InfrastructureFailure
+                                |> Result.bind (fun package ->
+                                    Projection.projectModuleWithClosure
+                                        consumer.Compilation.Contracts
+                                        consumer.Compilation.Generics
+                                        consumer.Compilation.Relations
+                                        (consumer.Compilation.TypeApplications
+                                         @ consumer.ProjectionTypeApplications
+                                         |> List.distinctBy _.TypeKey)
+                                        package
+                                        ProjectionCohort.current
+                                        builtins
+                                        (ConsumerBinding.projectionBound
+                                            (ImportedGenericHir.imports consumer.Prepared)
+                                            bound)
+                                        hir
+                                        contracts
+                                        []
+                                        None
+                                        None
+                                    |> Result.mapError (fun problem -> InfrastructureFailure $"{problem}")))))))
             Projection.inputPublicContract
 
     // Public projection supplies normalized contracts; optional MIR witnesses supplement

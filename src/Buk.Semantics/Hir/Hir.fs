@@ -45,7 +45,7 @@ module Hir =
             | HirInt32Constant number -> $"const.i32 {number}"
             | HirInt64Constant number -> $"const.i64 {number}"
             | HirUnsignedConstant number -> $"const.u {number}"
-            | HirStringConstant bytes -> $"const.string {System.Convert.ToHexString bytes}"
+            | HirStringConstant bytes -> $"const.string {System.Convert.ToHexString(bytes.AsSpan())}"
             | HirBooleanConstant boolean -> $"const.bool {boolean.ToString().ToLowerInvariant()}"
             | HirUnitConstant -> "const.unit"
             | HirScratchAllocator(local, capacity) ->

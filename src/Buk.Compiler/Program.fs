@@ -300,9 +300,30 @@ module Program =
                     Service.measureNativeWithOptimization profile manifest buildOut output)
             | None -> measureNative manifest (fun buildOut -> Service.measureNative manifest buildOut output)
         | [ "measure"; "session" ], [ manifest ] ->
-            match Service.measureSession manifest (required CommandLine.Flag.Out) with
-            | Ok() -> 0
-            | Error failure -> failFor (Some manifest) failure
+            let requests = CommandLine.hasSwitch CommandLine.Flag.Requests invocation
+
+            match option CommandLine.Flag.EditMember, option CommandLine.Flag.EditSource with
+            | None, None ->
+                let measure =
+                    if requests then
+                        Service.measureSessionRequests
+                    else
+                        Service.measureSession
+
+                match measure manifest (required CommandLine.Flag.Out) with
+                | Ok() -> 0
+                | Error failure -> failFor (Some manifest) failure
+            | Some memberPath, Some replacementPath when requests ->
+                match
+                    Service.measureSessionEditRequests
+                        memberPath
+                        replacementPath
+                        manifest
+                        (required CommandLine.Flag.Out)
+                with
+                | Ok() -> 0
+                | Error failure -> failFor (Some manifest) failure
+            | _ -> usageError format "session edits require --requests, --edit-member and --edit-source together"
         | [ "resolve" ], [ manifest ] ->
             match CommandLine.hasSwitch CommandLine.Flag.Locked invocation, option CommandLine.Flag.Profile with
             | false, Some profile -> Service.resolvePackagesWithOptimization profile manifest

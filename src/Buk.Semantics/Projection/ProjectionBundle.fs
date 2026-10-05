@@ -74,6 +74,8 @@ type AdmittedBundle =
           FixedArrays: FixedArrayContract list
           Conformances: ConformanceContract list
           ConformanceIndex: ConformanceIndexEntry list
+          PublicComparisons: ProjectionIndexVerify.PublicConformanceComparisons
+          PublicCapsuleFacts: Lazy<ProjectionGenericVerify.PublicCapsuleFacts>
           AdmissionSections: string list }
 
 // One consumer's handle on an admission. Loaded is this consumer's own record of the sections
@@ -268,6 +270,7 @@ module internal ProjectionBundle =
                      |> Set.ofList)
                  |> Result.bind (fun applications ->
                      verifySemanticIndex
+                         None
                          input.Package
                          (fun hash ->
                              input.Relations
@@ -828,7 +831,16 @@ module internal ProjectionBundle =
                                                     (loadSection parsed "opaque-representations"
                                                      |> Result.bind decodeDeclarations)
                                                     |> Result.bind (fun representations ->
+                                                        let semantic =
+                                                            semanticDeclarations declarations representations
+
+                                                        let comparisons =
+                                                            createPublicConformanceComparisons
+                                                                typeApplications
+                                                                conformances
+
                                                         verifySemanticIndex
+                                                            (Some comparisons)
                                                             parsed.Manifest.Package
                                                             (fun hash ->
                                                                 let name =
@@ -860,11 +872,12 @@ module internal ProjectionBundle =
                                                                     $"generics/{ContentHash.value hash}")
                                                             Set.empty
                                                             applications
-                                                            (semanticDeclarations declarations representations)
+                                                            semantic
                                                             typeApplications
                                                             fixedArrays
-                                                            conformances))))
-                                    |> Result.bind (fun () ->
+                                                            conformances
+                                                        |> Result.map (fun () -> comparisons, semantic)))))
+                                    |> Result.bind (fun (comparisons, semantic) ->
                                         let relationReferences =
                                             ProjectionCompanions.declarationRelationHashes declarations
                                             @ (conformances
@@ -957,12 +970,22 @@ module internal ProjectionBundle =
                                                               FixedArrays = fixedArrays
                                                               Conformances = conformances
                                                               ConformanceIndex = conformanceIndex
+                                                              PublicComparisons = comparisons
+                                                              PublicCapsuleFacts =
+                                                                lazy
+                                                                    (ProjectionGenericVerify.publicCapsuleFacts
+                                                                        semantic
+                                                                        typeApplications
+                                                                        fixedArrays
+                                                                        conformances)
                                                               AdmissionSections =
                                                                 parsed.Loaded |> Seq.sort |> Seq.toList }
                                                           Loaded = parsed.Loaded })))))))
 
     /// The immutable admission behind a consumer handle.
     let admission (verified: VerifiedBundle) = verified.Admitted
+
+    let admittedImageLength (admitted: AdmittedBundle) = int64 admitted.Directory.Image.Length
 
     /// A new consumer handle on an admission. Its observation set starts from the sections
     /// verification observed and records only this consumer's later reads.
@@ -1011,6 +1034,41 @@ module internal ProjectionBundle =
 
     let publicContract (verified: VerifiedBundle) =
         verified.Admitted.Manifest.PublicContract
+
+    // A physical receipt may replace preparation only for these exact admitted contents.
+    // Re-signing changes neither meaning nor payload; all other manifest fields, expected
+    // section hashes and actual bytes participate. Hashing observes no lazy section and
+    // verifies none: a dormant malformed section keeps its ordinary demand-time behavior.
+    let physicalContentIdentity (cancellation: Threading.CancellationToken) (verified: VerifiedBundle) =
+        cancellation.ThrowIfCancellationRequested()
+        let admitted = verified.Admitted
+
+        let manifest =
+            { admitted.Manifest with
+                Authority = ContentHash.ofString ""
+                Signature = "" }
+
+        use hash = IncrementalHash.CreateHash HashAlgorithmName.SHA256
+        hash.AppendData(utf8.GetBytes "buk.bki-physical-content.v1\n")
+        hash.AppendData(utf8.GetBytes(ContentHash.value (StructuralFingerprint.ofValue manifest)))
+
+        for KeyValue(name, entry) in admitted.Directory.Entries do
+            if name <> "manifest" then
+                cancellation.ThrowIfCancellationRequested()
+                hash.AppendData(utf8.GetBytes $"{name.Length}:{name}:{entry.Length}:{ContentHash.value entry.Hash}\n")
+                let mutable offset = int entry.Offset
+                let finish = offset + entry.Length
+
+                while offset < finish do
+                    cancellation.ThrowIfCancellationRequested()
+                    let count = min 65536 (finish - offset)
+                    hash.AppendData(admitted.Directory.Image, offset, count)
+                    offset <- offset + count
+
+        cancellation.ThrowIfCancellationRequested()
+
+        ContentHash.tryParse (Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant())
+        |> Option.get
 
     let package (verified: VerifiedBundle) = verified.Admitted.Manifest.Package
 
@@ -1069,13 +1127,11 @@ module internal ProjectionBundle =
 
         loadGenericSection load hash
         |> Result.bind (
-            ProjectionGenericVerify.verifyCapsule
+            ProjectionGenericVerify.verifyCapsuleIndexed
+                (Some admitted.PublicComparisons)
+                admitted.PublicCapsuleFacts.Value
                 admitted.Manifest.Package
                 admitted.Manifest.Cohort
-                (semanticDeclarations admitted.Declarations admitted.OpaqueRepresentations)
-                admitted.TypeApplications
-                admitted.FixedArrays
-                admitted.Conformances
                 (fun generic -> admitted.Directory.Entries.ContainsKey $"generics/{ContentHash.value generic}")
                 (loadRelationWith load)
                 hash
@@ -1085,24 +1141,34 @@ module internal ProjectionBundle =
     // Capsule verification outcomes of one admission, keyed by exactly the inputs that are not
     // admission fields: the capsule hash and the consumer's expected cohort. Each outcome keeps
     // the sections verification observed, which every consumer's own set receives on each load.
-    // The table lives and dies with its admission object; racing first loads compute the same
+    // Only actual generic-section keys under the admitted cohort are retained: arbitrary missing
+    // hashes or wrong cohort strings must not grow a long-lived admission's table. Both success
+    // and failure of actual sections are deterministic. Racing first loads compute the same
     // outcome, and a thrown verification is never recorded.
     let private capsuleVerifications =
         ConditionalWeakTable<AdmittedBundle, CapsuleOutcomes>()
 
     let loadGeneric (hash: ContentHash) (expectedCohort: string) (verified: VerifiedBundle) =
-        let outcomes =
-            capsuleVerifications.GetValue(verified.Admitted, fun _ -> CapsuleOutcomes())
-
-        let key = struct (hash, expectedCohort)
+        let verify () =
+            let observed = HashSet<string>(StringComparer.Ordinal)
+            let result = verifyAdmittedCapsule verified.Admitted observed hash expectedCohort
+            result, Seq.toArray observed
 
         let result, observed =
-            match outcomes.TryGetValue key with
-            | true, outcome -> outcome
-            | _ ->
-                let observed = HashSet<string>(StringComparer.Ordinal)
-                let result = verifyAdmittedCapsule verified.Admitted observed hash expectedCohort
-                outcomes.GetOrAdd(key, (result, Seq.toArray observed))
+            if
+                expectedCohort = verified.Admitted.Manifest.Cohort
+                && verified.Admitted.Directory.Entries.ContainsKey $"generics/{ContentHash.value hash}"
+            then
+                let outcomes =
+                    capsuleVerifications.GetValue(verified.Admitted, fun _ -> CapsuleOutcomes())
+
+                let key = struct (hash, expectedCohort)
+
+                match outcomes.TryGetValue key with
+                | true, outcome -> outcome
+                | _ -> outcomes.GetOrAdd(key, verify ())
+            else
+                verify ()
 
         for name in observed do
             verified.Loaded.Add name |> ignore

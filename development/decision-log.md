@@ -626,6 +626,12 @@ evidence, compiler implementation or active lane ownership.
 | PC4 | **Aggregate sessions do not use the store.** The numeric-policy session charges imported bytes per admission identity, and that identity includes the producing process's trust key, so a replayed stored trace would name identities the replaying session never admits. Such sessions keep the in-process memo only; ordinary builds, whose traces carry no distinct charges, use the store. | decided under the owner's delegation (2026-09-26); owner notified | [COMPILER-CACHE-001](../roadmap/slices/COMPILER-CACHE-001.md) |
 | PC5 | **Compiler build identity across processes.** The library key's compiler field adds the content hash of the host's dependency manifests (`bukc.deps.json`, which pins the LLVM and LLVMSharp packages) to the compiler assemblies' module version ids. When they are unavailable, the field is unique to the process, so nothing it keys is reused. The key schema moves to `buk.library-memo.v2`. | decided under the owner's delegation (2026-09-26); owner notified | [COMPILER-CACHE-001](../roadmap/slices/COMPILER-CACHE-001.md) |
 
+## 2026-10-04 COMPILE-SCALE-002 implementation decisions
+
+| ID | Decision | Status | Implementation slice |
+| --- | --- | --- | --- |
+| CP1 | **Exact physical executable reuse extends PC1–PC5.** Use the existing memo/store owner with authenticated tagged library/executable receipts in `package-v2`, without reading the old `library-v1` format. An executable receipt binds complete compiler/source/dependency/target/profile/toolchain/grant/work-limit and CodegenIdentity inputs to object bytes, raw/final LLVM and ordered request work. Current dependency admission, consumer import preparation and authority brackets precede physical reuse; fresh link verification and linking follow it. Semantic inspections take the ordinary compiler route over captured immutable inputs with fresh accounting. Only enabled CLI stores admit executable reuse; in-process and aggregate hosts keep their previous policy. `BUK_LLVM_VERIFY_EACH=1` bypasses both cache tiers. Preserve the existing 16 MiB library, 256 MiB object and 4 MiB trace bounds; bound executable receipts at 128 MiB after exact UTF-8 preflight (the measured 50k raw/final texts total 81 MB). This is compiler product reuse under the owner's measured-throughput authorization, with no new language semantics or distribution trust. | decided within owner-authorized compiler architecture work (2026-10-04); qualification tracked in slice | [COMPILE-SCALE-002](../roadmap/slices/COMPILE-SCALE-002.md) |
+
 ## 2026-09-26 WARM-BUILD-001 compiler hot-path decisions
 
 | ID | Decision | Status | Implementation slice |
@@ -761,3 +767,9 @@ pass by address under a live exclusive loan) is confirmed sound by the
 re-review; keep M2/M6 as ruled. PP-16 is withdrawn by BA12 and PP-15 by BA10.
 CS-18 (two type-parameter sets) is a code-structure item with no semantic
 choice: fix-round G8.
+
+## Compiler throughput artifact contract
+
+| ID | Decision | Status | Source |
+| --- | --- | --- | --- |
+| CS-NATIVE1 | **Stable native partitions for private-edit reuse.** Recommend one admitted Codegen emission plan with a bounded stable set of body partitions and one support owner, feeding the existing ordered multi-object LinkPlan. Preserve projection-owned public symbols, package-local literal interning, complete physical keys, all authenticated object bytes and the original total cleanup-emission work boundary. Fresh and incremental builds use the same plan and must emit identical partition/executable bytes. Partitioned output changes historical single-object bytes and native inlining scope: replace historical object/executable equality for this change only with deterministic fresh/incremental output, unchanged public BKI contracts and diagnostics, and runtime evidence. Existing historical comparisons remain enforced until approved. Stable application provenance, support ownership and ordered artifact receipt replacement are required implementation work, not completed features. | proposed (2026-10-04); explicit owner choice requested in the active throughput session; public artifact contract waits for owner ratification | [COMPILE-SCALE-002](../roadmap/slices/COMPILE-SCALE-002.md); [LLVM](../compiler/llvm-backend.md); [incremental compilation](../compiler/incremental-compilation.md) |

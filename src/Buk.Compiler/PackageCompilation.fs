@@ -517,7 +517,8 @@ module internal PackageCompilation =
         |> Result.mapError (sprintf "%A" >> InfrastructureFailure)
         |> Result.bind (verifiedImageBytes work trust package cohort)
 
-    let compileLeafLibrary work root signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
+    let compileLeafLibrary work authorities signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) =
+        let raw, trusted, canonical = FfiBindgen.authoritiesFor authorities snapshot
         let context = SemanticContext.create ()
         let builtins = SemanticContext.builtins context
 
@@ -533,9 +534,9 @@ module internal PackageCompilation =
                     |> Binding.bindPackageModuleWithWork
                         (checkInferenceWork work)
                         snapshot.Manifest.Name
-                        (FfiBindgen.authenticateIn root snapshot)
-                        (FfiBindgen.authenticateTrustedIn root snapshot)
-                        (FfiBindgen.authenticateCanonicalStdIn root snapshot)
+                        raw
+                        trusted
+                        canonical
                         context
                     |> Result.mapError (Diagnostics.order >> UserDiagnostics)
             )
@@ -553,30 +554,35 @@ module internal PackageCompilation =
                     work.Queries.Measure(
                         "leaf-mir",
                         fun () ->
-                            let generic = Pipeline.lower builtins hir
+                            let driver =
+                                CompilationDriver(
+                                    PhysicalPhases(work.Queries, "leaf-"),
+                                    builtins,
+                                    checkMirWork work,
+                                    (fun generic ->
+                                        MirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) generic
+                                        >> CompilerFailure.localize snapshot.Sources),
+                                    fun () -> Ok hir
+                                )
 
-                            Pipeline.instantiateWithWork (checkMirWork work) generic
-                            |> Result.bind (Pipeline.specializeWithWork (checkMirWork work))
-                            |> Result.bind (Pipeline.primitiveWithWork (checkMirWork work))
-                            |> Result.bind (Pipeline.codegenReadyWithWork (checkMirWork work))
-                            |> Result.map (fun mir -> Pipeline.contracts generic, mir)
-                            |> Result.mapError (
-                                MirSourceDiagnostics.failure (PackageSources.text snapshot.Sources) generic
-                                >> CompilerFailure.localize snapshot.Sources
-                            )
+                            driver.Generic()
+                            |> Result.bind (fun generic ->
+                                driver.Mir() |> Result.map (fun mir -> Pipeline.contracts generic, mir))
                     )
                     |> Result.bind (fun (contracts, mir) ->
                         work.Queries.Measure(
                             "leaf-abi-plan",
                             fun () ->
-                                Abi.planForLoaderProfile
+                                Abi.planVerifiedForLoaderProfile
                                     snapshot.Profile
                                     snapshot.Target
                                     (ToolchainObservation.create snapshot.ToolchainIdentity)
                                     mir
                         )
                         |> Result.mapError InfrastructureFailure
-                        |> Result.bind (fun unit ->
+                        |> Result.bind (fun verified ->
+                            let unit = Abi.value verified
+
                             work.Queries.Measure(
                                 "preliminary-projection",
                                 fun () ->
@@ -600,11 +606,11 @@ module internal PackageCompilation =
                                 work.Queries.Measure(
                                     "llvm-emit",
                                     fun () ->
-                                        Backend.emitLibraryObjectWithAsyncAbiAnchors
+                                        Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors
                                             symbols
                                             (Projection.asyncAbiAnchor package unit.Runtime.AsyncAbiDigest)
                                             []
-                                            unit
+                                            verified
                                         |> Result.mapError InfrastructureFailure
                                 )
                                 |> Result.bind (fun artifact ->
@@ -684,7 +690,7 @@ module internal PackageCompilation =
     /// declarations the package's imports select from it (DependencyImports), and the names those
     /// imports bind per member module. Transitive dependencies are loaded for the capsules they
     /// own and serve no import path.
-    let sourceFreeImports work (root: WorkspaceSnapshot) (snapshot: WorkspaceSnapshot) dependencies =
+    let sourceFreeImports work authorities (snapshot: WorkspaceSnapshot) dependencies =
         let canonicalTypeKeys (dependency: WorkspaceSnapshot) =
             let pending = Stack<WorkspaceSnapshot>()
             let visited = HashSet<string>(StringComparer.Ordinal)
@@ -695,7 +701,7 @@ module internal PackageCompilation =
                 let current = pending.Pop()
 
                 if visited.Add(ContentHash.value current.Identity) then
-                    FfiBindgen.authenticateCanonicalStdIn root current
+                    FfiBindgen.capturedCanonical authorities current
                     |> Option.bind (Ffi.canonicalSemantics current.Manifest.Name)
                     |> Option.iter (fun semantics ->
                         keys <-
@@ -738,7 +744,10 @@ module internal PackageCompilation =
                      DependencyImports.compilerKnownKeys (fun identity ->
                          contracts
                          |> List.map (fun contract -> contract.Name, contract.DeclarationKey)
-                         |> FfiBindgen.authenticateBuiltinProtocolIn root library identity)
+                         |> FfiBindgen.authenticateBuiltinProtocol
+                             (FfiBindgen.capturedCanonical authorities library)
+                             library
+                             identity)
                    Unexported = unexportedMember library libraryTree }
                 : DependencyImports.Dependency))
 
@@ -820,21 +829,35 @@ module internal PackageCompilation =
                         : RuntimePayload))) }
         )
 
-    let compileDependentLibrary work root signer trust cohort outputRoot (snapshot: WorkspaceSnapshot) dependencies =
+    let compileDependentLibrary
+        wireMemo
+        work
+        root
+        authorities
+        signer
+        trust
+        cohort
+        outputRoot
+        (snapshot: WorkspaceSnapshot)
+        dependencies
+        =
+        let raw, trusted, canonical = FfiBindgen.authoritiesFor authorities snapshot
+
         StableKey.create snapshot.Manifest.Name
         |> Result.mapError InfrastructureFailure
         |> Result.bind (fun package ->
-            sourceFreeImports work root snapshot dependencies
+            sourceFreeImports work authorities snapshot dependencies
             |> Result.bind (fun imports ->
                 work.Queries.Measure(
                     "source-free-compile",
                     fun () ->
                         compileSourceFreeModules
+                            wireMemo
                             work
                             snapshot.Manifest.Name
-                            (FfiBindgen.authenticateIn root snapshot)
-                            (FfiBindgen.authenticateTrustedIn root snapshot)
-                            (FfiBindgen.authenticateCanonicalStdIn root snapshot)
+                            raw
+                            trusted
+                            canonical
                             root.Profile
                             (ToolchainObservation.create root.ToolchainIdentity)
                             false
@@ -935,6 +958,11 @@ module internal PackageCompilation =
           Key: LibraryCompilationMemo.LibraryKey }
 
     let libraryCompiler memo work (root: WorkspaceSnapshot) staging =
+        LibraryCompilationMemo.attachAdmissions memo work
+
+        let authorities =
+            FfiBindgen.captureAuthorities work.Cancellation work.Queries.Limits root
+
         let cohort = projectionCohort
 
         let signer, trust = localProjectionSigner, localProjectionTrust
@@ -1005,9 +1033,9 @@ module internal PackageCompilation =
 
             load (SemanticContext.create ()) [] dependencies
 
-        // The compiler rereads grant and receipt files while binding. Their content identities
-        // bracket key derivation and compilation, so a retained library was compiled under the
-        // grant scope its key records; a concurrent authority change fails closed instead.
+        // Key derivation, binding and import authority share one captured image graph.
+        // Reread identities after producing or serving a product; a changed observation
+        // fails closed before publication or materialization.
         let authorityInputs () =
             FfiBindgen.authorityInputs work.Cancellation work.Queries.Limits root
 
@@ -1015,7 +1043,7 @@ module internal PackageCompilation =
         // The memo either replays a retained compilation or runs the ordinary leaf/dependent
         // compiler once; either way this build writes its own staged copies, and consumers
         // admit them through loadDependencyClosure.
-        let rec compileDependency (snapshot: WorkspaceSnapshot) =
+        let rec compileDependency authorities (snapshot: WorkspaceSnapshot) =
             work.Cancellation.ThrowIfCancellationRequested()
 
             match compiled.TryGetValue snapshot.ManifestPath with
@@ -1026,15 +1054,15 @@ module internal PackageCompilation =
                     (fun state (alias, dependency) ->
                         state
                         |> Result.bind (fun keys ->
-                            compileDependency dependency
+                            compileDependency authorities dependency
                             |> Result.map (fun library -> (alias, library.Key) :: keys)))
                     (Ok [])
-                |> Result.bind (fun keys -> authorityInputs () |> Result.map (fun authority -> keys, authority))
+                |> Result.bind (fun keys -> Ok(keys, FfiBindgen.capturedInputs authorities))
                 |> Result.bind (fun (keys, authority) ->
                     let key =
                         work.Queries.Measure(
                             "library-cache-key",
-                            fun () -> LibraryCompilationMemo.key root work snapshot (List.rev keys)
+                            fun () -> LibraryCompilationMemo.key root work snapshot authorities (List.rev keys)
                         )
 
                     // This library's file ids index its own entry source, not the request
@@ -1046,7 +1074,7 @@ module internal PackageCompilation =
                         | UserDiagnostics diagnostics ->
                             PackageDiagnostics(
                                 Diagnostics.packageSources snapshot.Sources,
-                                FfiBindgen.explainMissingAuthority root snapshot diagnostics
+                                FfiBindgen.explainWithCaptured authorities snapshot diagnostics
                             )
                             |> CompilerFailure.localize snapshot.Sources
                         | failure -> failure
@@ -1054,10 +1082,21 @@ module internal PackageCompilation =
                     let compileLibrary () =
                         let product =
                             match snapshot.Dependencies with
-                            | [] -> compileLeafLibrary work root signer trust cohort staging snapshot
+                            | [] -> compileLeafLibrary work authorities signer trust cohort staging snapshot
                             | dependencies ->
                                 loadDependencyClosure dependencies
-                                |> Result.bind (compileDependentLibrary work root signer trust cohort staging snapshot)
+                                |> Result.bind (
+                                    compileDependentLibrary
+                                        (LibraryCompilationMemo.wireMemo memo)
+                                        work
+                                        root
+                                        authorities
+                                        signer
+                                        trust
+                                        cohort
+                                        staging
+                                        snapshot
+                                )
 
                         product |> Result.mapError attribute
 
@@ -1087,6 +1126,8 @@ module internal PackageCompilation =
                         key
                         admitStored
                         (authorityBracketed authorityInputs authority compileLibrary)
+                    |> Result.bind (fun artifact ->
+                        authorityBracketed authorityInputs authority (fun () -> Ok artifact) ())
                     |> Result.map (fun artifact ->
                         let bundlePath, objectPath = libraryPaths staging snapshot
                         LibraryCompilationMemo.materialize artifact bundlePath objectPath
@@ -1100,14 +1141,16 @@ module internal PackageCompilation =
                         library))
 
         let compile (snapshot: WorkspaceSnapshot) =
-            work.Queries.Evaluate(
-                QueryKey.create
-                    $"LibraryCompilation:{root.ManifestPath}:{ContentHash.value root.Identity}:{snapshot.ManifestPath}",
-                work.Cancellation,
-                (fun () -> compileDependency snapshot),
-                (fun _ -> snapshot.Identity)
-            )
-            |> CompilerFailure.ofQueryResult
+            authorities
+            |> Result.bind (fun authorities ->
+                work.Queries.Evaluate(
+                    QueryKey.create
+                        $"LibraryCompilation:{root.ManifestPath}:{ContentHash.value root.Identity}:{snapshot.ManifestPath}",
+                    work.Cancellation,
+                    (fun () -> compileDependency authorities snapshot),
+                    (fun _ -> snapshot.Identity)
+                )
+                |> CompilerFailure.ofQueryResult)
 
         let load dependencies =
             work.Queries.Evaluate(
@@ -1118,13 +1161,13 @@ module internal PackageCompilation =
             )
             |> CompilerFailure.ofQueryResult
 
-        compiled, load, compile
+        compiled, load, compile, authorities
 
     /// Prepares a package's dependency imports through the build's own route: its dependency
     /// libraries compile (or replay from `libraries`), load with their closure, the package's
     /// imports select their declarations, and the result is prepared for binding. A session given
     /// this provider (the semantic services) binds exactly as a build does.
-    let consumerImports libraries cancellation limits (snapshot: WorkspaceSnapshot) =
+    let consumerImports libraries cancellation limits (queries: QueryExecutor) (snapshot: WorkspaceSnapshot) =
         let work = compilationWork cancellation limits
 
         let staging =
@@ -1133,35 +1176,76 @@ module internal PackageCompilation =
         Directory.CreateDirectory staging |> ignore
 
         try
-            let _, loadDependencyClosure, compileDependency =
-                libraryCompiler libraries work snapshot staging
+            let _, loadDependencyClosure, compileDependency, authorities =
+                queries.Measure("import-library-environment", fun () -> libraryCompiler libraries work snapshot staging)
 
-            snapshot.Dependencies
-            |> List.fold
-                (fun state (_, dependency) ->
-                    state
-                    |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
-                (Ok())
-            |> Result.bind (fun () -> loadDependencyClosure snapshot.Dependencies)
-            |> Result.bind (sourceFreeImports work snapshot snapshot)
-            |> Result.bind (fun imports ->
-                prepareConsumerImports snapshot.Target imports
-                |> Result.map _.Prepared
-                |> Result.mapError sourceFreeFailure)
+            queries.Measure(
+                "import-dependencies",
+                fun () ->
+                    snapshot.Dependencies
+                    |> List.fold
+                        (fun state (_, dependency) ->
+                            state
+                            |> Result.bind (fun () -> compileDependency dependency |> Result.map ignore))
+                        (Ok())
+            )
+            |> Result.bind (fun () ->
+                queries.Measure("import-load-closure", fun () -> loadDependencyClosure snapshot.Dependencies))
+            |> Result.bind (fun dependencies ->
+                authorities
+                |> Result.bind (fun authorities ->
+                    queries.Measure(
+                        "import-selection",
+                        fun () -> sourceFreeImports work authorities snapshot dependencies
+                    )
+                    |> Result.bind (fun imports ->
+                        prepareConsumerImports
+                            (LibraryCompilationMemo.wireMemo libraries)
+                            queries
+                            snapshot.Target
+                            imports
+                        |> Result.map (fun prepared -> authorities, prepared)
+                        |> Result.mapError sourceFreeFailure)))
         finally
             try
                 Directory.Delete(staging, true)
             with _ ->
                 ()
 
-    /// The session of `resolved` binding its imports through consumerImports: the semantic
-    /// services resolve every import path and name exactly as a build does, with or without
-    /// dependencies.
-    let withDependencyImports libraries ((session: CompilerSession), linker) =
-        CompilerSession(
-            session.Snapshot,
-            session.Queries,
-            session.Cancellation,
-            consumerImports libraries session.Cancellation session.Queries.Limits
-        ),
-        linker
+    /// Constructs the sole session route over an already loaded immutable workspace.
+    /// Import preparation stays lazy, including for packages without dependencies, so
+    /// resolving/locking a graph does not bind it or disturb physical-build error precedence.
+    let sessionFromSnapshot libraries cancellation (queries: QueryExecutor) snapshot =
+        let limits = queries.Limits
+        CompilerSession(snapshot, queries, cancellation, consumerImports libraries cancellation limits)
+
+    let private sessionFromLoaded cancellation limits measure loaded =
+        loaded
+        |> Result.map (fun (snapshot, linker) ->
+            sessionFromSnapshot
+                LibraryCompilationMemo.shared
+                cancellation
+                (QueryExecutor(limits, measure = measure))
+                snapshot,
+            linker)
+
+    let createSessionWithLoaderProfileMeasuredAtLinker cancellation limits manifestPath loaderProfile measure linker =
+        loadWorkspaceAtLinker cancellation limits manifestPath loaderProfile linker
+        |> sessionFromLoaded cancellation limits measure
+        |> Result.map fst
+
+    let createSessionWithLoaderProfileMeasured cancellation limits manifestPath loaderProfile measure =
+        loadWorkspace cancellation limits manifestPath loaderProfile
+        |> sessionFromLoaded cancellation limits measure
+
+    let createSessionWithPolicyMeasured cancellation limits manifestPath measure =
+        createSessionWithLoaderProfileMeasured cancellation limits manifestPath "release" measure
+
+    let createSessionWithLoaderProfile cancellation limits manifestPath loaderProfile =
+        createSessionWithLoaderProfileMeasured cancellation limits manifestPath loaderProfile false
+
+    let createSessionWithPolicy cancellation limits manifestPath =
+        createSessionWithPolicyMeasured cancellation limits manifestPath false
+
+    let createSession manifestPath =
+        createSessionWithPolicy System.Threading.CancellationToken.None QueryLimits.defaults manifestPath

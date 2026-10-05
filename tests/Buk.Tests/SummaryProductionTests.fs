@@ -12,9 +12,13 @@
 // binder's mode-based rule on MIR (field, element, nested pass, Take root, write token,
 // defer capture), re-verification of a forged Verified summary, a stated ceiling kept
 // Explicit, and SEM201 located at the access outside a stated ceiling.
+// Raw call-analysis fixtures also check interface row precedence and exact panic
+// propagation across a deep chain, cycles, duplicate rows and generic slots.
 // Why and how:
-// Each test binds a small module, verifies HIR, lowers it (the scheduler runs in
-// MirAdmission.lower) and reads the admitted contract table, or forges one input.
+// Source tests bind a small module, verify HIR, lower it (the scheduler runs in
+// MirAdmission.lower) and read the admitted contract table, or forge one input.
+// Raw owner fixtures reuse lowered record shapes and assert only their finite
+// analysis products; phase admission remains covered by the source and forge tests.
 namespace Buk.Tests
 
 open Xunit
@@ -41,6 +45,49 @@ type SummaryProductionTests() =
         |> List.find (fun body -> body.Name = name)
         |> _.FunctionId
 
+    let panicFixture () =
+        let builtins, hir = verified "module Main; export func Main(): i32 { return 42; }"
+        let prototype = MirLowering.lower builtins hir |> _.Functions |> List.exactlyOne
+        let fid index = FunctionId.create (100000 + index)
+
+        let row index terminator : MirFunction =
+            { prototype with
+                FunctionId = fid index
+                BodyId = BodyId.create (100000 + index)
+                Blocks =
+                    [ { prototype.Blocks.Head with
+                          Id = BlockId.create 0
+                          Instructions = []
+                          Terminator = Some terminator } ] }
+
+        let application template instance concrete : MirFunctionApplication =
+            { FunctionId = fid instance
+              BodyId = BodyId.create (100000 + instance)
+              TemplateFunctionId = fid template
+              ConcurrencyPrimitive = None
+              Effects = Set.empty
+              Blocking = prototype.Blocking
+              Arguments = []
+              GenerativeDomain = None
+              LocalIds = []
+              Concrete = concrete
+              Relations = RelationDescriptor.independent }
+
+        let conformance bindings : MirConformance =
+            { ConformanceId = ConformanceId.create 100000
+              ParentConformanceId = None
+              Parameters = []
+              Constraints = []
+              TargetTypeId = builtins.I32
+              InterfaceId = InterfaceId.create 100000
+              InterfaceArguments = []
+              AssociatedTypes = []
+              AssociatedConsts = []
+              AssociatedRelations = []
+              MethodBindings = bindings }
+
+        builtins, fid, row, application, conformance
+
     let contracts source =
         let builtins, hir = verified source
         hir, Pipeline.contracts (Pipeline.lower builtins hir)
@@ -58,6 +105,432 @@ type SummaryProductionTests() =
             | SharedBorrow({ Root = ResultRoot }, sources) -> sources |> List.map _.Root
             | _ -> [])
         |> Set.ofList
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``panic closure propagates a reverse ten thousand function chain``() =
+        let _, fid, row, _, _ = panicFixture ()
+        let count = 10000
+
+        let rows =
+            List.init count (fun index ->
+                row
+                    index
+                    (if index = count - 1 then
+                         MirPanic
+                     else
+                         MirInvoke(fid (index + 1), [], BlockId.create 1, BlockId.create 2)))
+
+        let functions, slots = MirCallContracts.panicSummary rows [] [] []
+        Assert.Equal<Set<FunctionId>>(Set.ofList [ for index in 0 .. count - 1 -> fid index ], functions)
+        Assert.Empty slots
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``panic slot applications expand one level until independently activated``() =
+        let builtins, fid, row, application, conformance = panicFixture ()
+
+        let binding slot target =
+            { Slot = fid slot
+              Target = fid target
+              Kind = ExplicitFulfillment }
+
+        let call index slot =
+            row
+                index
+                (MirInterfaceInvokeNoPanic(builtins.I32, InterfaceId.create 100000, fid slot, [], BlockId.create 1, []))
+
+        let rows = [ row 0 MirPanic; call 1 10; call 2 11; call 3 12 ]
+        let applications = [ application 10 11 false; application 11 12 true ]
+
+        let firstFunctions, firstSlots =
+            MirCallContracts.panicSummary rows [] applications [ conformance [ binding 10 0 ] ]
+
+        Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 0; fid 1; fid 2 ], firstFunctions)
+        Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 10; fid 11 ], firstSlots)
+
+        let extended =
+            rows @ [ row 4 (MirInvoke(fid 0, [], BlockId.create 1, BlockId.create 2)) ]
+
+        let functions, slots =
+            MirCallContracts.panicSummary extended [] applications [ conformance [ binding 10 0; binding 11 4 ] ]
+
+        Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 0; fid 1; fid 2; fid 3; fid 4 ], functions)
+        Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 10; fid 11; fid 12 ], slots)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``panic application parents activate only after an actual function event``() =
+        let builtins, fid, row, application, conformance = panicFixture ()
+
+        let caller =
+            row 3 (MirInterfaceInvokeNoPanic(builtins.I32, InterfaceId.create 100000, fid 10, [], BlockId.create 1, []))
+
+        let rows = [ row 2 MirPanic; caller ]
+        let applications = [ application 0 1 true; application 1 2 true ]
+
+        let bindings =
+            [ { Slot = fid 10
+                Target = fid 0
+                Kind = ExplicitFulfillment } ]
+
+        let functions, slots =
+            MirCallContracts.panicSummary rows [] applications [ conformance bindings ]
+
+        Assert.Equal<Set<FunctionId>>(Set.singleton (fid 2), functions)
+        Assert.Empty slots
+
+        let withCaller =
+            rows @ [ row 1 (MirInvoke(fid 2, [], BlockId.create 1, BlockId.create 2)) ]
+
+        let functions, slots =
+            MirCallContracts.panicSummary withCaller [] applications [ conformance bindings ]
+
+        Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 1; fid 2; fid 3 ], functions)
+        Assert.Equal<Set<FunctionId>>(Set.singleton (fid 10), slots)
+        Assert.DoesNotContain(fid 0, functions)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``panic imports and duplicate application rows preserve every raw binding target``() =
+        let builtins, fid, row, application, conformance = panicFixture ()
+        let prototype = row 20 MirTrap
+
+        let imported mayPanic : MirImportedFunction =
+            { FunctionId = fid 20
+              Name = "Imported"
+              LinkName = "Imported"
+              Ffi = None
+              UnsafeCallerObligation = prototype.UnsafeCallerObligation
+              OwnerTypeId = prototype.OwnerTypeId
+              ConcurrencyPrimitive = prototype.ConcurrencyPrimitive
+              RuntimeLinkRole = prototype.RuntimeLinkRole
+              IsCleanup = prototype.IsCleanup
+              HasReceiver = prototype.HasReceiver
+              ParameterRoles = prototype.Parameters |> List.map _.Role
+              ParameterModes = prototype.Parameters |> List.map _.Mode
+              ParameterTypes = prototype.Parameters |> List.map _.Type
+              TakeFailureDispositions = prototype.TakeFailureDispositions
+              ResultType = prototype.ResultType
+              FailureType = prototype.FailureType
+              Pure = prototype.Pure
+              NoAlloc = prototype.NoAlloc
+              NonBlocking = prototype.NonBlocking
+              Effects = prototype.Effects
+              Blocking = prototype.Blocking
+              MayPanic = mayPanic
+              MayTrap = false
+              Execution = prototype.Execution
+              AsyncAbiDigest = None
+              Relations = prototype.Relations
+              AccessSummary = prototype.AccessSummary
+              OpaqueAccess = None }
+
+        let falseOnly =
+            { (imported false) with
+                FunctionId = fid 21 }
+
+        let success = BlockId.create 1
+        let failure = BlockId.create 2
+
+        let iface slot =
+            MirInterfaceInvokeNoPanic(builtins.I32, InterfaceId.create 100000, fid slot, [], success, [])
+
+        let rows =
+            [ prototype
+              row 1 (MirInvoke(fid 20, [], success, failure))
+              row 2 (iface 10)
+              row 3 (iface 11)
+              row 4 (MirInvoke(fid 21, [], success, failure)) ]
+
+        let applications = [ application 100 20 false; application 200 20 true ]
+
+        let conformances =
+            [ conformance
+                  [ { Slot = fid 10
+                      Target = fid 100
+                      Kind = DefaultFulfillment } ]
+              conformance
+                  [ { Slot = fid 11
+                      Target = fid 200
+                      Kind = InherentFulfillment } ] ]
+
+        for imports in
+            [ [ imported true; imported false; falseOnly ]
+              [ imported false; imported true; falseOnly ] ] do
+            for applications in [ applications; List.rev applications ] do
+                let functions, slots =
+                    MirCallContracts.panicSummary rows imports applications conformances
+
+                Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 1; fid 2; fid 3; fid 20 ], functions)
+                Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 10; fid 11 ], slots)
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``panic analysis keeps raw seeds call variants initializers duplicate rows and unreachable blocks``() =
+        let builtins, fid, row, _, conformance = panicFixture ()
+        let success = BlockId.create 1
+        let failure = BlockId.create 2
+        let panic = BlockId.create 3
+        let iface = InterfaceId.create 100000
+
+        let value: MirValue =
+            { Type = builtins.I32
+              Kind = MirInt32Constant 0 }
+
+        let initializer = Some { Initializer = fid 0; Panic = None }
+
+        let rows =
+            [ row 0 MirPanic
+              row 1 (MirInvoke(fid 0, [], success, failure))
+              row 2 (MirInvokePanic(fid 0, [], success, panic))
+              row 3 (MirInvokeFailurePanic(fid 0, [], success, failure, panic))
+              row 4 (MirInvokeNoPanic(fid 0, [], success))
+              row 5 (MirInterfaceInvoke(builtins.I32, iface, fid 100, [], success, failure, []))
+              row 6 (MirInterfaceInvokeNoPanic(builtins.I32, iface, fid 100, [], success, []))
+              row 7 (MirInterfaceInvokePanic(builtins.I32, iface, fid 100, [], success, panic, []))
+              row 8 (MirInterfaceInvokeFailurePanic(builtins.I32, iface, fid 100, [], success, failure, panic, []))
+              row 9 (MirBoxCreate(builtins.I32, builtins.I32, [], success, failure, initializer))
+              row 10 (MirSystemBoxAllocate(builtins.I32, builtins.I32, [], success, failure, initializer))
+              row 11 (MirBoxCreate(builtins.I32, builtins.I32, [], success, failure, None))
+              row 12 (MirSystemBoxAllocate(builtins.I32, builtins.I32, [], success, failure, None))
+              row 13 MirTrap
+              row 14 (MirCheckedBinary(value, MirAdd, value, builtins.I32, success, panic))
+              row 15 (MirCheckedRefCount(MirSharedDowngrade, value, builtins.I32, success, panic))
+              row
+                  16
+                  (MirCheckedBinaryFailure(
+                      value,
+                      MirAdd,
+                      value,
+                      builtins.I32,
+                      builtins.I32,
+                      CaseId.create 1,
+                      CaseId.create 2,
+                      success,
+                      failure,
+                      None,
+                      None
+                  ))
+              row
+                  17
+                  (MirCallableInvoke(
+                      { value with
+                          Kind = MirFunctionAddress(fid 0) },
+                      [],
+                      success,
+                      None,
+                      None
+                  )) ]
+
+        let instructions index contents =
+            let function' = row index MirTrap
+
+            { function' with
+                Blocks =
+                    [ { function'.Blocks.Head with
+                          Instructions = contents } ] }
+
+        let scratch =
+            { value with
+                Kind = MirScratchAllocator(LocalId.create 9, KnownExtent 8UL) }
+
+        let checkedIndex =
+            { value with
+                Kind = MirBinary(value, MirFixedArrayIndex, value) }
+
+        let rows =
+            rows
+            @ [ instructions 18 [ MirStoreLocal(LocalId.create 1, scratch) ]
+                instructions 19 [ MirSnapshotLocal(LocalId.create 1, scratch) ]
+                instructions 20 [ MirEvaluate { value with Kind = MirCall(fid 0, []) } ]
+                row 21 (MirInvokeNoPanic(fid 0, [ checkedIndex ], success)) ]
+
+        let binding =
+            { Slot = fid 100
+              Target = fid 0
+              Kind = ExplicitFulfillment }
+
+        let functions, slots =
+            MirCallContracts.panicSummary rows [] [] [ conformance [ binding ] ]
+
+        Assert.Equal<Set<FunctionId>>(
+            Set.ofList [ for index in [ 0; 1; 2; 3; 5; 6; 7; 8; 9; 10; 14; 15; 18; 21 ] -> fid index ],
+            functions
+        )
+
+        Assert.Equal<Set<FunctionId>>(Set.singleton (fid 100), slots)
+
+        let cyclic =
+            [ row 30 (MirInvoke(fid 31, [], success, failure))
+              row 31 (MirInvoke(fid 30, [], success, failure)) ]
+
+        let functions, slots = MirCallContracts.panicSummary cyclic [] [] []
+        Assert.Empty functions
+        Assert.Empty slots
+
+        let seed =
+            { cyclic[1].Blocks.Head with
+                Id = BlockId.create 99
+                Terminator = Some MirPanic }
+
+        let seeded =
+            [ cyclic[0]
+              { cyclic[1] with
+                  Blocks = cyclic[1].Blocks @ [ seed ] } ]
+
+        Assert.Equal<Set<FunctionId>>(
+            Set.ofList [ fid 30; fid 31 ],
+            MirCallContracts.panicSummary seeded [] [] [] |> fst
+        )
+
+        for duplicates in [ [ row 0 MirTrap; row 0 MirPanic ]; [ row 0 MirPanic; row 0 MirTrap ] ] do
+            Assert.Equal<Set<FunctionId>>(
+                Set.ofList [ fid 0; fid 1 ],
+                MirCallContracts.panicSummary (duplicates @ [ rows[1] ]) [] [] [] |> fst
+            )
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``interface contract index preserves first rows missing recipes and one step fallback``() =
+        let builtins, hir =
+            verified
+                "module Main; interface Reader { func Read[M](self, value: M): i32; } struct Cell[A] { Value: A; func Read[M](self, value: M): i32 { return 42; } } conform Cell[i32] to Reader; export func Main(): i32 { return 42; }"
+
+        let interface' = MirLowering.lower builtins hir |> _.Interfaces |> List.exactlyOne
+        let prototype = List.exactlyOne interface'.Methods
+        Assert.NotEmpty prototype.Parameters
+        let fid index = FunctionId.create (100000 + index)
+
+        let first =
+            { prototype with
+                FunctionId = fid 1
+                NoPanic = true }
+
+        let within = { first with NoPanic = false }
+
+        let across =
+            { first with
+                NoAlloc = not first.NoAlloc }
+
+        let direct = { prototype with FunctionId = fid 2 }
+
+        let left =
+            { interface' with
+                Methods = [ first; within ] }
+
+        let right =
+            { interface' with
+                InterfaceId = InterfaceId.create 100000
+                Methods = [ across; direct ] }
+
+        let application index template concrete : MirFunctionApplication =
+            { FunctionId = fid index
+              BodyId = BodyId.create (100000 + index)
+              TemplateFunctionId = fid template
+              ConcurrencyPrimitive = None
+              Effects = Set.empty
+              Blocking = prototype.Blocking
+              Arguments = []
+              GenerativeDomain = None
+              LocalIds = []
+              Concrete = concrete
+              Relations = RelationDescriptor.independent }
+
+        let applications =
+            [ application 2 999 true
+              application 2 1 true
+              application 3 999 true
+              application 3 1 true
+              application 4 5 true
+              application 5 1 true
+              application 6 1 false
+              application 7 1 true
+              application 7 2 true ]
+
+        let index = MirFacts.interfaceSlotIndex [ left; right ] applications
+
+        let lookup index id =
+            MirFacts.interfaceSlotMethod index (fid id)
+
+        let found id = lookup index id |> Option.get
+        Assert.Same(first, found 1)
+        Assert.Same(direct, found 2)
+        Assert.True(lookup index 3 |> Option.isNone)
+        Assert.True(lookup index 4 |> Option.isNone)
+        Assert.Same(first, found 5)
+        Assert.Same(first, found 6)
+        Assert.Same(first, found 7)
+        Assert.True(lookup index 8 |> Option.isNone)
+
+        let reordered = MirFacts.interfaceSlotIndex [ right; left ] applications
+        Assert.Same(across, lookup reordered 1 |> Option.get)
+
+        let reorderedWithin =
+            MirFacts.interfaceSlotIndex
+                [ { left with
+                      Methods = [ within; first ] }
+                  right ]
+                applications
+
+        Assert.Same(within, lookup reorderedWithin 1 |> Option.get)
+        Assert.True(lookup (MirFacts.interfaceSlotIndex [] []) 1 |> Option.isNone)
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "BorrowCore"); Trait("Category", "Query")>]
+    member _.``codegen retirement preserves unchanged function facts and exact work``(retire: bool) =
+        let builtins, hir = verified "module Main; export func Main(): i32 { return 42; }"
+        let seed = MirLowering.lower builtins hir
+        let function' = List.exactlyOne seed.Functions
+        let local = LocalId.create 100
+
+        let function' =
+            if retire then
+                { function' with
+                    Blocks =
+                        [ { function'.Blocks.Head with
+                              Instructions = [ MirRetireLocal(local, builtins.I32) ] } ] }
+            else
+                function'
+
+        let body =
+            { seed with
+                Phase = Primitive
+                Functions = [ function' ] }
+
+        let work =
+            1
+            + (function'.Blocks |> List.sumBy (fun block -> 1 + block.Instructions.Length))
+
+        for maximum in 0..work do
+            let queries = QueryExecutor()
+            let token = System.Threading.CancellationToken.None
+
+            let result =
+                queries.Evaluate(
+                    QueryKey.create<UncheckedMir> "codegen-retirement",
+                    token,
+                    (fun () ->
+                        Ok(
+                            MirTransforms.codegenReadyWithWork
+                                (fun () -> queries.CheckWork(token, "mir-work", maximum))
+                                body
+                        )),
+                    StructuralFingerprint.ofValue
+                )
+
+            if maximum = work then
+                let ready = result |> Helpers.get
+                Assert.Equal(CodegenReady, ready.Phase)
+
+                if retire then
+                    Assert.NotSame(function', ready.Functions.Head)
+
+                    match ready.Functions.Head.Blocks.Head.Instructions with
+                    | [ MirEvaluate { Kind = MirTransfer(true, None, { Kind = MirLoadLocal target }) } ] ->
+                        Assert.Equal(local, target)
+                    | other -> failwithf "expected retirement transfer, got %A" other
+                else
+                    Assert.Same(function', ready.Functions.Head)
+
+                Assert.Equal(int64 work, queries.Statistics().RequestWork["mir-work"])
+            else
+                match result with
+                | Error(QueryError.Capacity capacity) -> Assert.Equal(int64 (maximum + 1), capacity.Observed)
+                | other -> failwithf "expected first work crossing, got %A" other
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``a recursive component converges from the bottom to every terminating path``() =
@@ -186,6 +659,292 @@ type SummaryProductionTests() =
         // whose substituted type cannot carry a borrow drops out).
         Assert.True(borrows (byArgument view))
         Assert.False(borrows (byArgument builtins.I32))
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``unrelated dependent extents retain exact ordinary application memo scheduling``() =
+        let builtins, hir =
+            verified
+                "module Main; view struct TestView { Value: i32; } func Keep[T](value: T): T requires T: Copy { return value; } func First(value: i32): i32 { return Keep[i32](value); } func Second(value: i32): i32 { return First(value); } export func Main(): i32 { let v = Keep[TestView](TestView { Value: 42 }); return Second(v.Value); }"
+
+        let seed = MirLowering.lower builtins hir
+        let baseline = MirSummaryScheduler.produce builtins seed
+        let recipe = TypeId.create 90000
+
+        // A dependent extent elsewhere disables the coarse constant-free catalog
+        // shortcut. Neither actual application reads it; their existing exact memo
+        // still returns before the substitution owner, across unrelated components.
+        let body =
+            { seed with
+                ConstantArguments =
+                    [ { TypeId = recipe
+                        Term =
+                          { ValueType = builtins.USize
+                            Expression = ScalarValue(ScalarUnsigned 1UL) } } ]
+                FixedArrays =
+                    [ { TypeId = TypeId.create 90001
+                        ElementTypeId = builtins.I32
+                        Length = DependentExtent recipe } ] }
+
+        let produced = MirSummaryScheduler.produce builtins body
+        Assert.True((baseline.States = produced.States))
+        Assert.True((baseline.Body.Functions = produced.Body.Functions))
+        Assert.True((baseline.Body.FunctionTemplates = produced.Body.FunctionTemplates))
+        Assert.True((baseline.Body.FunctionApplications = produced.Body.FunctionApplications))
+        Assert.Equal(2, produced.Body.FunctionApplications.Length)
+        Assert.True((Map.ofList produced.Counts)["summary-application-elisions"] > 0L)
+
+        MirSummaryScheduler.verifyVerified builtins produced.States produced.Body
+        |> Helpers.get
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``constant-sensitive applications retain visits after nonforwarding components``() =
+        let builtins, hir =
+            verified
+                "module Main; view struct TestView { Value: i32; } func Keep[T](value: T): T requires T: Copy { return value; } func Independent(): i32 { return 7; } export func Main(): i32 { let s = TestView { Value: 42 }; let v = Keep[TestView](s); return v.Value; }"
+
+        let seed = MirLowering.lower builtins hir
+        let independent = functionId hir "Independent"
+
+        let template = List.exactlyOne seed.FunctionTemplates
+
+        let keep = template.Function.FunctionId
+
+        let application =
+            seed.FunctionApplications
+            |> List.find (fun row -> row.TemplateFunctionId = keep)
+
+        let view = seed.Types |> List.find (fun row -> row.Name = "TestView") |> _.TypeId
+        let genericType = template.Parameters.Head.TypeId
+        let recipe = TypeId.create 90000
+        let normalized = TypeId.create 90001
+        let dependentArray = TypeId.create 90002
+        let concreteArray = TypeId.create 90003
+
+        let literal number : ScalarConstantTerm =
+            { ValueType = builtins.USize
+              Expression = ScalarValue(ScalarUnsigned number) }
+
+        let parameter' =
+            { template.Function.Parameters.Head with
+                Mode = Look
+                Type = dependentArray }
+
+        let template =
+            { template with
+                Function =
+                    { template.Function with
+                        Parameters = [ parameter' ]
+                        ResultType = dependentArray
+                        Relations = RelationDescriptor.independent
+                        Blocks =
+                            [ { template.Function.Blocks.Head with
+                                  Instructions = []
+                                  Terminator =
+                                      Some(
+                                          MirReturn
+                                              { Kind = MirLoadLocal parameter'.LocalId
+                                                Type = dependentArray }
+                                      ) } ] } }
+
+        let independent =
+            seed.Functions
+            |> List.find (fun row -> row.FunctionId = independent)
+            |> fun row ->
+                { row with
+                    Relations = RelationDescriptor.create [ Owned result ] |> Helpers.get }
+
+        let body count =
+            { seed with
+                Functions = [ independent ]
+                FunctionTemplates = [ template ]
+                ImportedFunctionTemplateIds = Set.singleton keep
+                ImportedFunctions = []
+                TypeTemplates = []
+                TypeApplications = []
+                TypeConstructors = []
+                Interfaces = []
+                Conformances = []
+                ConstantArguments =
+                    [ { TypeId = recipe
+                        Term =
+                          { ValueType = builtins.USize
+                            Expression = ScalarBinary(literal 0UL, BoundAdd, literal 1UL) } }
+                      { TypeId = normalized
+                        Term = literal 1UL } ]
+                FixedArrays =
+                    [ { TypeId = dependentArray
+                        ElementTypeId = genericType
+                        Length = DependentExtent recipe }
+                      { TypeId = concreteArray
+                        ElementTypeId = view
+                        Length = KnownExtent 1UL } ]
+                FunctionApplications =
+                    [ for index in 0 .. count - 1 ->
+                          { application with
+                              FunctionId = FunctionId.create (100000 + index)
+                              BodyId = BodyId.create (100000 + index)
+                              Arguments = [ view ]
+                              Relations = RelationDescriptor.independent } ] }
+
+        let expected =
+            RelationDescriptor.create [ SharedBorrow(result, [ parameter 0 ]); BackedBy(result, [ parameter 0 ]) ]
+            |> Helpers.get
+
+        // Calibrate through the real application owner: a literal recipe would
+        // still recover KnownExtent after exhaustion and miss the scheduling bug.
+        let calibration = body 1
+        let failures = ResizeArray<Diagnostic>()
+
+        let substitute, catalog =
+            MirMaterialization.structuralTypeSubstitutionCatalogWithWork ignore builtins failures calibration
+
+        let definitions =
+            calibration.Types |> List.map (fun row -> row.TypeId, row) |> Map.ofList
+
+        let arrays =
+            calibration.FixedArrays |> List.map (fun row -> row.TypeId, row) |> Map.ofList
+
+        let parameters = MirFacts.typeParameters calibration
+
+        let classifier =
+            MirParameterPassing.borrowClassifier builtins.StringView parameters.Contains definitions arrays
+
+        Assert.Equal(
+            expected,
+            MirSummaryScheduler.applicationRelations
+                classifier
+                definitions
+                substitute
+                template
+                calibration.FunctionApplications.Head
+            |> Helpers.get
+        )
+
+        Assert.Empty failures
+        Assert.Equal(3L, catalog.ConstantNormalizationRequests)
+        Assert.True(Meta.trySpendConstantWork catalog.ConstantBudget (65536 - 60))
+        Assert.False(Meta.trySpendConstantWork catalog.ConstantBudget 1)
+
+        for count, completed in [ 218, 218; 219, 216 ] do
+            let produced = MirSummaryScheduler.produce builtins (body count)
+            Assert.Empty produced.Body.Conformances
+            Assert.Equal(Explicit, produced.States[keep].RelationState)
+            Assert.Equal(Explicit, produced.States[independent.FunctionId].RelationState)
+            let applications = produced.Body.FunctionApplications
+            Assert.Equal(count, applications.Length)
+
+            for index, row in List.indexed applications do
+                Assert.Equal(
+                    (if index < completed then
+                         expected
+                     else
+                         RelationDescriptor.independent),
+                    row.Relations
+                )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``recursive generic applications follow final contracts with tight pass budgets``() =
+        let builtins, hir =
+            verified
+                "module Main; view struct TestView { Value: i32; } func Pick[T](left: T, right: T, n: i32): T requires T: Copy { if n <= 0 { return left; } return Other[T](left, right, n - 1); } func Other[T](left: T, right: T, n: i32): T requires T: Copy { if n <= 0 { return right; } return Pick[T](left, right, n - 1); } func Independent(): i32 { return 7; } export func Main(): i32 { let s = TestView { Value: 42 }; let v = Pick[TestView](s, s, 0); let n = Pick[i32](7, 9, 0); return v.Value + n - Independent(); }"
+
+        let body = MirLowering.lower builtins hir
+
+        let view =
+            body.Types
+            |> List.find (fun definition -> definition.Name = "TestView")
+            |> _.TypeId
+
+        let expected =
+            RelationDescriptor.create
+                [ SharedBorrow(result, [ parameter 0; parameter 1 ])
+                  BackedBy(result, [ parameter 0; parameter 1 ]) ]
+            |> Helpers.get
+
+        for budget in [ (fun _ -> 0); (fun paths -> paths * paths + 1) ] do
+            let produced = MirSummaryScheduler.produceWithBudget budget builtins body
+
+            Assert.Equal(2, produced.Body.FunctionTemplates.Length)
+
+            for template in produced.Body.FunctionTemplates do
+                Assert.Equal(Verified, produced.States[template.Function.FunctionId].RelationState)
+
+            let applications =
+                produced.Body.FunctionApplications
+                |> List.filter (fun application ->
+                    application.Arguments = [ view ] || application.Arguments = [ builtins.I32 ])
+
+            Assert.NotEmpty applications
+
+            for application in applications do
+                if application.Arguments = [ view ] then
+                    Assert.Equal(expected, application.Relations)
+                else
+                    Assert.DoesNotContain(
+                        RelationDescriptor.relations application.Relations,
+                        fun relation ->
+                            match relation with
+                            | SharedBorrow _
+                            | ExclusiveBorrow _ -> true
+                            | _ -> false
+                    )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``recursive applications invalidate bottom and ceiling template contracts``() =
+        let builtins, hir =
+            verified
+                "module Main; view struct TestView { Value: i32; } func Pick[T](left: TestView, right: TestView, n: i32): TestView { if n <= 0 { return left; } return Other[T](left, right, n - 1); } func Other[T](left: TestView, right: TestView, n: i32): TestView { if n <= 0 { return right; } return Pick[T](left, right, n - 1); } export func Main(): i32 { let s = TestView { Value: 42 }; let a = Pick[i32](s, s, 0); let b = Pick[u8](s, s, 0); return a.Value + b.Value - 42; }"
+
+        let body = MirLowering.lower builtins hir
+
+        let ceiling =
+            RelationDescriptor.create [ SharedBorrow(result, [ parameter 0; parameter 1 ]) ]
+            |> Helpers.get
+
+        let recipe = TypeId.create 90000
+
+        let dependentCatalog =
+            { body with
+                ConstantArguments =
+                    [ { TypeId = recipe
+                        Term =
+                          { ValueType = builtins.USize
+                            Expression = ScalarValue(ScalarUnsigned 1UL) } } ]
+                FixedArrays =
+                    [ { TypeId = TypeId.create 90001
+                        ElementTypeId = builtins.I32
+                        Length = DependentExtent recipe } ] }
+
+        // Both schedules must refresh applications when their mutually recursive
+        // templates move through bottom, iterates and the exhausted ceiling.
+        for body in [ body; dependentCatalog ] do
+            for budget, state in [ (fun _ -> 0), Explicit; (fun paths -> paths * paths + 1), Verified ] do
+                let expected =
+                    if state = Verified then
+                        ceiling
+                    else
+                        RelationDescriptor.create
+                            [ SharedBorrow(result, [ parameter 0; parameter 1 ])
+                              BackedBy(result, [ parameter 0; parameter 1 ]) ]
+                        |> Helpers.get
+
+                let produced = MirSummaryScheduler.produceWithBudget budget builtins body
+                Assert.Equal(2, produced.Body.FunctionTemplates.Length)
+
+                for template in produced.Body.FunctionTemplates do
+                    Assert.Equal(state, produced.States[template.Function.FunctionId].RelationState)
+
+                    Assert.Equal(expected, template.Function.Relations)
+
+                    Assert.NotEqual(
+                        expected,
+                        (body.FunctionTemplates
+                         |> List.find (fun before -> before.Function.FunctionId = template.Function.FunctionId))
+                            .Function.Relations
+                    )
+
+                for application in produced.Body.FunctionApplications do
+                    Assert.Equal(expected, application.Relations)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``a conformance member without stated relations adopts its slot's contract``() =

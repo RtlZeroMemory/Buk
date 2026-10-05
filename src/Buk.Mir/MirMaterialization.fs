@@ -22,6 +22,11 @@ type internal MirSubstitutionCatalog =
       Interfaces: Map<InterfaceId, MirInterface>
       ConstantIdentities: Dictionary<ScalarConstantTerm, TypeId>
       ConstantBudget: ConstantEvaluationBudget
+      // Counts entry, including failed/zero-charge normalization: budget deltas
+      // alone cannot prove that a query avoided mutable normalization state.
+      mutable ConstantNormalizationRequests: int64
+      // Entry includes substitutions that mutate catalogs without normalizing a constant.
+      mutable SubstitutionRequests: int64
       ConstantFailures: ResizeArray<Diagnostic>
       Applications: Map<TypeId, MirTypeApplication>
       ApplicationsByKey: Map<TypeId * TypeId list, MirTypeApplication>
@@ -40,7 +45,7 @@ type internal MirSubstitutionCatalog =
       CallablesByKey: Map<CallableContract, TypeId>
       Tuples: Map<TypeId, TypeId list>
       TuplesByKey: Map<TypeId list, TypeId>
-      Conformances: MirConformance list
+      Conformances: MirConformanceIndex
       Definitions: Map<TypeId, MirTypeDefinition>
       AssociatedSlots: Map<TypeId, MirInterface * int>
       SymbolicAssociated: Set<TypeId * TypeId list>
@@ -280,6 +285,8 @@ module internal MirMaterialization =
                 |> Seq.map (fun entry -> KeyValuePair(entry.Key, entry.Value))
             )
           ConstantBudget = Meta.constantBudget ()
+          ConstantNormalizationRequests = 0L
+          SubstitutionRequests = 0L
           ConstantFailures = constantFailures
           Applications = applications
           ApplicationsByKey = applicationsByKey
@@ -298,7 +305,7 @@ module internal MirMaterialization =
           CallablesByKey = callablesByKey
           Tuples = tuples
           TuplesByKey = tuplesByKey
-          Conformances = conformances
+          Conformances = conformanceIndex conformances
           Definitions = typeDefinitions
           AssociatedSlots = associatedSlots
           SymbolicAssociated = symbolicAssociated
@@ -327,6 +334,8 @@ module internal MirMaterialization =
               Notes = [] }
 
     let normalizeConstant (catalog: MirSubstitutionCatalog) substitution term =
+        catalog.ConstantNormalizationRequests <- catalog.ConstantNormalizationRequests + 1L
+
         let result =
             TypeNormalization.normalizeConstantWithBudget
                 catalog.Normalization
@@ -642,6 +651,7 @@ module internal MirMaterialization =
                 typeId
 
     let substituteWithCatalog (checkWork: unit -> unit) (catalog: MirSubstitutionCatalog) substitution root =
+        catalog.SubstitutionRequests <- catalog.SubstitutionRequests + 1L
         let applications = catalog.Applications
         let constructors = catalog.Constructors
         let fixedArrays = catalog.FixedArrays
@@ -955,7 +965,7 @@ module internal MirMaterialization =
 
         substituteWithCatalog checkWork catalog, catalog
 
-    let internal structuralTypeSubstitutionWithWork checkWork builtins constantFailures (body: UncheckedMir) =
+    let internal structuralTypeSubstitutionCatalogWithWork checkWork builtins constantFailures (body: UncheckedMir) =
         let applications =
             body.TypeApplications
             |> mapWithWork checkWork (fun value -> value.TypeId, value)
@@ -1013,6 +1023,9 @@ module internal MirMaterialization =
             body.Conformances
             (body.Types |> mapWithWork checkWork (fun value -> value.TypeId, value))
             false
+
+    let internal structuralTypeSubstitutionWithWork checkWork builtins constantFailures body =
+        structuralTypeSubstitutionCatalogWithWork checkWork builtins constantFailures body
         |> fst
 
     // Binding may keep a method-generic default as a bare template so Map's
@@ -1540,6 +1553,7 @@ module internal MirMaterialization =
 
             List.max functionIds + 1, List.max bodyIds + 1
 
+        let conformances = conformanceIndex body.Conformances
         let internedConformances = HashSet<ConformanceId>()
         let extras = ResizeArray<MirFunctionApplication>()
 
@@ -1691,7 +1705,7 @@ module internal MirMaterialization =
                             typeApplications
                             typeDefinitions
                             fixedArrays
-                            body.Conformances
+                            conformances
                             subject
                             interface'.InterfaceId
                             []
@@ -1922,11 +1936,15 @@ module internal MirMaterialization =
         let internedApplications = Dictionary<FunctionId * TypeId list, FunctionId>()
         let internedFailures = Dictionary<FunctionId, TypeId option>()
 
-        let interfaceMethodsById =
+        let interfaceMethods =
             body.Interfaces
             |> List.collect (fun interface' ->
-                interface'.Methods |> List.map (fun method' -> method'.FunctionId, method'))
+                interface'.Methods
+                |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, interface', method')))
             |> Map.ofList
+
+        let interfaceMethodsById =
+            interfaceMethods |> Map.map (fun _ (_, _, method') -> method')
 
         let functionApplicationsById =
             body.FunctionApplications
@@ -2185,7 +2203,7 @@ module internal MirMaterialization =
                                                             typeApplications
                                                             concreteTypes
                                                             fixedArrays
-                                                            body.Conformances
+                                                            substitutionCatalog.Conformances
                                                             subject
                                                             interface'.InterfaceId
                                                             interfaceArguments
@@ -2731,14 +2749,6 @@ module internal MirMaterialization =
                                     |> Option.map (fun function' -> collapseNever function'.FailureType)
 
                         let neverType = Map.tryFind NeverType body.AuthenticatedTypes
-
-                        let interfaceMethods =
-                            body.Interfaces
-                            |> List.collect (fun interface' ->
-                                interface'.Methods
-                                |> List.map (fun method' ->
-                                    method'.FunctionId, (interface'.InterfaceId, interface', method')))
-                            |> Map.ofList
 
                         let collapsedInterfaceFailure
                             (subject: TypeId)

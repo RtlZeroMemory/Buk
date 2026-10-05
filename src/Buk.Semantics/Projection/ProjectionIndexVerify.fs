@@ -4,10 +4,13 @@
 // Checks canonical identities, declaration shape, conformance overlap and bounded graph closure.
 // Why and how:
 // Emission and bundle admission run these identical checks; success alone grants no bundle authority.
+// An admission may retain completed public conformance comparisons. Reuse checks the exact head
+// lookups (including absence) and replays their logical visits within each verification's own bound.
 namespace Buk.Semantics
 
 open System
 open System.Buffers.Binary
+open System.Collections.Concurrent
 open System.Collections.Generic
 open System.IO
 open System.Security.Cryptography
@@ -21,6 +24,74 @@ module internal ProjectionIndexVerify =
     open ProjectionIdentity
     open ProjectionCodec
     open ProjectionTypeIndex
+
+    type private ComparisonProduct<'T> = { Value: 'T; MatchCharges: int }
+
+    type PublicConformanceComparisons =
+        private
+            { PublicRows: Map<StableKey, ConformanceContract>
+              Applications: Map<StableKey, TypeApplicationContract>
+              HeadLookups: Set<StableKey>
+              Overlaps: ConcurrentDictionary<struct (StableKey * StableKey), ComparisonProduct<bool>>
+              Bindings:
+                  ConcurrentDictionary<
+                      struct (StableKey * StableKey),
+                      ComparisonProduct<Map<StableKey, StableKey> option>
+                   > }
+
+    let createPublicConformanceComparisons
+        (applications: TypeApplicationContract list)
+        (conformances: ConformanceContract list)
+        =
+        let byKey = applications |> List.map (fun row -> row.TypeKey, row) |> Map.ofList
+        let seen = HashSet<StableKey>()
+
+        let pending =
+            Stack<StableKey>(
+                conformances
+                |> Seq.collect (fun row -> row.TargetTypeKey :: row.InterfaceArguments)
+            )
+
+        while pending.Count > 0 do
+            let key = pending.Pop()
+
+            if seen.Add key then
+                match Map.tryFind key byKey with
+                | Some row -> row.ArgumentKeys |> List.iter pending.Push
+                | None -> ()
+
+        { PublicRows = conformances |> List.map (fun row -> row.ConformanceKey, row) |> Map.ofList
+          Applications = byKey
+          HeadLookups = Set.ofSeq seen
+          Overlaps = ConcurrentDictionary()
+          Bindings = ConcurrentDictionary() }
+
+    let private comparisonWithReplay
+        (getWork: unit -> int)
+        (replayWork: int -> unit)
+        (entries: ConcurrentDictionary<struct (StableKey * StableKey), ComparisonProduct<'T>> option)
+        key
+        (compute: unit -> 'T)
+        =
+        match entries with
+        | None -> compute ()
+        | Some entries ->
+            match entries.TryGetValue key with
+            | true, product ->
+                replayWork product.MatchCharges
+                product.Value
+            | false, _ ->
+                let before = getWork ()
+                let value = compute ()
+                // Only a completed comparison publishes; racing callers retain their own work.
+                entries.TryAdd(
+                    key,
+                    { Value = value
+                      MatchCharges = getWork () - before }
+                )
+                |> ignore
+
+                value
 
     let validBoundaryPlacePathsIndexed
         (byKey: Map<StableKey, DeclarationContract>)
@@ -277,7 +348,7 @@ module internal ProjectionIndexVerify =
 
     // Raw wire recipes use the same selection and arithmetic owner as binding.
     // Only actual graph rows become temporary semantic facts, in a fresh context.
-    let normalizeScalarConstantWithEvidence
+    let private normalizeScalarConstantCore
         (budget: ConstantEvaluationBudget)
         resolveRelation
         (declarations: DeclarationContract list)
@@ -288,7 +359,11 @@ module internal ProjectionIndexVerify =
         (substitutions: Map<StableKey, StableKey>)
         (constants: Map<StableKey, ScalarConstantTermContract>)
         term
-        (availableEvidence: ConstraintContract list option)
+        (availableEvidence:
+            (ConstraintContract list *
+            (Map<StableKey, DeclarationContract> *
+            Map<StableKey, TypeApplicationContract> *
+            Map<StableKey, FixedArrayContract>)) option)
         =
         let graphWork =
             declarations.Length
@@ -844,23 +919,12 @@ module internal ProjectionIndexVerify =
                 let evidenceValid =
                     match availableEvidence with
                     | None -> true
-                    | Some available when not (constraintsValid available) -> false
-                    | Some available ->
+                    | Some(available, _) when not (constraintsValid available) -> false
+                    | Some(available, (declarationsByKey, applicationsByKey, arraysByKey)) ->
                         let terms = Stack<ScalarConstantTermContract>()
                         let types = Stack<StableKey>()
                         let visited = HashSet<StableKey>()
                         let requirements = ResizeArray<SemanticConstraint>()
-
-                        let applicationsByKey =
-                            applications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
-
-                        let arraysByKey =
-                            arrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
-
-                        let declarationsByKey =
-                            declarations
-                            |> List.map (fun value -> value.DeclarationKey, value)
-                            |> Map.ofList
 
                         terms.Push term
 
@@ -949,6 +1013,38 @@ module internal ProjectionIndexVerify =
                         |> Result.mapError (fun error ->
                             VerificationFailed $"BKI159 scalar normalization failed: {error.Id} {error.Message}")
 
+    // Reuse only immutable lookup inputs. Each term still creates its own semantic
+    // context, normalization state and evidence traversal under the original budget.
+    let normalizeScalarConstantWithEvidenceIndexed
+        byKey
+        applicationsByKey
+        arraysByKey
+        budget
+        resolveRelation
+        declarations
+        applications
+        arrays
+        conformances
+        parameterTypes
+        substitutions
+        constants
+        term
+        availableEvidence
+        =
+        normalizeScalarConstantCore
+            budget
+            resolveRelation
+            declarations
+            applications
+            arrays
+            conformances
+            parameterTypes
+            substitutions
+            constants
+            term
+            (availableEvidence
+             |> Option.map (fun evidence -> evidence, (byKey, applicationsByKey, arraysByKey)))
+
     let normalizeScalarConstant
         budget
         resolveRelation
@@ -961,7 +1057,7 @@ module internal ProjectionIndexVerify =
         constants
         term
         =
-        normalizeScalarConstantWithEvidence
+        normalizeScalarConstantCore
             budget
             resolveRelation
             declarations
@@ -978,7 +1074,12 @@ module internal ProjectionIndexVerify =
     // a declaration or executable definition reaches them, using only that
     // consumer's parameters and prerequisites. The index and budget are shared
     // across all owners in this admission pass.
-    let signatureSelectionEvidence
+    let signatureSelectionEvidenceIndexed
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applicationsByKey: Map<StableKey, TypeApplicationContract>)
+        (arraysByKey: Map<StableKey, FixedArrayContract>)
+        (constants: Map<StableKey, ScalarConstantTermContract>)
+        (constantParameters: Map<StableKey, StableKey>)
         (budget: ConstantEvaluationBudget)
         resolveRelation
         (declarations: DeclarationContract list)
@@ -986,30 +1087,6 @@ module internal ProjectionIndexVerify =
         (arrays: FixedArrayContract list)
         (conformances: ConformanceContract list)
         =
-        let byKey =
-            declarations
-            |> List.map (fun value -> value.DeclarationKey, value)
-            |> Map.ofList
-
-        let applicationsByKey =
-            applications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
-
-        let arraysByKey =
-            arrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
-
-        let constants =
-            declarations
-            |> List.choose (fun value ->
-                match value.Shape with
-                | TypeDeclaration { Kind = ScalarConstantArgumentContract term } -> Some(value.DeclarationKey, term)
-                | _ -> None)
-            |> Map.ofList
-
-        let constantParameters =
-            (declarations |> List.collect _.ConstantParameters)
-            @ (conformances |> List.collect _.ConstantParameters)
-            |> Map.ofList
-
         let knownParameters =
             (declarations
              |> List.collect (fun value ->
@@ -1099,7 +1176,10 @@ module internal ProjectionIndexVerify =
             valid
             && (recipes.Values
                 |> Seq.forall (fun term ->
-                    normalizeScalarConstantWithEvidence
+                    normalizeScalarConstantWithEvidenceIndexed
+                        byKey
+                        applicationsByKey
+                        arraysByKey
                         budget
                         resolveRelation
                         declarations
@@ -1310,6 +1390,8 @@ module internal ProjectionIndexVerify =
         | _ -> None
 
     let private verifySemanticIndexCore
+        prepareLookups
+        (publicComparisons: PublicConformanceComparisons option)
         (owner: StableKey)
         resolveRelation
         hasRelation
@@ -1364,13 +1446,27 @@ module internal ProjectionIndexVerify =
             |> List.distinct
             |> List.forall (resolveRelation >> Result.isOk)
 
-        let byKey =
-            declarations
-            |> List.map (fun value -> value.DeclarationKey, value)
-            |> Map.ofList
+        let byKey, applicationsByKey, fixedArraysByKey = prepareLookups ()
 
-        let applicationsByKey: Map<StableKey, TypeApplicationContract> =
-            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+        // Private applications can fill a previously absent public lookup. Both Some and None
+        // must agree before a public pair is reusable. Private rows cannot impersonate public keys.
+        let pairFacts =
+            publicComparisons
+            |> Option.filter (fun facts ->
+                facts.HeadLookups
+                |> Set.forall (fun key -> Map.tryFind key applicationsByKey = Map.tryFind key facts.Applications))
+
+        let pairMemo select (left: ConformanceContract) (right: ConformanceContract) =
+            pairFacts
+            |> Option.bind (fun facts ->
+                let publicRow row =
+                    Map.tryFind row.ConformanceKey facts.PublicRows
+                    |> Option.exists (fun admitted -> obj.ReferenceEquals(admitted, row))
+
+                if publicRow left && publicRow right then
+                    Some(select facts)
+                else
+                    None)
 
         let typeOwnerKeys =
             Set.union
@@ -1479,15 +1575,10 @@ module internal ProjectionIndexVerify =
                    || invalidParent conformance)
             || cyclicParent
 
-        let fixedArraysByKey: Map<StableKey, FixedArrayContract> =
-            fixedArrays
-            |> List.map (fun (value: FixedArrayContract) -> value.TypeKey, value)
-            |> Map.ofList
-
         // Take-failure rows are re-derived per declaration, under the Copy rows of the
         // function and of the conformances that bind it as a member (IE-04, BF-G5C).
         let dispositionCopyUnder =
-            projectedDispositionCopyUnder declarations typeApplications fixedArrays
+            projectedDispositionCopyIndexed byKey applicationsByKey fixedArraysByKey
 
         let declarationCopyBound = declarationCopyBound conformances
 
@@ -1514,6 +1605,17 @@ module internal ProjectionIndexVerify =
         let constantParameterTypes =
             (declarations |> List.collect _.ConstantParameters)
             @ (conformances |> List.collect _.ConstantParameters)
+            |> Map.ofList
+
+        // Choose recipes before indexing: an earlier scalar row survives a later
+        // non-scalar duplicate, which the raw identity checks will reject separately.
+        let scalarConstants =
+            declarations
+            |> List.choose (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
+                    Some(declaration.DeclarationKey, term)
+                | _ -> None)
             |> Map.ofList
 
         let constantType key =
@@ -1828,16 +1930,10 @@ module internal ProjectionIndexVerify =
                                         | _ -> ()
 
                         valid
-                        && (let constants =
-                                declarations
-                                |> List.choose (fun declaration ->
-                                    match declaration.Shape with
-                                    | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
-                                        Some(declaration.DeclarationKey, term)
-                                    | _ -> None)
-                                |> Map.ofList
-
-                            normalizeScalarConstantWithEvidence
+                        && (normalizeScalarConstantWithEvidenceIndexed
+                                byKey
+                                applicationsByKey
+                                fixedArraysByKey
                                 scopedConstantBudget
                                 resolveRelation
                                 declarations
@@ -1846,7 +1942,7 @@ module internal ProjectionIndexVerify =
                                 conformances
                                 constantParameterTypes
                                 Map.empty
-                                constants
+                                scalarConstants
                                 term
                                 (Some evidence)
                             |> function
@@ -2749,7 +2845,12 @@ module internal ProjectionIndexVerify =
                     None
 
         let selectionEvidence =
-            signatureSelectionEvidence
+            signatureSelectionEvidenceIndexed
+                byKey
+                applicationsByKey
+                fixedArraysByKey
+                scalarConstants
+                constantParameterTypes
                 (Meta.constantBudget ())
                 resolveRelation
                 declarations
@@ -3236,9 +3337,17 @@ module internal ProjectionIndexVerify =
             if conformanceMatchWork > 1048576 then
                 invalidOp "BND001 projection conformance matching exceeds the admitted work budget"
 
+        let replayConformanceMatch charges =
+            if charges <= 1048576 - conformanceMatchWork then
+                conformanceMatchWork <- conformanceMatchWork + charges
+            else
+                // The original solver stops at the first visit past the bound.
+                conformanceMatchWork <- 1048577
+                invalidOp "BND001 projection conformance matching exceeds the admitted work budget"
+
         let conformanceMatchChildren = conformanceMatchChildren applicationsByKey
 
-        let conformanceBindings (general: ConformanceContract) (specific: ConformanceContract) =
+        let conformanceBindingsCore (general: ConformanceContract) (specific: ConformanceContract) =
             if
                 general.InterfaceKey <> specific.InterfaceKey
                 || general.InterfaceArguments.Length <> specific.InterfaceArguments.Length
@@ -3253,6 +3362,14 @@ module internal ProjectionIndexVerify =
                     conformanceMatchChildren
                     ((general.TargetTypeKey, specific.TargetTypeKey)
                      :: List.zip general.InterfaceArguments specific.InterfaceArguments)
+
+        let conformanceBindings general specific =
+            comparisonWithReplay
+                (fun () -> conformanceMatchWork)
+                replayConformanceMatch
+                (pairMemo _.Bindings general specific)
+                (struct (general.ConformanceKey, specific.ConformanceKey))
+                (fun () -> conformanceBindingsCore general specific)
 
         let conformanceSubsumes general specific =
             conformanceBindings general specific |> Option.isSome
@@ -3299,7 +3416,7 @@ module internal ProjectionIndexVerify =
                                                                                |> List.map _.Slot
                                                                                |> Set.ofList)
 
-        let conformancesOverlap (left: ConformanceContract) (right: ConformanceContract) =
+        let conformancesOverlapCore (left: ConformanceContract) (right: ConformanceContract) =
             if
                 left.InterfaceKey <> right.InterfaceKey
                 || left.InterfaceArguments.Length <> right.InterfaceArguments.Length
@@ -3313,9 +3430,10 @@ module internal ProjectionIndexVerify =
                 let visited = HashSet<StableKey * StableKey>()
                 let mutable bindings = Map.empty
                 let mutable matched = true
+                let seen = HashSet<StableKey>()
 
                 let resolve root =
-                    let seen = HashSet<StableKey>()
+                    seen.Clear()
                     let mutable current = root
                     let mutable following = true
 
@@ -3352,6 +3470,14 @@ module internal ProjectionIndexVerify =
                         | None -> matched <- false
 
                 matched
+
+        let conformancesOverlap left right =
+            comparisonWithReplay
+                (fun () -> conformanceMatchWork)
+                replayConformanceMatch
+                (pairMemo _.Overlaps left right)
+                (struct (left.ConformanceKey, right.ConformanceKey))
+                (fun () -> conformancesOverlapCore left right)
 
         let conformanceModule (key: StableKey) =
             match StableKey.firstStepOf [ "conformance" ] key with
@@ -3499,7 +3625,9 @@ module internal ProjectionIndexVerify =
         | Some problem -> Error(VerificationFailed $"BKI201 {problem}")
         | None -> Ok()
 
-    let verifySemanticIndex
+    let private verifySemanticIndexUsing
+        prepareLookups
+        publicComparisons
         (owner: StableKey)
         (resolveRelation: ContentHash -> Result<RelationSummary, BkiError>)
         hasRelation
@@ -3527,6 +3655,8 @@ module internal ProjectionIndexVerify =
             scalarDeclarationBudget declarations
             |> Result.bind (fun () ->
                 verifySemanticIndexCore
+                    prepareLookups
+                    publicComparisons
                     owner
                     resolveRelation
                     hasRelation
@@ -3537,3 +3667,40 @@ module internal ProjectionIndexVerify =
                     typeApplications
                     fixedArrays
                     conformances)
+
+    /// Combined capsule inputs keep their original lists for duplicate checks and
+    /// budget charging; immutable maps only replace repeated lookup preparation.
+    let verifySemanticIndexIndexed byKey applicationsByKey fixedArraysByKey =
+        verifySemanticIndexUsing (fun () -> byKey, applicationsByKey, fixedArraysByKey)
+
+    let verifySemanticIndex
+        publicComparisons
+        owner
+        resolveRelation
+        hasRelation
+        hasGeneric
+        additionalTypes
+        additionalCallables
+        (declarations: DeclarationContract list)
+        (typeApplications: TypeApplicationContract list)
+        (fixedArrays: FixedArrayContract list)
+        conformances
+        =
+        verifySemanticIndexUsing
+            (fun () ->
+                (declarations
+                 |> List.map (fun value -> value.DeclarationKey, value)
+                 |> Map.ofList),
+                (typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList),
+                (fixedArrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList))
+            publicComparisons
+            owner
+            resolveRelation
+            hasRelation
+            hasGeneric
+            additionalTypes
+            additionalCallables
+            declarations
+            typeApplications
+            fixedArrays
+            conformances

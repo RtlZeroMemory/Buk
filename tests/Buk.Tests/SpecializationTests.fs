@@ -2,6 +2,7 @@ namespace Buk.Tests
 
 open System
 open System.IO
+open System.Runtime.CompilerServices
 open System.Text
 open Buk.Base
 open Buk.Compiler
@@ -9,8 +10,346 @@ open Buk.Mir
 open Buk.Semantics
 open Xunit
 
+module private ConformanceIndexTestFacts =
+    let row identity parameter : MirConformance =
+        { ConformanceId = ConformanceId.create identity
+          ParentConformanceId = None
+          Parameters =
+            [ { TypeId = parameter
+                Kind = ConcreteTypeKind } ]
+          Constraints = []
+          TargetTypeId = parameter
+          InterfaceId = InterfaceId.create 1
+          InterfaceArguments = []
+          AssociatedTypes = []
+          AssociatedConsts = []
+          AssociatedRelations = []
+          MethodBindings = [] }
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let temporary force =
+        let rows = [ row 100 (TypeId.create 10) ]
+        let index = MirFacts.conformanceIndex rows
+
+        if force then
+            MirFacts.selectExactConformance
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                index
+                (TypeId.create 20)
+                rows.Head.InterfaceId
+                []
+            |> ignore
+
+        WeakReference<MirConformance list>(rows), WeakReference<MirConformanceIndex>(index)
+
 [<Trait("Slice", "semantics")>]
 type SpecializationTests() =
+    [<Fact; Trait("Category", "Specialization")>]
+    member _.``MIR conformance indexes share exact lists with concurrent publication and weak retention``() =
+        let temporary =
+            [ ConformanceIndexTestFacts.temporary false
+              ConformanceIndexTestFacts.temporary true ]
+
+        for _ in 1..3 do
+            GC.Collect()
+            GC.WaitForPendingFinalizers()
+
+        Assert.All(
+            temporary,
+            fun (rows, index) ->
+                Assert.False(fst (rows.TryGetTarget()))
+                Assert.False(fst (index.TryGetTarget()))
+        )
+
+        let first = ConformanceIndexTestFacts.row 1 (TypeId.create 10)
+        let last = ConformanceIndexTestFacts.row 1 (TypeId.create 11)
+        let rows = [ first; last ]
+        let published = Array.zeroCreate<MirConformanceIndex> 32
+
+        System.Threading.Tasks.Parallel.For(
+            0,
+            published.Length,
+            fun position -> published[position] <- MirFacts.conformanceIndex rows
+        )
+        |> ignore
+
+        Assert.All(published, fun index -> Assert.Same(published[0], index))
+        Assert.Same(published[0], MirFacts.conformanceIndex rows)
+        Assert.Same(rows, MirFacts.conformanceRows published[0])
+
+        let select index =
+            MirFacts.selectExactConformance
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                index
+                (TypeId.create 20)
+                first.InterfaceId
+                []
+
+        let expected =
+            MirFacts.ExactConformance(last, Map.ofList [ TypeId.create 11, TypeId.create 20 ])
+
+        Assert.All(published, fun index -> Assert.Equal(expected, select index))
+
+        let cloned = rows |> List.toArray |> Array.toList |> MirFacts.conformanceIndex
+        Assert.NotSame(published[0], cloned)
+        Assert.Equal(expected, select cloned)
+        let reversed = MirFacts.conformanceIndex (List.rev rows)
+        Assert.NotSame(published[0], reversed)
+
+        Assert.Equal(
+            MirFacts.ExactConformance(first, Map.ofList [ TypeId.create 10, TypeId.create 20 ]),
+            select reversed
+        )
+
+        let nonmatchingLast =
+            { last with
+                Parameters = []
+                TargetTypeId = TypeId.create 21 }
+
+        let changed = MirFacts.conformanceIndex [ first; nonmatchingLast ]
+        Assert.NotSame(published[0], changed)
+
+        Assert.Equal(
+            MirFacts.ExactConformance(first, Map.ofList [ TypeId.create 10, TypeId.create 20 ]),
+            select changed
+        )
+
+        let wrongArity =
+            rows
+            |> List.map (fun row ->
+                { row with
+                    InterfaceArguments = [ TypeId.create 20 ] })
+            |> MirFacts.conformanceIndex
+
+        Assert.NotSame(published[0], wrongArity)
+        Assert.Equal(MirFacts.NoExactConformance, select wrongArity)
+        let empty = MirFacts.conformanceIndex []
+        Assert.Same(empty, MirFacts.conformanceIndex [])
+        Assert.Empty(MirFacts.conformanceRows empty)
+        Assert.Equal(MirFacts.NoExactConformance, select empty)
+
+    [<Fact; Trait("Category", "Specialization")>]
+    member _.``MIR conformance indexes preserve duplicate rows and snapshot selection``() =
+        let interfaceId = InterfaceId.create 1
+        let parameter = TypeId.create 10
+        let otherParameter = TypeId.create 11
+        let actual = TypeId.create 20
+
+        let row identity parameter : MirConformance =
+            { ConformanceId = ConformanceId.create identity
+              ParentConformanceId = None
+              Parameters =
+                [ { TypeId = parameter
+                    Kind = ConcreteTypeKind } ]
+              Constraints = []
+              TargetTypeId = parameter
+              InterfaceId = interfaceId
+              InterfaceArguments = []
+              AssociatedTypes = []
+              AssociatedConsts = []
+              AssociatedRelations = []
+              MethodBindings = [] }
+
+        let select rows =
+            MirFacts.selectExactConformance
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                (MirFacts.conformanceIndex rows)
+                actual
+                interfaceId
+                []
+
+        let first = row 1 parameter
+        let last = row 1 otherParameter
+
+        Assert.Equal(MirFacts.ExactConformance(last, Map.ofList [ otherParameter, actual ]), select [ first; last ])
+        Assert.Equal(MirFacts.ExactConformance(first, Map.ofList [ parameter, actual ]), select [ last; first ])
+        Assert.Equal(MirFacts.AmbiguousExactConformance, select [ first; row 2 otherParameter ])
+
+        Assert.Equal(
+            MirFacts.NoExactConformance,
+            select
+                [ { first with
+                      InterfaceArguments = [ actual ] } ]
+        )
+
+        Assert.Equal(
+            MirFacts.NoExactConformance,
+            select
+                [ { first with
+                      InterfaceId = InterfaceId.create 2 } ]
+        )
+
+        let child =
+            { first with
+                ConformanceId = ConformanceId.create 2
+                ParentConformanceId = Some first.ConformanceId }
+
+        Assert.Equal(MirFacts.ExactConformance(child, Map.ofList [ parameter, actual ]), select [ child; first ])
+
+    [<Fact; Trait("Category", "Specialization")>]
+    member _.``MIR conformance index retains matching work charges across duplicate rows``() =
+        let bound =
+            Helpers.bind
+                "module Main; struct Cell { Value: i32; } interface Mark { } conform Cell to Mark; export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let body = MirLowering.lower builtins hir
+        let definition = body.Types |> List.find (fun value -> value.Name = "Cell")
+
+        let tuple =
+            { definition with
+                Kind = MirTuple(List.replicate 131071 builtins.I32) }
+
+        let conformance = body.Conformances.Head
+
+        let select index =
+            MirFacts.selectExactConformance
+                Map.empty
+                Map.empty
+                (Map.ofList [ tuple.TypeId, tuple ])
+                Map.empty
+                index
+                tuple.TypeId
+                conformance.InterfaceId
+                []
+
+        let accepted = MirFacts.conformanceIndex (List.replicate 8 conformance)
+        let rejected = MirFacts.conformanceIndex (List.replicate 9 conformance)
+
+        // Each row charges its root and every equal tuple element. Exactly the
+        // admitted limit succeeds; a warmed index never retains match work.
+        for _ in 1..2 do
+            Assert.Equal(MirFacts.ExactConformance(conformance, Map.empty), select accepted)
+
+            let error =
+                Assert.Throws<InvalidOperationException>(fun () -> select rejected |> ignore)
+
+            Assert.Equal("BND001 MIR conformance matching exceeds the admitted work budget", error.Message)
+
+        Assert.Equal(MirFacts.ExactConformance(conformance, Map.empty), select accepted)
+
+    [<Fact; Trait("Category", "Specialization")>]
+    member _.``MIR conformance indexes read current catalogs and absent prerequisites on every selection``() =
+        let bound =
+            Helpers.bind
+                "module Main; struct Cell { Value: i32; } interface Mark { } conform Cell to Mark; export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound |> Hir.verify builtins |> Helpers.get
+        let body = MirLowering.lower builtins hir
+        let definition = body.Types |> List.find (fun value -> value.Name = "Cell")
+
+        let pattern =
+            { definition with
+                TypeId = TypeId.create 100000
+                Kind = MirTuple [ builtins.I32 ] }
+
+        let actual =
+            { pattern with
+                TypeId = TypeId.create 100001 }
+
+        let row =
+            { body.Conformances.Head with
+                TargetTypeId = pattern.TypeId }
+
+        let rows = [ row; row ]
+        let index = MirFacts.conformanceIndex rows
+        Assert.Same(rows, MirFacts.conformanceRows index)
+
+        let select definitions applications =
+            MirFacts.selectExactConformance
+                Map.empty
+                applications
+                definitions
+                Map.empty
+                index
+                actual.TypeId
+                row.InterfaceId
+                []
+
+        let matching = Map.ofList [ pattern.TypeId, pattern; actual.TypeId, actual ]
+
+        let differing =
+            Map.add
+                actual.TypeId
+                { actual with
+                    Kind = MirTuple [ builtins.U32 ] }
+                matching
+
+        let expected = MirFacts.ExactConformance(row, Map.empty)
+        Assert.Equal(expected, select matching Map.empty)
+        Assert.Equal(MirFacts.NoExactConformance, select differing Map.empty)
+        Assert.Equal(expected, select matching Map.empty)
+
+        // Application meaning is also a current query input. These rows take
+        // precedence over tuple definitions in the existing matching owner.
+        let application typeId arguments : MirTypeApplication =
+            { TypeId = typeId
+              TemplateTypeId = TypeId.create 100002
+              Arguments = arguments
+              FieldIds = []
+              CaseIds = []
+              Concrete = true }
+
+        let applications =
+            Map.ofList
+                [ pattern.TypeId, application pattern.TypeId [ builtins.I32 ]
+                  actual.TypeId, application actual.TypeId [ builtins.U32 ] ]
+
+        Assert.Equal(MirFacts.NoExactConformance, select matching applications)
+        Assert.Equal(expected, select matching Map.empty)
+
+        let parameter = TypeId.create 100003
+        let required = InterfaceId.create 100004
+
+        let generic =
+            { row with
+                Parameters =
+                    [ { TypeId = parameter
+                        Kind = ConcreteTypeKind } ]
+                TargetTypeId = parameter
+                Constraints =
+                    [ { Subject = parameter
+                        InterfaceId = required
+                        Arguments = [] } ] }
+
+        let genericIndex = MirFacts.conformanceIndex [ generic ]
+
+        let selectAvailable available =
+            MirFacts.selectExactConformanceWithConstraints
+                Map.empty
+                Map.empty
+                Map.empty
+                Map.empty
+                genericIndex
+                available
+                actual.TypeId
+                generic.InterfaceId
+                []
+
+        let absent = [ builtins.I32, required, [] ]
+        let present = [ actual.TypeId, required, [] ]
+        Assert.Equal(MirFacts.NoExactConformance, selectAvailable absent)
+
+        Assert.Equal(
+            MirFacts.ExactConformance(generic, Map.ofList [ parameter, actual.TypeId ]),
+            selectAvailable present
+        )
+
+        Assert.Equal(MirFacts.NoExactConformance, selectAvailable absent)
+
     [<Fact; Trait("Category", "Specialization")>]
     member _.``interface prerequisite expansion bounds changing instances``() =
         let error =

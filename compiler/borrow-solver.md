@@ -508,6 +508,29 @@ site was lowered as unlent and the callee is planned by address.
 
 ### As implemented (S1a)
 
+Application snapshots use the scheduler's existing exact application-object memo.
+In a catalog that may normalize constants, the first computation and snapshot
+publication run in original application order. A row can then leave the always-visit
+set only while that memo matches its current template relations: the corresponding
+old call would return before substitution or normalization enters its owner. A
+template's bottom, iterate, final or ceiling update schedules its rows again. Every
+normalization-entering row retains all original ordered visits, including failed,
+exhausted and zero-charge attempts. Constant-free catalogs preserve their existing
+changed-member order; colliding identities retain the complete overwrite fold.
+These scratch indexes live within one summary production and certify no MIR phase.
+`summary-application-calls` includes memo hits and final contract publication;
+`summary-application-elisions` counts omitted snapshot visits, not request work.
+
+MIR admission shares complete Copy and cleanup root classifications within the
+current verification invocation. The queries close over the actual immutable
+effective type and fixed-array catalogs; cleanup retains its application and
+constructor template fallback. Body-bound and concrete Copy answers remain
+distinct. Each miss uses the existing ownership walk with fresh cycle tables and
+the original per-root node and edge limits. Internal results from a cyclic walk
+are never published, and a cached suffix cannot reduce another root's work bound.
+The query handles are current-pass facts; retained Flow and borrow environments
+keep their complete immutable meaning guards and contain no classification cache.
+
 - **Producer.** `MirSummaryScheduler.produce`, called only by
   `MirAdmission.lower`, runs P3 per strongly connected component (callees
   first) from the bottom state (an owned result when the result needs a
@@ -1451,6 +1474,37 @@ allocated/retained memory and measured time against named baselines; cancellatio
 and configured limit outcomes remain explicit and can never establish proof.
 Keep one semantic fact owner and independent HIR/MIR/import admission checks;
 this law does not require one monolithic implementation module.
+
+The current MIR borrow implementation derives one immutable graph shape per
+function analysis. Recovery, affine scope and access analysis consume its
+ordered points, entries, edges, local types and store counts. Affine and
+environment facts remain lazy and are demanded at their existing verification
+positions, preserving rejection order. Pure completed direct-call and
+terminator-call readings are memoized by immutable call-site value/terminator
+references within one root analysis; caller point/recovery facts stay outside
+that memo. Every positive or absent local-function probe passes the same
+`BorrowModel.functionLookup` owner. Each root has fresh call readings so a
+shared call node cannot hide another root's callee dependency.
+
+Each nonterminal admitted phase stages only successful results with no borrow, suspension or rule
+witnesses and no calls to the shared crossing owner. Complete phase admission
+publishes the immutable environment and exact-input function/read certificates.
+Later phases and fresh candidate sessions validate those inputs before reusing the empty result; misses
+run the same derivation. Physical terminal verification does not collect replacement
+certificates; retained candidates collect current same-phase terminal proofs.
+Crossing invocations, failures, capacity and cancellation never
+establish proof. Existing phase checks and work charges stay active. Phase
+counters report boundary attempts, hits, successful captures and roots which
+invoked the crossing owner through the existing measurement envelope.
+
+Portable success additionally requires full root/callee row equality and one
+two-way value-reference bijection across all observed rows. Mixed unchanged and
+rebuilt rows still register the unchanged rows' descendants; otherwise sharing
+across caller and callee could change undetected. Every hit stages current rows.
+Fresh sessions retain a bounded per-phase collection obtained only from completed
+query backing; old contexts, mutable catalogs, recovery graphs and executors
+never enter it. Allocator counters do not establish identity: actual catalogs
+must compare equal, and edits which shift dense identities fall back to derivation.
 
 Stable-address acceptance includes inline owner relocation rejection, movement
 of a handle whose backing remains fixed, replacement/removal/reset prevention,

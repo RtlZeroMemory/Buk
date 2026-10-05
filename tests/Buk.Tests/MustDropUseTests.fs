@@ -1679,6 +1679,43 @@ type MustDropUseTests() =
               Relations = method'.Relations
               AccessSummary = method'.AccessSummary }
 
+        let conformance, next = SemanticContext.addConformance context
+        let otherConformance, _ = SemanticContext.addConformance next
+        let localRows = ResizeArray([ header first ])
+
+        let candidates =
+            ConformanceBinding.methodCandidates
+                localRows
+                [ header second
+                  header second
+                  { header second with
+                      ConformanceId = Some otherConformance } ]
+
+        let identities conformance =
+            candidates conformance "Read" |> List.map _.FunctionId
+
+        Assert.Equal<FunctionId list>([ first; second; second ], identities conformance)
+        Assert.Equal<FunctionId list>([ second ], identities otherConformance)
+        let earlier = candidates conformance "Read"
+        localRows.Add(header first)
+        Assert.Equal<FunctionId list>([ first; second; second ], earlier |> List.map _.FunctionId)
+        Assert.Equal<FunctionId list>([ first; first; second; second ], identities conformance)
+
+        localRows.Add(
+            { header first with
+                ConformanceId = Some conformance }
+        )
+
+        Assert.Equal<FunctionId list>([ first ], identities conformance)
+
+        localRows.Add(
+            { header second with
+                ConformanceId = Some conformance }
+        )
+
+        Assert.Equal<FunctionId list>([ first; second ], identities conformance)
+        Assert.Empty(candidates conformance "Missing")
+
         match
             ConformanceBinding.selectMethod
                 (Helpers.parse source)

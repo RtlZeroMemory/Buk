@@ -75,7 +75,6 @@ module internal MirValueVerification =
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (typeApplications: Map<TypeId, MirTypeApplication>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
-        (copyBound: CopyBounds<TypeId>)
         (crossingState: MirCrossingFacts)
         (fields: Map<FieldId, TypeId * TypeId>)
         (cases: Map<CaseId, TypeId * MirCaseDefinition>)
@@ -126,7 +125,7 @@ module internal MirValueVerification =
         let intrinsicCleanupSafe = MirFacts.validIntrinsicCleanup typeDefinitions
         let drainSafe = MirFacts.drainFunctionSafe typeFacts callFacts Set.empty
         let callableTargetSafe = MirCallContracts.callableTargetSafe typeFacts callFacts
-        let mustDrop = MirFacts.requiresCleanup builtins boundaryTypes
+        let mustDrop = typeFacts.RequiresCleanup
         let ownsStorage typeId = storageReachableTypes.Contains typeId
 
         let opaqueAccess =
@@ -307,8 +306,7 @@ module internal MirValueVerification =
             crossingFacts typeId |> Set.contains SendRequired
 
         // The body's proven Copy bound (GC4): a Copy-bounded element is read by copy.
-        let isCopy typeId =
-            isDispositionCopyTypeUnder builtins typeDefinitions fixedArrays copyBound typeId
+        let isCopy = typeFacts.Copy.Bound
 
         let rec isAllocatorImplementation visiting typeId =
             if typeId = builtins.Allocator then
@@ -347,114 +345,96 @@ module internal MirValueVerification =
                 Error "MIR018 invalid opaque field authority"
             | _ -> Ok passed
 
+        let rec place (candidate: MirValue) =
+            match candidate.Kind with
+            | MirLoadLocal _ -> true
+            | MirField(receiver, _) -> place receiver
+            | _ -> false
+
+        let mutablePlace = MirFacts.mutablePlace typeDefinitions mutableLocals
+
+        let mutablePlaceOrScopedCallable =
+            MirFacts.mutablePlaceOrScopedCallable typeDefinitions mutableLocals
+
+        let callableInvocationSatisfies required actual =
+            match required, actual with
+            | Look, Look
+            | Change, (Look | Change)
+            | Take, _ -> true
+            | _ -> false
+
+        let callableTypeSatisfies requiredType actualType =
+            match Map.tryFind requiredType typeDefinitions, Map.tryFind actualType typeDefinitions with
+            | Some { Kind = MirCallable required }, Some { Kind = MirCallable actual } ->
+                // Completed EL1 readings, as the binder and HIR compare them (RE3).
+                let classifier =
+                    MirParameterPassing.borrowClassifier
+                        builtins.StringView
+                        (fun _ -> false)
+                        typeDefinitions
+                        fixedArrays
+
+                let relationFactsSatisfy =
+                    CallableContract.admits classifier required (CallableContract.completed classifier actual).Relations
+
+                let accessFactsSatisfy =
+                    AccessSummary.accesses required.AccessSummary |> List.isEmpty
+                    || (not (AccessSummary.accesses actual.AccessSummary |> List.isEmpty)
+                        && AccessSummary.refines required.AccessSummary actual.AccessSummary)
+
+                required.UnsafeCallerObligation = actual.UnsafeCallerObligation
+                && (required.Scoped || not actual.Scoped)
+                && (not required.Escaping || actual.Escaping)
+                && (not required.NoAlloc || actual.NoAlloc)
+                && (not required.NonBlocking || actual.NonBlocking)
+                && (not required.NoPanic || actual.NoPanic)
+                && (not required.NoTrap || actual.NoTrap)
+                && callableInvocationSatisfies required.Invocation actual.Invocation
+                && required.ParameterModes = actual.ParameterModes
+                && required.ParameterTypes = actual.ParameterTypes
+                && required.ResultType = actual.ResultType
+                && required.FailureType = actual.FailureType
+                && (required.Execution = Selectable || required.Execution = actual.Execution)
+                && required.EntersRuntimeHost = actual.EntersRuntimeHost
+                && relationFactsSatisfy
+                && accessFactsSatisfy
+            | _ -> false
+
+        let closedThunkFields (captures: (FieldId * MirValue) list) =
+            match captures with
+            | [] -> true
+            | _ ->
+                let captured =
+                    captures
+                    |> List.map (fun (field, capture) ->
+                        Map.tryFind field fields
+                        |> Option.map (fun (owner, fieldType) -> owner, field, fieldType, capture.Type))
+
+                match captured |> List.tryFind Option.isNone with
+                | Some _ -> false
+                | None ->
+                    let captured = captured |> List.choose id
+                    let owner, _, _, _ = captured.Head
+
+                    captured
+                    |> List.forall (fun (candidate, _, fieldType, captureType) ->
+                        candidate = owner && fieldType = captureType)
+                    && (Map.tryFind owner typeDefinitions
+                        |> Option.exists (fun definition ->
+                            definition.Kind = MirStruct
+                            && definition.Cases.IsEmpty
+                            && (definition.Fields |> List.map (fun field -> field.FieldId, field.Type)) = (captures
+                                                                                                           |> List.map
+                                                                                                               (fun
+                                                                                                                   (field,
+                                                                                                                    capture) ->
+                                                                                                                   field,
+                                                                                                                   capture.Type))))
+
+        let singleFieldOwner (candidate: MirValue) =
+            MirFacts.singleFieldRoot typeDefinitions isCopy candidate |> Option.isSome
+
         let rec verify (value: MirValue) =
-            let rec place (candidate: MirValue) =
-                match candidate.Kind with
-                | MirLoadLocal _ -> true
-                | MirField(receiver, _) -> place receiver
-                | _ -> false
-
-            let mutablePlace = MirFacts.mutablePlace typeDefinitions mutableLocals
-
-            // A storage owner behind the MutView of a BA10 exclusive field alias is observed
-            // in place, as one behind a shared View is: its read-only queries and span
-            // constructions read through the view's address and no owner value leaves the
-            // view (HirExpressionVerification.verifyObserved).
-            let verifyObserved (observed: MirValue) =
-                match observed.Kind with
-                | MirUnary(MirViewRead, view) ->
-                    match Map.tryFind view.Type typeDefinitions with
-                    | Some { Kind = MirMutView payload } when payload = observed.Type -> verify view
-                    | _ -> verify observed
-                | _ -> verify observed
-
-            let mutablePlaceOrScopedCallable =
-                MirFacts.mutablePlaceOrScopedCallable typeDefinitions mutableLocals
-
-            let callableInvocationSatisfies required actual =
-                match required, actual with
-                | Look, Look
-                | Change, (Look | Change)
-                | Take, _ -> true
-                | _ -> false
-
-            let callableTypeSatisfies requiredType actualType =
-                match Map.tryFind requiredType typeDefinitions, Map.tryFind actualType typeDefinitions with
-                | Some { Kind = MirCallable required }, Some { Kind = MirCallable actual } ->
-                    // Completed EL1 readings, as the binder and HIR compare them (RE3).
-                    let classifier =
-                        MirParameterPassing.borrowClassifier
-                            builtins.StringView
-                            (fun _ -> false)
-                            typeDefinitions
-                            fixedArrays
-
-                    let relationFactsSatisfy =
-                        CallableContract.admits
-                            classifier
-                            required
-                            (CallableContract.completed classifier actual).Relations
-
-                    let accessFactsSatisfy =
-                        AccessSummary.accesses required.AccessSummary |> List.isEmpty
-                        || (not (AccessSummary.accesses actual.AccessSummary |> List.isEmpty)
-                            && AccessSummary.refines required.AccessSummary actual.AccessSummary)
-
-                    required.UnsafeCallerObligation = actual.UnsafeCallerObligation
-                    && (required.Scoped || not actual.Scoped)
-                    && (not required.Escaping || actual.Escaping)
-                    && (not required.NoAlloc || actual.NoAlloc)
-                    && (not required.NonBlocking || actual.NonBlocking)
-                    && (not required.NoPanic || actual.NoPanic)
-                    && (not required.NoTrap || actual.NoTrap)
-                    && callableInvocationSatisfies required.Invocation actual.Invocation
-                    && required.ParameterModes = actual.ParameterModes
-                    && required.ParameterTypes = actual.ParameterTypes
-                    && required.ResultType = actual.ResultType
-                    && required.FailureType = actual.FailureType
-                    && (required.Execution = Selectable || required.Execution = actual.Execution)
-                    && required.EntersRuntimeHost = actual.EntersRuntimeHost
-                    && relationFactsSatisfy
-                    && accessFactsSatisfy
-                | _ -> false
-
-            let verifyPassed mode (passed: MirValue) =
-                passedValue mode passed |> Result.bind verify
-
-            let closedThunkFields (captures: (FieldId * MirValue) list) =
-                match captures with
-                | [] -> true
-                | _ ->
-                    let captured =
-                        captures
-                        |> List.map (fun (field, capture) ->
-                            Map.tryFind field fields
-                            |> Option.map (fun (owner, fieldType) -> owner, field, fieldType, capture.Type))
-
-                    match captured |> List.tryFind Option.isNone with
-                    | Some _ -> false
-                    | None ->
-                        let captured = captured |> List.choose id
-                        let owner, _, _, _ = captured.Head
-
-                        captured
-                        |> List.forall (fun (candidate, _, fieldType, captureType) ->
-                            candidate = owner && fieldType = captureType)
-                        && (Map.tryFind owner typeDefinitions
-                            |> Option.exists (fun definition ->
-                                definition.Kind = MirStruct
-                                && definition.Cases.IsEmpty
-                                && (definition.Fields |> List.map (fun field -> field.FieldId, field.Type)) = (captures
-                                                                                                               |> List.map
-                                                                                                                   (fun
-                                                                                                                       (field,
-                                                                                                                        capture) ->
-                                                                                                                       field,
-                                                                                                                       capture.Type))))
-
-            let singleFieldOwner (candidate: MirValue) =
-                MirFacts.singleFieldRoot typeDefinitions isCopy candidate |> Option.isSome
-
             if not (validTypes.Contains value.Type) then
                 Error "MIR001 invalid value type"
             else
@@ -468,7 +448,7 @@ module internal MirValueVerification =
                 | MirConstantParameter identity when Map.tryFind identity constantParameters = Some value.Type -> Ok()
                 | MirUnsignedConstant number when IntegerConversion.unsignedConstantFits builtins value.Type number ->
                     Ok()
-                | MirStringConstant _ when value.Type = builtins.StringView -> Ok()
+                | MirStringConstant bytes when value.Type = builtins.StringView && ImmutableBytes.isValid bytes -> Ok()
                 | MirBooleanConstant _ when value.Type = builtins.Bool -> Ok()
                 | MirUnitConstant when value.Type = builtins.Unit -> Ok()
                 | MirScratchAllocator(_, KnownExtent _) when value.Type = builtins.Allocator -> Ok()
@@ -2515,6 +2495,21 @@ module internal MirValueVerification =
                         verify operand
                     | _ -> Error "MIR080 invalid range operation"
                 | _ -> Error $"MIR006 malformed value %A{value.Kind}"
+
+        // A storage owner behind the MutView of a BA10 exclusive field alias is observed
+        // in place, as one behind a shared View is: its read-only queries and span
+        // constructions read through the view's address and no owner value leaves the
+        // view (HirExpressionVerification.verifyObserved).
+        and verifyObserved (observed: MirValue) =
+            match observed.Kind with
+            | MirUnary(MirViewRead, view) ->
+                match Map.tryFind view.Type typeDefinitions with
+                | Some { Kind = MirMutView payload } when payload = observed.Type -> verify view
+                | _ -> verify observed
+            | _ -> verify observed
+
+        and verifyPassed mode (passed: MirValue) =
+            passedValue mode passed |> Result.bind verify
 
         match passedMode with
         | Some mode -> passedValue mode value |> Result.bind verify

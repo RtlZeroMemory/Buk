@@ -522,20 +522,20 @@ module internal ProjectionConformanceVerify =
                 | Some { Kind = ScalarValueContract(UnsignedConstantContract length) } -> KnownExtentContract length
                 | _ -> DependentExtentContract key
 
+            let associatedTypeSlots =
+                byKey
+                |> Map.values
+                |> Seq.collect (fun declaration ->
+                    match declaration.Shape with
+                    | InterfaceDeclaration interface' ->
+                        interface'.AssociatedTypes |> List.map (fun (_, slot, _) -> slot)
+                    | _ -> [])
+                |> Set.ofSeq
+
             let substitutionEvaluator substitutions =
                 let resolved = Dictionary<StableKey, StableKey>()
                 let mutable nodes = 0
                 let mutable edges = 0
-
-                let associatedTypeSlots =
-                    byKey
-                    |> Map.values
-                    |> Seq.collect (fun declaration ->
-                        match declaration.Shape with
-                        | InterfaceDeclaration interface' ->
-                            interface'.AssociatedTypes |> List.map (fun (_, slot, _) -> slot)
-                        | _ -> [])
-                    |> Set.ofSeq
 
                 fun root ->
                     let active = HashSet<StableKey>()

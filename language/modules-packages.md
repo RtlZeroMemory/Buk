@@ -451,6 +451,17 @@ authenticated workspace/lock grant for each exact declaring or calling module;
 generated binding receipts and compiler-owned Std platform grants use the same
 resolved authority. Source and package manifests cannot self-grant RawFfi.
 
+Resolved-authority v5 grants bind normalized root/package locations and every
+dependency edge, every complete manifest, ordered native facts and their content,
+target, toolchain and compiler build. Every package currently requesting raw FFI,
+trusted primitives or canonical semantics, including an unselected requester,
+binds its full Buk source and its complete dependency closure's source. Buk
+source outside those closures is excluded, so ordinary application edits retain
+the grant. Current declarations and manifests recompute the requesting set on
+each validation; a source-only new request invalidates the old grant. Explicit
+selection still grants only the selected requesters. Optimization profile is
+excluded; compilation identities and cache keys retain full source identity.
+
 The unsafe-reason setting applies uniformly to every module in the package and
 inherits from workspace policy unless the package selects a stricter value.
 RawFfi authorization is deliberately module-exact and may only narrow the

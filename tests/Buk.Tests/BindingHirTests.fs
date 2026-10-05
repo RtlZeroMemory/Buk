@@ -18,6 +18,36 @@ open Xunit
 [<Trait("Slice", "syntax")>]
 type BindingHirTests() =
 
+    [<Fact; Trait("Category", "Semantics")>]
+    member _.``builtin stable type keys preserve canonical spellings and reject ordinal neighbors``() =
+        let keys =
+            BuiltinTypeIdentity.all
+            |> List.map (snd >> fun spelling -> "buk.builtin/" + spelling)
+
+        Assert.Equal(keys.Length, keys |> List.distinct |> List.length)
+
+        for identity, spelling in BuiltinTypeIdentity.all do
+            let key = "buk.builtin/" + spelling
+            Assert.Equal(key, BuiltinTypeIdentity.stableKey identity)
+            Assert.Equal(Some identity, BuiltinTypeIdentity.tryParseStableKey key)
+
+            for neighbor in
+                [ key.ToUpperInvariant()
+                  key + "\u0000"
+                  key + "\u00ad"
+                  key + "\u200b"
+                  key + "/other" ] do
+                Assert.Equal(None, BuiltinTypeIdentity.tryParseStableKey neighbor)
+
+        for absent in
+            [ null
+              ""
+              "i32"
+              "buk.builtin/"
+              "buk.builtin/Other"
+              "buk.builtin/predicate/Copy" ] do
+            Assert.Equal(None, BuiltinTypeIdentity.tryParseStableKey absent)
+
     [<Fact; Trait("Category", "HIR"); HostileTestId("ASTRA-001-OPAQUE-HIR-OWNER")>]
     member _.``HIR rejects forged external represented opaque construction and projection``() =
         let sources =

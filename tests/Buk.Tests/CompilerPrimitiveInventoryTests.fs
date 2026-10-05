@@ -595,7 +595,7 @@ type CompilerPrimitiveInventoryTests() =
                     Path.Combine(repository, "src", "Buk.Mir", "MirAdmission"),
                     [ "let access (value: VerifiedCodegenReady) : UncheckedMir = MirAdmission.value value"
                       "let fingerprint (value: MirBody<SemanticGenericState>) = MirAdmission.fingerprint value" ],
-                    [ "let forge : MirBody<SemanticGenericState> = MirBody(Unchecked.defaultof<BuiltinTypes>, Unchecked.defaultof<EventEffectAuthority>, Unchecked.defaultof<UncheckedMir>)"
+                    [ "let forge : MirBody<SemanticGenericState> = MirBody(Unchecked.defaultof<BuiltinTypes>, Unchecked.defaultof<EventEffectAuthority>, Unchecked.defaultof<UncheckedMir>, Unchecked.defaultof<_>, Unchecked.defaultof<_>)"
                       "let forge : VerifiedCodegenReady = VerifiedCodegenReady(Unchecked.defaultof<MirBody<CodegenReadyState>>)" ]
                 | "Projection" ->
                     Path.Combine(repository, "src", "Buk.Semantics", "Projection", "ProjectionBundle"),

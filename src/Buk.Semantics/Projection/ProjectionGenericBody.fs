@@ -447,7 +447,8 @@ module internal ProjectionGenericBody =
             | HirInt32Constant number -> typed' "i32" [] [ int64 number ] [] [] []
             | HirInt64Constant number -> typed' "i64" [] [ number ] [] [] []
             | HirUnsignedConstant number -> typed' "unsigned" [] [] [] [ string number ] []
-            | HirStringConstant bytes -> typed' "string" [] (bytes |> Array.map int64 |> Array.toList) [] [] []
+            | HirStringConstant bytes ->
+                typed' "string" [] [ for index in 0 .. bytes.Length - 1 -> int64 bytes[index] ] [] [] []
             | HirBooleanConstant boolean -> typed' "bool" [] [] [ boolean ] [] []
             | HirUnitConstant -> typed' "unit" [] [] [] [] []
             | HirLocal localId -> typed' "local" [] [ local localId ] [] [] []

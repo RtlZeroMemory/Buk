@@ -11,6 +11,9 @@
 // most once per request under its identity, both when made and when replayed, so work that
 // one request performs once (one admission of an imported bundle) is charged once however
 // many consumers or replayed traces name it.
+// Successful queries retain their own charge runs and child demands. New requests replay each
+// current product once; equal-fingerprint cutoffs resolve current child work. An observing parent
+// cannot retain a handled outer failure, whose outcome has no stable fingerprint.
 
 namespace Buk.Semantics
 
@@ -112,6 +115,27 @@ type private WorkCapture =
       mutable RunMaximum: int
       mutable RunCalls: int64 }
 
+// A retained recipe separates a query's own charges from child demands. Children resolve
+// their current recipe after a fingerprint cutoff; an unchanged value can have new work.
+[<ReferenceEquality>]
+type private QueryWorkTrace =
+    { Owner: QueryIdentity
+      Steps: QueryWorkStep list }
+
+and private QueryWorkStep =
+    | Charges of WorkCharge list
+    | Demand of QueryIdentity * ContentHash
+
+type private QueryWorkCapture =
+    { OwnWork: WorkCapture
+      Steps: ResizeArray<QueryWorkStep>
+      mutable Cacheable: bool }
+
+type private QueryWorkReplayStep =
+    | EnterWork of QueryWorkTrace
+    | LeaveWork of QueryWorkTrace
+    | ReplayStep of QueryWorkStep
+
 type private MeasurementSpan() =
     let timer = Stopwatch.StartNew()
     let startAllocated = GC.GetAllocatedBytesForCurrentThread()
@@ -139,7 +163,8 @@ type private MeasurementSpan() =
 type private CacheEntry =
     { Value: obj
       Fingerprint: ContentHash
-      Generation: Guid }
+      Generation: Guid
+      Work: QueryWorkTrace }
 
 type QueryRequestStatistics =
     { ActiveGenerations: int
@@ -278,7 +303,10 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
     let counters = Dictionary<string, int64>(StringComparer.Ordinal)
     let spanStack = ResizeArray<MeasurementSpan>()
     // Active CaptureWork traces, innermost last. They live only for their compute call.
-    let workCaptures = ResizeArray<WorkCapture>()
+    let workCaptures = ResizeArray<WorkCapture * HashSet<QueryWorkTrace>>()
+    let queryWorkCaptures = ResizeArray<QueryWorkCapture>()
+    let appliedQueryWork = HashSet<QueryWorkTrace>(HashIdentity.Reference)
+    let mutable replayingQueryWork = false
     // Limit and identity of every distinct charge accumulated in the current request.
     let distinctWork = HashSet<struct (string * string)>()
 
@@ -296,33 +324,87 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
 
             capture.RunCalls <- 0L
 
-    // Every active capture observes the charge, so an outer trace also contains work
-    // charged or replayed inside a nested capture. A unit run (Amount = Calls) extends
-    // the open run of the same limit; a replayed run is recorded with its original shape.
-    let recordWork limit maximum amount calls distinct =
-        for capture in workCaptures do
-            if Option.isNone distinct && amount = calls then
-                if
-                    not (
-                        capture.RunCalls > 0L
-                        && capture.RunLimit = limit
-                        && capture.RunMaximum = maximum
-                    )
-                then
-                    flushRun capture
-                    capture.RunLimit <- limit
-                    capture.RunMaximum <- maximum
-
-                capture.RunCalls <- capture.RunCalls + calls
-            else
+    let recordCapture (capture: WorkCapture) limit maximum amount calls distinct =
+        if Option.isNone distinct && amount = calls then
+            if
+                not (
+                    capture.RunCalls > 0L
+                    && capture.RunLimit = limit
+                    && capture.RunMaximum = maximum
+                )
+            then
                 flushRun capture
+                capture.RunLimit <- limit
+                capture.RunMaximum <- maximum
 
-                capture.Charges.Add
-                    { Limit = limit
-                      Maximum = maximum
-                      Amount = amount
-                      Calls = calls
-                      Distinct = distinct }
+            capture.RunCalls <- capture.RunCalls + calls
+        else
+            flushRun capture
+
+            capture.Charges.Add
+                { Limit = limit
+                  Maximum = maximum
+                  Amount = amount
+                  Calls = calls
+                  Distinct = distinct }
+
+    // Explicit captures observe all work, including nested queries and replay. A query
+    // records only its own charges: each child contributes a demand, never a flattened copy.
+    let recordWork limit maximum amount calls distinct =
+        if not replayingQueryWork then
+            for capture, _ in workCaptures do
+                recordCapture capture limit maximum amount calls distinct
+
+        if not replayingQueryWork && queryWorkCaptures.Count > 0 then
+            recordCapture queryWorkCaptures[queryWorkCaptures.Count - 1].OwnWork limit maximum amount calls distinct
+
+    let flushQueryWork capture =
+        flushRun capture.OwnWork
+
+        if capture.OwnWork.Charges.Count > 0 then
+            capture.Steps.Add(Charges(List.ofSeq capture.OwnWork.Charges))
+            capture.OwnWork.Charges.Clear()
+
+    let recordDemand trace fingerprint cacheable =
+        if queryWorkCaptures.Count > 0 then
+            let parent = queryWorkCaptures[queryWorkCaptures.Count - 1]
+            flushQueryWork parent
+
+            match fingerprint with
+            | Some fingerprint when cacheable -> parent.Steps.Add(Demand(trace.Owner, fingerprint))
+            // Outer failures have no stable outcome fingerprint. A caller that handles one
+            // still returns its value, but it and its observing ancestors cannot cache it.
+            | _ -> parent.Cacheable <- false
+
+    let currentWork key fingerprint =
+        match cache.TryGetValue key with
+        | true, entry when not (dirty.Contains key) && entry.Fingerprint = fingerprint -> entry.Work
+        | _ -> invalidOp "retained query work has no current matching child"
+
+    // A receipt capture can start after a child already ran in this request. Observe the
+    // child's recipe once within that capture even when request accounting already charged it.
+    // Internal replay then changes totals only; it must not flatten a second copy into receipts.
+    let observeRetainedWork (cancellation: CancellationToken) trace =
+        for capture, seen in workCaptures do
+            let pending = Stack<QueryWorkReplayStep>()
+            pending.Push(EnterWork trace)
+
+            while pending.Count > 0 do
+                cancellation.ThrowIfCancellationRequested()
+
+                match pending.Pop() with
+                | EnterWork trace when seen.Contains trace -> ()
+                | EnterWork trace ->
+                    pending.Push(LeaveWork trace)
+
+                    for step in List.rev trace.Steps do
+                        pending.Push(ReplayStep step)
+                | LeaveWork trace -> seen.Add trace |> ignore
+                | ReplayStep(Charges charges) ->
+                    for charge in charges do
+                        cancellation.ThrowIfCancellationRequested()
+                        recordCapture capture charge.Limit charge.Maximum charge.Amount charge.Calls charge.Distinct
+                | ReplayStep(Demand(key, fingerprint)) -> pending.Push(EnterWork(currentWork key fingerprint))
 
     let emptyTiming record : QueryRecord =
         { record with
@@ -483,8 +565,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                         pending.Push parent
                 | false, _ -> ()
 
-    // An unchanged dependency fingerprint can restore an existing cached parent only
-    // when none of its dependencies remain dirty. Other dirty paths must still recompute.
+    // A sibling's cutoff cannot erase another dependency's changed fingerprint. Restore
+    // a retained parent only when every demand still has the fingerprint it observed.
     let clearCleanDependents key =
         let pending = Stack<QueryIdentity>()
         pending.Push key
@@ -495,13 +577,20 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
             match reverseDependencies.TryGetValue key with
             | true, parents ->
                 for parent in parents do
-                    let hasDirtyDependency =
-                        match dependencies.TryGetValue parent with
-                        | true, values -> values |> Seq.exists dirty.Contains
-                        | false, _ -> false
+                    match cache.TryGetValue parent with
+                    | true, entry ->
+                        let unchanged =
+                            entry.Work.Steps
+                            |> List.forall (function
+                                | Charges _ -> true
+                                | Demand(dependency, fingerprint) ->
+                                    match cache.TryGetValue dependency with
+                                    | true, child -> not (dirty.Contains dependency) && child.Fingerprint = fingerprint
+                                    | false, _ -> false)
 
-                    if cache.ContainsKey parent && not hasDirtyDependency && dirty.Remove parent then
-                        pending.Push parent
+                        if unchanged && dirty.Remove parent then
+                            pending.Push parent
+                    | false, _ -> ()
             | false, _ -> ()
 
     // Replace edges only after successful evaluation: remove old reverse links first,
@@ -598,13 +687,14 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
               RunMaximum = 0
               RunCalls = 0L }
 
-        workCaptures.Add capture
+        let retained = capture, HashSet<QueryWorkTrace>(HashIdentity.Reference)
+        workCaptures.Add retained
 
         let value =
             try
                 compute ()
             finally
-                workCaptures.Remove capture |> ignore
+                workCaptures.Remove retained |> ignore
 
         flushRun capture
         value, List.ofSeq capture.Charges
@@ -644,6 +734,41 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                         this.AccumulateWork(charge.Limit, charge.Maximum, amount)))
             (Ok())
 
+    member private this.ReplayQueryWork(cancellation: CancellationToken, trace: QueryWorkTrace) =
+        let previousDepth = stack.Count
+        let previousReplay = replayingQueryWork
+        let pending = Stack<QueryWorkReplayStep>()
+        let mutable result = Ok()
+        pending.Push(EnterWork trace)
+        observeRetainedWork cancellation trace
+        replayingQueryWork <- true
+
+        try
+            while pending.Count > 0 && Result.isOk result do
+                cancellation.ThrowIfCancellationRequested()
+
+                match pending.Pop() with
+                | EnterWork trace when appliedQueryWork.Contains trace -> ()
+                | EnterWork trace ->
+                    stack.Add trace.Owner
+                    pending.Push(LeaveWork trace)
+
+                    for step in List.rev trace.Steps do
+                        pending.Push(ReplayStep step)
+                | LeaveWork trace ->
+                    appliedQueryWork.Add trace |> ignore
+                    stack.RemoveAt(stack.Count - 1)
+                | ReplayStep(Charges charges) -> result <- this.ReplayWork(cancellation, charges)
+                | ReplayStep(Demand(key, fingerprint)) -> pending.Push(EnterWork(currentWork key fingerprint))
+
+            cancellation.ThrowIfCancellationRequested()
+            result
+        finally
+            if stack.Count > previousDepth then
+                stack.RemoveRange(previousDepth, stack.Count - previousDepth)
+
+            replayingQueryWork <- previousReplay
+
     member this.CheckWork(cancellation: CancellationToken, limit, maximum) =
         cancellation.ThrowIfCancellationRequested()
 
@@ -671,6 +796,15 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         let key = { Name = name; ResultType = typeof<'T> }
         dependencyNames key
 
+    /// Observes only an already completed, current value. It neither demands nor
+    /// replays work; callers must recheck any facts carried to another snapshot.
+    member _.TryPeekCompleted<'T>(QueryKey name: QueryKey<'T>) : 'T option =
+        let key = { Name = name; ResultType = typeof<'T> }
+
+        match cache.TryGetValue key with
+        | true, entry when not (dirty.Contains key) -> Some(unbox<'T> entry.Value)
+        | _ -> None
+
     member _.Record<'T>(QueryKey name: QueryKey<'T>) =
         let key = { Name = name; ResultType = typeof<'T> }
 
@@ -691,6 +825,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         lastCapacity <- None
         requestWork.Clear()
         distinctWork.Clear()
+        appliedQueryWork.Clear()
 
     member _.Statistics() =
         { Evaluations = evaluations
@@ -738,11 +873,13 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
         |> Seq.sortBy fst
         |> Seq.toList
 
-    member _.Count(name: string) =
+    member _.Count(name: string, amount: int64) =
         if measure then
             match counters.TryGetValue name with
-            | true, value -> counters[name] <- value + 1L
-            | false, _ -> counters[name] <- 1L
+            | true, value -> counters[name] <- value + amount
+            | false, _ -> counters[name] <- amount
+
+    member this.Count(name: string) = this.Count(name, 1L)
 
     member _.Measure<'T>(name: string, compute: unit -> 'T) =
         if not measure then
@@ -794,6 +931,8 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
 
         enterSpan ()
 
+        let mutable successfulDemand = false
+
         try
             if cancellation.IsCancellationRequested then
                 if exceeded.IsNone || records.ContainsKey key then
@@ -814,7 +953,13 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
             else
                 match cache.TryGetValue key with
                 | true, entry when not (dirty.Contains key) ->
-                    cacheHits <- cacheHits + 1L
+                    let replayed =
+                        try
+                            this.ReplayQueryWork(cancellation, entry.Work)
+                        with :? OperationCanceledException when cancellation.IsCancellationRequested ->
+                            Error Cancelled
+
+                    recordDemand entry.Work (Some entry.Fingerprint) (Result.isOk replayed)
 
                     publishRecord
                         key
@@ -823,10 +968,22 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                             (dependencyNames key)
                             (Some entry.Fingerprint)
                             (Some entry.Generation)
-                            Hit
-                            "successful cache entry")
+                            (match replayed with
+                             | Ok() -> Hit
+                             | Error Cancelled -> CancelledRun
+                             | Error _ -> CapacityRun)
+                            (match replayed with
+                             | Ok() -> "successful cache entry"
+                             | Error _ -> "retained query work refused"))
 
-                    Ok(unbox<'T> entry.Value)
+                    match replayed with
+                    | Ok() ->
+                        successfulDemand <- true
+                        cacheHits <- cacheHits + 1L
+                        Ok(unbox<'T> entry.Value)
+                    | Error Cancelled -> Error Cancelled
+                    | Error(Capacity capacity) -> Error(Capacity capacity)
+                    | Error _ -> invalidOp "retained query work returned an unexpected failure"
                 | _ ->
                     match cache.TryGetValue key with
                     | true, entry ->
@@ -836,6 +993,19 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
 
                     observed[key] <- HashSet<QueryIdentity>()
                     stack.Add key
+
+                    let capture =
+                        { OwnWork =
+                            { Charges = ResizeArray()
+                              RunLimit = ""
+                              RunMaximum = 0
+                              RunCalls = 0L }
+                          Steps = ResizeArray()
+                          Cacheable = true }
+
+                    queryWorkCaptures.Add capture
+                    let mutable workTrace = Unchecked.defaultof<QueryWorkTrace>
+                    let mutable completedFingerprint = None
 
                     let computed =
                         try
@@ -857,6 +1027,7 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                                         elif lastCapacity.IsSome then
                                             Error(Capacity lastCapacity.Value)
                                         else
+                                            completedFingerprint <- Some resultFingerprint
                                             Ok(value, resultFingerprint)
                             with
                             | :? OperationCanceledException when cancellation.IsCancellationRequested -> Error Cancelled
@@ -882,6 +1053,19 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                                 reraise ()
                         finally
                             stack.RemoveAt(stack.Count - 1)
+                            queryWorkCaptures.RemoveAt(queryWorkCaptures.Count - 1)
+                            flushQueryWork capture
+
+                            workTrace <-
+                                { Owner = key
+                                  Steps = List.ofSeq capture.Steps }
+
+                            appliedQueryWork.Add workTrace |> ignore
+
+                            for _, seen in workCaptures do
+                                seen.Add workTrace |> ignore
+
+                            recordDemand workTrace completedFingerprint capture.Cacheable
 
                     match computed with
                     | Error problem ->
@@ -913,8 +1097,11 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                         commitDependencies key edges
 
                         let disposition, why =
-                            match stale.TryGetValue key with
-                            | true, previous ->
+                            match capture.Cacheable, stale.TryGetValue key with
+                            | false, _ ->
+                                stale.Remove key |> ignore
+                                Recomputed, "successful query observed an uncached child failure"
+                            | true, (true, previous) ->
                                 stale.Remove key |> ignore
 
                                 if previous.Fingerprint = resultFingerprint then
@@ -922,14 +1109,16 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                                     Cutoff, "invalidated input produced unchanged fingerprint"
                                 else
                                     Recomputed, "invalidated input changed fingerprint"
-                            | false, _ -> Recomputed, "cold query"
+                            | true, (false, _) -> Recomputed, "cold query"
 
                         // Even a fingerprint cutoff stores the new value and backing generation.
                         // The cutoff permits clean parent reuse; it does not reuse stale objects.
-                        cache[key] <-
-                            { Value = box value
-                              Fingerprint = resultFingerprint
-                              Generation = Guid.NewGuid() }
+                        if capture.Cacheable then
+                            cache[key] <-
+                                { Value = box value
+                                  Fingerprint = resultFingerprint
+                                  Generation = Guid.NewGuid()
+                                  Work = workTrace }
 
                         publishRecord
                             key
@@ -941,11 +1130,18 @@ type QueryExecutor(?limits: QueryLimits, ?measure: bool) =
                                 disposition
                                 why)
 
-                        dirty.Remove key |> ignore
+                        if capture.Cacheable then
+                            dirty.Remove key |> ignore
+                        else
+                            markDirty key
 
                         if disposition = Cutoff then
                             clearCleanDependents key
 
+                        successfulDemand <- true
                         Ok value
         finally
+            if not successfulDemand && queryWorkCaptures.Count > 0 then
+                queryWorkCaptures[queryWorkCaptures.Count - 1].Cacheable <- false
+
             exitSpan ()

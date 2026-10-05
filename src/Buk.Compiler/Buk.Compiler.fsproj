@@ -18,11 +18,13 @@
   <ItemGroup>
     <Compile Include="ChildProcess.fs" />
     <Compile Include="ServiceModel.fs" />
+    <Compile Include="CompilerBuildIdentity.fs" />
     <Compile Include="MirSourceDiagnostics.fs" />
     <Compile Include="UserDataProtection.fs" />
     <Compile Include="FfiBindgen.fs" />
     <Compile Include="SemanticServices.fs" />
     <Compile Include="SemanticExplanations.fs" />
+    <Compile Include="CompilationDriver.fs" />
     <Compile Include="CompilerSession.fs" />
     <Compile Include="CanonicalFixes.fs" />
     <Compile Include="NumericPolicy.fs" />

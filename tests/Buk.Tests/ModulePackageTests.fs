@@ -882,14 +882,12 @@ type ModulePackageTests() =
 
         let manifest = Path.Combine(root, "buk.toml")
 
-        // The session path (emit) binds without the build's import-stage checks until
-        // QUERY-DRIVER-001 gives every session the build's import route (then SEM211). In Main the name
-        // is its dependency import, which supplies nothing here: the use is unknown in Main's own
-        // file, and never resolves to Parts.Local's private Max.
+        // Every session uses import preparation, so the missing path is rejected before
+        // binding and cannot leak Parts.Local's private declaration into Main.
         match Service.emitHir manifest with
         | Error(UserDiagnostics diagnostics) ->
             let diagnostic =
-                diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM017")
+                diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM211")
 
             let sources = Service.rootDiagnosticSource manifest
 
@@ -897,7 +895,12 @@ type ModulePackageTests() =
                 sources |> List.find (fun source -> source.SourceFile.EndsWith("main.buk"))
 
             Assert.Equal(Some(Text.fileId main.Content), diagnostic.FileId)
-            Assert.Contains("Max", diagnostic.Message)
+
+            Assert.Equal(
+                "import path does not name a module of this package or a declared dependency",
+                diagnostic.Message
+            )
+
             Assert.DoesNotContain(diagnostics, fun diagnostic -> diagnostic.Id = "SEM363")
         | other -> failwithf "a private declaration was reached through a dependency import: %A" other
 

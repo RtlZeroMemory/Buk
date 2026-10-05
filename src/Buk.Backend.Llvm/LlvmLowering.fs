@@ -196,7 +196,7 @@ module internal LlvmLowering =
             scratchResize
             scratchReclaim
 
-        let sizeOf = LlvmTypes.sizeOf moduleState
+        let sizeOf = LlvmTypes.sizeOf moduleState typeState
 
         let callableExitTypes =
             LlvmTypes.declareExitTypes context unit mir llvmType exitTypes tagType

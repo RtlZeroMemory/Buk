@@ -19,6 +19,7 @@ module internal MirTransforms =
 
     let private resolveInterfaceCalls checkWork builtins constantFailures (body: UncheckedMir) =
         let selections = ResizeArray<MirSpecializationSelection>()
+        let conformances = conformanceIndex body.Conformances
 
         let constructors =
             body.TypeConstructors
@@ -148,7 +149,7 @@ module internal MirTransforms =
                     typeApplications
                     typeDefinitions
                     fixedArrays
-                    body.Conformances
+                    conformances
                     implementer
                     interfaceId
                     interfaceArguments
@@ -882,17 +883,25 @@ module internal MirTransforms =
         let erase (function': MirFunction) =
             checkWork ()
 
-            { function' with
-                Blocks =
-                    function'.Blocks
-                    |> List.map (fun block ->
-                        { block with
-                            Instructions =
-                                block.Instructions
-                                |> List.map (fun instruction ->
-                                    match MirInstruction.argumentWindow instruction with
-                                    | Some _ -> unit
-                                    | None -> instruction) }) }
+            if
+                function'.Blocks
+                |> List.exists (fun block ->
+                    block.Instructions
+                    |> List.exists (MirInstruction.argumentWindow >> Option.isSome))
+            then
+                { function' with
+                    Blocks =
+                        function'.Blocks
+                        |> List.map (fun block ->
+                            { block with
+                                Instructions =
+                                    block.Instructions
+                                    |> List.map (fun instruction ->
+                                        match MirInstruction.argumentWindow instruction with
+                                        | Some _ -> unit
+                                        | None -> instruction) }) }
+            else
+                function'
 
         { body with
             Functions = body.Functions |> List.map erase
@@ -3646,30 +3655,45 @@ module internal MirTransforms =
                     body.Functions
                     |> List.map (fun function' ->
                         checkWork ()
+                        let mutable changed = false
 
-                        { function' with
-                            Blocks =
-                                function'.Blocks
-                                |> List.map (fun block ->
-                                    checkWork ()
+                        let blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                checkWork ()
+                                let mutable blockChanged = false
+
+                                let instructions =
+                                    block.Instructions
+                                    |> List.map (fun instruction ->
+                                        checkWork ()
+
+                                        match instruction with
+                                        | MirRetireLocal(local, typeId) ->
+                                            blockChanged <- true
+
+                                            MirEvaluate
+                                                { Kind =
+                                                    MirTransfer(
+                                                        true,
+                                                        None,
+                                                        { Kind = MirLoadLocal local
+                                                          Type = typeId }
+                                                    )
+                                                  Type = typeId }
+                                        | instruction -> instruction)
+
+                                if blockChanged then
+                                    changed <- true
 
                                     { block with
-                                        Instructions =
-                                            block.Instructions
-                                            |> List.map (fun instruction ->
-                                                checkWork ()
+                                        Instructions = instructions }
+                                else
+                                    block)
 
-                                                match instruction with
-                                                | MirRetireLocal(local, typeId) ->
-                                                    MirEvaluate
-                                                        { Kind =
-                                                            MirTransfer(
-                                                                true,
-                                                                None,
-                                                                { Kind = MirLoadLocal local
-                                                                  Type = typeId }
-                                                            )
-                                                          Type = typeId }
-                                                | instruction -> instruction) }) }) }
+                        if changed then
+                            { function' with Blocks = blocks }
+                        else
+                            function') }
 
         ready

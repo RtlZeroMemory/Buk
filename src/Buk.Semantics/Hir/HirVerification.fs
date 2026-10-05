@@ -247,6 +247,30 @@ module HirVerification =
         let invalidNestedRuntimeHost = gatesFacts.InvalidNestedRuntimeHost
         let invalidAwaitSemantics = gatesFacts.InvalidAwaitSemantics
 
+        let importedFunctionTemplateIds =
+            program.ImportedFunctionTemplates |> List.map _.FunctionId |> Set.ofList
+
+        let importedBodyIds =
+            functionApplicationsById
+            |> Map.fold
+                (fun ids functionId application ->
+                    if importedFunctionTemplateIds.Contains application.TemplateFunctionId then
+                        Set.add functionId ids
+                    else
+                        ids)
+                importedFunctionTemplateIds
+            |> Set.union (authorityFacts.OpaqueAccessRows |> Map.keys |> Set.ofSeq)
+
+        let localGenericBodyIds =
+            program.FunctionTemplates
+            |> List.map (fun template -> template.Body.FunctionId)
+            |> Set.ofList
+
+        // Imported applications have imported-body authority, but do not become
+        // imported generic bodies merely by pointing at an imported template.
+        let importedGenericBodyIds =
+            Set.union program.ImportedFunctionTemplateBodyIds importedFunctionTemplateIds
+
         let context: HirBodyVerificationContext =
             { ActiveAssociatedSubstitutions = activeAssociatedSubstitutions
               AllocatorConstrainedTypes = allocatorConstrainedTypes
@@ -261,6 +285,13 @@ module HirVerification =
               BodyNonBlockingCache = bodyNonBlockingCache
               BodyRoles = bodyRoles
               BoundaryApplicationTemplates = boundaryApplicationTemplates
+              BorrowedLocals =
+                HirBorrowedFacts.createQueries
+                    genericParameterTypes
+                    normalizedTypes.CopyBoundTypes
+                    builtins
+                    fixedArrays
+                    typeDefinitions
               Builtins = builtins
               CallExecutions = callExecutions
               CallRuntimeHostEntries = callRuntimeHostEntries
@@ -282,8 +313,11 @@ module HirVerification =
               FixedArraysByKey = fixedArraysByKey
               FunctionApplicationsById = functionApplicationsById
               GenericParameterTypes = genericParameterTypes
+              ImportedBodyIds = importedBodyIds
               ImportedFunctionsById = importedFunctionsById
+              ImportedGenericBodyIds = importedGenericBodyIds
               InterfaceMethods = interfaceMethods
+              LocalGenericBodyIds = localGenericBodyIds
               OpaqueByType = opaqueByType
               OpaqueAccessRows = authorityFacts.OpaqueAccessRows
               OpaqueOwnerRows = authorityFacts.OpaqueOwnerRows

@@ -7,6 +7,8 @@
 // ImportAdmission, which charges imported bytes once per distinct admission, from a bundle path
 // (loadLibraryDependency) or from an image the caller already holds and retains (loadLibraryImage);
 // lazy relation reads keep their own charged route.
+// A bounded successful wire receipt skips repeated pure closure/merge solving;
+// every hit replays the original section loads against current consumer handles.
 namespace Buk.Compiler
 
 open System
@@ -27,6 +29,89 @@ open Buk.SourceSyntax
 
 module internal SourceFreeDependencies =
     open CompilationHost
+
+    // Successful closure/merge products contain stable wire identities only. Exact
+    // admissions and catalog membership guard all positive and negative reads;
+    // consumer handles, dense IDs, contexts and callbacks never enter a receipt.
+    [<NoEquality; NoComparison>]
+    type private WireDependencyInput =
+        { Admission: AdmittedBundle
+          Cohort: string
+          Required: StableKey list
+          Membership: Set<StableKey>
+          Authenticated: Set<StableKey> }
+
+    [<NoEquality; NoComparison>]
+    type private WireInput =
+        { Dependencies: WireDependencyInput list
+          Demand: MemberDemand }
+
+    type private WireLoad =
+        | RelationLoad of dependency: int * hash: ContentHash
+        | GenericLoad of dependency: int * hash: ContentHash * cohort: string
+
+    [<NoEquality; NoComparison>]
+    type private WireReceipt =
+        { Input: WireInput
+          Compilation: SourceFreeCompilation
+          Loads: WireLoad array
+          AuthorityLoads: int list }
+
+    /// One replaceable successful receipt, with independent input-image, load-recipe
+    /// and output-row/node retention bounds. Bounds affect reuse only, never solving.
+    type WireMemo =
+        private
+            { Lock: obj
+              MaximumImageBytes: int64
+              MaximumRecipeEntries: int
+              MaximumOutputRows: int
+              mutable Successful: WireReceipt option }
+
+    let createWireMemo maximumImageBytes maximumRecipeEntries maximumOutputRows =
+        if maximumImageBytes < 0L || maximumRecipeEntries < 0 || maximumOutputRows < 0 then
+            invalidArg "bounds" "wire memo retention bounds cannot be negative"
+
+        { Lock = obj ()
+          MaximumImageBytes = maximumImageBytes
+          MaximumRecipeEntries = maximumRecipeEntries
+          MaximumOutputRows = maximumOutputRows
+          Successful = None }
+
+    // This recorder exists only during a miss. Crossing a retention bound drops its
+    // collected handles and continues the original solver and all projection loads.
+    type private WireRecording =
+        { MaximumEntries: int
+          Loads: ResizeArray<WireLoad>
+          Authorities: Dictionary<VerifiedGenericCapsule, int>
+          mutable Exceeded: bool }
+
+    let private recordLoad recording load =
+        match recording with
+        | None -> -1
+        | Some recording when recording.Exceeded -> -1
+        | Some recording when recording.Loads.Count >= recording.MaximumEntries ->
+            recording.Exceeded <- true
+            recording.Loads.Clear()
+            recording.Authorities.Clear()
+            -1
+        | Some recording ->
+            let index = recording.Loads.Count
+            recording.Loads.Add load
+            index
+
+    let private loadClosureRelation recording ordinal hash dependency =
+        recordLoad recording (RelationLoad(ordinal, hash)) |> ignore
+        Projection.loadRelation hash dependency.Bundle
+
+    let private loadClosureGeneric recording ordinal hash (dependency: SourceFreeDependency) =
+        let index = recordLoad recording (GenericLoad(ordinal, hash, dependency.Cohort))
+        let result = Projection.loadGeneric hash dependency.Cohort dependency.Bundle
+
+        match recording, result with
+        | Some recording, Ok authority when index >= 0 -> recording.Authorities.Add(authority, index)
+        | _ -> ()
+
+        result
 
     // Callable relation hashes live inside the callable type contract rather than
     // the declaration's top-level relation list. Keep them in the authenticated
@@ -187,20 +272,26 @@ module internal SourceFreeDependencies =
             |> Map.ofList
 
         let conformanceProblem =
-            conformances
-            |> List.tryPick (fun conformance ->
-                Projection.verifyConformanceSemantics
-                    (fun hash -> Map.tryFind hash descriptors)
-                    contracts
-                    typeApplications
-                    fixedArrays
-                    definitionMap
-                    applications
-                    conformances
-                    conformance
-                |> function
-                    | Ok() -> None
-                    | Error problem -> Some problem)
+            if conformances.IsEmpty then
+                None
+            else
+                let contractsByKey =
+                    contracts |> List.map (fun row -> row.DeclarationKey, row) |> Map.ofList
+
+                conformances
+                |> List.tryPick (fun conformance ->
+                    Projection.verifyConformanceSemanticsIndexed
+                        (fun hash -> Map.tryFind hash descriptors)
+                        contractsByKey
+                        typeApplications
+                        fixedArrays
+                        definitionMap
+                        applications
+                        conformances
+                        conformance
+                    |> function
+                        | Ok() -> None
+                        | Error problem -> Some problem)
 
         let claims =
             [ for key in builtinKeys do
@@ -563,7 +654,14 @@ module internal SourceFreeDependencies =
     // the consumer's `demand` names, whether or not the consumer imported them.
     // A capsule is shared by its owner (decision CP2): a reached generic declaration this
     // package owns is loaded from this bundle, never from a dependent's copy.
-    let private selectSourceFree (demand: MemberDemand) (reached: Set<StableKey>) requiredDeclarations dependency =
+    let private selectSourceFree
+        recording
+        ordinal
+        (demand: MemberDemand)
+        (reached: Set<StableKey>)
+        requiredDeclarations
+        dependency
+        =
         let package = Projection.package dependency.Bundle
 
         let templates =
@@ -913,7 +1011,7 @@ module internal SourceFreeDependencies =
 
                 relationHashes
                 |> List.distinct
-                |> List.map (fun hash -> Projection.loadRelation hash dependency.Bundle)
+                |> List.map (fun hash -> loadClosureRelation recording ordinal hash dependency)
                 |> List.fold
                     (fun state value ->
                         state
@@ -934,8 +1032,7 @@ module internal SourceFreeDependencies =
                             (contracts
                              |> List.choose _.GenericCapsule
                              |> List.distinct
-                             |> List.map (fun hash ->
-                                 Projection.loadGeneric hash dependency.Cohort dependency.Bundle)
+                             |> List.map (fun hash -> loadClosureGeneric recording ordinal hash dependency)
                              |> List.fold
                                  (fun state value ->
                                      state
@@ -1526,7 +1623,7 @@ module internal SourceFreeDependencies =
                                             relationHashes
                                             |> List.distinct
                                             |> List.map (fun hash ->
-                                                Projection.loadRelation hash dependency.Bundle)
+                                                loadClosureRelation recording ordinal hash dependency)
                                             |> List.fold
                                                 (fun state value ->
                                                     state
@@ -1549,10 +1646,15 @@ module internal SourceFreeDependencies =
     // consumer's imports (decision CP1). Each round selects every dependency's closure for
     // the identities the previous round reached; the reach only grows, so the rounds stop at
     // the first one that reaches nothing new. Results keep the dependencies' order.
-    let compileSourceFreeClosure demand (dependencies: (StableKey list * SourceFreeDependency) list) =
+    let private compileSourceFreeClosureCore
+        recording
+        demand
+        (dependencies: (StableKey list * SourceFreeDependency) list)
+        =
         let compileRound reached =
             dependencies
-            |> List.map (fun (required, dependency) -> selectSourceFree demand reached required dependency)
+            |> List.mapi (fun ordinal (required, dependency) ->
+                selectSourceFree recording ordinal demand reached required dependency)
             |> List.fold
                 (fun state value ->
                     state
@@ -1612,6 +1714,174 @@ module internal SourceFreeDependencies =
                 | None -> Ok compilations
 
         closeReach Set.empty |> Result.bind requireOwners
+
+    let compileSourceFreeClosure demand dependencies =
+        compileSourceFreeClosureCore None demand dependencies
+
+    let private wireInput demand dependencies =
+        { Demand = demand
+          Dependencies =
+            dependencies
+            |> List.map (fun (required, dependency) ->
+                { Admission = Projection.admission dependency.Bundle
+                  Cohort = dependency.Cohort
+                  Required = required
+                  Membership = ImportedTypeCatalog.stableMembership dependency.Catalog
+                  Authenticated = dependency.AuthenticatedTypeKeys }) }
+
+    let private sameWireInput left right =
+        let rec sameDependencies left right =
+            match left, right with
+            | [], [] -> true
+            | left :: lefts, right :: rights ->
+                obj.ReferenceEquals(left.Admission, right.Admission)
+                && left.Cohort = right.Cohort
+                && left.Required = right.Required
+                && left.Membership = right.Membership
+                && left.Authenticated = right.Authenticated
+                && sameDependencies lefts rights
+            | _ -> false
+
+        left.Demand = right.Demand
+        && sameDependencies left.Dependencies right.Dependencies
+
+    let private wireImagesFit memo input =
+        let seen = HashSet<AdmittedBundle>(HashIdentity.Reference)
+        let mutable total = 0L
+
+        input.Dependencies
+        |> List.forall (fun dependency ->
+            if seen.Add dependency.Admission then
+                let bytes = Projection.admittedImageLength dependency.Admission
+
+                if bytes > memo.MaximumImageBytes - total then
+                    false
+                else
+                    total <- total + bytes
+                    true
+            else
+                true)
+
+    // Count retained top-level wire rows, capsule tables, definition rows and HIR
+    // nodes. This is a row/node cap, not an estimate of decoded heap bytes.
+    let private wireOutputFits maximum (compilation: SourceFreeCompilation) =
+        let mutable rows = 0L
+        let charge count = rows <- rows + int64 count
+        charge compilation.Contracts.Length
+        charge compilation.TypeApplications.Length
+        charge compilation.FixedArrays.Length
+        charge compilation.Conformances.Length
+        charge compilation.Relations.Length
+        charge compilation.Generics.Length
+        let pending = Stack<GenericHirNode list>()
+
+        for capsule in compilation.Generics do
+            if rows <= int64 maximum then
+                charge capsule.PrivateClosure.Length
+                charge capsule.RelationInputs.Length
+                charge capsule.Definitions.Length
+                charge capsule.Applications.Length
+                charge capsule.PrivateDeclarations.Length
+                charge capsule.PrivateTypeApplications.Length
+                charge capsule.PrivateFixedArrays.Length
+                charge capsule.PrivateConformances.Length
+
+                for definition in capsule.Definitions do
+                    if rows <= int64 maximum then
+                        pending.Push definition.Body
+
+                        while rows <= int64 maximum && pending.Count > 0 do
+                            match pending.Pop() with
+                            | [] -> ()
+                            | node :: remaining ->
+                                charge 1
+
+                                if rows <= int64 maximum then
+                                    if not remaining.IsEmpty then
+                                        pending.Push remaining
+
+                                    if not node.Children.IsEmpty then
+                                        pending.Push node.Children
+
+        rows <= int64 maximum && pending.Count = 0
+
+    let private replayWire (receipt: WireReceipt) dependencies =
+        let current = dependencies |> List.map snd |> List.toArray
+        let authorities = Dictionary<int, VerifiedGenericCapsule>()
+        let mutable result = Ok()
+
+        // Every original load, including duplicate loads and earlier closure rounds,
+        // observes a current handle in its original order. No prior Loaded set returns.
+        for index in 0 .. receipt.Loads.Length - 1 do
+            let loaded =
+                match receipt.Loads[index] with
+                | RelationLoad(ordinal, hash) ->
+                    Projection.loadRelation hash current[ordinal].Bundle |> Result.map ignore
+                | GenericLoad(ordinal, hash, cohort) ->
+                    Projection.loadGeneric hash cohort current[ordinal].Bundle
+                    |> Result.map (fun authority -> authorities.Add(index, authority))
+
+            match result, loaded with
+            | Ok(), Error problem -> result <- Error problem
+            | _ -> ()
+
+        result
+        |> Result.map (fun () ->
+            { receipt.Compilation with
+                GenericAuthorities = receipt.AuthorityLoads |> List.map (fun index -> authorities[index]) })
+
+    /// Reuses only a completed stable closure/merge. Overlay admission, request work,
+    /// current authority, names and semantic rehydration remain with their callers.
+    let prepareWireCompilation memo (queries: QueryExecutor) demand dependencies =
+        let input = memo |> Option.map (fun _ -> wireInput demand dependencies)
+
+        let receipt =
+            match memo, input with
+            | Some memo, Some input ->
+                lock memo.Lock (fun () -> memo.Successful)
+                |> Option.filter (fun receipt -> sameWireInput receipt.Input input)
+            | _ -> None
+
+        match receipt with
+        | Some receipt ->
+            queries.Measure("import-wire-hit", fun () -> ())
+
+            queries.Measure("import-wire-closure", fun () -> replayWire receipt dependencies)
+            |> Result.bind (fun compilation -> queries.Measure("import-wire-merge", fun () -> Ok compilation))
+        | None ->
+            let recording =
+                memo
+                |> Option.map (fun memo ->
+                    { MaximumEntries = memo.MaximumRecipeEntries
+                      Loads = ResizeArray()
+                      Authorities = Dictionary(HashIdentity.Reference)
+                      Exceeded = false })
+
+            queries.Measure("import-wire-closure", fun () -> compileSourceFreeClosureCore recording demand dependencies)
+            |> Result.map List.rev
+            |> Result.bind (fun compilations ->
+                queries.Measure("import-wire-merge", fun () -> combineSourceFreeCompilations compilations))
+            |> Result.map (fun compilation ->
+                match memo, input, recording with
+                | Some memo, Some input, Some recording when
+                    not recording.Exceeded
+                    && wireImagesFit memo input
+                    && wireOutputFits memo.MaximumOutputRows compilation
+                    ->
+                    let receipt =
+                        { Input = input
+                          Compilation =
+                            { compilation with
+                                GenericAuthorities = [] }
+                          Loads = recording.Loads.ToArray()
+                          AuthorityLoads =
+                            compilation.GenericAuthorities
+                            |> List.map (fun authority -> recording.Authorities[authority]) }
+
+                    lock memo.Lock (fun () -> memo.Successful <- Some receipt)
+                | _ -> ()
+
+                compilation)
 
     let compileSourceFree requiredDeclarations dependency =
         compileSourceFreeClosure

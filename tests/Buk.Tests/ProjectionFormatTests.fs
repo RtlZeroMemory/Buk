@@ -25,6 +25,297 @@ open Xunit
 type ProjectionFormatTests() =
 
     [<Fact; Trait("Category", "Projection")>]
+    member _.``capsule public application lookup remains first while private duplicates reject``() =
+        let context = Helpers.semanticContext ()
+
+        let bound =
+            Helpers.parse
+                "module PublicFacts; export struct Holder[T] { Value: T; } export func First[T](value: Holder[i32], other: T): i32 requires T: Copy { return value.Value; } export func Second[T](value: Holder[i32], other: T): i32 requires T: Copy { return value.Value; }"
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let input =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (Helpers.builtins context)
+                bound
+                []
+                None
+                None
+            |> Helpers.get
+
+        let application =
+            input.TypeApplications
+            |> List.find (fun value -> (StableKey.value value.TemplateKey).EndsWith("/type/Holder"))
+
+        let conflicting =
+            { application with
+                ArgumentKeys = [ ProjectionFixture.key (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Bool) ] }
+
+        let first = input.Declarations |> List.find (fun value -> value.Name = "First")
+        let second = input.Declarations |> List.find (fun value -> value.Name = "Second")
+
+        let firstCapsule =
+            input.Generics
+            |> List.find (fun value -> Some value.Hash = first.GenericCapsule)
+
+        let secondCapsule =
+            input.Generics
+            |> List.find (fun value -> Some value.Hash = second.GenericCapsule)
+
+        Assert.NotEqual(firstCapsule.Hash, secondCapsule.Hash)
+
+        let privateRows =
+            firstCapsule.PrivateTypeApplications
+            |> List.filter (fun value -> value.TypeKey <> application.TypeKey)
+
+        let changed =
+            { firstCapsule with
+                PrivateTypeApplications = privateRows @ [ conflicting ] }
+            |> Projection.rehashGenericCapsule
+
+        let duplicate =
+            { changed with
+                PrivateTypeApplications = privateRows @ [ conflicting; conflicting ] }
+            |> Projection.rehashGenericCapsule
+
+        let verify (capsule: GenericCapsule) =
+            let declarations =
+                input.Declarations
+                |> List.map (fun value ->
+                    if value.DeclarationKey = first.DeclarationKey then
+                        { value with
+                            GenericCapsule = Some capsule.Hash }
+                    else
+                        value)
+
+            let facts =
+                ProjectionGenericVerify.publicCapsuleFacts
+                    declarations
+                    input.TypeApplications
+                    input.FixedArrays
+                    input.Conformances
+
+            ProjectionGenericVerify.verifyCapsuleIndexed
+                None
+                facts
+                input.Package
+                input.Cohort
+                (fun _ -> true)
+                (fun hash -> input.Relations |> List.find (fun value -> value.Hash = hash) |> Ok)
+                capsule.Hash
+                input.Cohort
+                capsule
+
+        Assert.Equal(Ok changed, verify changed)
+
+        Assert.Equal(
+            Error(VerificationFailed "BKI217 generic capsule has duplicate or colliding semantic identity"),
+            verify duplicate
+        )
+
+        // Distinct capsules share only immutable public inputs. Each consumer starts with
+        // its own section set; loading order cannot lend private facts to another capsule.
+        let root = Helpers.testArtifactRoot "capsule-public-facts-orders"
+        let path = Path.Combine(root, "input.bki")
+        Projection.emit ProjectionFixture.trust path input |> Helpers.get |> ignore
+
+        let admit () =
+            Projection.openBundle path
+            |> Result.bind (Projection.authenticate ProjectionFixture.verifier input.Package input.Cohort)
+            |> Result.bind Projection.verify
+            |> Helpers.get
+            |> Projection.admission
+
+        let load admitted order =
+            let consumer = Projection.consume admitted
+
+            let values =
+                order
+                |> List.map (fun hash ->
+                    Projection.loadGeneric hash input.Cohort consumer
+                    |> Helpers.get
+                    |> Projection.capsuleFacts)
+
+            values, Projection.loadedSections consumer
+
+        let forwardAdmission = admit ()
+        let reverseAdmission = admit ()
+        Assert.False(obj.ReferenceEquals(forwardAdmission, reverseAdmission))
+
+        let forward, forwardSections =
+            load forwardAdmission [ firstCapsule.Hash; secondCapsule.Hash; firstCapsule.Hash ]
+
+        let reverse, reverseSections =
+            load reverseAdmission [ secondCapsule.Hash; firstCapsule.Hash ]
+
+        Assert.Equal<GenericCapsule list>([ firstCapsule; secondCapsule; firstCapsule ], forward)
+        Assert.Equal<GenericCapsule list>([ secondCapsule; firstCapsule ], reverse)
+        Assert.Equal<string list>(forwardSections, reverseSections)
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``retained public comparisons replay the first conformance work crossing``() =
+        let context = Helpers.semanticContext ()
+
+        let bound =
+            Helpers.parse "module PairBudget; export interface Mark {} export struct Cell {} conform Cell to Mark;"
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let input =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (Helpers.builtins context)
+                bound
+                []
+                None
+                None
+            |> Helpers.get
+
+        let cell = input.Declarations |> List.find (fun row -> row.Name = "Cell")
+        let mark = input.Declarations |> List.find (fun row -> row.Name = "Mark")
+        let baseline = Assert.Single input.Conformances
+
+        let conformanceKey target =
+            let head =
+                StableKey.value target + ":" + StableKey.value baseline.InterfaceKey + "[]"
+
+            ProjectionFixture.key
+                $"{StableKey.value cell.ModuleKey}/conformance/{ContentHash.value (ContentHash.ofString head)}"
+
+        Assert.Equal(baseline.ConformanceKey, conformanceKey baseline.TargetTypeKey)
+
+        let cells =
+            [ for index in 1..592 ->
+                  { cell with
+                      Name = $"Cell{index}"
+                      DeclarationKey = ProjectionFixture.key $"{StableKey.value cell.ModuleKey}/type/Cell{index}" } ]
+
+        let rows =
+            cells
+            |> List.map (fun cell ->
+                { baseline with
+                    TargetTypeKey = cell.DeclarationKey
+                    ConformanceKey = conformanceKey cell.DeclarationKey })
+
+        let publicRows = rows |> List.take 591
+
+        let comparisons =
+            ProjectionIndexVerify.createPublicConformanceComparisons [] publicRows
+
+        let verify memo rows =
+            ProjectionIndexVerify.verifySemanticIndex
+                memo
+                input.Package
+                (fun _ -> failwith "unexpected relation")
+                (fun _ -> false)
+                (fun _ -> false)
+                Set.empty
+                Set.empty
+                (mark :: cells)
+                []
+                []
+                rows
+
+        // 591 disjoint rows spend 3 * 591 * 590 visits. The next row crosses 1,048,576.
+        verify None publicRows |> ProjectionFixture.get
+        verify (Some comparisons) publicRows |> ProjectionFixture.get
+        verify (Some comparisons) publicRows |> ProjectionFixture.get
+
+        let spoof =
+            { publicRows[0] with
+                TargetTypeKey = publicRows[1].TargetTypeKey }
+
+        for memo in [ None; Some comparisons ] do
+            Assert.Equal(
+                Error(VerificationFailed "BKI201 duplicate or colliding semantic identity"),
+                verify memo (publicRows @ [ spoof ])
+            )
+
+        let i32 =
+            ProjectionFixture.key (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.I32)
+
+        let bool =
+            ProjectionFixture.key (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Bool)
+
+        let filledLookups =
+            [ for index in 0..1 ->
+                  { TypeKey = publicRows[index].TargetTypeKey
+                    TemplateKey = ProjectionFixture.key (BuiltinTypeIdentity.stableKey BuiltinTypeIdentity.Ptr)
+                    ArgumentKeys = List.replicate 999 i32 @ [ if index = 0 then i32 else bool ]
+                    HoleIndexes = [] } ]
+
+        // Filling two recorded None lookups changes matching work, even though both
+        // forged application identities are rejected later by the ordinary verifier.
+        for memo in [ None; Some comparisons ] do
+            let error =
+                Assert.Throws<InvalidOperationException>(fun () ->
+                    ProjectionIndexVerify.verifySemanticIndex
+                        memo
+                        input.Package
+                        (fun _ -> failwith "unexpected relation")
+                        (fun _ -> false)
+                        (fun _ -> false)
+                        Set.empty
+                        Set.empty
+                        (mark :: cells)
+                        filledLookups
+                        []
+                        publicRows
+                    |> ignore)
+
+            Assert.Equal("BND001 projection conformance matching exceeds the admitted work budget", error.Message)
+
+        for memo in [ None; Some comparisons; Some comparisons ] do
+            let error =
+                Assert.Throws<InvalidOperationException>(fun () -> verify memo rows |> ignore)
+
+            Assert.Equal("BND001 projection conformance matching exceeds the admitted work budget", error.Message)
+
+        verify (Some comparisons) publicRows |> ProjectionFixture.get
+
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``conformance overlap resolves each root against its current bindings``() =
+        ProjectionFixture.withBundle (fun root _ ->
+            let context = Helpers.semanticContext ()
+
+            let bound =
+                Helpers.parse
+                    "module Main; export struct Holder[A,B] { First: A; Second: B; } export interface Mark {} conform[T] Holder[T,T] to Mark; conform Holder[i32,bool] to Mark;"
+                |> Binding.bindModule context
+                |> Helpers.get
+
+            let input =
+                Service.projectPackageInterface
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    (Helpers.builtins context)
+                    bound
+                    []
+                    None
+                    None
+                |> Helpers.get
+
+            Assert.Equal(2, input.Conformances.Length)
+            let path = Path.Combine(root, "disjoint-heads.bki")
+
+            Projection.emit ProjectionFixture.trust path input
+            |> Result.bind (fun _ -> Projection.openBundle path)
+            |> Result.bind (
+                Projection.authenticate ProjectionFixture.verifier ProjectionFixture.package ProjectionFixture.cohort
+            )
+            |> Result.bind Projection.verify
+            |> ProjectionFixture.get
+            |> Projection.conformances
+            |> fun rows ->
+                Assert.Equal<ConformanceContract list>(
+                    input.Conformances |> List.sortBy _.ConformanceKey,
+                    rows |> List.sortBy _.ConformanceKey
+                ))
+
+    [<Fact; Trait("Category", "Projection")>]
     member _.``signature extent selections require each owning contract to retain its evidence``() =
         ProjectionFixture.withBundle (fun root _ ->
             let context = Helpers.semanticContext ()

@@ -327,22 +327,13 @@ module internal ProjectionTypeIndex =
           mutable Work: int64
           mutable Exceeded: bool }
 
-    let projectedTypeIndex
-        (declarations: DeclarationContract list)
-        (typeApplications: TypeApplicationContract list)
-        (fixedArrays: FixedArrayContract list)
+    // Immutable lookup maps may be shared; graph budgets and closures always belong
+    // to this combined public/private capsule invocation.
+    let projectedTypeIndexIndexed
+        (declarations: Map<StableKey, DeclarationContract>)
+        (applications: Map<StableKey, TypeApplicationContract>)
+        (arrays: Map<StableKey, FixedArrayContract>)
         =
-        let declarations =
-            declarations
-            |> List.map (fun value -> value.DeclarationKey, value)
-            |> Map.ofList
-
-        let applications =
-            typeApplications |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
-
-        let arrays =
-            fixedArrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
-
         let parents = Dictionary<StableKey, ResizeArray<StableKey>>()
         let mutable edges = 0
 
@@ -408,6 +399,18 @@ module internal ProjectionTypeIndex =
           Closures = Dictionary()
           Work = int64 edges
           Exceeded = edges > 65536 }
+
+    let projectedTypeIndex declarations typeApplications fixedArrays =
+        projectedTypeIndexIndexed
+            (declarations
+             |> List.map (fun (value: DeclarationContract) -> value.DeclarationKey, value)
+             |> Map.ofList)
+            (typeApplications
+             |> List.map (fun (value: TypeApplicationContract) -> value.TypeKey, value)
+             |> Map.ofList)
+            (fixedArrays
+             |> List.map (fun (value: FixedArrayContract) -> value.TypeKey, value)
+             |> Map.ofList)
 
     let projectedTypeContainsIndexed
         (index: ProjectedTypeIndex)
@@ -797,14 +800,10 @@ module internal ProjectionTypeIndex =
     // Staged: applying the index builds the lookup tables once, and the returned query
     // reuses them for every bound and root. Each root still gets a fresh resolution table,
     // so its cache and work bound cover exactly one query, as when the tables were rebuilt.
-    let projectedDispositionCopyUnder
-        (declarations: DeclarationContract list)
-        (typeApplications: TypeApplicationContract list)
-        (fixedArrays: FixedArrayContract list)
+    let projectedDispositionCopyIndexed
+        (byKey: Map<StableKey, DeclarationContract>)
+        (applicationsByKey: Map<StableKey, TypeApplicationContract>)
+        (fixedArraysByKey: Map<StableKey, FixedArrayContract>)
         =
-        let byKey = declarationsByKey declarations
-        let applicationsByKey = applicationsByTypeKey typeApplications
-        let fixedArraysByKey = fixedArraysByTypeKey fixedArrays
-
         fun (copyBound: CopyBounds<StableKey>) root ->
             projectedDispositionCopyQuery byKey applicationsByKey fixedArraysByKey copyBound root

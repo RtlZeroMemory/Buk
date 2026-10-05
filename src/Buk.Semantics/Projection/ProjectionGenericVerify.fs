@@ -24,55 +24,102 @@ module internal ProjectionGenericVerify =
     open ProjectionIndexVerify
     open ProjectionConformanceVerify
 
+    let private nestedKey prefix category name =
+        StableKey.create $"{StableKey.value prefix}/{category}/{name}"
+        |> Result.toOption
+
+    let private declarationKeys (declaration: DeclarationContract) =
+        let nested =
+            match declaration.Shape with
+            | ConstantDeclaration _ -> []
+            | TypeDeclaration shape ->
+                [ yield! shape.GenericParameters |> List.map snd
+                  match shape.Kind with
+                  | OpaqueContract _ -> yield! nestedKey declaration.DeclarationKey "field" "Value" |> Option.toList
+                  | _ -> ()
+                  for field in shape.Fields do
+                      yield! nestedKey declaration.DeclarationKey "field" field.Name |> Option.toList
+                  for case' in shape.Cases do
+                      match nestedKey declaration.DeclarationKey "case" case'.Name with
+                      | None -> ()
+                      | Some caseKey ->
+                          yield caseKey
+
+                          for field in case'.Fields do
+                              yield! nestedKey caseKey "field" field.Name |> Option.toList ]
+            | TypeAliasDeclaration shape -> shape.GenericParameters |> List.map snd
+            | InterfaceDeclaration shape ->
+                shape.SelfTypeKey :: (shape.GenericParameters |> List.map snd)
+                @ (shape.AssociatedTypes |> List.map (fun (_, key, _) -> key))
+                @ (shape.AssociatedConstructors |> List.map (fun (_, key, _, _) -> key))
+                @ (shape.Methods
+                   |> List.collect (fun method' -> method'.MemberKey :: (method'.GenericParameters |> List.map snd)))
+            | FunctionDeclaration shape -> shape.GenericParameters |> List.map snd
+
+        declaration.DeclarationKey :: nested
+
+
+    // These are immutable public inputs, not verifier verdicts. Every capsule still
+    // checks the combined raw rows and constructs fresh graph/normalization budgets.
+    type PublicCapsuleFacts =
+        private
+            { Declarations: DeclarationContract list
+              Applications: TypeApplicationContract list
+              Arrays: FixedArrayContract list
+              Conformances: ConformanceContract list
+              DeclarationsByKey: Map<StableKey, DeclarationContract>
+              ApplicationsByKey: Map<StableKey, TypeApplicationContract>
+              ArraysByKey: Map<StableKey, FixedArrayContract>
+              DeclarationKeys: Set<StableKey>
+              SemanticKeys: Set<StableKey>
+              AssociatedSlots: Set<StableKey> }
+
+    let publicCapsuleFacts declarations applications arrays conformances =
+        let declarationKeys = declarations |> List.collect declarationKeys |> Set.ofList
+
+        { Declarations = declarations
+          Applications = applications
+          Arrays = arrays
+          Conformances = conformances
+          DeclarationsByKey =
+            declarations
+            |> List.map (fun value -> value.DeclarationKey, value)
+            |> Map.ofList
+          ApplicationsByKey =
+            applications
+            |> List.distinctBy _.TypeKey
+            |> List.map (fun value -> value.TypeKey, value)
+            |> Map.ofList
+          ArraysByKey = arrays |> List.map (fun value -> value.TypeKey, value) |> Map.ofList
+          DeclarationKeys = declarationKeys
+          SemanticKeys =
+            Set.unionMany
+                [ declarationKeys
+                  applications |> List.map _.TypeKey |> Set.ofList
+                  arrays |> List.map _.TypeKey |> Set.ofList
+                  conformances
+                  |> List.collect (fun value -> value.ConformanceKey :: value.GenericParameters)
+                  |> Set.ofList ]
+          AssociatedSlots = ProjectionTypeIndex.associatedSlotKeys declarations }
+
     let private verifyCapsuleCore
+        publicComparisons
+        (publicFacts: PublicCapsuleFacts)
         (package: StableKey)
         (bundleCohort: string)
-        (declarations: DeclarationContract list)
-        (typeApplications: TypeApplicationContract list)
-        (fixedArrays: FixedArrayContract list)
-        (conformances: ConformanceContract list)
         (hasGeneric: ContentHash -> bool)
         (resolveRelation: ContentHash -> Result<RelationSummary, BkiError>)
         (hash: ContentHash)
         (expectedCohort: string)
         (capsule: GenericCapsule)
         =
+        let declarations = publicFacts.Declarations
+        let typeApplications = publicFacts.Applications
+        let fixedArrays = publicFacts.Arrays
+        let conformances = publicFacts.Conformances
+
         let rec nodes values =
             values |> List.collect (fun value -> value :: nodes value.Children)
-
-        let nestedKey prefix category name =
-            StableKey.create $"{StableKey.value prefix}/{category}/{name}"
-            |> Result.toOption
-
-        let declarationKeys (declaration: DeclarationContract) =
-            let nested =
-                match declaration.Shape with
-                | ConstantDeclaration _ -> []
-                | TypeDeclaration shape ->
-                    [ yield! shape.GenericParameters |> List.map snd
-                      match shape.Kind with
-                      | OpaqueContract _ -> yield! nestedKey declaration.DeclarationKey "field" "Value" |> Option.toList
-                      | _ -> ()
-                      for field in shape.Fields do
-                          yield! nestedKey declaration.DeclarationKey "field" field.Name |> Option.toList
-                      for case' in shape.Cases do
-                          match nestedKey declaration.DeclarationKey "case" case'.Name with
-                          | None -> ()
-                          | Some caseKey ->
-                              yield caseKey
-
-                              for field in case'.Fields do
-                                  yield! nestedKey caseKey "field" field.Name |> Option.toList ]
-                | TypeAliasDeclaration shape -> shape.GenericParameters |> List.map snd
-                | InterfaceDeclaration shape ->
-                    shape.SelfTypeKey :: (shape.GenericParameters |> List.map snd)
-                    @ (shape.AssociatedTypes |> List.map (fun (_, key, _) -> key))
-                    @ (shape.AssociatedConstructors |> List.map (fun (_, key, _, _) -> key))
-                    @ (shape.Methods
-                       |> List.collect (fun method' -> method'.MemberKey :: (method'.GenericParameters |> List.map snd)))
-                | FunctionDeclaration shape -> shape.GenericParameters |> List.map snd
-
-            declaration.DeclarationKey :: nested
 
         let declarationReferences (declaration: DeclarationContract) =
             declaration.Relations |> ignore
@@ -137,11 +184,31 @@ module internal ProjectionGenericVerify =
 
         let allFixedArrays = fixedArrays @ capsule.PrivateFixedArrays
 
+        // Declaration/array overlays are last-wins. Application rows retain the first
+        // public row, then the first private row only when public has no such key.
+        let declarationIndex =
+            capsule.PrivateDeclarations
+            |> List.fold (fun index value -> Map.add value.DeclarationKey value index) publicFacts.DeclarationsByKey
+
+        let applicationIndex =
+            capsule.PrivateTypeApplications
+            |> List.fold
+                (fun index value ->
+                    if Map.containsKey value.TypeKey index then
+                        index
+                    else
+                        Map.add value.TypeKey value index)
+                publicFacts.ApplicationsByKey
+
+        let arrayIndex =
+            capsule.PrivateFixedArrays
+            |> List.fold (fun index value -> Map.add value.TypeKey value index) publicFacts.ArraysByKey
+
         let allTypeIndex =
-            projectedTypeIndex allDeclarations allTypeApplications allFixedArrays
+            projectedTypeIndexIndexed declarationIndex applicationIndex arrayIndex
 
         let dispositionCopyUnder =
-            projectedDispositionCopyUnder allDeclarations allTypeApplications allFixedArrays
+            projectedDispositionCopyIndexed allTypeIndex.Declarations allTypeIndex.Applications allTypeIndex.Arrays
 
         let dispositionCopy = dispositionCopyUnder CopyBounds.concrete
 
@@ -154,17 +221,8 @@ module internal ProjectionGenericVerify =
         let duplicate key values =
             values |> List.countBy key |> List.exists (fun (_, count) -> count <> 1)
 
-        let publicDeclarationKeys =
-            declarations |> List.collect declarationKeys |> Set.ofList
-
-        let publicSemanticKeys =
-            Set.unionMany
-                [ publicDeclarationKeys
-                  typeApplications |> List.map _.TypeKey |> Set.ofList
-                  fixedArrays |> List.map _.TypeKey |> Set.ofList
-                  conformances
-                  |> List.collect (fun conformance -> conformance.ConformanceKey :: conformance.GenericParameters)
-                  |> Set.ofList ]
+        let publicDeclarationKeys = publicFacts.DeclarationKeys
+        let publicSemanticKeys = publicFacts.SemanticKeys
 
         let privateDeclarationKeys =
             capsule.PrivateDeclarations |> List.collect declarationKeys |> Set.ofList
@@ -320,18 +378,13 @@ module internal ProjectionGenericVerify =
                       |> List.collect (fun { Slot = left; Target = right } -> [ left; right ]))))
             |> Set.ofList
 
-        let declarationsByKey =
-            allDeclarations
-            |> List.map (fun declaration -> declaration.DeclarationKey, declaration)
-            |> Map.ofList
+        let declarationsByKey = allTypeIndex.Declarations
+        let allTypeApplicationsByKey = allTypeIndex.Applications
 
-        let allTypeApplicationsByKey =
-            allTypeApplications
-            |> List.map (fun application -> application.TypeKey, application)
-            |> Map.ofList
+        let associatedSlotKeys =
+            Set.union publicFacts.AssociatedSlots (ProjectionTypeIndex.associatedSlotKeys capsule.PrivateDeclarations)
 
-        let allFixedArraysByKey =
-            allFixedArrays |> List.map (fun array -> array.TypeKey, array) |> Map.ofList
+        let allFixedArraysByKey = allTypeIndex.Arrays
 
         let typeOwnerKeys =
             Set.union
@@ -370,7 +423,7 @@ module internal ProjectionGenericVerify =
                     |> Option.defaultValue [])
 
             Set.unionMany
-                [ allDeclarations |> List.collect declarationKeys |> Set.ofList
+                [ Set.union publicDeclarationKeys privateDeclarationKeys
                   (allTypeApplications |> List.map _.TypeKey) @ applicationKeys |> Set.ofList
                   allFixedArrays |> List.map _.TypeKey |> Set.ofList
                   allConformances
@@ -687,6 +740,15 @@ module internal ProjectionGenericVerify =
         let constantParameterTypes =
             (allDeclarations |> List.collect _.ConstantParameters)
             @ (allConformances |> List.collect _.ConstantParameters)
+            |> Map.ofList
+
+        let scalarConstants =
+            allDeclarations
+            |> List.choose (fun declaration ->
+                match declaration.Shape with
+                | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
+                    Some(declaration.DeclarationKey, term)
+                | _ -> None)
             |> Map.ofList
 
         let constantValueType key =
@@ -1033,9 +1095,7 @@ module internal ProjectionGenericVerify =
             let undetermined =
                 ProjectionTypeIndex.undeterminedKey
                     allTypeApplicationsByKey
-                    (Set.union
-                        (ProjectionTypeIndex.associatedSlotKeys allDeclarations)
-                        (Set.ofList definition.GenericParameters))
+                    (Set.union associatedSlotKeys (Set.ofList definition.GenericParameters))
 
             let parameter place =
                 match place.Root with
@@ -1053,9 +1113,9 @@ module internal ProjectionGenericVerify =
             definition.Accesses
             <> (definition.Accesses |> AccessSummary.create |> AccessSummary.accesses)
             || not (
-                validBoundaryPlacePaths
-                    allDeclarations
-                    allTypeApplications
+                validBoundaryPlacePathsIndexed
+                    declarationsByKey
+                    allTypeApplicationsByKey
                     hasReceiver
                     definition.Parameters
                     (definition.Accesses |> List.map _.Target)
@@ -1208,16 +1268,10 @@ module internal ProjectionGenericVerify =
                                 | _ -> ()
 
                 let canonical () =
-                    let constants =
-                        allDeclarations
-                        |> List.choose (fun declaration ->
-                            match declaration.Shape with
-                            | TypeDeclaration { Kind = ScalarConstantArgumentContract term } ->
-                                Some(declaration.DeclarationKey, term)
-                            | _ -> None)
-                        |> Map.ofList
-
-                    normalizeScalarConstantWithEvidence
+                    normalizeScalarConstantWithEvidenceIndexed
+                        declarationsByKey
+                        allTypeApplicationsByKey
+                        allFixedArraysByKey
                         associatedNodeBudget
                         resolveRelation
                         allDeclarations
@@ -1226,7 +1280,7 @@ module internal ProjectionGenericVerify =
                         allConformances
                         constantParameterTypes
                         Map.empty
-                        constants
+                        scalarConstants
                         scalar
                         (Some definition.Constraints)
                     |> function
@@ -1243,7 +1297,12 @@ module internal ProjectionGenericVerify =
             | _ -> false
 
         let definitionSelectionEvidence =
-            signatureSelectionEvidence
+            signatureSelectionEvidenceIndexed
+                declarationsByKey
+                allTypeApplicationsByKey
+                allFixedArraysByKey
+                scalarConstants
+                constantParameterTypes
                 (Meta.constantBudget ())
                 resolveRelation
                 allDeclarations
@@ -1547,7 +1606,11 @@ module internal ProjectionGenericVerify =
             capsule.Definitions |> List.exists (_.CompilerPrimitive >> Option.isSome)
 
         let privateIndex =
-            verifySemanticIndex
+            verifySemanticIndexIndexed
+                declarationsByKey
+                allTypeApplicationsByKey
+                allFixedArraysByKey
+                publicComparisons
                 package
                 resolveRelation
                 (fun relation ->
@@ -1677,28 +1740,24 @@ module internal ProjectionGenericVerify =
         else
             Ok capsule
 
-    let verifyCapsule
+    let verifyCapsuleIndexed
+        publicComparisons
+        (publicFacts: PublicCapsuleFacts)
         package
         bundleCohort
-        declarations
-        typeApplications
-        fixedArrays
-        conformances
         hasGeneric
         resolveRelation
         hash
         expectedCohort
         (capsule: GenericCapsule)
         =
-        scalarDeclarationBudget (declarations @ capsule.PrivateDeclarations)
+        scalarDeclarationBudget (publicFacts.Declarations @ capsule.PrivateDeclarations)
         |> Result.bind (fun () ->
             verifyCapsuleCore
+                publicComparisons
+                publicFacts
                 package
                 bundleCohort
-                declarations
-                typeApplications
-                fixedArrays
-                conformances
                 hasGeneric
                 resolveRelation
                 hash

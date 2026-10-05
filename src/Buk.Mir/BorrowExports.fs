@@ -201,8 +201,10 @@ module internal BorrowExports =
     let private checkCallBoundaries (context: ExportContext) =
         let origins = context.Origins
         let recovery = context.Recovery
-        let blocks = origins.Blocks
-        let point block index = recovery.PointIds[(block, index)]
+
+        let terminators =
+            (graphFor origins.Boundary recovery.Graphs recovery.Function).Terminators
+
         let directCall = directCall origins.Boundary
         let terminatorCall = terminatorCall origins.Boundary
         // The argument rules of each call (MIR066, BorrowArguments), built once for this function.
@@ -220,10 +222,8 @@ module internal BorrowExports =
             |> List.iter (fun value -> directCall value |> Option.iter (checkCall pointId))
 
             if instruction.IsNone then
-                blocks
-                |> Map.values
-                |> Seq.tryFind (fun block -> point block.Id block.Instructions.Length = pointId)
-                |> Option.bind (fun block -> terminatorCall block.Terminator)
+                Map.tryFind pointId terminators
+                |> Option.bind terminatorCall
                 |> Option.iter (checkCall pointId)
 
     // A body infers its contract against the admitted contracts (P6): only the
@@ -774,7 +774,7 @@ module internal BorrowExports =
                 recovery
                 (fun _ -> false)
                 (Set.singleton function'.FunctionId)
-                (graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs function')
+                (graphFor recovery.Boundary recovery.Graphs function')
                 at
                 at
                 value
@@ -867,8 +867,7 @@ module internal BorrowExports =
         let function' = recovery.Function
         let canCarryBorrow = canCarryBorrow recovery
 
-        let graph =
-            graphFor recovery.Boundary recovery.FunctionPoints recovery.Graphs function'
+        let graph = graphFor recovery.Boundary recovery.Graphs function'
 
         for block in function'.Blocks do
             match block.Terminator with

@@ -43,8 +43,8 @@ The checker never grants authority. Explicit administration uses
 `bukc authority grant [--target <triple>] <manifest> <package>...`; omission selects
 the admitted host. The existing authenticated grant owner stores each target in
 `.buk/resolved-authority.<escaped-triple>.grant.json` beside the root manifest.
-Authentication currently binds the actual root, target, snapshots and selected
-packages. The accepted grant scope narrows that binding: a grant binds the
+The v5 signed record binds the selected authority rows, every current request
+and the complete authority scope computed by `Buk.Project.AuthorityScope`. A grant binds the
 build environment (target, toolchain and compiler build identity), the
 resolved graph shape, every package manifest, and the full content of every
 package that requests authority and of every package in the dependency
@@ -54,6 +54,11 @@ not by its Buk source bytes. The requesting set is recomputed from the current
 manifests and source declarations at every validation, so a source edit that
 adds a request is not covered. Compilation caches keep full source identity
 whatever the grant binds.
+Normalized resolved locations bind a grant to its root; copying it to another
+root does not authorize that graph. Old v4 records, duplicate/unknown JSON
+members, noncanonical lists and mismatched current scope are rejected. PRJ032
+names the changed scope fact. Numeric-policy qualification consumes one bounded
+immutable authority capture for both image identities and authenticated state.
 Report inputs record present/absent grants and fallback receipts plus
 their authenticated RawFfi/Trusted/CanonicalStd outcomes; they expose no keys.
 

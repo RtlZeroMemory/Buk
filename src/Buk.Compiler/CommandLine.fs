@@ -64,6 +64,9 @@ module CommandLine =
         | Raw
         | Json
         | RotateKey
+        | Requests
+        | EditMember
+        | EditSource
         | Help
 
     let spelling flag =
@@ -80,6 +83,9 @@ module CommandLine =
         | Flag.Raw -> "--raw"
         | Flag.Json -> "--json"
         | Flag.RotateKey -> "--rotate-key"
+        | Flag.Requests -> "--requests"
+        | Flag.EditMember -> "--edit-member"
+        | Flag.EditSource -> "--edit-source"
         | Flag.Help -> "--help"
 
     /// Whether a parsed invocation carries the switch.
@@ -119,11 +125,14 @@ module CommandLine =
         | Flag.Link
         | Flag.Target
         | Flag.Diagnostics -> true
+        | Flag.EditMember
+        | Flag.EditSource -> true
         | Flag.Locked
         | Flag.Strict
         | Flag.Raw
         | Flag.Json
         | Flag.RotateKey
+        | Flag.Requests
         | Flag.Help -> false
 
     /// Spellings of the flags that take a value.
@@ -147,7 +156,13 @@ module CommandLine =
     let commands =
         [ command [ "build" ] 1 (Some 1) [ "--out"; "--profile" ] [ "--out" ] [ "--locked" ]
           command [ "measure"; "native" ] 1 (Some 1) [ "--out"; "--profile"; "--build-out" ] [ "--out" ] []
-          command [ "measure"; "session" ] 1 (Some 1) [ "--out" ] [ "--out" ] []
+          command
+              [ "measure"; "session" ]
+              1
+              (Some 1)
+              [ "--out"; "--edit-member"; "--edit-source" ]
+              [ "--out" ]
+              [ "--requests" ]
           command [ "resolve" ] 1 (Some 1) [ "--profile" ] [] [ "--locked" ]
           command [ "package" ] 1 (Some 1) [ "--out"; "--profile" ] [ "--out" ] []
           command [ "emit"; "hir" ] 1 (Some 1) [] [] []
@@ -174,7 +189,7 @@ module CommandLine =
             [ "usage:"
               $"  bukc build [--locked] <buk.toml> --out <directory> [--profile {profiles}]"
               $"  bukc measure native <buk.toml> --out <sample.json> [--profile {profiles}] [--build-out <directory>]"
-              "  bukc measure session <buk.toml> --out <sample.json>"
+              "  bukc measure session <buk.toml> --out <sample.json> [--requests [--edit-member <member> --edit-source <replacement>]]"
               $"  bukc resolve [--locked] <buk.toml> [--profile {profiles}]"
               $"  bukc package <buk.toml> --out <archive.zip> [--profile {profiles}]"
               "  bukc emit <hir|mir|c-header> <buk.toml>"

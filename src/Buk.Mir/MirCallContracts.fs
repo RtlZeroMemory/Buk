@@ -14,6 +14,117 @@ open Buk.Semantics
 module internal MirCallContracts =
     open MirFacts
 
+    type private PanicEvent =
+        | FunctionPanic of FunctionId
+        | InterfacePanic of FunctionId
+
+    let panicSummary
+        (effectiveFunctions: MirFunction list)
+        (imports: MirImportedFunction list)
+        (applications: MirFunctionApplication list)
+        (conformances: MirConformance list)
+        =
+        let directParents = Dictionary<FunctionId, ResizeArray<FunctionId>>()
+        let interfaceParents = Dictionary<FunctionId, ResizeArray<FunctionId>>()
+        let applicationsByTemplate = Dictionary<FunctionId, ResizeArray<FunctionId>>()
+        let templatesByApplication = Dictionary<FunctionId, ResizeArray<FunctionId>>()
+        let slotsByTarget = Dictionary<FunctionId, ResizeArray<FunctionId>>()
+
+        let addEdge (edges: Dictionary<FunctionId, ResizeArray<FunctionId>>) source target =
+            match edges.TryGetValue source with
+            | true, targets -> targets.Add target
+            | false, _ -> edges.Add(source, ResizeArray([ target ]))
+
+        let visit (edges: Dictionary<FunctionId, ResizeArray<FunctionId>>) source action =
+            match edges.TryGetValue source with
+            | true, targets ->
+                for target in targets do
+                    action target
+            | false, _ -> ()
+
+        for application in applications do
+            addEdge applicationsByTemplate application.TemplateFunctionId application.FunctionId
+            addEdge templatesByApplication application.FunctionId application.TemplateFunctionId
+
+        for conformance in conformances do
+            for binding in conformance.MethodBindings do
+                addEdge slotsByTarget binding.Target binding.Slot
+
+        let panicFunctions = HashSet<FunctionId>()
+        let panicInterfaces = HashSet<FunctionId>()
+        let activatedTargets = HashSet<FunctionId>()
+        let activatedBaseSlots = HashSet<FunctionId>()
+        let pending = Queue<PanicEvent>()
+
+        let markFunction functionId =
+            if panicFunctions.Add functionId then
+                pending.Enqueue(FunctionPanic functionId)
+
+        let markInterface slot =
+            if panicInterfaces.Add slot then
+                pending.Enqueue(InterfacePanic slot)
+
+        // Only an actual binding activates a base slot. Its immediate applications
+        // share that classification; an application alone must not expand again.
+        let activateBaseSlot slot =
+            if activatedBaseSlots.Add slot then
+                markInterface slot
+                visit applicationsByTemplate slot markInterface
+
+        // A panicking application witnesses its immediate template binding, but
+        // never makes that template a panicking function or walks its parents.
+        let activateTarget target =
+            if activatedTargets.Add target then
+                visit slotsByTarget target activateBaseSlot
+
+        for function' in effectiveFunctions do
+            if
+                function'.Blocks
+                |> List.exists (fun block ->
+                    (block.Instructions
+                     |> List.exists (function
+                         | MirStoreLocal(_, { Kind = MirScratchAllocator _ }) -> true
+                         | _ -> false))
+                    || (match block.Terminator with
+                        | Some MirPanic
+                        | Some(MirCheckedBinary _) -> true
+                        | Some(MirCheckedRefCount _) -> true
+                        | _ -> blockHasCheckedIndex block))
+            then
+                markFunction function'.FunctionId
+
+            for block in function'.Blocks do
+                match block.Terminator with
+                | Some(MirInvoke(target, _, _, _))
+                | Some(MirInvokePanic(target, _, _, _))
+                | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> addEdge directParents target function'.FunctionId
+                | Some(MirInterfaceInvoke(_, _, slot, _, _, _, _))
+                | Some(MirInterfaceInvokeNoPanic(_, _, slot, _, _, _))
+                | Some(MirInterfaceInvokePanic(_, _, slot, _, _, _, _))
+                | Some(MirInterfaceInvokeFailurePanic(_, _, slot, _, _, _, _, _)) ->
+                    addEdge interfaceParents slot function'.FunctionId
+                | Some(MirBoxCreate(_, _, _, _, _, initialization))
+                | Some(MirSystemBoxAllocate(_, _, _, _, _, initialization)) ->
+                    initialization
+                    |> Option.iter (fun plan -> addEdge directParents plan.Initializer function'.FunctionId)
+                | _ -> ()
+
+        for imported in imports do
+            if imported.MayPanic then
+                markFunction imported.FunctionId
+
+        while pending.Count > 0 do
+            match pending.Dequeue() with
+            | FunctionPanic functionId ->
+                visit directParents functionId markFunction
+                activateTarget functionId
+                // This event matters even if the target was activated earlier by
+                // another application: it now witnesses its own immediate parent.
+                visit templatesByApplication functionId activateTarget
+            | InterfacePanic slot -> visit interfaceParents slot markFunction
+
+        Set.ofSeq panicFunctions, Set.ofSeq panicInterfaces
+
     let analyze (input: MirTypeFacts) =
         let builtins = input.Builtins
         let body = input.Body
@@ -60,7 +171,7 @@ module internal MirCallContracts =
                     typeApplications
                     typeDefinitions
                     fixedArrays
-                    body.Conformances
+                    input.Conformances
                     subject
                     interfaceId
                     interfaceArguments
@@ -845,7 +956,7 @@ module internal MirCallContracts =
                             | _ -> false)
 
                     let interfaceSafe slot =
-                        MirFacts.interfaceSlotMethod body slot
+                        MirFacts.interfaceSlotMethod input.InterfaceSlots slot
                         |> Option.exists (fun method' ->
                             (not requireNoPanic || method'.NoPanic) && (not requireNoTrap || method'.NoTrap))
 
@@ -976,7 +1087,7 @@ module internal MirCallContracts =
                         | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) ->
                             many arguments
-                            && (MirFacts.interfaceSlotMethod body slot
+                            && (MirFacts.interfaceSlotMethod input.InterfaceSlots slot
                                 |> Option.exists (fun method' -> method'.NoAlloc && (not requirePure || method'.Pure)))
                         | MirCallableCall(callable, arguments) ->
                             many (callable :: arguments) && callableSafe callable.Type
@@ -1029,7 +1140,7 @@ module internal MirCallContracts =
                         | Some(MirInterfaceInvokePanic(_, _, slot, values, _, _, _))
                         | Some(MirInterfaceInvokeFailurePanic(_, _, slot, values, _, _, _, _)) ->
                             argumentsSafe values
-                            && (MirFacts.interfaceSlotMethod body slot
+                            && (MirFacts.interfaceSlotMethod input.InterfaceSlots slot
                                 |> Option.exists (fun method' -> method'.NoAlloc && (not requirePure || method'.Pure)))
                         | Some(MirCallableInvoke(callable, values, _, _, _)) ->
                             valueSafe callable && argumentsSafe values && callableSafe callable.Type
@@ -1074,7 +1185,8 @@ module internal MirCallContracts =
                         | MirIntegerNamed(_, arguments) -> many arguments
                         | MirInterfaceCall(_, _, slot, arguments, _) ->
                             many arguments
-                            && (MirFacts.interfaceSlotMethod body slot |> Option.exists _.NonBlocking)
+                            && (MirFacts.interfaceSlotMethod input.InterfaceSlots slot
+                                |> Option.exists _.NonBlocking)
                         | MirCallableCall(callable, arguments) ->
                             many (callable :: arguments)
                             && (Map.tryFind callable.Type typeDefinitions
@@ -1114,7 +1226,8 @@ module internal MirCallContracts =
                         | _ -> true
 
                     let interfaceSafe slot =
-                        MirFacts.interfaceSlotMethod body slot |> Option.exists _.NonBlocking
+                        MirFacts.interfaceSlotMethod input.InterfaceSlots slot
+                        |> Option.exists _.NonBlocking
 
                     let terminatorSafe =
                         function
@@ -1224,101 +1337,8 @@ module internal MirCallContracts =
                |> List.map (fun imported -> imported.FunctionId, imported.TakeFailureDispositions))
             |> Map.ofList
 
-        let mutable panicFunctions =
-            Set.union
-                (effectiveFunctions
-                 |> List.choose (fun function' ->
-                     if
-                         function'.Blocks
-                         |> List.exists (fun block ->
-                             (block.Instructions
-                              |> List.exists (function
-                                  | MirStoreLocal(_, { Kind = MirScratchAllocator _ }) -> true
-                                  | _ -> false))
-                             || (match block.Terminator with
-                                 | Some MirPanic
-                                 | Some(MirCheckedBinary _) -> true
-                                 | Some(MirCheckedRefCount _) -> true
-                                 | _ -> blockHasCheckedIndex block))
-                     then
-                         Some function'.FunctionId
-                     else
-                         None)
-                 |> Set.ofList)
-                (body.ImportedFunctions
-                 |> List.choose (fun function' ->
-                     if function'.MayPanic then
-                         Some function'.FunctionId
-                     else
-                         None)
-                 |> Set.ofList)
-
-        let mutable panicChanged = true
-
-        // Instantiated keeps a generic conformance member's template id as the
-        // binding target; its specialized applications are the executable
-        // witnesses. A specialized application of a generic interface method
-        // slot is the same method and shares the slot's classification.
-        let applicationsByTemplate =
-            body.FunctionApplications
-            |> List.groupBy _.TemplateFunctionId
-            |> List.map (fun (template, applications) -> template, applications |> List.map _.FunctionId)
-            |> Map.ofList
-
-        let panicSlots functions =
-            let slots =
-                body.Conformances
-                |> List.collect _.MethodBindings
-                |> List.choose (fun { Slot = slot; Target = target } ->
-                    if
-                        Set.contains target functions
-                        || (Map.tryFind target applicationsByTemplate
-                            |> Option.exists (List.exists (fun application -> Set.contains application functions)))
-                    then
-                        Some slot
-                    else
-                        None)
-                |> Set.ofList
-
-            slots
-            |> Seq.collect (fun slot -> Map.tryFind slot applicationsByTemplate |> Option.defaultValue [])
-            |> Set.ofSeq
-            |> Set.union slots
-
-        while panicChanged do
-            let slots = panicSlots panicFunctions
-
-            let next =
-                effectiveFunctions
-                |> List.fold
-                    (fun state function' ->
-                        if
-                            function'.Blocks
-                            |> List.exists (fun block ->
-                                match block.Terminator with
-                                | Some(MirInvoke(target, _, _, _))
-                                | Some(MirInvokePanic(target, _, _, _))
-                                | Some(MirInvokeFailurePanic(target, _, _, _, _)) -> panicFunctions.Contains target
-                                | Some(MirInterfaceInvoke(_, _, slot, _, _, _, _))
-                                | Some(MirInterfaceInvokeNoPanic(_, _, slot, _, _, _))
-                                | Some(MirInterfaceInvokePanic(_, _, slot, _, _, _, _))
-                                | Some(MirInterfaceInvokeFailurePanic(_, _, slot, _, _, _, _, _)) ->
-                                    slots.Contains slot
-                                | Some(MirBoxCreate(_, _, _, _, _, initialization))
-                                | Some(MirSystemBoxAllocate(_, _, _, _, _, initialization)) ->
-                                    initialization
-                                    |> Option.exists (fun plan -> panicFunctions.Contains plan.Initializer)
-                                | _ -> false)
-                        then
-                            Set.add function'.FunctionId state
-                        else
-                            state)
-                    panicFunctions
-
-            panicChanged <- next <> panicFunctions
-            panicFunctions <- next
-
-        let panicInterfaceMethods = panicSlots panicFunctions
+        let panicFunctions, panicInterfaceMethods =
+            panicSummary effectiveFunctions body.ImportedFunctions body.FunctionApplications body.Conformances
 
         let nonPanicSignatures =
             signatures

@@ -62,10 +62,9 @@ module internal BorrowAffine =
                 None)
 
     let private directChangedRoots (facts: BorrowCallFacts) target arguments =
-        let functions = facts.Functions
         let importedFunctions = facts.Imports
 
-        Map.tryFind target functions
+        facts.FunctionAt target
         |> Option.map (fun callee -> callee.Parameters |> List.map _.Mode)
         |> Option.orElseWith (fun () -> Map.tryFind target importedFunctions |> Option.map _.ParameterModes)
         |> Option.map (fun modes -> changedArgumentRoots modes arguments)
@@ -192,12 +191,10 @@ module internal BorrowAffine =
     // changes of an eligible local; each has a point that ends the facts naming it.
     let internal affineScope
         (facts: BorrowCallFacts)
+        (blocks: Map<BlockId, MirBlock>)
         (function': MirFunction)
-        (pointIds: Dictionary<BlockId * int, PointId>)
+        (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
         =
-        let blocks =
-            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
-
         let ineligible = HashSet<LocalId>()
         let stores = Dictionary<LocalId, ResizeArray<PointId * MirValue option>>()
         let loads = Dictionary<LocalId, HashSet<PointId>>()
@@ -339,7 +336,7 @@ module internal BorrowAffine =
     let internal collectAffineFacts
         (blocks: Map<BlockId, MirBlock>)
         (scope: AffineScope)
-        (pointIds: Dictionary<BlockId * int, PointId>)
+        (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
         (function': MirFunction)
         =
         let point block index = pointIds[(block, index)]
@@ -388,8 +385,7 @@ module internal BorrowAffine =
         let factsAfterInstructions facts instructions =
             instructions |> List.fold factsAfterInstruction facts
 
-        let blockById =
-            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+        let blockById = blocks
 
         let incomingBlocks = Dictionary<BlockId, ResizeArray<BlockId>>()
 

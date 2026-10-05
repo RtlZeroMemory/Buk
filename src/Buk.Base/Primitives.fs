@@ -85,6 +85,33 @@ module TextRange =
     let create start length = { Start = start; Length = length }
     let finish range = range.Start + range.Length
 
+/// Literal bytes frozen once at their producer. The private array preserves F# content
+/// equality and ordering; views expose only read access or a copy.
+[<StructuredFormatDisplay("{DisplayBytes}")>]
+type ImmutableBytes =
+    private
+    | ImmutableBytes of byte array
+
+    member this.Length = let (ImmutableBytes bytes) = this in bytes.Length
+
+    member this.Item
+        with get index = let (ImmutableBytes bytes) = this in bytes[index]
+
+    member this.AsSpan() =
+        let (ImmutableBytes bytes) = this in ReadOnlySpan<byte>(bytes)
+
+    member this.ToArray() =
+        let (ImmutableBytes bytes) = this in Array.copy bytes
+
+    member private this.DisplayBytes = this.ToArray()
+
+// ImmutableBytes owns freezing literal payloads; later compiler phases share their contents
+// without exposing a mutable alias from a verified semantic or physical product.
+[<RequireQualifiedAccess>]
+module ImmutableBytes =
+    let ofArray bytes = ImmutableBytes(Array.copy bytes)
+    let isValid (bytes: ImmutableBytes) = not (obj.ReferenceEquals(bytes, null))
+
 type ContentHash = private ContentHash of string
 
 // ContentHash creates and reads canonical SHA-256 identities; UTF-8 encoding and lowercase hexadecimal

@@ -368,7 +368,7 @@ module internal LlvmTypes =
 
         types
 
-    let sizeOf (moduleState: ModuleState) typeId =
+    let sizeOf (moduleState: ModuleState) (types: TypeState) typeId =
         let unit = moduleState.Unit
 
         let cScalarSize typeId =
@@ -421,10 +421,7 @@ module internal LlvmTypes =
             elif typeId = unit.Builtins.CWChar then
                 cScalarSize unit.Builtins.CWChar
             else
-                unit.Layout.Types
-                |> List.find (fun layout -> layout.TypeId = typeId)
-                |> _.Size
-                |> uint64
+                uint64 types.LayoutsByType[typeId].Size
 
     let rec runtimePhysicalType
         (moduleState: ModuleState)

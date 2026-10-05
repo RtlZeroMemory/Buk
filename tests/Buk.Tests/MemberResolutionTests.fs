@@ -533,7 +533,7 @@ func Use[U](boxed: Boxed[U]): i32
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
             let session, _ =
-                CompilationHost.createSession (Path.Combine(root, name, "buk.toml"))
+                PackageCompilation.createSession (Path.Combine(root, name, "buk.toml"))
                 |> Helpers.get
 
             let prepared =
@@ -541,8 +541,11 @@ func Use[U](boxed: Boxed[U]): i32
                     LibraryCompilationMemo.shared
                     System.Threading.CancellationToken.None
                     session.Queries.Limits
+                    session.Queries
                     session.Snapshot
                 |> Helpers.get
+                |> snd
+                |> _.Prepared
                 |> ImportedGenericHir.imports
 
             let names =

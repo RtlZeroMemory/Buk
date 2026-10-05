@@ -3,6 +3,19 @@
 This document owns invalidation identities, reuse, lifetimes, hashing,
 telemetry, and clean/warm equivalence.
 
+Session measurement separates `consumer-imports` from `source-binding` within
+the existing `BindModule` query. The former measures the actual import provider
+once inside its lazy preparation; later reads do not count as preparation. The
+provider has separate work accounting, so query exclusive time alone cannot
+identify source binding cost. These spans are diagnostic accounting and do not
+change query identity, authority capture, admission or work replay.
+Nested import spans identify current library environment/staging, dependency
+production/replay, admission, source demand selection, target overlays, wire
+closure/merge, type catalog construction, declaration rehydration and generic
+inventory. Candidate sessions pass their own diagnostic executor to the same
+provider, so an edit records its own preparation while keeping the provider's
+original work policy.
+
 PublicContractIdentity covers canonical public semantics in .bki and controls
 dependent binding/projection fan-out.
 
@@ -49,6 +62,14 @@ Lifetimes are snapshot (sources/context/public summaries), body query
 (typed body/HIR/generic MIR), pass (CFG/proofs/scratch), and codegen unit
 (concrete MIR/plans/LLVM/object). Cache entries name backing generation;
 eviction permits reclamation.
+
+Authority scope has a separate `Buk.Project.AuthorityScope` owner. Signed v5
+records bind every current requester and its downward dependency closure by full
+source, while application/intermediate source outside those closures is excluded.
+All graph locations/edges, complete manifests, native facts and build environment
+remain bound. Compilation/memo keys continue to use the full snapshot identity:
+an application edit can retain the grant and unchanged dependency product while
+its executable recompiles. Current captured grants/receipts still bracket reuse.
 
 Evaluation-query lifetime owns scratch/transient values; snapshot/package owns
 verified executables and semantic-view summaries; expansion-closure owns
@@ -112,8 +133,21 @@ Rust and the ranked fixes are in the
 [2026-09-26 assessment](../roadmap/assessments/compile-scale-2026-09-26.md), and
 the proposed budgets CB1–CB7 are in the
 [slice spec](../roadmap/slices/COMPILE-SCALE-001.md#follow-up-proposed-budgets-for-the-owners-ruling).
-Today every edit rebuilds the whole root package: there is no module-granular
-reuse below the package, so a one-module edit costs a full warm build.
+Every source edit still rebuilds the whole root package: there is no
+module-granular reuse below the package. An unchanged executable root can reuse
+its authenticated physical compilation product as described below. The scaling
+harness can interleave a preserved baseline compiler with the candidate; it
+checks complete artifact filename sets and bytes, canonical `.bki` section
+content, model output and cache hit/miss counts in every round.
+
+`measure -Trace` and `scale -Trace -SessionEdits` profile the compiler process
+for their existing native or retained-session requests. Profiled samples are
+diagnostic only. The harness records the command and private cache environment,
+requires nonempty NetTrace plus completed Speedscope output, and streams the
+conversion check without retaining its event graph. Failed invocations and
+conversion checks retain their fresh report and failure envelope. Request records
+contain durations rather than start timestamps, so whole-session profile totals
+cannot be presented as an edited-request-only attribution.
 
 In-process library reuse is implemented by `LibraryCompilationMemo`. It keys
 one compiled dependency library by its snapshot identity (manifest and source
@@ -129,8 +163,8 @@ change fails closed rather than being retained. The value is the
 producer-verified `.bki` bytes, object bytes and ordered request-work trace. A
 hit replays that trace, so budgets, capacity outcomes and statistics equal
 recompilation. Every build still materializes its
-own staged files, and consumers admit bundles through the ordinary
-authenticate/verify route. Only successes are retained, so a failed library
+own staged files, and consumers identify their exact bytes through the ordinary
+admission owner. Only successes are retained, so a failed library
 compiles again on every request and carries its own package source, with PRJ032
 replacing a cascade caused by a missing grant. Successes live in a bounded LRU
 (`BUK_LIBRARY_CACHE_ENTRIES`, default 64; `0` or an invalid value disables it)
@@ -146,13 +180,39 @@ session charges `imported-bytes` once per distinct admission identity through
 distinct request-work charges. The memo's traces record those charges, and
 replay applies the same once-per-identity rule, so a session's charged bytes
 equal the sum of its distinct bundles whatever the memo already held.
-`bukc measure native` reports `import-admission-hit` and `-miss` spans.
+The library memo also owns a successful-admission LRU with the same entry
+limit and a total retained input-byte limit of 128 MiB. Each new work attaches
+that cache before admitting dependencies. An exact identity may share its
+immutable admission across requests; each consumer still receives a fresh
+handle, applies its current authority and target checks and allocates current
+semantic IDs. No request, consumer observation set or query callback is
+retained. Admission failures remain request-local. Eviction or an image larger
+than the retention limit causes ordinary admission, without changing its
+outcome. The byte limit measures input images, not the heap occupied by decoded
+facts. Capacity zero and diagnostic verification disable this process sharing.
+Current imported-byte charging precedes both request and process lookups.
+The same library memo owns one replaceable successful source-free closure/merge
+receipt. Its guard covers ordered exact admitted images by reference, expected
+cohorts, ordered required keys, both member-demand sets, actual positive and
+negative catalog membership and current authenticated keys. It retains stable
+wire facts and ordered relation/generic load recipes, including every earlier
+closure round and duplicate load. A hit executes those original projection loads
+on current consumers and reconstructs current generic-authority handles in their
+original order. Overlay validation, source selection, work charging and fresh
+semantic preparation remain outside the receipt. Failures never replace a
+successful receipt. Capacity zero and diagnostic verification disable it.
+Its separate retention caps are 128 MiB of distinct admitted input images,
+32,768 load-recipe entries and 1,048,576 wire-table/definition rows and generic
+HIR nodes. Crossing a retention cap runs the ordinary solver without publishing;
+these are retention bounds, not solver budgets or decoded heap-byte estimates.
+`bukc measure native` reports `import-admission-hit`, `-shared-hit` and `-miss` spans.
 Projection trust remains the per-process ephemeral signer, so the memo itself
 cannot outlive its process; cross-process reuse goes through the persistent
 store below.
 
-The persistent library store (COMPILER-CACHE-001, decisions OD4 and PC1–PC5)
-is implemented. It is the second tier of the memo: an in-memory miss looks the
+The persistent package store (COMPILER-CACHE-001, decisions OD4 and PC1–PC5,
+extended by CP1) is implemented by the same `LibraryArtifactStore` owner.
+It is the second tier of the memo: an in-memory miss looks the
 key up in the store before compiling, and a fresh compilation is published to
 it. One per-user local key authenticates it. The key is an HMAC-SHA256 secret,
 protected with current-user DPAPI on Windows and kept in a user-only file (mode
@@ -160,10 +220,11 @@ protected with current-user DPAPI on Windows and kept in a user-only file (mode
 Linux. A group- or world-accessible, foreign-owned or non-plain key or
 directory is refused with a repair message. macOS (login Keychain) and other
 hosts have no admitted store, so the cache is off there. Each entry is one file
-whose HMAC binds the cache schema, the key identifier and the complete library
-key (the in-process key above, which keeps full source identity, OC11) to the
-exact producer-verified `.bki` bytes, the native-object bytes and the
-request-work trace. An interface and an object from different entries can
+whose HMAC binds the cache schema, role, key identifier and complete compilation
+key (which keeps full source identity, OC11) to the receipt, native-object bytes
+and request-work trace. A library receipt holds exact producer-verified `.bki`
+bytes; an executable receipt holds raw and final LLVM text and CodegenIdentity.
+An interface and an object from different entries can
 therefore never be paired, and an entry renamed to another key is rejected.
 Entries are published by atomic rename from a private temporary file in the
 store directory and read once with bounds into a private array. A missing key
@@ -184,7 +245,7 @@ fails admission, is rejected with a recorded reason and rebuilt. The authority
 bracket around a compilation fails closed, so a library compiled while grants
 changed is neither retained nor published.
 
-The store is `%LOCALAPPDATA%\Buk\cache\library-v1` (Linux:
+The current store is `%LOCALAPPDATA%\Buk\cache\package-v2` (Linux:
 `$XDG_CACHE_HOME/buk`), overridable with `BUK_CACHE_DIR`; `BUK_CACHE_KEY_DIR`
 overrides the key directory. `BUK_CACHE_MAX_BYTES` caps its size (default
 2 GiB, least recently used whole entries evicted; `0` turns it off).
@@ -192,17 +253,47 @@ overrides the key directory. `BUK_CACHE_MAX_BYTES` caps its size (default
 Only the bukc host attaches the store. In-process hosts and aggregate sessions
 (the numeric policy, PC4) do not use it. `bukc measure native` reports
 `library-store-lookup`, `-hit`, `-miss`, `-rejected`, `-disabled`, `-admit` and
-`-publish` spans and reason counters.
+`-publish` spans and reason counters; executable receipts use the corresponding
+`executable-*` names. Library receipts are bounded at 16 MiB, executable receipts
+at 128 MiB, objects at 256 MiB and work traces at 4 MiB. Exact encoded UTF-8 and
+length-prefix sizes are checked before encoding allocates a receipt. The 50k
+scaling program's two LLVM texts alone total about 81 MB. Version-1 entries are
+not read by the version-2 store.
 
-With the store warm, bsum's build is the root package compile, LLVM emission
-and linking. WARM-BUILD-001 removed repeated verification from it (capsule
+Executable reuse is physical reuse under exact compiler, package, source,
+dependency-key and complete admitted dependency contents, target, profile, toolchain, grant-scope, work-limit and
+CodegenIdentity inputs. It is enabled only when the CLI has attached an enabled
+persistent store and the request is not aggregate work. Every build still
+loads and admits dependencies and brackets compilation or reuse with authority-input
+checks. An unchanged physical hit replaces import preparation only when every
+direct and transitive admitted manifest and section's expected hash and actual
+bytes match, excluding ephemeral re-signing. A miss prepares imports under the
+current consumer's authority and target inside captured compilation work.
+Grant and generated-receipt images are captured once with request bounds;
+keys, binding, import admission and diagnostic coverage use that same authenticated
+graph. A grant that disappears and returns during a request cannot mix an
+ungranted key with granted compilation. Only a successful ordinary compilation produces a receipt. A hit replays
+its ordered request-work trace, writes fresh staged object bytes and performs
+fresh link-plan verification, linking and requested executable validation.
+
+The receipt contains no reusable dense semantic handles. Returned Bound, HIR
+and MIR inspection values share one lazy ordinary compilation of captured
+immutable sources, admitted import images, authority and diagnostic formatting,
+under fresh request accounting. Inspection never rereads a subsequently edited
+source file or extends the original request's work trace. `BUK_LLVM_VERIFY_EACH=1`
+bypasses both in-memory and persistent compilation reuse, so diagnostic
+verification always executes. Corrupt receipts, role/key substitutions, failed
+compilations, cancellation and capacity outcomes are never accepted as hits.
+
+Before executable receipts, a store-warm bsum build still compiled the root,
+emitted LLVM and linked. WARM-BUILD-001 removed repeated verification (capsule
 outcomes kept per admission, sealed MIR verified once, body-level borrow
 catalogs derived once, the CodegenReady fingerprint taken by its only reader)
 and runs bukc with tiered PGO off. Measured on a shared development machine
 (interleaved runs on scratch caches, medians), bsum builds warm in 5.5 s instead
 of 8.8 s and cold in 9.3 s instead of 17.7 s; managed allocation fell from
 3.6 GiB to 1.6 GiB warm and from 11.5 GiB to 3.7 GiB cold. The rest of the warm
-floor is mostly JIT warm-up: a ReadyToRun bukc with tiered PGO off measured
+floor in that experiment was mostly JIT warm-up: a ReadyToRun bukc with tiered PGO off measured
 4.8 s median (4.1 s best), which
 [R2R-BUILD-001](../roadmap/slices/R2R-BUILD-001.md) delivers.
 

@@ -174,7 +174,7 @@ type MirValueKind =
     | MirInt32Constant of int32
     | MirInt64Constant of int64
     | MirUnsignedConstant of uint64
-    | MirStringConstant of byte array
+    | MirStringConstant of ImmutableBytes
     | MirBooleanConstant of bool
     | MirUnitConstant
     | MirLoadLocal of LocalId

@@ -57,6 +57,118 @@ module internal MirContracts =
     open MirFacts
     open MirMaterialization
 
+    // These six ordered source tables survive phase transforms. This product is
+    // raw metadata, including duplicate/invalid rows; it grants no admission.
+    type private SourceRows =
+        { Blocks: (FunctionId * BlockId * int) list
+          Locals: (FunctionId * LocalId) list
+          PatternLocals: (FunctionId * LocalId) list
+          Points: MirSourcePoint list
+          Functions: MirFunctionOrigin list
+          LocalOrigins: MirLocalOrigin list }
+
+    type SourceMetadata =
+        private
+            { Rows: SourceRows
+              OriginDomain: Set<FunctionId>
+              OriginChecks: (string * bool) list
+              EntryChecks: (string * bool) list
+              PointOrigins: Lazy<Map<FunctionId * BlockId * int, MirSourcePoint list>> }
+
+    let private sourceRows (body: UncheckedMir) =
+        { Blocks = body.SourceBlocks
+          Locals = body.SourceLocals
+          PatternLocals = body.SourcePatternLocals
+          Points = body.SourcePoints
+          Functions = body.FunctionOrigins
+          LocalOrigins = body.LocalOrigins }
+
+    let private deriveSourceMetadata (rows: SourceRows) : SourceMetadata =
+        let functionOriginIds = rows.Functions |> List.map _.FunctionId
+        let originDomain = Set.ofList functionOriginIds
+
+        let sourceBlockKeys =
+            rows.Blocks |> List.map (fun (functionId, blockId, _) -> functionId, blockId)
+
+        let sourceBlocks =
+            rows.Blocks
+            |> List.map (fun (functionId, blockId, count) -> (functionId, blockId), count)
+            |> Map.ofList
+
+        let sourceLocals = Set.ofList rows.Locals
+        let validRange range = range.Start >= 0 && range.Length >= 0
+
+        let validPoint (point: MirSourcePoint) =
+            originDomain.Contains point.FunctionId
+            && validRange point.Origin
+            && point.Index >= 0
+            && BlockId.value point.BlockId >= 0
+            && (sourceBlocks
+                |> Map.tryFind (point.FunctionId, point.BlockId)
+                |> Option.exists (fun count -> point.Index <= count))
+
+        let validLocal (origin: MirLocalOrigin) =
+            originDomain.Contains origin.FunctionId
+            && validRange origin.Origin
+            && LocalId.value origin.LocalId >= 0
+            && sourceLocals.Contains(origin.FunctionId, origin.LocalId)
+
+        { Rows = rows
+          OriginDomain = originDomain
+          OriginChecks =
+            [ "duplicate function origin", functionOriginIds.Length <> originDomain.Count
+              "invalid function origin range",
+              rows.Functions |> List.exists (fun origin -> not (validRange origin.Origin)) ]
+          EntryChecks =
+            [ "duplicate source block", sourceBlockKeys.Length <> (sourceBlockKeys |> Set.ofList |> Set.count)
+              "invalid source block",
+              (rows.Blocks
+               |> List.exists (fun (functionId, blockId, count) ->
+                   not (originDomain.Contains functionId) || BlockId.value blockId < 0 || count < 0))
+              "duplicate source local", rows.Locals.Length <> sourceLocals.Count
+              "invalid source local",
+              (rows.Locals
+               |> List.exists (fun (functionId, local) ->
+                   not (originDomain.Contains functionId) || LocalId.value local < 0))
+              "invalid source pattern local",
+              (rows.PatternLocals.Length <> (rows.PatternLocals |> Set.ofList |> Set.count)
+               || rows.PatternLocals
+                  |> List.exists (fun (functionId, local) ->
+                      not (originDomain.Contains functionId)
+                      || LocalId.value local < 0
+                      || sourceLocals.Contains(functionId, local)))
+              "duplicate source point", rows.Points.Length <> (rows.Points |> Set.ofList |> Set.count)
+              "invalid source point", rows.Points |> List.exists (validPoint >> not)
+              "duplicate local origin",
+              (rows.LocalOrigins.Length
+               <> (rows.LocalOrigins
+                   |> List.map (fun origin -> origin.FunctionId, origin.LocalId)
+                   |> Set.ofList
+                   |> Set.count))
+              "invalid local origin", rows.LocalOrigins |> List.exists (validLocal >> not) ]
+          PointOrigins =
+            lazy
+                (rows.Points
+                 |> List.groupBy (fun point -> point.FunctionId, point.BlockId, point.Index)
+                 |> Map.ofList) }
+
+    // One bounded, atomic entry per opaque phase lineage. Raw admission receives
+    // a fresh provider; changing any ordered source table derives fresh facts.
+    let sourceMetadata () =
+        let gate = obj ()
+        let mutable previous: SourceMetadata option = None
+
+        fun body ->
+            let rows = sourceRows body
+
+            lock gate (fun () ->
+                match previous with
+                | Some facts when facts.Rows = rows -> facts
+                | _ ->
+                    let facts = deriveSourceMetadata rows
+                    previous <- Some facts
+                    facts)
+
     let invalidSnapshots expectedPhase (body: UncheckedMir) =
         body.Functions @ (body.FunctionTemplates |> List.map _.Function)
         |> List.exists (fun function' ->
@@ -1423,6 +1535,8 @@ module internal MirContracts =
     // Each unsafe origin is consumed at most once. Exact source-point matches take
     // precedence over containing ranges; candidate order stays the source traversal's.
     let invalidSourceMetadata
+        (structureFor: MirFunction -> MirFunctionStructure)
+        (sourceMetadataFor: UncheckedMir -> SourceMetadata)
         expectedPhase
         (body: UncheckedMir)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
@@ -1440,51 +1554,22 @@ module internal MirContracts =
                 && functions = body.FunctionOrigins
                 && localOrigins = body.LocalOrigins
 
-        let unsafeEvidenceInValue (value: MirValue) =
-            let pending = Stack<MirValue>()
-            let evidence = ResizeArray<UnsafeReconstructionEvidence>()
-            pending.Push value
-
-            while pending.Count > 0 do
-                let current = pending.Pop()
-
-                match current.Kind with
-                | MirUnary((MirViewFromRaw item | MirMutViewFromRaw item), _)
-                | MirBinary(_, (MirSpanFromRaw item | MirMutableSpanFromRaw item), _) -> evidence.Add item
-                | _ -> ()
-
-                MirValue.children current |> List.iter pending.Push
-
-            evidence |> Seq.toList
-
         let actualUnsafeEvidence =
             (body.FunctionTemplates |> List.map _.Function) @ body.Functions
             |> List.collect (fun function' ->
-                function'.Blocks
-                |> List.collect (fun block ->
-                    [ yield!
-                          block.Instructions
-                          |> List.indexed
-                          |> List.collect (fun (index, instruction) ->
-                              MirInstruction.values instruction
-                              |> List.collect unsafeEvidenceInValue
-                              |> List.map (fun evidence -> function'.FunctionId, block.Id, index, evidence))
-                      yield!
-                          MirTerminator.blockValues block.Terminator
-                          |> List.collect unsafeEvidenceInValue
-                          |> List.map (fun evidence ->
-                              function'.FunctionId, block.Id, block.Instructions.Length, evidence) ]))
+                (structureFor function').SourceObservations.Value
+                |> fst
+                |> List.map (fun (block, index, evidence) -> function'.FunctionId, block, index, evidence))
 
-        let sourcePointOrigins =
-            body.SourcePoints
-            |> List.groupBy (fun point -> point.FunctionId, point.BlockId, point.Index)
-            |> Map.ofList
+        let sourceMetadata = sourceMetadataFor body
+        let sourcePointOrigins = sourceMetadata.PointOrigins
+
 
         let validUnsafeEvidenceSites =
             expectedPhase <> SemanticGeneric
             || (actualUnsafeEvidence
                 |> List.forall (fun (functionId, blockId, index, evidence) ->
-                    match Map.tryFind (functionId, blockId, index) sourcePointOrigins with
+                    match Map.tryFind (functionId, blockId, index) sourcePointOrigins.Value with
                     | Some points ->
                         points
                         |> List.exists (fun point ->
@@ -1492,64 +1577,31 @@ module internal MirContracts =
                             && UnsafeSiteId.range evidence.Site = point.Origin)
                     | _ -> false))
 
-        let unsafeTargetsInValue (value: MirValue) =
-            let pending = Stack<MirValue>()
-            let targets = ResizeArray<HirUnsafeCallTarget>()
-            pending.Push value
-
-            while pending.Count > 0 do
-                let current = pending.Pop()
-
-                match current.Kind with
-                | MirFunctionAddress target
-                | MirCall(target, _) when
-                    Map.tryFind target functionsById
-                    |> Option.map _.UnsafeCallerObligation
-                    |> Option.orElseWith (fun () ->
-                        Map.tryFind target importedFunctionsById |> Option.map _.UnsafeCallerObligation) = Some true
-                    ->
-                    targets.Add(HirUnsafeFunction target)
-                | MirCallableCall(callable, _) ->
-                    match Map.tryFind callable.Type typeDefinitions with
-                    | Some { Kind = MirCallable contract } when contract.UnsafeCallerObligation ->
-                        targets.Add(HirUnsafeCallable callable.Type)
-                    | _ -> ()
-                | _ -> ()
-
-                MirValue.children current |> List.iter pending.Push
-
-            targets |> Seq.toList
-
-        let unsafeTerminatorTarget =
+        let unsafeTarget =
             function
-            | Some(MirInvoke(target, _, _, _))
-            | Some(MirInvokeNoPanic(target, _, _))
-            | Some(MirInvokePanic(target, _, _, _))
-            | Some(MirInvokeFailurePanic(target, _, _, _, _)) when
+            | HirUnsafeFunction target ->
                 Map.tryFind target functionsById
                 |> Option.map _.UnsafeCallerObligation
                 |> Option.orElseWith (fun () ->
                     Map.tryFind target importedFunctionsById |> Option.map _.UnsafeCallerObligation) = Some true
-                ->
-                [ HirUnsafeFunction target ]
-            | Some(MirCallableInvoke(callable, _, _, _, _)) ->
-                match Map.tryFind callable.Type typeDefinitions with
-                | Some { Kind = MirCallable contract } when contract.UnsafeCallerObligation ->
-                    [ HirUnsafeCallable callable.Type ]
-                | _ -> []
-            | _ -> []
+            | HirUnsafeCallable typeId ->
+                match Map.tryFind typeId typeDefinitions with
+                | Some { Kind = MirCallable contract } -> contract.UnsafeCallerObligation
+                | _ -> false
 
         let remainingUnsafeOrigins =
-            body.UnsafeCalls
-            |> List.groupBy (fun (functionId, site) -> functionId, site.Target)
-            |> List.map (fun (key, sites) ->
-                key,
-                ResizeArray(
-                    sites
-                    |> List.map (snd >> _.Origin)
-                    |> List.sortBy (fun origin -> origin.Start, origin.Length)
-                ))
-            |> Map.ofList
+            lazy
+                body.UnsafeCalls
+                |> List.groupBy (fun (functionId, site) -> functionId, site.Target)
+                |> List.map (fun (key, sites) ->
+                    key,
+                    ResizeArray(
+                        sites
+                        |> List.map (snd >> _.Origin)
+                        |> List.sortBy (fun origin -> origin.Start, origin.Length)
+                    ))
+                |> Map.ofList
+
 
         let containsOrigin outer inner =
             int64 outer.Start <= int64 inner.Start
@@ -1557,8 +1609,8 @@ module internal MirContracts =
 
         let locateUnsafeCall functionId blockId index target =
             match
-                Map.tryFind (functionId, target) remainingUnsafeOrigins,
-                Map.tryFind (functionId, blockId, index) sourcePointOrigins
+                Map.tryFind (functionId, target) remainingUnsafeOrigins.Value,
+                Map.tryFind (functionId, blockId, index) sourcePointOrigins.Value
             with
             | Some origins, Some points ->
                 (origins
@@ -1576,35 +1628,36 @@ module internal MirContracts =
             | _ -> None
 
         let actualUnsafeCallLocations =
-            (body.FunctionTemplates |> List.map _.Function) @ body.Functions
-            |> List.collect (fun function' ->
-                function'.Blocks
-                |> List.collect (fun block ->
-                    [ yield!
-                          block.Instructions
-                          |> List.indexed
-                          |> List.collect (fun (index, instruction) ->
-                              MirInstruction.values instruction
-                              |> List.collect unsafeTargetsInValue
-                              |> List.map (locateUnsafeCall function'.FunctionId block.Id index))
-                      yield!
-                          [ yield! MirTerminator.blockValues block.Terminator |> List.collect unsafeTargetsInValue
-                            yield! unsafeTerminatorTarget block.Terminator ]
-                          |> List.map (locateUnsafeCall function'.FunctionId block.Id block.Instructions.Length) ]))
+            lazy
+                (body.FunctionTemplates |> List.map _.Function) @ body.Functions
+                |> List.collect (fun function' ->
+                    (structureFor function').SourceObservations.Value
+                    |> snd
+                    |> List.filter (fun (_, _, target) -> unsafeTarget target)
+                    |> List.map (fun (block, index, target) ->
+                        locateUnsafeCall function'.FunctionId block index target))
+
 
         let actualUnsafeCalls =
-            actualUnsafeCallLocations |> List.choose id |> List.countBy id |> Map.ofList
+            lazy
+                actualUnsafeCallLocations.Value
+                |> List.choose id
+                |> List.countBy id
+                |> Map.ofList
+
 
         let expectedUnsafeCalls =
-            body.UnsafeCalls
-            |> List.map (fun (functionId, site) -> functionId, site.Target, site.Origin)
-            |> List.countBy id
-            |> Map.ofList
+            lazy
+                body.UnsafeCalls
+                |> List.map (fun (functionId, site) -> functionId, site.Target, site.Origin)
+                |> List.countBy id
+                |> Map.ofList
+
 
         let validUnsafeCalls =
             expectedPhase <> SemanticGeneric
-            || (actualUnsafeCallLocations |> List.forall Option.isSome
-                && actualUnsafeCalls = expectedUnsafeCalls
+            || (actualUnsafeCallLocations.Value |> List.forall Option.isSome
+                && actualUnsafeCalls.Value = expectedUnsafeCalls.Value
                 && (body.UnsafeCalls
                     |> List.forall (fun (_, site) ->
                         site.Origin.Start >= 0
@@ -1612,92 +1665,31 @@ module internal MirContracts =
                         && not (System.String.IsNullOrWhiteSpace site.Reason))))
 
         let sourceFunctions =
-            body.Functions @ (body.FunctionTemplates |> List.map _.Function)
-            |> List.map (fun function' -> function'.FunctionId, function')
-            |> Map.ofList
+            lazy
+                body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+                |> List.map (fun function' -> function'.FunctionId, function')
+                |> Map.ofList
 
-        let functionOriginIds =
-            body.FunctionOrigins
-            |> List.map (fun (origin: MirFunctionOrigin) -> origin.FunctionId)
-
-        let originDomain = functionOriginIds |> Set.ofList
-
-        let sourceBlockKeys =
-            body.SourceBlocks
-            |> List.map (fun (functionId, blockId, _) -> functionId, blockId)
-
-        let sourceBlocks =
-            body.SourceBlocks
-            |> List.map (fun (functionId, blockId, count) -> (functionId, blockId), count)
-            |> Map.ofList
-
-        let sourceLocals = body.SourceLocals |> Set.ofList
-
-        let validRange range = range.Start >= 0 && range.Length >= 0
-
-        let validPoint (point: MirSourcePoint) =
-            originDomain.Contains point.FunctionId
-            && validRange point.Origin
-            && point.Index >= 0
-            && BlockId.value point.BlockId >= 0
-            && (sourceBlocks
-                |> Map.tryFind (point.FunctionId, point.BlockId)
-                |> Option.exists (fun count -> point.Index <= count))
-
-        let validLocal (origin: MirLocalOrigin) =
-            originDomain.Contains origin.FunctionId
-            && validRange origin.Origin
-            && LocalId.value origin.LocalId >= 0
-            && sourceLocals.Contains(origin.FunctionId, origin.LocalId)
 
         [ "unauthenticated source map", not authenticSourceMap
           "unsafe evidence differs from authenticated source", actualUnsafeEvidence <> body.UnsafeEvidence
           "unsafe reconstruction evidence does not match source site", not validUnsafeEvidenceSites
           "unsafe call evidence differs from authenticated source", not validUnsafeCalls
-          "duplicate function origin", functionOriginIds.Length <> originDomain.Count
-          "invalid function origin range",
-          (body.FunctionOrigins
-           |> List.exists (fun (origin: MirFunctionOrigin) -> not (validRange origin.Origin)))
+          yield! sourceMetadata.OriginChecks
           "wrong semantic function origin domain",
           (expectedPhase = SemanticGeneric
-           && originDomain <> (sourceFunctions |> Map.keys |> Set.ofSeq))
-          "duplicate source block", (sourceBlockKeys.Length <> (sourceBlockKeys |> Set.ofList |> Set.count))
-          "invalid source block",
-          (body.SourceBlocks
-           |> List.exists (fun (functionId, blockId, count) ->
-               not (originDomain.Contains functionId) || BlockId.value blockId < 0 || count < 0))
-          "duplicate source local", (body.SourceLocals.Length <> sourceLocals.Count)
-          "invalid source local",
-          (body.SourceLocals
-           |> List.exists (fun (functionId, local) -> not (originDomain.Contains functionId) || LocalId.value local < 0))
-          "invalid source pattern local",
-          (body.SourcePatternLocals.Length
-           <> (body.SourcePatternLocals |> Set.ofList |> Set.count)
-           || body.SourcePatternLocals
-              |> List.exists (fun (functionId, local) ->
-                  not (originDomain.Contains functionId)
-                  || LocalId.value local < 0
-                  || sourceLocals.Contains(functionId, local)))
-          "duplicate source point", (body.SourcePoints.Length <> (body.SourcePoints |> Set.ofList |> Set.count))
-          "invalid source point", (body.SourcePoints |> List.exists (validPoint >> not))
-          "duplicate local origin",
-          (body.LocalOrigins.Length
-           <> (body.LocalOrigins
-               |> List.map (fun (origin: MirLocalOrigin) -> origin.FunctionId, origin.LocalId)
-               |> Set.ofList
-               |> Set.count))
-          "invalid local origin", (body.LocalOrigins |> List.exists (validLocal >> not)) ]
+           && sourceMetadata.OriginDomain <> (sourceFunctions.Value |> Map.keys |> Set.ofSeq))
+          yield! sourceMetadata.EntryChecks ]
         |> List.tryPick (fun (problem, invalid) -> if invalid then Some problem else None)
 
 
-    let invalidCleanupRoles (types: MirTypeFacts) (boundaryTypes: MirBoundaryTypeFacts) =
+    let invalidCleanupRoles (types: MirTypeFacts) =
         let expectedPhase = types.ExpectedPhase
         let body = types.Body
         let effectiveFunctions = types.EffectiveFunctions
         let validTypes = types.ValidTypes
 
-        let isMustDrop typeId =
-            requiresCleanup types.Builtins boundaryTypes typeId
+        let isMustDrop = types.RequiresCleanup
 
         let importedCleanup = importedCleanup types.Builtins types.Imports
 
@@ -1745,7 +1737,6 @@ module internal MirContracts =
 
     let hiddenMetadata
         (types: MirTypeFacts)
-        (boundaryTypes: MirBoundaryTypeFacts)
         (effectiveTypes: MirTypeDefinition list)
         (interfacesById: Map<InterfaceId, MirInterface>)
         (opaqueTypes: Map<TypeId, TypeId>)
@@ -1758,8 +1749,7 @@ module internal MirContracts =
         let effectiveFunctions = types.EffectiveFunctions
         let validTypes = types.ValidTypes
 
-        let isMustDrop typeId =
-            requiresCleanup types.Builtins boundaryTypes typeId
+        let isMustDrop = types.RequiresCleanup
 
         let invalidOpaqueMetadata =
             let ordinarySignatures =
@@ -2574,7 +2564,7 @@ module internal MirContracts =
                                                          typeApplications
                                                          typeDefinitions
                                                          fixedArrays
-                                                         body.Conformances
+                                                         types.Conformances
                                                          available
                                                          subject
                                                          requirement.InterfaceId

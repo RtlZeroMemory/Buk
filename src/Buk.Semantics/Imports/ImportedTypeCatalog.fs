@@ -247,6 +247,10 @@ module ImportedTypeCatalog =
     let contains key (catalog: ImportedDeclarationCatalog) =
         catalog.LocalDeclarations.ContainsKey key
 
+    /// The exact positive and negative membership domain, without consumer-local IDs.
+    let stableMembership (catalog: ImportedDeclarationCatalog) =
+        catalog.LocalDeclarations |> Map.keys |> Set.ofSeq
+
     let internal substituteWireType
         (wire: ImportedWireState)
         (initialContext: SemanticContext)

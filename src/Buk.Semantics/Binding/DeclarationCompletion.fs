@@ -7134,6 +7134,13 @@ module internal DeclarationCompletion =
         =
         let conformanceDeclarations = state.ConformanceDeclarations
         let headers = state.Headers
+
+        let methodCandidates =
+            ConformanceBinding.methodCandidates
+                headers
+                (Seq.append state.ImportedHeaders state.ImportedTemplateHeaders
+                 |> Seq.filter _.Exported)
+
         let applicationsById = DeclarationIndex.applicationsById state.SourceApplications
         let authenticatedTypes = state.Names.AuthenticatedTypes
         let tree = state.Tree
@@ -7260,13 +7267,7 @@ module internal DeclarationCompletion =
 
                 for method in interface'.Methods do
                     let candidates =
-                        ConformanceBinding.methodCandidates
-                            (Seq.append
-                                headers
-                                (Seq.append state.ImportedHeaders state.ImportedTemplateHeaders
-                                 |> Seq.filter _.Exported))
-                            conformance.ConformanceId
-                            method.Name
+                        methodCandidates conformance.ConformanceId method.Name
                         |> List.choose (fun candidate ->
                             inferOwnerArguments candidate conformance.TargetTypeId
                             |> Option.map (fun (_, arguments) -> candidate, arguments))

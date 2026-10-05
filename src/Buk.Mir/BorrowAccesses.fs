@@ -64,20 +64,12 @@ module internal BorrowAccesses =
         entries
         : AccessPass =
         let function' = recovery.Function
-        let pointIds = recovery.PointIds
-        let point block index = pointIds[(block, index)]
-        let edges = accessFacts.Edges
 
-        let successorsByPoint =
-            edges |> List.groupBy fst |> Map.ofList |> Map.map (fun _ -> List.map snd)
+        let graph = graphFor origins.Boundary recovery.Graphs function'
 
-        let predecessorsByPoint =
-            edges |> List.groupBy snd |> Map.ofList |> Map.map (fun _ -> List.map fst)
-
-        let terminatorsByPoint =
-            function'.Blocks
-            |> List.map (fun block -> point block.Id block.Instructions.Length, block.Terminator)
-            |> Map.ofList
+        let successorsByPoint = graph.FlowSuccessors
+        let predecessorsByPoint = graph.FlowPredecessors
+        let terminatorsByPoint = graph.Terminators
 
         { Origins = origins
           Recovery = recovery
@@ -1488,14 +1480,8 @@ module internal BorrowAccesses =
                           Requirement = ContextRequirement NoSendRequired }))
 
     let private entryTerminator (accessPass: AccessPass) pointId (instruction: MirInstruction option) =
-        let pointIds = accessPass.Recovery.PointIds
-        let point block index = pointIds[(block, index)]
-
         if instruction.IsNone then
-            accessPass.Origins.Blocks
-            |> Map.values
-            |> Seq.tryFind (fun block -> point block.Id block.Instructions.Length = pointId)
-            |> Option.bind _.Terminator
+            Map.tryFind pointId accessPass.TerminatorsByPoint |> Option.flatten
         else
             None
 
@@ -2067,12 +2053,7 @@ module internal BorrowAccesses =
         let typeDefinitions = accessPass.Origins.Boundary.Calls.Definitions
         let place = place typeDefinitions
 
-        let elementCopy =
-            isDispositionCopyTypeUnder
-                accessPass.Recovery.Builtins
-                typeDefinitions
-                accessPass.Origins.Boundary.FixedArrays
-                accessPass.Recovery.CopyBound
+        let elementCopy = accessPass.Recovery.Copy.Bound
 
         // A step that copies its element out leaves the backing as it was; a step that
         // moves a non-Copy element out (a MustDrop element, an owner) changes it, so
