@@ -4,7 +4,8 @@
 // Validates scalar, tuple, product and case patterns against demanded definitions,
 // admits binding locals and prepares ordered child patterns for the ordinary driver.
 // Also prepares owner-pattern children and filters live payload/parameter exits,
-// and gives arm-value discovery its pattern scope.
+// gives arm-value discovery its pattern scope and preserves borrowed disposition
+// through local projections and completed match-result publication.
 // Why and how:
 // Preparation has no declaration or body callback. The driver retains declaration
 // demand and view-type interning at each recursive child, binds all siblings even
@@ -15,6 +16,7 @@
 namespace Buk.Semantics
 
 open System
+open System.Collections.Generic
 open Buk.Base
 open Buk.SourceSyntax
 
@@ -25,6 +27,94 @@ type internal PreparedPattern =
 
 [<RequireQualifiedAccess>]
 module internal PatternBinding =
+    // A join forwards one disposition on every producing edge. A terminal arm
+    // has no descriptor; mixed borrowed/owned precision is not supported.
+    let private joinBorrowing tree range (arms: Map<int, bool>) =
+        let dispositions = arms |> Map.toList |> List.map snd |> List.distinct
+
+        match dispositions with
+        | [] -> Ok false
+        | [ borrowed ] -> Ok borrowed
+        | _ -> Error(BindingModel.diagnostic "SEM207" tree range "match result cannot mix borrowed and owned values")
+
+    let rec borrowedValue
+        (state: BodyBindingState)
+        isBorrowedType
+        isWriteToken
+        (definition: TypeId -> SemanticTypeDefinition option)
+        borrowedJoin
+        (expression: BoundExpression)
+        =
+        let nested = borrowedValue state isBorrowedType isWriteToken definition borrowedJoin
+
+        match expression.Kind with
+        | BoundLocal local ->
+            state.BodyParameters
+            |> List.exists (fun parameter ->
+                parameter.LocalId = local
+                && parameter.Mode <> Take
+                && isBorrowedType parameter.Type)
+            || (state.Locals.Values
+                |> Seq.exists (fun binding -> binding.Id = local && binding.Borrowed && isBorrowedType binding.Type))
+        | BoundField(receiver, _) ->
+            (isWriteToken expression.Type
+             && (BoundFlow.placeRoot receiver).IsSome
+             && not (
+                 definition receiver.Type
+                 |> Option.exists (fun definition ->
+                     match definition.Kind with
+                     | TupleType _ -> true
+                     | _ -> false)
+             ))
+            || nested receiver
+        | BoundMatch(_, _, _, resultLocal) -> borrowedJoin resultLocal
+        | BoundBinary(receiver, BoundFixedArrayIndex, _)
+        | BoundUnary(BoundViewRead, receiver) -> nested receiver
+        | BoundTransfer(false, _, receiver)
+        | BoundPass(_, _, false, _, receiver)
+        | BoundOpaquePack(_, receiver)
+        | BoundErasedPack(_, _, receiver) -> nested receiver
+        | _ -> false
+
+    let publishMatchResult
+        (state: BodyBindingState)
+        tree
+        range
+        (armBorrowing: Dictionary<int, bool>)
+        (unreachable: HashSet<int>)
+        (borrowedJoins: HashSet<LocalId>)
+        resultType
+        arms
+        subject
+        =
+        armBorrowing
+        |> Seq.choose (fun pair ->
+            if unreachable.Contains pair.Key then
+                None
+            else
+                Some(pair.Key, pair.Value))
+        |> Map.ofSeq
+        |> joinBorrowing tree range
+        |> Result.map (fun borrowed ->
+            let subjectLocal, next = SemanticContext.addLocal state.Context
+            state.Context <- next
+            let resultLocal, next = SemanticContext.addLocal state.Context
+            state.Context <- next
+
+            if borrowed then
+                borrowedJoins.Add resultLocal |> ignore
+
+            { Kind = BoundMatch(subject, subjectLocal, arms, resultLocal)
+              Type = resultType
+              Origin = range })
+
+    let terminalRoot (expression: BoundExpression) =
+        match expression.Kind with
+        | BoundFail _
+        | BoundPanic
+        | BoundTrap -> true
+        | _ -> false
+
     // Untaken held tokens are reborrows (BA10/OD2b), even when their holder
     // is owned. A taken pattern retains its ordinary ownership transition.
     let borrowBindings (state: BodyBindingState) previousIds (borrowedSubject, heldToken) isWriteToken =

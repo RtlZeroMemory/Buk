@@ -1,0 +1,61 @@
+{
+  "trackedContentDigest": "ca4d9e54939f9b1996b64301d4e585d0c4845cfa82d70f3ed16f1d069cbd39bb",
+  "reviewedTree": "75f5b8c4be13f7a523e610597ccaefe73d99ccfc",
+  "computedHarnessTier": "B",
+  "requestedReviewTier": "C",
+  "standards": [
+    {
+      "sha256": "56df8c73e11613afbd78ad30bfc68b4a8060051ffc8e588e946bd21012c06e8a",
+      "path": "AGENTS.md"
+    },
+    {
+      "sha256": "6e0d4f7284a05eba74f2fad8ce7f731d8412653c28b0b11258e4604db1920888",
+      "path": "CONTEXT.md"
+    },
+    {
+      "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+      "path": "development/fsharp-code-standards.md"
+    },
+    {
+      "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+      "path": "development/buk-code-standards.md"
+    },
+    {
+      "sha256": "6599f3026ee326e7936ac809f80a6725ea1fcbd11c583e972820eb623e25129d",
+      "path": "development/greenfield-rules.md"
+    },
+    {
+      "sha256": "52516415cf5be1c9e3f822378ba41bc9eb73cda9e9c4e8135974a4ccd02042c0",
+      "path": "development/slice-review-policy.md"
+    },
+    {
+      "sha256": "6140b55c8c692cf5d712d269668fbf6361a14cfc45eb32c1a5ef232a75e85953",
+      "path": "development/review-language-policy.md"
+    },
+    {
+      "sha256": "f391f06a65e96d1d76d15a1c20a7e39fd27a67dd854ee736857166abcf7f969f",
+      "path": "development/testing-strategy.md"
+    },
+    {
+      "sha256": "d7b47d2c6702b1a36e388b1cf1b82abedbf5c3e58b2e4b6298a69d3cc52c7d83",
+      "path": "development/decision-log.md"
+    },
+    {
+      "sha256": "78845b308f73507e35a6fffa19051d85a13ae142b2eb42c8addb898ae46d5b4f",
+      "path": "language/ownership.md"
+    },
+    {
+      "sha256": "8655a608612ae5ec67de4fecf317eb2bb5e89870be0b45359e3fa25e1fbf53c8",
+      "path": "language/borrowing.md"
+    },
+    {
+      "sha256": "645d02deb1f1057e712730492ff9ea25d7395dd2558f28ae32528629bbc4e16c",
+      "path": "language/control-patterns.md"
+    },
+    {
+      "sha256": "d0343a18c6dcb45ed00627ad6ea3c628e09fd2277d77534b2a6dba10826dc730",
+      "path": "language/callables.md"
+    }
+  ],
+  "base": "5eb4d89f9b1ebda4959ce70f5b201472cfc86b79"
+}

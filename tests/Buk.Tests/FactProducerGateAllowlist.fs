@@ -302,7 +302,7 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/simulate/validAggregateRetirement/authenticatedProjection", 1, rejects
               "verifyFunction/simulate/checkInstruction", 4, all [ absent; rejects ]
               "verifyFunction/simulate/checkInstruction/inheritedFacts", 1, absent
-              "verifyFunction/simulate/outgoingOwnership", 1, accepts
+              "outgoingOwnership", 1, accepts
               "verifyFunction/simulate/verifyControlledExit", 1, rejects
               "verifyFunction/simulate/checkTerminator", 5, all [ absent; fallsBack; rejects ]
               "verifyFunction/simulate/checkTerminator/passed", 2, fallsBack ]
@@ -353,7 +353,6 @@ module internal FactProducerGateAllowlist =
             [ "prepareDefinition/prepareOrdinary/adoptsKnownBody/known", 1, absent
               "prepareDefinition/prepareOrdinary/coerceCallableArgument", 2, fallsBack
               "prepareDefinition/prepareOrdinary/negatedPatternLocals", 1, absent
-              "prepareDefinition/prepareOrdinary/borrowedBound", 1, absent
               "prepareDefinition/prepareOrdinary/bindRepeatedCallback/statements", 2, all [ byOther; rejects ]
               "prepareDefinition/prepareOrdinary/bindCondition/borrowedSubject/isBorrowed", 1, absent
               "prepareDefinition/prepareOrdinary/bindExpression", 2, all [ fallsBack; absent ]
@@ -361,7 +360,6 @@ module internal FactProducerGateAllowlist =
               "prepareDefinition/prepareOrdinary/bindExpressionCore/bindRetainedCall", 1, rejects
               "prepareDefinition/prepareOrdinary/bindExpressionCore", 3, all [ fallsBack; absent ]
               "prepareDefinition/prepareOrdinary/bindExpressionCore/resultType", 2, rejects
-              "prepareDefinition/prepareOrdinary/bindExpressionCore/terminalRoot", 1, absent
               "prepareDefinition/prepareOrdinary/bindExpressionCore/outgoing", 1, absent
               "prepareDefinition/prepareOrdinary/bindExpressionCore/ownsFreshResult", 1, accepts
               "prepareDefinition/prepareOrdinary/bindExpressionCore/boundSubject", 2, fallsBack
@@ -411,9 +409,8 @@ module internal FactProducerGateAllowlist =
               "verifyDeferredLivenessWithFacts/next", 1, accepts ]
         @ inFile
             (hir "HirBorrowedFacts")
-            [ "borrowedPatternLocals/subjectRoot", 1, absent
-              "borrowedPatternLocals/statementExpressions", 1, leaves
-              "borrowedPatternLocals/stores", 1, leaves
+            [ "subjectOrigin", 1, absent
+              "stores", 1, leaves
               "borrowedPatternLocals", 1, absent ]
 
     // The MIR verifiers, transforms, contracts and provenance, scanned since RR-35.

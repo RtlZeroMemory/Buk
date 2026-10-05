@@ -1,0 +1,66 @@
+{
+  "slice": "BORROW-ALIASES-001",
+  "findings": [
+    {
+      "owner": "PatternBinding/BodyBinding",
+      "id": "AR1",
+      "description": "Existing oversized binder functions now shrink",
+      "status": "fixed and rechecked"
+    },
+    {
+      "owner": "finite outcome fixtures",
+      "id": "O1",
+      "description": "Distinct selected/unselected values and second-write readback",
+      "status": "fixed and rechecked"
+    }
+  ],
+  "s3ReceiptIssued": false,
+  "treeIdentity": "8987f815a47ab6a30ace163d7548bc2ffbca41a9",
+  "verifiedContentSha256": "63b55d818d21f0eda8c802aaedca2365af348cc6e648c9c3095c3353b4c36ffe",
+  "evidence": "roadmap/assessments/borrow-aliases-001/final-evidence.json",
+  "computedHarnessTier": "B",
+  "publication": "one reviewed draft PR; owner review and merge pending",
+  "baseIdentity": "5eb4d89f9b1ebda4959ce70f5b201472cfc86b79",
+  "reviewers": [
+    {
+      "reviewer": "GPT-6.1 Sol /root/semantic_review",
+      "verdict": "clear",
+      "surface": "semantics/specification",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy"
+      ],
+      "unresolvedConfirmedFindings": 0,
+      "path": "roadmap/assessments/borrow-aliases-001/semantic-review.md",
+      "sha256": "cf03818d378d95777616101a724f62d535b06d24619a4712d3169549ec2ac475"
+    },
+    {
+      "reviewer": "GPT-6.1 Sol /root/architecture_review",
+      "verdict": "clear",
+      "surface": "architecture/standards",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy"
+      ],
+      "unresolvedConfirmedFindings": 0,
+      "path": "roadmap/assessments/borrow-aliases-001/architecture-review.md",
+      "sha256": "ccf5dd2b27ad24f15e2fcba91d595ff50a3fc63d925847f038741973c5ff70bd"
+    },
+    {
+      "reviewer": "GPT-6.1 Sol /root/outcomes_review",
+      "verdict": "clear",
+      "surface": "tests/outcomes",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy"
+      ],
+      "unresolvedConfirmedFindings": 0,
+      "path": "roadmap/assessments/borrow-aliases-001/outcomes-review.md",
+      "sha256": "be631af8e545843d1545f93c56069c099ff29b15977bf92bdf1db0e84c58ab13"
+    }
+  ],
+  "requestedTier": "C"
+}

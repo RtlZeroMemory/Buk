@@ -1,13 +1,12 @@
 // What this file is:
-// The canonical HIR provenance collector for borrowed pattern bindings.
+// The canonical HIR provenance collector for borrowed bindings and result joins.
 // What it does:
-// Carries borrowed subject authority through field, index and view projections
-// into pattern locals for every downstream verifier.
+// Carries borrowed subject authority through projections into pattern locals,
+// aliases and match-result locals for downstream verifiers.
 // Why and how:
-// HIR owns the semantic shape; MIR consumes this one result instead of
-// reimplementing the ownership walk against its lowered representation. HIR
-// verification shares complete body products on first demand within its frozen
-// invocation; raw callers still derive them with their own current catalogs.
+// HIR owns the semantic shape; MIR consumes this result instead of duplicating
+// its ownership walk. Queries share complete products only within a frozen
+// verification invocation; raw callers derive them from their current catalogs.
 namespace Buk.Semantics
 
 open System.Collections.Generic
@@ -19,32 +18,103 @@ type internal HirBorrowedLocals =
 
 [<RequireQualifiedAccess>]
 module HirBorrowedFacts =
+    // Lowering may retain builtin applications without materialized definitions.
+    let private kindOf
+        (builtins: BuiltinTypes)
+        (definitions: Map<TypeId, HirTypeDefinition>)
+        (applications: Map<TypeId, HirTypeApplication>)
+        typeId
+        =
+        match Map.tryFind typeId definitions with
+        | Some definition -> Some definition.Kind
+        | None ->
+            Map.tryFind typeId applications
+            |> Option.bind (fun application ->
+                application.Arguments
+                |> List.tryHead
+                |> Option.bind (fun payload ->
+                    if application.TemplateTypeId = builtins.View then
+                        Some(HirView payload)
+                    elif application.TemplateTypeId = builtins.MutView then
+                        Some(HirMutView payload)
+                    elif application.TemplateTypeId = builtins.MutableSpan then
+                        Some(HirMutableSpan payload)
+                    else
+                        None))
+
+    // One classification supplies root provenance, held-field lending and local
+    // read types. Tuple fields keep their ordinary destructuring transfer.
+    let rec private subjectOrigin kindOf (candidate: HirExpression) =
+        match candidate.Kind with
+        | HirLocal local -> Some local, false, Some(local, candidate.Type)
+        | HirField(receiver, _) ->
+            let root, _, _ = subjectOrigin kindOf receiver
+
+            let held =
+                match kindOf receiver.Type with
+                | Some(HirTuple _) -> false
+                | _ -> root.IsSome
+
+            root, held, None
+        | HirBinary(receiver, HirFixedArrayIndex, _)
+        | HirUnary(HirViewRead, receiver) ->
+            let root, _, _ = subjectOrigin kindOf receiver
+            root, false, None
+        | HirTransfer(false, _, nested)
+        | HirPass(_, _, false, _, nested) ->
+            let root, held, _ = subjectOrigin kindOf nested
+            root, held, None
+        | HirMatch(_, _, _, resultLocal) -> Some resultLocal, false, None
+        | _ -> None, false, None
+
+    let rec private stores statements =
+        statements
+        |> List.collect (function
+            | HirLocalDeclaration(local, _, value, _)
+            | HirAssignment(local, value, _) -> [ local, value ]
+            | HirIf(_, yes, no, _) -> stores yes @ stores no
+            | HirWhile(_, nested, _)
+            | HirLoop(nested, _)
+            | HirAwaitFor(nested, _)
+            | HirBlock(nested, _) -> stores nested
+            | _ -> [])
+
     let borrowedPatternLocals
         (genericParameterTypes: Set<TypeId>)
         (copyBound: CopyBounds<TypeId>)
         (builtins: BuiltinTypes)
         (fixedArrays: Map<TypeId, HirFixedArray>)
         (typeDefinitions: Map<TypeId, HirTypeDefinition>)
+        (applications: Map<TypeId, HirTypeApplication>)
+        (isNever: TypeId -> bool)
         (body: HirBody)
         =
         let dispositionCopy =
             HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, copyBound)
 
+        let kindOf = kindOf builtins typeDefinitions applications
+        let subjectOrigin = subjectOrigin kindOf
+
+        let subjectRoot value =
+            let root, _, _ = subjectOrigin value in root
+
         let isBorrowedType typeId =
-            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-            | Some(HirView _)
-            | Some(HirMutView _) -> true
+            match kindOf typeId with
+            | Some(HirView _ | HirMutView _) -> true
             | _ -> not (dispositionCopy typeId)
 
         let isBorrowingView typeId =
-            match Map.tryFind typeId typeDefinitions |> Option.map _.Kind with
-            | Some(HirView _)
-            | Some(HirMutView _) -> true
+            match kindOf typeId with
+            | Some(HirView _ | HirMutView _) -> true
             | _ -> false
 
-        // A Look parameter of an unproven type parameter is borrowed like a non-Copy
-        // value, and so is a local bound to one (GC4): `let y = x` is its alias. A
-        // `requires T: Copy` bound proves the value Copy: a binding of it is a copy.
+        let writeToken typeId =
+            match kindOf typeId with
+            | Some(HirMutView _ | HirMutableSpan _) -> true
+            | _ -> false
+
+        // An unproven Look type parameter is borrowed (GC4). A contextual Copy
+        // bound proves its aliases copies; Change type parameters keep GC4's rule.
         let direct =
             body.Parameters
             |> List.choose (fun parameter ->
@@ -74,54 +144,48 @@ module HirBorrowedFacts =
             | HirProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
             | _ -> []
 
-        let rec subjectRoot (candidate: HirExpression) =
-            match candidate.Kind with
-            | HirLocal local -> Some local
-            | HirField(receiver, _) -> subjectRoot receiver
-            | HirBinary(receiver, HirFixedArrayIndex, _) -> subjectRoot receiver
-            | HirTransfer(false, _, nested)
-            | HirPass(_, _, false, _, nested)
-            | HirUnary(HirViewRead, nested) -> subjectRoot nested
-            | _ -> None
+        let expressions = HirFacts.bodyExpressions body
 
-        let rec expressionTree (expression: HirExpression) =
-            expression :: (HirExpression.children expression |> List.collect expressionTree)
-
-        let rec statementExpressions statements =
-            statements
-            |> List.collect (function
-                | HirLocalDeclaration(_, _, value, _)
-                | HirAssignment(_, value, _)
-                | HirExpressionStatement(value, _)
-                | HirReturn(_, value, _)
-                | HirUse(_, _, _, value, _) -> [ value ]
-                | HirFieldAssignment(target, value, _) -> [ target; value ]
-                | HirIf(condition, yes, no, _) -> condition :: statementExpressions yes @ statementExpressions no
-                | HirWhile(condition, nested, _) -> condition :: statementExpressions nested
-                | HirLoop(nested, _)
-                | HirAwaitFor(nested, _)
-                | HirBlock(nested, _) -> statementExpressions nested
-                | _ -> [])
-
-        let rec stores statements =
-            statements
-            |> List.collect (function
-                | HirLocalDeclaration(local, _, value, _)
-                | HirAssignment(local, value, _) -> [ local, value ]
-                | HirIf(_, yes, no, _) -> stores yes @ stores no
-                | HirWhile(_, nested, _)
-                | HirLoop(nested, _)
-                | HirAwaitFor(nested, _)
-                | HirBlock(nested, _) -> stores nested
-                | _ -> [])
-
-        let expressions =
-            statementExpressions body.Statements |> List.collect expressionTree
+        let localTypes =
+            expressions
+            |> List.choose (fun expression -> let _, _, local = subjectOrigin expression in local)
+            |> Map.ofList
 
         let localStores = stores body.Statements
-
         let mutable borrowed = Set.union direct changeRoots
         let mutable changed = true
+
+        // A held field token is lent even from an owned holder. A whole-token
+        // local read does not establish a loan: a fresh token owner still moves.
+        let borrowedValue (value: HirExpression) =
+            let root, held, _ = subjectOrigin value
+            (held && writeToken value.Type) || (root |> Option.exists borrowed.Contains)
+
+        let heldTokenBindings (subject: HirExpression) pattern =
+            let rec untaken pattern =
+                match pattern with
+                | HirBinding(local, false) ->
+                    if Map.tryFind local localTypes |> Option.exists writeToken then
+                        [ local ]
+                    else
+                        []
+                | HirCasePattern(_, _, payload) -> List.collect untaken payload
+                | HirProductPattern(_, fields) -> List.collect (snd >> untaken) fields
+                | _ -> []
+
+            let _, held, _ = subjectOrigin subject
+            if held then untaken pattern |> Set.ofList else Set.empty
+
+        let subjectBindings (subject: HirExpression) pattern =
+            let allBorrowed =
+                isBorrowingView subject.Type
+                || (isBorrowedType subject.Type
+                    && subjectRoot subject |> Option.exists borrowed.Contains)
+
+            if allBorrowed then
+                patternLocals pattern |> Set.ofList
+            else
+                heldTokenBindings subject pattern
 
         let add locals =
             let next = Set.union borrowed locals
@@ -135,29 +199,29 @@ module HirBorrowedFacts =
 
             for expression in expressions do
                 match expression.Kind with
-                | HirIs(subject, _, pattern, _, _) when isBorrowingView subject.Type ->
-                    add (patternLocals pattern |> Set.ofList)
-                | HirMatch(subject, _, arms, _) when isBorrowingView subject.Type ->
-                    arms |> List.collect (fun arm -> patternLocals arm.Pattern) |> Set.ofList |> add
-                | HirIs(subject, _, pattern, _, _) when
-                    isBorrowedType subject.Type
-                    && subjectRoot subject
-                       |> Option.exists (fun root -> borrowed.Contains root || changeRoots.Contains root)
-                    ->
-                    add (patternLocals pattern |> Set.ofList)
-                | HirMatch(subject, _, arms, _) when
-                    isBorrowedType subject.Type
-                    && subjectRoot subject
-                       |> Option.exists (fun root -> borrowed.Contains root || changeRoots.Contains root)
-                    ->
-                    arms |> List.collect (fun arm -> patternLocals arm.Pattern) |> Set.ofList |> add
+                | HirIs(subject, _, pattern, _, _) -> add (subjectBindings subject pattern)
+                | HirMatch(subject, _, arms, resultLocal) ->
+                    arms
+                    |> List.map (fun arm -> subjectBindings subject arm.Pattern)
+                    |> Set.unionMany
+                    |> add
+                    // Non-returning arms yield no descriptor. Every live arm
+                    // must be lent; an owning sibling must retain its obligation.
+                    let live =
+                        arms
+                        |> List.filter (fun arm ->
+                            not (HirFacts.expressionStopsWithFacts isNever arm.Value)
+                            && not (arm.Condition |> Option.exists (HirFacts.expressionStopsWithFacts isNever)))
+
+                    if
+                        not live.IsEmpty
+                        && List.forall (fun (arm: HirMatchArm) -> borrowedValue arm.Value) live
+                    then
+                        add (Set.singleton resultLocal)
                 | _ -> ()
 
             for local, value in localStores do
-                if
-                    subjectRoot value
-                    |> Option.exists (fun root -> borrowed.Contains root || changeRoots.Contains root)
-                then
+                if borrowedValue value then
                     add (Set.singleton local)
 
         borrowed
@@ -174,17 +238,42 @@ module HirBorrowedFacts =
 
         Set.difference borrowed changeRoots
 
-    let borrowedOwnershipLocals genericParameterTypes copyBound builtins fixedArrays typeDefinitions body =
-        borrowedPatternLocals genericParameterTypes copyBound builtins fixedArrays typeDefinitions body
+    let borrowedOwnershipLocals
+        genericParameterTypes
+        copyBound
+        builtins
+        fixedArrays
+        typeDefinitions
+        applications
+        isNever
+        body
+        =
+        borrowedPatternLocals
+            genericParameterTypes
+            copyBound
+            builtins
+            fixedArrays
+            typeDefinitions
+            applications
+            isNever
+            body
         |> fun borrowed -> ownershipLocals borrowed body
 
-    // All five catalogs freeze before the sequential body checks. Exact body
+    // All catalogs and the authenticated Never query freeze before body checks. Exact body
     // references share the complete fixed point across expression, condition and
     // statement recursion. No body is walked before its first existing demand;
     // failed derivation publishes nothing. Copy retains each root's independent
     // graph limits, and ownership/unsafe/normalization state is never captured.
     // This closure belongs to the verifier invocation, not its accepted output.
-    let internal createQueries genericParameterTypes copyBound builtins fixedArrays typeDefinitions =
+    let internal createQueries
+        genericParameterTypes
+        copyBound
+        builtins
+        fixedArrays
+        typeDefinitions
+        applications
+        isNever
+        =
         let products = Dictionary<HirBody, HirBorrowedLocals>(HashIdentity.Reference)
 
         fun body ->
@@ -192,7 +281,15 @@ module HirBorrowedFacts =
             | true, product -> product
             | _ ->
                 let pattern =
-                    borrowedPatternLocals genericParameterTypes copyBound builtins fixedArrays typeDefinitions body
+                    borrowedPatternLocals
+                        genericParameterTypes
+                        copyBound
+                        builtins
+                        fixedArrays
+                        typeDefinitions
+                        applications
+                        isNever
+                        body
 
                 let product =
                     { Pattern = pattern

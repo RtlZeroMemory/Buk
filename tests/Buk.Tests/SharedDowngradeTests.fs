@@ -4,12 +4,11 @@
 // Checks that HIR086 (imported executable-capsule HIR) and MIR's SEM202 agree on which
 // bodies write through a token reached by shared access, that a hostile capsule body
 // writing through such a token fails closed in HIR verification (VIEW-TOKEN-EDGE-001),
-// and that a source downgrade reports MIR's located SEM202 and never a HIR error.
+// and that source downgrades or invalid borrowed transfers report located source diagnostics.
 // Why and how:
-// The binder no longer decides the downgrade, so a source body with a downgrade lowers
-// to exactly the HIR a hostile producer could ship in a capsule. Marking every body as
-// an imported capsule body (as ArgumentAuthorityTests does for HIR027) runs the HIR
-// re-derivation on it; the same source built natively runs MIR's check.
+// Source-admitted bodies reach both independent phase checks. Invalid ownership
+// transfers and immutable-root assignments are checked at their earlier source owner;
+// a forged immutable capsule separately pins HIR's direct field-write classification.
 namespace Buk.Tests
 
 open System.IO
@@ -137,10 +136,6 @@ type SharedDowngradeTests() =
              true |]
           // A field store through a MutView held by a `let` holder writes a shared token.
           [| "struct P { X: u8; } view struct HV { Slot: MutView[P]; } "
-             + "func F(take x: MutView[P]) { let k = HV { Slot: x }; k.Slot.X = 7; } "
-             + main ""
-             false |]
-          [| "struct P { X: u8; } view struct HV { Slot: MutView[P]; } "
              + "func F(take x: MutView[P]) { var k = HV { Slot: x }; k.Slot.X = 7; } "
              + main ""
              true |]
@@ -168,9 +163,6 @@ type SharedDowngradeTests() =
           [| "func Wc(change s: MutableSpan[u8]) { W(s); } func F(change h: Holder) { var v = h.Span; Wc(change v); } "
              + changeHolder
              true |]
-          [| "func Wt(take s: MutableSpan[u8]) { W(s); } "
-             + main "let h = Holder { Span: a.AsMutableSpan() }; var v = h.Span; Wt(take v);"
-             false |]
           // An immutable non-token pattern binding is an immutable holder (D-5); a token
           // binding moved out of an owned subject keeps its authority.
           [| "union MH { None, Some(Holder) } func F(take o: MH) { if o is .Some(v) { W(v.Span); } } "
@@ -186,7 +178,83 @@ type SharedDowngradeTests() =
              + main "F(.Some(a.AsMutableSpan()));"
              true |] ]
 
-    // BA4 adapter agreement: the same body, checked as imported capsule HIR by HIR086 and
+    static member SourceRejectedBodies: obj array list =
+        [ [| "struct P { X: u8; } view struct HV { Slot: MutView[P]; } "
+             + "func F(take x: MutView[P]) { let k = HV { Slot: x }; k.Slot.X = 7; } "
+             + main ""
+             "SEM202" |]
+          [| "func Wt(take s: MutableSpan[u8]) { W(s); } "
+             + main "let h = Holder { Span: a.AsMutableSpan() }; var v = h.Span; Wt(take v);"
+             "SEM207" |] ]
+
+    [<Theory; Trait("Category", "BorrowCore"); MemberData(nameof SharedDowngradeTests.SourceRejectedBodies)>]
+    member _.``invalid holder writes and token retirement reject at their source owner``
+        (declarations: string, id: string)
+        =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } " + writer + declarations
+
+        match Helpers.bindKernelFixture (Helpers.semanticContext ()) source with
+        | Ok _ -> failwith "invalid holder authority or token ownership was admitted"
+        | Error diagnostics ->
+            let diagnostic = Assert.Single diagnostics
+            Assert.Equal(id, diagnostic.Id)
+            Assert.Equal("binding", diagnostic.Stage)
+            Assert.True(diagnostic.Range.IsSome)
+
+    [<Fact; Trait("Category", "HIR"); Trait("Category", "BorrowCore")>]
+    member _.``HIR independently rejects a forged immutable holder field write``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; struct P { X: u8; } view struct HV { Slot: MutView[P]; } "
+            + "func F(take x: MutView[P]) { var k = HV { Slot: x }; k.Slot.X = 7; } "
+            + main ""
+
+        let program =
+            source |> Helpers.bindKernelFixture context |> Helpers.get |> Hir.lower
+
+        Hir.verify builtins program |> Helpers.get |> ignore
+
+        let holderType =
+            program.Types
+            |> List.find (fun definition -> definition.Name = "HV")
+            |> _.TypeId
+
+        let mutable injected = 0
+
+        let bodies =
+            program.Bodies
+            |> List.map (fun body ->
+                if body.Name <> "F" then
+                    body
+                else
+                    { body with
+                        Statements =
+                            body.Statements
+                            |> List.map (function
+                                | HirLocalDeclaration(local, true, value, origin) when value.Type = holderType ->
+                                    injected <- injected + 1
+                                    HirLocalDeclaration(local, false, value, origin)
+                                | statement -> statement) })
+
+        let forged =
+            { program with
+                Bodies = bodies
+                ImportedFunctionTemplateBodyIds =
+                    program.Bodies
+                    |> List.filter (fun body -> body.Name = "F")
+                    |> List.map _.FunctionId
+                    |> Set.ofList }
+
+        Assert.Equal(1, injected)
+
+        match Hir.verify builtins forged with
+        | Ok _ -> failwith "immutable-holder field write crossed capsule admission"
+        | Error problem -> Assert.StartsWith("HIR086", problem)
+
+    // BA4 adapter agreement: the same source-admitted body, checked as imported capsule HIR by HIR086 and
     // lowered to MIR, is rejected by both or admitted by both.
     [<Theory; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
     [<MemberData(nameof SharedDowngradeTests.Bodies)>]

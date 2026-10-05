@@ -1,0 +1,24 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Generic join contract; separate-package counterpart lives in the matrix.
+module Main;
+
+struct Holder[T] { Left: MutableSpan[T]; Right: MutableSpan[T]; }
+func Pick[T](change h: Holder[T], flag: bool): MutableSpan[T] {
+    return match flag { true => h.Left, false => h.Right, };
+}
+
+func W(s: MutableSpan[i32]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(42); } }
+func Run(flag: bool): i32 {
+    var a: [i32; 1] = [7; 1];
+    var b: [i32; 1] = [7; 1];
+    var h = Holder[i32] { Left: a.AsMutableSpan(), Right: b.AsMutableSpan() };
+    let s = Pick(change h, flag);
+    W(s);
+    let actual = match flag { true => a[0], false => b[0], };
+    let other = match flag { true => b[0], false => a[0], };
+    if actual != 42 or other != 7 { return 1; }
+    return actual;
+}
+export func Main(): i32 { return Run(true) + Run(false) - 42; }

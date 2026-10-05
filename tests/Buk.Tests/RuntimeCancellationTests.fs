@@ -239,6 +239,57 @@ export func Main(in storage: Allocator): i32 {
             allocationOracle
             (RuntimeSupport.expectExit 42)
 
+    [<Theory; InlineData(false); InlineData(true)>]
+    member _.``token join aliases preserve backing until its owners release it once``(flag: bool) =
+        let source =
+            """@link(test) module Main;
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+struct Holder { Left: MutableSpan[i32]; Right: MutableSpan[i32]; }
+struct Storage { Values: OwnedArray[i32]; }
+func Make(tag: i32, in storage: Allocator): OwnedArray[i32] {
+    unsafe "tag each independently owned allocation" { tag_next(tag); }
+    return OwnedArray[i32].Create(1, |i| 7) catch { _ => trap, };
+}
+func Owned(flag: bool, in storage: Allocator): Storage {
+    return match flag { true => Storage { Values: Make(3) }, false => Storage { Values: Make(3) }, };
+}
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func W(s: MutableSpan[i32], value: i32) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(value); } }
+func Run(flag: bool, in storage: Allocator): i32 {
+    var a = Make(1);
+    var b = Make(2);
+    let control = Owned(flag);
+    var h = Holder { Left: a.AsMutableSpan(), Right: b.AsMutableSpan() };
+    { let selected = match flag { true => h.Left, false => h.Right, }; let alias = selected; W(alias, 42); }
+    let other = match flag { true => Head(h.Right.AsSpan()), false => Head(h.Left.AsSpan()), };
+    let actual = match flag { true => Head(h.Left.AsSpan()), false => Head(h.Right.AsSpan()), };
+    W(h.Left, 11);
+    unsafe "loans owe no final backing release while the owning arrays live" {
+        if actual != 42 or other != 7 or Head(h.Left.AsSpan()) != 11 or Head(control.Values.AsSpan()) != 7 { return 1; }
+        if frees(1) != 0 or frees(2) != 0 or frees(3) != 0 { return 2; }
+    }
+    return actual;
+}
+export func Main(in storage: Allocator): i32 {
+    let actual = Run(FLAG);
+    unsafe "borrowed aliases and the true owned result each leave one final owner" {
+        if actual != 42 or duplicate_frees() != 0 or allocation_errors() != 0 { return 3; }
+        if frees(1) != 1 or frees(2) != 1 or frees(3) != 1 { return 4; }
+        if cleanup_count() != 0 { return 5; }
+    }
+    return actual;
+}"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"token-join-backing-{flag}"
+            (source.Replace("FLAG", if flag then "true" else "false"))
+            (allocationOracle.Replace("tag <= 4", "tag <= 3"))
+            (RuntimeSupport.expectExit 42)
+
 
     [<Fact>]
     member _.``nested capacity failure cancels active owners in exact reverse order``() =

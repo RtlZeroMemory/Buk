@@ -158,16 +158,32 @@ type OwnershipAgreementTests() =
         let check generic bounds builtins arrays definitions body expectedPattern expectedOwnership =
             Assert.Equal<Set<LocalId>>(
                 expectedPattern,
-                HirBorrowedFacts.borrowedPatternLocals generic bounds builtins arrays definitions body
+                HirBorrowedFacts.borrowedPatternLocals
+                    generic
+                    bounds
+                    builtins
+                    arrays
+                    definitions
+                    Map.empty
+                    (fun _ -> false)
+                    body
             )
 
             Assert.Equal<Set<LocalId>>(
                 expectedOwnership,
-                HirBorrowedFacts.borrowedOwnershipLocals generic bounds builtins arrays definitions body
+                HirBorrowedFacts.borrowedOwnershipLocals
+                    generic
+                    bounds
+                    builtins
+                    arrays
+                    definitions
+                    Map.empty
+                    (fun _ -> false)
+                    body
             )
 
             let query =
-                HirBorrowedFacts.createQueries generic bounds builtins arrays definitions
+                HirBorrowedFacts.createQueries generic bounds builtins arrays definitions Map.empty (fun _ -> false)
 
             let product = query body
             Assert.Equal<Set<LocalId>>(expectedPattern, product.Pattern)
@@ -282,10 +298,24 @@ type OwnershipAgreementTests() =
             full
 
         let original =
-            HirBorrowedFacts.createQueries Set.empty CopyBounds.concrete builtins Map.empty definitions
+            HirBorrowedFacts.createQueries
+                Set.empty
+                CopyBounds.concrete
+                builtins
+                Map.empty
+                definitions
+                Map.empty
+                (fun _ -> false)
 
         let copying =
-            HirBorrowedFacts.createQueries Set.empty CopyBounds.concrete builtins Map.empty copyDefinitions
+            HirBorrowedFacts.createQueries
+                Set.empty
+                CopyBounds.concrete
+                builtins
+                Map.empty
+                copyDefinitions
+                Map.empty
+                (fun _ -> false)
 
         let before = original body
         Assert.Empty((copying body).Pattern)
@@ -319,7 +349,14 @@ type OwnershipAgreementTests() =
         let builtins, definitions, body, parameter, alias = borrowedBody ()
 
         let query =
-            HirBorrowedFacts.createQueries Set.empty CopyBounds.concrete builtins Map.empty definitions
+            HirBorrowedFacts.createQueries
+                Set.empty
+                CopyBounds.concrete
+                builtins
+                Map.empty
+                definitions
+                Map.empty
+                (fun _ -> false)
 
         let original = query body
         let expected = Set.ofList [ parameter.LocalId; alias ]
@@ -350,7 +387,14 @@ type OwnershipAgreementTests() =
         Assert.Equal<Set<LocalId>>(expected, (query body).Pattern)
 
         let independent =
-            HirBorrowedFacts.createQueries Set.empty CopyBounds.concrete builtins Map.empty definitions
+            HirBorrowedFacts.createQueries
+                Set.empty
+                CopyBounds.concrete
+                builtins
+                Map.empty
+                definitions
+                Map.empty
+                (fun _ -> false)
 
         Assert.NotSame(original, independent body)
         Assert.Equal<Set<LocalId>>(expected, (independent body).Pattern)
@@ -379,7 +423,14 @@ type OwnershipAgreementTests() =
                     Statements = [] }
 
             let query =
-                HirBorrowedFacts.createQueries Set.empty CopyBounds.concrete builtins Map.empty definitions
+                HirBorrowedFacts.createQueries
+                    Set.empty
+                    CopyBounds.concrete
+                    builtins
+                    Map.empty
+                    definitions
+                    Map.empty
+                    (fun _ -> false)
 
             let product = query body
 
@@ -392,6 +443,8 @@ type OwnershipAgreementTests() =
                         builtins
                         Map.empty
                         definitions
+                        Map.empty
+                        (fun _ -> false)
                         body
                 )
 

@@ -1,0 +1,17 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Item 2 (BORROW-FIX-SMALL1, focused review F2): The let-bound form of an owned single-field holder's MutableSpan field chosen by match arms; the holder stays usable.
+module Main;
+struct Holder { S: MutableSpan[i32]; }
+func Set(s: MutableSpan[i32]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(42); } }
+func Run(f: bool): i32
+{
+    var a: [i32; 2] = [0; 2];
+    var h = Holder { S: a.AsMutableSpan() };
+    let s = match f { true => h.S, false => h.S, };
+    Set(s);
+    Set(h.S);
+    return a[0];
+}
+export func Main(in storage: Allocator): i32 { return Run(true); }

@@ -537,6 +537,24 @@ module internal MirFlowVerification =
         | _ -> Ok available
 
 
+    // Implicit result handoff consumes true owners. A borrowed write-token local
+    // forwards the referent loan like a field projection; borrow/relation admission
+    // independently checks its backing and authority. Explicit retiring transfers
+    // still pass through ownership above and reject borrowed descriptors.
+    let private outgoingOwnership (context: MirOwnershipFacts) available (value: MirValue) =
+        ownership context available value
+        |> Result.bind (fun nextAvailable ->
+            match value.Kind with
+            | MirLoadLocal local
+            | MirTransfer(false, None, { Kind = MirLoadLocal local }) when
+                context.BorrowedLocals.Contains local
+                && MirParameterPassing.writeToken context.Definitions value.Type
+                ->
+                Ok nextAvailable
+            | MirLoadLocal local
+            | MirTransfer(false, None, { Kind = MirLoadLocal local }) -> retireOwnedLocal context nextAvailable local
+            | _ -> Ok nextAvailable)
+
     let verifyFunction checkWork (context: MirFunctionVerificationFacts) (function': MirFunction) =
         let typeFacts = context.Types
         let callFacts = context.Calls
@@ -2490,14 +2508,7 @@ module internal MirFlowVerification =
                         state.Available <- available
                         state.Facts <- facts
 
-                    let outgoingOwnership available value =
-                        ownership available value
-                        |> Result.bind (fun nextAvailable ->
-                            match value.Kind with
-                            | MirLoadLocal local
-                            | MirTransfer(false, None, { Kind = MirLoadLocal local }) ->
-                                retireOwnedLocal nextAvailable local
-                            | _ -> Ok nextAvailable)
+                    let outgoingOwnership = outgoingOwnership ownershipFacts
 
                     // Propagation and unreachable shape checks do not enforce terminal
                     // owner obligations. The reachable exit pass supplies that mode
