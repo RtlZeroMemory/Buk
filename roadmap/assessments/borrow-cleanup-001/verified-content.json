@@ -1,0 +1,42 @@
+[
+  {
+    "path": "src/Buk.Mir/MirCleanupVerification.fs",
+    "sha256": "5dd3c99f07ea04bc9c2673d6dc5b3ec6b2704dea45593df670b51c707bef6001"
+  },
+  {
+    "path": "src/Buk.Mir/MirFlowVerification.fs",
+    "sha256": "84031290b79b5aa9348f457a44f287a3cb41c07d7bb1b631502a10da1c057993"
+  },
+  {
+    "path": "src/Buk.Mir/MirTransforms.fs",
+    "sha256": "39ca9d3fc721d905b605db9248279960499deb13d1e76a1d5f65e387d9852ade"
+  },
+  {
+    "path": "src/Buk.Semantics/Binding/BodyBinding.fs",
+    "sha256": "19ef5b3f61dd195013e5ccfc63109ec9e86628f59d4c98b592f606e75e862907"
+  },
+  {
+    "path": "src/Buk.Semantics/Binding/PatternBinding.fs",
+    "sha256": "4890dfce5d1fcf3e7867f7bba8c48957305a345da29098f92bcd7649b4165306"
+  },
+  {
+    "path": "tests/Buk.Tests/BindingHirTests.fs",
+    "sha256": "8783d15b0bff5bdc5330ebbd92e83ffb25d3b8fecebea053f6a9c9dab0d254d1"
+  },
+  {
+    "path": "tests/Buk.Tests/FactProducerGateAllowlist.fs",
+    "sha256": "8b04302f452e4f9f8f91cacdd6ff2d8486d6c87f2f9d9779bb05fbae96b02770"
+  },
+  {
+    "path": "tests/Buk.Tests/MirAsyncTests.fs",
+    "sha256": "cea30a2fbe501b6e8bf4debdd3f2a93b7ccad9ee8d227aba007f76546c043bf9"
+  },
+  {
+    "path": "tests/Buk.Tests/MirVerifierTests.fs",
+    "sha256": "a8d46302bf5292205d21f6c656b8f30eef4511d0d90ff75be54e619eb96a59c1"
+  },
+  {
+    "path": "tests/Buk.Tests/RuntimeCancellationTests.fs",
+    "sha256": "5d7e16c8e2a95aa8d59d0a180a31a8bc8907f036ff04fb5db9446b8b5e4baf79"
+  }
+]

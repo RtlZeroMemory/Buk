@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM207
+// expect-error: SEM151
+// deps: Std.Kernel, Std.Memory
+// IE-14 (INTERNAL1) invalid neighbour: the borrowed `is` binding of a Look holder's storage payload cannot be moved out (no double reclaim).
+module Main;
+func Head(s: Span[i32]): i32 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+struct H { A: Option[OwnedArray[i32]]; }
+func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; }
+func Out(h: H): OwnedArray[i32] { if h.A is .Some(a) { return a; } trap; }
+export func Main(in storage: Allocator): i32 { let h = H { A: .Some(Make(in: storage)) }; let a = Out(h); return Head(a.AsSpan()); }

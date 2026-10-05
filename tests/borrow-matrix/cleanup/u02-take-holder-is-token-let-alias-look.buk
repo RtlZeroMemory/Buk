@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// known-failure: internal-error MIR032 base parity: a `let`/`var` alias of a held-token `is` binding is moved in MIR, not aliased (follow-up of INTERNAL1)
+// INTERNAL1 (OD2b, BA10, BF-G4A): a `let`/`var` of a held-token `is` binding is a reborrow of the held token.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(42); } }
+struct SH { O: Option[MutableSpan[u8]]; }
+func R(take h: SH) { if h.O is .Some(x) { let y = x; W(y); } }
+export func Main(): i32 { var a: [u8; 4] = [1; 4]; R(take SH { O: .Some(a.AsMutableSpan()) }); return i32.From(a[0]); }

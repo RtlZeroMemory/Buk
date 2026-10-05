@@ -25,6 +25,15 @@ type internal PreparedPattern =
 
 [<RequireQualifiedAccess>]
 module internal PatternBinding =
+    // Untaken held tokens are reborrows (BA10/OD2b), even when their holder
+    // is owned. A taken pattern retains its ordinary ownership transition.
+    let borrowBindings (state: BodyBindingState) previousIds (borrowedSubject, heldToken) isWriteToken =
+        state.Locals.Values
+        |> Seq.filter (fun binding ->
+            not (Set.contains binding.Id previousIds)
+            && (borrowedSubject || (heldToken && isWriteToken binding.Type)))
+        |> Seq.iter (fun binding -> binding.Borrowed <- true)
+
     // Unknown iteration subjects must mask their names, never capture an outer
     // same-named type as evidence. Ordinary binding later types the iteration.
     let rec maskEvidence checkWork locals pattern =

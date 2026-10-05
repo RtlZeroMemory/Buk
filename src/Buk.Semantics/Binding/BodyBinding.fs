@@ -3007,12 +3007,6 @@ module internal BodyBinding =
                         elif isBox subject.Type then
                             Error(diagnostic "SEM153" bodyTree range "Box pattern subject requires owner provenance")
                         else
-                            let isBorrowedType typeId =
-                                match tryDefinition typeId |> Option.map _.Kind with
-                                | Some(ViewType _)
-                                | Some(MutViewType _) -> true
-                                | _ -> not (isCopy typeId)
-
                             let isBorrowingView typeId =
                                 match tryDefinition typeId |> Option.map _.Kind with
                                 | Some(ViewType _)
@@ -3108,10 +3102,11 @@ module internal BodyBinding =
                                         | Some problem -> Error problem
                                         | None -> Ok pattern)
                                 |> Result.map (fun pattern ->
-                                    if borrowedSubject then
-                                        bodyState.Locals.Values
-                                        |> Seq.filter (fun binding -> not (previousLocalIds.Contains binding.Id))
-                                        |> Seq.iter (fun binding -> binding.Borrowed <- true)
+                                    PatternBinding.borrowBindings
+                                        bodyState
+                                        previousLocalIds
+                                        (borrowedSubject, not moved && (fieldPathRoot subjectSyntax).IsSome)
+                                        isWriteToken
 
                                     registerFieldAliases exclusive pattern
 
@@ -9765,7 +9760,7 @@ module internal BodyBinding =
                                     "SEM207"
                                     bodyTree
                                     (expressionRange operand)
-                                    "Look parameter ownership cannot be transferred"
+                                    "borrowed value ownership cannot be transferred"
                             )
                         elif wholeOwnerTransfer.IsSome then
                             let token, local = wholeOwnerTransfer.Value

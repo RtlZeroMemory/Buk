@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM207
+// deps: Std.Kernel, Std.Memory
+// INTERNAL1 (OD2b, BA10): a write token bound by `is` out of a held field path is a reborrow of the held token; moving it out is SEM207.
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(42); } }
+func WC(change s: MutableSpan[u8]) { W(s); }
+func Keep(take s: MutableSpan[u8]) { W(s); }
+struct SH { O: Option[MutableSpan[u8]]; }
+struct T { S: MutableSpan[u8]; }
+export func Main(): i32 { var a: [u8; 4] = [1; 4]; var b: [u8; 4] = [1; 4]; var h = SH { O: .Some(a.AsMutableSpan()) }; var t = T { S: b.AsMutableSpan() }; if h.O is .Some(x) { t.S = x; W(t.S); } return i32.From(a[0]); }

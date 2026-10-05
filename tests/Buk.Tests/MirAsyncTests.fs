@@ -15,6 +15,32 @@ open Xunit
 [<Trait("Slice", "mir")>]
 type MirAsyncTests() =
 
+    [<Fact; Trait("Category", "Async"); Trait("Category", "Cleanup")>]
+    member _.``both cancellation phases keep Change replacement backing with the caller``() =
+        let ready =
+            Helpers.codegenReadySource
+                "module Main; interface Waiter { func Wait(self): i32 suspends always [pure, noalloc, no_panic, no_trap]; } func Make(in storage: Allocator): OwnedArray[i32] { return OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, }; } func Run(waiter: erased Waiter, change values: OwnedArray[i32], take incoming: OwnedArray[i32], in storage: Allocator): i32 { values = Make(); let local = Make(); let resumed = await waiter.Wait(); incoming.AsSpan(); local.AsSpan(); return resumed; } export func Main(): i32 { return 42; }"
+
+        let function' =
+            (Pipeline.value ready).Functions
+            |> List.find (fun function' ->
+                function'.Frame.IsSome
+                && (function'.Parameters |> List.exists (fun p -> p.Mode = Change)))
+
+        let changed =
+            function'.Parameters |> List.find (fun p -> p.Mode = Change) |> _.LocalId
+
+        let taken = function'.Parameters |> List.find (fun p -> p.Mode = Take) |> _.LocalId
+        let points = function'.Frame.Value.AwaitPoints
+        Assert.NotEmpty points
+
+        for point in points do
+            for plan in [ point.Cancellation; point.InvokeCancellation.Value ] do
+                Assert.DoesNotContain(plan.Reclaims, fun place -> place.Root = changed)
+                Assert.Contains(plan.Reclaims, fun place -> place.Root = taken)
+                Assert.Contains(plan.Reclaims, fun place -> place.Root <> taken)
+                Assert.Equal<MirRollbackPlace list>(plan.Reclaims, plan.ReclaimOrigins)
+
     [<Fact; Trait("Category", "Async")>]
     member _.``async inventories preserve raw postorder occurrences and deep trees``() =
         let template =

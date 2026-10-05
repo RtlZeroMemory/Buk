@@ -421,7 +421,7 @@ module internal FactProducerGateAllowlist =
         inFile
             (mir "MirCleanupVerification")
             [ "borrowedLocals/localTypes", 1, selects
-              "borrowedLocals/projectionRoot", 1, absent
+              "borrowedProjectionRoot", 1, absent
               "borrowedLocals/stores", 1, selects
               "verifyCleanupFlow", 1, selects
               "verifyCleanupFlow/valueLocals", 1, leaves
@@ -453,7 +453,6 @@ module internal FactProducerGateAllowlist =
               "aggregateProjectionStoreLocations", 1, selects
               "invalidTransferPlacement/invalidTransferPlacement/validReturnSpill", 4, all [ rejects; accepts ]
               "invalidTransferPlacement/invalidTransferPlacement/validPatternTransfer", 1, rejects
-              "invalidTransferPlacement/invalidTransferPlacement/projectionRoot", 1, absent
               "invalidTransferPlacement/invalidTransferPlacement/validBorrowedPatternProjection", 1, rejects
               "invalidTransferPlacement/invalidTransferPlacement/validExplicitLocalTransfer", 1, rejects
               "invalidTransferPlacement/invalidTransferPlacement/validMatchResultHandoff", 3, rejects
@@ -537,7 +536,7 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/addReclaims/retiredByTerminator", 1, accepts
               "primitiveWithWork/addReclaims", 2, absent
               "primitiveWithWork/addReclaims/block", 2, absent
-              "primitiveWithWork/addReclaims/block/semanticReclaims", 1, absent
+              "cancellationStorageReclaims/semanticReclaims", 1, absent
               "primitiveWithWork/addReclaims/available", 1, accepts
               "primitiveWithWork/validateDisjointTerminator", 1, accepts
               "primitiveWithWork/specializedFunctions", 1, leaves
@@ -731,8 +730,7 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/expandDefers/rewriteTerminator"
               "primitiveWithWork/expandDefers/processSeed"
               "primitiveWithWork/expandDefers/processSeed/emitCleanup"
-              "primitiveWithWork/addReclaims"
-              "primitiveWithWork/addReclaims/block" ]
+              "primitiveWithWork/addReclaims" ]
         @ oversizedIn
             (mir "MirContracts")
             [ "invalidGenericMetadata"

@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+// A published generic observation borrows the holder payload through its capsule.
+module Main;
+import Lib.{Holder, Observe};
+func Head(values: Span[i32]): i32 { return match values.GetChecked(0) { .None => 0, .Some(value) => value, }; }
+export func Main(in storage: Allocator): i32 {
+    let array = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    let holder: Holder[OwnedArray[i32]] = .Full(array);
+    return Observe(holder, |values| Head(values.AsSpan()));
+}
