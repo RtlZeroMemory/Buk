@@ -1601,6 +1601,9 @@ type MirSourceRule =
     /// A return of a body whose stated result relation does not cover what it returns
     /// (P6 of decision BA6, formerly HIR's pinned-relation check).
     | ReturnOutsideStatedRelation
+    /// Fully resolved shared/exclusive origins cannot reduce on one public result
+    /// path. This is unsupported source provenance, not an unavailable summary.
+    | IrreducibleResultRelation of InferredRelationFailure
     /// A conformance member, or an interface's default body, whose relation or access
     /// contract does not refine its interface method's (P6 of decision BA6, formerly HIR's
     /// check).

@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM410
+module Main;
+func Byte(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Head8(s: Span[u8]): i32 { return i32.From(Byte(s)); }
+view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
+opaque P: Pair;
+struct Impl { Arr: [u8; 2]; }
+func Make(change s: Impl, a: Span[u8]): P { return P { Value: Pair { A: a, B: s.Arr.AsMutableSpan() } }; }
+export func Main(): i32 { var x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] }; let f: func(change Impl, Span[u8]): P = Make; let p = f(change i, x.AsSpan()); return Head8(p.Value.A); }

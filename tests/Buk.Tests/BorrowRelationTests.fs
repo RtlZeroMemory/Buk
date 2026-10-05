@@ -4679,23 +4679,36 @@ export func Main(): i32 {{
 
         Assert.Equal<BoundaryRelation list option>(
             Some [ SharedBorrow(result, [ payload ]); BackedBy(result, [ payload; storage ]) ],
-            accessWithBacking
+            accessWithBacking |> Helpers.get
         )
 
         let transferWithBacking =
             InferredBorrowOrigin.relationsOf false result [ payload, TransferOrigin; storage, BackingOrigin ]
 
-        Assert.Equal<BoundaryRelation list option>(Some [ BackedBy(result, [ payload; storage ]) ], transferWithBacking)
+        Assert.Equal<BoundaryRelation list option>(
+            Some [ BackedBy(result, [ payload; storage ]) ],
+            transferWithBacking |> Helpers.get
+        )
 
         let mixedAccess =
             InferredBorrowOrigin.relationsOf false result [ payload, AccessOrigin Look; storage, AccessOrigin Change ]
 
-        Assert.Equal<BoundaryRelation list option>(None, mixedAccess)
+        Assert.Equal(Error(MixedBorrowAuthorities result), mixedAccess)
+
+        // A Take mix has no proved public normalization. It is not the known
+        // shared/exclusive source failure and must not be reclassified as one.
+        Assert.Equal(
+            Ok None,
+            InferredBorrowOrigin.relationsOf false result [ payload, AccessOrigin Take; storage, AccessOrigin Look ]
+        )
 
         let exclusiveChange =
             InferredBorrowOrigin.relationsOf false result [ payload, AccessOrigin Change ]
 
-        Assert.Equal<BoundaryRelation list option>(Some [ ExclusiveBorrow(result, [ payload ]) ], exclusiveChange)
+        Assert.Equal<BoundaryRelation list option>(
+            Some [ ExclusiveBorrow(result, [ payload ]) ],
+            exclusiveChange |> Helpers.get
+        )
 
     [<Theory; Trait("Category", "BorrowCore")>]
     [<InlineData("", "List[i32]", "take values", "")>]

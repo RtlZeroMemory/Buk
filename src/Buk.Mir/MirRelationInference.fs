@@ -1965,7 +1965,7 @@ module internal MirRelationInference =
             || not (mayCarryRelation Set.empty function'.ResultType)
             || returned.IsEmpty
         then
-            None
+            Ok None
         else
             let result = { Root = ResultRoot; Path = [] }
 
@@ -1975,7 +1975,7 @@ module internal MirRelationInference =
                 resolved |> List.forall Option.isNone
                 || (not allowPartial && resolved |> List.exists Option.isNone)
             then
-                None
+                Ok None
             else
                 // A result path as a caller can name it: it stops at an owner, however the
                 // body built the value (through a local, a field store or a constructor), as
@@ -2042,7 +2042,7 @@ module internal MirRelationInference =
                         inferredFacts
 
                 if inferredFacts.IsEmpty && callableOnly function'.ResultType then
-                    Some []
+                    Ok(Some [])
                 else
                     inferred
 
@@ -2073,6 +2073,8 @@ module internal MirRelationInference =
             allowPartial
             function'
             blocks
+        |> Result.toOption
+        |> Option.flatten
 
     // One function against a catalog it did not build: the catalog's facts are charged once
     // to the catalog, here nothing (checkWork is ignore, as in `infer`).
@@ -2099,17 +2101,6 @@ module internal MirRelationInference =
             allowPartial
             function'
             blocks
-
-    let internal inferWithCatalog catalog builtins typeDefinitions fixedArrays resolveCall allowPartial function' =
-        inferWithCatalogAndOwnerBacking
-            catalog
-            builtins
-            typeDefinitions
-            fixedArrays
-            resolveCall
-            (fun _ -> None)
-            allowPartial
-            function'
 
     let infer builtins typeDefinitions fixedArrays resolveCall allowPartial function' =
         inferWithWork ignore builtins typeDefinitions fixedArrays resolveCall allowPartial function'

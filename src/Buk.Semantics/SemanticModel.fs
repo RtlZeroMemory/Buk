@@ -40,6 +40,10 @@ type InferredBorrowOrigin =
     /// on, never a borrow of the input's storage.
     | TransferOrigin
 
+/// Fully resolved origins that cannot normalize on one public result path.
+/// Unresolved provenance and other inference failures do not establish this fact.
+type InferredRelationFailure = MixedBorrowAuthorities of BoundaryPlace
+
 // InferredBorrowOrigin composes access and backing provenance from boundary facts.
 // Backing stays backing through access adaptation, so composing an access promise
 // does not turn a backing-only dependency into access; a transfer composes as the
@@ -131,7 +135,8 @@ module InferredBorrowOrigin =
     /// owned. Independent backing and transfer sources add backing facts beside an
     /// access relation (BA1).
     /// `addressBacked` says whether the path's type holds an address, which then
-    /// backs a borrow too. None for an incompatible mix.
+    /// backs a borrow too. A known Look/Change mix is irreducible; other missing
+    /// normalizations remain unavailable, rather than becoming a source proof.
     let relationsOf addressBacked target (sources: (BoundaryPlace * InferredBorrowOrigin) list) =
         let transferred, others =
             sources |> List.distinct |> List.partition (snd >> (=) TransferOrigin)
@@ -141,66 +146,74 @@ module InferredBorrowOrigin =
 
         let accessRelations =
             if origins.IsEmpty then
-                Some []
+                Ok(Some [])
             elif origins |> List.forall (snd >> (=) (AccessOrigin Look)) then
-                Some [ SharedBorrow(target, accessSources) ]
+                Ok(Some [ SharedBorrow(target, accessSources) ])
             elif origins |> List.forall (snd >> (=) (AccessOrigin Change)) then
-                Some [ ExclusiveBorrow(target, accessSources) ]
+                Ok(Some [ ExclusiveBorrow(target, accessSources) ])
             elif
                 explicitBacking.IsEmpty
                 && origins |> List.forall (snd >> (=) (AccessOrigin Take))
             then
                 if transferred.IsEmpty then
-                    Some [ Owned target ]
+                    Ok(Some [ Owned target ])
                 else
-                    Some []
+                    Ok(Some [])
+            elif
+                origins
+                |> List.forall (fun (_, origin) -> origin = AccessOrigin Look || origin = AccessOrigin Change)
+            then
+                Error(MixedBorrowAuthorities target)
             else
-                None
+                Ok None
 
         accessRelations
-        |> Option.bind (fun access ->
-            if
-                access
-                |> List.exists (function
-                    | Owned _ -> true
-                    | _ -> false)
-            then
-                Some access
-            else
-                let borrowedSources =
-                    if
-                        addressBacked
-                        && access
-                           |> List.exists (function
-                               | SharedBorrow _
-                               | ExclusiveBorrow _ -> true
-                               | _ -> false)
-                    then
-                        accessSources
-                    else
-                        []
-
-                let backingSources =
-                    [ yield! explicitBacking |> List.map fst
-                      yield! borrowedSources
-                      yield! transferred |> List.map fst ]
-                    |> List.distinct
-                    |> List.sort
-
-                let backing =
-                    if backingSources.IsEmpty then
-                        []
-                    else
-                        [ BackedBy(target, backingSources) ]
-
-                if access.IsEmpty && backing.IsEmpty then
-                    None
+        |> Result.map (
+            Option.bind (fun access ->
+                if
+                    access
+                    |> List.exists (function
+                        | Owned _ -> true
+                        | _ -> false)
+                then
+                    Some access
                 else
-                    Some(access @ backing))
+                    let borrowedSources =
+                        if
+                            addressBacked
+                            && access
+                               |> List.exists (function
+                                   | SharedBorrow _
+                                   | ExclusiveBorrow _ -> true
+                                   | _ -> false)
+                        then
+                            accessSources
+                        else
+                            []
 
-    /// The relations a body's inferred result facts give, shared by HIR and MIR: an
+                    let backingSources =
+                        [ yield! explicitBacking |> List.map fst
+                          yield! borrowedSources
+                          yield! transferred |> List.map fst ]
+                        |> List.distinct
+                        |> List.sort
+
+                    let backing =
+                        if backingSources.IsEmpty then
+                            []
+                        else
+                            [ BackedBy(target, backingSources) ]
+
+                    if access.IsEmpty && backing.IsEmpty then
+                        None
+                    else
+                        Some(access @ backing))
+        )
+
+    /// The relations a MIR body's inferred result facts give: an
     /// owned result without facts; otherwise each target's `relationsOf` over its
-    /// origins, Take origins read by `transferredOn`. None for an incompatible mix.
+    /// origins, Take origins read by `transferredOn`. Known irreducibility stays
+    /// distinct from unavailable normalization through the owning inference pass.
     let inferredRelations
         (addressBacked: BoundaryPlace -> bool)
         (pathCarries: BoundaryPlace -> bool)
@@ -208,19 +221,22 @@ module InferredBorrowOrigin =
         (facts: (BoundaryPlace * (BoundaryPlace * InferredBorrowOrigin)) list)
         =
         if facts.IsEmpty then
-            Some [ Owned result ]
+            Ok(Some [ Owned result ])
         else
             facts
             |> List.groupBy fst
             |> List.fold
                 (fun relations (target, sources) ->
                     relations
-                    |> Option.bind (fun accumulated ->
-                        sources
-                        |> List.map (snd >> transferredOn (pathCarries target))
-                        |> relationsOf (addressBacked target) target
-                        |> Option.map (fun added -> added @ accumulated)))
-                (Some [])
+                    |> Result.bind (fun current ->
+                        match current with
+                        | None -> Ok None
+                        | Some accumulated ->
+                            sources
+                            |> List.map (snd >> transferredOn (pathCarries target))
+                            |> relationsOf (addressBacked target) target
+                            |> Result.map (Option.map (fun added -> added @ accumulated))))
+                (Ok(Some []))
 
 type BoundUnaryOperator =
     | BoundNegate

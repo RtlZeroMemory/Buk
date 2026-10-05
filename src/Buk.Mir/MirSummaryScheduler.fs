@@ -334,8 +334,12 @@ module internal MirSummaryScheduler =
                         false
                         function'
                 with
-                | None when program.Templates.Contains function'.FunctionId -> Some []
-                | inferred -> inferred
+                // Undetermined type arguments leave a template's result for P3c.
+                // Known irreducibility is not undetermined and must remain unavailable
+                // so source admission can reject the producer, never omit its sources.
+                | Ok None when program.Templates.Contains function'.FunctionId -> Some []
+                | Ok inferred -> inferred
+                | Error _ -> None
             else
                 Some []
 
