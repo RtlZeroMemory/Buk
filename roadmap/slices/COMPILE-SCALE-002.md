@@ -343,4 +343,8 @@ corpus comparison was run), sub-second bsum edits, a retained native host,
 completed-link reuse for unchanged builds, body-level incremental work, native
 partitions, Linux R2R execution and a retained-memory plateau. These are
 [COMPILE-SCALE-003](COMPILE-SCALE-003.md), with the bottleneck analysis that
-orders them. GRANT-SCOPE-001's hostile-matrix acceptance is not claimed here.
+orders them. GRANT-SCOPE-001's hostile-matrix acceptance is not claimed here: it
+still lacks an end-to-end application edit over a real Std graph, the bsum dogfood
+row, an extern-without-request row and a grant copied from another target, and an
+application that declares a builtin protocol name (for example `Option`) counts as
+a requester, so its edits still stale the grant (fail-closed).

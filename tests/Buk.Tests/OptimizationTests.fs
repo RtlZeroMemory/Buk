@@ -63,9 +63,19 @@ type OptimizationTests() =
             File.SetLastWriteTimeUtc(linker, stamp)
             Assert.NotEqual<string>(expected, fingerprints.Identity linker)
             Assert.Equal(2, fingerprints.DigestComputations)
-            // No lookup renews the lease. Its timer also releases an idle host.
-            Threading.Thread.Sleep 1250
-            File.WriteAllBytes(linker, [| 3uy |])
+            // No lookup renews the lease. Its timer also releases an idle host, one timer
+            // period after the one-second lease ends; a loaded thread pool may run that
+            // period late, so the write is retried within a generous bound.
+            let deadline = Stopwatch.StartNew()
+
+            let rec writeAfterRelease () =
+                try
+                    File.WriteAllBytes(linker, [| 3uy |])
+                with :? IOException when deadline.Elapsed < TimeSpan.FromSeconds 30.0 ->
+                    Threading.Thread.Sleep 50
+                    writeAfterRelease ()
+
+            writeAfterRelease ()
             Assert.Equal(CompilationHost.toolchainIdentity linker, fingerprints.Identity linker)
 
     [<Fact>]

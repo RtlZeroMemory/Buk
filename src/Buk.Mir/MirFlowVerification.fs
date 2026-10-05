@@ -1,10 +1,13 @@
 // What this file is:
-// MirFlowVerification owns per-function MIR admission checks and flow state.
+// MirFlowVerification owns per-function MIR admission checks, flow state and same-phase function receipts.
 // What it does:
 // Checks values, instructions, successors and controlled exits; joins assignment, ownership and case facts.
+// A function that passes without work charges, substitution, normalization or crossing queries is staged as a FlowCertificate.
 // Why and how:
 // MirFacts owns independently demanded immutable CFG/dominance products; each function receives fresh mutable
-// flow state. Existing iteration/edge order is preserved so admission diagnostics
+// flow state. A certificate is reused only in the same phase, under an equal FlowEnvironment of body-free
+// catalogs, the same function and constants and a borrow-certificate hit; admission publishes candidates only
+// after the whole phase succeeds. Existing iteration/edge order is preserved so admission diagnostics
 // and queue scheduling retain the same precedence. The boundary borrow solver runs first;
 // its problem, with its witnesses, is the function's rejection whenever it reports one.
 namespace Buk.Mir

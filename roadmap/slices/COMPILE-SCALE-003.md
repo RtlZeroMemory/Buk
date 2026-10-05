@@ -79,10 +79,12 @@ report if two approaches miss its gate.
    by file identity, and object emission to memory.
 5. **Native partitions** under the ratified decision CS-NATIVE1, then parallel
    emission of misses with one LLVM context and target machine per worker.
-6. **Prepared Std**: a harness or CLI step that builds Std into the
+6. **Store hygiene**: `cache clean` and eviction remove retired store schema
+   directories (`library-v1` is orphaned since the v3 executable store).
+7. **Prepared Std**: a harness or CLI step that builds Std into the
    authenticated store once per compiler identity; report first builds with
    prepared Std separately from an empty cache.
-7. **Body-level incremental work**: file-relative syntax, stable semantic
+8. **Body-level incremental work**: file-relative syntax, stable semantic
    identities without absolute offsets or foreign dense IDs, complete per-body
    semantic products with observed dependencies, and SCC-scoped summary
    invalidation. Acceptance is that unchanged bodies are not visited, not that

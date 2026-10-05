@@ -1,9 +1,9 @@
 // What this file is:
-// MirBorrow is the facade of MIR boundary loan reconstruction.
+// MirBorrow is the facade of MIR boundary loan reconstruction and the owner of borrow certificates.
 // What it does:
-// Runs one function through the borrow pipeline (index, affine facts, loan issue, forwarding, exports, accesses and solve) and reports the boundary conflicts of a program.
+// Runs one function through the borrow pipeline (affine facts, loan issue, forwarding, exports, accesses and solve) over MirFacts' shared function structures and reports the boundary conflicts of a program. A clean result is staged as a borrow certificate; admission publishes the certificates of an accepted phase.
 // Why and how:
-// The stages live in the Borrow* modules and talk through the records of BorrowModel; this facade fixes their order and owns the per-function caches (D3 module 13). Point order preserves loan explanations without trusting producer summaries.
+// The stages live in the Borrow* modules and talk through the records of BorrowModel; this facade fixes their order. A certificate holds the BorrowEnvironment catalogs, the function, its mutable, canonical and aggregate-store facts and every callee row it read, found or absent. A later phase or retained candidate reuses it only when all of these match and the value sharing of root and callees corresponds (sameFunctions); otherwise the solver runs. Point order preserves loan explanations without trusting producer summaries.
 namespace Buk.Mir
 
 open System.Collections.Generic

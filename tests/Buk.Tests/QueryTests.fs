@@ -192,6 +192,60 @@ type QueryTests() =
         Assert.Equal(0L, (released.Queries.Counters() |> Map.ofList)["instantiated-lowering-hits"])
 
     [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
+    member _.``a seeded candidate rejects an unchanged caller whose callee now retains another argument``() =
+        // Choose's result borrows only `left`, so Caller may write `b` while `r` lives.
+        // Editing only Choose to return `right` makes Caller's unchanged body a SEM202:
+        // its seeded borrow proof read Choose's relations and must miss.
+        let source =
+            "module Main; func Choose(left: Span[u8], right: Span[u8]): Span[u8] { return left; } func Caller(): i32 { let a: [u8; 2] = [1; 2]; var b: [u8; 3] = [3; 3]; let r = Choose(a.AsSpan(), b.AsSpan()); b[0] = 7; if r.Count() == 2 { return 42; } return 0; } export func Main(): i32 { return Caller(); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let session, _ =
+            PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let snapshotOf (text: string) =
+            let admitted =
+                Text.admit
+                    (Text.fileId (PackageSources.text session.Snapshot.Sources))
+                    (System.Text.Encoding.UTF8.GetBytes text)
+                |> Helpers.get
+
+            let sources =
+                PackageSources.replace
+                    (PackageSources.primary session.Snapshot.Sources).RelativePath
+                    admitted
+                    session.Snapshot.Sources
+                |> Helpers.get
+
+            { session.Snapshot with
+                Sources = sources
+                Identity = Text.hash admitted }
+
+        session.CodegenUnit() |> Helpers.get |> ignore
+
+        // The seed is live: an unchanged candidate reuses Caller's proof.
+        let unchanged = session.Candidate(snapshotOf source, QueryExecutor(measure = true))
+        unchanged.Mir() |> Helpers.get |> ignore
+        let unchangedCounts = unchanged.Queries.Counters() |> Map.ofList
+        Assert.True(unchangedCounts["instantiated-generic-borrow-hits"] > 0L)
+
+        let edited = snapshotOf (source.Replace("{ return left; }", "{ return right; }"))
+
+        let fresh =
+            PackageCompilation.sessionFromSnapshot
+                LibraryCompilationMemo.shared
+                CancellationToken.None
+                (QueryExecutor())
+                edited
+
+        let reused = session.Candidate(edited, QueryExecutor())
+        let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
+        let reusedDiagnostics = reused.Diagnostics() |> Helpers.get
+        Assert.Contains(freshDiagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        Assert.Equal<Diagnostic list>(freshDiagnostics, reusedDiagnostics)
+
+    [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
     member _.``retained lowering replays generated locals through the current allocation owner``() =
         let source =
             "module Main; func Pair(left: i32, right: i32): i32 [pure, noalloc, no_panic, no_trap] { return left; } func Identity[T](value: T, other: i32): T [pure, noalloc, no_panic, no_trap] requires T: Copy { Pair(other, other); return value; } func Buffered(value: i32): i32 [pure, noalloc, no_panic, no_trap] { return Pair(value, Identity[i32](value, value)); } func Later(value: i32): i32 [pure, noalloc, no_panic, no_trap] { return Pair(value, value); } export func Main(): i32 { return Buffered(42); }"

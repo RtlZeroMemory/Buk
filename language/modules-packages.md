@@ -451,7 +451,7 @@ authenticated workspace/lock grant for each exact declaring or calling module;
 generated binding receipts and compiler-owned Std platform grants use the same
 resolved authority. Source and package manifests cannot self-grant RawFfi.
 
-Resolved-authority v5 grants bind normalized root/package locations and every
+Resolved-authority grants bind normalized root/package locations and every
 dependency edge, every complete manifest, ordered native facts and their content,
 target, toolchain and compiler build. Every package currently requesting raw FFI,
 trusted primitives or canonical semantics, including an unselected requester,

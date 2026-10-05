@@ -176,9 +176,19 @@ module internal LibraryArtifactStore =
     let private authenticate store (bytes: byte array) count =
         LibraryCacheKey.authenticate store.Key schema bytes count
 
+    // The writer's strict encoder: a string it cannot encode (a lone surrogate) counts
+    // as exceeding every bound, so publication refuses it instead of throwing.
+    let private strictUtf8 = UTF8Encoding(false, true)
+    let private unencodableBytes = 1L <<< 40
+
     /// The complete entry file for key: header, payloads and the HMAC over all of them.
     let private encodedStringBytes (value: string) =
-        let length = int64 (Encoding.UTF8.GetByteCount value)
+        let length =
+            try
+                int64 (strictUtf8.GetByteCount value)
+            with :? ArgumentException ->
+                unencodableBytes
+
         let mutable remaining = length
         let mutable prefix = 1L
 
