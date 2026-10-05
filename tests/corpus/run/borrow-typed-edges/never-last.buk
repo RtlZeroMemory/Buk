@@ -1,0 +1,6 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+module Main;
+func Stop(): Never { trap; }
+export func Main(): i32 { return match true { true => 42, false => Stop(), }; }

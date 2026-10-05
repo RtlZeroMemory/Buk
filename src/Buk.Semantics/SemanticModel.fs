@@ -1678,6 +1678,61 @@ module CallableContract =
             |> RelationDescriptor.create
             |> Result.defaultWith (fun _ -> invalidOp "conservative callable relations are not canonical")
 
+    // Compatibility compares completed contracts; declaration lookup remains in the driver.
+    let invocationAdmits required actual =
+        match required, actual with
+        | Look, Look
+        | Change, (Look | Change)
+        | Take, _ -> true
+        | _ -> false
+
+    let satisfies neverType (classifier: BorrowClassifier) (required: CallableContract) (actual: CallableContract) =
+        let relationFactsSatisfy =
+            admits classifier required (completed classifier actual).Relations
+
+        let accessFactsSatisfy =
+            AccessSummary.accesses required.AccessSummary |> List.isEmpty
+            || (not (AccessSummary.accesses actual.AccessSummary |> List.isEmpty)
+                && AccessSummary.refines required.AccessSummary actual.AccessSummary)
+
+        let result =
+            required.UnsafeCallerObligation = actual.UnsafeCallerObligation
+            && (required.Scoped || not actual.Scoped)
+            && (not required.Escaping || actual.Escaping)
+            && (not required.NoAlloc || actual.NoAlloc)
+            && (not required.NonBlocking || actual.NonBlocking)
+            && EffectFacts.within
+                { Domains = required.Effects
+                  Blocking = required.Blocking }
+                { Domains = actual.Effects
+                  Blocking = actual.Blocking }
+            && (not required.NoPanic || actual.NoPanic)
+            && (not required.NoTrap || actual.NoTrap)
+            && invocationAdmits required.Invocation actual.Invocation
+            && required.ParameterModes = actual.ParameterModes
+            && required.ParameterTypes = actual.ParameterTypes
+            && required.ResultType = actual.ResultType
+            && (required.FailureType = actual.FailureType
+                || (actual.FailureType.IsNone
+                    && required.FailureType = neverType
+                    && neverType.IsSome))
+            && (required.Execution = Selectable || required.Execution = actual.Execution)
+            && required.EntersRuntimeHost = actual.EntersRuntimeHost
+            && relationFactsSatisfy
+            && accessFactsSatisfy
+
+        result
+
+
+    // A Change parameter writes into the caller's slot as well as reading it.
+    // Scope is the existing borrow-tracked exception; every other obligation
+    // must survive replacement in both directions.
+    let argumentAdmits neverType classifier writesBack required actual =
+        satisfies neverType classifier required actual
+        && (not writesBack
+            || satisfies neverType classifier actual { required with Scoped = actual.Scoped })
+
+
 type SemanticTypeKind =
     | StructType
     | ViewStructType
@@ -1952,6 +2007,7 @@ type SemanticConstraint =
 /// `concrete` states a monomorphic context, where no type parameter is in scope.
 /// OwnershipDefinitionGateTests keeps both constructors to their allowlisted call sites.
 type CopyBounds<'typeId when 'typeId: comparison> = private CopyBounds of Set<'typeId>
+
 
 [<RequireQualifiedAccess>]
 module CopyBounds =

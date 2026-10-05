@@ -1,0 +1,5 @@
+[package]
+name = "typednegative"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"

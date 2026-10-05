@@ -1049,13 +1049,38 @@ module internal HirExpressionVerification =
                 | _ -> verifyExpression locals observed
             | _ -> verifyExpression locals observed
 
+        let callableSlotAdmits requiredType actualType =
+            match Map.tryFind requiredType typeDefinitions, Map.tryFind actualType typeDefinitions with
+            | Some { Kind = HirCallable required }, Some { Kind = HirCallable actual } ->
+                CallableContract.argumentAdmits
+                    (Map.tryFind NeverType program.AuthenticatedTypes)
+                    (HirTypeDefinition.borrowClassifier
+                        builtins.StringView
+                        context.TypeParameters
+                        typeDefinitions
+                        fixedArrays)
+                    true
+                    required
+                    actual
+            | _ -> true
+
         let verifyPassed mode expectedType (passed: HirExpression) =
+            let checkedSlot slot =
+                if slot |> Option.exists (callableSlotAdmits expectedType >> not) then
+                    Error "HIR010 invalid callable Change slot refinement"
+                else
+                    verifyExpression locals passed
+
             match mode, passed.Kind with
             | Take, _ ->
                 takeProjectionAllowed passed
                 |> Result.bind (fun () -> verifyExpression locals passed)
+            | Change, HirLocal local -> checkedSlot (Map.tryFind local locals |> Option.map fst)
+            | Change, HirField(_, field) -> checkedSlot (Map.tryFind field fields |> Option.map snd)
             | Change, HirUnary(HirViewRead, operand) ->
                 match Map.tryFind operand.Type typeDefinitions with
+                | Some { Kind = HirMutView payload } when not (callableSlotAdmits expectedType payload) ->
+                    Error "HIR010 invalid callable Change slot refinement"
                 | Some { Kind = HirMutView payload } when payload = expectedType -> verifyExpression locals operand
                 | _ -> verifyExpression locals passed
             | Look, HirUnary(HirViewRead, operand) ->
@@ -1065,53 +1090,17 @@ module internal HirExpressionVerification =
                 | _ -> verifyExpression locals passed
             | _ -> verifyExpression locals passed
 
-        let callableInvocationSatisfies required actual =
-            match required, actual with
-            | Look, Look
-            | Change, (Look | Change)
-            | Take, _ -> true
-            | _ -> false
-
-        // Callable contracts are compared by their completed EL1 readings (RE3), as the
-        // binder compares them and as their callers apply them.
         let borrowClassifier =
             HirTypeDefinition.borrowClassifier builtins.StringView context.TypeParameters typeDefinitions fixedArrays
 
         let callableTypeSatisfies requiredType actualType =
             match Map.tryFind requiredType typeDefinitions, Map.tryFind actualType typeDefinitions with
             | Some { Kind = HirCallable required }, Some { Kind = HirCallable actual } ->
-                let relationFactsSatisfy =
-                    CallableContract.admits
-                        borrowClassifier
-                        required
-                        (CallableContract.completed borrowClassifier actual).Relations
-
-                let accessFactsSatisfy =
-                    AccessSummary.accesses required.AccessSummary |> List.isEmpty
-                    || (not (AccessSummary.accesses actual.AccessSummary |> List.isEmpty)
-                        && AccessSummary.refines required.AccessSummary actual.AccessSummary)
-
-                required.UnsafeCallerObligation = actual.UnsafeCallerObligation
-                && (required.Scoped || not actual.Scoped)
-                && (not required.Escaping || actual.Escaping)
-                && (not required.NoAlloc || actual.NoAlloc)
-                && (not required.NonBlocking || actual.NonBlocking)
-                && EffectFacts.within
-                    { Domains = required.Effects
-                      Blocking = required.Blocking }
-                    { Domains = actual.Effects
-                      Blocking = actual.Blocking }
-                && (not required.NoPanic || actual.NoPanic)
-                && (not required.NoTrap || actual.NoTrap)
-                && callableInvocationSatisfies required.Invocation actual.Invocation
-                && required.ParameterModes = actual.ParameterModes
-                && required.ParameterTypes = actual.ParameterTypes
-                && required.ResultType = actual.ResultType
-                && required.FailureType = actual.FailureType
-                && (required.Execution = Selectable || required.Execution = actual.Execution)
-                && required.EntersRuntimeHost = actual.EntersRuntimeHost
-                && relationFactsSatisfy
-                && accessFactsSatisfy
+                CallableContract.satisfies
+                    (Map.tryFind NeverType program.AuthenticatedTypes)
+                    (borrowClassifier)
+                    required
+                    actual
             | _ -> false
 
         let closedThunkFields (captures: (FieldId * HirExpression) list) =
@@ -1299,7 +1288,7 @@ module internal HirExpressionVerification =
                             parameterIndex = index
                             && fieldType = capture.Type
                             && passed.Type = capture.Type
-                            && (callableInvocationSatisfies contract.Invocation mode
+                            && (CallableContract.invocationAdmits contract.Invocation mode
                                 || (mode = Take && not retires && dispositionCopy capture.Type))
                             && (mode = Take || not retires)
                             && (mode <> Change || mutablePlaceOrScopedCallable passed)
@@ -1771,7 +1760,8 @@ module internal HirExpressionVerification =
                         | _ -> false
 
                     if
-                        resultType <> expression.Type
+                        (resultType <> expression.Type
+                         && not (callableTypeSatisfies expression.Type resultType))
                         || not (declaredFailureMatches failureType declaredFailure)
                         || not validFailure
                         || method'.ParameterModes.Length <> arguments.Length
@@ -3016,7 +3006,11 @@ module internal HirExpressionVerification =
                 |> Result.bind (fun () ->
                     arms
                     |> List.map (fun arm ->
-                        if not (validOrigin arm.Origin) || arm.Value.Type <> expression.Type then
+                        if
+                            not (validOrigin arm.Origin)
+                            || (arm.Value.Type <> expression.Type
+                                && Map.tryFind NeverType program.AuthenticatedTypes <> Some arm.Value.Type)
+                        then
                             Error "HIR017 invalid match arm"
                         else
                             verifyPattern subject.Type locals arm.Pattern
@@ -3061,7 +3055,11 @@ module internal HirExpressionVerification =
                 && not (Map.containsKey resultLocal locals)
                 ->
                 match capturedFailure value with
-                | Some failureType ->
+                | Some failureType when
+                    value.Type = expression.Type
+                    && (handler.Type = expression.Type
+                        || Map.tryFind NeverType program.AuthenticatedTypes = Some handler.Type)
+                    ->
                     verifyExpression locals value
                     |> Result.bind (fun () -> verifyExpression (Map.add errorLocal (failureType, false) locals) handler)
                 | _ -> Error "HIR030 catch requires one captured failure edge"

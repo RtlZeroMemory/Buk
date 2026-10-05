@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error HIR024 the binder retypes a bounded interface call's callable result to the coerced contract, and HIR024 does not admit the retype (same on base; G1C2 lander probe, open)
 // IE-39 consumer: a bounded (`requires T: Maker`) interface call's `func take()` result is
 // passed straight to a `scoped func take()` parameter.
 module Main;

@@ -324,11 +324,35 @@ module internal MirValueVerification =
             Map.tryFind target concurrencyPrimitives = Some(Some primitive)
             && Map.tryFind target concurrencySignatures = Some(modes, types, result, failure)
 
+        let callableSlotAdmits requiredType actualType =
+            match Map.tryFind requiredType typeDefinitions, Map.tryFind actualType typeDefinitions with
+            | Some { Kind = MirCallable required }, Some { Kind = MirCallable actual } ->
+                CallableContract.argumentAdmits
+                    neverType
+                    (MirParameterPassing.borrowClassifier
+                        builtins.StringView
+                        (fun _ -> false)
+                        typeDefinitions
+                        fixedArrays)
+                    true
+                    required
+                    actual
+            | _ -> true
+
         let passedValue mode (passed: MirValue) =
+            let checkedSlot slot =
+                if slot |> Option.exists (callableSlotAdmits passed.Type >> not) then
+                    Error "MIR018 invalid callable Change slot refinement"
+                else
+                    Ok passed
+
             match mode, passed.Kind with
             | Take, _ -> takeProjectionAllowed passed |> Result.map (fun () -> passed)
+            | Change, MirLoadLocal local -> checkedSlot (Map.tryFind local locals)
             | Change, MirUnary(MirViewRead, operand) ->
                 match Map.tryFind operand.Type typeDefinitions with
+                | Some { Kind = MirMutView payload } when not (callableSlotAdmits passed.Type payload) ->
+                    Error "MIR018 invalid callable Change slot refinement"
                 | Some { Kind = MirMutView payload } when payload = passed.Type ->
                     match operand.Kind with
                     | MirField(receiver, field) when not (fieldOperationAllowed receiver field AccessChange) ->
@@ -341,8 +365,11 @@ module internal MirValueVerification =
                 match Map.tryFind operand.Type typeDefinitions with
                 | Some { Kind = MirMutView payload } when payload = passed.Type -> Ok operand
                 | _ -> Ok passed
-            | Change, MirField(receiver, field) when not (fieldOperationAllowed receiver field AccessChange) ->
-                Error "MIR018 invalid opaque field authority"
+            | Change, MirField(receiver, field) ->
+                if not (fieldOperationAllowed receiver field AccessChange) then
+                    Error "MIR018 invalid opaque field authority"
+                else
+                    checkedSlot (Map.tryFind field fields |> Option.map snd)
             | _ -> Ok passed
 
         let rec place (candidate: MirValue) =
@@ -356,48 +383,18 @@ module internal MirValueVerification =
         let mutablePlaceOrScopedCallable =
             MirFacts.mutablePlaceOrScopedCallable typeDefinitions mutableLocals
 
-        let callableInvocationSatisfies required actual =
-            match required, actual with
-            | Look, Look
-            | Change, (Look | Change)
-            | Take, _ -> true
-            | _ -> false
-
         let callableTypeSatisfies requiredType actualType =
             match Map.tryFind requiredType typeDefinitions, Map.tryFind actualType typeDefinitions with
             | Some { Kind = MirCallable required }, Some { Kind = MirCallable actual } ->
-                // Completed EL1 readings, as the binder and HIR compare them (RE3).
-                let classifier =
-                    MirParameterPassing.borrowClassifier
+                CallableContract.satisfies
+                    (Map.tryFind NeverType typeFacts.Body.AuthenticatedTypes)
+                    (MirParameterPassing.borrowClassifier
                         builtins.StringView
                         (fun _ -> false)
                         typeDefinitions
-                        fixedArrays
-
-                let relationFactsSatisfy =
-                    CallableContract.admits classifier required (CallableContract.completed classifier actual).Relations
-
-                let accessFactsSatisfy =
-                    AccessSummary.accesses required.AccessSummary |> List.isEmpty
-                    || (not (AccessSummary.accesses actual.AccessSummary |> List.isEmpty)
-                        && AccessSummary.refines required.AccessSummary actual.AccessSummary)
-
-                required.UnsafeCallerObligation = actual.UnsafeCallerObligation
-                && (required.Scoped || not actual.Scoped)
-                && (not required.Escaping || actual.Escaping)
-                && (not required.NoAlloc || actual.NoAlloc)
-                && (not required.NonBlocking || actual.NonBlocking)
-                && (not required.NoPanic || actual.NoPanic)
-                && (not required.NoTrap || actual.NoTrap)
-                && callableInvocationSatisfies required.Invocation actual.Invocation
-                && required.ParameterModes = actual.ParameterModes
-                && required.ParameterTypes = actual.ParameterTypes
-                && required.ResultType = actual.ResultType
-                && required.FailureType = actual.FailureType
-                && (required.Execution = Selectable || required.Execution = actual.Execution)
-                && required.EntersRuntimeHost = actual.EntersRuntimeHost
-                && relationFactsSatisfy
-                && accessFactsSatisfy
+                        fixedArrays)
+                    required
+                    actual
             | _ -> false
 
         let closedThunkFields (captures: (FieldId * MirValue) list) =
@@ -569,7 +566,7 @@ module internal MirValueVerification =
                                     parameterIndex = index
                                     && fieldType = capture.Type
                                     && passed.Type = capture.Type
-                                    && (callableInvocationSatisfies contract.Invocation mode
+                                    && (CallableContract.invocationAdmits contract.Invocation mode
                                         || (mode = Take && not retires && isCopy capture.Type))
                                     && (mode = Take || not retires)
                                     && (mode <> Change || mutablePlaceOrScopedCallable passed)
@@ -829,7 +826,7 @@ module internal MirValueVerification =
                             let resultType = contract method'.ResultType
 
                             if
-                                resultType <> value.Type
+                                (resultType <> value.Type && not (callableTypeSatisfies value.Type resultType))
                                 || method'.ParameterModes.Length <> arguments.Length
                                 || parameterTypes.Length <> arguments.Length
                             then

@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error MIR034 MapError over a failing Run lowers an invalid invoke success edge value; pre-existing on main 8ee9ce1b (not BF-G3; the MustDrop bounds of MapError now admit the program)
 // BF-G3 (BORROW-FIX-G3C, review a F3 / c F2): MapError passes cleanup-carrying items through; each item is closed by the user.
 module Main;
 import Std.Kernel.{Iterator};

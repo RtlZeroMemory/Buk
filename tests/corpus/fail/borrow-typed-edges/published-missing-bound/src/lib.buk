@@ -1,0 +1,9 @@
+module Lib;
+export interface Maker { func Make(self): func take(): i32; }
+export struct Cell[T] { Tag: T; }
+conform[T] Cell[T] to Maker { func Make(self): func take(): i32 { return || 11; } }
+func Right[T](marker: T): func take(): i32 { return || 31; }
+export func Apply(take work: scoped func take(): i32): i32 { return work(); }
+export func Select[T](value: T, flag: bool): i32 requires T: Maker {
+    return Apply(match flag { true => value.Make(), false => Right(value), });
+}

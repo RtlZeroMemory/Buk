@@ -3329,6 +3329,10 @@ module internal MirLowering =
                             let valueEnd, value =
                                 collecting None (fun () -> lowerExpression valueStart arm.Value)
 
+                            if valueEnd.Terminator.IsNone && isNeverType arm.Value.Type then
+                                valueEnd.Instructions.Add(MirEvaluate value)
+                                valueEnd.Terminator <- Some MirUnreachable
+
                             if valueEnd.Terminator.IsNone then
                                 hasSuccess <- true
                                 valueEnd.Instructions.Add(MirStoreLocal(resultLocal, transferOwnedLocal value))

@@ -2,7 +2,7 @@
 // ClosureBinding owns closure admission, normalized capture facts and thunk construction.
 // What it does:
 // Derives callable requirements, checks contextual modes and capture guards, rewrites capture locals/failures,
-// constructs generated thunks and environment declarations, checks callable compatibility,
+// constructs generated thunks and environment declarations, normalizes admitted callable result handoffs,
 // identifies repeatable capture generation and admits named callback signatures/effects.
 // One capture-demand walker and one capture rewriter serve closures and defers; a defer
 // also hands its captures' transferred cleanup identities to its thunk.
@@ -20,55 +20,75 @@ open Buk.SourceSyntax
 module internal ClosureBinding =
     open BindingModel
 
-    // Compatibility compares completed contracts; declaration lookup remains in the driver.
-    let private callableInvocationSatisfies required actual =
-        match required, actual with
-        | Look, Look
-        | Change, (Look | Change)
-        | Take, _ -> true
-        | _ -> false
+    // Refinement changes the consumer contract, never the declaration of a call.
+    // Result joins and transparent ownership wrappers must carry that same
+    // admitted handoff into their producing values and eventual storage.
+    let rec refineValue admits expected (value: BoundExpression) =
+        if value.Type = expected || admits expected value.Type then
+            let refine = refineValue admits expected
 
-    let callableContractSatisfies
-        neverType
-        (classifier: BorrowClassifier)
-        (required: CallableContract)
-        (actual: CallableContract)
-        =
-        let relationFactsSatisfy =
-            CallableContract.admits classifier required (CallableContract.completed classifier actual).Relations
+            let refined kind =
+                { value with
+                    Kind = kind
+                    Type = expected }
 
-        let accessFactsSatisfy =
-            AccessSummary.accesses required.AccessSummary |> List.isEmpty
-            || (not (AccessSummary.accesses actual.AccessSummary |> List.isEmpty)
-                && AccessSummary.refines required.AccessSummary actual.AccessSummary)
+            match value.Kind with
+            | BoundMatch(subject, subjectLocal, arms, resultLocal) ->
+                refined (
+                    BoundMatch(
+                        subject,
+                        subjectLocal,
+                        arms |> List.map (fun arm -> { arm with Value = refine arm.Value }),
+                        resultLocal
+                    )
+                )
+            | BoundCatch(success, errorLocal, handler, resultLocal) ->
+                refined (BoundCatch(refine success, errorLocal, refine handler, resultLocal))
+            | BoundTransfer(retires, cleanup, nested) -> refined (BoundTransfer(retires, cleanup, refine nested))
+            | BoundConstantParameter _
+            | BoundAssociatedConstant _
+            | BoundInt32Constant _
+            | BoundInt64Constant _
+            | BoundUnsignedConstant _
+            | BoundStringConstant _
+            | BoundBooleanConstant _
+            | BoundUnitConstant
+            | BoundLocal _
+            | BoundFunctionAddress _
+            | BoundInterfaceMethodAddress _
+            | BoundPass _
+            | BoundCall _
+            | BoundCallableCall _
+            | BoundClosedThunk _
+            | BoundBoxCreate _
+            | BoundListReserve _
+            | BoundListAdd _
+            | BoundSmallListSet _
+            | BoundInterfaceCall _
+            | BoundOpaquePack _
+            | BoundErasedPack _
+            | BoundUnary _
+            | BoundBinary _
+            | BoundAtomicOperation _
+            | BoundStructuredCallbackScope _
+            | BoundMutableSpanGetDisjointMutChecked _
+            | BoundProduct _
+            | BoundFixedArray _
+            | BoundFixedArrayRepeat _
+            | BoundIntegerNamed _
+            | BoundField _
+            | BoundSumCase _
+            | BoundIs _
+            | BoundFail _
+            | BoundAttempt _
+            | BoundTryResult _
+            | BoundAwait _
+            | BoundScratchAllocator _
+            | BoundPanic
+            | BoundTrap -> refined value.Kind
 
-        let result =
-            required.UnsafeCallerObligation = actual.UnsafeCallerObligation
-            && (required.Scoped || not actual.Scoped)
-            && (not required.Escaping || actual.Escaping)
-            && (not required.NoAlloc || actual.NoAlloc)
-            && (not required.NonBlocking || actual.NonBlocking)
-            && EffectFacts.within
-                { Domains = required.Effects
-                  Blocking = required.Blocking }
-                { Domains = actual.Effects
-                  Blocking = actual.Blocking }
-            && (not required.NoPanic || actual.NoPanic)
-            && (not required.NoTrap || actual.NoTrap)
-            && callableInvocationSatisfies required.Invocation actual.Invocation
-            && required.ParameterModes = actual.ParameterModes
-            && required.ParameterTypes = actual.ParameterTypes
-            && required.ResultType = actual.ResultType
-            && (required.FailureType = actual.FailureType
-                || (actual.FailureType.IsNone
-                    && required.FailureType = neverType
-                    && neverType.IsSome))
-            && (required.Execution = Selectable || required.Execution = actual.Execution)
-            && required.EntersRuntimeHost = actual.EntersRuntimeHost
-            && relationFactsSatisfy
-            && accessFactsSatisfy
-
-        result
+        else
+            value
 
     // The driver allocates each ID and substitutes capture fields in source order.
     // Construction consumes those completed facts without registering or demanding types.

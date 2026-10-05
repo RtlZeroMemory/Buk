@@ -1,0 +1,5 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+func Stop(): Never { trap; }
+export func Main(): i32 { return match true { false => Stop(), true => 42, }; }

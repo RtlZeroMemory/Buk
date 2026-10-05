@@ -108,12 +108,12 @@ module internal PatternBinding =
               Type = resultType
               Origin = range })
 
-    let terminalRoot (expression: BoundExpression) =
+    let terminalRoot isNeverType (expression: BoundExpression) =
         match expression.Kind with
         | BoundFail _
         | BoundPanic
         | BoundTrap -> true
-        | _ -> false
+        | _ -> isNeverType expression.Type
 
     // Untaken held tokens are reborrows (BA10/OD2b), even when their holder
     // is owned. A taken pattern retains its ordinary ownership transition.
