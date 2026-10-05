@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "buk.borrow-dispositions.v1",
+  "cases": [
+    {
+      "id": ".buk/reviews/borrow-evidence-001/relation-inputs/box",
+      "beforeSha256": "d61e9149814a90e648ea7d991d368fdc15e90ef200c46e9e4e07e2bd1d194014",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+      "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-callable-catch",
+      "beforeSha256": "d64a8e208282bb74ff444603485fda59d5aa8e7ceb1a549bcd97b078cf7ab42f",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+      "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-callable-local",
+      "beforeSha256": "a14a909731c3c924307e5dfaaff2b322a5a776fddd8f9ca28ad5ada51c3a5d58",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+      "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-False-False",
+      "beforeSha256": "df0f602f0c7531cf95ff7f3d7f3c1972b3c861bf332399fa8b1b02bd66045c3a",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+      "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-False-True",
+      "beforeSha256": "8698b3cff32ce80e1c4e40c7ca495d9d7dbffa88bd885e7cbfb7d149ea2a64c2",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+      "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-True-False",
+      "beforeSha256": "7507ff62ed94b4ab183b5960ea25acc84410ab3b9677b795ec252f61237fda53",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+      "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-scope-False",
+      "beforeSha256": "7507ff62ed94b4ab183b5960ea25acc84410ab3b9677b795ec252f61237fda53",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+      "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-scope-True",
+      "beforeSha256": "7507ff62ed94b4ab183b5960ea25acc84410ab3b9677b795ec252f61237fda53",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+      "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+    }
+  ]
+}

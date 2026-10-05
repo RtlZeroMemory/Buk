@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "buk.borrow-comparison.v1",
+  "complete": true,
+  "qualification": true,
+  "passed": true,
+  "baselineSha256": "3bd23acaf4ff431c6b253c19964df6d246c817e5a62b9a2efa3e0fc386bfb76d",
+  "candidateSha256": "d58fa9714358013ac10f51afac657432cdba38a01c283451cec45fef197daf12",
+  "scopeSha256": "5f6a3adba79ba4d2f21ad4de1a5738fd5e5a01e01f7d352703f73caff5502eb0",
+  "dispositionsSha256": null,
+  "cases": 162,
+  "differences": [],
+  "problems": []
+}

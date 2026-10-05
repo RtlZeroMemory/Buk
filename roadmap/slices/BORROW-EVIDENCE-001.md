@@ -44,3 +44,15 @@ generic/nested-storage restrictions; failure relations, generic Send and item
 precision. Historical ce01/i01 HIR027 and i18/no-Std CMP001 keep their diagnostic/
 qualification owners. No full suite, qualification triples or restoration of
 ordinary S3 publication is claimed. Every tracked file stays frozen during runs.
+
+## Implementation and executed evidence
+
+Implemented in this PR. The [assessment](../assessments/borrow-evidence-001/README.md)
+records the frozen candidate, three independent reviews, authenticated artifact
+isolation, finite generator/omission controls and exact native request repair.
+The 5,550-test combined batch and 2,985-case store passed. Exact store, finite,
+artifact and native-root qualification comparisons pass only their declared
+scopes. Whole 3,169-record comparison is identical, but strict whole qualification
+refuses 32 historical probe mismatches; original oracles and concrete follow-up
+owners remain visible. No public semantic expansion or ordinary S3 restoration
+is implied.

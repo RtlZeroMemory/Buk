@@ -1,0 +1,749 @@
+{
+  "schemaVersion": "buk.borrow-evidence-omission-status.v1",
+  "controls": [
+    {
+      "id": "m1",
+      "omittedFact": "callee Change applied as Look",
+      "source": "tests/borrow-matrix/audit/b6/as01-nested-change-pass-summary.buk",
+      "status": "existing narrow independent admission/rule control passed",
+      "reusedFixture": "SummaryProductionTests: re-verification rejects a Verified access summary that differs from its body (empty and Change-as-Look)",
+      "executedTests": [
+        {
+          "testName": "Buk.Tests.SummaryProductionTests.re-verification rejects a Verified access summary that differs from its body",
+          "outcome": "Passed"
+        }
+      ]
+    },
+    {
+      "id": "m2",
+      "omittedFact": "closure Change capture issued shared",
+      "source": "tests/borrow-matrix/g1a/a01-p42-bound-capture-control.buk",
+      "owner": "src/Buk.Mir/BorrowIssue.fs",
+      "before": "issueCaptureLoan issuePoint target source ExclusiveLoan",
+      "after": "issueCaptureLoan issuePoint target source SharedLoan",
+      "omittedSourceSha256": "638b556e929615536a227a6b67c6ba79be57003099992cf5d878f0c27476eac6",
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-evidence-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "229b22989ee1adfc59f9d279b7a6e324b5ef5d705d2a30ec50e18506cb6336ed",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll 9e870d411f85ec90ff5f105cb86795eca6e409bd27d78245a41e502ded4f14a2",
+          "Buk.Base.dll e554a0c0596fcea6c06d6fa2b398a38ef784c4b174499d4cd18f809db687c7d1",
+          "Buk.Codegen.dll bf8ad2c0f7f5fea2f097d3f65bb1f6887c3965d53db94006fa953967746300d2",
+          "bukc.dll 67c0b70bdb7478eeb5fac1db4fb8d6842804c943be7b1b76b18f09e80b4b2c25",
+          "Buk.Mir.dll dd560e514ea7df3e083a15106b03ea574c6b28dacfbfcb6b0ea52882c1f47a79",
+          "Buk.Project.dll e78a959f4e77df0729ed613c205bf6a22ded63a2c4ccabe76df685cbf91a7947",
+          "Buk.Semantics.dll 8789dbacdd140fb1e0c312b1f04b21b799e365a91c3a0b1b076c2db770262aa2",
+          "Buk.SourceSyntax.dll 308371c10ebe253aa0658786a8faa2e3710be359ba67a9f996f265dc4b955e2a"
+        ],
+        "commit": "432a626f8dea873b5967c45257e9f8e70380b696",
+        "sourceChanges": true
+      },
+      "case": {
+        "id": "tests/borrow-matrix/g1a/a01-p42-bound-capture-control.buk",
+        "inputSha256": "bab3af56a0ed7088720572d85303542cb026988bb04cbb67b3b039354180b0d9",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 7,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "wrong-code",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "comparisonExit": 1,
+      "comparisonPath": "F:\\Buk-worktrees\\borrow-evidence-001\\.buk\\reviews\\borrow-evidence-001\\omissions\\m2\\run\\comparison.json",
+      "comparisonSha256": "5d56cc95cd1cb318d88f13c837ac9fb080139e1899afcd7a8dad36767aa702a1",
+      "status": "caught by independent outcome oracle: wrong-code; compiler admission alone did not catch omission"
+    },
+    {
+      "id": "m3",
+      "omittedFact": "split child exclusive parent omitted",
+      "source": "tests/borrow-matrix/evidence/rr38-split-source-reborrow.buk",
+      "owner": "src/Buk.Mir/BorrowIssue.fs",
+      "before": "[ None, ExclusiveLoan, source, guards; None, BackingLoan, source, guards ]",
+      "after": "[ None, BackingLoan, source, guards ]",
+      "omittedSourceSha256": "6346501f3b52013da5e2fb759dc532112f71d0833e7eda52e9b40fe8be9f5e0a",
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-evidence-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "3908fb311f822a2eb203db6fd8e3e3975918d0bb2d55c2d692ef8075aef12c9b",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll 9e870d411f85ec90ff5f105cb86795eca6e409bd27d78245a41e502ded4f14a2",
+          "Buk.Base.dll e554a0c0596fcea6c06d6fa2b398a38ef784c4b174499d4cd18f809db687c7d1",
+          "Buk.Codegen.dll bf8ad2c0f7f5fea2f097d3f65bb1f6887c3965d53db94006fa953967746300d2",
+          "bukc.dll f58fb6697c0d3824832537b69a9451d93a0cde3ad3f0f7bd2ec66ad3b08d9e91",
+          "Buk.Mir.dll 40278700eb91db51bbdea604831207280ce02a3926061a094008ab34d52c319c",
+          "Buk.Project.dll e78a959f4e77df0729ed613c205bf6a22ded63a2c4ccabe76df685cbf91a7947",
+          "Buk.Semantics.dll 8789dbacdd140fb1e0c312b1f04b21b799e365a91c3a0b1b076c2db770262aa2",
+          "Buk.SourceSyntax.dll 308371c10ebe253aa0658786a8faa2e3710be359ba67a9f996f265dc4b955e2a"
+        ],
+        "commit": "432a626f8dea873b5967c45257e9f8e70380b696",
+        "sourceChanges": true
+      },
+      "case": {
+        "id": "tests/borrow-matrix/evidence/rr38-split-source-reborrow.buk",
+        "inputSha256": "7a4d643895b960320ebb3b7ac6b965052994a83ddece46e860e2febcdfa1638d",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 7,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "wrong-code",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "comparisonExit": 1,
+      "comparisonPath": "F:\\Buk-worktrees\\borrow-evidence-001\\.buk\\reviews\\borrow-evidence-001\\omissions\\m3\\run\\comparison.json",
+      "comparisonSha256": "1f891867e57eb0e6e8bf913822a288b3d7f75dbbd61a8706fb972f2bd9ce4794",
+      "status": "caught by independent outcome oracle: wrong-code; compiler admission alone did not catch omission"
+    },
+    {
+      "id": "m4",
+      "omittedFact": "Look holder token read treated direct",
+      "source": "tests/borrow-matrix/g9/rr02b-is-binding-twice-var-holder.buk",
+      "status": "existing narrow independent admission/rule control passed",
+      "reusedFixture": "SharedDowngradeTests: HIR086 and MIR agree on shared downgrades; direct Look holder token and Change neighbor",
+      "executedTests": [
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Wrapped { Value: Holder; } struct Envelope \"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct P { X: u8; } view struct HV { Slot: MutView\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { let s = h.Span; Invoke(\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Wrapped { Value: Holder; } export func Main\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct P { X: u8; } view struct HV { Slot: MutView\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { let t = h.Span; W(t); }\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { let t = h.Span; W(t); } export\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"view struct HA { Slot: MutView[[u8; 4]]; } func In\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var s = h.Span; let par\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { Invoke(|| W(h.Span)); } export\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MS { None, Some(MutableSpan[u8]) } export fu\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func G(change x: Holder) { W(x.Span); } func F(h: \"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Wrapped { Value: Holder; } struct Envelope \"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func ReadS(s: Span[u8]): u8 { let maybe: Option[Vi\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { W(h.Span); } export fun\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder, take x: Holder): Holder { x.Span\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Cell { X: u8; } struct CellHolder { Span: M\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MH { None, Some(Holder) } func F(take o: MH)\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { var a: [u8; 1] = [1]; var c = \"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder): usize { return h.Span.Count(); \"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder, c: i32) { W(match c { 0 => h.Spa\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var s = h.Span; var ite\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { Invoke(|| W(h.Span)); }\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct ReadHolder { Slice: Span[u8]; } struct Mixe\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { let t = h.Span; let (x, y) = t\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(s: MutableSpan[u8]) { W(s); } export func M\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MH { None, Some(Holder) } func F(take o: MH)\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR independently rejects a forged immutable holder field write",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var a: [u8; 1] = [1]; v\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func Sink(take x: Holder) { W(x.Span); } func F(h:\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder, c: i32) { W(match c { 0 =\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func Wc(change s: MutableSpan[u8]) { W(s); } func \"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { var a: [u8; 1] = [1]; var c: [\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Wrapped { Value: Holder; } struct Envelope \"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func Wc(change s: MutableSpan[u8]) { W(s); } func \"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MS { None, Some(MutableSpan[u8]) } func F(ta\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func G(change x: Holder) { W(x.Span); } func F(h: \"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"view struct HA { Slot: MutView[[u8; 4]]; } func In\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { var s = h.Span; var items = s.\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { var s = h.Span; let part = (ch\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func G(change x: Holder) { W(x.Span); } func F(tak\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { W(h.Span); } export func Main(\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MH { None, Some(Holder) } func F(take o: MH)\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var a: [u8; 1] = [1]; v\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct P { X: u8; } view struct HV { Slot: MutView\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Cell { X: u8; } struct CellHolder { Span: M\"···, admitted: True)",
+          "outcome": "Passed"
+        }
+      ]
+    },
+    {
+      "id": "m5",
+      "omittedFact": "two argument conflict omitted",
+      "source": "tests/borrow-matrix/audit/b4/g07b-closure-literal-arg-observes-exclusive-write.buk",
+      "status": "existing narrow independent admission/rule control passed",
+      "reusedFixture": "ArgumentAuthorityTests: the reservation rule covers every pair of lent authorities",
+      "executedTests": [
+        {
+          "testName": "Buk.Tests.ArgumentAuthorityTests.the reservation rule covers every pair of lent authorities",
+          "outcome": "Passed"
+        }
+      ]
+    },
+    {
+      "id": "m6",
+      "omittedFact": "BA1 transferred argument origins omitted",
+      "source": "tests/borrow-matrix/audit/b2/t01-take-inline-view.buk",
+      "owner": "src/Buk.Mir/BorrowCalls.fs",
+      "before": "RelationDescriptor.transfers signature relations",
+      "after": "RelationDescriptor.transfers signature relations |> List.filter (fun _ -> false)",
+      "omittedSourceSha256": "3cb712ae9724080d1a44c752c521adcee1d0a06d9f8d88b186d145d84ee3df0b",
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-evidence-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "0b4ca156dd0aa11ee4a7d756e38d8c0b8a032ff0cd20d598e2f92b89033183a4",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll 9e870d411f85ec90ff5f105cb86795eca6e409bd27d78245a41e502ded4f14a2",
+          "Buk.Base.dll e554a0c0596fcea6c06d6fa2b398a38ef784c4b174499d4cd18f809db687c7d1",
+          "Buk.Codegen.dll bf8ad2c0f7f5fea2f097d3f65bb1f6887c3965d53db94006fa953967746300d2",
+          "bukc.dll 95a93da47d311b0bada70e5626e9d50e2f1e2b61f3a353941eb468d1cc017a8b",
+          "Buk.Mir.dll ad7024f0332b494ab802049ef573232eb7cf521a22d39d2c6c7c5fba47671e6f",
+          "Buk.Project.dll e78a959f4e77df0729ed613c205bf6a22ded63a2c4ccabe76df685cbf91a7947",
+          "Buk.Semantics.dll 8789dbacdd140fb1e0c312b1f04b21b799e365a91c3a0b1b076c2db770262aa2",
+          "Buk.SourceSyntax.dll 308371c10ebe253aa0658786a8faa2e3710be359ba67a9f996f265dc4b955e2a"
+        ],
+        "commit": "432a626f8dea873b5967c45257e9f8e70380b696",
+        "sourceChanges": true
+      },
+      "case": {
+        "id": "tests/borrow-matrix/audit/b2/t01-take-inline-view.buk",
+        "inputSha256": "2cae21c43f5e8b0caae020aa8d5ea7b5ce54cf3b0c794d3771dfade9c82d73ef",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 7,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "wrong-code",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "comparisonExit": 1,
+      "comparisonPath": "F:\\Buk-worktrees\\borrow-evidence-001\\.buk\\reviews\\borrow-evidence-001\\omissions\\m6\\run\\comparison.json",
+      "comparisonSha256": "bb99a9d253eebeabd9481ac559172e500570593d66112c1f5bf3d0d50f013b06",
+      "status": "caught by independent outcome oracle: wrong-code; compiler admission alone did not catch omission"
+    },
+    {
+      "id": "take",
+      "omittedFact": "Take owner transfer access ignored under a live loan",
+      "source": "tests/borrow-matrix/s5/box-create-take-live-span.buk",
+      "owner": "src/Buk.Mir/BorrowAccesses.fs",
+      "before": "| MirPass(_, Take, retires, _, passed) ->",
+      "after": "| MirPass(_, Take, retires, _, passed) when false ->",
+      "omittedSourceSha256": "6856110c8c67b54079cf3dcf29b1be82c9f28ee21bb43a0b963751b3d1c3815d",
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-evidence-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "d82bd1ffa6581757d800d1c7854f7deec1a8643ab82be30d9e1cda6877e897de",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll 9e870d411f85ec90ff5f105cb86795eca6e409bd27d78245a41e502ded4f14a2",
+          "Buk.Base.dll e554a0c0596fcea6c06d6fa2b398a38ef784c4b174499d4cd18f809db687c7d1",
+          "Buk.Codegen.dll bf8ad2c0f7f5fea2f097d3f65bb1f6887c3965d53db94006fa953967746300d2",
+          "bukc.dll 8c54d342267b5834d29caa3785fd5ffcaea2bef298cc846676e074f31c918eac",
+          "Buk.Mir.dll cb75f34c9e833d260ac59af5a78e4529706211818e1ece50298e56e699f1df0e",
+          "Buk.Project.dll e78a959f4e77df0729ed613c205bf6a22ded63a2c4ccabe76df685cbf91a7947",
+          "Buk.Semantics.dll 8789dbacdd140fb1e0c312b1f04b21b799e365a91c3a0b1b076c2db770262aa2",
+          "Buk.SourceSyntax.dll 308371c10ebe253aa0658786a8faa2e3710be359ba67a9f996f265dc4b955e2a"
+        ],
+        "commit": "432a626f8dea873b5967c45257e9f8e70380b696",
+        "sourceChanges": true
+      },
+      "case": {
+        "id": "tests/borrow-matrix/s5/box-create-take-live-span.buk",
+        "inputSha256": "99b541d24cc4dc7472493de535a492a61be6d879af3cb5d82ed14a68f3b0def3",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "wrong-code",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "comparisonExit": 1,
+      "comparisonPath": "F:\\Buk-worktrees\\borrow-evidence-001\\.buk\\reviews\\borrow-evidence-001\\omissions\\take\\run\\comparison.json",
+      "comparisonSha256": "fcc5505fca15d198372cee7f43e502c3f75f526da4a80299965eca48806d3d1b",
+      "status": "caught by independent outcome oracle: wrong-code; compiler admission alone did not catch omission"
+    },
+    {
+      "id": "store",
+      "omittedFact": "stored token downgrade omitted",
+      "source": "tests/borrow-matrix/g9/rr01h-field-store-token-var-holder-wc16.buk",
+      "status": "existing narrow independent admission/rule control passed",
+      "reusedFixture": "SharedDowngradeTests: HIR086 and MIR agree on shared downgrades; partial field/element store token and Change neighbor",
+      "executedTests": [
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Wrapped { Value: Holder; } struct Envelope \"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct P { X: u8; } view struct HV { Slot: MutView\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { let s = h.Span; Invoke(\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Wrapped { Value: Holder; } export func Main\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct P { X: u8; } view struct HV { Slot: MutView\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { let t = h.Span; W(t); }\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { let t = h.Span; W(t); } export\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"view struct HA { Slot: MutView[[u8; 4]]; } func In\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var s = h.Span; let par\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { Invoke(|| W(h.Span)); } export\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MS { None, Some(MutableSpan[u8]) } export fu\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func G(change x: Holder) { W(x.Span); } func F(h: \"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Wrapped { Value: Holder; } struct Envelope \"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func ReadS(s: Span[u8]): u8 { let maybe: Option[Vi\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { W(h.Span); } export fun\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder, take x: Holder): Holder { x.Span\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Cell { X: u8; } struct CellHolder { Span: M\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MH { None, Some(Holder) } func F(take o: MH)\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { var a: [u8; 1] = [1]; var c = \"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder): usize { return h.Span.Count(); \"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder, c: i32) { W(match c { 0 => h.Spa\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var s = h.Span; var ite\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { Invoke(|| W(h.Span)); }\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct ReadHolder { Slice: Span[u8]; } struct Mixe\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { let t = h.Span; let (x, y) = t\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(s: MutableSpan[u8]) { W(s); } export func M\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MH { None, Some(Holder) } func F(take o: MH)\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var a: [u8; 1] = [1]; v\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func Sink(take x: Holder) { W(x.Span); } func F(h:\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder, c: i32) { W(match c { 0 =\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func Wc(change s: MutableSpan[u8]) { W(s); } func \"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.later whole-owner retirement does not authorize earlier field store moves",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { var a: [u8; 1] = [1]; var c: [\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Wrapped { Value: Holder; } struct Envelope \"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func Wc(change s: MutableSpan[u8]) { W(s); } func \"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MS { None, Some(MutableSpan[u8]) } func F(ta\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func G(change x: Holder) { W(x.Span); } func F(h: \"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"view struct HA { Slot: MutView[[u8; 4]]; } func In\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { var s = h.Span; var items = s.\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { var s = h.Span; let part = (ch\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func G(change x: Holder) { W(x.Span); } func F(tak\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { W(h.Span); } export func Main(\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MH { None, Some(Holder) } func F(take o: MH)\"···, admitted: False)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var a: [u8; 1] = [1]; v\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct P { X: u8; } view struct HV { Slot: MutView\"···, admitted: True)",
+          "outcome": "Passed"
+        },
+        {
+          "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Cell { X: u8; } struct CellHolder { Span: M\"···, admitted: True)",
+          "outcome": "Passed"
+        }
+      ]
+    },
+    {
+      "id": "argument-window",
+      "omittedFact": "later argument access ignored during reservation",
+      "source": "tests/borrow-matrix/g11/rr06a-kept-look-argument-closure-write.buk",
+      "owner": "src/Buk.Mir/BorrowAccesses.fs",
+      "before": "let loanUses = loanUses @ addArgumentWindows accessPass",
+      "after": "let loanUses = loanUses @ (if false then addArgumentWindows accessPass else [])",
+      "omittedSourceSha256": "844620a86aedd825a570d3d480691060f47d4391b491206adc592d3d770298c4",
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-evidence-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "c9652ccc46886e2a358f6c719e7e9078c1d942932577ca372e243e0ec5876dce",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll 9e870d411f85ec90ff5f105cb86795eca6e409bd27d78245a41e502ded4f14a2",
+          "Buk.Base.dll e554a0c0596fcea6c06d6fa2b398a38ef784c4b174499d4cd18f809db687c7d1",
+          "Buk.Codegen.dll bf8ad2c0f7f5fea2f097d3f65bb1f6887c3965d53db94006fa953967746300d2",
+          "bukc.dll 4c54102371b344cbda6cd684433ef91f72043756b13163b870224c9873da4637",
+          "Buk.Mir.dll ac916313b2808f6f322a20abee3db51f57adeda996e85e54a378f3a9616864ec",
+          "Buk.Project.dll e78a959f4e77df0729ed613c205bf6a22ded63a2c4ccabe76df685cbf91a7947",
+          "Buk.Semantics.dll 8789dbacdd140fb1e0c312b1f04b21b799e365a91c3a0b1b076c2db770262aa2",
+          "Buk.SourceSyntax.dll 308371c10ebe253aa0658786a8faa2e3710be359ba67a9f996f265dc4b955e2a"
+        ],
+        "commit": "432a626f8dea873b5967c45257e9f8e70380b696",
+        "sourceChanges": true
+      },
+      "case": {
+        "id": "tests/borrow-matrix/g11/rr06a-kept-look-argument-closure-write.buk",
+        "inputSha256": "b8ee4873bfea3d3d0bc9725f611d46bd4c96be46540f5dfe4e2d00512d2722c0",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 7,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "wrong-code",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM125",
+            "SEM202"
+          ],
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "comparisonExit": 1,
+      "comparisonPath": "F:\\Buk-worktrees\\borrow-evidence-001\\.buk\\reviews\\borrow-evidence-001\\omissions\\argument-window\\run\\comparison.json",
+      "comparisonSha256": "6eaba25f5cf80e1ac4d5992d43c1d9656faa93c3a7df42aacd83ad3da0288b8d",
+      "status": "caught by independent outcome oracle: wrong-code; compiler admission alone did not catch omission"
+    },
+    {
+      "id": "child",
+      "omittedFact": "child reservation released before join",
+      "source": "tests/borrow-matrix/evidence/child-reservation-after-start.buk",
+      "owner": "src/Buk.Mir/BorrowAccesses.fs",
+      "before": "ActivatedAt = afterPoint |> Option.orElse (Some pointId)\n                  CompletedAt = None",
+      "after": "ActivatedAt = afterPoint |> Option.orElse (Some pointId)\n                  CompletedAt = Some pointId",
+      "omittedSourceSha256": "569a6849c4a298ecee7d62809adcf5c3f253ffbbf03225d407f913eaf139d2f0",
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-evidence-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "ee8b90788b197dbb7004b277037f5af87e07678b1cfa0fe270c56a04e2ccf197",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll 9e870d411f85ec90ff5f105cb86795eca6e409bd27d78245a41e502ded4f14a2",
+          "Buk.Base.dll e554a0c0596fcea6c06d6fa2b398a38ef784c4b174499d4cd18f809db687c7d1",
+          "Buk.Codegen.dll dbfb9ea7c64e2e93ae5faa68fd2018113f0b58e6dda28d57f9a8e8cd1aa2ad35",
+          "bukc.dll b3373c7d82304ff4b01a24510dc53aa20b2e6ccd0f3d33ada1dd1b1ba4cd933a",
+          "Buk.Mir.dll 27a0834b0b1df2cea177638024a7cb7405f78be6f4696f495841d0558cafd7d2",
+          "Buk.Project.dll e78a959f4e77df0729ed613c205bf6a22ded63a2c4ccabe76df685cbf91a7947",
+          "Buk.Semantics.dll 8789dbacdd140fb1e0c312b1f04b21b799e365a91c3a0b1b076c2db770262aa2",
+          "Buk.SourceSyntax.dll 308371c10ebe253aa0658786a8faa2e3710be359ba67a9f996f265dc4b955e2a"
+        ],
+        "commit": "432a626f8dea873b5967c45257e9f8e70380b696",
+        "sourceChanges": true
+      },
+      "case": {
+        "id": "tests/borrow-matrix/evidence/child-reservation-after-start.buk",
+        "inputSha256": "e158fd63c688549fafd4f94f63c6c4292b3aea7b5f3f6f915a9a8f4ed277311d",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 5: internal: MIR061 conflicting imported boundary relation",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM202"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "comparisonExit": 1,
+      "comparisonPath": "F:\\Buk-worktrees\\borrow-evidence-001\\.buk\\reviews\\borrow-evidence-001\\omission-child-2\\child\\run\\comparison.json",
+      "comparisonSha256": "67aa052a4d858b7e49440a288b2d178f8e38d9e8c47d5e8a6bc755ae4c42ab32",
+      "status": "caught by independent boundary admission: MIR061 conflicting imported boundary relation; no child runtime claim"
+    }
+  ],
+  "supersedes": "Raw earlier survived wording records compiler admission only; all ten controls are independently caught by the required admission OR outcome condition. Raw records remain unchanged."
+}

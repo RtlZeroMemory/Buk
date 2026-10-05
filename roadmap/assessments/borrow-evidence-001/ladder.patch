@@ -1,0 +1,71 @@
+diff --git "a/.buk\\reviews\\borrow-evidence-001\\ladder-before.ps1" b/C:/Users/k3nig/buk-wt/coord/borrow/ladder.ps1
+index 58c2308c..c76156ae 100644
+--- "a/.buk\\reviews\\borrow-evidence-001\\ladder-before.ps1"
++++ b/C:/Users/k3nig/buk-wt/coord/borrow/ladder.ps1
+@@ -15,11 +15,13 @@
+ #   snapshot  the after snapshot (scope: tests/borrow-matrix + the three probe directories)
+ #   compare   the after snapshot against -Baseline, classified by transition (summary lists the cases)
+ #   format    pwsh ./tools/buk.ps1 format -Check
+-# Exit code: 0 when every step passed (compare differences are listed, not judged), else 1.
++# Exit code: 0 only when every step passes, including required complete qualification comparison.
+ param(
+     [Parameter(Mandatory)] [string] $Worktree,
+     [Parameter(Mandatory)] [string] $Scratch,
+     [string] $Baseline,
++    [string] $ScopeManifest,
++    [string] $Dispositions,
+     [string[]] $Steps = @('build', 'tests', 'store', 'snapshot', 'compare', 'format'),
+     [string] $Label = (Get-Date -Format 'MMdd-HHmmss'),
+     [string] $TestFilter,
+@@ -101,39 +103,20 @@ foreach ($step in $Steps) {
+         }
+         'compare' {
+             $after = if ($After) { $After } else { Join-Path $out 'snapshot\snapshot.json' }
+-            if (-not $Baseline -or -not (Test-Path -LiteralPath $Baseline) -or -not (Test-Path -LiteralPath $after)) {
+-                Write-Summary "compare   SKIP  (baseline '$Baseline' or after snapshot missing)"; continue
+-            }
+-            $r = Invoke-Logged 'compare' { pwsh -NoProfile ./tools/borrow-matrix.ps1 compare -Baseline $Baseline -Output $after }
++            $compareArguments = @('compare', '-Qualification', '-Baseline', $Baseline, '-Output', $after, '-ScopeManifest', $ScopeManifest)
++            if ($Dispositions) { $compareArguments += @('-Dispositions', $Dispositions) }
++            $r = Invoke-Logged 'compare' { pwsh -NoProfile ./tools/borrow-matrix.ps1 @compareArguments }
+             Copy-Item -LiteralPath $r.Log -Destination (Join-Path $out 'compare.txt') -Force
+-            # Classify each changed case by its outcome transition (the tool's text lists every record difference).
+-            $base = @{}; foreach ($c in (Get-Content -LiteralPath $Baseline -Raw | ConvertFrom-Json -Depth 30).cases) { $base[$c.id] = $c }
+-            $classes = [ordered]@{}
+-            $added = 0
+-            foreach ($c in (Get-Content -LiteralPath $after -Raw | ConvertFrom-Json -Depth 30).cases) {
+-                if (-not $base.ContainsKey($c.id)) { $added++; continue }
+-                $b = $base[$c.id]
+-                $bIds = (@($b.diagnostics) | ForEach-Object { $_.id }) -join ' '
+-                $aIds = (@($c.diagnostics) | ForEach-Object { $_.id }) -join ' '
+-                $same = ($b.outcome -eq $c.outcome) -and ("$($b.runExit)" -eq "$($c.runExit)") -and ($bIds -eq $aIds) -and ("$($b.failure)" -eq "$($c.failure)") -and
+-                    ((ConvertTo-Json -Depth 10 -Compress $b.diagnostics) -eq (ConvertTo-Json -Depth 10 -Compress $c.diagnostics)) -and
+-                    ((ConvertTo-Json -Depth 10 -Compress $b.explain) -eq (ConvertTo-Json -Depth 10 -Compress $c.explain))
+-                if ($same) { continue }
+-                $key = if ($b.outcome -eq $c.outcome -and $bIds -eq $aIds -and "$($b.runExit)" -eq "$($c.runExit)") { "$($b.outcome): message/position/explain only" }
+-                       elseif ($c.outcome -eq 'internal' -or $c.outcome -eq 'tool-error') { "-> $($c.outcome) (BUG unless expected)" }
+-                       elseif ($b.outcome -ne 'accepted' -and $c.outcome -eq 'accepted') { "NEWLY ACCEPTED ($($b.outcome) $bIds -> accepted exit $($c.runExit)): reviewer (a) must confirm" }
+-                       elseif ($b.outcome -eq 'accepted' -and $c.outcome -ne 'accepted') { "accepted exit $($b.runExit) -> $($c.outcome) $aIds" }
+-                       else { "$($b.outcome) $bIds exit $($b.runExit) -> $($c.outcome) $aIds exit $($c.runExit)" }
+-                if (-not $classes.Contains($key)) { $classes[$key] = [Collections.Generic.List[string]]::new() }
+-                $classes[$key].Add($c.id)
+-            }
+-            $total = ($classes.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum
+-            Write-Summary ("compare   DONE  {0} changed, {1} only in the after snapshot (new cases); full list: {2}" -f [int]$total, $added, (Join-Path $out 'compare.txt'))
+-            foreach ($k in $classes.Keys) {
+-                Write-Summary ("          [{0}] {1}" -f $classes[$k].Count, $k)
+-                foreach ($id in ($classes[$k] | Select-Object -First 12)) { Write-Summary "              $id" }
+-                if ($classes[$k].Count -gt 12) { Write-Summary "              ... $($classes[$k].Count - 12) more" }
++            $evidence = Join-Path (Split-Path -Parent $after) 'comparison.json'
++            $complete = $false
++            if ($r.Code -eq 0 -and (Test-Path -LiteralPath $evidence -PathType Leaf)) {
++                $comparison = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json -Depth 28
++                $complete = $comparison.qualification -and $comparison.complete -and $comparison.passed -and
++                    $comparison.baselineSha256 -ceq (Get-FileHash -LiteralPath $Baseline -Algorithm SHA256).Hash.ToLowerInvariant() -and
++                    $comparison.candidateSha256 -ceq (Get-FileHash -LiteralPath $after -Algorithm SHA256).Hash.ToLowerInvariant()
+             }
++            Write-Summary ("compare   {0}  required exact qualification evidence: {1}" -f $(if ($complete) { 'PASS' } else { 'FAIL' }), $evidence)
++            if (-not $complete) { $failed = $true }
+         }
+         'format' {
+             $r = Invoke-Logged 'format' { pwsh -NoProfile ./tools/buk.ps1 format -Check }
