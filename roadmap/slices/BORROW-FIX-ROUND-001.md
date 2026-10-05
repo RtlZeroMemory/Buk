@@ -504,6 +504,10 @@ Sizes: small (under a day of one writer), medium (one to two days), large
   new generator values K `fieldstore`, `elemstore`, `isbind`, `ownertake`,
   W `midarg`, C `scratch`, and a B value for a helper that receives the
   scope. `tools/` changes are tier C after the round.
+  [BORROW-EVIDENCE-001](BORROW-EVIDENCE-001.md) implements this bounded tooling
+  surface in this PR; its [evidence](../assessments/borrow-evidence-001/README.md)
+  keeps whole-scope qualification blocked on historical probe mismatches while
+  reporting exact store/artifact/generator/native-root scopes separately.
 - **Structure:** RR-39 (a MIR ownership verifier for a storage owner copied
   into two carriers, after G4a), CS-15, CS-17, CS-18, CS-19, CS-26 to CS-28
   and the other CS items.

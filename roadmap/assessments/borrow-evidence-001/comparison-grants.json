@@ -1,0 +1,486 @@
+{
+  "schemaVersion": "buk.borrow-comparison.v1",
+  "complete": true,
+  "qualification": true,
+  "passed": true,
+  "baselineSha256": "50c3c6d88df43400fb47c146f52a6b0387591d1090eef853f1e638b2eced83b5",
+  "candidateSha256": "fd6be67ed552adbb4a855d94c392da127d7c8e21a84194cc2860c11362b5656b",
+  "scopeSha256": "9bce8ca20acf0849e24562f5fa6ef59db139cbf5b3a53f03fd5a148606e0b515",
+  "dispositionsSha256": "ba37289953e62c802f130bcda7ae7306c0931a20f9a37e10bb4b5dcf09f25d68",
+  "cases": 11,
+  "differences": [
+    {
+      "id": ".buk/reviews/borrow-evidence-001/relation-inputs/box",
+      "before": {
+        "id": ".buk/reviews/borrow-evidence-001/relation-inputs/box",
+        "inputSha256": "bbb5e437a7d1ec864cabeaf139dfff3f37d60f72d8b32a6ca6e524591c13960d",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "tool-error",
+        "runExit": null,
+        "failure": "grant failed: infrastructure: resolved authority package was not requested: Buk.Std.Memory, Buk.Std.Thread, typed-callable-produced",
+        "diagnostics": [],
+        "explain": null,
+        "class": "tool-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-evidence-001/relation-inputs/box",
+        "inputSha256": "bbb5e437a7d1ec864cabeaf139dfff3f37d60f72d8b32a6ca6e524591c13960d",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "d61e9149814a90e648ea7d991d368fdc15e90ef200c46e9e4e07e2bd1d194014",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": ".buk/reviews/borrow-evidence-001/relation-inputs/box",
+        "beforeSha256": "d61e9149814a90e648ea7d991d368fdc15e90ef200c46e9e4e07e2bd1d194014",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+        "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+      }
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-callable-catch",
+      "before": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-callable-catch",
+        "inputSha256": "31ddaf510d58ea8319a8342e43cd50888d0f9cd9def1609e9c5a236f79f6eb3a",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "tool-error",
+        "runExit": null,
+        "failure": "grant failed: infrastructure: resolved authority package was not requested: relation-carrier-box, typed-callable-produced",
+        "diagnostics": [],
+        "explain": null,
+        "class": "tool-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-callable-catch",
+        "inputSha256": "31ddaf510d58ea8319a8342e43cd50888d0f9cd9def1609e9c5a236f79f6eb3a",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "d64a8e208282bb74ff444603485fda59d5aa8e7ceb1a549bcd97b078cf7ab42f",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-callable-catch",
+        "beforeSha256": "d64a8e208282bb74ff444603485fda59d5aa8e7ceb1a549bcd97b078cf7ab42f",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+        "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+      }
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-callable-local",
+      "before": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-callable-local",
+        "inputSha256": "284d22839275f1f017022d4eb544b332f96d47c1830de15559b433027e071390",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "tool-error",
+        "runExit": null,
+        "failure": "grant failed: infrastructure: resolved authority package was not requested: relation-carrier-box, typed-callable-catch, typed-callable-produced, typed-maperror-False-False",
+        "diagnostics": [],
+        "explain": null,
+        "class": "tool-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-callable-local",
+        "inputSha256": "284d22839275f1f017022d4eb544b332f96d47c1830de15559b433027e071390",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "a14a909731c3c924307e5dfaaff2b322a5a776fddd8f9ca28ad5ada51c3a5d58",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-callable-local",
+        "beforeSha256": "a14a909731c3c924307e5dfaaff2b322a5a776fddd8f9ca28ad5ada51c3a5d58",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+        "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+      }
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-False-False",
+      "before": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-False-False",
+        "inputSha256": "3403135dd7736384971920e1926417830e4ed540496d17e2396cc8db84245946",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "tool-error",
+        "runExit": null,
+        "failure": "grant failed: infrastructure: resolved authority package was not requested: relation-carrier-box, typed-callable-catch, typed-callable-produced",
+        "diagnostics": [],
+        "explain": null,
+        "class": "tool-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-False-False",
+        "inputSha256": "3403135dd7736384971920e1926417830e4ed540496d17e2396cc8db84245946",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "df0f602f0c7531cf95ff7f3d7f3c1972b3c861bf332399fa8b1b02bd66045c3a",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-False-False",
+        "beforeSha256": "df0f602f0c7531cf95ff7f3d7f3c1972b3c861bf332399fa8b1b02bd66045c3a",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+        "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+      }
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-False-True",
+      "before": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-False-True",
+        "inputSha256": "f5a62f46830c8b143747d703153d7a82927bd36d9feb224af5b4fb1c008477a8",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "tool-error",
+        "runExit": null,
+        "failure": "grant failed: infrastructure: resolved authority package was not requested: relation-carrier-box, typed-callable-catch, typed-callable-local, typed-callable-produced, typed-maperror-False-False",
+        "diagnostics": [],
+        "explain": null,
+        "class": "tool-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-False-True",
+        "inputSha256": "f5a62f46830c8b143747d703153d7a82927bd36d9feb224af5b4fb1c008477a8",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "8698b3cff32ce80e1c4e40c7ca495d9d7dbffa88bd885e7cbfb7d149ea2a64c2",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-False-True",
+        "beforeSha256": "8698b3cff32ce80e1c4e40c7ca495d9d7dbffa88bd885e7cbfb7d149ea2a64c2",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+        "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+      }
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-True-False",
+      "before": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-True-False",
+        "inputSha256": "4611742e4ab1f0ce40b3ed0bf112666ec9cf6147085064dcfa523efaef609231",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "tool-error",
+        "runExit": null,
+        "failure": "grant failed: infrastructure: resolved authority package was not requested: relation-carrier-box, typed-callable-catch, typed-callable-local, typed-callable-produced, typed-maperror-False-False, typed-maperror-False-True",
+        "diagnostics": [],
+        "explain": null,
+        "class": "tool-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-True-False",
+        "inputSha256": "4611742e4ab1f0ce40b3ed0bf112666ec9cf6147085064dcfa523efaef609231",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "7507ff62ed94b4ab183b5960ea25acc84410ab3b9677b795ec252f61237fda53",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-maperror-True-False",
+        "beforeSha256": "7507ff62ed94b4ab183b5960ea25acc84410ab3b9677b795ec252f61237fda53",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+        "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+      }
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-scope-False",
+      "before": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-scope-False",
+        "inputSha256": "50d1e761ec7ea226f3fed46d0d131553343ab7e2dc5a90bd56ca815097203d50",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "tool-error",
+        "runExit": null,
+        "failure": "grant failed: infrastructure: resolved authority package was not requested: relation-carrier-box, typed-callable-catch, typed-callable-local, typed-callable-produced, typed-maperror-False-False, typed-maperror-False-True",
+        "diagnostics": [],
+        "explain": null,
+        "class": "tool-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-scope-False",
+        "inputSha256": "50d1e761ec7ea226f3fed46d0d131553343ab7e2dc5a90bd56ca815097203d50",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "7507ff62ed94b4ab183b5960ea25acc84410ab3b9677b795ec252f61237fda53",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-scope-False",
+        "beforeSha256": "7507ff62ed94b4ab183b5960ea25acc84410ab3b9677b795ec252f61237fda53",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+        "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+      }
+    },
+    {
+      "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-scope-True",
+      "before": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-scope-True",
+        "inputSha256": "468416ffb51d172aba986e54099a2805f71fc27dd0daacd95d9d67cba3936802",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "tool-error",
+        "runExit": null,
+        "failure": "grant failed: infrastructure: resolved authority package was not requested: relation-carrier-box, typed-callable-catch, typed-callable-local, typed-callable-produced, typed-maperror-False-False, typed-maperror-False-True",
+        "diagnostics": [],
+        "explain": null,
+        "class": "tool-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-scope-True",
+        "inputSha256": "468416ffb51d172aba986e54099a2805f71fc27dd0daacd95d9d67cba3936802",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "7507ff62ed94b4ab183b5960ea25acc84410ab3b9677b795ec252f61237fda53",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": ".buk/reviews/borrow-evidence-001/typed-inputs/typed-scope-True",
+        "beforeSha256": "7507ff62ed94b4ab183b5960ea25acc84410ab3b9677b795ec252f61237fda53",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Native root request isolation repair: cached packages from other roots caused a rejected grant; only this build actual PRJ032 requests are now granted. Existing runtime asserts payload/event/cleanup behavior and exits 42. No compiler acceptance rule changed.",
+        "owner": "BORROW-EVIDENCE-001: semantic and architecture review of BorrowMatrixEngine/CLI grant request ownership"
+      }
+    }
+  ],
+  "problems": []
+}

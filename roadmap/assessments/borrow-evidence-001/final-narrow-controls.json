@@ -1,0 +1,258 @@
+[
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Wrapped { Value: Holder; } struct Envelope \"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct P { X: u8; } view struct HV { Slot: MutView\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.HIR027 and MIR agree on lent argument facts(declarations: \"struct P { X: u8; } func Both(first: MutableSpan[P\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { let s = h.Span; Invoke(\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Wrapped { Value: Holder; } export func Main\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.a created borrow conflicts whenever either fact writes",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct P { X: u8; } view struct HV { Slot: MutView\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { let t = h.Span; W(t); }\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { let t = h.Span; W(t); } export\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.BorrowMatrixToolTests.published artifact engines agree after scratch producer removal and preserve stages",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"view struct HA { Slot: MutView[[u8; 4]]; } func In\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var s = h.Span; let par\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.a source SEM125 comes from MIR and not from HIR027(source: \"module Main; struct P { X: u8; } func Both(first: \"···)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.Change of a MutView referent does not require descriptor mutation",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { Invoke(|| W(h.Span)); } export\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MS { None, Some(MutableSpan[u8]) } export fu\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func G(change x: Holder) { W(x.Span); } func F(h: \"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Wrapped { Value: Holder; } struct Envelope \"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func ReadS(s: Span[u8]): u8 { let maybe: Option[Vi\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { W(h.Span); } export fun\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder, take x: Holder): Holder { x.Span\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Cell { X: u8; } struct CellHolder { Span: M\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MH { None, Some(Holder) } func F(take o: MH)\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { var a: [u8; 1] = [1]; var c = \"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.HIR027 and MIR agree on lent argument facts(declarations: \"struct Pair { Left: i32; Right: i32; } func Change\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.a source SEM125 comes from MIR and not from HIR027(source: \"module Main; func Swap(change left: i32, change ri\"···)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SummaryProductionTests.re-verification rejects a Verified access summary that differs from its body",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder): usize { return h.Span.Count(); \"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.BorrowMatrixToolTests.resolved authority refuses a package absent from the current request",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder, c: i32) { W(match c { 0 => h.Spa\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var s = h.Span; var ite\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { Invoke(|| W(h.Span)); }\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct ReadHolder { Slice: Span[u8]; } struct Mixe\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { let t = h.Span; let (x, y) = t\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.HIR027 and MIR agree on lent argument facts(declarations: \"struct Pair { Left: i32; Right: i32; } func Change\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(s: MutableSpan[u8]) { W(s); } export func M\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MH { None, Some(Holder) } func F(take o: MH)\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.HIR027 and MIR agree on lent argument facts(declarations: \"struct Pair { Left: i32; Right: i32; } func Observ\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.the reservation rule covers every pair of lent authorities",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var a: [u8; 1] = [1]; v\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func Sink(take x: Holder) { W(x.Span); } func F(h:\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.a source SEM125 comes from MIR and not from HIR027(source: \"module Main; struct Pair { Left: i32; Right: i32; \"···)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder, c: i32) { W(match c { 0 =\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.a nested shared View still blocks Change through MutView",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func Wc(change s: MutableSpan[u8]) { W(s); } func \"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.later whole-owner retirement does not authorize earlier field store moves",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { var a: [u8; 1] = [1]; var c: [\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Wrapped { Value: Holder; } struct Envelope \"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.HIR027 and MIR agree on lent argument facts(declarations: \"func Swap(change left: i32, change right: i32): i3\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func Wc(change s: MutableSpan[u8]) { W(s); } func \"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MS { None, Some(MutableSpan[u8]) } func F(ta\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func G(change x: Holder) { W(x.Span); } func F(h: \"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"view struct HA { Slot: MutView[[u8; 4]]; } func In\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.a capsule body passing one write token to two Look parameters is rejected",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { var s = h.Span; var items = s.\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.transient facts follow the two-phase reservation",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { var s = h.Span; let part = (ch\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func G(change x: Holder) { W(x.Span); } func F(tak\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(h: Holder) { W(h.Span); } export func Main(\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.ArgumentAuthorityTests.a source SEM125 comes from MIR and not from HIR027(source: \"module Main; interface Reader { func Read(self): i\"···)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"union MH { None, Some(Holder) } func F(take o: MH)\"···, admitted: False)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var a: [u8; 1] = [1]; v\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct P { X: u8; } view struct HV { Slot: MutView\"···, admitted: True)",
+    "outcome": "Passed"
+  },
+  {
+    "testName": "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"struct Cell { X: u8; } struct CellHolder { Span: M\"···, admitted: True)",
+    "outcome": "Passed"
+  }
+]
