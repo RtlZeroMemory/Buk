@@ -1925,7 +1925,7 @@ module internal HirExpressionVerification =
             | HirUnary(HirBoxGet, operand) ->
                 match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
                 | Some { Kind = HirBox payload }, Some { Kind = HirView viewed } when payload = viewed ->
-                    verifyExpression locals operand
+                    verifyObserved operand
                 | _ -> Error "HIR054 invalid Box.Get address construction"
             | HirUnary(HirBoxGetMut, operand) ->
                 match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with

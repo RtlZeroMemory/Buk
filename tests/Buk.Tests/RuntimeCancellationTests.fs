@@ -291,7 +291,12 @@ export func Main(in storage: Allocator): i32 {
             (RuntimeSupport.expectExit 42)
 
 
-    [<Theory; InlineData("box"); InlineData("list")>]
+    [<Theory;
+      InlineData("box");
+      InlineData("list");
+      InlineData("fixed-box");
+      InlineData("temporary-box");
+      InlineData("temporary-array-box")>]
     member _.``result carrier identity preserves payload backing and exactly one final reclaim``(shape: string) =
         let carrier =
             match shape with
@@ -299,6 +304,12 @@ export func Main(in storage: Allocator): i32 {
                 "let call: func(take Box[Span[u8]]): Box[Span[u8]] = Identity; let box = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, }; let result = call(take box); let read = i32.From(Head(result.IntoInner()));"
             | "list" ->
                 "var items = List[MutableSpan[u8]].Create(1) catch { _ => trap, }; items.AddReserved(a.AsMutableSpan()); let result = Id(take items); var read: i32 = 0; for s in take result { read = read + i32.From(Head(s.AsSpan())); }"
+            | "fixed-box" ->
+                "let box = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, }; let items: [Box[Span[u8]]; 1] = [take box]; let result = Id(take items); let payload: Span[u8] = result[0].Get(); let read = i32.From(Head(payload)); unsafe \"Box backing survives the non-consuming payload read\" { if frees(2) != 0 { return 4; } }"
+            | "temporary-box" ->
+                "let read = i32.From(Head(Make(a.AsSpan()).Get())); unsafe \"the temporary Box ends with its observing statement\" { if frees(2) != 1 { return 4; } }"
+            | "temporary-array-box" ->
+                "let read = i32.From(Head(MakeArray(a.AsSpan())[0].Get())); unsafe \"the temporary array reclaims its Box with the statement\" { if frees(2) != 1 { return 4; } }"
             | other -> failwithf "unknown carrier fixture %s" other
 
         let source =
@@ -310,6 +321,8 @@ export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
 func Id[T](take value: T): T { return value; }
 func Identity(take value: Box[Span[u8]]): Box[Span[u8]] { return value; }
+func Make(s: Span[u8], in storage: Allocator): Box[Span[u8]] { return Box[Span[u8]].Create(s) catch { _ => trap, }; }
+func MakeArray(s: Span[u8], in storage: Allocator): [Box[Span[u8]]; 1] { return [Make(s)]; }
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
 func Run(in storage: Allocator): i32 {
     unsafe "tag the referent allocation" { tag_next(1); }

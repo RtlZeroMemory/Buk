@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM202
+module Main;
+struct Cell { Value: i32; }
+struct Holder { Items: [Box[Cell]; 1]; }
+export func Main(in storage: Allocator): i32 {
+    let box = Box[Cell].Create(Cell { Value: 7 }) catch { _ => trap, };
+    let holder = Holder { Items: [take box] };
+    let payload = holder.Items[0].Get();
+    payload.Value = 42;
+    return 42;
+}

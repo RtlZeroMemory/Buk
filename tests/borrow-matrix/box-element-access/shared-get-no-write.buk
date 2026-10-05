@@ -1,0 +1,8 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+module Main;
+struct Cell { Value: i32; }
+export func Main(in storage: Allocator): i32 {
+    var box = Box[Cell].Create(Cell { Value: 7 }) catch { _ => trap, };
+    let payload = box.Get(); payload.Value = 42; return 42;
+}

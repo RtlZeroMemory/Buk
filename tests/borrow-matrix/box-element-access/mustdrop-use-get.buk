@@ -1,0 +1,11 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+@must_drop struct Payload { Value: i32; @cleanup func Close(take self) { return; } }
+func Make(in storage: Allocator): Box[Payload] {
+    return Box[Payload].Create(Payload { Value: 42 }) catch { _ => trap, };
+}
+func Observe(take box: Box[Payload]): i32 {
+    let read = box.Get().Value; use payload = box.IntoInner(); return read;
+}
+export func Main(in storage: Allocator): i32 { return Observe(Make()); }

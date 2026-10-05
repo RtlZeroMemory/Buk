@@ -1,0 +1,9 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM166
+module Main;
+@must_drop struct Payload { Value: i32; @cleanup func Close(take self) { return; } }
+func Make(in storage: Allocator): Box[Payload] {
+    return Box[Payload].Create(Payload { Value: 42 }) catch { _ => trap, };
+}
+export func Main(in storage: Allocator): i32 { return Make().Get().Value; }

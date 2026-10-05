@@ -1,0 +1,7 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+module Main;
+@must_drop struct Payload { Value: i32; @cleanup func Close(take self) { return; } }
+func Observe(xs: [Box[Payload]; 1]): i32 { return xs[0].Get().Value; }
+export func Main(): i32 { return 42; }

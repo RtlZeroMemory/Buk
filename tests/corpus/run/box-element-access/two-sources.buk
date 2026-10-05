@@ -1,0 +1,17 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 49
+module Main;
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Head(s: Span[u8]): i32 { return i32.From(Read(s)); }
+func Id[T](take value: T): T { return value; }
+func Run(flag: bool, in storage: Allocator): i32 {
+    var a: [u8; 1] = [42]; var b: [u8; 1] = [7];
+    let left = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let right = Box[Span[u8]].Create(b.AsSpan()) catch { _ => trap, };
+    let items: [Box[Span[u8]]; 2] = [take left, take right];
+    let result = Id(take items);
+    let payload: Span[u8] = match flag { true => result[0].Get(), false => result[1].Get(), };
+    let actual = Head(payload); if actual != (match flag { true => 42, false => 7, }) { return 1; } return actual;
+}
+export func Main(in storage: Allocator): i32 { return Run(true) + Run(false); }

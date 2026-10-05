@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM202
+module Main;
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func MakeArray(s: Span[u8], in storage: Allocator): [Box[Span[u8]]; 1] { return [Box[Span[u8]].Create(s) catch { _ => trap, }]; }
+export func Main(in storage: Allocator): i32 {
+    let a: [u8; 2] = [42, 7];
+    let payload: Span[u8] = MakeArray(a.AsSpan())[0].Get(); return i32.From(Read(payload));
+}
