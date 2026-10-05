@@ -18,6 +18,63 @@ open Xunit
 [<Trait("Slice", "syntax")>]
 type BindingHirTests() =
 
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``Box Get observes a checked borrowed receiver without admitting an owner copy``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let hir =
+            Helpers.parse
+                "module Main; func Observe(xs: [Box[i32]; 1]): View[i32] { return xs[0].Get(); } export func Main(): i32 { return 42; }"
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        Hir.verify builtins hir |> Helpers.get |> ignore
+
+        let rewrite rewrite =
+            let mutable changed = 0
+
+            let forged =
+                { hir with
+                    Bodies =
+                        hir.Bodies
+                        |> List.map (fun body ->
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.collect (function
+                                        | HirReturn(local, ({ Kind = HirUnary(HirBoxGet, receiver) } as value), origin) ->
+                                            changed <- changed + 1
+                                            rewrite local value receiver origin
+                                        | statement -> [ statement ]) }) }
+
+            Assert.Equal(1, changed)
+            forged
+
+        let copiedOwner =
+            rewrite (fun local value receiver origin ->
+                [ HirLocalDeclaration(LocalId.create 998, false, receiver, origin)
+                  HirReturn(local, value, origin) ])
+
+        match Hir.verify builtins copiedOwner with
+        | Error message -> Assert.Equal("HIR054 invalid Copy read through View", message)
+        | Ok _ -> failwith "a borrowed Box receiver became an ordinary copied owner"
+
+        let wrongReceiver =
+            rewrite (fun local value receiver origin ->
+                [ HirReturn(
+                      local,
+                      { value with
+                          Kind = HirUnary(HirBoxGet, { receiver with Type = builtins.I64 }) },
+                      origin
+                  ) ])
+
+        match Hir.verify builtins wrongReceiver with
+        | Error message -> Assert.Equal("HIR054 invalid Box.Get address construction", message)
+        | Ok _ -> failwith "a mismatched borrowed receiver reached Box.Get"
+
     [<Theory;
       InlineData("if holder.Value is .Some(token) { let alias = token; Write(alias); }", "take");
       InlineData("let alias = match flag { true => holder.Token, false => holder.Token, }; Write(alias);", "change");

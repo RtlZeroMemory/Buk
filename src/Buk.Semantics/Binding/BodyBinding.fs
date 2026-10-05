@@ -43,6 +43,76 @@ module internal BodyBinding =
         /// The field or element place of an assignment statement.
         | ProjectedPlace
 
+    // Observation follows the existing field/index/view place spine to its owner.
+    // A held place lends its value; a fresh MustDrop root must be bound with use
+    // or transferred, since ordinary statement reclaim cannot discharge it.
+    let rec private temporaryObservationProblem isMustDrop tree (value: BoundExpression) =
+        let rootProblem () =
+            if isMustDrop value.Type && (BoundFlow.placeRoot value).IsNone then
+                Some(
+                    diagnostic
+                        "SEM166"
+                        tree
+                        value.Origin
+                        "MustDrop temporary must be bound with use or transferred before it is observed"
+                )
+            else
+                None
+
+        match value.Kind with
+        | BoundField(owner, _) -> temporaryObservationProblem isMustDrop tree owner
+        | BoundBinary(owner, operation, _) ->
+            if operation = BoundFixedArrayIndex then
+                temporaryObservationProblem isMustDrop tree owner
+            else
+                rootProblem ()
+        | BoundUnary(operation, owner) ->
+            if operation = BoundViewRead then
+                temporaryObservationProblem isMustDrop tree owner
+            else
+                rootProblem ()
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundTransfer _
+        | BoundPass _
+        | BoundCall _
+        | BoundCallableCall _
+        | BoundClosedThunk _
+        | BoundBoxCreate _
+        | BoundListReserve _
+        | BoundListAdd _
+        | BoundSmallListSet _
+        | BoundInterfaceCall _
+        | BoundOpaquePack _
+        | BoundErasedPack _
+        | BoundAtomicOperation _
+        | BoundStructuredCallbackScope _
+        | BoundMutableSpanGetDisjointMutChecked _
+        | BoundProduct _
+        | BoundFixedArray _
+        | BoundFixedArrayRepeat _
+        | BoundIntegerNamed _
+        | BoundSumCase _
+        | BoundMatch _
+        | BoundIs _
+        | BoundFail _
+        | BoundCatch _
+        | BoundAttempt _
+        | BoundTryResult _
+        | BoundAwait _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> rootProblem ()
+
     let private prepareDefinition
         (moduleState: ModuleState)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
@@ -1488,23 +1558,7 @@ module internal BodyBinding =
                 else
                     exclusiveAliasValueProblem value
 
-            // A MustDrop value that no local place holds (a call, aggregate, match or catch
-            // result) and that a non-consuming use observes (a field read, a Look argument, a
-            // Shared read) would be dropped after the use, and plain scope exit discharges no
-            // obligation (ownership.md): SEM166 at the temporary, which the source binds with
-            // `use` or transfers instead. An `is` subject is not such a use: the pattern takes
-            // what it binds and the residual cleanup retires the rest.
-            let mustDropTemporaryProblem (value: BoundExpression) =
-                if isMustDrop value.Type && (BoundFlow.placeRoot value).IsNone then
-                    Some(
-                        diagnostic
-                            "SEM166"
-                            bodyTree
-                            value.Origin
-                            "MustDrop temporary must be bound with use or transferred before it is observed"
-                    )
-                else
-                    None
+            let mustDropTemporaryProblem = temporaryObservationProblem isMustDrop bodyTree
 
             let armedLocals (expression: BoundExpression) =
                 if isCopy expression.Type then
@@ -1811,14 +1865,14 @@ module internal BodyBinding =
                 | Some(MutViewType payload) -> payload
                 | _ -> typeId
 
-            // A shared view of a storage owner (a borrowed pattern binding, BA10, or a
-            // declared `View[List[T]]`) observes the owner's read-only queries and span
-            // constructions through the view: the receiver is the owner behind it, read in
-            // place and never mutable. Every other member keeps the view as its receiver.
+            // A shared view observes storage-owner reads in place, including a Box
+            // held in a checked element. This receiver never gains ownership or mutable
+            // authority. Every other member keeps the view as its receiver.
             let viewedStorageOwner typeId (memberName: string) (arguments: ExpressionSyntax list) =
                 match tryDefinition typeId |> Option.map _.Kind with
                 | Some(ViewType payload) when arguments.IsEmpty ->
                     match tryDefinition payload |> Option.map _.Kind, memberName with
+                    | Some(BoxType _), "Get" -> Some payload
                     | Some(ListType _), ("Count" | "Capacity" | "AsSpan" | "Iter")
                     | Some(OwnedArrayType _), ("Count" | "AsSpan" | "Iter")
                     | Some(SmallListType _), ("Count" | "Capacity" | "AsSpan" | "Iter") -> Some payload
@@ -7864,12 +7918,15 @@ module internal BodyBinding =
                                 receiver, PlaceBinding.mutableReceiver bodyState tryDefinition receiverSyntax receiver
 
                         let unary operation resultType =
-                            if arguments.IsEmpty then
+                            // Unary receiver reads cannot implicitly discharge a fresh MustDrop owner.
+                            match mustDropTemporaryProblem receiver with
+                            | Some problem -> Error problem
+                            | None when arguments.IsEmpty ->
                                 Ok
                                     { Kind = BoundUnary(operation, receiver)
                                       Type = resultType
                                       Origin = range }
-                            else
+                            | None ->
                                 Error(
                                     diagnostic
                                         "SEM018"
@@ -8017,12 +8074,7 @@ module internal BodyBinding =
                         match definition, methodName.Text with
                         | _, _ when mutationProblem.IsSome -> Error mutationProblem.Value
                         | _, _ when boxIntoInnerProblem.IsSome -> Error boxIntoInnerProblem.Value
-                        | _ when sharedRead.IsSome ->
-                            // A Shared is MustDrop: a Get, Retain or Downgrade of a temporary
-                            // observes it and would drop it after the read.
-                            match mustDropTemporaryProblem receiver with
-                            | Some problem -> Error problem
-                            | None -> sharedUnary receiver.Type sharedRead.Value
+                        | _ when sharedRead.IsSome -> sharedUnary receiver.Type sharedRead.Value
                         | Some { Kind = ViewType ownerType }, ("Get" | "Retain" | "Downgrade")
                         | Some { Kind = MutViewType ownerType }, ("Get" | "Retain" | "Downgrade") ->
                             match

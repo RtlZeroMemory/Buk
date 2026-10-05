@@ -1,5 +1,5 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: unsupported BORROW-BOX-ELEMENT-ACCESS-001: element Get receiver routing remains SEM039
+// expect-verdict: accept 42
 module Main;
 func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
 func Id[T](take value: T): T { return value; }

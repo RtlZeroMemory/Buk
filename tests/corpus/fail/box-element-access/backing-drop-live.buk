@@ -1,0 +1,18 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM202
+module Main;
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Head(s: Span[u8]): i32 { return i32.From(Read(s)); }
+func Id[T](take value: T): T { return value; }
+func Drop[T](take value: T) { return; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 2] = [42, 7];
+    let box = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let items: [Box[Span[u8]]; 1] = [take box];
+    let result = Id(take items);
+    let payload: Span[u8] = result[0].Get();
+    Drop(take a);
+    return Head(payload);
+}

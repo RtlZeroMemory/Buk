@@ -2536,17 +2536,17 @@ module internal MirLowering =
                 block,
                 { Kind = MirUnary(MirStringByteCount, operand)
                   Type = expression.Type }
-            | HirUnary(HirBoxGet, operand) ->
+            | HirUnary((HirBoxGet | HirBoxGetMut as operation), operand) ->
                 let block, operand = lowerExpression block operand
+                let operation = if operation = HirBoxGet then MirBoxGet else MirBoxGetMut
+                // Observing a fresh owner uses the ordinary statement-local disposition;
+                // a borrowed element/field stays its original place, never a second owner.
+                let operand =
+                    materializeObservedTemporary expression.Origin block operand
+                    |> Option.defaultValue operand
 
                 block,
-                { Kind = MirUnary(MirBoxGet, operand)
-                  Type = expression.Type }
-            | HirUnary(HirBoxGetMut, operand) ->
-                let block, operand = lowerExpression block operand
-
-                block,
-                { Kind = MirUnary(MirBoxGetMut, operand)
+                { Kind = MirUnary(operation, operand)
                   Type = expression.Type }
             // The operand is the retiring transfer of the Box binding; the payload is a
             // fresh owner (MirValue.isProducedInPlace).
@@ -2838,9 +2838,8 @@ module internal MirLowering =
                 let leftOrigin = left.Origin
                 let block, left = lowerExpression block left
 
-                // A general array receiver needs stable backing before evaluating
-                // its index. Existing local/field places retain their original
-                // storage; materializing them would detach views from their owner.
+                // Computed array backing lasts for the statement; local/field places
+                // retain their existing owner so their views stay attached.
                 let left =
                     if operation = HirFixedArrayIndex && block.Terminator.IsNone then
                         let rec materializePlace (value: MirValue) =
@@ -2853,6 +2852,7 @@ module internal MirLowering =
                                 let local = allocateLocal ()
                                 addSourceInstruction leftOrigin block (MirDeclareLocal(local, false, value.Type))
                                 addSourceInstruction leftOrigin block (MirStoreLocal(local, transferOwnedLocal value))
+                                declareInScope local
 
                                 { Kind = MirLoadLocal local
                                   Type = value.Type }

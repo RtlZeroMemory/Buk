@@ -1,0 +1,1382 @@
+{
+  "schemaVersion": "buk.borrow-box-element-access-evidence.v1",
+  "baseCommit": "01708438570c44188594bab95bc748b27fd626f0",
+  "executionCandidate": {
+    "baseIdentity": "01708438570c44188594bab95bc748b27fd626f0",
+    "trackedContentDigest": "635779cd6806732884890cee77be57cc90486b250d9f0217f1f4e6e89ef979a1",
+    "treeIdentity": "9f41014c333757d84b1cba795d87389cf7335406",
+    "candidate": "worktree",
+    "paths": [
+      "roadmap/assessments/borrow-box-element-access-001/final-filter.txt",
+      "roadmap/assessments/borrow-box-element-access-001/manifest.md",
+      "roadmap/slices/BORROW-BOX-ELEMENT-ACCESS-001.md",
+      "src/Buk.Mir/BorrowIssue.fs",
+      "src/Buk.Mir/MirLowering.fs",
+      "src/Buk.Semantics/Binding/BodyBinding.fs",
+      "src/Buk.Semantics/Binding/StorageBinding.fs",
+      "src/Buk.Semantics/Hir/HirExpressionVerification.fs",
+      "tests/Buk.Tests/BindingHirTests.fs",
+      "tests/Buk.Tests/BorrowRelationNativeTests.fs",
+      "tests/Buk.Tests/RuntimeCancellationTests.fs",
+      "tests/borrow-matrix/box-element-access/array-temporary-get.buk",
+      "tests/borrow-matrix/box-element-access/array-temporary-outlives.buk",
+      "tests/borrow-matrix/box-element-access/backing-drop-live.buk",
+      "tests/borrow-matrix/box-element-access/backing-write-live.buk",
+      "tests/borrow-matrix/box-element-access/element-into-inner.buk",
+      "tests/borrow-matrix/box-element-access/element-take.buk",
+      "tests/borrow-matrix/box-element-access/field-array-get.buk",
+      "tests/borrow-matrix/box-element-access/field-get.buk",
+      "tests/borrow-matrix/box-element-access/identity-payload.buk",
+      "tests/borrow-matrix/box-element-access/immutable-holder-no-write.buk",
+      "tests/borrow-matrix/box-element-access/last-use-reuse.buk",
+      "tests/borrow-matrix/box-element-access/local-get.buk",
+      "tests/borrow-matrix/box-element-access/mustdrop-array-temporary-get.buk",
+      "tests/borrow-matrix/box-element-access/mustdrop-element-get.buk",
+      "tests/borrow-matrix/box-element-access/mustdrop-temporary-get.buk",
+      "tests/borrow-matrix/box-element-access/mustdrop-use-get.buk",
+      "tests/borrow-matrix/box-element-access/out-of-range.buk",
+      "tests/borrow-matrix/box-element-access/owner-drop-live.buk",
+      "tests/borrow-matrix/box-element-access/shared-get-no-write.buk",
+      "tests/borrow-matrix/box-element-access/temporary-call-get.buk",
+      "tests/borrow-matrix/box-element-access/temporary-outlives-statement.buk",
+      "tests/borrow-matrix/box-element-access/two-sources-left-live.buk",
+      "tests/borrow-matrix/box-element-access/two-sources-right-live.buk",
+      "tests/borrow-matrix/box-element-access/two-sources.buk",
+      "tests/borrow-matrix/box-element-access/writable-local-control.buk",
+      "tests/borrow-matrix/relation-completion/fixed-box-element-get.buk",
+      "tests/corpus/fail/box-element-access/array-temporary-outlives.buk",
+      "tests/corpus/fail/box-element-access/backing-drop-live.buk",
+      "tests/corpus/fail/box-element-access/backing-write-live.buk",
+      "tests/corpus/fail/box-element-access/element-into-inner.buk",
+      "tests/corpus/fail/box-element-access/element-take.buk",
+      "tests/corpus/fail/box-element-access/field-get.buk",
+      "tests/corpus/fail/box-element-access/immutable-holder-no-write.buk",
+      "tests/corpus/fail/box-element-access/mustdrop-array-temporary-get.buk",
+      "tests/corpus/fail/box-element-access/mustdrop-temporary-get.buk",
+      "tests/corpus/fail/box-element-access/out-of-range.buk",
+      "tests/corpus/fail/box-element-access/owner-drop-live.buk",
+      "tests/corpus/fail/box-element-access/shared-get-no-write.buk",
+      "tests/corpus/fail/box-element-access/temporary-outlives-statement.buk",
+      "tests/corpus/fail/box-element-access/two-sources-left-live.buk",
+      "tests/corpus/fail/box-element-access/two-sources-right-live.buk",
+      "tests/corpus/run/box-element-access/array-temporary-get.buk",
+      "tests/corpus/run/box-element-access/field-array-get.buk",
+      "tests/corpus/run/box-element-access/identity-payload.buk",
+      "tests/corpus/run/box-element-access/last-use-reuse.buk",
+      "tests/corpus/run/box-element-access/local-get.buk",
+      "tests/corpus/run/box-element-access/mustdrop-element-get.buk",
+      "tests/corpus/run/box-element-access/mustdrop-use-get.buk",
+      "tests/corpus/run/box-element-access/temporary-call-get.buk",
+      "tests/corpus/run/box-element-access/two-sources.buk",
+      "tests/corpus/run/box-element-access/writable-local-control.buk"
+    ],
+    "reviewTier": "C",
+    "patchIdentity": "ed76c945137c0726784cc87adee0ad1c5d8dde71f2cbadc00515283eafd6e85a"
+  },
+  "compiler": {
+    "base": {
+      "engine": "in-process",
+      "compiler": "F:\\Buk-worktrees\\borrow-box-element-access-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+      "compilerSha256": "b227c1681f8a4b9da7a0133faf6fb1b74d753f5661367a200dfe23d2829d1b03",
+      "assemblies": [
+        "Buk.Backend.Llvm.dll f1427cf8693143a866e390d9ab88b310b34dc21bd9816dfbb413118f2cf6cd3b",
+        "Buk.Base.dll 3d67ed1b6dab4cef045a1d7aecf99f52faae9ebc21d6c714c8d8c3ce238239b5",
+        "Buk.Codegen.dll bafd9b5b64c8e341d79ea094df1b20923c98bcc486d6dbd6e5c6a1dcf2ab8370",
+        "bukc.dll 2a35c366ac038e8f69ccff692baaee251497b73b4fb61f544da7feb8af01538a",
+        "Buk.Mir.dll d049a2fe7b8ebc64a95219f86110ef39e02113d79a7e2eb8676cf5a9e0ab58a5",
+        "Buk.Project.dll 283ba905ce31e027e07489ca6c4a0d4c46aa67ca1e5d8b0aaa9b9532eb04a36e",
+        "Buk.Semantics.dll 410ac03e88480dd4f1dc0c9e5410746fddfb88967b541f7ba77b9058a2b48166",
+        "Buk.SourceSyntax.dll a169336b76a6b52fbe1dfa87bcc14964c996b4d2c24267328dcbebc8bdf7f16b"
+      ],
+      "commit": "01708438570c44188594bab95bc748b27fd626f0",
+      "sourceChanges": false
+    },
+    "candidate": {
+      "engine": "in-process",
+      "compiler": "F:\\Buk-worktrees\\borrow-box-element-access-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+      "compilerSha256": "f2c6f3b7e7d39999447de82c2ab087ca022697b719e7acd1583733182215a6ad",
+      "assemblies": [
+        "Buk.Backend.Llvm.dll f1427cf8693143a866e390d9ab88b310b34dc21bd9816dfbb413118f2cf6cd3b",
+        "Buk.Base.dll 3d67ed1b6dab4cef045a1d7aecf99f52faae9ebc21d6c714c8d8c3ce238239b5",
+        "Buk.Codegen.dll bafd9b5b64c8e341d79ea094df1b20923c98bcc486d6dbd6e5c6a1dcf2ab8370",
+        "bukc.dll 379de7e418dab2c13852a1b3a39f64cc7024a8e47872020b529581f76fe71549",
+        "Buk.Mir.dll 2a8760dd871e65fbd18578d53058972cb1c291787c54f078afbf518da45ea417",
+        "Buk.Project.dll 283ba905ce31e027e07489ca6c4a0d4c46aa67ca1e5d8b0aaa9b9532eb04a36e",
+        "Buk.Semantics.dll b643dbca945de173e3f13b03e5927afaebbc9e99b984fc743636f34bdefab86c",
+        "Buk.SourceSyntax.dll a169336b76a6b52fbe1dfa87bcc14964c996b4d2c24267328dcbebc8bdf7f16b"
+      ],
+      "commit": "01708438570c44188594bab95bc748b27fd626f0",
+      "sourceChanges": true
+    }
+  },
+  "documentationCarryOver": "Assessment/review/slice/ledger documentation only follows execution; compiler and test blobs must remain identical.",
+  "baselineComposition": {
+    "originalRun": 3122,
+    "latestExactSupplement": 25,
+    "replacedRecords": 13,
+    "addedIDs": 12,
+    "combinedRecords": 3134,
+    "isAnotherFullRun": false
+  },
+  "checks": {
+    "focusedMatrix": 25,
+    "focusedTests": {
+      "executed": 248,
+      "passed": 248,
+      "skipped": 0,
+      "trx": ".buk/test-results/f2c0d29c74314d16961194ccfbf09676/k3nig_NULLPTRXDE_2026-10-05_23_38_35_net10.0.trx",
+      "sha256": "802504edf344a9f9d3a64f241c78f9ad571f628a7351aca16f34c52e28d6311d"
+    },
+    "combinedTests": {
+      "executed": 6295,
+      "passed": 6295,
+      "skipped": 0,
+      "trx": ".buk/test-results/72e0902d604843b18189de49aeb32edc/k3nig_NULLPTRXDE_2026-10-05_23_41_38_net10.0.trx",
+      "sha256": "977357a9eed19354ccc7194ef2125ef6415888e56493cca1abaf29fd05a9bf4c"
+    },
+    "wholeStore": {
+      "cases": 2950,
+      "counts": {
+        "ok": 2851,
+        "wrong-code": 0,
+        "false-rejection": 0,
+        "wrong-diagnostic": 0,
+        "internal-error": 0,
+        "twin-mismatch": 0,
+        "unsupported": 56,
+        "no-verdict": 0,
+        "tool-error": 0,
+        "known-failure": 43,
+        "stale-known-failure": 0
+      }
+    },
+    "comparison": {
+      "sameIDs": 3134,
+      "identicalRecords": 3116,
+      "changedRecords": 18,
+      "newAcceptances": 8,
+      "diagnosticTransitions": 10,
+      "lostAcceptances": 0,
+      "newInternalOrToolOutcomes": 0,
+      "completedComparisonExit": 1
+    },
+    "nativeSupplement": {
+      "base": [
+        {
+          "id": ".buk/reviews/borrow-box-element-access-001/counter-input",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM039",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 14,
+                "column": 177
+              },
+              "message": "type has no function 'Get'",
+              "related": [],
+              "notes": []
+            }
+          ],
+          "explain": null
+        }
+      ],
+      "candidate": [
+        {
+          "id": ".buk/reviews/borrow-box-element-access-001/counter-input",
+          "outcome": "accepted",
+          "runExit": 42,
+          "failure": null,
+          "diagnostics": [],
+          "explain": null
+        }
+      ],
+      "isolation": "One native package per process; relative dependencies derive from planned copied-package path."
+    },
+    "structural": {
+      "format": "passed",
+      "architecture": "passed",
+      "architectureRejectionSelfTests": 46,
+      "currentLocks": 10,
+      "scalars": "passed"
+    },
+    "fullSuiteRun": false,
+    "generatedTriplesRun": false,
+    "S3ReceiptClaimed": false
+  },
+  "reviews": [
+    {
+      "reviewer": "GPT-6.1 Sol /root/review_semantics",
+      "surface": "semantics",
+      "report": "roadmap/assessments/borrow-box-element-access-001/review-semantics.md",
+      "sha256": "641a5e87a21e379410f49848025d0684f32f2eb317dfb9eabb908ff001c8ac83",
+      "verdict": "clear",
+      "confirmedRemaining": 0,
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy"
+      ]
+    },
+    {
+      "reviewer": "GPT-6.1 Sol /root/review_architecture",
+      "surface": "architecture",
+      "report": "roadmap/assessments/borrow-box-element-access-001/review-architecture.md",
+      "sha256": "c8d09effe79b72f1ecf987221747f263012e45dca356a670d962e28436b35077",
+      "verdict": "clear",
+      "confirmedRemaining": 0,
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy"
+      ]
+    },
+    {
+      "reviewer": "GPT-6.1 Sol /root/review_outcomes",
+      "surface": "outcomes",
+      "report": "roadmap/assessments/borrow-box-element-access-001/review-outcomes.md",
+      "sha256": "c18fcf7dbaac0cee3a6d17a62ca38d768d2534cb0af5595f7b385f1806b95275",
+      "verdict": "clear",
+      "confirmedRemaining": 0,
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy"
+      ]
+    }
+  ],
+  "standardsSha256": {
+    "development/fsharp-code-standards.md": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+    "development/buk-code-standards.md": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+    "development/buk-stdlib-code-standards.md": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+    "development/greenfield-rules.md": "6599f3026ee326e7936ac809f80a6725ea1fcbd11c583e972820eb623e25129d",
+    "development/review-language-policy.md": "6140b55c8c692cf5d712d269668fbf6361a14cfc45eb32c1a5ef232a75e85953",
+    "language/arrays.md": "23b3c78f895f73e1e3a68d28d1741a44fbebeb9521f1cdfd42176912831cda0b",
+    "language/borrowing.md": "8655a608612ae5ec67de4fecf317eb2bb5e89870be0b45359e3fa25e1fbf53c8",
+    "language/ownership.md": "78845b308f73507e35a6fffa19051d85a13ae142b2eb42c8addb898ae46d5b4f",
+    "std/memory-storage.md": "12b88614c037c6966d72d1bd5a9035d9d222274a7c012571a968460b35caace0"
+  },
+  "productionSha256": {
+    "src/Buk.Mir/BorrowIssue.fs": "0ffcde64bc541ee61ce03f179c2978abaef82cd90e028b3651e59b64605e9d8f",
+    "src/Buk.Mir/MirLowering.fs": "7ada883ba83740f1ec92eb841f98c969934ecb437d4aa9a67b83c3eef350fc70",
+    "src/Buk.Semantics/Binding/BodyBinding.fs": "876f4855e1545c60444d9b6d1c9fcdfa4b534fb09b66f5db23aa35d0e9f42b2a",
+    "src/Buk.Semantics/Binding/StorageBinding.fs": "4b6596240ee11bcc419ebce31dac1820adee3759c10feea1820445484f6c9a29",
+    "src/Buk.Semantics/Hir/HirExpressionVerification.fs": "c2c3e0fdd4e357976ed70190574e3211d6a064455cb4620274d50f8b011c038d"
+  },
+  "artifacts": [
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/base-snapshot/snapshot.json",
+      "sha256": "c4aee0c55a48f363440b771c023d55eead21951a5e9ac01edd5042453935b50b"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/base-reviewed-inputs/snapshot.json",
+      "sha256": "0cb2bbd02d2f8d156747b32ddf1b819875dfd76415bdfd573ba4ce539d87678b"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/baseline-combined/snapshot.json",
+      "sha256": "05da290bc68310a1ddca488196ec9423bcbf181fda3b55f2aeeb475a0035ff23"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/candidate-snapshot/snapshot.json",
+      "sha256": "37a412e8316609ac0fe0118535f38e7309783814f63f9ce81c15bd4adf4388b0"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/changed-records.json",
+      "sha256": "19dd2cde40f74ad62366deec1def1ed82679cb4f77f0b92d3fc1395314a03362"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/comparison-complete.txt",
+      "sha256": "3bba3e669d5107c33eadfb7e75739f5805e66828331bd3cd46eb81bb89275b0b"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/store/results.json",
+      "sha256": "e90aff7ebeba6cf68f684b712458e4b7091da5efa2c92a22bd6638c862a12ad9"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/focused-corrected/results.json",
+      "sha256": "b6246e06b1c4406cc70256bae420f8325aa27850101f68a534049a01eb77215c"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/focused-corrected-tests.json",
+      "sha256": "c56f4c5e06e6d06f794bbc0894d9ceb6ca6f077fbd3734310a300f060a274a0b"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/final-reviewed-tests.json",
+      "sha256": "bd17b60516d15c5a1be2d0820086b7330131dd5bd752288a1612b7c88119766f"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/base-counter-executed/snapshot.json",
+      "sha256": "55aa02a6ee3bd3d9d0739719b53b96d6be2e5290b87410afec881150fcdd9c7c"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/candidate-counter-executed/snapshot.json",
+      "sha256": "0c48e19218b250f7d810639aa52a3ba61c70921e3c146526bbfad12d6408a012"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/architecture.json",
+      "sha256": "a562a88e922485f55e70840b404211f0f7e730fd846754b2dafc957de239ee03"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/execution-identity.json",
+      "sha256": "1f8fc1b96d2e9fd8a50bf2a1dbada46a4e5a18ca4407e2b88565be97f9d43953"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/counter-input/src/main.buk",
+      "sha256": "8e49ff754b30db8fb2722c63c67e9d8aae04254ab6c476629dca9611eebf89dd"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/counter-input/buk.toml",
+      "sha256": "92bcd4ca58569097a4cdf9ca6e7e8757619126f1f402846481c58dcaddd4dd4b"
+    },
+    {
+      "path": ".buk/reviews/borrow-box-element-access-001/counter-input/vendor/runtime.obj",
+      "sha256": "5da6d21d5aab971d7d2db1cc7efc5ffa2be77635f3a03553f5a41b3f4ff4a628"
+    }
+  ],
+  "failedAndHistoricalAttempts": [
+    {
+      "path": "base-snapshot, base-corrected-inputs, base-final-inputs",
+      "status": "Retained early inputs; exact latest 25-input supplement controls comparison."
+    },
+    {
+      "path": "focused-copy, focused-boundaries, focused-reviewed, focused-final, reviewer-probe, reviewer-projections",
+      "status": "Retained failed source/diagnostic/temporary-boundary attempts; owning repairs and exact expectations qualify only in focused-corrected."
+    },
+    {
+      "path": "final-tests.json",
+      "status": "6,075 tests passed on the pre-correction compiler; historical only, superseded by the actual 6,295 passing tests in final-reviewed-tests.json."
+    },
+    {
+      "path": "base-counter, candidate-counter",
+      "status": "PRJ011 absolute-path setup failure; not runtime evidence."
+    },
+    {
+      "path": "base-counter-corrected, candidate-counter-corrected",
+      "status": "PRJ010 copied-package-relative setup failure; not runtime evidence."
+    },
+    {
+      "path": "comparison.txt",
+      "status": "Directory arguments failed; same snapshots reused successfully through explicit files in comparison-complete.txt."
+    }
+  ],
+  "retainedLegacyOutcomes": [
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/ce01-expr-closure-moves-change-capture.buk",
+      "owner": "BORROW-DIAGNOSTICS-001",
+      "unchanged": true,
+      "record": {
+        "id": "roadmap/assessments/borrow-backlog-2026-09-probes/ce01-expr-closure-moves-change-capture.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification\n  \"HIR027 borrowed non-Copy parameter requires restoration before return\"",
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i01-take-capture-look-param.buk",
+      "owner": "BORROW-DIAGNOSTICS-001",
+      "unchanged": true,
+      "record": {
+        "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i01-take-capture-look-param.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification\n  \"HIR027 borrowed non-Copy parameter cannot transfer ownership body=Some(F) local=LocalId 1\"",
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i18-llvm-ownedarray-stringview-nostd.buk",
+      "owner": "BORROW-QUALIFICATION-001",
+      "unchanged": true,
+      "record": {
+        "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i18-llvm-ownedarray-stringview-nostd.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: CMP001 System.Collections.Generic.KeyNotFoundException: The given key was not present in the dictionary.\r\n   at Microsoft.FSharp.Collections.MapTreeModule.throwKeyNotFound[a]() in D:\\a\\_work\\1\\s\\src\\fsharp\\src\\FSharp.Core\\map.fs:line 181\r\n   at Microsoft.FSharp.Collections.MapTreeMod...",
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/relation-completion/mixed-opaque-valid.buk",
+      "owner": "BORROW-QUALIFICATION-001",
+      "unchanged": true,
+      "record": {
+        "id": "tests/borrow-matrix/relation-completion/mixed-opaque-valid.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 5: internal: MIR062 relation contract of function#192 was not produced",
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/relation-completion/mixed-opaque-write.buk",
+      "owner": "BORROW-QUALIFICATION-001",
+      "unchanged": true,
+      "record": {
+        "id": "tests/borrow-matrix/relation-completion/mixed-opaque-write.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 5: internal: MIR062 relation contract of function#192 was not produced",
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/t1/closure-in-both-packages",
+      "owner": "CALLABLE-THUNK-LINK-001",
+      "unchanged": true,
+      "record": {
+        "id": "tests/borrow-matrix/t1/closure-in-both-packages",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: LNK006 linker failed (1): lld-link: error: duplicate symbol: buk_callable_1\r\n>>> defined at <case>\\out\\probe.obj\r\n>>> defined at <case>\\out\\Probe.Lib.obj\r\n",
+        "diagnostics": [],
+        "explain": null
+      }
+    }
+  ],
+  "changedRecords": [
+    {
+      "id": "tests/borrow-matrix/box-element-access/array-temporary-get.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/array-temporary-get.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 51
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/array-temporary-get.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "disposition": "new-acceptance",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/array-temporary-outlives.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/array-temporary-outlives.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 54
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/array-temporary-outlives.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 5
+            },
+            "message": "the borrowed place goes out of scope here while 'payload', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 5
+                },
+                "label": "the borrowed place is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 61
+                },
+                "label": "'payload' is used later here"
+              }
+            ],
+            "notes": [
+              "'payload' holds a shared borrow of the borrowed place; end that use of 'payload' before the borrowed place goes out of scope"
+            ]
+          }
+        ],
+        "explain": null
+      },
+      "disposition": "contract-diagnostic-transition",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/backing-drop-live.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/backing-drop-live.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 39
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/backing-drop-live.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 15,
+              "column": 5
+            },
+            "message": "'a' is moved here while 'payload', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 14,
+                  "column": 5
+                },
+                "label": "'a' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 16,
+                  "column": 5
+                },
+                "label": "'payload' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 10,
+                  "column": 5
+                },
+                "label": "'a' is declared here"
+              }
+            ],
+            "notes": [
+              "'payload' holds a shared borrow of 'a'; end that use of 'payload' before 'a' is moved"
+            ]
+          }
+        ],
+        "explain": null
+      },
+      "disposition": "contract-diagnostic-transition",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/backing-write-live.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/backing-write-live.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 39
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/backing-write-live.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 15,
+              "column": 5
+            },
+            "message": "'a' is changed here while 'payload', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 14,
+                  "column": 5
+                },
+                "label": "'a' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 16,
+                  "column": 5
+                },
+                "label": "'payload' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 10,
+                  "column": 5
+                },
+                "label": "'a' is declared here"
+              }
+            ],
+            "notes": [
+              "'payload' holds a shared borrow of 'a'; end that use of 'payload' before 'a' is changed"
+            ]
+          }
+        ],
+        "explain": null
+      },
+      "disposition": "contract-diagnostic-transition",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/field-array-get.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/field-array-get.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 76
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/field-array-get.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "disposition": "new-acceptance",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/identity-payload.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/identity-payload.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 27
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/identity-payload.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "disposition": "new-acceptance",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/immutable-holder-no-write.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/immutable-holder-no-write.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 35
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/immutable-holder-no-write.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 5
+            },
+            "message": "field assignment cannot cross a shared View",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "disposition": "contract-diagnostic-transition",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/last-use-reuse.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/last-use-reuse.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 31
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/last-use-reuse.buk",
+        "outcome": "accepted",
+        "runExit": 49,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "disposition": "new-acceptance",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/mustdrop-array-temporary-get.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/mustdrop-array-temporary-get.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 70
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/mustdrop-array-temporary-get.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM166",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 55
+            },
+            "message": "MustDrop temporary must be bound with use or transferred before it is observed",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "disposition": "contract-diagnostic-transition",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/mustdrop-element-get.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/mustdrop-element-get.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 5,
+              "column": 57
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/mustdrop-element-get.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "disposition": "new-acceptance",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/mustdrop-temporary-get.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/mustdrop-temporary-get.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM105",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 62
+            },
+            "message": "type has no constrained interface method 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/mustdrop-temporary-get.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM166",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 55
+            },
+            "message": "MustDrop temporary must be bound with use or transferred before it is observed",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "disposition": "contract-diagnostic-transition",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/owner-drop-live.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/owner-drop-live.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 39
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/owner-drop-live.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 15,
+              "column": 5
+            },
+            "message": "'result' is moved here while 'payload', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 14,
+                  "column": 5
+                },
+                "label": "'result' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 16,
+                  "column": 5
+                },
+                "label": "'payload' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 13,
+                  "column": 5
+                },
+                "label": "'result' is declared here"
+              }
+            ],
+            "notes": [
+              "'payload' holds a shared borrow of 'result'; end that use of 'payload' before 'result' is moved"
+            ]
+          }
+        ],
+        "explain": null
+      },
+      "disposition": "contract-diagnostic-transition",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/temporary-call-get.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/temporary-call-get.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM105",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 43
+            },
+            "message": "type has no constrained interface method 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/temporary-call-get.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "disposition": "new-acceptance",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/temporary-outlives-statement.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/temporary-outlives-statement.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM105",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 46
+            },
+            "message": "type has no constrained interface method 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/temporary-outlives-statement.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM354",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 5
+            },
+            "message": "a borrowed result in 'Main' outlives its computed argument",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 53
+                },
+                "label": "the borrowed result is used here, after the statement"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 5
+                },
+                "label": "the computed argument is reclaimed here, at the end of its statement"
+              }
+            ],
+            "notes": [
+              "bind the argument to a local first, then borrow from that local"
+            ]
+          }
+        ],
+        "explain": null
+      },
+      "disposition": "contract-diagnostic-transition",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/two-sources-left-live.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/two-sources-left-live.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 60
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 86
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/two-sources-left-live.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 5
+            },
+            "message": "'a' is changed here while 'result', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 12,
+                  "column": 5
+                },
+                "label": "'a' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 14,
+                  "column": 15
+                },
+                "label": "'result' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 5
+                },
+                "label": "'a' is declared here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 7,
+                  "column": 22
+                },
+                "label": "'storage' holds the storage 'result' borrows"
+              }
+            ],
+            "notes": [
+              "'result' holds a shared borrow of 'a'; end that use of 'result' before 'a' is changed"
+            ]
+          }
+        ],
+        "explain": null
+      },
+      "disposition": "contract-diagnostic-transition",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/two-sources-right-live.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/two-sources-right-live.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 60
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 86
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/two-sources-right-live.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 5
+            },
+            "message": "'b' is changed here while 'result', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 12,
+                  "column": 5
+                },
+                "label": "'b' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 14,
+                  "column": 15
+                },
+                "label": "'result' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 28
+                },
+                "label": "'b' is declared here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 7,
+                  "column": 22
+                },
+                "label": "'storage' holds the storage 'result' borrows"
+              }
+            ],
+            "notes": [
+              "'result' holds a shared borrow of 'b'; end that use of 'result' before 'b' is changed"
+            ]
+          }
+        ],
+        "explain": null
+      },
+      "disposition": "contract-diagnostic-transition",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/box-element-access/two-sources.buk",
+      "before": {
+        "id": "tests/borrow-matrix/box-element-access/two-sources.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 60
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 86
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/box-element-access/two-sources.buk",
+        "outcome": "accepted",
+        "runExit": 49,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "disposition": "new-acceptance",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    },
+    {
+      "id": "tests/borrow-matrix/relation-completion/fixed-box-element-get.buk",
+      "before": {
+        "id": "tests/borrow-matrix/relation-completion/fixed-box-element-get.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 40
+            },
+            "message": "type has no function 'Get'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/relation-completion/fixed-box-element-get.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "disposition": "new-acceptance",
+      "justificationOwner": "review-semantics.md: complete per-input disposition"
+    }
+  ]
+}

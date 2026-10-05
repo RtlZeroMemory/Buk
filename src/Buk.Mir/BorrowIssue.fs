@@ -1202,10 +1202,12 @@ module internal BorrowIssue =
         let origins = context.Origins
         let recovery = context.Recovery
         let typeDefinitions = origins.Boundary.Calls.Definitions
-        let place = place typeDefinitions
         let appendProjections = appendProjections typeDefinitions
         let compilerKnownLoan = compilerKnownLoan typeDefinitions
         let affineValue = affineValueFor origins.Blocks origins.Affine
+        // An observed receiver can be a checked element, including through a field.
+        // Resolve that physical place with the same authenticated facts as a call.
+        let place = argumentPlace typeDefinitions origins.Blocks origins.Affine
         let state = context.State
         let issues = state.Issues
         let sharedLoanBackings = state.SharedLoanBackings

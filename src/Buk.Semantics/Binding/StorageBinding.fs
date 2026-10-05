@@ -677,11 +677,13 @@ module internal StorageBinding =
           Type = resultType
           Origin = range }
 
-    // General receivers admit a smaller unary surface than local variables.
+    // General receivers reuse Box.Get's non-consuming local contract. Other
+    // members retain their smaller unary surface than local variables.
     // Their driver requests result types before arity and unsafe checks. Span.Iter
     // and collection IsEmpty retain their distinct identity/construction paths.
     let tryGeneralUnary builtins tree range mutableReceiver (definition: SemanticTypeDefinition option) name =
         match definition |> Option.map _.Kind, name with
+        | Some(BoxType _), "Get"
         | Some(SpanType _), ("Count" | "AsPointer")
         | Some(MutableSpanType _), ("Count" | "AsSpan" | "Iter" | "AsPointer")
         | Some(ListType _), ("Count" | "Capacity" | "AsSpan" | "Iter" | "AsMutableSpan" | "Mut")

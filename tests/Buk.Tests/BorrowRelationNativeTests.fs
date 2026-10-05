@@ -20,6 +20,76 @@ open Xunit
 
 [<Trait("Slice", "borrow")>]
 type BorrowRelationNativeTests() =
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``artifact-only array Box identity reads payload and rejects a live backing write``() =
+        let consumer =
+            """module Main;
+import Boxes.Api.{Id}; import Std.Kernel.{Option}; import Std.Memory.{BoundsError};
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(in storage: Allocator): i32 {
+    var a: [u8; 2] = [42, 7];
+    let box = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let items: [Box[Span[u8]]; 1] = [take box];
+    let result = Id(take items);
+    let payload: Span[u8] = result[0].Get();
+    return i32.From(Read(payload));
+}"""
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "boxes")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+        File.WriteAllText(librarySource, "module Boxes.Api; export func Id[T](take value: T): T { return value; }")
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"boxes\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "boxes = { path = \"boxes\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "Buk.Std.Memory" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        Directory.Delete(Path.Combine(library, "src"), true)
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(Directory.Exists(Path.Combine(library, "src")))
+
+        let compile source =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(source: string))
+                [ StableKey.create "boxes" |> Helpers.get, Path.Combine(output, "boxes.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true
+                  StableKey.create "Buk.Std.Memory" |> Helpers.get, Path.Combine(output, "Buk.Std.Memory.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let illegal =
+            consumer.Replace("    return i32.From(Read(payload));", "    a[0] = 9; return i32.From(Read(payload));")
+
+        match compile illegal with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        | Error failure -> failwithf "unexpected artifact-only Box failure: %A" failure
+        | Ok _ -> failwith "artifact-only Box payload lost its backing lifetime"
+
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``MutableSpan SplitAtMut creates checked disjoint mutable halves``() =
         let source =
