@@ -528,7 +528,11 @@ module internal NativeBuild =
     let package manifestPath archivePath =
         packageWithOptimization "baseline" manifestPath archivePath
 
-    let measureNativeWithOptimization (profile: string) manifestPath outputDirectory jsonPath =
+    // Reports observe the same native build owner. Ordinary builds neither render
+    // diagnostic text nor execute the program; the harness runs its oracle later.
+    let private reportBuild (profile: string) ordinary locked manifestPath outputDirectory jsonPath =
+        let operationId = Guid.NewGuid().ToString("N")
+        let startedUtc = DateTimeOffset.UtcNow.ToString("O")
         let mutable profileName = "invalid"
         let proc = Process.GetCurrentProcess()
         proc.Refresh()
@@ -548,6 +552,13 @@ module internal NativeBuild =
                     manifestPath
                     selected
                     true)
+            |> Result.bind (fun ((session, _) as resolved) ->
+                if locked then
+                    Loader.verifyLock session.Snapshot
+                    |> Result.map (fun _ -> resolved)
+                    |> Result.mapError (List.map (projectDiagnostic Project) >> UserDiagnostics)
+                else
+                    Ok resolved)
 
         let loadMilliseconds = load.Elapsed.TotalMilliseconds
         let mutable observedObjectBytes = 0L
@@ -574,7 +585,10 @@ module internal NativeBuild =
             writeMeasureSample
                 jsonPath
                 { SchemaVersion = "buk.measure.v1"
-                  Mode = "native"
+                  OperationId = operationId
+                  StartedUtc = startedUtc
+                  CompletedUtc = DateTimeOffset.UtcNow.ToString("O")
+                  Mode = if ordinary then "build" else "native"
                   Manifest = Path.GetFullPath manifestPath
                   Profile = profileName
                   CodegenIdentity = codegenIdentity
@@ -587,7 +601,11 @@ module internal NativeBuild =
                   MeasuredAssemblyBytes = 0L
                   WarmupCount = 0
                   RepetitionCount = 1
-                  NoisePolicy = "single cold compiler invocation followed by one fresh runtime execution"
+                  NoisePolicy =
+                    if ordinary then
+                        "ordinary build with opt-in counters; process launch/publication timed by harness; runtime oracle outside timer"
+                    else
+                        "single cold compiler invocation followed by one fresh runtime execution"
                   HardwareIdentity = hardwareIdentity ()
                   Outcome = outcome
                   Failure = failure
@@ -598,6 +616,9 @@ module internal NativeBuild =
                   RuntimeProcessCpuMilliseconds = observedRuntimeProcessCpuMilliseconds
                   PeakWorkingSetBytes = proc.PeakWorkingSet64
                   GcAllocatedBytes = GC.GetTotalAllocatedBytes true - allocatedStarted
+                  EstimatedManagedLiveBytes = GC.GetTotalMemory false
+                  WorkingSetBytes = proc.WorkingSet64
+                  PrivateMemoryBytes = proc.PrivateMemorySize64
                   GcAllocatedBytesLimitation = "Managed allocations only; LLVM and linker native memory are excluded."
                   MeasurementEnabled = true
                   Phases = phases
@@ -610,8 +631,15 @@ module internal NativeBuild =
             write "error" (compilerFailureText failure) "" None
             Error failure
         | Ok resolved ->
-            // A measurement never writes the lock: measured manifests are often tracked fixtures.
-            match buildWithSessionMeasured LibraryCompilationMemo.shared (Ok resolved) false outputDirectory true with
+            // Diagnostic measurements preserve tracked locks; ordinary reports follow build lock policy.
+            match
+                buildWithSessionMeasured
+                    LibraryCompilationMemo.shared
+                    (Ok resolved)
+                    (ordinary && not locked)
+                    outputDirectory
+                    true
+            with
             | Ok(artifact, queries) ->
                 let evidenceDirectory = Path.GetDirectoryName(Path.GetFullPath jsonPath)
 
@@ -619,31 +647,40 @@ module internal NativeBuild =
                     Path.Combine(evidenceDirectory, Path.GetFileNameWithoutExtension jsonPath)
 
                 Directory.CreateDirectory evidenceDirectory |> ignore
-                File.WriteAllText(evidenceStem + ".raw.ll", artifact.RawLlvmText)
-                File.WriteAllText(evidenceStem + ".optimized.ll", artifact.LlvmText)
                 observedObjectBytes <- FileInfo(artifact.ObjectPath).Length
                 observedExecutableBytes <- FileInfo(artifact.ExecutablePath).Length
-                observedRawLlvmChars <- artifact.RawLlvmText.Length
-                observedLlvmChars <- artifact.LlvmText.Length
 
-                let start =
-                    ProcessStartInfo(
-                        artifact.ExecutablePath,
-                        WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath manifestPath)
-                    )
+                if not ordinary then
+                    File.WriteAllText(evidenceStem + ".raw.ll", artifact.RawLlvmText)
+                    File.WriteAllText(evidenceStem + ".optimized.ll", artifact.LlvmText)
+                    observedRawLlvmChars <- artifact.RawLlvmText.Length
+                    observedLlvmChars <- artifact.LlvmText.Length
 
-                let runtimeWall = Stopwatch.StartNew()
-                let child = ChildProcess.run start
-                runtimeWall.Stop()
-                observedExitCode <- Some child.ExitCode
-                observedRuntimeWallMilliseconds <- Some runtimeWall.Elapsed.TotalMilliseconds
-                observedRuntimeProcessCpuMilliseconds <- child.ProcessorTime |> Option.map _.TotalMilliseconds
-                correctnessIdentity <- $"exit:{child.ExitCode}"
+                    let start =
+                        ProcessStartInfo(
+                            artifact.ExecutablePath,
+                            WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath manifestPath)
+                        )
+
+                    let runtimeWall = Stopwatch.StartNew()
+                    let child = ChildProcess.run start
+                    runtimeWall.Stop()
+                    observedExitCode <- Some child.ExitCode
+                    observedRuntimeWallMilliseconds <- Some runtimeWall.Elapsed.TotalMilliseconds
+                    observedRuntimeProcessCpuMilliseconds <- child.ProcessorTime |> Option.map _.TotalMilliseconds
+                    correctnessIdentity <- $"exit:{child.ExitCode}"
+
                 write "ok" "" artifact.CodegenIdentity (Some queries)
                 Ok artifact.ExecutablePath
             | Error failure ->
                 write "error" (compilerFailureText failure) "" None
                 Error failure
+
+    let buildReported profile locked manifestPath outputDirectory jsonPath =
+        reportBuild profile true locked manifestPath outputDirectory jsonPath
+
+    let measureNativeWithOptimization profile manifestPath outputDirectory jsonPath =
+        reportBuild profile false false manifestPath outputDirectory jsonPath
 
     let measureNative manifestPath outputDirectory jsonPath =
         measureNativeWithOptimization "baseline" manifestPath outputDirectory jsonPath

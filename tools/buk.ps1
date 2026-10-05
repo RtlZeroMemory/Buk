@@ -40,6 +40,7 @@ param(
     [switch] $SkipRust,         # scale
     [switch] $SkipBsum,         # scale
     [switch] $SessionEdits,     # scale: supplemental edited retained-session comparison
+    [switch] $OrdinaryBuilds,   # scale: time the actual build command, without LLVM dumps/runtime
     [switch] $Trace,            # measure/scale: diagnostic profiles only, never speed ratios
     [string] $BaselineCompiler, # scale: historical compiler, interleaved with the verified candidate
     [ValidateSet('scale', 'bsum', 'rift', 'weave')] [string[]] $Workloads = @('scale', 'bsum'),
@@ -1057,7 +1058,7 @@ function Invoke-Scale {
     $identity = Get-CandidateIdentity
     $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
     $directory = if ($Output) { [IO.Path]::GetFullPath($Output, $script:RepositoryRoot) } else { Join-Path $script:RepositoryRoot ('.buk/scale/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')) }
-    $parameters = @{ Bukc = (Get-BukCompilerPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits }
+    $parameters = @{ Bukc = (Get-BukCompilerPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits; OrdinaryBuilds = $OrdinaryBuilds }
     if ($BaselineCompiler) { $parameters.BaselineCompiler = [IO.Path]::GetFullPath($BaselineCompiler, $script:RepositoryRoot) }
     if ($Sizes) { $parameters.Sizes = $Sizes }
     & (Join-Path $PSScriptRoot 'compile-scale.ps1') @parameters

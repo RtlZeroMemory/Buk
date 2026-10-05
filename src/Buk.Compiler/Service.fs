@@ -44,6 +44,7 @@ module Service =
     let cleanLibraryCache = LibraryArtifactStore.cleanConfigured
     let build = NativeBuild.build
     let buildWithOptimization = NativeBuild.buildWithOptimization
+    let buildReported = NativeBuild.buildReported
     let resolvePackages = NativeBuild.resolvePackages
     let resolvePackagesWithOptimization = NativeBuild.resolvePackagesWithOptimization
     let verifyLock = NativeBuild.verifyLock

@@ -55,6 +55,7 @@ module CommandLine =
         | Out
         | Profile
         | BuildOut
+        | Report
         | Module
         | Link
         | Target
@@ -74,6 +75,7 @@ module CommandLine =
         | Flag.Out -> "--out"
         | Flag.Profile -> "--profile"
         | Flag.BuildOut -> "--build-out"
+        | Flag.Report -> "--report"
         | Flag.Module -> "--module"
         | Flag.Link -> "--link"
         | Flag.Target -> "--target"
@@ -121,6 +123,7 @@ module CommandLine =
         | Flag.Out
         | Flag.Profile
         | Flag.BuildOut
+        | Flag.Report
         | Flag.Module
         | Flag.Link
         | Flag.Target
@@ -154,7 +157,7 @@ module CommandLine =
           Switches = switches }
 
     let commands =
-        [ command [ "build" ] 1 (Some 1) [ "--out"; "--profile" ] [ "--out" ] [ "--locked" ]
+        [ command [ "build" ] 1 (Some 1) [ "--out"; "--profile"; "--report" ] [ "--out" ] [ "--locked" ]
           command [ "measure"; "native" ] 1 (Some 1) [ "--out"; "--profile"; "--build-out" ] [ "--out" ] []
           command
               [ "measure"; "session" ]
@@ -187,7 +190,7 @@ module CommandLine =
         String.concat
             "\n"
             [ "usage:"
-              $"  bukc build [--locked] <buk.toml> --out <directory> [--profile {profiles}]"
+              $"  bukc build [--locked] <buk.toml> --out <directory> [--profile {profiles}] [--report <sample.json>]"
               $"  bukc measure native <buk.toml> --out <sample.json> [--profile {profiles}] [--build-out <directory>]"
               "  bukc measure session <buk.toml> --out <sample.json> [--requests [--edit-member <member> --edit-source <replacement>]]"
               $"  bukc resolve [--locked] <buk.toml> [--profile {profiles}]"

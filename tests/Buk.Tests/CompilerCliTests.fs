@@ -117,6 +117,7 @@ type CompilerCliTests() =
     [<InlineData("build|--locked|--profile|o3|m|--out|o", "build [m] --out=o --profile=o3 --locked")>]
     [<InlineData("--out|o|build|m", "build [m] --out=o")>]
     [<InlineData("measure|native|m|--out|s", "measure native [m] --out=s")>]
+    [<InlineData("build|m|--out|b|--report|s", "build [m] --out=b --report=s")>]
     [<InlineData("measure|native|m|--out|s|--profile|size", "measure native [m] --out=s --profile=size")>]
     [<InlineData("measure|native|m|--profile|size|--out|s", "measure native [m] --out=s --profile=size")>]
     [<InlineData("measure|native|m|--out|s|--build-out|b", "measure native [m] --build-out=b --out=s")>]
@@ -494,6 +495,25 @@ type CompilerCliTests() =
         Assert.Contains("PRJ023", missingError)
         Assert.False(File.Exists lock)
 
+        let buildReport = Path.Combine(root, "build-report.json")
+
+        let buildArguments =
+            [ "build"
+              manifest
+              "--out"
+              Path.Combine(root, "out")
+              "--report"
+              buildReport ]
+
+        let missingBuild, _, missingBuildError =
+            runCompilerIn root (buildArguments @ [ "--locked" ])
+
+        Assert.Equal(1, missingBuild)
+        Assert.Contains("PRJ023", missingBuildError)
+        Assert.False(File.Exists lock)
+        use missingReport = JsonDocument.Parse(File.ReadAllText buildReport)
+        Assert.Equal("error", missingReport.RootElement.GetProperty("outcome").GetString())
+
         let resolved, _, _ = runCompilerIn root [ "resolve"; manifest ]
         Assert.Equal(0, resolved)
         Assert.True(File.Exists lock)
@@ -501,10 +521,23 @@ type CompilerCliTests() =
         Assert.Equal(0, current)
 
         let written = File.ReadAllBytes lock
+
+        let currentBuild, _, currentBuildError =
+            runCompilerIn root (buildArguments @ [ "--locked" ])
+
+        Assert.True((currentBuild = 0), currentBuildError)
+        Assert.Equal<byte[]>(written, File.ReadAllBytes lock)
         File.WriteAllText(librarySource, "module Numbers;\nexport func Answer(): i32 {\n    return 43;\n}\n")
         let stale, _, staleError = runCompilerIn root [ "resolve"; "--locked"; manifest ]
         Assert.Equal(1, stale)
         Assert.Contains("PRJ024", staleError)
+        Assert.Equal<byte[]>(written, File.ReadAllBytes lock)
+
+        let staleBuild, _, staleBuildError =
+            runCompilerIn root (buildArguments @ [ "--locked" ])
+
+        Assert.Equal(1, staleBuild)
+        Assert.Contains("PRJ024", staleBuildError)
         Assert.Equal<byte[]>(written, File.ReadAllBytes lock)
 
         // A measurement never writes the lock, even over a stale one.
@@ -512,6 +545,62 @@ type CompilerCliTests() =
         |> ignore
 
         Assert.Equal<byte[]>(written, File.ReadAllBytes lock)
+
+    [<Fact; Trait("Category", "NativeSpine")>]
+    member _.``ordinary report preserves source and profile failures and never launches the product``() =
+        let root = Helpers.tempPackage 42
+        let manifest = Path.Combine(root, "buk.toml")
+        let report = Path.Combine(root, "report.json")
+        let output = Path.Combine(root, "out")
+        let arguments = [ "build"; manifest; "--out"; output; "--report"; report ]
+
+        let profile, _, profileError =
+            runCompilerIn root (arguments @ [ "--profile"; "unknown-profile" ])
+
+        Assert.Equal(2, profile)
+        Assert.Contains("unsupported", profileError)
+        Assert.False(Directory.Exists output)
+
+        File.WriteAllText(
+            Path.Combine(root, "src", "main.buk"),
+            "module Main; export func Main(): i32 { return missing; }"
+        )
+
+        let invalid, _, invalidError = runCompilerIn root arguments
+        Assert.Equal(1, invalid)
+        Assert.Contains("SEM015", invalidError)
+        use invalidReport = JsonDocument.Parse(File.ReadAllText report)
+        Assert.Equal("error", invalidReport.RootElement.GetProperty("outcome").GetString())
+        Assert.False(Directory.Exists output)
+        // Launching this built product would never return. Bound the compiler
+        // process and kill its tree on failure, so the regression cannot hang tests.
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), "module Main; export func Main(): i32 { loop {} }")
+
+        let start =
+            ProcessStartInfo(
+                compiler (),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = root,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        arguments |> List.iter start.ArgumentList.Add
+        use child = Process.Start start
+        let stdout = child.StandardOutput.ReadToEndAsync()
+        let stderr = child.StandardError.ReadToEndAsync()
+        let completed = child.WaitForExit(30_000)
+
+        if not completed then
+            child.Kill(true)
+            child.WaitForExit()
+
+        Assert.True(completed, "ordinary build launched the nonterminating product")
+        Assert.True((child.ExitCode = 0), stdout.Result + stderr.Result)
+        Assert.True(File.Exists(Path.Combine(output, if OperatingSystem.IsWindows() then "test.exe" else "test")))
+        use completedReport = JsonDocument.Parse(File.ReadAllText report)
+        Assert.Equal(JsonValueKind.Null, completedReport.RootElement.GetProperty("executionExitCode").ValueKind)
 
     [<Theory; Trait("Category", "Query")>]
     [<InlineData(true)>]
@@ -775,12 +864,45 @@ type CompilerCliTests() =
         // An executable root is not projected, so the library-only span never appears.
         Assert.False(calls.ContainsKey "sf-projection")
 
+        let unreportedOut = Path.Combine(root, "unreported")
+
+        let plain, _, plainError =
+            runCompilerWith [ "BUK_CACHE_MAX_BYTES", "0" ] root [ "build"; manifest; "--out"; unreportedOut ]
+
+        Assert.True((plain = 0), plainError)
         let plainOut = Path.Combine(root, "plain")
+        let buildReport = Path.Combine(root, "build-report.json")
 
         let built, _, builtError =
-            runCompilerWith [ "BUK_CACHE_MAX_BYTES", "0" ] root [ "build"; manifest; "--out"; plainOut ]
+            runCompilerWith
+                [ "BUK_CACHE_MAX_BYTES", "0" ]
+                root
+                [ "build"; manifest; "--out"; plainOut; "--report"; buildReport ]
 
         Assert.True((built = 0), builtError)
+        use reported = JsonDocument.Parse(File.ReadAllText buildReport)
+        let report = reported.RootElement
+        Assert.Equal("build", report.GetProperty("mode").GetString())
+        Assert.Equal("ok", report.GetProperty("outcome").GetString())
+        Assert.Equal(JsonValueKind.Null, report.GetProperty("executionExitCode").ValueKind)
+        Assert.Equal(JsonValueKind.Null, report.GetProperty("runtimeWallMilliseconds").ValueKind)
+        Assert.Equal(0, report.GetProperty("measuredRawLlvmChars").GetInt32())
+        Assert.Equal(0, report.GetProperty("measuredLlvmChars").GetInt32())
+        Assert.False(File.Exists(Path.ChangeExtension(buildReport, ".raw.ll")))
+        Assert.False(File.Exists(Path.ChangeExtension(buildReport, ".optimized.ll")))
+        Assert.True(Guid.TryParse(report.GetProperty("operationId").GetString()) |> fst)
+
+        Assert.True(
+            DateTimeOffset.Parse(report.GetProperty("startedUtc").GetString())
+            <= DateTimeOffset.Parse(report.GetProperty("completedUtc").GetString())
+        )
+
+        for field in
+            [ "gcAllocatedBytes"
+              "estimatedManagedLiveBytes"
+              "workingSetBytes"
+              "privateMemoryBytes" ] do
+            Assert.True(report.GetProperty(field).GetInt64() > 0L, field)
 
         let objectName = if OperatingSystem.IsWindows() then "app.obj" else "app.o"
 
@@ -788,6 +910,12 @@ type CompilerCliTests() =
             File.ReadAllBytes(Path.Combine(measuredOut, objectName)),
             File.ReadAllBytes(Path.Combine(plainOut, objectName))
         )
+
+        for name in [ objectName; (if OperatingSystem.IsWindows() then "app.exe" else "app") ] do
+            Assert.Equal<byte[]>(
+                File.ReadAllBytes(Path.Combine(unreportedOut, name)),
+                File.ReadAllBytes(Path.Combine(plainOut, name))
+            )
 
     // COMPILE-SCALE-001: a library with a dependency is compiled through the same package
     // compile, so its phases are spans too, and only a library is projected (sf-projection).
@@ -1111,7 +1239,7 @@ type CompilerCliTests() =
     [<Fact; Trait("Category", "NativeSpine")>]
     member _.``every Flag spelling is parsed and every command-table flag is a Flag``() =
         let spellings = CommandLine.allFlags |> List.map CommandLine.spelling |> set
-        Assert.Equal(16, spellings.Count)
+        Assert.Equal(17, spellings.Count)
         Assert.Equal<Set<string>>(spellings, Set.union CommandLine.optionFlags CommandLine.switchFlags)
         Assert.Empty(Set.intersect CommandLine.optionFlags CommandLine.switchFlags)
 

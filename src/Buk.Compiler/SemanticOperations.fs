@@ -955,6 +955,7 @@ module internal SemanticOperations =
         let before = session.Queries.Statistics()
         let beforeCounters = session.Queries.Counters() |> Map.ofList
         let allocated = GC.GetAllocatedBytesForCurrentThread()
+        let startedUtc = DateTimeOffset.UtcNow.ToString("O")
         let started = Stopwatch.GetTimestamp()
         let outcome = action () |> Result.map ignore
         let milliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds
@@ -965,7 +966,19 @@ module internal SemanticOperations =
             |> List.map (fun (name, amount) ->
                 name, amount - (Map.tryFind name beforeCounters |> Option.defaultValue 0L))
 
-        record label milliseconds allocation before (session.Queries.Statistics()) counters outcome
+        let completedUtc = DateTimeOffset.UtcNow.ToString("O")
+
+        record
+            label
+            startedUtc
+            completedUtc
+            milliseconds
+            allocation
+            before
+            (session.Queries.Statistics())
+            counters
+            outcome
+
         outcome
 
     let private queryBaselineInSession (session: CompilerSession) afterCodegen record =
@@ -989,11 +1002,13 @@ module internal SemanticOperations =
         |> Result.bind (fun (session, _) ->
             let samples = ResizeArray<string * float * QueryRecord list * QueryStatistics>()
 
-            queryBaselineInSession session None (fun label milliseconds _ _ statistics _ _ ->
+            queryBaselineInSession session None (fun label _ _ milliseconds _ _ statistics _ _ ->
                 samples.Add(label, milliseconds, session.Queries.Records(), statistics))
             |> Result.map (fun () -> samples |> Seq.toList))
 
     let private measureSessionWithRequests requests edit manifestPath jsonPath =
+        let operationId = Guid.NewGuid().ToString("N")
+        let startedUtc = DateTimeOffset.UtcNow.ToString("O")
         let proc = Process.GetCurrentProcess()
         proc.Refresh()
         let cpuStarted = proc.TotalProcessorTime
@@ -1027,6 +1042,9 @@ module internal SemanticOperations =
             writeMeasureSample
                 jsonPath
                 { SchemaVersion = "buk.measure.v1"
+                  OperationId = operationId
+                  StartedUtc = startedUtc
+                  CompletedUtc = DateTimeOffset.UtcNow.ToString("O")
                   Mode = "session"
                   Manifest = Path.GetFullPath manifestPath
                   Profile = "baseline"
@@ -1055,6 +1073,9 @@ module internal SemanticOperations =
                   RuntimeProcessCpuMilliseconds = None
                   PeakWorkingSetBytes = proc.PeakWorkingSet64
                   GcAllocatedBytes = GC.GetTotalAllocatedBytes true - allocatedStarted
+                  EstimatedManagedLiveBytes = GC.GetTotalMemory false
+                  WorkingSetBytes = proc.WorkingSet64
+                  PrivateMemoryBytes = proc.PrivateMemorySize64
                   GcAllocatedBytesLimitation = "Managed allocations only; LLVM and linker native memory are excluded."
                   MeasurementEnabled = true
                   Phases = phases
@@ -1070,6 +1091,8 @@ module internal SemanticOperations =
             let record
                 (current: CompilerSession)
                 label
+                startedUtc
+                completedUtc
                 milliseconds
                 allocated
                 (before: QueryStatistics)
@@ -1082,13 +1105,21 @@ module internal SemanticOperations =
                     | Ok() -> "ok", ""
                     | Error failure -> "error", compilerFailureText failure
 
+                proc.Refresh()
+
                 operations.Add
                     { Label = label
+                      OperationId = operationId + ":" + string operations.Count
+                      StartedUtc = startedUtc
+                      CompletedUtc = completedUtc
                       SnapshotIdentity = ContentHash.value current.Snapshot.Identity
                       Outcome = outcome
                       Failure = failure
                       WallMilliseconds = milliseconds
                       CurrentThreadAllocatedBytes = allocated
+                      EstimatedManagedLiveBytes = GC.GetTotalMemory false
+                      WorkingSetBytes = proc.WorkingSet64
+                      PrivateMemoryBytes = proc.PrivateMemorySize64
                       RequestEvaluations = statistics.RequestEvaluations
                       Evaluations = statistics.Evaluations - before.Evaluations
                       ExecutedQueries = statistics.ExecutedQueries - before.ExecutedQueries

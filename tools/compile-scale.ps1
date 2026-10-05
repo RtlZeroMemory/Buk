@@ -37,6 +37,7 @@ param(
     [switch] $SkipRust,
     [switch] $SkipBsum,
     [switch] $SessionEdits,
+    [switch] $OrdinaryBuilds,
     [switch] $Trace,
     [switch] $SelfTest
 )
@@ -603,8 +604,22 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     $id = "$($Program.name)-$compilerLabel-$Scenario-r$Round"
     $evidenceDirectory = Join-Path $runDirectory 'measurements'
     $json = Join-Path $evidenceDirectory "$id.json"
-    $out = Join-Path $evidenceDirectory "$id-out"
-    $arguments = @('measure', 'native', (Join-Path $Program.directory 'buk.toml'), '--out', $json, '--build-out', $out)
+    # Ordinary scenarios share their destination, so unchanged means the actual
+    # executable is present. Diagnostic native measurements retain separate outputs.
+    $out = Join-Path $evidenceDirectory $(if ($OrdinaryBuilds) { "$($Program.name)-$compilerLabel-r$Round-out" } else { "$id-out" })
+    if ($OrdinaryBuilds -and $Scenario -ceq 'missing-output') {
+        # Manifest names may differ from the benchmark label. Delete only the
+        # observed executable inside this exact private output directory.
+        foreach ($executable in Get-ChildItem -LiteralPath $out -File | Where-Object { $_.Extension -ceq '.exe' -or -not $_.Extension }) {
+            if ([IO.Path]::GetDirectoryName($executable.FullName) -cne [IO.Path]::GetFullPath($out)) { throw 'missing-output escaped private output' }
+            Remove-Item -LiteralPath $executable.FullName
+        }
+    }
+    $arguments = if ($OrdinaryBuilds) {
+        @('build', (Join-Path $Program.directory 'buk.toml'), '--out', $out, '--report', $json)
+    } else {
+        @('measure', 'native', (Join-Path $Program.directory 'buk.toml'), '--out', $json, '--build-out', $out)
+    }
     $run = Invoke-Measurement $Program $Cache $Sample $arguments
     if ($run.exitCode -ne 0) { throw "bukc measure failed for $id`: $(($run.stdout + $run.stderr).Trim())" }
     $compiler = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json
@@ -627,7 +642,7 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     if ($compilerLabel -ceq 'candidate') {
         $exeHits = if ($phases.Contains('executable-store-hit')) { $phases['executable-store-hit'].calls } else { 0 }
         $exeMisses = if ($phases.Contains('executable-store-miss')) { $phases['executable-store-miss'].calls } else { 0 }
-        $unchanged = $Scenario -cin @('warm', 'unchanged')
+        $unchanged = $Scenario -cin @('warm', 'unchanged', 'missing-output')
         if (($unchanged -and ($exeHits -ne 1 -or $exeMisses -ne 0)) -or (-not $unchanged -and ($exeHits -ne 0 -or $exeMisses -ne 1))) { throw "$id has invalid executable cache counts: $exeHits hits, $exeMisses misses" }
     }
     if ($Scenario -ceq 'dependency-warm') {
@@ -651,11 +666,12 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     $bkiContents = [ordered]@{}
     $Sample.outputHashes = $outputHashes
     $Sample.bkiContents = $bkiContents
-    foreach ($path in @("$id.raw.ll", "$id.optimized.ll")) {
+    foreach ($path in $(if ($OrdinaryBuilds) { @() } else { @("$id.raw.ll", "$id.optimized.ll") })) {
         $file = Get-Item -LiteralPath (Join-Path $evidenceDirectory $path)
         if ($file.Length -le 0) { throw "$id missing LLVM evidence: $path" }
     }
-    foreach ($file in @(Get-ChildItem -LiteralPath $out -File) + @(Get-Item -LiteralPath (Join-Path $evidenceDirectory "$id.raw.ll"), (Join-Path $evidenceDirectory "$id.optimized.ll") -ErrorAction SilentlyContinue)) {
+    $inspectionFiles = if ($OrdinaryBuilds) { @() } else { @(Get-Item -LiteralPath (Join-Path $evidenceDirectory "$id.raw.ll"), (Join-Path $evidenceDirectory "$id.optimized.ll")) }
+    foreach ($file in @(Get-ChildItem -LiteralPath $out -File) + $inspectionFiles) {
         if ($file.Extension -ceq '.bki') { $bkiContents[$file.Name] = Get-BkiContent ([IO.File]::ReadAllBytes($file.FullName)) }
         $outputHashes[$file.Name.Replace($id, 'program')] = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLowerInvariant()
     }
@@ -663,6 +679,8 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
         program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; scenario = $Scenario; round = $Round; outputHashes = $outputHashes; bkiContents = $bkiContents; startedUtc = $run.startedUtc; completedUtc = $run.completedUtc
         runtimeWallMilliseconds = $runtime; wallMilliseconds = $compile; hostWallMilliseconds = $run.milliseconds; compilerWallMilliseconds = $compiler.wallMilliseconds
         processCpuMilliseconds = $compiler.processCpuMilliseconds; gcAllocatedBytes = $compiler.gcAllocatedBytes; peakWorkingSetBytes = $compiler.peakWorkingSetBytes
+        estimatedManagedLiveBytes = Get-OptionalTelemetry $compiler 'estimatedManagedLiveBytes'; workingSetBytes = Get-OptionalTelemetry $compiler 'workingSetBytes'; privateMemoryBytes = Get-OptionalTelemetry $compiler 'privateMemoryBytes'
+        operation = if ($OrdinaryBuilds) { 'ordinary-build' } else { 'diagnostic-native' }; operationId = Get-OptionalTelemetry $compiler 'operationId'
         rootMilliseconds = $root; exitCode = if ($check) { $check.exitCode } else { $null }; stdout = if ($check) { $check.stdout } else { $null }; stderr = if ($check) { $check.stderr } else { $null }
         phaseSplitExact = $false; groups = $groups; phases = $phases; cacheHits = $cacheHits
     }
@@ -673,7 +691,7 @@ function Measure-Buk($Program, [string] $Scenario, [string] $Cache, [int] $Round
     $evidenceDirectory = Join-Path $runDirectory 'measurements'
     $null = New-Item -ItemType Directory -Force -Path $evidenceDirectory
     $state = if ($Program.PSObject.Properties['real']) { $Program.state } elseif ($Scenario -ceq 'edit') { 'edit' } else { 'base' }
-    $sample = [ordered]@{ id = $id; program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; scenario = $Scenario; round = $Round; profiled = [bool]($Trace -and $Scenario -cne 'inspection'); cpuBasis = if ($Scenario -ceq 'inspection') { 'whole child process' } else { 'NativeBuild.measureNative interval; hostProcessCpuMilliseconds also retained' }; validity = 'running'; failure = $null; invocation = $null; fixtureState = $state; fixtureHashesBefore = $null; fixtureHashesAfter = $null; authorityHashesBefore = $null; authorityHashesAfter = $null; outputHashes = [ordered]@{}; bkiContents = [ordered]@{}; checks = @(); phaseSplitExact = $false }
+    $sample = [ordered]@{ id = $id; program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; scenario = $Scenario; round = $Round; profiled = [bool]($Trace -and $Scenario -cne 'inspection'); cpuBasis = if ($Scenario -ceq 'inspection') { 'whole child process' } else { 'NativeBuild.reportBuild interval; hostProcessCpuMilliseconds also retained' }; validity = 'running'; failure = $null; invocation = $null; fixtureState = $state; fixtureHashesBefore = $null; fixtureHashesAfter = $null; authorityHashesBefore = $null; authorityHashesAfter = $null; outputHashes = [ordered]@{}; bkiContents = [ordered]@{}; checks = @(); phaseSplitExact = $false }
     try {
         $sample.fixtureHashesBefore = Get-ProgramInputHashes $Program
         Assert-InputHashes $Program.frozenInputs[$state] $sample.fixtureHashesBefore $id
@@ -774,6 +792,20 @@ function Get-Median([double[]] $Values) {
     return ($sorted[$middle - 1] + $sorted[$middle]) / 2
 }
 
+# Historical compiler reports predate optional host telemetry. Preserve their
+# absence as null; they are external benchmark inputs, not current-tree evidence.
+function Get-OptionalTelemetry($Report, [string] $Name) {
+    if ($Report -is [Collections.IDictionary]) {
+        if ($Report.Contains($Name)) { return $Report[$Name] }
+        return $null
+    }
+    $property = $Report.PSObject.Properties[$Name]
+    if ($property) { return $property.Value }
+    return $null
+}
+
+function Get-Scenarios { @('cold', 'warm', 'edit', 'dependency-warm', 'unchanged', 'missing-output', 'private-edit', 'public-dependent', 'inspection', 'check-cold', 'check-edit') }
+
 function Invoke-SelfTest {
     $manifest = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) 'scale self test/buk.toml'))
     $admitted = ConvertTo-AdmittedGrant ('"' + $manifest + '" Buk.Std.Kernel Buk.Std.Sys.Console') $manifest
@@ -788,6 +820,10 @@ function Invoke-SelfTest {
         if ((Get-Median $case.values) -ne $case.median) { throw "median of $($case.values -join ',') is not $($case.median)" }
     }
     if ($null -ne (Get-Median @())) { throw 'the median of no values is not null' }
+    if ($null -ne (Get-OptionalTelemetry ([pscustomobject]@{}) 'operationId')) { throw 'historical missing telemetry was invented' }
+    if ((Get-OptionalTelemetry ([pscustomobject]@{ operationId = 'observed' }) 'operationId') -cne 'observed') { throw 'current telemetry was lost' }
+    if ((Get-OptionalTelemetry ([ordered]@{ privateMemoryBytes = 42 }) 'privateMemoryBytes') -ne 42) { throw 'sample telemetry was lost' }
+    if ('missing-output' -cnotin (Get-Scenarios)) { throw 'missing-output omitted from scorecard scenarios' }
     Assert-CacheSplit 'self-test' 'cold' 2 ([ordered]@{ 'library-store-miss' = @{ calls = 2 }; 'library-store-publish' = @{ calls = 2 } })
     Assert-CacheSplit 'self-test' 'warm' 2 ([ordered]@{ 'library-store-hit' = @{ calls = 2 } })
     $refused = $false
@@ -908,6 +944,13 @@ if ($BaselineCompiler) {
     $compilers = @([pscustomobject]@{ label = 'baseline'; path = $BaselineCompiler }) + $compilers
 }
 
+if ($OrdinaryBuilds) {
+    foreach ($compiler in $compilers) {
+        $help = Invoke-Child $compiler.path @('help') $root $null
+        if (($help.stdout + $help.stderr) -cnotmatch '--report') { throw "ordinary-build timing requires build --report support: $($compiler.label) ($($compiler.path)); preserve a compiler image with this capability first" }
+    }
+}
+
 try {
     $rust = if ($hasRust) { Get-RustEnvironment } else { [pscustomobject]@{ environment = @{}; toolset = $null } }
     $programs = [Collections.Generic.List[object]]::new()
@@ -942,6 +985,7 @@ try {
         processors = [Environment]::ProcessorCount
         candidateIdentity = $CandidateIdentity
         profiled = [bool]$Trace
+        ordinaryBuilds = [bool]$OrdinaryBuilds
         profiler = if ($Trace) { (Get-Command dotnet-trace -ErrorAction Stop).Source } else { $null }
         environment = [ordered]@{}
         cachePolicy = 'private cache/key per compiler/program/round; limit 4294967296 bytes; dependency-warm removes only authenticated root entries; setup probes use disabled private caches'
@@ -978,6 +1022,7 @@ try {
                         Grant-Program $program
                         $null = Measure-Buk $program 'cold' $cache $round
                         $null = Measure-Buk $program 'unchanged' $cache $round
+                        if ($OrdinaryBuilds) { $null = Measure-Buk $program 'missing-output' $cache $round }
                         Remove-ExecutableEntries $cache
                         $null = Measure-Buk $program 'dependency-warm' $cache $round
                         Set-ProgramSource $program -State 'private'
@@ -998,6 +1043,7 @@ try {
                 Grant-Program $program
                 $null = Measure-Buk $program 'cold' $cache $round
                 $null = Measure-Buk $program 'warm' $cache $round
+                if ($OrdinaryBuilds) { $null = Measure-Buk $program 'missing-output' $cache $round }
                 Set-ProgramSource $program -Edited
                 if ($compilerLabel -cne 'candidate') { Grant-Program $program }
                 $null = Measure-Buk $program 'edit' $cache $round
@@ -1046,7 +1092,7 @@ try {
     })
     $cells = foreach ($program in $programs) {
       foreach ($tool in @($samples | Where-Object { $_.program -ceq $program.name } | ForEach-Object { $_.tool } | Sort-Object -Unique)) {
-        foreach ($scenario in @('cold', 'warm', 'edit', 'dependency-warm', 'unchanged', 'private-edit', 'public-dependent', 'inspection', 'check-cold', 'check-edit')) {
+        foreach ($scenario in Get-Scenarios) {
             $group = @($samples | Where-Object { $_.program -ceq $program.name -and $_.scenario -ceq $scenario -and $_.tool -ceq $tool })
             if (-not $group.Count) { continue }
             $cell = [ordered]@{
@@ -1061,6 +1107,10 @@ try {
             }
             if ($program.language -ceq 'buk' -and $scenario -cne 'inspection') {
                 $cell.medianAllocatedBytes = Get-Median @($group | ForEach-Object { $_.gcAllocatedBytes })
+                foreach ($field in @('estimatedManagedLiveBytes', 'workingSetBytes', 'privateMemoryBytes')) {
+                    $observations = @($group | ForEach-Object { Get-OptionalTelemetry $_ $field } | Where-Object { $null -ne $_ })
+                    $cell["median$field"] = Get-Median $observations
+                }
                 $cell.medianRootMilliseconds = Get-Median @($group | ForEach-Object { $_.rootMilliseconds })
                 $cell.medianGroups = [ordered]@{}
                 $cell.phaseSplitExact = $false

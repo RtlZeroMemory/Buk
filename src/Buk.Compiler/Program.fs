@@ -284,12 +284,21 @@ module Program =
         | [ "build" ], [ manifest ] ->
             let output = required CommandLine.Flag.Out
 
-            match CommandLine.hasSwitch CommandLine.Flag.Locked invocation, option CommandLine.Flag.Profile with
-            | false, None -> Service.build manifest output
-            | false, Some profile -> Service.buildWithOptimization profile manifest output
-            | true, None -> Service.buildLocked manifest output
-            | true, Some profile -> Service.buildLockedWithOptimization profile manifest output
-            |> Result.map _.ExecutablePath
+            match option CommandLine.Flag.Report with
+            | Some report ->
+                Service.buildReported
+                    (option CommandLine.Flag.Profile |> Option.defaultValue "baseline")
+                    (CommandLine.hasSwitch CommandLine.Flag.Locked invocation)
+                    manifest
+                    output
+                    report
+            | None ->
+                match CommandLine.hasSwitch CommandLine.Flag.Locked invocation, option CommandLine.Flag.Profile with
+                | false, None -> Service.build manifest output
+                | false, Some profile -> Service.buildWithOptimization profile manifest output
+                | true, None -> Service.buildLocked manifest output
+                | true, Some profile -> Service.buildLockedWithOptimization profile manifest output
+                |> Result.map _.ExecutablePath
             |> printLine (Some manifest)
         | [ "measure"; "native" ], [ manifest ] ->
             let output = required CommandLine.Flag.Out

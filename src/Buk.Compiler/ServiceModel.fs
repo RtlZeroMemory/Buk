@@ -84,11 +84,17 @@ type MeasureCounterV1 = { Name: string; Value: int64 }
 
 type MeasureSessionOperationV1 =
     { Label: string
+      OperationId: string
+      StartedUtc: string
+      CompletedUtc: string
       SnapshotIdentity: string
       Outcome: string
       Failure: string
       WallMilliseconds: float
       CurrentThreadAllocatedBytes: int64
+      EstimatedManagedLiveBytes: int64
+      WorkingSetBytes: int64
+      PrivateMemoryBytes: int64
       RequestEvaluations: int64
       Evaluations: int64
       ExecutedQueries: int64
@@ -103,6 +109,9 @@ type MeasureSessionOperationV1 =
 
 type MeasureSampleV1 =
     { SchemaVersion: string
+      OperationId: string
+      StartedUtc: string
+      CompletedUtc: string
       Mode: string
       Manifest: string
       Profile: string
@@ -127,6 +136,9 @@ type MeasureSampleV1 =
       RuntimeProcessCpuMilliseconds: float option
       PeakWorkingSetBytes: int64
       GcAllocatedBytes: int64
+      EstimatedManagedLiveBytes: int64
+      WorkingSetBytes: int64
+      PrivateMemoryBytes: int64
       GcAllocatedBytesLimitation: string
       MeasurementEnabled: bool
       Phases: MeasurePhaseV1 array

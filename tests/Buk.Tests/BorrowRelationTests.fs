@@ -849,9 +849,15 @@ type BorrowRelationTests() =
 
         let empty = (structureFor { original with Blocks = [] }).Cfg
 
+        // Both original producers read Blocks.Head after their caller's admission.
+        // The shared raw owner preserves that failure and retries failed lazy demands.
         for _ in 1..2 do
-            Assert.Throws<ArgumentException>(fun () -> ignore empty.Graph.Value) |> ignore
-            Assert.Throws<ArgumentException>(fun () -> ignore empty.Flow.Value) |> ignore
+            Assert.Throws<InvalidOperationException>(fun () -> ignore empty.Graph.Value)
+            |> ignore
+
+            Assert.Throws<InvalidOperationException>(fun () -> ignore empty.Flow.Value)
+            |> ignore
+
             Assert.False(empty.Graph.IsValueCreated)
             Assert.False(empty.Flow.IsValueCreated)
 
