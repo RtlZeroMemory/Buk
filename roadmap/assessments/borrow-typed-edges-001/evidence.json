@@ -698,5 +698,37 @@
       "path": ".buk/test-results/3ff118ef720343238dcc493113d5a03a/k3nig_NULLPTRXDE_2026-10-05_20_42_15_net10.0.trx",
       "sha256": "792179b957f7e6c32ebba59401a421cdf3469869fdee22ff6bc9613248136918"
     }
-  ]
+  ],
+  "postPublicationCorrection": {
+    "previousHead": "a5f75569f76c2a99154aec890535e0a077cd6516",
+    "previousTree": "b48c4ac12c0646ed3c6bc061f250542855da11ab",
+    "scope": "Remove only extra blank lines at EOF in three files; reconcile review hashes and documentary evidence. No production or executable test text change. Existing runtime evidence carried forward; no rerun or new review round.",
+    "changes": [
+      {
+        "path": "roadmap/assessments/borrow-typed-edges-001/review-architecture.md",
+        "previousSha256": "5e6f2600d1d9612a3794f0c8e43b58de9e9843ee82610dd0a136035d24322dbe",
+        "correctedSha256": "9b4989f98a15ff217c521a4ddef70d83080b8493bc98489bfc3689311626508f",
+        "removedBytes": 2
+      },
+      {
+        "path": "roadmap/assessments/borrow-typed-edges-001/review-tests.md",
+        "previousSha256": "8ebf9c9e302583d673e48aa4e24cd11c2de71306840f8969103374ff63de7db1",
+        "correctedSha256": "14731a947874fb940fe2e9eab4f2982dc55f10ef66140e12bc011fbdac37c551",
+        "removedBytes": 2
+      },
+      {
+        "path": "tests/corpus/run/borrow-typed-edges/maperror-handles.buk",
+        "previousSha256": "87cf095b78519e7e1e75cb372f173660006e6844e1ae6de8c6289c02feb1e978",
+        "correctedSha256": "ecf127685a45d2dffbf1c58b738642bc684f0edd9940c9b82b990b166a6027b1",
+        "removedBytes": 2
+      }
+    ],
+    "originalDiffEvidenceLimit": "Original precommit harness diff checks passed but omitted untracked additions; explicit base-to-committed-head check revealed these three EOF errors. Original logs remain untouched.",
+    "replacementChecks": [
+      ".buk/reviews/borrow-typed-edges-001/whitespace-base-diff.log",
+      ".buk/reviews/borrow-typed-edges-001/whitespace-diff.json",
+      ".buk/reviews/borrow-typed-edges-001/whitespace-truth.log"
+    ],
+    "identityRecord": ".buk/reviews/borrow-typed-edges-001/whitespace-final-identity.json"
+  }
 }

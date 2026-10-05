@@ -23,7 +23,7 @@
       "verdict": "clear",
       "unresolvedFindings": [],
       "report": "roadmap/assessments/borrow-typed-edges-001/review-architecture.md",
-      "sha256": "5e6f2600d1d9612a3794f0c8e43b58de9e9843ee82610dd0a136035d24322dbe",
+      "sha256": "9b4989f98a15ff217c521a4ddef70d83080b8493bc98489bfc3689311626508f",
       "lenses": [
         "spec-alignment",
         "strategic-maintainability",
@@ -36,7 +36,7 @@
       "verdict": "clear",
       "unresolvedFindings": [],
       "report": "roadmap/assessments/borrow-typed-edges-001/review-tests.md",
-      "sha256": "8ebf9c9e302583d673e48aa4e24cd11c2de71306840f8969103374ff63de7db1",
+      "sha256": "14731a947874fb940fe2e9eab4f2982dc55f10ef66140e12bc011fbdac37c551",
       "lenses": [
         "spec-alignment",
         "strategic-maintainability",
@@ -62,5 +62,5 @@
       "sha256": "6140b55c8c692cf5d712d269668fbf6361a14cfc45eb32c1a5ef232a75e85953"
     }
   ],
-  "finalTreeAttestation": "Retained outside committed tree to avoid self-reference; no production changes after review"
+  "finalTreeAttestation": "Independent reviewer attestation applies to original tree b48c4ac12c0646ed3c6bc061f250542855da11ab. Subsequent whitespace/documentary carry-over identity is retained outside the committed tree; no new reviewer attestation claimed."
 }

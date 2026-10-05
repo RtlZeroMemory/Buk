@@ -106,8 +106,15 @@ unresolved finding: [semantics](review-semantics.md),
 Each covers specification alignment, strategic maintainability and test adequacy.
 The tests reviewer required the stricter Scope tag oracle; its focused recheck
 passed. Reports acknowledge actual evidence rather than claiming execution by
-the reviewers. Final tree attestation is retained outside the tree to avoid a
-self-referential report hash.
+the reviewers. The independent final tree attestation applies to the original reviewed tree
+`b48c4ac12c0646ed3c6bc061f250542855da11ab` and is retained outside the tree.
+A subsequent whitespace-only correction removes extra blank lines at EOF from
+two review reports and the MapError corpus twin, updating their hashes and
+recording the new documentary identity outside the tree. Executable program
+text and production code are unchanged; no new reviewer attestation or runtime
+rerun is claimed. The original harness diff checks omitted then-untracked
+additions; the replacement checks include the complete base-to-candidate diff.
+[evidence.json](evidence.json) records the exact correction and retained logs.
 
 Windows x64 evidence only; 43 unrelated known failures remain visible.
 [Unrelated findings](unrelated-findings.md) retain Scope's unsupported MustDrop
