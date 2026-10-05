@@ -27,6 +27,8 @@
 param(
     [string] $Bukc,
     [string] $BaselineCompiler,
+    [ValidateSet('baseline', 'development', 'o2', 'o3', 'size', 'size-aggressive')] [string] $Optimization = 'baseline',
+    [ValidateSet('baseline', 'development', 'o2', 'o3', 'size', 'size-aggressive')] [string] $BaselineOptimization = 'baseline',
     [ValidateSet('scale', 'bsum', 'rift', 'weave')] [string[]] $Workloads = @('scale', 'bsum'),
     [string] $RepositoryRoot,
     [object] $CandidateIdentity,
@@ -41,6 +43,8 @@ param(
     [switch] $Trace,
     [switch] $SelfTest
 )
+$Optimization = $Optimization.ToLowerInvariant()
+$BaselineOptimization = $BaselineOptimization.ToLowerInvariant()
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $utf8 = [Text.UTF8Encoding]::new($false)
@@ -141,8 +145,8 @@ function Assert-CacheSplit([string] $Id, [string] $Scenario, [int] $Expected, $P
     }
 }
 
-function Assert-ArtifactParity($Left, $Right, [string] $Context) {
-    foreach ($field in @('outputHashes', 'bkiContents')) {
+function Assert-ArtifactParity($Left, $Right, [string] $Context, [switch] $InterfaceOnly) {
+    foreach ($field in $(if ($InterfaceOnly) { @('bkiContents') } else { @('outputHashes', 'bkiContents') })) {
         $leftValues = $Left[$field]; $rightValues = $Right[$field]
         $names = @($leftValues.Keys | Where-Object { $field -cne 'outputHashes' -or -not $_.EndsWith('.bki') } | Sort-Object -CaseSensitive)
         $otherNames = @($rightValues.Keys | Where-Object { $field -cne 'outputHashes' -or -not $_.EndsWith('.bki') } | Sort-Object -CaseSensitive)
@@ -151,6 +155,18 @@ function Assert-ArtifactParity($Left, $Right, [string] $Context) {
             if (($leftValues[$name] | ConvertTo-Json -Depth 6 -Compress) -cne ($rightValues[$name] | ConvertTo-Json -Depth 6 -Compress)) { throw "artifact content differs: $name $Context" }
         }
     }
+}
+
+# Returns whether the pair supports a same-profile speed ratio. Pricing another
+# admitted policy is explicit, ordinary-build only, and keeps all runtime oracles.
+function Assert-PairedProducts($Left, $Right, [string] $Context) {
+    if ($Left.profile -cne $Right.profile) {
+        if (-not $OrdinaryBuilds) { throw 'cross-profile pricing requires -OrdinaryBuilds' }
+        Assert-ArtifactParity $Left $Right $Context -InterfaceOnly
+        return $false
+    }
+    Assert-ArtifactParity $Left $Right $Context
+    return $true
 }
 
 function Get-CompilerHashes([string] $Path) {
@@ -467,7 +483,7 @@ function ConvertTo-AdmittedGrant([string] $Command, [string] $Manifest) {
 function Grant-Program($Program) {
     $manifest = Join-Path $Program.directory 'buk.toml'
     $id = "$($Program.name)-$compilerLabel-grant-r$round-" + [Guid]::NewGuid().ToString('N')
-    $record = [ordered]@{ id = $id; program = $Program.name; compiler = $compilerLabel; round = $round; state = $Program.state; validity = 'running'; failure = $null; invocations = @(); preservedGrants = [ordered]@{} }
+    $record = [ordered]@{ id = $id; program = $Program.name; compiler = $compilerLabel; profile = $compilerProfile; round = $round; state = $Program.state; validity = 'running'; failure = $null; invocations = @(); preservedGrants = [ordered]@{} }
     try {
         Assert-InputHashes $Program.frozenInputs[$Program.state] (Get-ProgramInputHashes $Program) $id
         $environment = Get-BukEnvironment (Join-Path $scratch $id)
@@ -484,7 +500,7 @@ function Grant-Program($Program) {
                     Move-Item -LiteralPath $file.FullName -Destination (Join-Path $evidenceDirectory $file.Name)
                 }
             }
-            $arguments = @('build', $manifest, '--out', (Join-Path $runDirectory "measurements/$id-out"))
+            $arguments = @('build', $manifest, '--profile', $compilerProfile, '--out', (Join-Path $runDirectory "measurements/$id-out"))
             $probe = Invoke-Child $Bukc $arguments $Program.directory $environment
             $record.invocations += [ordered]@{ arguments = $arguments; environment = $environment; result = $probe }
             $commands = @([regex]::Matches($probe.stdout + $probe.stderr, 'run: bukc authority grant (?<rest>[^\r\n]+)') | ForEach-Object { $_.Groups['rest'].Value.Trim() } | Sort-Object -Unique)
@@ -624,9 +640,11 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     } else {
         @('measure', 'native', (Join-Path $Program.directory 'buk.toml'), '--out', $json, '--build-out', $out)
     }
+    $arguments += @('--profile', $compilerProfile)
     $run = Invoke-Measurement $Program $Cache $Sample $arguments
     if ($run.exitCode -ne 0) { throw "bukc measure failed for $id`: $(($run.stdout + $run.stderr).Trim())" }
     $compiler = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json
+    if ($compiler.profile -cne $compilerProfile) { throw "$id reported unexpected profile: $($compiler.profile)" }
     $Sample.counters = $compiler.counters
     $phases = [ordered]@{}
     foreach ($phase in $compiler.phases) { $phases[$phase.name] = [ordered]@{ inclusive = $phase.inclusiveMilliseconds; exclusive = $phase.exclusiveMilliseconds; allocated = $phase.allocatedBytes; calls = $phase.callCount } }
@@ -667,6 +685,7 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     $check = if ($Program.PSObject.Properties['real']) { $null } else { Invoke-Child $executable.FullName @() $Program.directory $null }
     if ($check) { $Sample.checks += [ordered]@{ name = 'generated-model'; actual = $check } }
     $outputHashes = [ordered]@{}
+    $outputSizes = [ordered]@{}
     $bkiContents = [ordered]@{}
     $Sample.outputHashes = $outputHashes
     $Sample.bkiContents = $bkiContents
@@ -678,9 +697,10 @@ function Measure-BukNative($Program, [string] $Scenario, [string] $Cache, [int] 
     foreach ($file in @(Get-ChildItem -LiteralPath $out -File) + $inspectionFiles) {
         if ($file.Extension -ceq '.bki') { $bkiContents[$file.Name] = Get-BkiContent ([IO.File]::ReadAllBytes($file.FullName)) }
         $outputHashes[$file.Name.Replace($id, 'program')] = (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash.ToLowerInvariant()
+        $outputSizes[$file.Name.Replace($id, 'program')] = $file.Length
     }
     return [ordered]@{
-        program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; scenario = $Scenario; round = $Round; outputHashes = $outputHashes; bkiContents = $bkiContents; startedUtc = $run.startedUtc; completedUtc = $run.completedUtc
+        program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; profile = $compilerProfile; codegenIdentity = $compiler.codegenIdentity; scenario = $Scenario; round = $Round; outputHashes = $outputHashes; outputSizes = $outputSizes; bkiContents = $bkiContents; startedUtc = $run.startedUtc; completedUtc = $run.completedUtc
         runtimeWallMilliseconds = $runtime; wallMilliseconds = $compile; hostWallMilliseconds = $run.milliseconds; compilerWallMilliseconds = $compiler.wallMilliseconds
         processCpuMilliseconds = $compiler.processCpuMilliseconds; gcAllocatedBytes = $compiler.gcAllocatedBytes; peakWorkingSetBytes = $compiler.peakWorkingSetBytes
         estimatedManagedLiveBytes = Get-OptionalTelemetry $compiler 'estimatedManagedLiveBytes'; workingSetBytes = Get-OptionalTelemetry $compiler 'workingSetBytes'; privateMemoryBytes = Get-OptionalTelemetry $compiler 'privateMemoryBytes'
@@ -695,7 +715,7 @@ function Measure-Buk($Program, [string] $Scenario, [string] $Cache, [int] $Round
     $evidenceDirectory = Join-Path $runDirectory 'measurements'
     $null = New-Item -ItemType Directory -Force -Path $evidenceDirectory
     $state = if ($Program.PSObject.Properties['real']) { $Program.state } elseif ($Scenario -ceq 'edit') { 'edit' } else { 'base' }
-    $sample = [ordered]@{ id = $id; program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; scenario = $Scenario; round = $Round; profiled = [bool]($Trace -and $Scenario -cne 'inspection'); cpuBasis = if ($Scenario -ceq 'inspection') { 'whole child process' } else { 'NativeBuild.reportBuild interval; hostProcessCpuMilliseconds also retained' }; validity = 'running'; failure = $null; invocation = $null; fixtureState = $state; fixtureHashesBefore = $null; fixtureHashesAfter = $null; authorityHashesBefore = $null; authorityHashesAfter = $null; outputHashes = [ordered]@{}; bkiContents = [ordered]@{}; checks = @(); phaseSplitExact = $false }
+    $sample = [ordered]@{ id = $id; program = $Program.name; language = 'buk'; tool = "bukc-$compilerLabel"; profile = $compilerProfile; scenario = $Scenario; round = $Round; profiled = [bool]($Trace -and $Scenario -cne 'inspection'); cpuBasis = if ($Scenario -ceq 'inspection') { 'whole child process' } else { 'NativeBuild.reportBuild interval; hostProcessCpuMilliseconds also retained' }; validity = 'running'; failure = $null; invocation = $null; fixtureState = $state; fixtureHashesBefore = $null; fixtureHashesAfter = $null; authorityHashesBefore = $null; authorityHashesAfter = $null; outputHashes = [ordered]@{}; bkiContents = [ordered]@{}; checks = @(); phaseSplitExact = $false }
     try {
         $sample.fixtureHashesBefore = Get-ProgramInputHashes $Program
         Assert-InputHashes $Program.frozenInputs[$state] $sample.fixtureHashesBefore $id
@@ -818,6 +838,7 @@ function Assert-OrdinaryBuildCompilers($Compilers, [string] $Directory) {
 function Get-Scenarios { @('cold', 'warm', 'edit', 'dependency-warm', 'unchanged', 'missing-output', 'private-edit', 'public-dependent', 'inspection', 'check-cold', 'check-edit') }
 
 function Invoke-SelfTest {
+    if ($Optimization -cne $Optimization.ToLowerInvariant() -or $BaselineOptimization -cne $BaselineOptimization.ToLowerInvariant()) { throw 'admitted profiles were not canonicalized' }
     $manifest = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) 'scale self test/buk.toml'))
     $admitted = ConvertTo-AdmittedGrant ('"' + $manifest + '" Buk.Std.Kernel Buk.Std.Sys.Console') $manifest
     if (($admitted -join '|') -cne ($manifest, 'Buk.Std.Kernel', 'Buk.Std.Sys.Console' -join '|')) { throw 'grant admission did not keep a quoted manifest path with spaces' }
@@ -865,7 +886,7 @@ function Invoke-SelfTest {
     $scratch = Join-Path $runDirectory 'scratch'
     $null = New-Item -ItemType Directory -Path $scratch
     $samples = [Collections.Generic.List[object]]::new(); $setups = [Collections.Generic.List[object]]::new(); $sessionSamples = [Collections.Generic.List[object]]::new()
-    $round = 1; $completedRounds = 0; $toolchain = @{}; $compilerLabel = 'candidate'
+    $round = 1; $completedRounds = 0; $toolchain = @{}; $compilerLabel = 'candidate'; $compilerProfile = 'baseline'
     try {
         function Get-ProgramInputHashes($Program) { throw 'self-test source admission failure' }
         $refused = $false
@@ -893,13 +914,27 @@ function Invoke-SelfTest {
         if (Test-Path -LiteralPath $scratch) { throw 'private scratch cleanup failed' }
     }
     finally { Remove-TreeWithoutFollowing (Get-Item -LiteralPath $runDirectory) }
-    $left = @{ outputHashes = [ordered]@{ 'a.obj' = 'a'; 'b.exe' = 'b' }; bkiContents = @{} }
-    $right = @{ outputHashes = [ordered]@{ 'b.exe' = 'b'; 'a.obj' = 'a' }; bkiContents = @{} }
+    $left = @{ profile = 'baseline'; outputHashes = [ordered]@{ 'a.obj' = 'a'; 'b.exe' = 'b' }; bkiContents = @{} }
+    $right = @{ profile = 'baseline'; outputHashes = [ordered]@{ 'b.exe' = 'b'; 'a.obj' = 'a' }; bkiContents = @{} }
     Assert-ArtifactParity $left $right 'self-test'
     $right.outputHashes['extra.obj'] = 'a'
     $refused = $false
     try { Assert-ArtifactParity $left $right 'self-test' } catch { $refused = $true }
     if (-not $refused) { throw 'changed artifact filename set accepted' }
+    $refused = $false
+    try { $null = Assert-PairedProducts $left $right 'self-test' } catch { $refused = $true }
+    if (-not $refused) { throw 'same-profile comparison bypassed byte parity' }
+    $right.profile = 'development'
+    $OrdinaryBuilds = $false
+    $refused = $false
+    try { $null = Assert-PairedProducts $left $right 'self-test' } catch { $refused = $true }
+    if (-not $refused) { throw 'diagnostic cross-profile comparison accepted' }
+    $OrdinaryBuilds = $true
+    if (Assert-PairedProducts $left $right 'self-test') { throw 'profile pricing claimed a same-profile ratio' }
+    $right.bkiContents['changed.bki'] = @{}
+    $refused = $false
+    try { $null = Assert-PairedProducts $left $right 'self-test' } catch { $refused = $true }
+    if (-not $refused) { throw 'cross-profile interface change accepted' }
     # Tiny independent wire fixtures: signing rows may change; archive layout
     # and semantic payload bytes may not disappear from the comparison.
     function New-TestArchive([string] $AuthorityRows, [string] $Body, [string] $Signature = 'AA==') {
@@ -951,15 +986,17 @@ $root = [IO.Path]::GetFullPath($RepositoryRoot)
 $requestedWorkloads = @($Workloads)
 $Workloads = @($Workloads | ForEach-Object { $_.ToLowerInvariant() } | Where-Object { -not ($_ -ceq 'bsum' -and $SkipBsum) } | Select-Object -Unique)
 if (-not $Workloads.Count) { throw 'no effective workloads selected' }
+if ($SessionEdits -and $Optimization -cne 'baseline') { throw 'supplemental session measurements currently support only baseline' }
+if ($BaselineCompiler -and $Optimization -cne $BaselineOptimization -and -not $OrdinaryBuilds) { throw 'cross-profile pricing requires -OrdinaryBuilds' }
 $hasRust = 'scale' -cin $Workloads -and -not $SkipRust
 $runDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $runDirectory) { if (@(Get-ChildItem -LiteralPath $runDirectory -Force).Count) { throw "output directory $runDirectory is not empty" } }
 else { $null = New-Item -ItemType Directory -Path $runDirectory }
 if ($BaselineCompiler -and -not (Test-Path -LiteralPath $BaselineCompiler -PathType Leaf)) { throw 'baseline compiler does not exist' }
-$compilers = @([pscustomobject]@{ label = 'candidate'; path = $Bukc })
+$compilers = @([pscustomobject]@{ label = 'candidate'; path = $Bukc; profile = $Optimization })
 if ($BaselineCompiler) {
     if (-not (Test-Path -LiteralPath $BaselineCompiler -PathType Leaf)) { throw 'baseline compiler does not exist' }
-    $compilers = @([pscustomobject]@{ label = 'baseline'; path = $BaselineCompiler }) + $compilers
+    $compilers = @([pscustomobject]@{ label = 'baseline'; path = $BaselineCompiler; profile = $BaselineOptimization }) + $compilers
 }
 
 if ($OrdinaryBuilds) { Assert-OrdinaryBuildCompilers $compilers $root }
@@ -1008,7 +1045,7 @@ try {
 
         compilers = @(foreach ($compiler in $compilers) {
             $identity = Get-CompilerHashes $compiler.path
-            [ordered]@{ label = $compiler.label; path = $compiler.path; binaryHashes = $identity }
+            [ordered]@{ label = $compiler.label; path = $compiler.path; profile = $compiler.profile; binaryHashes = $identity }
         })
     }
     foreach ($name in @('DOTNET_gcServer', 'DOTNET_GCHeapCount', 'DOTNET_GCHeapHardLimit', 'DOTNET_TieredCompilation', 'DOTNET_TieredPGO', 'DOTNET_ReadyToRun', 'COMPlus_gcServer', 'COMPlus_GCHeapCount', 'COMPlus_GCHeapHardLimit', 'COMPlus_TieredCompilation', 'COMPlus_TieredPGO', 'COMPlus_ReadyToRun', 'BUK_LIBRARY_CACHE_ENTRIES', 'BUK_LLVM_VERIFY_EACH')) {
@@ -1029,6 +1066,7 @@ try {
               foreach ($compiler in $order) {
                 $Bukc = $compiler.path
                 $compilerLabel = $compiler.label
+                $compilerProfile = $compiler.profile
                 Write-Host "  $compilerLabel"
                 $cache = Join-Path $scratch "cache-$($program.name)-$compilerLabel-r$round"
                 $keyDirectory = Join-Path $scratch "key-$($program.name)-$compilerLabel-r$round"
@@ -1098,7 +1136,10 @@ try {
         if (-not $baseline.Count) { continue }
         $baseline = $baseline[0]
         if (($baseline.fixtureHashesBefore | ConvertTo-Json -Compress) -cne ($candidate.fixtureHashesBefore | ConvertTo-Json -Compress)) { throw 'paired source fixtures differ' }
-        Assert-ArtifactParity $baseline $candidate "$($candidate.program) $($candidate.scenario)"
+        # Explicit profile pricing still requires identical fixtures and every runtime
+        # oracle. Native bytes can differ across policies; same-policy comparisons
+        # retain the full historical native and BKI content check.
+        if (-not (Assert-PairedProducts $baseline $candidate "$($candidate.program) $($candidate.scenario)")) { continue }
         if ($Trace) { continue }
         [ordered]@{ program = $candidate.program; scenario = $candidate.scenario; round = $candidate.round
             wallSpeedup = $baseline.wallMilliseconds / $candidate.wallMilliseconds
@@ -1152,7 +1193,7 @@ try {
     })
     $workflowComparisons = @(foreach ($candidate in $workflows | Where-Object { $_.compiler -ceq 'candidate' }) {
         $baseline = @($workflows | Where-Object { $_.compiler -ceq 'baseline' -and $_.program -ceq $candidate.program -and $_.round -eq $candidate.round })
-        if (-not $Trace -and $baseline.Count -eq 1) { [ordered]@{ program = $candidate.program; round = $candidate.round; wallSpeedup = $baseline[0].wallMilliseconds / $candidate.wallMilliseconds } }
+        if (-not $Trace -and $baseline.Count -eq 1 -and $Optimization -ceq $BaselineOptimization) { [ordered]@{ program = $candidate.program; round = $candidate.round; wallSpeedup = $baseline[0].wallMilliseconds / $candidate.wallMilliseconds } }
     })
     $result = [ordered]@{
         schemaVersion = 'buk.compile-scale.v1'
@@ -1160,7 +1201,7 @@ try {
         toolchain = $toolchain
         noisePolicy = "interleaved rounds (every program, compiler and scenario once per round; alternate compiler order), medians of $Repeat; wall time of the compiler process minus the program run; Buk process CPU time recorded; cold cells carry no phase split; shared machine"
         phaseGroupingPolicy = 'name-aggregated exclusive phases may overlap inclusive dependency/root totals; no exact wall-time partition or residual other is claimed'
-        profilePolicy = 'Trace runs are diagnostic only; no sample or workflow speed ratios are produced'
+        profilePolicy = 'Trace runs are diagnostic only. Cross-profile runs price distinct policies with identical fixtures and runtime oracles; native parity and speedup ratios apply only to matching codegen profiles. Compiler/profile identities, native sizes and raw samples are retained.'
         comparisons = $comparisons
         workflowPolicy = 'cold -> unchanged -> private implementation edit -> consumed public-contract edit/dependent rebuild -> facts check; all required grant setup included; forced dependency-warm diagnostic reported separately; executable oracle processes excluded'
         workflows = $workflows; workflowComparisons = $workflowComparisons

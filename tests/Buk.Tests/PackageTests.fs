@@ -19,6 +19,100 @@ open Xunit
 type PackageTests() =
 
     [<Fact; Trait("Category", "SourceSyntax")>]
+    member _.``lock verification and atomic replacement coexist without partial images``() =
+        let root = Helpers.tempSourcePackage Helpers.canonical
+
+        let snapshot =
+            Loader.load (Path.Combine(root, "buk.toml")) Helpers.target "release" "test"
+            |> Helpers.get
+
+        let path = Loader.writeLock snapshot
+        let expected = File.ReadAllBytes path
+
+        // Hold a complete old image across replacement, independently of scheduling.
+        // Windows Move(overwrite=true) fails here even when delete sharing is allowed.
+        do
+            use oldImage =
+                new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read ||| FileShare.Delete)
+
+            let changed =
+                Loader.load (Path.Combine(root, "buk.toml")) Helpers.target "development" "test"
+                |> Helpers.get
+
+            Loader.writeLock changed |> ignore
+            use bytes = new MemoryStream()
+            oldImage.CopyTo bytes
+            Assert.Equal<byte>(expected, bytes.ToArray())
+            Assert.True(Loader.verifyLock changed |> Result.isOk)
+
+            match Loader.verifyLock snapshot with
+            | Error [ diagnostic ] -> Assert.Equal("PRJ024", diagnostic.Id)
+            | other -> failwithf "expected previous-policy mismatch, got %A" other
+
+        Loader.writeLock snapshot |> ignore
+        use start = new System.Threading.ManualResetEventSlim(false)
+
+        let writer =
+            System.Threading.Tasks.Task.Run(fun () ->
+                start.Wait()
+
+                for _ in 1..200 do
+                    Loader.writeLock snapshot |> ignore)
+
+        let readers =
+            [| for _ in 1..3 ->
+                   System.Threading.Tasks.Task.Run(fun () ->
+                       start.Wait()
+
+                       for _ in 1..1000 do
+                           Assert.True(Loader.verifyLock snapshot |> Result.isOk)) |]
+
+        start.Set()
+        System.Threading.Tasks.Task.WaitAll(Array.append [| writer |] readers)
+        Assert.Equal<byte>(expected, File.ReadAllBytes path)
+        Assert.Empty(Directory.GetFiles(root, "buk.lock.*.tmp"))
+
+        // Exercise changed publication as well as the equal-image fast path above.
+        let changed =
+            Loader.load (Path.Combine(root, "buk.toml")) Helpers.target "development" "test"
+            |> Helpers.get
+
+        use changing = new System.Threading.ManualResetEventSlim(false)
+
+        let publisher =
+            System.Threading.Tasks.Task.Run(fun () ->
+                changing.Wait()
+
+                for index in 1..200 do
+                    Loader.writeLock (if index % 2 = 0 then snapshot else changed) |> ignore)
+
+        let observers =
+            [| for _ in 1..3 ->
+                   System.Threading.Tasks.Task.Run(fun () ->
+                       changing.Wait()
+
+                       for _ in 1..1000 do
+                           match Loader.verifyLock snapshot with
+                           | Ok _ -> ()
+                           | Error [ diagnostic ] when diagnostic.Id = "PRJ024" -> ()
+                           | other -> failwithf "expected a complete current or other-policy image, got %A" other) |]
+
+        changing.Set()
+        System.Threading.Tasks.Task.WaitAll(Array.append [| publisher |] observers)
+        Loader.writeLock snapshot |> ignore
+        Assert.Equal<byte>(expected, File.ReadAllBytes path)
+        let written = File.GetLastWriteTimeUtc path
+        Loader.writeLock snapshot |> ignore
+        Assert.Equal(written, File.GetLastWriteTimeUtc path)
+        Assert.Empty(Directory.GetFiles(root, "buk.lock.*.tmp"))
+
+        File.AppendAllText(path, " ")
+
+        match Loader.verifyLock snapshot with
+        | Error [ diagnostic ] -> Assert.Equal("PRJ024", diagnostic.Id)
+        | other -> failwithf "expected exact stale-lock rejection, got %A" other
+
+    [<Fact; Trait("Category", "SourceSyntax")>]
     member _.``loader source byte policy rejects before UTF-8 admission and preserves cancellation``() =
         let source = "module Main; // π\nexport func Main(): i32 { return 42; }"
         let root = Helpers.tempSourcePackage source

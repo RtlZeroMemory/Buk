@@ -32,7 +32,8 @@ param(
     [string] $EditMember,       # measure session -Requests: package member to replace
     [string] $EditSource,       # measure session -Requests: frozen replacement file
     [string] $Manifest,
-    [ValidateSet('baseline', 'o2', 'o3', 'size', 'size-aggressive')] [string] $Optimization,
+    [ValidateSet('baseline', 'development', 'o2', 'o3', 'size', 'size-aggressive')] [string] $Optimization,
+    [ValidateSet('baseline', 'development', 'o2', 'o3', 'size', 'size-aggressive')] [string] $BaselineOptimization = 'baseline',
     [string] $BuildOut,
     [int[]] $Sizes,             # scale: program sizes in lines (default 1000, 5000, 20000, 50000)
     [ValidateRange(1, 20)] [int] $Repeat = 3,   # scale: interleaved rounds
@@ -1060,6 +1061,8 @@ function Invoke-Scale {
     $directory = if ($Output) { [IO.Path]::GetFullPath($Output, $script:RepositoryRoot) } else { Join-Path $script:RepositoryRoot ('.buk/scale/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')) }
     $parameters = @{ Bukc = (Get-BukCompilerPath); RepositoryRoot = $script:RepositoryRoot; OutputDirectory = $directory; CandidateIdentity = $identity; Repeat = $Repeat; Seed = $Seed; SkipRust = $SkipRust; SkipBsum = $SkipBsum; Workloads = $Workloads; Trace = $Trace; SessionEdits = $SessionEdits; OrdinaryBuilds = $OrdinaryBuilds }
     if ($BaselineCompiler) { $parameters.BaselineCompiler = [IO.Path]::GetFullPath($BaselineCompiler, $script:RepositoryRoot) }
+    if ($Optimization) { $parameters.Optimization = $Optimization }
+    $parameters.BaselineOptimization = $BaselineOptimization
     if ($Sizes) { $parameters.Sizes = $Sizes }
     & (Join-Path $PSScriptRoot 'compile-scale.ps1') @parameters
     Assert-SameIdentity $identity (Get-CandidateIdentity)
@@ -1992,7 +1995,7 @@ function Test-ScaleGenerator {
             [IO.File]::WriteAllText($speedscopeFixture, $truncated)
             Assert-HarnessRejects 'truncated profiler conversion' '' { Assert-BukMeasurementTrace $traceCommand }
         }
-        . (Join-Path $PSScriptRoot 'compile-scale.ps1') -SelfTest
+        . (Join-Path $PSScriptRoot 'compile-scale.ps1') -SelfTest -Optimization DeVeLoPmEnT -BaselineOptimization BASELINE
     }
     finally { Remove-GeneratedDirectory $root 'buk-harness-scale-*' }
 }

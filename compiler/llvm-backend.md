@@ -150,6 +150,15 @@ and independently justified physical facts. Backend code never invents an
 attribute from Look/Change, pure/noalloc or a pointer-shaped type. Codegen
 admission and LLVM structural verification remain separate obligations.
 
+The explicit `development` profile uses no LLVM IR pass pipeline and machine
+codegen level `none`. The existing `baseline` policy retains no IR passes and
+machine codegen level `default`; it remains the default. Admission binds each
+exact profile/pass/machine combination to the observed toolchain. Native cache
+keys include this physical policy. Cross-profile timing is policy pricing and
+may trade program speed or native size for build latency; it is not evidence of
+a same-profile compiler speedup. Runtime and cleanup qualification use the same
+optimization matrix, with per-policy fresh/reused parity required.
+
 
 ## Planned source-debug emission
 

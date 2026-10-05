@@ -4,8 +4,9 @@ The ordinary backend now emits zero LLVM text renders. Its artifact carries
 object bytes and exact CodegenIdentity; optional raw/final inspection renders
 through the same native owner. A later inspection re-emits captured managed
 inputs and a sealed plan, with no retained native handles or staging paths.
-Executable receipts contain no LLVM text. The authenticated private store/key
-moved to version 3 and rejects prior schemas; its executable receipt bound is
+Executable receipts contain no LLVM text. The authenticated package-store and
+executable compilation-key schemas moved to version 3 and reject prior schemas;
+the executable receipt bound is
 1 KiB, with the existing library/object/work bounds unchanged.
 
 The frozen comparison uses base `9e34c56c44dd4295a9b268d376996693f2f60ba9`,
@@ -72,7 +73,8 @@ roles/content, replay/cancellation, locked builds and ordinary CLI behavior.
 Harness self-tests passed, including 46 architecture rejection cases. Failed
 and refused earlier runs are retained. The three scoped reviews found no
 production defect; two stale documentation statements were repaired afterward.
-This qualifies the object-only portion. The development-profile experiment,
-retained native host, true completed-product reuse, body queries, partitions,
+This qualifies the object-only portion. The explicit development profile is
+priced in the [following assessment](compiler-performance-development-2026-10-05.md).
+The retained native host, true completed-product reuse, body queries, partitions,
 memory plateau, full unchanged corpus, final Tier C review and S3 remain open.
 PR 47 stays draft.

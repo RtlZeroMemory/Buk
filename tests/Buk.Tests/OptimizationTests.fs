@@ -14,6 +14,7 @@ open System.IO
 open System.IO.Compression
 open System.Security.Cryptography
 open System.Text.Json
+open Buk.Backend.Llvm
 open Buk.Base
 open Buk.Codegen
 open Buk.Compiler
@@ -25,7 +26,8 @@ open Xunit
 // OptimizationProfiles names the normal LLVM profile candidates once for both optimization
 // collections, so every per-profile matrix iterates the same list.
 module internal OptimizationProfiles =
-    let candidates = [ "baseline"; "o2"; "o3"; "size"; "size-aggressive" ]
+    let candidates =
+        [ "baseline"; "development"; "o2"; "o3"; "size"; "size-aggressive" ]
 
 [<Trait("Slice", "optimization")>]
 type OptimizationTests() =
@@ -308,7 +310,7 @@ type OptimizationTests() =
             |> Convert.ToHexString
             |> fun value -> value.ToLowerInvariant()
 
-        for profile, expected in [ "release", Baseline; "o2", O2 ] do
+        for profile, expected in [ "release", Baseline; "development", Development; "o2", O2 ] do
             let first, firstPublic = plan profile firstLinker
             let second, secondPublic = plan profile secondLinker
 
@@ -323,6 +325,59 @@ type OptimizationTests() =
             Assert.True(first.Policy.ToolchainIdentity <> second.Policy.ToolchainIdentity)
             Assert.True(CodegenPolicy.identity first.Policy <> CodegenPolicy.identity second.Policy)
             Assert.Equal(firstPublic, secondPublic)
+
+    [<Fact; Trait("Category", "LLVM")>]
+    member _.``development admits only no passes and machine none with a bound toolchain``() =
+        let root = Helpers.tempSourcePackage Helpers.canonical
+        let manifest = Path.Combine(root, "buk.toml")
+
+        let session, _ =
+            PackageCompilation.createSessionWithLoaderProfile
+                System.Threading.CancellationToken.None
+                QueryLimits.defaults
+                manifest
+                "development"
+            |> Helpers.get
+
+        let unit = session.CodegenUnit() |> Helpers.get
+        Assert.Equal(Development, unit.Policy.Profile)
+        Assert.Equal("none", unit.Policy.CodegenOptLevel)
+        Assert.Equal(None, unit.Policy.PassPipeline)
+        Assert.True(Abi.verify unit)
+
+        for policy in
+            [ { unit.Policy with
+                  CodegenOptLevel = "default" }
+              { unit.Policy with
+                  CodegenOptLevel = "less" }
+              { unit.Policy with
+                  PassPipeline = Some "default<O0>" }
+              { unit.Policy with
+                  PassPipeline = Some "default<O2>" }
+              { unit.Policy with Profile = Baseline }
+              { unit.Policy with
+                  TargetCpu = "native" } ] do
+            let forged = { unit with Policy = policy }
+            Assert.False(Abi.verify forged)
+            Assert.True(Abi.admit forged |> Option.isNone)
+            Assert.Equal(Error $"LLVM001 unsupported target '{unit.Abi.Target.Triple}'", Backend.emitObject forged)
+
+        Assert.False(
+            Abi.verify
+                { unit with
+                    ToolchainObservation = None }
+        )
+
+        let baseline = Abi.plan Helpers.target (Helpers.codegenReady 42) |> Helpers.get
+        Assert.Equal("default", baseline.Policy.CodegenOptLevel)
+
+        Assert.False(
+            Abi.verify
+                { baseline with
+                    Policy =
+                        { baseline.Policy with
+                            CodegenOptLevel = "none" } }
+        )
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``forged optimization policy is rejected at the codegen boundary``() =
@@ -737,7 +792,7 @@ type OptimizationTests() =
         |> Helpers.get
         |> ignore
 
-        for profile in [ "o2"; "o3"; "size"; "size-aggressive" ] do
+        for profile in [ "development"; "o2"; "o3"; "size"; "size-aggressive" ] do
             match Service.buildLockedWithOptimization profile manifest (Path.Combine(root, $"stale-{profile}")) with
             | Error(UserDiagnostics diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "PRJ024")
@@ -791,7 +846,11 @@ type OptimizationTests() =
             let optimizedLlvm = File.ReadAllText(Path.Combine(root, $"{profile}.optimized.ll"))
             Assert.NotEmpty rawLlvm
             Assert.NotEmpty optimizedLlvm
-            Assert.NotEqual<string>(rawLlvm, optimizedLlvm)
+
+            if profile = "development" then
+                Assert.Equal(rawLlvm, optimizedLlvm)
+            else
+                Assert.NotEqual<string>(rawLlvm, optimizedLlvm)
 
         let firstSample = Path.Combine(root, "sidecar-first.json")
         let secondSample = Path.Combine(root, "sidecar-second.json")

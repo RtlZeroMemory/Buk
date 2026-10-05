@@ -67,6 +67,11 @@ module Abi =
             Error "CGN001 toolchain identity is empty"
         elif loaderProfile = "release" then
             Ok(baseline target toolchainIdentity)
+        elif loaderProfile = "development" then
+            Ok
+                { baseline target toolchainIdentity with
+                    Profile = Development
+                    CodegenOptLevel = "none" }
         elif loaderProfile = "o2" then
             Ok
                 { Profile = O2
@@ -130,7 +135,6 @@ module Abi =
         let stableFields =
             policy.TargetCpu = "generic"
             && policy.TargetFeatures = ""
-            && policy.CodegenOptLevel = "default"
             && policy.RelocationModel = "default"
             && policy.SectionPolicy = "default"
             && policy.CodeModel = "default"
@@ -138,18 +142,19 @@ module Abi =
             && policy.Instrumentation = "none"
 
         let pipeline =
-            match policy.Profile, policy.PassPipeline with
-            | Baseline, None
-            | O2, Some "default<O2>"
-            | O3, Some "default<O3>"
-            | Size, Some "default<Os>"
-            | SizeAggressive, Some "default<Oz>" -> true
+            match policy.Profile, policy.PassPipeline, policy.CodegenOptLevel with
+            | Development, None, "none"
+            | Baseline, None, "default"
+            | O2, Some "default<O2>", "default"
+            | O3, Some "default<O3>", "default"
+            | Size, Some "default<Os>", "default"
+            | SizeAggressive, Some "default<Oz>", "default" -> true
             | _ -> false
 
         let toolchainBound =
             match observation, policy.Profile, policy.ToolchainIdentity with
             | None, Baseline, "unbound" -> true
-            | Some observed, (Baseline | O2 | O3 | Size | SizeAggressive), value ->
+            | Some observed, (Baseline | Development | O2 | O3 | Size | SizeAggressive), value ->
                 validToolchainIdentity value && ToolchainObservation.value observed = value
             | _ -> false
 
@@ -189,6 +194,7 @@ module Abi =
     let loaderProfile (profile: string) =
         match profile.Trim().ToLowerInvariant() with
         | "baseline" -> Ok "release"
+        | "development" -> Ok "development"
         | "o2" -> Ok "o2"
         | "o3" -> Ok "o3"
         | "size" -> Ok "size"

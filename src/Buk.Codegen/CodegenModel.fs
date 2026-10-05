@@ -352,6 +352,7 @@ type CodegenUnit =
 
 and OptimizationProfile =
     | Baseline
+    | Development
     | O2
     | O3
     | Size
@@ -376,6 +377,7 @@ module CodegenPolicy =
     let identity policy =
         [ match policy.Profile with
           | Baseline -> "baseline"
+          | Development -> "development"
           | O2 -> "o2"
           | O3 -> "o3"
           | Size -> "size"

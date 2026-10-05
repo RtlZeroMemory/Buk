@@ -238,8 +238,9 @@ domain fresh. Focused qualification passed 659 tests
 (`cb7e922c1b7d4519a53c54527ea5a074`); expanded unsafe target/consumption,
 ordered-row and current-executor import attribution coverage passed 538 tests
 (`68b2657ed2bb44f195b1adc37238973b`). Performance measurement is pending.
-Native partitioning remains proposed under CS-NATIVE1; historical artifact
-parity is enforced while the owner choice is pending.
+CS-NATIVE1 was explicitly owner-ratified on 5 October 2026 after presentation
+of its concrete artifact contract. Native partitioning is still unimplemented;
+historical artifact parity remains enforced for the existing layout/policies.
 
 ## Owner-requested checkpoint, 5 October 2026
 

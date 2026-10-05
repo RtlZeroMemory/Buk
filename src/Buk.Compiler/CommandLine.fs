@@ -184,7 +184,7 @@ module CommandLine =
           command [ "cache"; "clean" ] 0 (Some 0) [] [] [ "--rotate-key" ]
           command [ "help" ] 0 None [] [] [] ]
 
-    let private profiles = "baseline|o2|o3|size|size-aggressive"
+    let private profiles = "baseline|development|o2|o3|size|size-aggressive"
 
     let usage =
         String.concat

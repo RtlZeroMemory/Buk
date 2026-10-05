@@ -594,35 +594,66 @@ type LibraryArtifactCacheTests() =
         expect "mid-dependency" 1L 2L |> ignore
 
         // Another optimization profile is another key for every library.
-        let sample = Path.Combine(root, "o2-sample", "sample.json")
+        for profile in [ "o2"; "development" ] do
+            let sample = Path.Combine(root, profile + "-sample", "sample.json")
 
-        let exitCode, _, error =
-            bukcIn
-                environment
-                [ "measure"
-                  "native"
-                  manifest
-                  "--profile"
-                  "o2"
-                  "--out"
-                  sample
-                  "--build-out"
-                  Path.Combine(root, "o2") ]
+            let exitCode, _, error =
+                bukcIn
+                    environment
+                    [ "measure"
+                      "native"
+                      manifest
+                      "--profile"
+                      profile
+                      "--out"
+                      sample
+                      "--build-out"
+                      Path.Combine(root, profile) ]
 
-        Assert.True((exitCode = 0), error)
-        let text = File.ReadAllText sample
-        Assert.Contains("\"library-store-miss\"", text)
-        Assert.DoesNotContain("\"library-store-hit\"", text)
-        use document = JsonDocument.Parse text
+            Assert.True((exitCode = 0), error)
+            let text = File.ReadAllText sample
+            Assert.Contains("\"library-store-miss\"", text)
+            Assert.DoesNotContain("\"library-store-hit\"", text)
+            use document = JsonDocument.Parse text
 
-        let count name =
-            document.RootElement.GetProperty("phases").EnumerateArray()
-            |> Seq.filter (fun phase -> phase.GetProperty("name").GetString() = name)
-            |> Seq.sumBy (fun phase -> phase.GetProperty("callCount").GetInt64())
+            let count name =
+                document.RootElement.GetProperty("phases").EnumerateArray()
+                |> Seq.filter (fun phase -> phase.GetProperty("name").GetString() = name)
+                |> Seq.sumBy (fun phase -> phase.GetProperty("callCount").GetInt64())
 
-        Assert.Equal(1L, count "executable-store-miss")
-        Assert.Equal(0L, count "executable-store-hit")
-        Assert.Equal(1L, count "compile-consumer")
+            Assert.Equal(1L, count "executable-store-miss")
+            Assert.Equal(0L, count "executable-store-hit")
+            Assert.Equal(1L, count "compile-consumer")
+
+            // The same policy's ordinary receipt hit reproduces the diagnostic
+            // cold object's executable without requesting or caching inspection.
+            let warm = Path.Combine(root, profile + "-warm")
+            let warmSample = Path.Combine(root, profile + "-warm.json")
+
+            let warmExit, _, warmError =
+                bukcIn
+                    environment
+                    [ "build"
+                      manifest
+                      "--profile"
+                      profile
+                      "--out"
+                      warm
+                      "--report"
+                      warmSample ]
+
+            Assert.True((warmExit = 0), warmError)
+            use warmDocument = JsonDocument.Parse(File.ReadAllText warmSample)
+            let warmPhases = warmDocument.RootElement.GetProperty("phases").EnumerateArray()
+            Assert.Contains(warmPhases, fun phase -> phase.GetProperty("name").GetString() = "executable-store-hit")
+            Assert.Equal(0, warmDocument.RootElement.GetProperty("measuredRawLlvmChars").GetInt32())
+            Assert.Equal(0, warmDocument.RootElement.GetProperty("measuredLlvmChars").GetInt32())
+            Assert.Equal(45, Helpers.run (Path.Combine(warm, "cache-app.exe")))
+
+            for file in Directory.EnumerateFiles(Path.Combine(root, profile)) do
+                if not (file.EndsWith(".bki", StringComparison.Ordinal)) then
+                    let reused = Path.Combine(warm, Path.GetFileName file)
+                    Assert.Equal<byte>(File.ReadAllBytes file, File.ReadAllBytes reused)
 
         // Unchanged inputs hit again, also with the in-process memo turned off.
         expect "unchanged" 3L 0L |> ignore
