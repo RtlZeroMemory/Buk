@@ -173,8 +173,9 @@ The variants set `DOTNET_gcConcurrent=0` and then additionally the diagnostic
 `DOTNET_GCgen0size=800000` (hexadecimal 8 MiB); default clears both and their
 COMPlus counterparts. No GC configuration is changed in production. There is
 no latency benefit beyond variation on the warmed/root-edit path. The larger
-budget reduces private/peak memory in this bounded study, but does not meet
-the slice's latency-gain condition. Defaults therefore remain unchanged.
+budget reduces private/peak memory for warmed/root-edit cells in this bounded
+study; cold peak instead rises from 249.0 to 273.3 MB. It does not meet the
+slice's latency-gain condition. Defaults therefore remain unchanged.
 
 For the private edit, allocation is 842.1/841.8/842.8 MB; estimated managed live
 39.0/14.6/14.6 MB; private memory 128.0/141.1/88.9 MB; peak working set
