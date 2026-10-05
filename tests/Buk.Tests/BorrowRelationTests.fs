@@ -5299,10 +5299,7 @@ export func Main(): i32 {{
 
             let expected = if leaf = NoBorrow then Some [] else None
 
-            Assert.Equal<((string list * bool) list) option>(
-                expected,
-                BodylessReading.borrowedPaths shape 28
-            )
+            Assert.Equal<((string list * bool) list) option>(expected, BodylessReading.borrowedPaths shape 28)
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``bodyless walks resolve each type once per walk and start fresh per walk``() =

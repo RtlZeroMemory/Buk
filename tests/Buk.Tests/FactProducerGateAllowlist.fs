@@ -153,12 +153,8 @@ module internal FactProducerGateAllowlist =
         @ inFile (mir "BorrowPlaces") [ "placeWith", 1, all [ fallsBack; absent ] ]
         @ inFile
             (mir "BorrowRecovery")
-            [ "indexFunction/localTypes", 1, selects
-              "indexFunction/storeCounts", 1, selects
-              "indexFunction/immutableInitializers", 1, selects
-              "graphFor/initializers", 1, selects
-              "graphFor/capturedEnvironments", 1, delegates
-              "graphFor/environments", 1, absent
+            [ "graphEnvironments", 1, absent
+              "graphEnvironments/capturedEnvironments", 1, delegates
               "changedCapturePlaces", 1, absent
               "containsCallableCall", 1, delegates
               "storesReaching/unknownCaptures", 1, absent
@@ -268,8 +264,7 @@ module internal FactProducerGateAllowlist =
               "terminatorFunctionTargetsWithCarrierIdentities/direct", 1, absent ]
         @ inFile
             (mir "MirFlowVerification")
-            [ "functionFacts/predecessors", 1, successors
-              "callAuthority/place", 1, absent
+            [ "callAuthority/place", 1, absent
               "callAuthority", 1, absent
               "ownershipArguments/retiringOwner", 1, fallsBack
               "ownershipArguments", 5, all [ byOther; accepts; rejects ]
@@ -283,8 +278,6 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/containsLoad", 1, leaves
               "verifyFunction/validOwnedLocal/stores", 1, selects
               "verifyFunction/validProvenanceInstruction", 6, all [ rejects; byOther; accepts ]
-              "verifyFunction/declarations", 1, selects
-              "verifyFunction/scratchLocals", 1, selects
               "verifyFunction/validCleanupValue", 1, rejects
               "verifyFunction/validExpandedCleanupInstruction", 5, rejects
               "verifyFunction/panicContinuation", 1, delegates
@@ -477,8 +470,8 @@ module internal FactProducerGateAllowlist =
             [ "validDisjointResult", 2, all [ byOther; rejects ]
               "verifyValue/takeProjectionAllowed", 1, accepts
               "verifyValue/passedValue", 2, fallsBack
-              "verifyValue/verify/place", 1, absent
-              "verifyValue/verify/verifyObserved", 1, fallsBack
+              "verifyValue/place", 1, absent
+              "verifyValue/verifyObserved", 1, fallsBack
               "verifyValue/verify", 41, all [ byOther; rejects; absent; accepts; delegates ]
               "verifyValue/verify/captured", 1, absent
               "verifyValue/verify/capturesValid", 1, rejects
@@ -548,7 +541,7 @@ module internal FactProducerGateAllowlist =
               "primitiveWithWork/addReclaims/available", 1, accepts
               "primitiveWithWork/validateDisjointTerminator", 1, accepts
               "primitiveWithWork/specializedFunctions", 1, leaves
-              "codegenReadyWithWork/ready", 1, leaves ]
+              "codegenReadyWithWork/ready/blocks/instructions", 1, leaves ]
         @ inFile
             (mir "MirContracts")
             [ "invalidSnapshots/writes", 1, selects
@@ -560,9 +553,6 @@ module internal FactProducerGateAllowlist =
               "invalidGenericMetadata/invalidGenerativeCapture/value", 1, accepts
               "invalidGenericMetadata/invalidGenerativeCapture/instruction", 1, accepts
               "invalidGenericMetadata/invalidGenerativeCapture/terminator", 1, accepts
-              "invalidSourceMetadata/unsafeEvidenceInValue", 1, absent
-              "invalidSourceMetadata/unsafeTargetsInValue", 1, absent
-              "invalidSourceMetadata/unsafeTerminatorTarget", 1, absent
               "hiddenMetadata/opaquePacks", 1, leaves
               "hiddenMetadata/invalidOpaquePackOrigins/validTerminator", 1, accepts
               "hiddenMetadata/invalidOpaquePackOrigins/validBlock/packed", 1, absent
@@ -603,8 +593,7 @@ module internal FactProducerGateAllowlist =
               "analyze/effectFunctionSafeCore/terminatorSafe", 1, accepts
               "analyze/functionNonBlockingCore/valueSafe", 1, accepts
               "analyze/functionNonBlockingCore/instructionSafe", 1, accepts
-              "analyze/panicFunctions", 2, all [ absent; delegates ]
-              "analyze/next", 1, absent ]
+              "panicSummary", 3, all [ absent; delegates ] ]
         @ inFile
             (mir "Provenance")
             [ "verifyFunction/rawPath/loop", 1, absent
@@ -754,7 +743,6 @@ module internal FactProducerGateAllowlist =
               "invalidGenericMetadata/invalidGenerativeCapture"
               "invalidConformanceTarget"
               "invalidConformanceTarget/invalidSpecializedTarget"
-              "invalidSourceMetadata"
               "hiddenMetadata"
               "hiddenMetadata/invalidOpaqueMetadata"
               "hiddenMetadata/invalidOpaquePackOrigins"

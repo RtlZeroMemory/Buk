@@ -284,30 +284,32 @@ module internal BorrowCalls =
         | ValueCall.ScopeCall _
         | ValueCall.NotACall -> None
 
+    // Each call value's reading is derived once per function verification; values that
+    // are no call are not recorded.
     let internal directCall (boundaryFacts: BorrowBoundaryFacts) (value: MirValue) =
         match boundaryFacts.CallReadings.Values.TryGetValue value with
         | true, reading -> reading
         | _ ->
-            match BorrowForms.call value with
-            | ValueCall.InvokedCall _
-            | ValueCall.NotACall -> None
-            | call ->
-                let reading =
-                    match call with
-                    | ValueCall.DirectCall(target, arguments)
-                    // A structured callback scope reads its trusted boundary contract.
-                    | ValueCall.ScopeCall(target, arguments) -> callable boundaryFacts.Calls target arguments
-                    | ValueCall.InterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
-                        effectiveInterfaceRelations boundaryFacts subject interfaceId interfaceArguments target
-                        |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
-                            signature, resultType, relations, accessSummary, parameterOrdered arguments)
-                    | ValueCall.CallableCall(callable, arguments) ->
-                        callableValue boundaryFacts.Calls callable arguments
-                    | ValueCall.InvokedCall _
-                    | ValueCall.NotACall -> None
-
+            let record reading =
                 boundaryFacts.CallReadings.Values[value] <- reading
                 reading
+
+            match BorrowForms.call value with
+            | ValueCall.DirectCall(target, arguments)
+            // A structured callback scope is a call of its trusted scope function: its body
+            // closure is an argument whose captures are call arguments (BA2).
+            | ValueCall.ScopeCall(target, arguments) -> record (callable boundaryFacts.Calls target arguments)
+            | ValueCall.InterfaceCall(subject, interfaceId, target, arguments, interfaceArguments) ->
+                effectiveInterfaceRelations boundaryFacts subject interfaceId interfaceArguments target
+                |> Option.map (fun ((signature: BoundarySignature), resultType, relations, accessSummary) ->
+                    signature, resultType, relations, accessSummary, parameterOrdered arguments)
+                |> record
+            | ValueCall.CallableCall(callable, arguments) ->
+                record (callableValue boundaryFacts.Calls callable arguments)
+            // An invoke result's call is the predecessor's terminator (terminatorCall, resolvedCall);
+            // a value that is no call resolves no call boundary.
+            | ValueCall.InvokedCall _
+            | ValueCall.NotACall -> None
 
 
     let internal compilerKnownLoan (typeDefinitions: Map<TypeId, MirTypeDefinition>) (loanValue: MirValue) =
