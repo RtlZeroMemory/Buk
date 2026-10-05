@@ -42,12 +42,12 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 # ---- Dimensions ----
 
 $Dimensions = [ordered]@{
-    C = @('span', 'mspan', 'slice', 'xslice', 'split', 'fnview', 'method', 'methodx', 'fnexcl', 'iface', 'take', 'closure', 'gcall')
-    K = @('direct', 'alias', 'varalias', 'field', 'option', 'idfn', 'generic', 'closure', 'varbranch', 'loopcarry', 'matchjoin')
-    W = @('write', 'read', 'change', 'method', 'bump', 'assign', 'take', 'other', 'nested', 'nestedread', 'callable', 'closurearg')
+    C = @('span', 'mspan', 'slice', 'xslice', 'split', 'fnview', 'method', 'methodx', 'fnexcl', 'iface', 'take', 'closure', 'gcall', 'scratch')
+    K = @('direct', 'alias', 'varalias', 'field', 'option', 'idfn', 'generic', 'closure', 'varbranch', 'loopcarry', 'matchjoin', 'fieldstore', 'elemstore', 'isbind', 'ownertake')
+    W = @('write', 'read', 'change', 'method', 'bump', 'assign', 'take', 'other', 'nested', 'nestedread', 'callable', 'closurearg', 'midarg')
     X = @('plain', 'if', 'while', 'loop', 'match', 'catch', 'closure')
     U = @('after', 'before')
-    B = @('same', 'helper', 'generic', 'library')
+    B = @('same', 'helper', 'generic', 'library', 'scopehelper')
 }
 
 # Creation: loan kind (S shared, X exclusive), view type, statements, expression.
@@ -65,6 +65,7 @@ $Creations = @{
     take = @('X', 'MutableSpan[u8]', @(), 'IdX(take b.Bytes.AsMutableSpan())')
     closure = @('S', 'Span[u8]', @('let mk: scoped func(): Span[u8] = || b.Bytes.AsSpan();'), 'mk()')
     gcall = @('S', 'Span[u8]', @(), 'Call(|| b.Bytes.AsSpan())')
+    scratch = @('S', 'Span[u8]', @('var values = List[u8].Create(1, in: temp) catch { _ => panic, };', 'values.Add(42) catch { _ => panic, };'), 'values.AsSpan()')
 }
 # Creations whose loan may cover all of b rather than b.Bytes.
 $WholeReceiver = @('method', 'methodx', 'fnexcl', 'iface', 'closure', 'gcall')
@@ -86,6 +87,7 @@ $Accesses = @{
     nestedread = @('SX', 'extra = extra + NestedRead(change b);', 'NestedRead(change b)', 'ActNestedRead(change b)', $null)
     callable = @('SX', 'let g: func(change y: B) = Poke; g(change b);', $null, 'ActCallable(change b)', $null)
     closurearg = @('SX', 'extra = extra + RunC(change b, || ReadB(b));', 'RunC(change b, || ReadB(b))', 'ActClosureArg(change b)', $null)
+    midarg = @('SX', 'extra = extra + Ordered(change b, Inner(change b));', 'Ordered(change b, Inner(change b))', $null, $null)
 }
 
 # ---- Program text ----
@@ -120,9 +122,16 @@ conform B to Pokeable
 }
 ${X}struct HS { S: Span[u8]; }
 ${X}struct HX { S: MutableSpan[u8]; }
+@move_only ${X}struct OS { S: Span[u8]; }
+@move_only ${X}struct OX { S: MutableSpan[u8]; }
+${X}func MoveS(take owner: OS): OS { return owner; }
+${X}func MoveX(take owner: OX): OX { return owner; }
+${X}func FillS(change target: HS, source: Span[u8]) { target.S = source; }
+${X}func FillX(change target: HX, take source: MutableSpan[u8]) { target.S = source; }
+${X}func FillSlot(change target: [Span[u8]; 1], source: Span[u8]) { target[0] = source; }
 ${X}func Poke(change x: B) { x.Bytes[0] = 7; }
 ${X}func PokeR(change x: B): i32 { x.Bytes[0] = 7; return 0; }
-${X}func Consume(take x: B): i32 { return 0; }
+${X}func Consume(take x: B): i32 { return i32.From(x.Bytes[0]) - 42; }
 ${X}func Fallible(): i32 fails i32 { fail 3; }
 ${X}func IdS(s: Span[u8]): Span[u8] { return s; }
 ${X}func IdX(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
@@ -135,6 +144,7 @@ ${X}func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None =>
 ${X}func ReadB(x: B): u8 { return x.Bytes[0]; }
 ${X}func Inner(change x: B): i32 { x.Bytes[0] = 7; return 0; }
 ${X}func Outer(n: i32): i32 { return n; }
+${X}func Ordered(change x: B, n: i32): i32 { x.Bytes[0] = 7; return n; }
 ${X}func NestedRead(change x: B): i32 { let k = x.Bytes[1]; return Outer(Inner(change x)) + i32.From(k) - 42; }
 ${X}func RunC(change x: B, f: scoped func(): u8): i32 { x.Bytes[0] = 7; return i32.From(f()) - 7; }
 ${X}func RunCSwapped(f: scoped func(): u8, change x: B): i32 { x.Bytes[0] = 7; return i32.From(f()) - 7; }
@@ -156,7 +166,7 @@ ${X}func GTake[T](take x: T): i32 { return 0; }
 "@
 }
 
-$SupportNames = @('B', 'HasView', 'Pokeable', 'HS', 'HX', 'Poke', 'PokeR', 'Consume', 'Fallible', 'IdS', 'IdX', 'IdG', 'Call', 'HeadS', 'ExclOf',
+$SupportNames = @('B', 'HasView', 'Pokeable', 'HS', 'HX', 'OS', 'OX', 'MoveS', 'MoveX', 'FillS', 'FillX', 'FillSlot', 'Ordered', 'Poke', 'PokeR', 'Consume', 'Fallible', 'IdS', 'IdX', 'IdG', 'Call', 'HeadS', 'ExclOf',
     'ReadS', 'ReadX', 'ReadB', 'Inner', 'Outer', 'NestedRead', 'RunC', 'RunCSwapped', 'ActWrite', 'ActRead', 'ActChange', 'ActMethod', 'ActBump',
     'ActAssign', 'ActTake', 'ActNested', 'ActNestedRead', 'ActCallable', 'GPoke', 'GPeek', 'GBump', 'GSet', 'GTake')
 
@@ -174,6 +184,10 @@ function Get-Carrier([string] $K, [string] $Expression, [string] $Kind, [string]
         'varalias' { return @(@("let v0 = $Expression;", 'var v = v0;'), (& $use 'v')) }
         # A `let` holder of a MutableSpan lends only shared access (the OD2b downgrade), so the exclusive holder is a `var`.
         'field' { return @(@("$(if ($Kind -ceq 'S') { 'let' } else { 'var' }) hv = $holder { S: $Expression };"), (& $use 'hv.S')) }
+        'fieldstore' { return @(@("var hv = $holder { S: $(if ($Kind -ceq 'S') { 'other.AsSpan()' } else { 'other.AsMutableSpan()' }) };", $(if ($Kind -ceq 'S') { "FillS(change hv, $Expression);" } else { "FillX(change hv, take $Expression);" })), (& $use 'hv.S')) }
+        'elemstore' { if ($Kind -ceq 'S') { return @(@('var slots: [Span[u8]; 1] = [other.AsSpan()];', "FillSlot(change slots, $Expression);"), (& $use 'slots[0]')) } }
+        'isbind' { if ($Kind -ceq 'S') { return @(@("let ov: Option[$ViewType] = .Some($Expression);", 'if ov is not .Some(v) { return 9; }'), (& $use 'v')) } }
+        'ownertake' { $owner = if ($Kind -ceq 'S') { 'OS' } else { 'OX' }; $move = if ($Kind -ceq 'S') { 'MoveS' } else { 'MoveX' }; return @(@("var original = $owner { S: $Expression };", "var moved = $move(take original);"), (& $use 'moved.S')) }
         'option' { return @(@("let ov: Option[$ViewType] = .Some($Expression);"), "match ov { .None => 9, .Some(s) => $(& $use 's'), }") }
         'idfn' { if ($Kind -ceq 'S') { return @(@("let v = IdS($Expression);"), (& $use 'v')) } else { return @(@("let v = IdX(take $Expression);"), (& $use 'v')) } }
         'generic' { return @(@("let v = IdG(take $Expression);"), (& $use 'v')) }
@@ -222,7 +236,7 @@ function Get-Context([string] $X, [string] $W, [string] $Statement, [string] $Ex
 
 # The model's verdict for one combination.
 function Get-Expectation([string] $C, [string] $W, [string] $X, [string] $U, [string] $B) {
-    if ($W -ceq 'closurearg') { return 'reject SEM125|SEM202' }
+    if ($W -cin @('closurearg', 'midarg')) { return 'reject SEM125|SEM202' }
     if ($U -ceq 'before') { return 'accept 42' }
     $kind = $Creations[$C][0]
     $conflicts = $Accesses[$W][0]
@@ -235,9 +249,61 @@ function Get-Expectation([string] $C, [string] $W, [string] $X, [string] $U, [st
 
 # The program of one combination: $null and a reason when it is outside the
 # model's fragment, otherwise its main.buk text and (library boundary) lib.buk.
+function New-ScopeProgram([string[]] $Row, [string] $Rewrite, [string] $Twin) {
+    $C, $K, $W, $X, $U, $B = $Row
+    $kind, $viewType, $pre, $expression = $Creations[$C]
+    $carrier = Get-Carrier $K $expression $kind $viewType $Rewrite
+    $access = 'SpawnAndWrite(change scope, change ' + $(if ($W -ceq 'other') { 'c' } else { 'b' }) + ');'
+    if ($Rewrite -ceq 'block') { $access = '{ ' + $access + ' }' }
+    $body = @($carrier[0])
+    if ($U -ceq 'before') { $body += "let item = $($carrier[1]);" }
+    $body += $access
+    if ($U -ceq 'after') { $body += "let item = $($carrier[1]);" }
+    $body += 'if ' + $(if ($W -ceq 'other') { 'c' } else { 'b' }) + '.Bytes[0] != 7 { panic; }'
+    $body += 'answer = i32.From(item);'
+    $header = @('// deps: Std.Kernel, Std.Thread', "// expect-verdict: $(Get-Expectation $C $W $X $U $B)", "// matrix: C=$C K=$K W=$W X=$X U=$U B=$B")
+    if ($Twin) { $header += "// twin: $Twin $Rewrite" }
+    $text = @($header) + @('module Main;', 'import Std.Kernel.{Option, Range};', 'import Std.Thread.{Scope, ThreadScope, ThreadScopeOutcome};', (Get-Support ''))
+    $text += @'
+func Empty(): Unit fails i32 { return; }
+func Discard[T,E](func take work(): T fails E): i32 { use rejected = take work; panic; }
+func SpawnAndWrite(change scope: ThreadScope[i32], change target: B) fails i32 {
+    match scope.Spawn(|| Empty()) {
+        .Started => 0,
+        .NotStarted(failure) => Discard(take failure.Work),
+        .Capacity(failure) => Discard(take failure.Work),
+    };
+    target.Bytes[0] = 7;
+}
+func Run(in storage: Allocator): i32 fails AllocError {
+    var answer: i32 = 0;
+    use events = Scope[i32](1, |scope| {
+        var b = B { Bytes: [42; 4], Count: 0 };
+        var c = B { Bytes: [5; 4], Count: 0 };
+'@
+    $text += @($body | ForEach-Object { "        $_" })
+    $text += @'
+    }, in: storage).IntoEvents();
+    if events.Count() != 2 { return 3; }
+    return answer;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 3, }; }
+'@
+    return [pscustomobject]@{ skip = $null; main = ($text -join "`n") + "`n"; lib = $null }
+}
+
 function New-MatrixProgram([string[]] $Row, [string] $Rewrite, [string] $Twin) {
     $C, $K, $W, $X, $U, $B = $Row
     $kind, $viewType, $pre, $expression = $Creations[$C]
+    $extension = $C -ceq 'scratch' -or $K -cin @('fieldstore', 'elemstore', 'isbind', 'ownertake') -or $W -ceq 'midarg' -or $B -ceq 'scopehelper'
+    if ($extension -and ($X -cne 'plain' -or $Rewrite -notin @('', 'block', 'parenthesize'))) { return [pscustomobject]@{ skip = 'new forms currently model only plain contexts and block/parenthesized twins' } }
+    if ($C -ceq 'scratch' -and ($K -cne 'direct' -or $W -cnotin @('write', 'read', 'other') -or $B -cne 'same')) { return [pscustomobject]@{ skip = 'scratch models a shared List view with local write/read/unrelated access; owner escape and scope crossing use fixed controls' } }
+    if ($K -cin @('fieldstore', 'elemstore', 'isbind', 'ownertake') -and ($C -cnotin @('span', 'mspan') -or $W -cnotin @('write', 'read', 'other') -or $B -cne 'same')) { return [pscustomobject]@{ skip = 'new carriers model direct shared/exclusive array backing with local write/read/unrelated access' } }
+    if ($W -ceq 'midarg' -and ($C -cnotin @('span', 'mspan') -or $K -cne 'direct' -or $B -cne 'same')) { return [pscustomobject]@{ skip = 'midarg models a later nested Change during the first argument reservation' } }
+    if ($B -ceq 'scopehelper') {
+        if ($C -cnotin @('span', 'mspan') -or $K -cne 'direct' -or $W -cnotin @('write', 'other')) { return [pscustomobject]@{ skip = 'scopehelper models synchronous writes and a noncapturing child; a child borrowing a helper input is outside BA8 retention and uses fixed SEM351 controls' } }
+        return New-ScopeProgram $Row $Rewrite $Twin
+    }
     # The binder rejects a take of a slice expression (SEM124 "field transfer requires Phase 3 place analysis",
     # a binder limit; the audit's matrix met it in two cells), so these cells are outside the model.
     $takesCreation = $K -ceq 'generic' -or ($K -ceq 'idfn' -and $kind -ceq 'X') -or $Rewrite -ceq 'generic'
@@ -245,6 +311,13 @@ function New-MatrixProgram([string[]] $Row, [string] $Rewrite, [string] $Twin) {
     $carrier = Get-Carrier $K $expression $kind $viewType $Rewrite
     if ($null -eq $carrier) { return [pscustomobject]@{ skip = "carrier $K has no form for the exclusive creation $C" } }
     $access = Get-AccessForm $W $B $Rewrite
+    if ($C -ceq 'scratch') {
+        $access = switch ($W) {
+            'write' { @('values.Add(7) catch { _ => panic, };', $null) }
+            'read' { @('extra = extra + i32.From(ReadS(values.AsSpan())) - 42;', $null) }
+            'other' { @('Poke(change c);', $null) }
+        }
+    }
     if ($null -eq $access) { return [pscustomobject]@{ skip = $(if ($W -ceq 'closurearg' -and $B -ceq 'library') { 'access closurearg has no library form: a closure literal in both packages fails to link (LNK006)' } else { "access $W has no $B form" }) } }
     $context = Get-Context $X $W $access[0] $access[1]
     if ($null -eq $context) { return [pscustomobject]@{ skip = "access $W has no form in context $X" } }
@@ -253,17 +326,22 @@ function New-MatrixProgram([string[]] $Row, [string] $Rewrite, [string] $Twin) {
     $lines = @($pre) + @($carrier[0])
     if ($U -ceq 'after') { $lines += $context; $lines += "let item: u8 = $($carrier[1]);" }
     else { $lines += "let item: u8 = $($carrier[1]);"; $lines += $context }
+    if ($U -ceq 'before' -and $W -ceq 'write') { $lines += $(if ($C -ceq 'scratch') { 'if values.Count() != 2 { return 3; } if ReadS(values.AsSpan()[1..]) != 7 { return 4; }' } else { 'if b.Bytes[0] != 7 { return 3; }' }) }
+    if ($W -ceq 'other') { $lines += 'if c.Bytes[0] != 7 { return 3; }' }
     $lines += 'return i32.From(item) + extra;'
     $library = $B -ceq 'library'
-    $header = @("// deps: Std.Kernel", "// expect-verdict: $(Get-Expectation $C $W $X $U $B)", "// matrix: C=$C K=$K W=$W X=$X U=$U B=$B")
+    $header = @($(if ($C -ceq 'scratch') { '// deps: Std.Kernel, Std.Memory' } else { '// deps: Std.Kernel' }), "// expect-verdict: $(Get-Expectation $C $W $X $U $B)", "// matrix: C=$C K=$K W=$W X=$X U=$U B=$B")
     if ($Twin) { $header += "// twin: $Twin $Rewrite" }
-    $imports = @('import Std.Kernel.{Option, Range};')
+    $imports = @('import Std.Kernel.{Option, Range, Rejected};')
     if ($library) { $imports += "import Lib.{$($SupportNames -join ', ')};" }
     $main = @($header) + @('module Main;') + $imports
     if (-not $library) { $main += @((Get-Support '' -ClosureArgument:($W -ceq 'closurearg' -and $B -ceq 'helper')) -split "`n") }
-    $main += @('export func Main(): i32', '{', '    var b = B { Bytes: [42; 4], Count: 0 };', '    var c = B { Bytes: [5; 4], Count: 0 };', '    let other: [u8; 4] = [9; 4];', '    let flag = true;', '    var extra: i32 = 0;')
+    $main += @('export func Main(): i32', '{')
+    if ($C -ceq 'scratch') { $main += '    scratch 256 as temp {' }
+    $main += @('    var b = B { Bytes: [42; 4], Count: 0 };', '    var c = B { Bytes: [5; 4], Count: 0 };', '    var other: [u8; 4] = [9; 4];', '    let flag = true;', '    var extra: i32 = 0;')
     $main += @($lines | ForEach-Object { "    $_" })
     $main += '}'
+    if ($C -ceq 'scratch') { $main += '}' }
     $lib = if ($library) { (@('module Lib;', 'import Std.Kernel.{Option, Range};') + @((Get-Support 'export ') -split "`n")) -join "`n" } else { $null }
     return [pscustomobject]@{ skip = $null; main = (($main -join "`n") + "`n"); lib = $(if ($lib) { $lib + "`n" } else { $null }) }
 }
@@ -275,6 +353,7 @@ function New-MatrixProgram([string[]] $Row, [string] $Rewrite, [string] $Twin) {
 function Get-Rewrites([string[]] $Row) {
     $C, $K, $W, $X, $U, $B = $Row
     $rewrites = [Collections.Generic.List[object]]::new()
+    if ($C -ceq 'scratch' -or $K -cin @('fieldstore', 'elemstore', 'isbind', 'ownertake') -or $W -ceq 'midarg' -or $B -ceq 'scopehelper') { return @(@('block', $Row), @('parenthesize', $Row)) }
     # 1. Bind a temporary to a let: the closure argument of the call.
     if ($W -ceq 'closurearg' -and $B -ceq 'same') { $rewrites.Add(@('let-bind', $Row)) }
     # 2. Reorder two independent arguments: the closure and `change b` (the closure has no effect before the call).
@@ -371,6 +450,25 @@ function Get-Product($Dims) {
 function Get-SelectionRows([string] $Name, [Random] $Random) {
     $skipped = [Collections.Generic.List[string]]::new()
     switch -Regex -CaseSensitive ($Name) {
+        '\Aevidence\z' {
+            # Finite behavioral selection fixed before execution. It crosses each
+            # new form with authority, overlapping/unrelated access and last use.
+            $rows = [Collections.Generic.List[object]]::new()
+            foreach ($k in @('fieldstore', 'elemstore', 'isbind', 'ownertake')) {
+                foreach ($c in @('span', 'mspan')) { foreach ($w in @('write', 'read', 'other')) { foreach ($u in @('before', 'after')) {
+                    $row = [string[]] @($c, $k, $w, 'plain', $u, 'same')
+                    if (Test-Row $row) { $rows.Add($row) } else { $skipped.Add("$($row -join ' '): $((New-MatrixProgram $row $null $null).skip)") }
+                } } }
+            }
+            foreach ($u in @('before', 'after')) {
+                foreach ($w in @('write', 'read', 'other')) { $rows.Add([string[]] @('scratch', 'direct', $w, 'plain', $u, 'same')) }
+                foreach ($c in @('span', 'mspan')) {
+                    $rows.Add([string[]] @($c, 'direct', 'midarg', 'plain', $u, 'same'))
+                    foreach ($w in @('write', 'other')) { $rows.Add([string[]] @($c, 'direct', $w, 'plain', $u, 'scopehelper')) }
+                }
+            }
+            return [pscustomobject]@{ rows = $rows; skipped = $skipped }
+        }
         '\Apairs\z' { return Get-Pairwise $Dimensions $Random { param($Row) Test-Row $Row } }
         '\Atriples\z' {
             # The full C x K x W product; X, U and B cycle through a pairwise covering array of their own. A tail
@@ -422,7 +520,7 @@ function Get-SelectionRows([string] $Name, [Random] $Random) {
             return [pscustomobject]@{ rows = (Get-Product $fixed); skipped = $skipped }
         }
     }
-    throw "unknown selection '$Name'; use pairs, triples, full, sample:<n> (n from 1 to 9999) or slice:<dim>=<value>[,<dim>=<value>...]"
+    throw "unknown selection '$Name'; use evidence, pairs, triples, full, sample:<n> (n from 1 to 9999) or slice:<dim>=<value>[,<dim>=<value>...]"
 }
 
 # ---- Output ----
@@ -478,7 +576,9 @@ $manifest = [ordered]@{
     dimensions = $Dimensions
     notCovered = @(
         'C: GetDisjointMut items, MutableSpan iterator items, GetMutChecked, Box.Get/GetMut, generic interface dispatch and awaited borrowing calls (their views are not u8 spans; the audit store holds hand-written probes of each)'
-        'K: tuple, fixed array and catch-join carriers, several simultaneous carriers, an overwrite with another alias surviving, parent and child reborrows'
+        'K: tuple and catch-join carriers, several simultaneous carriers, an overwrite with another alias surviving; fixed-array element store and is-binding are shared-only in this model; parent and child reborrows use fixed controls'
+        'extensions: plain context and block/parenthesized twins only; scratch is a shared List view inside its region; scopehelper writes synchronously and spawns noncapturing work (child borrowing a helper input is SEM351 under BA8)'
+        'stores: field/element stores use parameter-mediated helpers; direct stores of newly created local views hit SEM351 and are retained as an excluded compiler finding'
         'W: container growth (List.Add), scope end of the source, return and fail escapes, interface change calls'
         'X: defer and cleanup uses, generic bodies, after await, is-guarded branches (their expected verdicts need rules the model does not state: BR-37 has no test and async needs a runtime)'
         'other: failure during argument evaluation, generic bounds, the OD2b downgrade, empty versus unavailable summaries, numeric boundaries (empty and adjacent ranges, zero-length arrays, checked affine overflow)'

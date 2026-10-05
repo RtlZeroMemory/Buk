@@ -1,0 +1,1 @@
+module Lib; export func Apply(f: func(s: Span[u8]): Span[u8], s: Span[u8]): Span[u8] { return f(s); }

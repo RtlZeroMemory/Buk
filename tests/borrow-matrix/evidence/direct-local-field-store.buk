@@ -1,0 +1,13 @@
+// deps: Std.Kernel
+// expect-verdict: unsupported direct local created-view projection store is excluded from the parameter-mediated store model (SEM351; owner-integrity follow-up)
+module Main;
+struct Holder { Item: Span[u8]; }
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(): i32
+{
+    var values: [u8; 1] = [42];
+    var other: [u8; 1] = [9];
+    var holder = Holder { Item: other.AsSpan() };
+    holder.Item = values.AsSpan();
+    return i32.From(Read(holder.Item));
+}

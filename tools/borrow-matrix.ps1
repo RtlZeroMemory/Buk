@@ -86,7 +86,12 @@ param(
     [string] $Baseline,
     [ValidateRange(1, 64)] [int] $Jobs = [Math]::Max(1, [Math]::Min(8, [int][Math]::Floor([Environment]::ProcessorCount / 2))),
     # run: the classes that make the run exit 1.
-    [string[]] $FailOn = @('internal-error', 'tool-error', 'stale-known-failure'),
+    [string[]] $FailOn = @('internal-error', 'wrong-code', 'tool-error', 'stale-known-failure', 'false-rejection', 'wrong-diagnostic', 'twin-mismatch', 'no-verdict'),
+    [ValidateSet('source-path', 'published-artifact')] [string] $LibraryMode = 'source-path',
+    [switch] $Qualification,
+    [string] $ScopeManifest,
+    [string] $Dispositions,
+    [switch] $WriteSnapshot,
     [string] $Bukc,
     [string] $RepositoryRoot,
     # worker (internal): the chunk file a worker process runs.
@@ -95,6 +100,8 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $utf8 = [Text.UTF8Encoding]::new($false)
+$script:LibraryInputHash = $null
+$script:RunSources = @()
 if (-not $RepositoryRoot) { $RepositoryRoot = Split-Path -Parent $PSScriptRoot }
 $RepositoryRoot = [IO.Path]::GetFullPath($RepositoryRoot)
 
@@ -102,7 +109,7 @@ $RepositoryRoot = [IO.Path]::GetFullPath($RepositoryRoot)
 
 # The directives a case header may hold. The corpus keys are known so that the
 # corpus can be snapshotted; this runner ignores them (CorpusTests owns them).
-$MatrixKeys = @('deps', 'expect-verdict', 'hole', 'known-failure', 'matrix', 'twin')
+$MatrixKeys = @('expect-stage', 'deps', 'expect-verdict', 'hole', 'known-failure', 'matrix', 'twin')
 $CorpusKeys = @('corpus', 'expect-exit', 'expect-stdout', 'expect-error')
 $ClassNames = @('ok', 'wrong-code', 'false-rejection', 'wrong-diagnostic', 'internal-error', 'twin-mismatch', 'unsupported', 'no-verdict', 'tool-error', 'known-failure', 'stale-known-failure')
 # The classes a known-failure mark may name: each one's outcome carries a diagnostic ID, except
@@ -133,7 +140,7 @@ function ConvertFrom-Verdict([string] $Text) {
 # Reads the comment block before the first code line. A `// key: value` line
 # with a lowercase key must be a known directive; free text starts otherwise.
 function Read-CaseHeader([string] $Text) {
-    $header = [ordered]@{ deps = @(); verdict = $null; holes = @(); knownFailure = $null; matrix = $null; twinOf = $null; rewrite = $null }
+    $header = [ordered]@{ stage = $null; deps = @(); verdict = $null; holes = @(); knownFailure = $null; matrix = $null; twinOf = $null; rewrite = $null }
     $problems = [Collections.Generic.List[string]]::new()
     foreach ($line in @($Text -split "`n")) {
         $trimmed = $line.Trim()
@@ -145,6 +152,7 @@ function Read-CaseHeader([string] $Text) {
         if ($CorpusKeys -ccontains $key) { continue }
         if ($MatrixKeys -cnotcontains $key) { $problems.Add("unknown directive '$key'"); continue }
         switch ($key) {
+            'expect-stage' { if ($value -cnotin @('producer', 'consumer')) { $problems.Add('expect-stage must name producer or consumer') } else { $header.stage = $value } }
             'deps' { $header.deps += @($value -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
             'expect-verdict' {
                 if ($null -ne $header.verdict) { $problems.Add('duplicate expect-verdict'); continue }
@@ -180,7 +188,7 @@ function Get-MatrixCases([string[]] $Paths) {
     $visit = {
         param([string] $Directory)
         if (Test-Path -LiteralPath (Join-Path $Directory 'buk.toml')) { $cases.Add((New-MatrixCase 'package' $Directory)); return }
-        if ((Test-Path -LiteralPath (Join-Path $Directory 'main.buk')) -and (Test-Path -LiteralPath (Join-Path $Directory 'lib.buk'))) { $cases.Add((New-MatrixCase 'source-free' $Directory)); return }
+        if ((Test-Path -LiteralPath (Join-Path $Directory 'main.buk')) -and (Test-Path -LiteralPath (Join-Path $Directory 'lib.buk'))) { $cases.Add((New-MatrixCase $LibraryMode $Directory)); return }
         foreach ($file in Get-ChildItem -LiteralPath $Directory -File -Filter '*.buk') { $cases.Add((New-MatrixCase 'file' $file.FullName)) }
         foreach ($child in Get-ChildItem -LiteralPath $Directory -Directory) { & $visit $child.FullName }
     }
@@ -208,10 +216,21 @@ function Get-RelativeName([string] $Full) {
     return $relative
 }
 
+# A conservative shared input: the complete library tree, including native
+# inputs. This avoids reimplementing the package resolver in the runner.
+function Get-LibraryInputHash {
+    if (-not $script:LibraryInputHash) {
+        $root = Join-Path $RepositoryRoot 'lib'
+        $lines = @(Get-ChildItem -LiteralPath $root -File -Recurse | Where-Object { [IO.Path]::GetRelativePath($root, $_.FullName) -notmatch '(^|[\\/])\.buk([\\/]|$)' } | ForEach-Object { "$([IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/')) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" } | Sort-Object -CaseSensitive)
+        $script:LibraryInputHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($lines -join "`n") + "`n"))).ToLowerInvariant()
+    }
+    return $script:LibraryInputHash
+}
+
 function New-MatrixCase([string] $Kind, [string] $Full) {
     $headerFile = switch ($Kind) {
         'file' { $Full }
-        'source-free' { Join-Path $Full 'main.buk' }
+        { $_ -in @('source-path', 'published-artifact') } { Join-Path $Full 'main.buk' }
         'package' {
             $manifest = [IO.File]::ReadAllText((Join-Path $Full 'buk.toml'))
             if ($manifest -notmatch '(?m)^\s*entry\s*=\s*"(?<entry>[^"]+)"') { throw "$Full`: a package case needs an executable manifest with entry" }
@@ -220,7 +239,10 @@ function New-MatrixCase([string] $Kind, [string] $Full) {
     }
     $id = Get-RelativeName $Full
     $header = Read-CaseHeader ([IO.File]::ReadAllText($headerFile))
-    return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header }
+    $files = if ($Kind -ceq 'file') { @(Get-Item -LiteralPath $Full) } else { @(Get-ChildItem -LiteralPath $Full -File -Recurse | Where-Object { [IO.Path]::GetRelativePath($Full, $_.FullName) -notmatch '(^|[\\/])\.buk([\\/]|$)' }) }
+    $images = @($files | ForEach-Object { $name = if ($Kind -ceq 'file') { 'source.buk' } else { [IO.Path]::GetRelativePath($Full, $_.FullName).Replace('\', '/') }; "$name $((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" } | Sort-Object -CaseSensitive)
+    $inputHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($images -join "`n") + "`nlib $(Get-LibraryInputHash)`n"))).ToLowerInvariant()
+    return [pscustomobject]@{ id = $id; kind = $Kind; path = $Full; header = $header; inputSha256 = $inputHash }
 }
 
 # The story slice of each hole (tests/borrow-matrix/holes.json).
@@ -313,7 +335,7 @@ function New-CasePackage($Case, [string] $Directory) {
             [IO.File]::WriteAllText((Join-Path $package 'buk.toml'), $manifest, $utf8)
             return Join-Path $package 'buk.toml'
         }
-        'source-free' {
+        { $_ -in @('source-path', 'published-artifact') } {
             $library = Join-Path $Directory 'lib'
             $application = Join-Path $Directory 'app'
             New-Item -ItemType Directory -Force -Path (Join-Path $library 'src'), (Join-Path $application 'src') | Out-Null
@@ -326,6 +348,12 @@ function New-CasePackage($Case, [string] $Directory) {
             $applicationLines = @(Get-DependencyLines $application $dependencies) + @('probe_lib = { path = "../lib" }')
             $applicationManifest = "[package]`nname = `"probe`"`nkind = `"executable`"`nroot = `"src`"`nentry = `"src/main.buk`"`n[dependencies]`n" + ($applicationLines -join "`n") + "`n"
             [IO.File]::WriteAllText((Join-Path $application 'buk.toml'), $applicationManifest, $utf8)
+            if ($Case.kind -ceq 'published-artifact') {
+                $consumer = Join-Path $Directory 'consumer'
+                New-Item -ItemType Directory -Force -Path $consumer | Out-Null
+                Copy-Item -LiteralPath (Join-Path $Case.path 'main.buk') -Destination (Join-Path $consumer 'main.buk')
+                [IO.File]::WriteAllText((Join-Path $application 'src/main.buk'), 'module Main; export func Main(): i32 { return 0; }', $utf8)
+            }
             return Join-Path $application 'buk.toml'
         }
         'package' {
@@ -380,14 +408,18 @@ function New-FailedOutcome([string] $Kind, [string] $Failure, $Seconds) {
 }
 
 # Builds one case (issuing the grants its build names), runs it when accepted
-# and returns its outcome with the seconds its compile took. $Grants memoizes the
-# grant packages per dependency set.
-function Invoke-MatrixCase($Case, [string] $Directory, [hashtable] $Environment, [hashtable] $Grants, [switch] $Explain) {
+# and returns its outcome with the seconds its compile took. Grant requests belong
+# to this build's graph; another case's declarations cannot supply its requests.
+function Invoke-MatrixCase($Case, [string] $Directory, [hashtable] $Environment, [switch] $Explain) {
     if (Test-Path -LiteralPath $Directory) { Remove-Item -LiteralPath $Directory -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $Directory | Out-Null
     # The compile clock runs through the grants, the build and the explanation, not the program's run.
     $compile = [Diagnostics.Stopwatch]::StartNew()
-    $outcome = Invoke-MatrixCaseSteps $Case $Directory $Environment $Grants $compile -Explain:$Explain
+    $outcome = Invoke-MatrixCaseSteps $Case $Directory $Environment $compile -Explain:$Explain
+    if ($Case.kind -ceq 'published-artifact') {
+        $evidence = Join-Path $Directory 'execution.json'
+        $outcome | Add-Member -NotePropertyName execution -NotePropertyValue $(if (Test-Path -LiteralPath $evidence) { Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json -Depth 12 } else { $null })
+    }
     $outcome.seconds = [Math]::Round($compile.Elapsed.TotalSeconds, 1)
     return $outcome
 }
@@ -397,21 +429,29 @@ function Invoke-CaseCompiler([string[]] $Arguments, [string] $Directory, [hashta
     return Invoke-Child $Bukc $Arguments $Directory $Environment ([Math]::Max(1, $CaseSeconds - [int][Math]::Floor($Compile.Elapsed.TotalSeconds)))
 }
 
-function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environment, [hashtable] $Grants, [Diagnostics.Stopwatch] $Compile, [switch] $Explain) {
+# The CLI engine loads the same artifact driver as the in-process engine, with
+# the selected compiler's exact assemblies. Both publication and consumption
+# run in this one process under the existing ephemeral projection authority.
+function Invoke-ArtifactCompiler([string] $Directory, [string] $Manifest, [string] $Out, [hashtable] $Environment, [Diagnostics.Stopwatch] $Compile) {
+    $compilerDirectory = Split-Path -Parent $Bukc
+    $literal = { param([string] $Text) '@"' + $Text.Replace('"', '""') + '"' }
+    $references = @(Get-ChildItem -LiteralPath $compilerDirectory -File | Where-Object { $_.Name -match '^(Buk\..*|bukc|LLVMSharp|LLVMSharp.Interop)\.dll$' } | Sort-Object Name -CaseSensitive | ForEach-Object { '#r ' + (& $literal $_.FullName) })
+    $driver = Join-Path $RepositoryRoot 'tests/Buk.Tests/BorrowMatrixArtifact.fs'
+    $text = ($references + @(('#load ' + (& $literal $driver)), ('let code, output, errors = Buk.Tests.BorrowMatrixArtifact.build {0} {1} {2}' -f (& $literal $Directory), (& $literal $Manifest), (& $literal $Out)), 'System.Console.Out.Write output', 'System.Console.Error.Write errors', 'exit code')) -join "`n"
+    $script = Join-Path $Directory 'artifact.fsx'
+    [IO.File]::WriteAllText($script, $text, $utf8)
+    return Invoke-Child 'dotnet' @('fsi', '--quiet', '--exec', $script) $Directory $Environment ([Math]::Max(1, $CaseSeconds - [int][Math]::Floor($Compile.Elapsed.TotalSeconds)))
+}
+
+function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environment, [Diagnostics.Stopwatch] $Compile, [switch] $Explain) {
     $outcome = [ordered]@{ kind = $null; bukcExit = $null; runExit = $null; diagnostics = @(); failure = $null; stdout = $null; explain = $null; seconds = $null }
     $timedOut = { param([string] $Step) $script:TimedOutCompiles++; New-FailedOutcome 'internal' "timed out after $CaseSeconds s: bukc $Step did not finish" $null }
     if ($Case.header.problems.Count) { $outcome.kind = 'tool-error'; $outcome.failure = 'invalid header: ' + ($Case.header.problems -join '; '); return [pscustomobject]$outcome }
     try { $manifest = New-CasePackage $Case $Directory } catch { $outcome.kind = 'tool-error'; $outcome.failure = $_.Exception.Message; return [pscustomobject]$outcome }
-    $packageDirectory = Split-Path -Parent $manifest
-    $grantKey = "$($Case.kind)|$(@($Case.header.deps) -join ',')"
-    if ($Grants.ContainsKey($grantKey) -and $Grants[$grantKey].Count) {
-        $grant = Invoke-CaseCompiler (@('authority', 'grant', $manifest) + $Grants[$grantKey]) $Directory $Environment $Compile
-        if ($grant.timedOut) { return & $timedOut 'authority grant' }
-        if ($grant.exitCode -ne 0) { $outcome.kind = 'tool-error'; $outcome.failure = "grant failed: $($grant.stderr.Trim())"; return [pscustomobject]$outcome }
-    }
+    $packageDirectory = if ($Case.kind -ceq 'published-artifact') { Join-Path $Directory 'consumer' } else { Split-Path -Parent $manifest }
     $out = Join-Path $Directory 'out'
     for ($pass = 0; ; $pass++) {
-        $build = Invoke-CaseCompiler @('build', $manifest, '--out', $out, '--diagnostics', 'json') $Directory $Environment $Compile
+        $build = if ($Case.kind -ceq 'published-artifact') { Invoke-ArtifactCompiler $Directory $manifest $out $Environment $Compile } else { Invoke-CaseCompiler @('build', $manifest, '--out', $out, '--diagnostics', 'json') $Directory $Environment $Compile }
         if ($build.timedOut) { return & $timedOut 'build' }
         $document = Read-DiagnosticsDocument $build.stderr
         $pending = @(if ($build.exitCode -eq 1) { Get-DocumentDiagnostics $document | Where-Object { $_.id -ceq 'PRJ032' } })
@@ -422,8 +462,6 @@ function Invoke-MatrixCaseSteps($Case, [string] $Directory, [hashtable] $Environ
             if ($diagnostic.message -notmatch 'run: bukc authority grant (?:--target \S+ )?\S+ (?<packages>[A-Za-z0-9._ -]+)$') { $outcome.kind = 'tool-error'; $outcome.failure = "PRJ032 names no grant command: $($diagnostic.message)"; return [pscustomobject]$outcome }
             foreach ($package in @($Matches.packages.Trim() -split '\s+')) { [void] $packages.Add($package) }
         }
-        if ($Grants.ContainsKey($grantKey)) { foreach ($package in $Grants[$grantKey]) { [void] $packages.Add($package) } }
-        $Grants[$grantKey] = @($packages)
         $grant = Invoke-CaseCompiler (@('authority', 'grant', $manifest) + @($packages)) $Directory $Environment $Compile
         if ($grant.timedOut) { return & $timedOut 'authority grant' }
         if ($grant.exitCode -ne 0) { $outcome.kind = 'tool-error'; $outcome.failure = "grant failed: $($grant.stderr.Trim())"; return [pscustomobject]$outcome }
@@ -491,6 +529,10 @@ function Get-MatrixClass($Verdict, $Outcome) {
 # mark is updated or removed.
 function Get-CaseClass($Header, $Outcome) {
     $class = Get-MatrixClass $Header.verdict $Outcome
+    if ($Outcome.PSObject.Properties.Name -contains 'execution' -and $Outcome.execution) {
+        $stage = if ($Header.stage) { $Header.stage } else { 'consumer' }
+        if ($class -ceq 'ok' -and $Outcome.execution.stage -cne $stage) { $class = 'wrong-diagnostic' }
+    }
     $mark = $Header.knownFailure
     if ($null -eq $mark) { return $class }
     $named = ($mark.id -ceq '<none>') -or @($Outcome.diagnostics | Where-Object { $_.id -ceq $mark.id }).Count -or "$($Outcome.failure)" -cmatch "(?<![A-Za-z0-9])$($mark.id)(?![0-9])"
@@ -521,13 +563,13 @@ function Compare-MatrixTwins($Records) {
         if (-not $record.twinOf) { continue }
         $baseId = (Join-Path (Split-Path -Parent $record.id) $record.twinOf).Replace('\', '/')
         if (-not $byId.ContainsKey($baseId)) { $baseId = $record.twinOf }
-        if (-not $byId.ContainsKey($baseId)) { $record.twin = [ordered]@{ base = $record.twinOf; rewrite = $record.rewrite; equal = $null; note = 'the base case is not in this run' }; continue }
+        if (-not $byId.ContainsKey($baseId)) { $record.twin = [ordered]@{ base = $record.twinOf; rewrite = $record.rewrite; equal = $null; note = 'the base case is not in this run' }; if ($record.class -cin @('ok', 'known-failure', 'unsupported')) { $record.class = 'twin-mismatch' }; continue }
         $base = $byId[$baseId]
         $mine = Get-VerdictSignature $record.outcome
         $theirs = Get-VerdictSignature $base.outcome
         $equal = $mine -ceq $theirs
         $record.twin = [ordered]@{ base = $baseId; rewrite = $record.rewrite; signature = $mine; baseSignature = $theirs; equal = $equal }
-        if (-not $equal -and $record.class -ceq 'ok') { $record.class = 'twin-mismatch' }
+        if (-not $equal -and $record.class -cin @('ok', 'known-failure', 'unsupported')) { $record.class = 'twin-mismatch' }
     }
 }
 
@@ -592,7 +634,7 @@ function New-PlanEntries($Cases, [string] $RunDirectory, [switch] $Explain) {
             if ($failure) {
                 [IO.File]::WriteAllText((Join-Path $directory 'outcome.json'), ((New-FailedOutcome 'tool-error' $failure $null) | ConvertTo-Json -Depth 4), $utf8)
             }
-            [ordered]@{ id = $case.id; kind = $case.kind; path = $case.path; directory = $directory; manifest = $manifest; deps = @($case.header.deps); explain = [bool] ($Explain -and $case.id -match '(^|/)memory-safety/') }
+            [ordered]@{ id = $case.id; inputSha256 = $case.inputSha256; kind = $case.kind; path = $case.path; directory = $directory; manifest = $manifest; deps = @($case.header.deps); explain = [bool] ($Explain -and $case.id -match '(^|/)memory-safety/') }
         })
 }
 
@@ -601,7 +643,7 @@ function New-PlanEntries($Cases, [string] $RunDirectory, [switch] $Explain) {
 # and writes each outcome; its output goes to engine.log in the run directory.
 function Invoke-InProcessRun($Cases, [string] $RunDirectory, [switch] $Explain) {
     $entries = @(New-PlanEntries $Cases $RunDirectory -Explain:$Explain)
-    $plan = [ordered]@{ schemaVersion = $PlanSchema; plan = 'run'; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; jobs = $Jobs; cases = $entries }
+    $plan = [ordered]@{ schemaVersion = $PlanSchema; plan = 'run'; caseSeconds = $CaseSeconds; stopAfterTimeouts = $StopAfterTimeouts; jobs = $Jobs; cases = $entries; generatedRoot = $script:GeneratedRoot; failOn = $PlanFailOn; runnerRevision = (Get-FileHash $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant(); generatorRevision = (Get-FileHash (Join-Path $PSScriptRoot 'generate-borrow-matrix.ps1') -Algorithm SHA256).Hash.ToLowerInvariant(); base = (& git -C $RepositoryRoot rev-parse HEAD); seed = $Seed; selections = @(); sources = $script:RunSources }
     [IO.File]::WriteAllText((Join-Path $RunDirectory 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
     $log = Join-Path $RunDirectory 'engine.log'
     $arguments = @('test', $script:TestAssembly, '--filter', 'Category=BorrowMatrixEngine', '--results-directory', (Join-Path $RunDirectory 'test-results'), '--logger', 'console;verbosity=normal')
@@ -670,9 +712,15 @@ function Read-CaseOutcome([string] $Path) {
 function Read-MatrixRecords($Cases, [string] $CaseRoot) {
     $records = foreach ($case in $Cases) {
         $outcome = Read-CaseOutcome (Join-Path (Join-Path $CaseRoot (Get-SafeName $case.id)) 'outcome.json')
+        if ($case.kind -ceq 'published-artifact' -and $outcome.kind -cne 'tool-error') {
+            $execution = if ($outcome.PSObject.Properties.Name -contains 'execution') { $outcome.execution } else { $null }
+            $problem = Get-ArtifactEvidenceProblem $execution
+            if ($problem) { $outcome = New-FailedOutcome 'tool-error' $problem $null }
+        }
         [pscustomobject][ordered]@{
-            id = $case.id; kind = $case.kind; holes = @($case.header.holes); matrix = $case.header.matrix
+            id = $case.id; kind = $case.kind; inputSha256 = $case.inputSha256; holes = @($case.header.holes); matrix = $case.header.matrix
             expected = $(if ($case.header.verdict) { $case.header.verdict } else { $null })
+            expectedStage = $case.header.stage
             twinOf = $case.header.twinOf; rewrite = $case.header.rewrite
             knownFailure = $case.header.knownFailure; outcome = $outcome; class = (Get-CaseClass $case.header $outcome); twin = $null
         }
@@ -690,7 +738,6 @@ function Invoke-Worker {
     $script:StopAfterTimeouts = [int] $chunk.stopAfterTimeouts
     New-Item -ItemType Directory -Force -Path (Join-Path $chunk.cache 'store'), (Join-Path $chunk.cache 'key') | Out-Null
     $environment = @{ BUK_CACHE_DIR = (Join-Path $chunk.cache 'store'); BUK_CACHE_KEY_DIR = (Join-Path $chunk.cache 'key') }
-    $grants = @{}
     $script:TimedOutCompiles = 0
     foreach ($entry in @($chunk.cases)) {
         $case = New-MatrixCase $entry.kind $entry.path
@@ -698,7 +745,7 @@ function Invoke-Worker {
             $outcome = New-FailedOutcome 'tool-error' "not built: the engine stopped after $StopAfterTimeouts compile(s) timed out" $null
         }
         else {
-            try { $outcome = Invoke-MatrixCase $case $entry.directory $environment $grants -Explain:($chunk.explain -and $case.id -match '(^|/)memory-safety/') }
+            try { $outcome = Invoke-MatrixCase $case $entry.directory $environment -Explain:($chunk.explain -and $case.id -match '(^|/)memory-safety/') }
             catch { $outcome = New-FailedOutcome 'tool-error' $_.Exception.Message $null }
         }
         New-Item -ItemType Directory -Force -Path $entry.directory | Out-Null
@@ -822,6 +869,7 @@ function Get-RunCases([string] $RunDirectory) {
     $holes = Read-Holes
     $cases = @(Select-MatrixCases @(Get-MatrixCases $sources) $holes)
     if (-not $cases.Count) { throw 'no case matches' }
+    $script:RunSources = @($sources | ForEach-Object { Get-RelativeName ([IO.Path]::GetFullPath($_, $RepositoryRoot)) })
     return [pscustomobject]@{ cases = $cases; holes = $holes; sources = @($sources | ForEach-Object { Get-RelativeName ([IO.Path]::GetFullPath($_, $RepositoryRoot)) }) }
 }
 
@@ -837,6 +885,7 @@ function Invoke-RunAction {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $records = Invoke-MatrixRun $selected.cases $runDirectory
     $counts = Write-MatrixReport $records $runDirectory $identity $selected.holes $selected.sources (Get-RunFacts)
+    if ($WriteSnapshot) { Write-VerdictSnapshot $records $runDirectory $identity $selected.sources }
     $summary = ($counts.GetEnumerator() | Where-Object { $_.Value } | ForEach-Object { "$($_.Key) $($_.Value)" }) -join ', '
     Write-Host "borrow-matrix: $summary ($([Math]::Round($timer.Elapsed.TotalMinutes, 1)) min)"
     Write-Host "report: $(Join-Path $runDirectory 'report.md')"
@@ -851,7 +900,7 @@ function Invoke-RunAction {
 # outcome) and a stale known-failure mark. A false rejection, a wrong
 # diagnostic, a twin mismatch or a known failure is measured and reported, not
 # gated: the holes the story has not fixed yet produce them on purpose.
-$PlanFailOn = @('internal-error', 'wrong-code', 'tool-error', 'stale-known-failure')
+$PlanFailOn = @('internal-error', 'wrong-code', 'tool-error', 'stale-known-failure', 'false-rejection', 'wrong-diagnostic', 'twin-mismatch', 'no-verdict')
 # The S3 sample: the pairwise set of one fixed seed, so every six-dimension pair
 # is checked on every landing, and a sample of the full product whose seed the
 # base commit gives, so successive landings check different programs.
@@ -945,6 +994,7 @@ function Invoke-Classify([string] $RunDirectory) {
     $cases = @(foreach ($entry in @($plan.cases)) {
             $case = New-MatrixCase $entry.kind $entry.path
             if ($case.id -cne $entry.id) { throw "the plan's case $($entry.id) now reads as $($case.id)" }
+            if ($entry.inputSha256 -cne $case.inputSha256) { throw "the plan's input changed: $($entry.id)" }
             $case
         })
     if (-not $cases.Count) { throw "$planPath lists no case" }
@@ -957,6 +1007,7 @@ function Invoke-Classify([string] $RunDirectory) {
     }
     $identity = Get-CompilerIdentity $engine.engine $engine.compiler
     $counts = Write-MatrixReport $records $RunDirectory $identity (Read-Holes) @($plan.sources) $facts
+    if ($WriteSnapshot) { Write-VerdictSnapshot $records $RunDirectory $identity @($plan.sources) }
     return [pscustomobject]@{ counts = $counts; failing = @($failOn | Where-Object { $counts[$_] }); description = "$($facts.description), runner $("$($plan.runnerRevision)".Substring(0, 16)), compiler $($identity.engine) $($identity.compilerSha256)"; cases = $records.Count }
 }
 
@@ -977,12 +1028,32 @@ function ConvertTo-SnapshotCase($Record) {
     $outcome = $Record.outcome
     return [ordered]@{
         id = $Record.id
+        inputSha256 = $Record.inputSha256
+        mode = $(if ($Record.kind -ceq 'published-artifact') { 'published-artifact' } else { 'source-path' })
+        stage = $(if ($outcome.PSObject.Properties.Name -contains 'execution' -and $outcome.execution) { $outcome.execution.stage } else { 'package' })
+        execution = $(if ($outcome.PSObject.Properties.Name -contains 'execution') { $outcome.execution } else { $null })
         outcome = $outcome.kind
         runExit = $outcome.runExit
         failure = $outcome.failure
         diagnostics = @($outcome.diagnostics)
         explain = $outcome.explain
+        class = $Record.class
+        knownFailure = $Record.knownFailure
+        expected = $Record.expected
+        expectedStage = $Record.expectedStage
+        twinOf = $Record.twinOf
+        rewrite = $Record.rewrite
     }
+}
+
+function Write-VerdictSnapshot($Records, [string] $RunDirectory, $Identity, $Sources) {
+    $cases = @($Records | ForEach-Object { ConvertTo-SnapshotCase $_ })
+    $drivers = [ordered]@{}
+    foreach ($name in @('tests/Buk.Tests/BorrowMatrixArtifact.fs', 'tests/Buk.Tests/BorrowMatrixToolTests.fs')) { $drivers[$name] = (Get-FileHash -LiteralPath (Join-Path $RepositoryRoot $name) -Algorithm SHA256).Hash.ToLowerInvariant() }
+    $snapshot = [ordered]@{ schemaVersion = 'buk.borrow-verdict-snapshot.v2'; compiler = $Identity; sources = $Sources; libraryInputSha256 = (Get-LibraryInputHash); driverSources = $drivers; runnerRevision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant(); cases = $cases }
+    [IO.File]::WriteAllText((Join-Path $RunDirectory 'snapshot.json'), ($snapshot | ConvertTo-Json -Depth 24), $utf8)
+    $scope = [ordered]@{ schemaVersion = 'buk.borrow-inputs.v1'; cases = @($cases | ForEach-Object { [ordered]@{ id = $_.id; inputSha256 = $_.inputSha256; mode = $_.mode } }) }
+    [IO.File]::WriteAllText((Join-Path $RunDirectory 'inputs.json'), ($scope | ConvertTo-Json -Depth 6), $utf8)
 }
 
 function Invoke-SnapshotAction {
@@ -994,35 +1065,143 @@ function Invoke-SnapshotAction {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $records = Invoke-MatrixRun $selected.cases $runDirectory -Explain
     Write-Host "borrow-matrix snapshot: built in $([Math]::Round($timer.Elapsed.TotalMinutes, 1)) min"
-    $snapshot =[ordered]@{ schemaVersion = 'buk.borrow-verdict-snapshot.v1'; compiler = $identity; sources = $selected.sources; selection = $Selection; seed = $(if ($Selection) { $Seed } else { $null }); cases = @($records | ForEach-Object { ConvertTo-SnapshotCase $_ }) }
+    Write-VerdictSnapshot $records $runDirectory $identity $selected.sources
     $path = Join-Path $runDirectory 'snapshot.json'
-    [IO.File]::WriteAllText($path, ($snapshot | ConvertTo-Json -Depth 24), $utf8)
     Write-Host "snapshot: $path"
+}
+
+# Identity fields are compared separately. Only observable compiler evidence
+# enters this hash, so runner/schema changes cannot appear as language changes.
+function Get-VerdictEvidenceHash($Case) {
+    $record = [ordered]@{}
+    foreach ($name in @('outcome', 'runExit', 'failure', 'diagnostics', 'explain', 'stage', 'class', 'knownFailure')) { $record[$name] = $Case.$name }
+    return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($record | ConvertTo-Json -Depth 24 -Compress)))).ToLowerInvariant()
+}
+
+function Get-ArtifactEvidenceProblem($Execution) {
+    if (-not $Execution) { return 'missing artifact execution identity' }
+    if ($Execution.mode -cne 'published-artifact' -or $Execution.stage -cnotin @('producer', 'consumer') -or $Execution.producerInputSha256 -cnotmatch '\A[0-9a-f]{64}\z' -or $Execution.consumerInputSha256 -cnotmatch '\A[0-9a-f]{64}\z') { return 'invalid artifact execution identity' }
+    if ($Execution.stage -ceq 'consumer') {
+        if (-not $Execution.sourceUnavailable -or -not $Execution.consumerImportReached -or -not @($Execution.artifacts).Count -or -not $Execution.producerCodegenIdentity) { return 'missing isolated artifact import evidence' }
+        foreach ($artifact in @($Execution.artifacts)) { if (-not $artifact.package -or $artifact.sha256 -cnotmatch '\A[0-9a-f]{64}\z') { return 'invalid artifact bytes identity' } }
+    }
+    return $null
+}
+
+function Read-ComparisonSnapshot([string] $File) {
+    if (-not $File -or -not (Test-Path -LiteralPath $File -PathType Leaf)) { throw "missing snapshot: '$File'" }
+    $snapshot = Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -Depth 24
+    if ($snapshot.schemaVersion -cne 'buk.borrow-verdict-snapshot.v2') { throw "$File is not a buk.borrow-verdict-snapshot.v2 snapshot with exact input evidence" }
+    if ($snapshot.compiler.compilerSha256 -cnotmatch '\A[0-9a-f]{64}\z' -or -not @($snapshot.compiler.assemblies).Count -or $snapshot.runnerRevision -cnotmatch '\A[0-9a-f]{64}\z') { throw "$File has incomplete compiler/runner identity" }
+    $lines = @($snapshot.compiler.assemblies)
+    if (@($lines | Where-Object { $_ -cnotmatch '\A(?:Buk\.[A-Za-z.]+|bukc)\.dll [0-9a-f]{64}\z' }).Count -or @($lines | Select-Object -Unique).Count -ne $lines.Count) { throw "$File has invalid compiler assemblies" }
+    $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($lines -join "`n") + "`n"))).ToLowerInvariant()
+    if ($digest -cne $snapshot.compiler.compilerSha256) { throw "$File compiler digest does not match its assemblies" }
+    $cases = @{}
+    foreach ($case in @($snapshot.cases)) {
+        if (-not $case.id -or $cases.ContainsKey($case.id)) { throw "$File contains an empty or duplicate case ID '$($case.id)'" }
+        foreach ($name in @('inputSha256', 'mode', 'stage', 'execution', 'outcome', 'runExit', 'failure', 'diagnostics', 'explain', 'class', 'knownFailure', 'expected', 'expectedStage', 'twinOf', 'rewrite')) {
+            if ($case.PSObject.Properties.Name -cnotcontains $name) { throw "$File case $($case.id) lacks '$name'" }
+        }
+        if ($case.inputSha256 -cnotmatch '\A[0-9a-f]{64}\z' -or $case.mode -cnotin @('source-path', 'published-artifact') -or $case.stage -cnotin @('package', 'producer', 'consumer') -or $OutcomeKinds -cnotcontains $case.outcome -or $ClassNames -cnotcontains $case.class) { throw "$File case $($case.id) has invalid input or outcome evidence" }
+        if ($case.outcome -ceq 'accepted' -and "$($case.runExit)" -cnotmatch '\A(-?[0-9]+|timeout)\z') { throw "$File case $($case.id) has no accepted runtime result" }
+        if ($case.mode -ceq 'published-artifact') {
+            $problem = Get-ArtifactEvidenceProblem $case.execution
+            if ($problem -or $case.execution.stage -cne $case.stage) { throw "$File case $($case.id): $problem (stage $($case.stage))" }
+        }
+        $cases[$case.id] = $case
+    }
+    if (-not $cases.Count) { throw "$File lists no cases" }
+    $judged = @(foreach ($case in $cases.Values) {
+        $outcome = [pscustomobject]@{ kind = $case.outcome; runExit = $case.runExit; diagnostics = $case.diagnostics; failure = $case.failure; execution = $(if ($case.mode -ceq 'published-artifact') { [pscustomobject]@{ stage = $case.stage } } else { $null }) }
+        $header = [pscustomobject]@{ verdict = $case.expected; knownFailure = $case.knownFailure; stage = $case.expectedStage }
+        [pscustomobject]@{ id = $case.id; outcome = $outcome; twinOf = $case.twinOf; rewrite = $case.rewrite; twin = $null; class = (Get-CaseClass $header $outcome) }
+    })
+    Compare-MatrixTwins $judged
+    foreach ($record in $judged) { if ($record.class -cne $cases[$record.id].class) { throw "$File case $($record.id) has a classification inconsistent with the canonical judge" } }
+    return $cases
 }
 
 function Invoke-CompareAction {
     if (-not $Baseline -or -not $Output) { throw 'compare needs -Baseline <snapshot.json> -Output <snapshot.json>' }
-    $before = Get-Content -LiteralPath ([IO.Path]::GetFullPath($Baseline, $RepositoryRoot)) -Raw | ConvertFrom-Json -Depth 24
-    $after = Get-Content -LiteralPath ([IO.Path]::GetFullPath($Output, $RepositoryRoot)) -Raw | ConvertFrom-Json -Depth 24
-    $left = @{}
-    foreach ($case in @($before.cases)) { $left[$case.id] = $case }
-    $right = @{}
-    foreach ($case in @($after.cases)) { $right[$case.id] = $case }
-    $differences = [Collections.Generic.List[string]]::new()
+    $beforePath = [IO.Path]::GetFullPath($Baseline, $RepositoryRoot)
+    $afterPath = [IO.Path]::GetFullPath($Output, $RepositoryRoot)
+    $left = Read-ComparisonSnapshot $beforePath
+    $right = Read-ComparisonSnapshot $afterPath
+    $problems = [Collections.Generic.List[string]]::new()
+    $differences = [Collections.Generic.List[object]]::new()
+    $approved = @{}
+    $dispositionHash = $null
+    if ($Dispositions) {
+        $file = [IO.Path]::GetFullPath($Dispositions, $RepositoryRoot)
+        $document = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -Depth 8
+        if ($document.schemaVersion -cne 'buk.borrow-dispositions.v1') { throw 'invalid comparison dispositions' }
+        foreach ($entry in @($document.cases)) {
+            if (-not $entry.id -or $approved.ContainsKey($entry.id) -or -not $entry.reason -or -not $entry.owner -or $entry.beforeSha256 -cnotmatch '\A[0-9a-f]{64}\z' -or $entry.afterSha256 -cnotmatch '\A[0-9a-f]{64}\z') { throw 'incomplete or duplicate comparison disposition' }
+            $approved[$entry.id] = $entry
+        }
+        $dispositionHash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    $scopeHash = $null
+    if ($Qualification) {
+        if (-not $ScopeManifest) { throw 'qualification compare requires -ScopeManifest <inputs.json>' }
+        $file = [IO.Path]::GetFullPath($ScopeManifest, $RepositoryRoot)
+        $scope = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -Depth 8
+        if ($scope.schemaVersion -cne 'buk.borrow-inputs.v1' -or -not @($scope.cases).Count) { throw 'invalid or empty qualification scope' }
+        $scopeIds = @{}
+        foreach ($entry in @($scope.cases)) {
+            if (-not $entry.id -or $scopeIds.ContainsKey($entry.id)) { throw 'duplicate or empty qualification scope ID' }
+            $scopeIds[$entry.id] = $true
+            foreach ($view in @($left, $right)) {
+                if (-not $view.ContainsKey($entry.id)) { $problems.Add("missing scoped case $($entry.id)") }
+                elseif ($view[$entry.id].inputSha256 -cne $entry.inputSha256 -or $view[$entry.id].mode -cne $entry.mode) { $problems.Add("scope input/mode differs: $($entry.id)") }
+            }
+        }
+        foreach ($id in @(@($left.Keys) + @($right.Keys) | Sort-Object -Unique -CaseSensitive)) { if (-not $scopeIds.ContainsKey($id)) { $problems.Add("case outside requested scope: $id") } }
+        $scopeHash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    $used = @{}
     foreach ($id in @(@($left.Keys) + @($right.Keys) | Sort-Object -Unique -CaseSensitive)) {
-        if (-not $left.ContainsKey($id)) { $differences.Add("+ $id (only in $Output)"); continue }
-        if (-not $right.ContainsKey($id)) { $differences.Add("- $id (only in $Baseline)"); continue }
-        $a = $left[$id] | ConvertTo-Json -Depth 24 -Compress
-        $b = $right[$id] | ConvertTo-Json -Depth 24 -Compress
-        if ($a -cne $b) { $differences.Add("~ $id`n    before: $a`n    after:  $b") }
+        if (-not $left.ContainsKey($id) -or -not $right.ContainsKey($id)) { $problems.Add("missing before/after case: $id (new cases need an exact-input baseline supplement)"); continue }
+        $a, $b = $left[$id], $right[$id]
+        if ($a.inputSha256 -cne $b.inputSha256 -or $a.mode -cne $b.mode) { $problems.Add("input/mode differs: $id"); continue }
+        foreach ($name in @('expected', 'expectedStage', 'twinOf', 'rewrite')) {
+            if (($a.$name | ConvertTo-Json -Depth 12 -Compress) -cne ($b.$name | ConvertTo-Json -Depth 12 -Compress)) { $problems.Add("oracle differs: $id ($name)") }
+        }
+        $beforeHash = Get-VerdictEvidenceHash $a
+        $afterHash = Get-VerdictEvidenceHash $b
+        $entry = $approved[$id]
+        $reviewed = $null -ne $entry -and $entry.beforeSha256 -ceq $beforeHash -and $entry.afterSha256 -ceq $afterHash
+        if ($entry) { $used[$id] = $true; if (-not $reviewed) { $problems.Add("stale disposition: $id") } }
+        if ($beforeHash -cne $afterHash) {
+            $differences.Add([ordered]@{ id = $id; before = $a; after = $b; beforeSha256 = $beforeHash; afterSha256 = $afterHash; reviewed = $reviewed; disposition = $entry })
+            Write-Host "~ $id ($($a.outcome)/$($a.class) -> $($b.outcome)/$($b.class))"
+            Write-Host "    before: $($a | ConvertTo-Json -Depth 24 -Compress)"
+            Write-Host "    after:  $($b | ConvertTo-Json -Depth 24 -Compress)"
+            if ($Qualification -and -not $reviewed) { $problems.Add("unreviewed changed verdict: $id") }
+        }
+        if ($Qualification -and $b.class -cnotin @('ok', 'unsupported', 'known-failure')) {
+            # Only an unchanged historical internal outcome may be an explicit
+            # residual owner. New errors and unmarked wrong code never clear.
+            $historical = $b.class -ceq 'internal-error' -and $beforeHash -ceq $afterHash -and $reviewed
+            if (-not $historical) { $problems.Add("qualification class $($b.class): $id") }
+        }
     }
-    if ($differences.Count) {
-        $differences | ForEach-Object { Write-Host $_ }
-        Write-Host "FAIL compare: $($differences.Count) case(s) differ"
-        exit 1
+    foreach ($id in $approved.Keys) { if (-not $used.ContainsKey($id)) { $problems.Add("unused disposition: $id") } }
+    $passed = -not $problems.Count -and ($Qualification -or -not $differences.Count)
+    $report = [ordered]@{
+        schemaVersion = 'buk.borrow-comparison.v1'; complete = ($problems.Count -eq 0); qualification = [bool] $Qualification; passed = $passed
+        baselineSha256 = (Get-FileHash -LiteralPath $beforePath -Algorithm SHA256).Hash.ToLowerInvariant()
+        candidateSha256 = (Get-FileHash -LiteralPath $afterPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        scopeSha256 = $scopeHash; dispositionsSha256 = $dispositionHash; cases = $right.Count; differences = @($differences); problems = @($problems)
     }
-    Write-Host "PASS compare: $(@($after.cases).Count) case(s) equal"
+    $reportPath = Join-Path (Split-Path -Parent $afterPath) 'comparison.json'
+    [IO.File]::WriteAllText($reportPath, ($report | ConvertTo-Json -Depth 28), $utf8)
+    foreach ($problem in $problems) { Write-Host "FAIL $problem" }
+    Write-Host "$(if ($passed) { 'PASS' } else { 'FAIL' }) compare: $($right.Count) cases, $($differences.Count) differences; report $reportPath"
+    if (-not $passed) { exit 1 }
 }
+
 
 # ---- Self-test ----
 
@@ -1048,10 +1227,14 @@ function Test-ClassifySelf([scriptblock] $Check) {
             'known' = @("accept 42`n// known-failure: internal-error LNK006 a duplicate symbol", [ordered]@{ kind = 'internal'; failure = 'bukc exit 2: LNK006 duplicate symbol' })
             'known-passes' = @("accept 42`n// known-failure: internal-error LNK006 a duplicate symbol", [ordered]@{ kind = 'accepted'; runExit = 42 })
             'known-other-id' = @("accept 42`n// known-failure: internal-error LNK006 a duplicate symbol", [ordered]@{ kind = 'internal'; failure = 'bukc exit 5: MIR900 LNK0060 broken' })
+            'wrong-diagnostic' = @('reject SEM202', [ordered]@{ kind = 'rejected'; diagnostics = @([ordered]@{ id = 'SEM351' }) })
+            'unsupported' = @('unsupported a stated boundary', [ordered]@{ kind = 'rejected'; diagnostics = @([ordered]@{ id = 'SEM410' }) })
+            'missing-twin' = @("accept 42`n// twin: absent.buk block", [ordered]@{ kind = 'accepted'; runExit = 42 })
+            'no-verdict' = @('', [ordered]@{ kind = 'accepted'; runExit = 42 })
         }
         $entries = foreach ($name in $specs.Keys) {
             $file = Join-Path $programs "$name.buk"
-            [IO.File]::WriteAllText($file, "// expect-verdict: $($specs[$name][0])`nmodule Main;`n", $utf8)
+            [IO.File]::WriteAllText($file, $(if ($name -ceq 'no-verdict') { 'module Main;' } else { "// expect-verdict: $($specs[$name][0])`nmodule Main;`n" }), $utf8)
             $case = New-MatrixCase 'file' $file
             $directory = Join-Path $run "cases/$(Get-SafeName $case.id)"
             New-Item -ItemType Directory -Force -Path $directory | Out-Null
@@ -1062,7 +1245,7 @@ function Test-ClassifySelf([scriptblock] $Check) {
                 foreach ($key in $outcome.Keys) { $full[$key] = $outcome[$key] }
                 [IO.File]::WriteAllText((Join-Path $directory 'outcome.json'), ($full | ConvertTo-Json -Depth 4), $utf8)
             }
-            [ordered]@{ id = $case.id; kind = 'file'; path = $file; directory = $directory; manifest = $null; deps = @() }
+            [ordered]@{ id = $case.id; inputSha256 = $case.inputSha256; kind = 'file'; path = $file; directory = $directory; manifest = $null; deps = @() }
         }
         $plan = [ordered]@{ schemaVersion = $PlanSchema; plan = 's3'; base = ('0' * 40); seed = 0; generatorRevision = ('0' * 64); runnerRevision = ('0' * 64); failOn = $PlanFailOn; generatedRoot = $programs; selections = @(); storeCases = 0; sources = @('selftest'); cases = @($entries) }
         [IO.File]::WriteAllText((Join-Path $run 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
@@ -1079,11 +1262,25 @@ function Test-ClassifySelf([scriptblock] $Check) {
         & $Check 'classify: outcomes take their classes' ($classes['ok-accept.buk'] -ceq 'ok' -and $classes['ok-reject.buk'] -ceq 'ok' -and $classes['false-rejection.buk'] -ceq 'false-rejection' -and $classes['wrong-code.buk'] -ceq 'wrong-code' -and $classes['internal.buk'] -ceq 'internal-error')
         & $Check 'classify: a missing, malformed or unknown outcome is a tool error' ($classes['missing.buk'] -ceq 'tool-error' -and $classes['malformed.buk'] -ceq 'tool-error' -and $classes['unknown-kind.buk'] -ceq 'tool-error')
         & $Check 'classify: a known failure that still occurs is not ok but passes; one that passes or changes is stale' ($classes['known.buk'] -ceq 'known-failure' -and $classes['known-passes.buk'] -ceq 'stale-known-failure' -and $classes['known-other-id.buk'] -ceq 'stale-known-failure')
-        & $Check 'classify: internal errors, wrong code, tool errors and stale marks fail; a false rejection or known failure does not' (($result.failing -join ',') -ceq 'internal-error,wrong-code,tool-error,stale-known-failure')
+        & $Check 'classify: all unexpected classes fail while exact marks remain separate' (($result.failing -join ',') -ceq 'internal-error,wrong-code,tool-error,stale-known-failure,false-rejection,wrong-diagnostic,twin-mismatch,no-verdict')
         $report = Get-Content -LiteralPath (Join-Path $run 'report.md') -Raw
         & $Check 'classify: the report names a timed-out case with its limit' ($report -cmatch "(?m)^- \*\*internal-error\*\* ``generated/timed-out\.buk``: .*timed out after $CaseSeconds s")
         & $Check 'classify: the report names the slowest compile and the case limit' ($report.Contains("Slowest compile: $CaseSeconds s (``generated/timed-out.buk``); the case limit is $CaseSeconds s."))
         & $Check 'classify: the report names the plan' ((Get-Content -LiteralPath (Join-Path $run 'report.md') -Raw).Contains('plan s3, base 0000000000000000000000000000000000000000, seed 0'))
+        foreach ($entry in $entries) {
+            $name = [IO.Path]::GetFileNameWithoutExtension($entry.path)
+            $plan.cases = @($entry)
+            [IO.File]::WriteAllText((Join-Path $run 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
+            $child = Invoke-Child (Get-Process -Id $PID).Path @('-NoProfile', '-File', $PSCommandPath, 'classify', '-Output', $run) $RepositoryRoot @{} 30
+            $passing = $name -cin @('ok-accept', 'ok-reject', 'known', 'unsupported')
+            & $Check "classify command exit: $name" (($child.exitCode -eq 0) -eq $passing)
+        }
+        $plan.cases = @($entries)
+        [IO.File]::WriteAllText((Join-Path $run 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
+        $changed = $entries[0].path
+        [IO.File]::AppendAllText($changed, '// altered input', $utf8)
+        $child = Invoke-Child (Get-Process -Id $PID).Path @('-NoProfile', '-File', $PSCommandPath, 'classify', '-Output', $run) $RepositoryRoot @{} 30
+        & $Check 'classify command refuses changed input bytes' ($child.exitCode -ne 0)
         $identity = Get-CompilerIdentity 'selftest' $compiler
         [IO.File]::WriteAllText((Join-Path $compiler 'Buk.Mir.dll'), 'changed', $utf8)
         & $Check 'identity: a change in any compiler assembly changes the compiler identity' ($identity.compilerSha256 -cne (Get-CompilerIdentity 'selftest' $compiler).compilerSha256)
@@ -1092,6 +1289,78 @@ function Test-ClassifySelf([scriptblock] $Check) {
         $script:GeneratedRoot = $null
         if (Test-Path -LiteralPath $run) { Remove-Item -LiteralPath $run -Recurse -Force }
     }
+}
+
+# Real command exits over compiler-free evidence fixtures. There is no second
+# verdict classifier here: records are formed and validated by the same judge.
+function Test-ComparisonSelf([scriptblock] $Check) {
+    $run = Join-Path ([IO.Path]::GetTempPath()) ('buk-borrow-compare-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $run | Out-Null
+    try {
+        $assemblies = @('bukc.dll ' + ('a' * 64))
+        $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($assemblies -join "`n") + "`n"))).ToLowerInvariant()
+        $compiler = [ordered]@{ compilerSha256 = $digest; assemblies = $assemblies }
+        $base = Join-Path $run 'before.json'
+        $after = Join-Path $run 'after.json'
+        $scopeFile = Join-Path $run 'inputs.json'
+        $dispositionFile = Join-Path $run 'dispositions.json'
+        $header = Read-CaseHeader "// expect-verdict: reject SEM202 or accept 42`nmodule Main;"
+        $case = [ordered]@{ id = 'fixture'; inputSha256 = ('b' * 64); mode = 'source-path'; stage = 'package'; execution = $null; outcome = 'accepted'; runExit = 42; failure = $null; diagnostics = @(); explain = $null; class = 'ok'; knownFailure = $null; expected = $header.verdict; expectedStage = $null; twinOf = $null; rewrite = $null }
+        $snapshot = [ordered]@{ schemaVersion = 'buk.borrow-verdict-snapshot.v2'; compiler = $compiler; runnerRevision = ('c' * 64); cases = @($case) }
+        $write = { param($file, $value) [IO.File]::WriteAllText($file, ($value | ConvertTo-Json -Depth 24), $utf8) }
+        $reset = {
+            $snapshot.cases = @($case)
+            & $write $base $snapshot
+            & $write $after $snapshot
+            & $write $scopeFile ([ordered]@{ schemaVersion = 'buk.borrow-inputs.v1'; cases = @([ordered]@{ id = $case.id; inputSha256 = $case.inputSha256; mode = $case.mode }) })
+        }
+        $command = {
+            param([string] $Name, [bool] $Pass, [string[]] $Extra = @())
+            $child = Invoke-Child (Get-Process -Id $PID).Path (@('-NoProfile', '-File', $PSCommandPath, 'compare', '-Qualification', '-Baseline', $base, '-Output', $after, '-ScopeManifest', $scopeFile) + $Extra) $RepositoryRoot @{} 30
+            & $Check "qualification command exit: $Name" (($child.exitCode -eq 0) -eq $Pass)
+            if ($Pass) {
+                $report = Get-Content (Join-Path $run 'comparison.json') -Raw | ConvertFrom-Json -Depth 24
+                & $Check "qualification comparison evidence: $Name" ($report.complete -and $report.passed -and $report.cases -eq 1)
+            }
+        }
+        & $reset; & $command 'unchanged evidence' $true
+        Remove-Item -LiteralPath $base; & $command 'missing baseline' $false
+        & $reset; Remove-Item -LiteralPath $after; & $command 'missing candidate/comparison' $false
+        & $reset; Remove-Item -LiteralPath $scopeFile; & $command 'missing required scope' $false
+        & $reset; $snapshot.cases = @(); & $write $after $snapshot; & $command 'missing case ID' $false
+        & $reset; $snapshot.cases = @($case, $case); & $write $after $snapshot; & $command 'duplicate case ID' $false
+        & $reset; $copy = $case | ConvertTo-Json -Depth 12 | ConvertFrom-Json; $copy.inputSha256 = ('d' * 64); $snapshot.cases = @($copy); & $write $after $snapshot; & $command 'changed input' $false
+        & $reset; $copy.inputSha256 = $case.inputSha256; $copy.mode = 'published-artifact'; $copy.stage = 'consumer'; & $write $after ([ordered]@{ schemaVersion = $snapshot.schemaVersion; compiler = $compiler; runnerRevision = ('c' * 64); cases = @($copy) }); & $command 'mode/absent isolation proof' $false
+        & $reset; $snapshot.compiler.compilerSha256 = ('e' * 64); & $write $after $snapshot; & $command 'invalid compiler identity' $false; $snapshot.compiler.compilerSha256 = $digest
+        foreach ($fault in @('wrong-code', 'internal-error', 'tool-error', 'stale-known-failure', 'false-rejection', 'wrong-diagnostic', 'no-verdict', 'twin-mismatch')) {
+            & $reset
+            $copy = $case | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+            switch ($fault) {
+                'wrong-code' { $copy.runExit = 7 }
+                'internal-error' { $copy.outcome = 'internal'; $copy.failure = 'MIR900 omitted fact' }
+                'tool-error' { $copy.outcome = 'tool-error'; $copy.failure = 'tool failed' }
+                'stale-known-failure' { $copy.knownFailure = [pscustomobject]@{ class = 'wrong-code'; id = '<none>'; reason = 'historical' } }
+                'false-rejection' { $copy.expected = (ConvertFrom-Verdict 'accept 42'); $copy.outcome = 'rejected'; $copy.diagnostics = @([pscustomobject]@{ id = 'SEM202' }) }
+                'wrong-diagnostic' { $copy.outcome = 'rejected'; $copy.diagnostics = @([pscustomobject]@{ id = 'SEM351' }) }
+                'no-verdict' { $copy.expected = $null }
+                'twin-mismatch' { $copy.twinOf = 'missing'; $copy.rewrite = 'block' }
+            }
+            $outcome = [pscustomobject]@{ kind = $copy.outcome; runExit = $copy.runExit; failure = $copy.failure; diagnostics = $copy.diagnostics }
+            $copy.class = Get-CaseClass ([pscustomobject]@{ verdict = $copy.expected; knownFailure = $copy.knownFailure; stage = $null }) $outcome
+            if ($fault -ceq 'twin-mismatch') { $copy.class = 'twin-mismatch' }
+            & $write $after ([ordered]@{ schemaVersion = $snapshot.schemaVersion; compiler = $compiler; runnerRevision = ('c' * 64); cases = @($copy) })
+            & $command $fault $false
+        }
+        & $reset
+        $copy = $case | ConvertTo-Json -Depth 12 | ConvertFrom-Json
+        $copy.outcome = 'rejected'; $copy.runExit = $null; $copy.diagnostics = @([pscustomobject]@{ id = 'SEM202' })
+        & $write $after ([ordered]@{ schemaVersion = $snapshot.schemaVersion; compiler = $compiler; runnerRevision = ('c' * 64); cases = @($copy) })
+        & $command 'unreviewed changed verdict' $false
+        & $write $dispositionFile ([ordered]@{ schemaVersion = 'buk.borrow-dispositions.v1'; cases = @([ordered]@{ id = $case.id; beforeSha256 = (Get-VerdictEvidenceHash $case); afterSha256 = (Get-VerdictEvidenceHash $copy); reason = 'exact changed precision verdict reviewed'; owner = 'fixture review' }) })
+        & $command 'exact reviewed change' $true @('-Dispositions', $dispositionFile)
+        & $reset; & $command 'stale disposition' $false @('-Dispositions', $dispositionFile)
+    }
+    finally { Remove-Item -LiteralPath $run -Recurse -Force }
 }
 
 # The case limit on the command line: a worker runs two cases with a fake
@@ -1172,7 +1441,7 @@ function Test-CompilerFaultSelf([scriptblock] $Check) {
                 [IO.File]::WriteAllText($script:Bukc, "#!/bin/sh`ncat '$documentPath' >&2`nexit 1`n", $utf8)
                 [IO.File]::SetUnixFileMode($script:Bukc, [IO.UnixFileMode]'UserRead, UserWrite, UserExecute')
             }
-            $kinds[$name] = Invoke-MatrixCase $case (Join-Path $run "cases/$name") $null @{}
+            $kinds[$name] = Invoke-MatrixCase $case (Join-Path $run "cases/$name") $null
         }
         & $Check 'judge: a failed build without a diagnostic is an internal error' ($kinds['no-diagnostic'].kind -ceq 'internal' -and $kinds['no-diagnostic'].failure -ceq 'bukc exit 1: diagnostics: ')
         & $Check 'judge: a diagnostic of category Invariant or Infrastructure is an internal error' ($kinds['invariant'].kind -ceq 'internal' -and $kinds['invariant'].failure -ceq 'bukc exit 1: SEM202 m' -and $kinds['infrastructure'].kind -ceq 'internal')
@@ -1210,6 +1479,13 @@ function Invoke-SelfTest {
     $accept = ConvertFrom-Verdict 'accept 42'
     $either = ConvertFrom-Verdict 'reject SEM202 or accept 42'
     $unsupported = ConvertFrom-Verdict 'unsupported probe error (SEM105)'
+    $omissions = Get-Content -LiteralPath (Join-Path $RepositoryRoot 'tests/borrow-matrix/evidence/omissions.json') -Raw | ConvertFrom-Json -Depth 6
+    & $check 'omission inventory has the six original and four additional controls' ((@($omissions.controls.id) -join ',') -ceq 'm1,m2,m3,m4,m5,m6,take,store,argument-window,child')
+    foreach ($control in $omissions.controls) {
+        $header = Read-CaseHeader ([IO.File]::ReadAllText((Join-Path $RepositoryRoot $control.source)))
+        & $check "omission control $($control.id) has an independent rejection oracle" ($header.verdict -and $header.verdict.reject -and $null -eq $header.verdict.accept -and $null -eq $header.knownFailure)
+        & $check "omission control $($control.id) detects synthetic omitted-fact acceptance" ((Get-CaseClass $header (& $accepted 7)) -ceq 'wrong-code')
+    }
     & $check 'reject: a listed ID is ok' ((Get-MatrixClass $reject (& $rejected @('SEM202', 'SEM202'))) -ceq 'ok')
     & $check 'reject: IDs from the set are ok' ((Get-MatrixClass $reject (& $rejected @('SEM125', 'SEM202'))) -ceq 'ok')
     & $check 'reject: an ID outside the set is a wrong diagnostic' ((Get-MatrixClass $reject (& $rejected @('SEM202', 'SEM124'))) -ceq 'wrong-diagnostic')
@@ -1279,6 +1555,7 @@ function Invoke-SelfTest {
         & $check "seed: '$bad' is refused" $threw
     }
     Test-ClassifySelf $check
+    Test-ComparisonSelf $check
     Test-CaseLimitSelf $check
     Test-CompilerFaultSelf $check
     Test-EngineGuardSelf $check

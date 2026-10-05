@@ -1,0 +1,19 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM168
+// hole: H-16
+// RR-38 second spelling; original: borrow-matrix/audit/b5/df01-defer-writes-while-view-used.buk
+// Audit expectation: accept:42 (defer runs at exit, after the last use)
+// Corrected in B2 (BORROW-OWNERS-004): a defer action must be noalloc, no_panic
+// and no_trap; a checked index or a callable without those ceilings is SEM168.
+module Main;
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+
+func Write(change target: [u8; 4]) { target[0] = 7; }
+func Run(change a: [u8; 4]): i32
+{
+    defer { Write(change a); }
+    let v = a.AsSpan();
+    return i32.From(ReadS(v));
+}
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; return Run(change a); }

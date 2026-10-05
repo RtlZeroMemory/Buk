@@ -97,8 +97,10 @@ explains only programs without source dependencies; for the others the
 snapshot records its SVC007 refusal). `compare` exits 1 when a case differs.
 
 A run writes `results.json` and `report.md` into its directory (default
-`.buk/borrow-matrix/<timestamp>`) and exits 1 when a case has an internal error,
-a tool error or a stale known-failure mark (`-FailOn` names other classes). `-Jobs` sets the workers (default
+`.buk/borrow-matrix/<timestamp>`) and defaults to exit 1 for an internal error,
+wrong code, a tool error, stale mark, false rejection, wrong diagnostic, twin
+mismatch or missing verdict. `-FailOn` can select measurement classes; qualification
+comparison always enforces its complete evidence policy. `-Jobs` sets the workers (default
 half the hardware threads, at most 8): parallel compiles in-process, which reuse
 libraries through the compiler's in-memory memo and attach no persistent cache,
 or worker processes on the command line, each with its own compiler cache under
@@ -113,7 +115,57 @@ twins.
 Every selection is a pure function of `-Seed`; `matrix.json` in the programs
 directory records the seed, the generator revision, every case and every
 skipped combination with its reason, and the dimensions the model does not
-cover yet.
+cover yet. `evidence` is the bounded new-form selection: 54 base cases and
+108 block/parenthesized twins. It covers parameter-mediated field and element
+stores, surviving is-bindings, owner Take, mid-argument reservations, a scratch
+List view and a helper receiving a Thread Scope. Its 12 excluded exclusive
+element-store/is-binding cells and other limitations have explicit reasons.
+
+`-LibraryMode source-path` is the default for two-file cases. It builds a normal
+path dependency with producer source present. `-LibraryMode published-artifact`
+uses the shared F# execution driver in both engines: build a scratch producer,
+copy authenticated BKI and dependency objects, delete the verified scratch
+`lib`, `app` and `out` directories, then admit the consumer through
+`compilePublishedPackageSourceFree`. The consumer has no package manifest or
+source resolver. `execution` records producer/consumer source hashes, artifact
+hashes, direct-import flags, producer codegen identity, consumer object hash,
+stage, source removal and import reach. Producer failures remain producer-stage
+results. `// expect-stage: producer` explicitly selects that oracle; consumer
+is the artifact default. The callable LNK006 case remains named separately.
+
+Snapshots use `buk.borrow-verdict-snapshot.v2`. Input identity covers case bytes
+and the complete shared library tree (a conservative superset of resolved
+dependencies); compiler assemblies, runner and driver sources have separate
+identities. This keeps tool changes distinct from compiler verdict changes.
+`inputs.json` fixes the requested IDs, hashes and modes. New cases require an
+exact-input baseline supplement. Snapshot capture records failures for diagnosis;
+capture alone is never qualification clearance.
+
+```powershell
+pwsh ./tools/borrow-matrix.ps1 run -Selection evidence -Twins -WriteSnapshot -Output .buk/evidence
+pwsh ./tools/borrow-matrix.ps1 snapshot -Path tests/borrow-matrix/evidence/artifacts -LibraryMode published-artifact -Output .buk/artifacts
+pwsh ./tools/borrow-matrix.ps1 compare -Qualification -Baseline .buk/before/snapshot.json -Output .buk/after/snapshot.json -ScopeManifest .buk/after/inputs.json -Dispositions .buk/reviewed-dispositions.json
+```
+
+Qualification comparison reuses the canonical judge, requires every scoped ID
+on both sides with equal inputs/mode/oracle, and checks twins and artifact proof.
+Missing/invalid snapshots, missing comparison scope, unexpected classes and
+unreviewed differences fail the command. `buk.borrow-dispositions.v1` names an
+exact case, before/after evidence SHA256, reason and reviewer/owner; stale or
+unused entries fail. An unchanged historical internal can have an exact residual
+owner disposition. Newly introduced internal errors and unmarked wrong code
+cannot clear. Marks and unsupported records retain their distinct classes.
+Evidence hashes cover observable verdicts, diagnostics, stage and classification;
+compiler/runner identity and non-repeatable signature bytes remain explicit
+metadata rather than being mistaken for language changes.
+
+`evidence/omissions.json` names ten independent rejection controls (the six
+original omission targets plus Take, store, argument window and child reservation)
+and existing raw-admission neighbors. Selftest rejects synthetic accepted results
+for each. Real matrix runs must still obtain each source oracle; this is not a
+claim that ten modified compilers were built or killed. RR-38 and the ten requested
+single-pin second spellings are in `evidence/`. The direct-local-field-store
+SEM351 control stays explicitly outside the parameter-mediated model.
 
 ## The S3 sample
 
@@ -215,8 +267,8 @@ work, not the engine's.
 
 A case is a `.buk` file (built as the entry `src/main.buk` of an executable
 package), or a directory holding `main.buk` and `lib.buk`: `lib.buk` is module
-`Lib` of a separate library package that `main.buk` imports through its `.bki`
-(a source-free case). The header is the comment block before the first code
+`Lib` of a separate library package. Execution uses the selected source-path
+or published-artifact mode. The header is the comment block before the first code
 line:
 
 ```text
@@ -230,6 +282,7 @@ line:
 //                                                 wrong-code, with <none> as the ID: `known-failure: wrong-code <none> <reason>`)
 // matrix: C=split K=direct W=write X=plain U=after B=same   generated coordinates
 // twin: m-split-direct-write-plain-after-same.buk block      a rewrite of that case
+// expect-stage: producer                    artifact producer rejection (default consumer)
 ```
 
 A `known-failure` mark names a failure outside the matrix's concern (such as a

@@ -1,0 +1,1 @@
+module Lib; export func Echo[T](value: T): T requires T: Copy { return value; }
