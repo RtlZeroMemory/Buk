@@ -45,15 +45,8 @@ module BorrowMatrixArtifact =
         | failure -> InfrastructureFailure $"{failure}"
 
     let private linker () =
-        let name =
-            if OperatingSystem.IsWindows() then
-                "lld-link.exe"
-            else
-                "clang"
-
-        Environment.GetEnvironmentVariable("PATH").Split(Path.PathSeparator)
-        |> Array.map (fun path -> Path.Combine(path, name))
-        |> Array.find File.Exists
+        Service.findLinker ()
+        |> Option.defaultWith (fun () -> invalidOp "TOOL001 native linker was not found")
 
     /// Returns build-command output; both engines feed it to their ordinary output reader.
     let build (directory: string) manifest out =
@@ -89,13 +82,15 @@ module BorrowMatrixArtifact =
         let result =
             producer
             |> Result.bind (fun artifact ->
+                let linkerPath = linker ()
+
                 let target =
                     Target.admittedHost ()
                     |> Result.mapError (fun error -> InfrastructureFailure error.Message)
 
                 target
                 |> Result.bind (fun selected ->
-                    use stream = File.OpenRead(linker ())
+                    use stream = File.OpenRead linkerPath
 
                     let identity =
                         ContentHash.ofStream stream |> ContentHash.value |> Abi.toolchainIdentity
@@ -170,7 +165,7 @@ module BorrowMatrixArtifact =
                             evidence["consumerObjectSha256"] <- JsonValue.Create(hash compiled.Artifact.ObjectBytes)
                             save ()
 
-                            Service.createLinkPlanMany target (linker ()) (objectPath :: objects) executable
+                            Service.createLinkPlanMany target linkerPath (objectPath :: objects) executable
                             |> Service.verifyLinkPlan
                             |> Result.mapError InfrastructureFailure
                             |> Result.bind (fun verified ->

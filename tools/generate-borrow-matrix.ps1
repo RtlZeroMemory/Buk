@@ -579,7 +579,7 @@ $manifest = [ordered]@{
         'K: tuple and catch-join carriers, several simultaneous carriers, an overwrite with another alias surviving; fixed-array element store and is-binding are shared-only in this model; parent and child reborrows use fixed controls'
         'extensions: plain context and block/parenthesized twins only; scratch is a shared List view inside its region; scopehelper writes synchronously and spawns noncapturing work (child borrowing a helper input is SEM351 under BA8)'
         'stores: field/element stores use parameter-mediated helpers; direct stores of newly created local views hit SEM351 and are retained as an excluded compiler finding'
-        'W: container growth (List.Add), scope end of the source, return and fail escapes, interface change calls'
+        'W: container growth beyond the bounded scratch List.Add form, scope end of the source, return and fail escapes, interface change calls'
         'X: defer and cleanup uses, generic bodies, after await, is-guarded branches (their expected verdicts need rules the model does not state: BR-37 has no test and async needs a runtime)'
         'other: failure during argument evaluation, generic bounds, the OD2b downgrade, empty versus unavailable summaries, numeric boundaries (empty and adjacent ranges, zero-length arrays, checked affine overflow)'
     )

@@ -135,8 +135,11 @@ is the artifact default. The callable LNK006 case remains named separately.
 
 Snapshots use `buk.borrow-verdict-snapshot.v2`. Input identity covers case bytes
 and the complete shared library tree (a conservative superset of resolved
-dependencies); compiler assemblies, runner and driver sources have separate
-identities. This keeps tool changes distinct from compiler verdict changes.
+dependencies); the complete compiler assembly set, actual engine binary,
+runner/generator and driver sources have separate identities, captured before
+execution. Reclassification refuses changed compiler, engine, input or tool
+bytes; it cannot bind old outcomes to a rebuilt compiler at the same path.
+This keeps tool changes distinct from compiler verdict changes.
 `inputs.json` fixes the requested IDs, hashes and modes. New cases require an
 exact-input baseline supplement. Snapshot capture records failures for diagnosis;
 capture alone is never qualification clearance.
@@ -159,11 +162,16 @@ Evidence hashes cover observable verdicts, diagnostics, stage and classification
 compiler/runner identity and non-repeatable signature bytes remain explicit
 metadata rather than being mistaken for language changes.
 
-`evidence/omissions.json` names ten independent rejection controls (the six
+`evidence/omissions.json` names ten finite intended-fact controls (the six
 original omission targets plus Take, store, argument window and child reservation)
-and existing raw-admission neighbors. Selftest rejects synthetic accepted results
-for each. Real matrix runs must still obtain each source oracle; this is not a
-claim that ten modified compilers were built or killed. RR-38 and the ten requested
+with exact reused admission/rule tests and the six source omissions in
+`tools/check-borrow-omissions.ps1`. Selftest rejects synthetic exit 7 for each;
+the script builds each selected omission sequentially, preserves its actual
+outcome and qualification command result, and restores source between builds.
+An omission admitted by the compiler can still be caught by the independent
+outcome oracle; these are distinct evidence claims. Run the script under the
+heavy gate, then rebuild the restored candidate before final checks.
+RR-38 and the ten requested
 single-pin second spellings are in `evidence/`. The direct-local-field-store
 SEM351 control stays explicitly outside the parameter-mediated model.
 

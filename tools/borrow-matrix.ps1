@@ -31,8 +31,8 @@
 #             compilers, without a real compiler.
 # Why and how: tests/borrow-matrix/README.md is the format reference. A case is
 # one .buk file (package `probe`, entry src/main.buk), a directory holding
-# main.buk and lib.buk (a source-free case: lib.buk is module Lib of a separate
-# library package that main.buk imports through its .bki), or a corpus package
+# main.buk and lib.buk (lib.buk is module Lib of a separate
+# library package, executed in source-path or published-artifact mode), or a corpus package
 # directory (one holding a buk.toml; snapshot only). Each case builds in its own
 # package as `bukc build --diagnostics json` builds it; the resolved-authority
 # grants a build names (PRJ032) are issued and the build repeated. Command-line
@@ -612,6 +612,38 @@ function Get-CompilerIdentity([string] $Engine, [string] $Directory) {
     return [ordered]@{ engine = $Engine; compiler = $Directory; compilerSha256 = $digest; assemblies = @($lines); commit = "$commit".Trim(); sourceChanges = $dirty }
 }
 
+# Capture evidence before execution. Reclassification must not relabel retained
+# outcomes with whatever compiler or driver happens to occupy the old path later.
+function Get-ExecutionIdentity($Compiler, [string] $BinaryPath) {
+    $drivers = [ordered]@{}
+    foreach ($name in @('tests/Buk.Tests/BorrowMatrixArtifact.fs', 'tests/Buk.Tests/BorrowMatrixToolTests.fs')) { $drivers[$name] = (Get-FileHash -LiteralPath (Join-Path $RepositoryRoot $name) -Algorithm SHA256).Hash.ToLowerInvariant() }
+    $binary = if ($BinaryPath) { $BinaryPath } elseif ($Compiler.engine -ceq 'in-process') { Join-Path $Compiler.compiler 'Buk.Tests.dll' } elseif ($Compiler.engine -ceq 'selftest') { Join-Path $Compiler.compiler 'engine.dll' } else { $Bukc }
+    return [ordered]@{
+        compiler = $Compiler
+        engineBinary = [ordered]@{ path = $binary; sha256 = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant() }
+        libraryInputSha256 = (Get-LibraryInputHash); driverSources = $drivers
+        runnerRevision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        generatorRevision = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'generate-borrow-matrix.ps1') -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+}
+
+function Save-ExecutionIdentity([string] $RunDirectory, $Compiler) {
+    $script:ExecutionIdentity = Get-ExecutionIdentity $Compiler
+    [IO.File]::WriteAllText((Join-Path $RunDirectory 'execution-identity.json'), ($script:ExecutionIdentity | ConvertTo-Json -Depth 8), $utf8)
+}
+
+function Read-ExecutionIdentity([string] $RunDirectory) {
+    $file = Join-Path $RunDirectory 'execution-identity.json'
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "$RunDirectory has no captured execution identity" }
+    $captured = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json -Depth 12
+    $current = Get-ExecutionIdentity (Get-CompilerIdentity $captured.compiler.engine $captured.compiler.compiler) $captured.engineBinary.path
+    foreach ($name in @('engineBinary', 'libraryInputSha256', 'driverSources', 'runnerRevision', 'generatorRevision')) {
+        if (($captured.$name | ConvertTo-Json -Depth 8 -Compress) -cne ($current[$name] | ConvertTo-Json -Depth 8 -Compress)) { throw "execution identity changed after the run: $name" }
+    }
+    if ($captured.compiler.compilerSha256 -cne $current.compiler.compilerSha256) { throw 'execution compiler identity changed after the run' }
+    return $captured
+}
+
 function Get-RunDirectory {
     if ($Output) { return [IO.Path]::GetFullPath($Output, $RepositoryRoot) }
     return Join-Path $RepositoryRoot ('.buk/borrow-matrix/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss'))
@@ -686,12 +718,15 @@ function Invoke-CommandLineRun($Cases, [string] $RunDirectory, [switch] $Explain
 
 # Runs every case in $Cases with the engine Resolve-Engine chose and returns one record per case.
 function Invoke-MatrixRun($Cases, [string] $RunDirectory, [switch] $Explain) {
+    $identity = Resolve-Engine
+    Save-ExecutionIdentity $RunDirectory $identity
     $caseRoot = Join-Path $RunDirectory 'cases'
     # A reused run directory must not lend a stale outcome to a case whose engine died.
     if (Test-Path -LiteralPath $caseRoot) { Remove-Item -LiteralPath $caseRoot -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $caseRoot | Out-Null
     if ($Bukc) { Invoke-CommandLineRun $Cases $RunDirectory -Explain:$Explain }
     else { Invoke-InProcessRun $Cases $RunDirectory -Explain:$Explain }
+    $script:ExecutionIdentity = Read-ExecutionIdentity $RunDirectory
     return @(Read-MatrixRecords $Cases $caseRoot)
 }
 
@@ -895,11 +930,8 @@ function Invoke-RunAction {
 
 # ---- The plan of the S3 sample ----
 
-# The classes that fail a planned run: an internal error (P2), wrong code (P1),
-# a tool error (a case that could not be judged, such as one without an
-# outcome) and a stale known-failure mark. A false rejection, a wrong
-# diagnostic, a twin mismatch or a known failure is measured and reported, not
-# gated: the holes the story has not fixed yet produce them on purpose.
+# Every unexpected class fails a planned run. Exact historical marks and
+# explicitly unsupported cells remain separately visible.
 $PlanFailOn = @('internal-error', 'wrong-code', 'tool-error', 'stale-known-failure', 'false-rejection', 'wrong-diagnostic', 'twin-mismatch', 'no-verdict')
 # The S3 sample: the pairwise set of one fixed seed, so every six-dimension pair
 # is checked on every landing, and a sample of the full product whose seed the
@@ -977,6 +1009,7 @@ function Invoke-PlanAction {
         cases = $entries
     }
     [IO.File]::WriteAllText((Join-Path $runDirectory 'plan.json'), ($document | ConvertTo-Json -Depth 8), $utf8)
+    Save-ExecutionIdentity $runDirectory (Resolve-Engine)
     Write-Host "borrow-matrix plan s3: $($entries.Count) case(s) ($(($selections | ForEach-Object { "$($_.name) $($_.cases)" }) -join ', '), store $($core.Count) of which $regressions outside audit/), base $commit, seed $rotating, generator $($document.generatorRevision.Substring(0, 16)) -> $runDirectory"
 }
 
@@ -990,6 +1023,9 @@ function Invoke-Classify([string] $RunDirectory) {
     $enginePath = Join-Path $RunDirectory 'engine.json'
     if (-not (Test-Path -LiteralPath $enginePath -PathType Leaf)) { throw "$RunDirectory holds no engine.json: no engine built this plan" }
     $engine = Get-Content -LiteralPath $enginePath -Raw | ConvertFrom-Json -Depth 4
+    $script:ExecutionIdentity = Read-ExecutionIdentity $RunDirectory
+    if ($engine.engine -cne $script:ExecutionIdentity.compiler.engine -or [IO.Path]::GetFullPath($engine.compiler) -cne [IO.Path]::GetFullPath($script:ExecutionIdentity.compiler.compiler)) { throw 'engine differs from captured execution identity' }
+    if ($plan.runnerRevision -cne $script:ExecutionIdentity.runnerRevision -or $plan.generatorRevision -cne $script:ExecutionIdentity.generatorRevision) { throw 'plan differs from captured tool identity' }
     $script:GeneratedRoot = $plan.generatedRoot
     $cases = @(foreach ($entry in @($plan.cases)) {
             $case = New-MatrixCase $entry.kind $entry.path
@@ -1005,7 +1041,7 @@ function Invoke-Classify([string] $RunDirectory) {
         plan = $plan.plan; base = $plan.base; seed = $plan.seed; generatorRevision = $plan.generatorRevision; runnerRevision = $plan.runnerRevision
         selections = $plan.selections; failOn = $failOn; description = "plan $($plan.plan), base $($plan.base), seed $($plan.seed), generator $("$($plan.generatorRevision)".Substring(0, 16))"
     }
-    $identity = Get-CompilerIdentity $engine.engine $engine.compiler
+    $identity = $script:ExecutionIdentity.compiler
     $counts = Write-MatrixReport $records $RunDirectory $identity (Read-Holes) @($plan.sources) $facts
     if ($WriteSnapshot) { Write-VerdictSnapshot $records $RunDirectory $identity @($plan.sources) }
     return [pscustomobject]@{ counts = $counts; failing = @($failOn | Where-Object { $counts[$_] }); description = "$($facts.description), runner $("$($plan.runnerRevision)".Substring(0, 16)), compiler $($identity.engine) $($identity.compilerSha256)"; cases = $records.Count }
@@ -1048,9 +1084,8 @@ function ConvertTo-SnapshotCase($Record) {
 
 function Write-VerdictSnapshot($Records, [string] $RunDirectory, $Identity, $Sources) {
     $cases = @($Records | ForEach-Object { ConvertTo-SnapshotCase $_ })
-    $drivers = [ordered]@{}
-    foreach ($name in @('tests/Buk.Tests/BorrowMatrixArtifact.fs', 'tests/Buk.Tests/BorrowMatrixToolTests.fs')) { $drivers[$name] = (Get-FileHash -LiteralPath (Join-Path $RepositoryRoot $name) -Algorithm SHA256).Hash.ToLowerInvariant() }
-    $snapshot = [ordered]@{ schemaVersion = 'buk.borrow-verdict-snapshot.v2'; compiler = $Identity; sources = $Sources; libraryInputSha256 = (Get-LibraryInputHash); driverSources = $drivers; runnerRevision = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant(); cases = $cases }
+    $snapshot = [ordered]@{ schemaVersion = 'buk.borrow-verdict-snapshot.v2'; sources = $Sources; cases = $cases }
+    foreach ($name in @('compiler', 'engineBinary', 'libraryInputSha256', 'driverSources', 'runnerRevision', 'generatorRevision')) { $snapshot[$name] = $script:ExecutionIdentity.$name }
     [IO.File]::WriteAllText((Join-Path $RunDirectory 'snapshot.json'), ($snapshot | ConvertTo-Json -Depth 24), $utf8)
     $scope = [ordered]@{ schemaVersion = 'buk.borrow-inputs.v1'; cases = @($cases | ForEach-Object { [ordered]@{ id = $_.id; inputSha256 = $_.inputSha256; mode = $_.mode } }) }
     [IO.File]::WriteAllText((Join-Path $RunDirectory 'inputs.json'), ($scope | ConvertTo-Json -Depth 6), $utf8)
@@ -1092,9 +1127,14 @@ function Read-ComparisonSnapshot([string] $File) {
     if (-not $File -or -not (Test-Path -LiteralPath $File -PathType Leaf)) { throw "missing snapshot: '$File'" }
     $snapshot = Get-Content -LiteralPath $File -Raw | ConvertFrom-Json -Depth 24
     if ($snapshot.schemaVersion -cne 'buk.borrow-verdict-snapshot.v2') { throw "$File is not a buk.borrow-verdict-snapshot.v2 snapshot with exact input evidence" }
-    if ($snapshot.compiler.compilerSha256 -cnotmatch '\A[0-9a-f]{64}\z' -or -not @($snapshot.compiler.assemblies).Count -or $snapshot.runnerRevision -cnotmatch '\A[0-9a-f]{64}\z') { throw "$File has incomplete compiler/runner identity" }
+    if ($snapshot.compiler.compilerSha256 -cnotmatch '\A[0-9a-f]{64}\z' -or $snapshot.compiler.engine -cnotin @('in-process', 'bukc', 'selftest') -or -not $snapshot.compiler.compiler -or $snapshot.compiler.commit -cnotmatch '\A[0-9a-f]{40}\z' -or $snapshot.compiler.sourceChanges -isnot [bool]) { throw "$File has incomplete compiler identity" }
+    foreach ($name in @('runnerRevision', 'generatorRevision', 'libraryInputSha256')) { if ($snapshot.$name -cnotmatch '\A[0-9a-f]{64}\z') { throw "$File has incomplete $name" } }
+    if (-not $snapshot.engineBinary.path -or $snapshot.engineBinary.sha256 -cnotmatch '\A[0-9a-f]{64}\z') { throw "$File has incomplete engine binary identity" }
+    foreach ($name in @('tests/Buk.Tests/BorrowMatrixArtifact.fs', 'tests/Buk.Tests/BorrowMatrixToolTests.fs')) { if ($snapshot.driverSources.$name -cnotmatch '\A[0-9a-f]{64}\z') { throw "$File has incomplete driver identity: $name" } }
     $lines = @($snapshot.compiler.assemblies)
     if (@($lines | Where-Object { $_ -cnotmatch '\A(?:Buk\.[A-Za-z.]+|bukc)\.dll [0-9a-f]{64}\z' }).Count -or @($lines | Select-Object -Unique).Count -ne $lines.Count) { throw "$File has invalid compiler assemblies" }
+    $required = @(Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src') -Directory | Sort-Object Name -CaseSensitive | ForEach-Object { if ($_.Name -ceq 'Buk.Compiler') { 'bukc.dll' } else { "$($_.Name).dll" } })
+    if ((@($lines | ForEach-Object { ($_ -split ' ')[0] }) -join ',') -cne ($required -join ',')) { throw "$File has an incomplete compiler assembly set" }
     $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($lines -join "`n") + "`n"))).ToLowerInvariant()
     if ($digest -cne $snapshot.compiler.compilerSha256) { throw "$File compiler digest does not match its assemblies" }
     $cases = @{}
@@ -1247,7 +1287,7 @@ function Test-ClassifySelf([scriptblock] $Check) {
             }
             [ordered]@{ id = $case.id; inputSha256 = $case.inputSha256; kind = 'file'; path = $file; directory = $directory; manifest = $null; deps = @() }
         }
-        $plan = [ordered]@{ schemaVersion = $PlanSchema; plan = 's3'; base = ('0' * 40); seed = 0; generatorRevision = ('0' * 64); runnerRevision = ('0' * 64); failOn = $PlanFailOn; generatedRoot = $programs; selections = @(); storeCases = 0; sources = @('selftest'); cases = @($entries) }
+        $plan = [ordered]@{ schemaVersion = $PlanSchema; plan = 's3'; base = ('0' * 40); seed = 0; generatorRevision = (Get-FileHash (Join-Path $PSScriptRoot 'generate-borrow-matrix.ps1')).Hash.ToLowerInvariant(); runnerRevision = (Get-FileHash $PSCommandPath).Hash.ToLowerInvariant(); failOn = $PlanFailOn; generatedRoot = $programs; selections = @(); storeCases = 0; sources = @('selftest'); cases = @($entries) }
         [IO.File]::WriteAllText((Join-Path $run 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
         $threw = $false
         try { Invoke-Classify $run | Out-Null } catch { $threw = $threw -or $_.Exception.Message -match 'engine\.json' }
@@ -1255,6 +1295,8 @@ function Test-ClassifySelf([scriptblock] $Check) {
         $compiler = Join-Path $run 'compiler'
         New-Item -ItemType Directory -Force -Path $compiler | Out-Null
         foreach ($project in Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src') -Directory) { [IO.File]::WriteAllText((Join-Path $compiler $(if ($project.Name -ceq 'Buk.Compiler') { 'bukc.dll' } else { "$($project.Name).dll" })), $project.Name, $utf8) }
+        [IO.File]::WriteAllText((Join-Path $compiler 'engine.dll'), 'synthetic engine', $utf8)
+        Save-ExecutionIdentity $run (Get-CompilerIdentity 'selftest' $compiler)
         [IO.File]::WriteAllText((Join-Path $run 'engine.json'), ([ordered]@{ engine = 'selftest'; compiler = $compiler } | ConvertTo-Json), $utf8)
         $result = Invoke-Classify $run
         $classes = @{}
@@ -1278,12 +1320,25 @@ function Test-ClassifySelf([scriptblock] $Check) {
         $plan.cases = @($entries)
         [IO.File]::WriteAllText((Join-Path $run 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
         $changed = $entries[0].path
+        $originalInput = [IO.File]::ReadAllText($changed)
         [IO.File]::AppendAllText($changed, '// altered input', $utf8)
         $child = Invoke-Child (Get-Process -Id $PID).Path @('-NoProfile', '-File', $PSCommandPath, 'classify', '-Output', $run) $RepositoryRoot @{} 30
         & $Check 'classify command refuses changed input bytes' ($child.exitCode -ne 0)
+        [IO.File]::WriteAllText($changed, $originalInput, $utf8)
         $identity = Get-CompilerIdentity 'selftest' $compiler
         [IO.File]::WriteAllText((Join-Path $compiler 'Buk.Mir.dll'), 'changed', $utf8)
         & $Check 'identity: a change in any compiler assembly changes the compiler identity' ($identity.compilerSha256 -cne (Get-CompilerIdentity 'selftest' $compiler).compilerSha256)
+        $child = Invoke-Child (Get-Process -Id $PID).Path @('-NoProfile', '-File', $PSCommandPath, 'classify', '-WriteSnapshot', '-Output', $run) $RepositoryRoot @{} 30
+        & $Check 'classify command refuses a replaced execution compiler' ($child.exitCode -ne 0 -and $child.stderr.Contains('compiler identity changed'))
+        [IO.File]::WriteAllText((Join-Path $compiler 'Buk.Mir.dll'), 'Buk.Mir', $utf8)
+        [IO.File]::WriteAllText((Join-Path $compiler 'engine.dll'), 'changed engine', $utf8)
+        $child = Invoke-Child (Get-Process -Id $PID).Path @('-NoProfile', '-File', $PSCommandPath, 'classify', '-WriteSnapshot', '-Output', $run) $RepositoryRoot @{} 30
+        & $Check 'classify command refuses a replaced execution engine' ($child.exitCode -ne 0 -and $child.stderr.Contains('engineBinary'))
+        [IO.File]::WriteAllText((Join-Path $compiler 'engine.dll'), 'synthetic engine', $utf8)
+        $plan.runnerRevision = '0' * 64
+        [IO.File]::WriteAllText((Join-Path $run 'plan.json'), ($plan | ConvertTo-Json -Depth 8), $utf8)
+        $child = Invoke-Child (Get-Process -Id $PID).Path @('-NoProfile', '-File', $PSCommandPath, 'classify', '-Output', $run) $RepositoryRoot @{} 30
+        & $Check 'classify command refuses a different plan judge' ($child.exitCode -ne 0 -and $child.stderr.Contains('plan differs'))
     }
     finally {
         $script:GeneratedRoot = $null
@@ -1297,16 +1352,16 @@ function Test-ComparisonSelf([scriptblock] $Check) {
     $run = Join-Path ([IO.Path]::GetTempPath()) ('buk-borrow-compare-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Force -Path $run | Out-Null
     try {
-        $assemblies = @('bukc.dll ' + ('a' * 64))
+        $assemblies = @(Get-ChildItem -LiteralPath (Join-Path $RepositoryRoot 'src') -Directory | Sort-Object Name -CaseSensitive | ForEach-Object { $(if ($_.Name -ceq 'Buk.Compiler') { 'bukc.dll' } else { "$($_.Name).dll" }) + ' ' + ('a' * 64) })
         $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($assemblies -join "`n") + "`n"))).ToLowerInvariant()
-        $compiler = [ordered]@{ compilerSha256 = $digest; assemblies = $assemblies }
+        $compiler = [ordered]@{ engine = 'selftest'; compiler = 'synthetic'; commit = ('0' * 40); sourceChanges = $false; compilerSha256 = $digest; assemblies = $assemblies }
         $base = Join-Path $run 'before.json'
         $after = Join-Path $run 'after.json'
         $scopeFile = Join-Path $run 'inputs.json'
         $dispositionFile = Join-Path $run 'dispositions.json'
         $header = Read-CaseHeader "// expect-verdict: reject SEM202 or accept 42`nmodule Main;"
         $case = [ordered]@{ id = 'fixture'; inputSha256 = ('b' * 64); mode = 'source-path'; stage = 'package'; execution = $null; outcome = 'accepted'; runExit = 42; failure = $null; diagnostics = @(); explain = $null; class = 'ok'; knownFailure = $null; expected = $header.verdict; expectedStage = $null; twinOf = $null; rewrite = $null }
-        $snapshot = [ordered]@{ schemaVersion = 'buk.borrow-verdict-snapshot.v2'; compiler = $compiler; runnerRevision = ('c' * 64); cases = @($case) }
+        $snapshot = [ordered]@{ schemaVersion = 'buk.borrow-verdict-snapshot.v2'; compiler = $compiler; runnerRevision = ('c' * 64); generatorRevision = ('c' * 64); libraryInputSha256 = ('c' * 64); engineBinary = @{ path = 'synthetic'; sha256 = ('c' * 64) }; driverSources = @{ 'tests/Buk.Tests/BorrowMatrixArtifact.fs' = ('c' * 64); 'tests/Buk.Tests/BorrowMatrixToolTests.fs' = ('c' * 64) }; cases = @($case) }
         $write = { param($file, $value) [IO.File]::WriteAllText($file, ($value | ConvertTo-Json -Depth 24), $utf8) }
         $reset = {
             $snapshot.cases = @($case)
@@ -1330,8 +1385,10 @@ function Test-ComparisonSelf([scriptblock] $Check) {
         & $reset; $snapshot.cases = @(); & $write $after $snapshot; & $command 'missing case ID' $false
         & $reset; $snapshot.cases = @($case, $case); & $write $after $snapshot; & $command 'duplicate case ID' $false
         & $reset; $copy = $case | ConvertTo-Json -Depth 12 | ConvertFrom-Json; $copy.inputSha256 = ('d' * 64); $snapshot.cases = @($copy); & $write $after $snapshot; & $command 'changed input' $false
-        & $reset; $copy.inputSha256 = $case.inputSha256; $copy.mode = 'published-artifact'; $copy.stage = 'consumer'; & $write $after ([ordered]@{ schemaVersion = $snapshot.schemaVersion; compiler = $compiler; runnerRevision = ('c' * 64); cases = @($copy) }); & $command 'mode/absent isolation proof' $false
+        & $reset; $copy.inputSha256 = $case.inputSha256; $copy.mode = 'published-artifact'; $copy.stage = 'consumer'; $snapshot.cases = @($copy); & $write $after $snapshot; & $command 'mode/absent isolation proof' $false
         & $reset; $snapshot.compiler.compilerSha256 = ('e' * 64); & $write $after $snapshot; & $command 'invalid compiler identity' $false; $snapshot.compiler.compilerSha256 = $digest
+        & $reset; $compiler.assemblies = @($assemblies | Select-Object -Skip 1); $compiler.compilerSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($compiler.assemblies -join "`n") + "`n"))).ToLowerInvariant(); & $write $after $snapshot; & $command 'missing compiler assembly with recomputed digest' $false; $compiler.assemblies = $assemblies; $compiler.compilerSha256 = $digest
+        & $reset; $snapshot.driverSources.Remove('tests/Buk.Tests/BorrowMatrixArtifact.fs'); & $write $after $snapshot; & $command 'missing driver identity' $false; $snapshot.driverSources['tests/Buk.Tests/BorrowMatrixArtifact.fs'] = 'c' * 64
         foreach ($fault in @('wrong-code', 'internal-error', 'tool-error', 'stale-known-failure', 'false-rejection', 'wrong-diagnostic', 'no-verdict', 'twin-mismatch')) {
             & $reset
             $copy = $case | ConvertTo-Json -Depth 12 | ConvertFrom-Json
@@ -1348,13 +1405,13 @@ function Test-ComparisonSelf([scriptblock] $Check) {
             $outcome = [pscustomobject]@{ kind = $copy.outcome; runExit = $copy.runExit; failure = $copy.failure; diagnostics = $copy.diagnostics }
             $copy.class = Get-CaseClass ([pscustomobject]@{ verdict = $copy.expected; knownFailure = $copy.knownFailure; stage = $null }) $outcome
             if ($fault -ceq 'twin-mismatch') { $copy.class = 'twin-mismatch' }
-            & $write $after ([ordered]@{ schemaVersion = $snapshot.schemaVersion; compiler = $compiler; runnerRevision = ('c' * 64); cases = @($copy) })
+            $snapshot.cases = @($copy); & $write $after $snapshot
             & $command $fault $false
         }
         & $reset
         $copy = $case | ConvertTo-Json -Depth 12 | ConvertFrom-Json
         $copy.outcome = 'rejected'; $copy.runExit = $null; $copy.diagnostics = @([pscustomobject]@{ id = 'SEM202' })
-        & $write $after ([ordered]@{ schemaVersion = $snapshot.schemaVersion; compiler = $compiler; runnerRevision = ('c' * 64); cases = @($copy) })
+        $snapshot.cases = @($copy); & $write $after $snapshot
         & $command 'unreviewed changed verdict' $false
         & $write $dispositionFile ([ordered]@{ schemaVersion = 'buk.borrow-dispositions.v1'; cases = @([ordered]@{ id = $case.id; beforeSha256 = (Get-VerdictEvidenceHash $case); afterSha256 = (Get-VerdictEvidenceHash $copy); reason = 'exact changed precision verdict reviewed'; owner = 'fixture review' }) })
         & $command 'exact reviewed change' $true @('-Dispositions', $dispositionFile)
@@ -1483,7 +1540,7 @@ function Invoke-SelfTest {
     & $check 'omission inventory has the six original and four additional controls' ((@($omissions.controls.id) -join ',') -ceq 'm1,m2,m3,m4,m5,m6,take,store,argument-window,child')
     foreach ($control in $omissions.controls) {
         $header = Read-CaseHeader ([IO.File]::ReadAllText((Join-Path $RepositoryRoot $control.source)))
-        & $check "omission control $($control.id) has an independent rejection oracle" ($header.verdict -and $header.verdict.reject -and $null -eq $header.verdict.accept -and $null -eq $header.knownFailure)
+        & $check "omission control $($control.id) has an independent source oracle" ($header.verdict -and $header.verdict.reject -and $null -eq $header.knownFailure)
         & $check "omission control $($control.id) detects synthetic omitted-fact acceptance" ((Get-CaseClass $header (& $accepted 7)) -ceq 'wrong-code')
     }
     & $check 'reject: a listed ID is ok' ((Get-MatrixClass $reject (& $rejected @('SEM202', 'SEM202'))) -ceq 'ok')

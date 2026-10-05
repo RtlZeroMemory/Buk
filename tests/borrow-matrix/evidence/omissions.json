@@ -1,30 +1,30 @@
 {
   "schemaVersion": "buk.borrow-omission-controls.v1",
-  "claim": "Independent source-outcome controls plus named existing raw-admission neighbors; no compiler mutation campaign is claimed.",
+  "claim": "Ten finite intended-fact controls: four existing narrow admission/rule controls plus six on-demand one-fact omissions. Raw outcomes and survivor owner splits are in the slice assessment.",
   "controls": [
     {
       "id": "m1",
       "omittedFact": "callee Change applied as Look",
       "source": "tests/borrow-matrix/audit/b6/as01-nested-change-pass-summary.buk",
-      "admissionNeighbor": "SummaryProductionTests: re-verification rejects a Verified access summary that differs from its body"
+      "admissionNeighbor": "SummaryProductionTests: re-verification rejects a Verified access summary that differs from its body (empty and Change-as-Look)"
     },
     {
       "id": "m2",
       "omittedFact": "closure Change capture issued shared",
       "source": "tests/borrow-matrix/g1a/a01-p42-bound-capture-control.buk",
-      "admissionNeighbor": "HirVerifierTests: HIR scoped environment exemption requires an actual closure owner"
+      "admissionNeighbor": "tools/check-borrow-omissions.ps1 m2: issueCaptureDependencies Change capture loan changed to Shared"
     },
     {
       "id": "m3",
       "omittedFact": "split child exclusive parent omitted",
       "source": "tests/borrow-matrix/evidence/rr38-split-source-reborrow.buk",
-      "admissionNeighbor": "RR-38 independent source outcome"
+      "admissionNeighbor": "tools/check-borrow-omissions.ps1 m3: partitionParents source exclusive omitted, backing parent retained"
     },
     {
       "id": "m4",
       "omittedFact": "Look holder token read treated direct",
       "source": "tests/borrow-matrix/g9/rr02b-is-binding-twice-var-holder.buk",
-      "admissionNeighbor": "MirBorrowTests: indexed mutation independently requires mutable backing in HIR and MIR"
+      "admissionNeighbor": "SharedDowngradeTests: HIR086 and MIR agree on shared downgrades; direct Look holder token and Change neighbor"
     },
     {
       "id": "m5",
@@ -36,31 +36,31 @@
       "id": "m6",
       "omittedFact": "BA1 transferred argument origins omitted",
       "source": "tests/borrow-matrix/audit/b2/t01-take-inline-view.buk",
-      "admissionNeighbor": "SummaryProductionTests: re-verification rejects a Verified contract that differs from its body"
+      "admissionNeighbor": "tools/check-borrow-omissions.ps1 m6: resultTransfers drops BA1 dependencies without changing producer contract"
     },
     {
       "id": "take",
       "omittedFact": "Take owner transfer access ignored under a live loan",
       "source": "tests/borrow-matrix/s5/box-create-take-live-span.buk",
-      "admissionNeighbor": "MirBorrowTests: Take capture disarms caller cleanup only at construction"
+      "admissionNeighbor": "tools/check-borrow-omissions.ps1 take: addTransferAccess omits retiring Take access, owner creation backing retained"
     },
     {
       "id": "store",
       "omittedFact": "stored token downgrade omitted",
       "source": "tests/borrow-matrix/g9/rr01h-field-store-token-var-holder-wc16.buk",
-      "admissionNeighbor": "BorrowRelationTests: HIR and MIR independently reject MustDrop field stores"
+      "admissionNeighbor": "SharedDowngradeTests: HIR086 and MIR agree on shared downgrades; partial field/element store token and Change neighbor"
     },
     {
       "id": "argument-window",
       "omittedFact": "later argument access ignored during reservation",
-      "source": "tests/borrow-matrix/g11/rr07-change-argument-closure-write.buk",
-      "admissionNeighbor": "BorrowRelationTests: portable borrow proofs preserve the joint value graph including unchanged rows and argument windows"
+      "source": "tests/borrow-matrix/g11/rr06a-kept-look-argument-closure-write.buk",
+      "admissionNeighbor": "tools/check-borrow-omissions.ps1 argument-window: addArgumentWindows omitted, MIR reserve/release markers retained"
     },
     {
       "id": "child",
       "omittedFact": "child reservation released before join",
-      "source": "tests/borrow-matrix/g1a/wc14-runtime-scope-change-capture-view-live.buk",
-      "admissionNeighbor": "ThreadBoundaryTests: Thread Scope rejects parent mutation while a mutable child is live"
+      "source": "tests/borrow-matrix/evidence/child-reservation-after-start.buk",
+      "admissionNeighbor": "tools/check-borrow-omissions.ps1 child: exclusive reservation completes at start, closure and captures retained"
     }
   ]
 }

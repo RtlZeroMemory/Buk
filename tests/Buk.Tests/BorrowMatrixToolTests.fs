@@ -901,7 +901,7 @@ type BorrowMatrixToolTests() =
                 [ for skip in matrix.RootElement.GetProperty("skipped").EnumerateArray() ->
                       skip.GetProperty("reason").GetString(), skip.GetProperty("count").GetInt32() ]
 
-            // 13 creations x 11 carriers x 12 accesses; a cell is skipped only with the model's reason.
+            // 14 creations x 15 carriers x 13 accesses; a cell is skipped only with the model's reason.
             Assert.Equal(14 * 15 * 13, cases + (skipped |> List.sumBy snd))
             Assert.True(cases > 1000, $"the triples selection placed only {cases} rows")
 
@@ -1146,7 +1146,7 @@ type BorrowMatrixToolTests() =
 
             File.WriteAllText(
                 manifest,
-                "[package]\nname = \"matrix-no-request\"\nkind = \"application\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
+                "[package]\nname = \"matrix-no-request\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n"
             )
 
             match Service.grantResolvedAuthority manifest [ "matrix-other-root" ] with

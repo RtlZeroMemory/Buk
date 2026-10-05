@@ -95,6 +95,7 @@ module Service =
     let applySemanticFix = CanonicalFixes.applySemanticFix
 
     let rootDiagnosticSource = CompilationHost.rootDiagnosticSource
+    let findLinker = CompilationHost.findLinker
     let createLinkPlanManyWithNative = CompilationHost.createLinkPlanManyWithNative
     let createLinkPlanMany = CompilationHost.createLinkPlanMany
     let createLinkPlan = CompilationHost.createLinkPlan
