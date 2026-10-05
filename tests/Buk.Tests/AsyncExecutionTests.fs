@@ -790,7 +790,7 @@ type AsyncExecutionTests() =
             Buk.Compiler.Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
             |> Helpers.get
 
-        Assert.DoesNotContain("SwitchToThread", artifact.LlvmText)
+        Assert.DoesNotContain("SwitchToThread", (artifact.LlvmText.Value |> Helpers.get))
         Assert.False(File.Exists(Path.Combine(root, "out", "Buk.Std.Runtime.obj")))
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
@@ -1347,10 +1347,15 @@ type AsyncExecutionTests() =
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
         let functionBody name =
-            let start = artifact.LlvmText.IndexOf($"@{name}", StringComparison.Ordinal)
-            let bodyStart = artifact.LlvmText.IndexOf('{', start)
-            let bodyEnd = artifact.LlvmText.IndexOf("\n}", bodyStart, StringComparison.Ordinal)
-            artifact.LlvmText.Substring(bodyStart, bodyEnd - bodyStart)
+            let start =
+                (artifact.LlvmText.Value |> Helpers.get).IndexOf($"@{name}", StringComparison.Ordinal)
+
+            let bodyStart = (artifact.LlvmText.Value |> Helpers.get).IndexOf('{', start)
+
+            let bodyEnd =
+                (artifact.LlvmText.Value |> Helpers.get).IndexOf("\n}", bodyStart, StringComparison.Ordinal)
+
+            (artifact.LlvmText.Value |> Helpers.get).Substring(bodyStart, bodyEnd - bodyStart)
 
         let metadataOperations body =
             Regex.Matches(body, "(?m)^\\s*(?:%[^=]+ = )?load\\b|^\\s*store\\b").Count

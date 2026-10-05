@@ -290,11 +290,15 @@ type SemanticFoundationOwnershipTests() =
                  "@HeapAlloc"
              else
                  "@malloc"),
-            artifact.LlvmText
+            (artifact.LlvmText.Value |> Helpers.get)
         )
 
-        Assert.Contains((if OperatingSystem.IsWindows() then "@HeapFree" else "@free"), artifact.LlvmText)
-        Assert.Contains("storage_is_balanced", artifact.LlvmText)
+        Assert.Contains(
+            (if OperatingSystem.IsWindows() then "@HeapFree" else "@free"),
+            (artifact.LlvmText.Value |> Helpers.get)
+        )
+
+        Assert.Contains("storage_is_balanced", (artifact.LlvmText.Value |> Helpers.get))
 
         let ready = Helpers.codegenReadySource source
 
@@ -331,7 +335,7 @@ type SemanticFoundationOwnershipTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("%buk_captured_allocator = type { i64, i64 }", artifact.LlvmText)
+        Assert.Contains("%buk_captured_allocator = type { i64, i64 }", (artifact.LlvmText.Value |> Helpers.get))
 
         let allocatorLayout =
             source

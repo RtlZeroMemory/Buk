@@ -13,6 +13,13 @@ open Buk.Codegen
 module Backend =
     let renderVerified = LlvmModule.render
     let emitVerifiedObject = LlvmModule.emitObject
+    let emitVerifiedInspectedObject = LlvmModule.emitInspectedObject
+
+    let emitVerifiedInspectedObjectWithAsyncAbiAnchors required =
+        LlvmModule.emitInspectedObjectWithAsyncAbiAnchors required
+
+    let emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required =
+        LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required
 
     let emitVerifiedObjectWithAsyncAbiAnchors required =
         LlvmModule.emitObjectWithAsyncAbiAnchors required
@@ -43,3 +50,15 @@ module Backend =
 
     let emitLibraryObjectWithAsyncAbiAnchors symbols provided required unit =
         withVerified (LlvmModule.emitLibraryObjectWithAsyncAbiAnchors symbols provided required) unit
+
+    let emitInspectedObject unit =
+        withVerified LlvmModule.emitInspectedObject unit
+
+    let emitInspectedObjectWithAsyncAbiAnchors required unit =
+        withVerified (LlvmModule.emitInspectedObjectWithAsyncAbiAnchors required) unit
+
+    let emitInspectedLibraryObject symbols unit =
+        withVerified (LlvmModule.emitInspectedLibraryObject symbols) unit
+
+    let emitInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required unit =
+        withVerified (LlvmModule.emitInspectedLibraryObjectWithAsyncAbiAnchors symbols provided required) unit

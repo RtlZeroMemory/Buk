@@ -145,6 +145,7 @@ module internal LlvmModule =
         (providedAsyncAbiAnchor: string option)
         (requiredAsyncAbiAnchors: string list)
         needsTargetMachine
+        captureInspection
         unit
         action
         =
@@ -176,7 +177,13 @@ module internal LlvmModule =
                     then
                         Error $"LLVM004 verification: {verificationError}"
                     else
-                        let rawLlvmText = llvmModule.PrintToString()
+                        let mutable renderCount = 0
+
+                        let renderText () =
+                            renderCount <- renderCount + 1
+                            llvmModule.PrintToString()
+
+                        let rawLlvmText = if captureInspection then Some(renderText ()) else None
                         let pipeline = (Abi.value unit).Policy.PassPipeline
 
                         let run machine =
@@ -195,7 +202,7 @@ module internal LlvmModule =
                                         &postVerificationError
                                     )
                                 then
-                                    action llvmModule machine rawLlvmText
+                                    action llvmModule machine rawLlvmText renderText (fun () -> renderCount)
                                 else
                                     Error $"LLVM004 post-pass verification: {postVerificationError}")
 
@@ -223,6 +230,7 @@ module internal LlvmModule =
         (providedAsyncAbiAnchor: string option)
         (requiredAsyncAbiAnchors: string list)
         needsTargetMachine
+        captureInspection
         unit
         action
         =
@@ -233,12 +241,12 @@ module internal LlvmModule =
                 providedAsyncAbiAnchor
                 requiredAsyncAbiAnchors
                 needsTargetMachine
+                captureInspection
                 unit
                 action)
 
     let render (unit: VerifiedCodegenUnit) =
-        withModule (Abi.value unit).CExports true None [] false unit (fun llvmModule _ _ ->
-            Ok(llvmModule.PrintToString()))
+        withModule (Abi.value unit).CExports true None [] false false unit (fun _ _ _ renderText _ -> Ok(renderText ()))
 
     let renderLibrary functionSymbols unit =
         withModule
@@ -247,59 +255,90 @@ module internal LlvmModule =
             (Some (Abi.value unit).Runtime.AsyncAbiSymbol)
             []
             false
+            false
             unit
-            (fun llvmModule _ _ -> Ok(llvmModule.PrintToString()))
+            (fun _ _ _ renderText _ -> Ok(renderText ()))
 
     let renderWithAsyncAbiAnchors required unit =
-        withModule (Abi.value unit).CExports true None required false unit (fun llvmModule _ _ ->
-            Ok(llvmModule.PrintToString()))
+        withModule (Abi.value unit).CExports true None required false false unit (fun _ _ _ renderText _ ->
+            Ok(renderText ()))
 
-    let private emitObjectWith functionSymbols emitStartup provided required unit =
-        withModule functionSymbols emitStartup provided required true unit (fun llvmModule machine rawLlvmText ->
-            let root =
-                Path.Combine(Path.GetTempPath(), "buk-object-" + Guid.NewGuid().ToString("N"))
+    let private emitObjectWith captureInspection functionSymbols emitStartup provided required unit =
+        withModule
+            functionSymbols
+            emitStartup
+            provided
+            required
+            true
+            captureInspection
+            unit
+            (fun llvmModule machine rawLlvmText renderText renderCount ->
+                let root =
+                    Path.Combine(Path.GetTempPath(), "buk-object-" + Guid.NewGuid().ToString("N"))
 
-            let path = Path.Combine(root, "module.obj")
+                let path = Path.Combine(root, "module.obj")
 
-            let tempPrefix =
-                Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar)
-                + string Path.DirectorySeparatorChar
+                let tempPrefix =
+                    Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar)
+                    + string Path.DirectorySeparatorChar
 
-            let resolved = Path.GetFullPath root
+                let resolved = Path.GetFullPath root
 
-            let cleanupDirectory () =
-                if
-                    resolved.StartsWith(tempPrefix, StringComparison.OrdinalIgnoreCase)
-                    && Path.GetFileName(resolved).StartsWith("buk-object-", StringComparison.Ordinal)
-                    && Directory.Exists resolved
-                then
-                    Directory.Delete(resolved, true)
+                let cleanupDirectory () =
+                    if
+                        resolved.StartsWith(tempPrefix, StringComparison.OrdinalIgnoreCase)
+                        && Path.GetFileName(resolved).StartsWith("buk-object-", StringComparison.Ordinal)
+                        && Directory.Exists resolved
+                    then
+                        Directory.Delete(resolved, true)
 
-            // Establish cleanup before creation: a partial directory creation or a
-            // later target lookup/machine failure must still leave this scope.
-            withCleanup cleanupDirectory (fun () ->
-                Directory.CreateDirectory root |> ignore
-                let mutable emissionError = ""
+                // Establish cleanup before creation: a partial directory creation or a
+                // later target lookup/machine failure must still leave this scope.
+                withCleanup cleanupDirectory (fun () ->
+                    Directory.CreateDirectory root |> ignore
+                    let mutable emissionError = ""
 
-                if machine.TryEmitToFile(llvmModule, path, LLVMCodeGenFileType.LLVMObjectFile, &emissionError) then
-                    // Copy native output while module/machine/directory are all live;
-                    // no native handle escapes in this result.
-                    Ok
-                        { RawLlvmText = rawLlvmText
-                          LlvmText = llvmModule.PrintToString()
-                          CodegenIdentity = CodegenPolicy.identity (Abi.value unit).Policy
-                          ObjectBytes = File.ReadAllBytes path }
-                else
-                    Error $"LLVM005 native object emission: {emissionError}"))
+                    if
+                        machine.TryEmitToFile(llvmModule, path, LLVMCodeGenFileType.LLVMObjectFile, &emissionError)
+                    then
+                        // Copy native output while module/machine/directory are all live;
+                        // no native handle escapes in this result.
+                        let inspection =
+                            rawLlvmText
+                            |> Option.map (fun raw ->
+                                { RawLlvmText = raw
+                                  LlvmText = renderText () })
+
+                        Ok
+                            { Inspection = inspection
+                              LlvmTextRenderCount = renderCount ()
+                              CodegenIdentity = CodegenPolicy.identity (Abi.value unit).Policy
+                              ObjectBytes = File.ReadAllBytes path }
+                    else
+                        Error $"LLVM005 native object emission: {emissionError}"))
 
     let emitObject (unit: VerifiedCodegenUnit) =
-        emitObjectWith (Abi.value unit).CExports true None [] unit
+        emitObjectWith false (Abi.value unit).CExports true None [] unit
 
     let emitObjectWithAsyncAbiAnchors required unit =
-        emitObjectWith (Abi.value unit).CExports true None required unit
+        emitObjectWith false (Abi.value unit).CExports true None required unit
 
     let emitLibraryObject functionSymbols unit =
-        emitObjectWith functionSymbols false (Some (Abi.value unit).Runtime.AsyncAbiSymbol) [] unit
+        emitObjectWith false functionSymbols false (Some (Abi.value unit).Runtime.AsyncAbiSymbol) [] unit
 
     let emitLibraryObjectWithAsyncAbiAnchors functionSymbols provided required unit =
-        emitObjectWith functionSymbols false (Some provided) required unit
+        emitObjectWith false functionSymbols false (Some provided) required unit
+
+    // Explicit inspections use the same admitted emission and native lifetime.
+    // Only managed strings and bytes survive the module, target machine and directory.
+    let emitInspectedObject (unit: VerifiedCodegenUnit) =
+        emitObjectWith true (Abi.value unit).CExports true None [] unit
+
+    let emitInspectedObjectWithAsyncAbiAnchors required unit =
+        emitObjectWith true (Abi.value unit).CExports true None required unit
+
+    let emitInspectedLibraryObject functionSymbols unit =
+        emitObjectWith true functionSymbols false (Some (Abi.value unit).Runtime.AsyncAbiSymbol) [] unit
+
+    let emitInspectedLibraryObjectWithAsyncAbiAnchors functionSymbols provided required unit =
+        emitObjectWith true functionSymbols false (Some provided) required unit

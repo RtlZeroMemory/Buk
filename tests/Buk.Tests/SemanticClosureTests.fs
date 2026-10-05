@@ -614,7 +614,7 @@ type SemanticClosureTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("call i32 %", artifact.LlvmText)
+        Assert.Contains("call i32 %", (artifact.LlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``erased dispatch metadata and pack origin are authenticated``() =

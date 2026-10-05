@@ -468,10 +468,10 @@ export func Main(): i32 {{ var x = 41; {body} return 42; }}
               "llvm.uadd.with.overflow.i64"
               "llvm.ssub.with.overflow.i32"
               "llvm.smul.with.overflow.i32" ] do
-            Assert.Contains(intrinsic, artifact.LlvmText)
+            Assert.Contains(intrinsic, (artifact.LlvmText.Value |> Helpers.get))
 
-        Assert.Contains("sdiv i32", artifact.LlvmText)
-        Assert.Contains("srem i32", artifact.LlvmText)
+        Assert.Contains("sdiv i32", (artifact.LlvmText.Value |> Helpers.get))
+        Assert.Contains("srem i32", (artifact.LlvmText.Value |> Helpers.get))
 
     [<Theory; Trait("Category", "Native")>]
     [<InlineData("let value: i32 = 2147483647; let ignored = value + 1;")>]

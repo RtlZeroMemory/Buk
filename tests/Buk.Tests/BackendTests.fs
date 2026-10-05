@@ -69,7 +69,7 @@ type BackendTests() =
             |> List.exactlyOne
 
         let planned = Abi.planVerified Helpers.target ready |> Helpers.get
-        let expected = Backend.emitVerifiedObject planned |> Helpers.get
+        let expected = Backend.emitVerifiedInspectedObject planned |> Helpers.get
         let boundIdentity = StructuralFingerprint.ofValue bound
         let hirIdentity = Hir.value hir |> Hir.fingerprint
         let hirText = Hir.dump hir
@@ -87,9 +87,9 @@ type BackendTests() =
         Assert.Equal(mirText, Pipeline.dump ready)
         Assert.Equal(mirIdentity, Pipeline.verifiedFingerprint ready)
         Assert.Equal(mirIdentity, finish () |> Pipeline.verifiedFingerprint)
-        let actual = Backend.emitVerifiedObject planned |> Helpers.get
-        Assert.Equal(expected.RawLlvmText, actual.RawLlvmText)
-        Assert.Equal(expected.LlvmText, actual.LlvmText)
+        let actual = Backend.emitVerifiedInspectedObject planned |> Helpers.get
+        Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
+        Assert.Equal(expected.Inspection.Value.LlvmText, actual.Inspection.Value.LlvmText)
         Assert.Equal(expected.CodegenIdentity, actual.CodegenIdentity)
         Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
 
@@ -97,11 +97,11 @@ type BackendTests() =
             finish ()
             |> Abi.planVerified Helpers.target
             |> Helpers.get
-            |> Backend.emitVerifiedObject
+            |> Backend.emitVerifiedInspectedObject
             |> Helpers.get
 
-        Assert.Equal(expected.RawLlvmText, repeated.RawLlvmText)
-        Assert.Equal(expected.LlvmText, repeated.LlvmText)
+        Assert.Equal(expected.Inspection.Value.RawLlvmText, repeated.Inspection.Value.RawLlvmText)
+        Assert.Equal(expected.Inspection.Value.LlvmText, repeated.Inspection.Value.LlvmText)
         Assert.Equal(expected.CodegenIdentity, repeated.CodegenIdentity)
         Assert.Equal<byte>(expected.ObjectBytes, repeated.ObjectBytes)
 
@@ -214,10 +214,10 @@ type BackendTests() =
         Assert.Equal(raw, Abi.value verified)
         Assert.True(Abi.verify raw)
         Assert.Equal(Backend.render raw |> Helpers.get, Backend.renderVerified verified |> Helpers.get)
-        let expected = Backend.emitObject raw |> Helpers.get
-        let actual = Backend.emitVerifiedObject verified |> Helpers.get
-        Assert.Equal(expected.RawLlvmText, actual.RawLlvmText)
-        Assert.Equal(expected.LlvmText, actual.LlvmText)
+        let expected = Backend.emitInspectedObject raw |> Helpers.get
+        let actual = Backend.emitVerifiedInspectedObject verified |> Helpers.get
+        Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
+        Assert.Equal(expected.Inspection.Value.LlvmText, actual.Inspection.Value.LlvmText)
         Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
         Assert.Equal(expected.CodegenIdentity, actual.CodegenIdentity)
         let forged = { raw with ModuleName = "forged" }
@@ -234,28 +234,34 @@ type BackendTests() =
         let raw = Abi.value verified
         Assert.Single raw.Runtime.AsyncFunctions |> ignore
         let required = [ raw.Runtime.AsyncAbiSymbol ]
-        let expected = Backend.emitObjectWithAsyncAbiAnchors required raw |> Helpers.get
+
+        let expected =
+            Backend.emitInspectedObjectWithAsyncAbiAnchors required raw |> Helpers.get
 
         let actual =
-            Backend.emitVerifiedObjectWithAsyncAbiAnchors required verified |> Helpers.get
+            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors required verified
+            |> Helpers.get
 
-        Assert.Equal(expected.RawLlvmText, actual.RawLlvmText)
+        Assert.Equal(expected.Inspection.Value.RawLlvmText, actual.Inspection.Value.RawLlvmText)
         Assert.Equal<byte>(expected.ObjectBytes, actual.ObjectBytes)
         let provided = raw.Runtime.AsyncAbiSymbol
 
         let expectedLibrary =
-            Backend.emitLibraryObjectWithAsyncAbiAnchors Map.empty provided required raw
+            Backend.emitInspectedLibraryObjectWithAsyncAbiAnchors Map.empty provided required raw
             |> Helpers.get
 
         let actualLibrary =
-            Backend.emitVerifiedLibraryObjectWithAsyncAbiAnchors Map.empty provided required verified
+            Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors Map.empty provided required verified
             |> Helpers.get
 
-        Assert.Equal(expectedLibrary.RawLlvmText, actualLibrary.RawLlvmText)
+        Assert.Equal(expectedLibrary.Inspection.Value.RawLlvmText, actualLibrary.Inspection.Value.RawLlvmText)
         Assert.Equal<byte>(expectedLibrary.ObjectBytes, actualLibrary.ObjectBytes)
         let mismatch = [ provided + "_wrong" ]
-        let expectedMismatch = Backend.emitObjectWithAsyncAbiAnchors mismatch raw
-        let actualMismatch = Backend.emitVerifiedObjectWithAsyncAbiAnchors mismatch verified
+        let expectedMismatch = Backend.emitInspectedObjectWithAsyncAbiAnchors mismatch raw
+
+        let actualMismatch =
+            Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors mismatch verified
+
         Assert.Equal(expectedMismatch, actualMismatch)
 
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
@@ -298,9 +304,14 @@ type BackendTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.DoesNotContain("noalias", artifact.LlvmText, StringComparison.OrdinalIgnoreCase)
-        Assert.DoesNotContain("nonnull", artifact.LlvmText, StringComparison.OrdinalIgnoreCase)
-        Assert.DoesNotContain("dereferenceable", artifact.LlvmText, StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("noalias", (artifact.LlvmText.Value |> Helpers.get), StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("nonnull", (artifact.LlvmText.Value |> Helpers.get), StringComparison.OrdinalIgnoreCase)
+
+        Assert.DoesNotContain(
+            "dereferenceable",
+            (artifact.LlvmText.Value |> Helpers.get),
+            StringComparison.OrdinalIgnoreCase
+        )
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``layout plan owns aggregate offsets consumed by LLVM``() =
@@ -344,7 +355,12 @@ type BackendTests() =
         let artifact = Backend.emitObject unit |> Helpers.get
 
         Assert.NotEmpty artifact.ObjectBytes
-        Assert.Contains("ret i32", artifact.LlvmText)
+        Assert.True(artifact.Inspection.IsNone)
+        Assert.Equal(0, artifact.LlvmTextRenderCount)
+        let inspected = Backend.emitInspectedObject unit |> Helpers.get
+        Assert.Equal(2, inspected.LlvmTextRenderCount)
+        Assert.Equal<byte[]>(artifact.ObjectBytes, inspected.ObjectBytes)
+        Assert.Contains("ret i32", inspected.Inspection.Value.LlvmText)
 
     [<Theory; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     [<InlineData(0, 0); InlineData(1, 0); InlineData(3, 0); InlineData(4096, 0)>]
@@ -367,15 +383,15 @@ type BackendTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains($"[{length} x i8]", artifact.RawLlvmText)
-        Assert.Contains($"[{length} x i32]", artifact.RawLlvmText)
+        Assert.Contains($"[{length} x i8]", (artifact.RawLlvmText.Value |> Helpers.get))
+        Assert.Contains($"[{length} x i32]", (artifact.RawLlvmText.Value |> Helpers.get))
 
         if length = 0 then
-            Assert.Contains("undef", artifact.RawLlvmText)
+            Assert.Contains("undef", (artifact.RawLlvmText.Value |> Helpers.get))
 
         // Retain the ordinary artifacts for before/after emitter byte comparisons.
-        File.WriteAllText(Path.Combine(root, "raw.ll"), artifact.RawLlvmText)
-        File.WriteAllText(Path.Combine(root, "optimized.ll"), artifact.LlvmText)
+        File.WriteAllText(Path.Combine(root, "raw.ll"), (artifact.RawLlvmText.Value |> Helpers.get))
+        File.WriteAllText(Path.Combine(root, "optimized.ll"), (artifact.LlvmText.Value |> Helpers.get))
 
     [<Theory; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     [<InlineData(0); InlineData(3)>]
@@ -389,7 +405,7 @@ type BackendTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains($"[{length} x " + "%buk_type_", artifact.RawLlvmText)
+        Assert.Contains($"[{length} x " + "%buk_type_", (artifact.RawLlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "LLVM"); Trait("Category", "Native")>]
     member _.``captured allocator operations authenticate and dispatch through provider tables``() =

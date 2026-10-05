@@ -58,7 +58,7 @@ type BorrowRelationNativeTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("span_split_in_bounds", artifact.LlvmText)
+        Assert.Contains("span_split_in_bounds", (artifact.LlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``MutableSpan GetDisjointMut returns request ordered views``() =
@@ -633,8 +633,8 @@ type BorrowRelationNativeTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("span_checked", artifact.LlvmText)
-        Assert.Contains("list_span_address", artifact.LlvmText)
+        Assert.Contains("span_checked", (artifact.LlvmText.Value |> Helpers.get))
+        Assert.Contains("list_span_address", (artifact.LlvmText.Value |> Helpers.get))
 
         match
             Helpers.bind
@@ -654,14 +654,14 @@ type BorrowRelationNativeTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("list_capacity_value", artifact.LlvmText)
+        Assert.Contains("list_capacity_value", (artifact.LlvmText.Value |> Helpers.get))
 
         Assert.Contains(
             (if System.OperatingSystem.IsWindows() then
                  "@HeapFree"
              else
                  "@free"),
-            artifact.LlvmText
+            (artifact.LlvmText.Value |> Helpers.get)
         )
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
@@ -675,8 +675,8 @@ type BorrowRelationNativeTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("list_add_reserved", artifact.LlvmText)
-        Assert.Contains("span_checked", artifact.LlvmText)
+        Assert.Contains("list_add_reserved", (artifact.LlvmText.Value |> Helpers.get))
+        Assert.Contains("span_checked", (artifact.LlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     member _.``List Reserve grows captured storage and preserves elements``() =
@@ -696,7 +696,7 @@ type BorrowRelationNativeTests() =
             else
                 "call ptr @realloc"
 
-        Assert.Contains(resizeCall, artifact.LlvmText)
+        Assert.Contains(resizeCall, (artifact.LlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]
     member _.``List Add grows through captured storage``() =
@@ -716,7 +716,7 @@ type BorrowRelationNativeTests() =
             else
                 "call ptr @realloc"
 
-        Assert.Contains(resizeCall, artifact.LlvmText)
+        Assert.Contains(resizeCall, (artifact.LlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``List mutation waits for checked View last use``() =
@@ -756,7 +756,7 @@ type BorrowRelationNativeTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("span_element", artifact.LlvmText)
+        Assert.Contains("span_element", (artifact.LlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``source Span iterator lends address backed Views``() =
@@ -781,7 +781,7 @@ type BorrowRelationNativeTests() =
             |> Helpers.get
 
         Assert.Equal(62, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("span_next_cursor_count", artifact.LlvmText)
+        Assert.Contains("span_next_cursor_count", (artifact.LlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
     member _.``MutableSpan Iter lends stable shared Views``() =
@@ -856,7 +856,7 @@ type BorrowRelationNativeTests() =
                  "@HeapFree"
              else
                  "@free"),
-            artifact.LlvmText
+            (artifact.LlvmText.Value |> Helpers.get)
         )
 
         let rejected =

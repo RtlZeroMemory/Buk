@@ -10,8 +10,8 @@
 // Why and how:
 // A cache hit is only a trust source: every cell must show that a damaged, substituted or
 // mismatched entry is rejected with a recorded reason and rebuilt, and that a reused build is
-// byte-identical to and behaves like a cold one. `bukc measure native` reports the store's spans and
-// the reason counters; the measured executable is run by the measurement itself.
+// byte-identical to and behaves like a cold one. `bukc build --report` reports the store's spans and
+// reason counters; the executable runs separately as the runtime oracle.
 namespace Buk.Tests
 
 open System
@@ -109,7 +109,7 @@ module private CacheFixture =
             Settings = (name, value) :: (environment.Settings |> List.filter (fst >> (<>) name)) }
 
     let entries (environment: Environment) =
-        let directory = Path.Combine(environment.Cache, "package-v2")
+        let directory = Path.Combine(environment.Cache, "package-v3")
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, "*.entry")
@@ -124,7 +124,7 @@ module private CacheFixture =
         | _ -> failwith "expected a library receipt"
 
     let temporaries (environment: Environment) =
-        let directory = Path.Combine(environment.Cache, "package-v2")
+        let directory = Path.Combine(environment.Cache, "package-v3")
 
         if Directory.Exists directory then
             Directory.GetFiles(directory, "*.tmp")
@@ -185,7 +185,7 @@ module private CacheFixture =
         let sample = Path.Combine(buildOut + "-sample", "sample.json")
 
         let exitCode, _, error =
-            bukcIn environment [ "measure"; "native"; manifest; "--out"; sample; "--build-out"; buildOut ]
+            bukcIn environment [ "build"; manifest; "--out"; buildOut; "--report"; sample ]
 
         Assert.True((exitCode = 0), $"bukc measure failed ({exitCode}): {error}")
         use document = JsonDocument.Parse(File.ReadAllText sample)
@@ -206,9 +206,19 @@ module private CacheFixture =
             )
             |> Array.exactlyOne
 
+        let start =
+            ProcessStartInfo(executable, UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true)
+
+        use child = Process.Start start
+        child.StandardInput.Close()
+        child.WaitForExit()
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("executionExitCode").ValueKind)
+        Assert.Equal(0, json.GetProperty("measuredRawLlvmChars").GetInt32())
+        Assert.Equal(0, json.GetProperty("measuredLlvmChars").GetInt32())
+
         { Spans = named "phases" "callCount"
           Counters = named "counters" "value"
-          ExitCode = json.GetProperty("executionExitCode").GetInt32()
+          ExitCode = child.ExitCode
           Executable = File.ReadAllBytes executable
           Error = error }
 
@@ -260,17 +270,14 @@ type LibraryArtifactCacheTests() =
         let hash = ContentHash.ofString "role-and-bounds"
 
         let receipt raw =
-            LibraryArtifactStore.ExecutableCompilation
-                { RawLlvmText = raw
-                  LlvmText = ""
-                  CodegenIdentity = "policy" }
+            LibraryArtifactStore.ExecutableCompilation { CodegenIdentity = raw }
 
         let product raw : LibraryArtifactStore.Entry =
             { Receipt = receipt raw
               Object = [| 1uy |]
               Work = [] }
 
-        let exact = String('x', LibraryArtifactStore.maxExecutableReceiptBytes - 13)
+        let exact = String('x', LibraryArtifactStore.maxExecutableReceiptBytes - 3)
 
         Assert.Equal(
             int64 LibraryArtifactStore.maxExecutableReceiptBytes,
@@ -278,6 +285,15 @@ type LibraryArtifactCacheTests() =
         )
 
         Assert.True((LibraryArtifactStore.encode store hash (product exact)).IsSome)
+        let utf8Exact = String('\u00e9', 510) + "x"
+
+        Assert.Equal(
+            int64 LibraryArtifactStore.maxExecutableReceiptBytes,
+            LibraryArtifactStore.receiptEncodedBytes (receipt utf8Exact)
+        )
+
+        Assert.True((LibraryArtifactStore.encode store hash (product utf8Exact)).IsSome)
+        Assert.True((LibraryArtifactStore.encode store hash (product (utf8Exact + "\u00e9"))).IsNone)
         let allocated = GC.GetAllocatedBytesForCurrentThread()
         Assert.True((LibraryArtifactStore.encode store hash (product (exact + "x"))).IsNone)
         // The caller's new string is the only large allocation; no serialized image is built.
@@ -330,7 +346,7 @@ type LibraryArtifactCacheTests() =
         let cold = measure environment manifest (Path.Combine(root, "cold"))
 
         let entry =
-            Directory.GetFiles(Path.Combine(environment.Cache, "package-v2"), "executable-*.entry")
+            Directory.GetFiles(Path.Combine(environment.Cache, "package-v3"), "executable-*.entry")
             |> Array.exactlyOne
 
         flip entry headerLength
@@ -842,10 +858,14 @@ type LibraryArtifactCacheTests() =
         let measureEnvironment = environment root
         measure measureEnvironment manifest (Path.Combine(root, "cold")) |> ignore
 
-        let sizes =
-            entries measureEnvironment |> Array.map (fun path -> FileInfo(path).Length)
+        let allEntries (environment: CacheFixture.Environment) =
+            Directory.GetFiles(Path.Combine(environment.Cache, "package-v3"), "*.entry")
 
-        // A cap that holds the larger entry but not both keeps exactly one complete entry.
+        let sizes =
+            allEntries measureEnvironment |> Array.map (fun path -> FileInfo(path).Length)
+
+        // Both roles share the cap. The compact root receipt now fits and is
+        // published last, so it displaces the older library entries.
         let capped =
             { environment root with
                 Cache = Path.Combine(root, "capped") }
@@ -857,22 +877,23 @@ type LibraryArtifactCacheTests() =
         // Windows may defer the deletion of a retired file another process still has open.
         let settled = Stopwatch.StartNew()
 
-        while (entries capped).Length > 1 && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
+        while (allEntries capped).Length > 1 && settled.Elapsed < TimeSpan.FromSeconds 10.0 do
             Thread.Sleep 50
 
-        let kept = entries capped
+        let kept = allEntries capped
         Assert.Equal(1, kept.Length)
+        Assert.StartsWith("executable-", Path.GetFileName kept[0])
         Assert.True(FileInfo(kept[0]).Length <= Array.max sizes + 1L)
 
-        // The survivor is a complete, valid entry: without the cap it hits and the evicted
-        // library alone is rebuilt.
+        // The exact complete root survives; both displaced libraries rebuild.
         let roomy =
             { capped with
                 Settings = capped.Settings |> List.filter (fst >> (<>) "BUK_CACHE_MAX_BYTES") }
 
         let again = measure roomy manifest (Path.Combine(root, "capped-again"))
-        Assert.Equal(1L, span "library-store-hit" again)
-        Assert.Equal(1L, span "library-store-miss" again)
+        Assert.Equal(0L, span "library-store-hit" again)
+        Assert.Equal(2L, span "library-store-miss" again)
+        Assert.Equal(1L, span "executable-store-hit" again)
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
     member _.``bsum reuses its Std graph in a fresh process and behaves like a cold build``() =
@@ -1744,6 +1765,8 @@ name = "{sdkName}"
         Assert.True(calls "sf-import-prepare" coldQueries > 0L)
         let expectedHir = cold.HirText.Value |> Helpers.get
         let expectedMir = cold.MirText.Value |> Helpers.get
+        let expectedRawLlvm = cold.RawLlvmText.Value |> Helpers.get
+        let expectedLlvm = cold.LlvmText.Value |> Helpers.get
         let freshMemo, _ = this.MemoWithStore root
         let warm, queries = build freshMemo (Path.Combine(root, "warm"))
 
@@ -1758,13 +1781,27 @@ name = "{sdkName}"
         Assert.False(warm.Bound.IsValueCreated)
         Assert.False(warm.HirText.IsValueCreated)
         Assert.False(warm.MirText.IsValueCreated)
+        Assert.False(warm.RawLlvmText.IsValueCreated)
+        Assert.False(warm.LlvmText.IsValueCreated)
         write root "app/src/main.buk" "this is not Buk"
-        File.Delete warm.ObjectPath
+        let staging = Path.GetFullPath(Path.Combine(root, "warm"))
+
+        Assert.StartsWith(
+            Path.GetFullPath(root) + string Path.DirectorySeparatorChar,
+            staging,
+            StringComparison.OrdinalIgnoreCase
+        )
+
+        Directory.Delete(staging, true)
         let hir = Task.Run(fun () -> warm.HirText.Value |> Helpers.get)
         let mir = Task.Run(fun () -> warm.MirText.Value |> Helpers.get)
         let bound = Task.Run(fun () -> warm.Bound.Value |> Helpers.get)
+        let raw = Task.Run(fun () -> warm.RawLlvmText.Value |> Helpers.get)
+        let llvm = Task.Run(fun () -> warm.LlvmText.Value |> Helpers.get)
         Assert.Equal(expectedHir, hir.GetAwaiter().GetResult())
         Assert.Equal(expectedMir, mir.GetAwaiter().GetResult())
+        Assert.Equal(expectedRawLlvm, raw.GetAwaiter().GetResult())
+        Assert.Equal(expectedLlvm, llvm.GetAwaiter().GetResult())
 
         Assert.Equal<FunctionId list>(
             (cold.Bound.Value |> Helpers.get).Functions |> List.map _.FunctionId,

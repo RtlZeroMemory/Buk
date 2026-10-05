@@ -489,7 +489,7 @@ not a security boundary against same-user code, and local cache trust never
 becomes distribution trust.
 
 The same local cache owner also authenticates exact executable physical
-products (COMPILE-SCALE-002). Such a receipt contains object/LLVM bytes and
+products (COMPILE-SCALE-002). Such a receipt contains object bytes, the exact physical policy and
 request-work evidence, with complete compiler/source/dependency/target/policy
 identity; it contains no transferable semantic IDs or import authority. Current
 dependency admission and grant checks still run before reuse. The executable key
@@ -499,6 +499,11 @@ hashes and actual immutable section bytes. This digest neither loads nor verifie
 lazy sections. Only an exact prior successful preparation can replace consumer
 import preparation and its target checks; changed contents take the ordinary
 checked route. Preparation runs inside captured compilation work on a miss.
+
+LLVM text is an explicit inspection demand. The build captures managed sources,
+admitted imports and authority; later inspection prepares the same sealed Codegen
+plan and re-emits it through the ordinary native owner. The receipt stores no LLVM
+text, and inspection closures retain no native handles or staging paths.
 A requested semantic inspection takes that ordinary route once over captured
 immutable inputs, with fresh work accounting. This does not change projection
 admission inputs or grant distribution trust to a locally cached product.

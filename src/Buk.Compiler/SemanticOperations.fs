@@ -890,8 +890,9 @@ module internal SemanticOperations =
                 selected)
         |> Result.bind (fun (session, _) ->
             session.VerifiedCodegenUnit()
-            |> Result.bind (Backend.emitVerifiedObject >> Result.mapError InfrastructureFailure)
-            |> Result.map (fun artifact -> if raw then artifact.RawLlvmText else artifact.LlvmText))
+            |> Result.bind (Backend.emitVerifiedInspectedObject >> Result.mapError InfrastructureFailure)
+            |> Result.map (fun artifact ->
+                let texts = artifact.Inspection.Value in if raw then texts.RawLlvmText else texts.LlvmText))
 
     let emitCHeader manifestPath =
         createSession manifestPath
@@ -1342,4 +1343,4 @@ module internal SemanticOperations =
         emitResolved manifestPath emitMirSingle (fun artifact -> artifact.MirText.Value)
 
     let emitLlvm manifestPath =
-        emitResolved manifestPath emitLlvmSingle (fun artifact -> Ok artifact.LlvmText)
+        emitResolved manifestPath emitLlvmSingle (fun artifact -> artifact.LlvmText.Value)

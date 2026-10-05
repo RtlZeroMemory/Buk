@@ -1,7 +1,7 @@
 // What this file is:
 // LibraryArtifactStore, the persistent per-user store of tagged library and executable compilations.
 // What it does:
-// Keeps one file per complete compilation key holding a library .bki or executable LLVM receipt,
+// Keeps one file per complete compilation key holding a library .bki or executable physical-policy receipt,
 // backend object bytes and request-work trace, authenticated as one unit by the per-user cache key.
 // Looks entries up with one bounded read into a private image, publishes them by atomic rename,
 // evicts whole entries least recently used first under a size cap, and cleans the store.
@@ -36,10 +36,7 @@ module internal LibraryArtifactStore =
 
     // Executable receipts certify physical compilation only. They carry no
     // imported semantic authority or snapshot-local HIR/MIR identities.
-    type ExecutableReceipt =
-        { RawLlvmText: string
-          LlvmText: string
-          CodegenIdentity: string }
+    type ExecutableReceipt = { CodegenIdentity: string }
 
     type Receipt =
         | LibraryInterface of byte array
@@ -73,9 +70,9 @@ module internal LibraryArtifactStore =
         | Miss
         | Rejected of reason: string
 
-    let private schema = "buk.package-cache-entry.v2"
+    let private schema = "buk.package-cache-entry.v3"
 
-    let private magic = Encoding.ASCII.GetBytes "BUKPCE02"
+    let private magic = Encoding.ASCII.GetBytes "BUKPCE03"
 
     let private entryExtension = ".entry"
 
@@ -92,9 +89,10 @@ module internal LibraryArtifactStore =
 
     let maxBundleBytes = 16 * 1024 * 1024
 
-    // Raw and post-emission LLVM texts share one bounded executable receipt.
-    // The measured 50k program carries 81.3 MB of raw/final LLVM text.
-    let maxExecutableReceiptBytes = 128 * 1024 * 1024
+    // Only the exact physical policy is stored; inspection text is never a cache input.
+    let maxExecutableReceiptBytes = 1024
+
+    let private maxReceiptBytes = max (maxBundleBytes + 1) maxExecutableReceiptBytes
 
     let maxObjectBytes = 256 * 1024 * 1024
 
@@ -102,7 +100,7 @@ module internal LibraryArtifactStore =
 
     let private maxEntryBytes =
         int64 headerLength
-        + int64 maxExecutableReceiptBytes
+        + int64 maxReceiptBytes
         + int64 maxObjectBytes
         + int64 maxTraceBytes
         + int64 macLength
@@ -193,11 +191,7 @@ module internal LibraryArtifactStore =
     let receiptEncodedBytes =
         function
         | LibraryInterface bundle -> 1L + int64 bundle.Length
-        | ExecutableCompilation receipt ->
-            1L
-            + encodedStringBytes receipt.RawLlvmText
-            + encodedStringBytes receipt.LlvmText
-            + encodedStringBytes receipt.CodegenIdentity
+        | ExecutableCompilation receipt -> 1L + encodedStringBytes receipt.CodegenIdentity
 
     let private receiptWithinBound receipt =
         match receipt with
@@ -222,8 +216,6 @@ module internal LibraryArtifactStore =
             writer.Write bundle
         | ExecutableCompilation receipt ->
             writer.Write 1uy
-            writer.Write receipt.RawLlvmText
-            writer.Write receipt.LlvmText
             writer.Write receipt.CodegenIdentity
 
         writer.Flush()
@@ -237,13 +229,7 @@ module internal LibraryArtifactStore =
             let receipt =
                 match reader.ReadByte() with
                 | 0uy -> Some(LibraryInterface(reader.ReadBytes(bytes.Length - 1)))
-                | 1uy ->
-                    Some(
-                        ExecutableCompilation
-                            { RawLlvmText = reader.ReadString()
-                              LlvmText = reader.ReadString()
-                              CodegenIdentity = reader.ReadString() }
-                    )
+                | 1uy -> Some(ExecutableCompilation { CodegenIdentity = reader.ReadString() })
                 | _ -> None
 
             if stream.Position = stream.Length then
@@ -272,7 +258,7 @@ module internal LibraryArtifactStore =
                 invalidArg (nameof key) "library keys are SHA-256 content hashes"
 
             if
-                receipt.Length > maxExecutableReceiptBytes
+                receipt.Length > maxReceiptBytes
                 || entry.Object.Length > maxObjectBytes
                 || trace.Length > maxTraceBytes
             then
@@ -325,7 +311,7 @@ module internal LibraryArtifactStore =
 
             if
                 bundleLength < 0
-                || bundleLength > maxExecutableReceiptBytes
+                || bundleLength > maxReceiptBytes
                 || objectLength < 0
                 || objectLength > maxObjectBytes
                 || traceLength < 0
@@ -371,7 +357,7 @@ module internal LibraryArtifactStore =
 
     // ---- Locations and configuration --------------------------------------------------------
 
-    let private storeDirectoryName = "package-v2"
+    let private storeDirectoryName = "package-v3"
 
     /// The store root: BUK_CACHE_DIR, else the platform's per-user cache directory.
     let root () =

@@ -344,13 +344,17 @@ function Remove-ExecutableEntries([string] $Cache) {
     $prefix = [IO.Path]::GetFullPath($scratch).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     $cachePath = [IO.Path]::GetFullPath($Cache)
     if (-not $cachePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'executable cache removal escaped private scratch' }
-    $store = Join-Path $cachePath 'package-v2'
-    if (Test-Path -LiteralPath $store) {
+    # External historical benchmark binaries use their own schema; production
+    # only reads the current store. Each removal stays in its private scratch.
+    foreach ($version in @('package-v2', 'package-v3')) {
+      $store = Join-Path $cachePath $version
+      if (Test-Path -LiteralPath $store) {
         Assert-CleanTarget (Join-Path $store 'guard') $store (Split-Path -Parent (Split-Path -Parent $scratch))
         foreach ($file in Get-ChildItem -LiteralPath $store -File -Filter 'executable-*.entry') {
             if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'linked executable cache entry' }
             Remove-Item -LiteralPath $file.FullName
         }
+      }
     }
 }
 
@@ -804,6 +808,13 @@ function Get-OptionalTelemetry($Report, [string] $Name) {
     return $null
 }
 
+function Assert-OrdinaryBuildCompilers($Compilers, [string] $Directory) {
+    foreach ($compiler in $Compilers) {
+        $help = Invoke-Child $compiler.path @('help') $Directory $null
+        if ($help.exitCode -ne 0 -or ($help.stdout + $help.stderr) -cnotmatch '--report') { throw "ordinary-build timing requires build --report support: $($compiler.label) ($($compiler.path)); preserve a compiler image with this capability first" }
+    }
+}
+
 function Get-Scenarios { @('cold', 'warm', 'edit', 'dependency-warm', 'unchanged', 'missing-output', 'private-edit', 'public-dependent', 'inspection', 'check-cold', 'check-edit') }
 
 function Invoke-SelfTest {
@@ -824,6 +835,16 @@ function Invoke-SelfTest {
     if ((Get-OptionalTelemetry ([pscustomobject]@{ operationId = 'observed' }) 'operationId') -cne 'observed') { throw 'current telemetry was lost' }
     if ((Get-OptionalTelemetry ([ordered]@{ privateMemoryBytes = 42 }) 'privateMemoryBytes') -ne 42) { throw 'sample telemetry was lost' }
     if ('missing-output' -cnotin (Get-Scenarios)) { throw 'missing-output omitted from scorecard scenarios' }
+    function Invoke-Child([string] $File, [string[]] $Arguments, [string] $Directory, $Environment) {
+        if ($File -ceq 'failed-launch') { throw 'self-test help launch failure' }
+        return [pscustomobject]@{ exitCode = if ($File -ceq 'failed-help') { 1 } else { 0 }; stdout = if ($File -ceq 'old') { 'build --out' } else { 'build --report' }; stderr = '' }
+    }
+    Assert-OrdinaryBuildCompilers @([pscustomobject]@{ label = 'candidate'; path = 'current' }) '.'
+    foreach ($path in @('old', 'failed-help', 'failed-launch')) {
+        $refused = $false
+        try { Assert-OrdinaryBuildCompilers @([pscustomobject]@{ label = 'baseline'; path = $path }) '.' } catch { $refused = $true }
+        if (-not $refused) { throw 'unsupported ordinary compiler preflight was accepted' }
+    }
     Assert-CacheSplit 'self-test' 'cold' 2 ([ordered]@{ 'library-store-miss' = @{ calls = 2 }; 'library-store-publish' = @{ calls = 2 } })
     Assert-CacheSplit 'self-test' 'warm' 2 ([ordered]@{ 'library-store-hit' = @{ calls = 2 } })
     $refused = $false
@@ -935,21 +956,16 @@ $runDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $runDirectory) { if (@(Get-ChildItem -LiteralPath $runDirectory -Force).Count) { throw "output directory $runDirectory is not empty" } }
 else { $null = New-Item -ItemType Directory -Path $runDirectory }
 if ($BaselineCompiler -and -not (Test-Path -LiteralPath $BaselineCompiler -PathType Leaf)) { throw 'baseline compiler does not exist' }
-$scratch = Join-Path ([IO.Path]::GetTempPath()) ('buk-scale-' + [Guid]::NewGuid().ToString('N'))
-$null = New-Item -ItemType Directory -Path $scratch
-$keyDirectory = Join-Path $scratch 'key'
 $compilers = @([pscustomobject]@{ label = 'candidate'; path = $Bukc })
 if ($BaselineCompiler) {
     if (-not (Test-Path -LiteralPath $BaselineCompiler -PathType Leaf)) { throw 'baseline compiler does not exist' }
     $compilers = @([pscustomobject]@{ label = 'baseline'; path = $BaselineCompiler }) + $compilers
 }
 
-if ($OrdinaryBuilds) {
-    foreach ($compiler in $compilers) {
-        $help = Invoke-Child $compiler.path @('help') $root $null
-        if (($help.stdout + $help.stderr) -cnotmatch '--report') { throw "ordinary-build timing requires build --report support: $($compiler.label) ($($compiler.path)); preserve a compiler image with this capability first" }
-    }
-}
+if ($OrdinaryBuilds) { Assert-OrdinaryBuildCompilers $compilers $root }
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ('buk-scale-' + [Guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $scratch
+$keyDirectory = Join-Path $scratch 'key'
 
 try {
     $rust = if ($hasRust) { Get-RustEnvironment } else { [pscustomobject]@{ environment = @{}; toolset = $null } }

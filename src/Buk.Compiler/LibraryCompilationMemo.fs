@@ -2,7 +2,7 @@
 // LibraryCompilationMemo, the process-lifetime content-addressed memo of compiled package products.
 // What it does:
 // Derives a LibraryKey from every input that determines one compiled library artifact and retains the
-// exact library .bki or executable LLVM receipt, backend object bytes and request-work trace of a successful compilation.
+// exact library .bki or executable physical-policy receipt, backend object bytes and request-work trace of a successful compilation.
 // Later builds in this process reuse them through a bounded LRU in which concurrent requests for one
 // key compile it once.
 // Why and how:
@@ -491,7 +491,7 @@ module internal LibraryCompilationMemo =
 
         LibraryKey(
             ContentHash.ofString (
-                "buk.executable-memo.v2\n"
+                "buk.executable-memo.v3\n"
                 + complete
                 + "\n"
                 + codegenIdentity
@@ -518,11 +518,7 @@ module internal LibraryCompilationMemo =
             LibraryArtifactStore.Executable
             key
             (function
-            | LibraryArtifactStore.ExecutableCompilation receipt as value when
-                receipt.CodegenIdentity = codegenIdentity
-                && not (String.IsNullOrEmpty receipt.RawLlvmText)
-                && not (String.IsNullOrEmpty receipt.LlvmText)
-                ->
+            | LibraryArtifactStore.ExecutableCompilation receipt as value when receipt.CodegenIdentity = codegenIdentity ->
                 Ok value
             | _ -> Error "physical-receipt")
             runQuery
@@ -531,17 +527,14 @@ module internal LibraryCompilationMemo =
                 compile prepared
                 |> Result.map (fun (artifact: BackendArtifact) ->
                     { Receipt =
-                        LibraryArtifactStore.ExecutableCompilation
-                            { RawLlvmText = artifact.RawLlvmText
-                              LlvmText = artifact.LlvmText
-                              CodegenIdentity = artifact.CodegenIdentity }
+                        LibraryArtifactStore.ExecutableCompilation { CodegenIdentity = artifact.CodegenIdentity }
                       Object = artifact.ObjectBytes }))
         |> Result.map (fun artifact ->
             match artifact.Product.Receipt with
             | LibraryArtifactStore.ExecutableCompilation receipt ->
                 { ObjectBytes = Array.copy artifact.Product.Object
-                  RawLlvmText = receipt.RawLlvmText
-                  LlvmText = receipt.LlvmText
+                  Inspection = None
+                  LlvmTextRenderCount = 0
                   CodegenIdentity = receipt.CodegenIdentity }
             | _ -> invalidOp "executable memo returned a library receipt")
 

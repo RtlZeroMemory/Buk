@@ -223,7 +223,7 @@ hosts have no admitted store, so the cache is off there. Each entry is one file
 whose HMAC binds the cache schema, role, key identifier and complete compilation
 key (which keeps full source identity, OC11) to the receipt, native-object bytes
 and request-work trace. A library receipt holds exact producer-verified `.bki`
-bytes; an executable receipt holds raw and final LLVM text and CodegenIdentity.
+bytes; an executable receipt holds only CodegenIdentity; ordinary object emission never renders LLVM text.
 An interface and an object from different entries can
 therefore never be paired, and an entry renamed to another key is rejected.
 Entries are published by atomic rename from a private temporary file in the
@@ -245,7 +245,7 @@ fails admission, is rejected with a recorded reason and rebuilt. The authority
 bracket around a compilation fails closed, so a library compiled while grants
 changed is neither retained nor published.
 
-The current store is `%LOCALAPPDATA%\Buk\cache\package-v2` (Linux:
+The current store is `%LOCALAPPDATA%\Buk\cache\package-v3` (Linux:
 `$XDG_CACHE_HOME/buk`), overridable with `BUK_CACHE_DIR`; `BUK_CACHE_KEY_DIR`
 overrides the key directory. `BUK_CACHE_MAX_BYTES` caps its size (default
 2 GiB, least recently used whole entries evicted; `0` turns it off).
@@ -255,10 +255,9 @@ Only the bukc host attaches the store. In-process hosts and aggregate sessions
 `library-store-lookup`, `-hit`, `-miss`, `-rejected`, `-disabled`, `-admit` and
 `-publish` spans and reason counters; executable receipts use the corresponding
 `executable-*` names. Library receipts are bounded at 16 MiB, executable receipts
-at 128 MiB, objects at 256 MiB and work traces at 4 MiB. Exact encoded UTF-8 and
-length-prefix sizes are checked before encoding allocates a receipt. The 50k
-scaling program's two LLVM texts alone total about 81 MB. Version-1 entries are
-not read by the version-2 store.
+at 1 KiB, objects at 256 MiB and work traces at 4 MiB. Exact encoded UTF-8 and
+length-prefix sizes are checked before encoding allocates a receipt. The version-3 store reads no prior schema. Historical LLVM texts are not
+retained or serialized in ordinary compilation receipts.
 
 Executable reuse is physical reuse under exact compiler, package, source,
 dependency-key and complete admitted dependency contents, target, profile, toolchain, grant-scope, work-limit and
@@ -276,11 +275,14 @@ ungranted key with granted compilation. Only a successful ordinary compilation p
 its ordered request-work trace, writes fresh staged object bytes and performs
 fresh link-plan verification, linking and requested executable validation.
 
-The receipt contains no reusable dense semantic handles. Returned Bound, HIR
-and MIR inspection values share one lazy ordinary compilation of captured
+The receipt contains no reusable dense semantic handles. Returned Bound, HIR,
+MIR and LLVM inspection values share one lazy ordinary compilation of captured
 immutable sources, admitted import images, authority and diagnostic formatting,
 under fresh request accounting. Inspection never rereads a subsequently edited
-source file or extends the original request's work trace. `BUK_LLVM_VERIFY_EACH=1`
+source file or extends the original request's work trace. LLVM inspection then
+re-emits the captured sealed Codegen plan, symbol map and async anchors through
+the same native owner. Only managed strings escape that scope; lazy values
+retain no native context, module, target machine or temporary path. `BUK_LLVM_VERIFY_EACH=1`
 bypasses both in-memory and persistent compilation reuse, so diagnostic
 verification always executes. Corrupt receipts, role/key substitutions, failed
 compilations, cancellation and capacity outcomes are never accepted as hits.

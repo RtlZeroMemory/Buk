@@ -564,9 +564,9 @@ export func Main(in storage: Allocator): i32
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("load atomic i32", artifact.LlvmText)
-        Assert.Contains("atomicrmw add", artifact.LlvmText)
-        Assert.Contains("cmpxchg", artifact.LlvmText)
+        Assert.Contains("load atomic i32", (artifact.LlvmText.Value |> Helpers.get))
+        Assert.Contains("atomicrmw add", (artifact.LlvmText.Value |> Helpers.get))
+        Assert.Contains("cmpxchg", (artifact.LlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
     member _.``Atomic compare exchange rejects an invalid failure order at binding``() =

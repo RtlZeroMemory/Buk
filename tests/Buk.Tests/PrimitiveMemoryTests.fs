@@ -32,9 +32,9 @@ type PrimitiveMemoryTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("zext i8", artifact.LlvmText)
-        Assert.Contains("llvm.uadd.with.overflow.i64", artifact.LlvmText)
-        Assert.Contains("icmp eq i64", artifact.LlvmText)
+        Assert.Contains("zext i8", (artifact.LlvmText.Value |> Helpers.get))
+        Assert.Contains("llvm.uadd.with.overflow.i64", (artifact.LlvmText.Value |> Helpers.get))
+        Assert.Contains("icmp eq i64", (artifact.LlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "BorrowCore")>]
     member _.``u8 literal range fails closed``() =
@@ -271,8 +271,8 @@ type PrimitiveMemoryTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("box_view", artifact.LlvmText)
-        Assert.Contains("view_field", artifact.LlvmText)
+        Assert.Contains("box_view", (artifact.LlvmText.Value |> Helpers.get))
+        Assert.Contains("view_field", (artifact.LlvmText.Value |> Helpers.get))
 
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context

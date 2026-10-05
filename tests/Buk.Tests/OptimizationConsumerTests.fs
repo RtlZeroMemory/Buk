@@ -84,8 +84,8 @@ type OptimizationConsumerTests() =
 
         let runFile (artifact: Buk.Compiler.BuildArtifact) =
             if artifact.CodegenIdentity.Contains("o2|", StringComparison.Ordinal) then
-                Assert.Contains("llvm.memset", artifact.LlvmText)
-                File.WriteAllText(Path.Combine(fileRoot, "o2.ll"), artifact.LlvmText)
+                Assert.Contains("llvm.memset", (artifact.LlvmText.Value |> Helpers.get))
+                File.WriteAllText(Path.Combine(fileRoot, "o2.ll"), (artifact.LlvmText.Value |> Helpers.get))
 
             use child =
                 Process.Start(

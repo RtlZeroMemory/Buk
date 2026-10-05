@@ -6,7 +6,7 @@ Final focused qualification: 1,115 passed, no failed/skipped tests; TRX `2efa0ff
 
 Ordinary `build --report` invokes the existing build owner, writes its normal lock according to `--locked`, and publishes runnable products. The harness times the whole child process; executable oracles and artifact checks run outside that timer. Diagnostic LLVM dumps and compiler-launched execution are excluded. Three rounds per cell; these are baseline observations, not historical speed ratios. Round 1 overlapped harness self-tests and is retained as a noisy sample. Cold means a private empty compilation cache; it includes Std construction.
 
-| Program / scenario | Median user path (s) | Managed allocation (GB) | Estimated managed live (MB) | Private memory (MB) | Peak working set (MB) | Library misses / hits | Root compilation calls | LLVM emissions | Borrow attempts at codegen ready |
+| Program / scenario | Median build invocation (s) | Managed allocation (GB) | Estimated managed live (MB) | Private memory (MB) | Peak working set (MB) | Library misses / hits | Root compilation calls | LLVM emissions | Borrow attempts at codegen ready |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |
 | bsum / cold | 7.449 | 2.292 | 43.6 | 152.5 | 263.0 | 9 / 0 | 1 | 10 | 344 |
 | bsum / unchanged | 0.996 | 0.128 | 34.4 | 94.0 | 142.0 | 0 / 9 | 0 | 0 | 0 |
@@ -19,6 +19,16 @@ Ordinary `build --report` invokes the existing build owner, writes its normal lo
 | buk-50000 / edit | 36.445 | 29.197 | 1585.2 | 1813.5 | 1855.8 | 0 / 9 | 1 | 1 | 5361 |
 
 Memory values use decimal units. Allocation is managed process allocation and excludes LLVM/linker allocations. Live managed memory is GC.GetTotalMemory(false), an estimate at operation completion, not a forced full-GC survivor measurement; private/working-set memory includes native compiler allocations but excludes the separate linker. No plateau claim follows from these terminating processes. Borrow attempts count verifier work across compiled packages, not an exact affected-body set. Stable affected parse/bind/MIR/native-body counts remain to be added at their incremental owners.
+
+The table starts at the ordinary build process, with authority already granted.
+Required grant setup is preserved separately in `results.json.setups`. Summed
+build-plus-required-setup medians are 7.846 s for cold bsum, 7.747 s for its
+public dependency change, and 39.703 s for cold buk-50000. Setup medians alone are
+0.401 s, 0.399 s and 0.651 s respectively. These sums exclude harness orchestration
+between processes. First-use scope discovery also includes the preserved failed
+build probe; subsequent rounds know the scope. Unchanged and private-root edits
+reuse the current grant. Grant allocation and live-memory telemetry were not
+collected, so the memory columns cover the build process only.
 
 The generated 50k fixture supplies a private edit; public-contract change is exercised by bsum. This stage does not claim a 50k public-change result. Unchanged builds still run the linker and rewrite products; zero root-compilation calls are compilation receipt reuse, not completed-product reuse.
 

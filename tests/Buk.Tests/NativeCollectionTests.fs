@@ -729,7 +729,7 @@ export func Main(in storage: Allocator): i32
                 else
                     "reclaim_inline_element"
 
-            Assert.Contains(marker, artifact.LlvmText)
+            Assert.Contains(marker, (artifact.LlvmText.Value |> Helpers.get))
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
     [<Fact; Trait("Category", "StdCore"); Trait("Category", "Native")>]

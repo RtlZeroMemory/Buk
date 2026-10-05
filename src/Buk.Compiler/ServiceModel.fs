@@ -55,8 +55,8 @@ type BuildArtifact =
       Bound: Lazy<Result<BoundModule, CompilerFailure>>
       HirText: Lazy<Result<string, CompilerFailure>>
       MirText: Lazy<Result<string, CompilerFailure>>
-      RawLlvmText: string
-      LlvmText: string
+      RawLlvmText: Lazy<Result<string, CompilerFailure>>
+      LlvmText: Lazy<Result<string, CompilerFailure>>
       CodegenIdentity: string }
 
 type MeasurePhaseV1 =
@@ -323,7 +323,9 @@ type SourceFreeConsumerCompilation =
       Contracts: ContractTable
       Mir: VerifiedCodegenReady
       Abi: CodegenUnit
-      Artifact: BackendArtifact }
+      Artifact: BackendArtifact
+      // Captures only the sealed managed plan and exact symbol/anchor inputs.
+      NativeInspection: Lazy<Result<BackendInspection, string>> }
 
 type SourceFreeDependency =
     private

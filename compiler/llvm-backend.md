@@ -97,8 +97,10 @@ the Codegen dependency sets.
 `LlvmModule` creates and disposes the context and module in nested scopes.
 Object emission additionally scopes its temporary directory and target machine;
 LLVM's target registry entry is borrowed. The owner verifies and reads output
-while the module and machine are live, returning copied object bytes and
-inspection text rather than native handles. Function/helper builders and
+while the module and machine are live, returning copied object bytes. Ordinary
+object production makes zero LLVM text renders. Explicit inspected emission
+returns raw and post-emission text in the same scope, and ordinary rendering
+prints its requested final module only once. Native handles never escape. Function/helper builders and
 temporary target-data handles remain with their local emission owners.
 
 Cleanup is attempted after each successful acquisition. An existing error or

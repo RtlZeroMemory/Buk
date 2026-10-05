@@ -1327,7 +1327,7 @@ export func Main(): i32 {
         let foreign = Assert.Single codegen.Abi.ForeignFunctions
         Assert.Equal(Some "test", foreign.NativeDependency)
         Assert.Equal(CAbiDirect [ "integer" ], foreign.Return.Passing)
-        Assert.NotEmpty((Backend.emitObject codegen |> Helpers.get).ObjectBytes)
+        Assert.NotEmpty((Backend.emitInspectedObject codegen |> Helpers.get).ObjectBytes)
 
     [<Fact>]
     member _.``Windows C layouts keep long wchar and size identities exact``() =
@@ -3829,7 +3829,7 @@ name = "{sdkName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitObject
+            |> Backend.emitInspectedObject
             |> Helpers.get
 
         let root =
@@ -4074,7 +4074,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitObject
+            |> Backend.emitInspectedObject
             |> Helpers.get
 
         let root =
@@ -4151,7 +4151,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitObject
+            |> Backend.emitInspectedObject
             |> Helpers.get
 
         let root =
@@ -4224,7 +4224,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitObject
+            |> Backend.emitInspectedObject
             |> Helpers.get
 
         let root =
@@ -4346,7 +4346,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitObject
+            |> Backend.emitInspectedObject
             |> Helpers.get
 
         let root =
@@ -4419,7 +4419,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitObject
+            |> Backend.emitInspectedObject
             |> Helpers.get
 
         let root =
@@ -4490,7 +4490,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitObject
+            |> Backend.emitInspectedObject
             |> Helpers.get
 
         let root =
@@ -4536,7 +4536,7 @@ path = "vendor/{objectName}"
             Process.Start(ProcessStartInfo(executable, UseShellExecute = false))
 
         childProcess.WaitForExit()
-        Assert.True(childProcess.ExitCode = 42, artifact.LlvmText)
+        Assert.True(childProcess.ExitCode = 42, artifact.Inspection.Value.LlvmText)
 
     [<Fact>]
     member _.``Native C invokes an exact capture-free Buk callback``() =
@@ -4565,7 +4565,7 @@ path = "vendor/{objectName}"
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitObject
+            |> Backend.emitInspectedObject
             |> Helpers.get
 
         let root =
@@ -4603,7 +4603,7 @@ path = "vendor/{objectName}"
 
         use child = Process.Start(ProcessStartInfo(executable, UseShellExecute = false))
         child.WaitForExit()
-        Assert.True(child.ExitCode = 42, artifact.LlvmText)
+        Assert.True(child.ExitCode = 42, artifact.Inspection.Value.LlvmText)
 
     [<Fact>]
     member _.``C callback acquisition is reasoned unsafe and signature exact``() =

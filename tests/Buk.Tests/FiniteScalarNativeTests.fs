@@ -67,7 +67,7 @@ type FiniteScalarNativeTests() =
         |> Helpers.get
         |> Abi.plan (Target.admittedHost () |> Helpers.get)
         |> Helpers.get
-        |> Backend.emitObject
+        |> Backend.emitInspectedObject
         |> Helpers.get
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "SemanticCore")>]
@@ -329,7 +329,7 @@ export func Main(): i32 {
         // Keep the representation observer inside the same native module; HashState stays opaque to Buk source and public FFI.
         let hashFunctions =
             System.Text.RegularExpressions.Regex.Matches(
-                artifact.LlvmText,
+                artifact.Inspection.Value.LlvmText,
                 @"define private (?<type>%\S+) @(?<name>buk_fn_\d+)\(i32 %0\) \{(?<body>.*?)\n\}",
                 System.Text.RegularExpressions.RegexOptions.Singleline
             )
@@ -435,8 +435,10 @@ export func Main(): i32 {
             + "  ret i32 %result\n"
             + "}\n"
 
-        let llvm = artifact.LlvmText.Replace("declare i32 @hash_verdict()", wrapper)
-        Assert.NotEqual<string>(artifact.LlvmText, llvm)
+        let llvm =
+            artifact.Inspection.Value.LlvmText.Replace("declare i32 @hash_verdict()", wrapper)
+
+        Assert.NotEqual<string>(artifact.Inspection.Value.LlvmText, llvm)
         File.WriteAllText(llvmSource, llvm)
 
         let compile =
@@ -683,7 +685,7 @@ export func Main(): i32 {
             |> Helpers.get
             |> Abi.plan (Target.admittedHost () |> Helpers.get)
             |> Helpers.get
-            |> Backend.emitObject
+            |> Backend.emitInspectedObject
             |> Helpers.get
 
         let root = Helpers.testArtifactRoot "finite-scalar-ffi"

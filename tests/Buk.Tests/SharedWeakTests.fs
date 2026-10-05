@@ -203,10 +203,10 @@ type SharedWeakTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
-        Assert.Contains("shared_release_payload", artifact.LlvmText)
-        Assert.Contains("shared_release_implicit_weak", artifact.LlvmText)
-        Assert.Contains("shared_provider_address", artifact.LlvmText)
-        Assert.Contains("shared_context_address", artifact.LlvmText)
+        Assert.Contains("shared_release_payload", (artifact.LlvmText.Value |> Helpers.get))
+        Assert.Contains("shared_release_implicit_weak", (artifact.LlvmText.Value |> Helpers.get))
+        Assert.Contains("shared_provider_address", (artifact.LlvmText.Value |> Helpers.get))
+        Assert.Contains("shared_context_address", (artifact.LlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "SharedWeak")>]
     member _.``Shared exposes immutable View only``() =

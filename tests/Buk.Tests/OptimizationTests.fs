@@ -205,8 +205,16 @@ type OptimizationTests() =
 
         Assert.Contains("o2|", artifact.CodegenIdentity)
         Assert.Contains("default<O2>", artifact.CodegenIdentity)
-        Assert.False(String.Equals(artifact.RawLlvmText, artifact.LlvmText, StringComparison.Ordinal))
-        Assert.NotEmpty artifact.RawLlvmText
+
+        Assert.False(
+            String.Equals(
+                (artifact.RawLlvmText.Value |> Helpers.get),
+                (artifact.LlvmText.Value |> Helpers.get),
+                StringComparison.Ordinal
+            )
+        )
+
+        Assert.NotEmpty(artifact.RawLlvmText.Value |> Helpers.get)
         Assert.NotEmpty(File.ReadAllBytes artifact.ObjectPath)
 
         let evidence =
@@ -219,8 +227,8 @@ type OptimizationTests() =
             )
 
         Directory.CreateDirectory evidence |> ignore
-        File.WriteAllText(Path.Combine(evidence, "o2-raw.ll"), artifact.RawLlvmText)
-        File.WriteAllText(Path.Combine(evidence, "o2-optimized.ll"), artifact.LlvmText)
+        File.WriteAllText(Path.Combine(evidence, "o2-raw.ll"), (artifact.RawLlvmText.Value |> Helpers.get))
+        File.WriteAllText(Path.Combine(evidence, "o2-optimized.ll"), (artifact.LlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "LLVM")>]
     member _.``normal LLVM profile candidates bind exact pass pipelines``() =
@@ -240,7 +248,12 @@ type OptimizationTests() =
 
             Assert.Contains($"{profile}|", artifact.CodegenIdentity)
             Assert.Contains(pipeline, artifact.CodegenIdentity)
-            Assert.NotEqual<string>(artifact.RawLlvmText, artifact.LlvmText)
+
+            Assert.NotEqual<string>(
+                (artifact.RawLlvmText.Value |> Helpers.get),
+                (artifact.LlvmText.Value |> Helpers.get)
+            )
+
             Assert.NotEmpty(File.ReadAllBytes artifact.ObjectPath)
 
     [<Fact; Trait("Category", "LLVM")>]
@@ -365,8 +378,8 @@ type OptimizationTests() =
         Assert.Equal(42, Helpers.run o2.ExecutablePath)
         Assert.Contains("baseline|", baseline.CodegenIdentity)
         Assert.Contains("o2|", o2.CodegenIdentity)
-        Assert.NotEmpty baseline.RawLlvmText
-        Assert.NotEmpty o2.RawLlvmText
+        Assert.NotEmpty(baseline.RawLlvmText.Value |> Helpers.get)
+        Assert.NotEmpty(o2.RawLlvmText.Value |> Helpers.get)
 
         let evidence =
             Path.Combine(
@@ -378,10 +391,10 @@ type OptimizationTests() =
             )
 
         Directory.CreateDirectory evidence |> ignore
-        File.WriteAllText(Path.Combine(evidence, "baseline-raw.ll"), baseline.RawLlvmText)
-        File.WriteAllText(Path.Combine(evidence, "baseline-optimized.ll"), baseline.LlvmText)
-        File.WriteAllText(Path.Combine(evidence, "o2-build-raw.ll"), o2.RawLlvmText)
-        File.WriteAllText(Path.Combine(evidence, "o2-build-optimized.ll"), o2.LlvmText)
+        File.WriteAllText(Path.Combine(evidence, "baseline-raw.ll"), (baseline.RawLlvmText.Value |> Helpers.get))
+        File.WriteAllText(Path.Combine(evidence, "baseline-optimized.ll"), (baseline.LlvmText.Value |> Helpers.get))
+        File.WriteAllText(Path.Combine(evidence, "o2-build-raw.ll"), (o2.RawLlvmText.Value |> Helpers.get))
+        File.WriteAllText(Path.Combine(evidence, "o2-build-optimized.ll"), (o2.LlvmText.Value |> Helpers.get))
 
     [<Fact; Trait("Category", "Native")>]
     member _.``O2 preserves typed failure and cleanup on the native route``() =
@@ -493,8 +506,16 @@ type OptimizationTests() =
                     )
 
                 Directory.CreateDirectory evidence |> ignore
-                File.WriteAllText(Path.Combine(evidence, $"panic-{mode}-{profile}-raw.ll"), artifact.RawLlvmText)
-                File.WriteAllText(Path.Combine(evidence, $"panic-{mode}-{profile}-optimized.ll"), artifact.LlvmText)
+
+                File.WriteAllText(
+                    Path.Combine(evidence, $"panic-{mode}-{profile}-raw.ll"),
+                    (artifact.RawLlvmText.Value |> Helpers.get)
+                )
+
+                File.WriteAllText(
+                    Path.Combine(evidence, $"panic-{mode}-{profile}-optimized.ll"),
+                    (artifact.LlvmText.Value |> Helpers.get)
+                )
 
                 let exitCode = Helpers.run artifact.ExecutablePath
 

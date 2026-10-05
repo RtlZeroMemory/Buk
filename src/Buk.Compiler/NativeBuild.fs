@@ -238,6 +238,12 @@ module internal NativeBuild =
                                      | :? OperationCanceledException -> Error CompilationCancelled
                                      | problem -> Error(InfrastructureFailure $"CMP001 {problem}"))
 
+                        let nativeInspection =
+                            lazy
+                                (inspection.Value
+                                 |> Result.bind (fun compilation ->
+                                     compilation.NativeInspection.Value |> Result.mapError InfrastructureFailure))
+
                         let dependencyObjects =
                             compiled.Values
                             |> Seq.map _.ObjectPath
@@ -350,8 +356,8 @@ module internal NativeBuild =
                                       Bound = lazy (inspection.Value |> Result.map _.ProjectionBound)
                                       HirText = hirText
                                       MirText = mirText
-                                      RawLlvmText = artifact.RawLlvmText
-                                      LlvmText = artifact.LlvmText
+                                      RawLlvmText = lazy (nativeInspection.Value |> Result.map _.RawLlvmText)
+                                      LlvmText = lazy (nativeInspection.Value |> Result.map _.LlvmText)
                                       CodegenIdentity = artifact.CodegenIdentity },
                                     work.Queries))
 
@@ -650,28 +656,45 @@ module internal NativeBuild =
                 observedObjectBytes <- FileInfo(artifact.ObjectPath).Length
                 observedExecutableBytes <- FileInfo(artifact.ExecutablePath).Length
 
-                if not ordinary then
-                    File.WriteAllText(evidenceStem + ".raw.ll", artifact.RawLlvmText)
-                    File.WriteAllText(evidenceStem + ".optimized.ll", artifact.LlvmText)
-                    observedRawLlvmChars <- artifact.RawLlvmText.Length
-                    observedLlvmChars <- artifact.LlvmText.Length
+                let inspected =
+                    if ordinary then
+                        Ok None
+                    else
+                        artifact.RawLlvmText.Value
+                        |> Result.bind (fun raw ->
+                            artifact.LlvmText.Value |> Result.map (fun optimized -> Some(raw, optimized)))
 
-                    let start =
-                        ProcessStartInfo(
-                            artifact.ExecutablePath,
-                            WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath manifestPath)
-                        )
+                inspected
+                |> Result.mapError (fun failure ->
+                    write "error" (compilerFailureText failure) artifact.CodegenIdentity (Some queries)
+                    failure)
+                |> Result.bind (fun texts ->
+                    match texts with
+                    | None -> ()
+                    | Some(raw, optimized) ->
+                        File.WriteAllText(evidenceStem + ".raw.ll", raw)
+                        File.WriteAllText(evidenceStem + ".optimized.ll", optimized)
+                        observedRawLlvmChars <- raw.Length
+                        observedLlvmChars <- optimized.Length
 
-                    let runtimeWall = Stopwatch.StartNew()
-                    let child = ChildProcess.run start
-                    runtimeWall.Stop()
-                    observedExitCode <- Some child.ExitCode
-                    observedRuntimeWallMilliseconds <- Some runtimeWall.Elapsed.TotalMilliseconds
-                    observedRuntimeProcessCpuMilliseconds <- child.ProcessorTime |> Option.map _.TotalMilliseconds
-                    correctnessIdentity <- $"exit:{child.ExitCode}"
+                    if not ordinary then
 
-                write "ok" "" artifact.CodegenIdentity (Some queries)
-                Ok artifact.ExecutablePath
+                        let start =
+                            ProcessStartInfo(
+                                artifact.ExecutablePath,
+                                WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath manifestPath)
+                            )
+
+                        let runtimeWall = Stopwatch.StartNew()
+                        let child = ChildProcess.run start
+                        runtimeWall.Stop()
+                        observedExitCode <- Some child.ExitCode
+                        observedRuntimeWallMilliseconds <- Some runtimeWall.Elapsed.TotalMilliseconds
+                        observedRuntimeProcessCpuMilliseconds <- child.ProcessorTime |> Option.map _.TotalMilliseconds
+                        correctnessIdentity <- $"exit:{child.ExitCode}"
+
+                    write "ok" "" artifact.CodegenIdentity (Some queries)
+                    Ok artifact.ExecutablePath)
             | Error failure ->
                 write "error" (compilerFailureText failure) "" None
                 Error failure

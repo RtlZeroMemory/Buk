@@ -382,7 +382,17 @@ module internal SourceFreeCompilationHost =
                             fun () ->
                                 Backend.emitVerifiedObjectWithAsyncAbiAnchors targetOverlay.AsyncAbiAnchors verified
                         )
-                        |> Result.map (fun artifact -> artifact, Map.empty, unit)
+                        |> Result.map (fun artifact ->
+                            work.Queries.Count("llvm-text-renders", int64 artifact.LlvmTextRenderCount)
+
+                            let inspection =
+                                lazy
+                                    (Backend.emitVerifiedInspectedObjectWithAsyncAbiAnchors
+                                        targetOverlay.AsyncAbiAnchors
+                                        verified
+                                     |> Result.map (fun emitted -> emitted.Inspection.Value))
+
+                            artifact, Map.empty, unit, inspection)
                     | None ->
                         let provided =
                             package
@@ -423,9 +433,21 @@ module internal SourceFreeCompilationHost =
                                             targetOverlay.AsyncAbiAnchors
                                             verified
                                 )
-                                |> Result.map (fun artifact -> artifact, symbols, unit)))
+                                |> Result.map (fun artifact ->
+                                    work.Queries.Count("llvm-text-renders", int64 artifact.LlvmTextRenderCount)
+
+                                    let inspection =
+                                        lazy
+                                            (Backend.emitVerifiedInspectedLibraryObjectWithAsyncAbiAnchors
+                                                symbols
+                                                provided
+                                                targetOverlay.AsyncAbiAnchors
+                                                verified
+                                             |> Result.map (fun emitted -> emitted.Inspection.Value))
+
+                                    artifact, symbols, unit, inspection)))
                 |> Result.mapError ConsumerVerification
-                |> Result.map (fun (artifact, symbols, codegenUnit) ->
+                |> Result.map (fun (artifact, symbols, codegenUnit, inspection) ->
                     { Bound = bound
                       FunctionSymbols = symbols
                       ProjectionBound = projectionBound
@@ -439,7 +461,8 @@ module internal SourceFreeCompilationHost =
                       Contracts = Pipeline.contracts generic
                       Mir = mir
                       Abi = codegenUnit
-                      Artifact = artifact })))
+                      Artifact = artifact
+                      NativeInspection = inspection })))
 
     // All source-free compilation demands enter one preparation owner. A native physical
     // receipt can defer this demand only under exact admitted dependency-content identity.
