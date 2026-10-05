@@ -1,9 +1,9 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM064 @ 18:18
+// A semantic Never match arm contributes no join payload.
 // expect-error: SEM130 @ 30:18
-// A call returning Never anchors neither a match nor a catch join: each is one
-// diagnostic, not a cascade (typing the Never call as a value is NEVER-VALUE-001).
+// The separate catch handoff still rejects its unsupported Never handler.
+// Match acceptance here is covered by the typed-edges native run siblings.
 module Main;
 
 import Std.Kernel.{Never};

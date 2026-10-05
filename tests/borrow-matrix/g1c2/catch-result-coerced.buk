@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error MIR013 a `catch` value whose callable result is coerced to a scoped parameter (same on base; G1C2 review probe, open)
 // IE-39 consumer: a fallible call's `func take()` result, recovered with `catch`, passed to
 // a `scoped func take()` parameter.
 module Main;

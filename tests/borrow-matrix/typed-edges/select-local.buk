@@ -1,0 +1,9 @@
+// expect-verdict: accept 42
+module Main;
+func Apply(take body: scoped func take(): i32): i32 { return body(); }
+func Choose(flag: bool): i32 {
+    let f: func take(): i32 = || 11;
+    let g: func take(): i32 = || 31;
+    return Apply(match flag { true => f, false => g, });
+}
+export func Main(): i32 { let a = Choose(true); let b = Choose(false); if a != 11 { return 1; } if b != 31 { return 2; } return a + b; }

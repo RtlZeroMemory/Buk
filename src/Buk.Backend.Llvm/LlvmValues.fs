@@ -560,7 +560,14 @@ module internal LlvmValues =
                         addressOf functionState value
                     else
                         builder.BuildExtractValue(emitValue functionState receiver, fieldIndexes[field], "field")
-                        |> LlvmCallables.coercedCallable functionState (llvmType value.Type)
+                        |> LlvmCallables.coercedCallable
+                            mirTypes
+                            (mirTypes[receiver.Type].Fields
+                             |> List.find (fun candidate -> candidate.FieldId = field)
+                             |> _.Type)
+                            value.Type
+                            functionState
+                            (llvmType value.Type)
             | MirSumCase(typeId, caseId, payload) ->
                 match Map.tryFind typeId layoutsByType with
                 | Some { Representation = PlannedInteger integerType } ->

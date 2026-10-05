@@ -32,6 +32,19 @@ module internal ConcurrencyBinding =
           RequireSafe = false
           CallableContract = None }
 
+    // Runtime work borrows the Scope error context for binding, but only a
+    // real failure belongs to the thunk's contract. Ambient caller failure
+    // is unrelated to the child's stored outcome.
+    let runtimeCallback
+        (applications: System.Collections.Generic.IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
+        scopeType
+        =
+        match applications.TryGetValue scopeType with
+        | true, application when application.Arguments.Length = 1 ->
+            { scopedCallback (Some application.Arguments.Head) with
+                InferFailureType = true }
+        | _ -> invalidOp "authenticated Runtime Scope lacks its error application"
+
     let retainedCallback failureType : CallbackRequirements =
         { scopedCallback failureType with
             Owner = "Thread.Spawn"

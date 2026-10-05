@@ -2144,7 +2144,10 @@ type MirVerifierTests() =
       InlineData("panicking-call", "HIR026 invalid call signature", "MIR034");
       InlineData("callable-call", "HIR079 invalid callable invocation", "MIR034");
       InlineData("nopanic-callable-call", "HIR079 invalid callable invocation", "MIR079");
-      InlineData("field", "HIR010 invalid field projection", "MIR018")>]
+      InlineData("field", "HIR010 invalid field projection", "MIR018");
+      InlineData("effect-call", "HIR026 invalid call signature", "MIR003");
+      InlineData("effect-field", "HIR010 invalid field projection", "MIR018");
+      InlineData("bounded", "HIR024 invalid interface call signature", "MIR031")>]
     member _.``callable coercion retypes need an admitting contract in HIR and MIR``
         (shape: string, hirError: string, mirError: string)
         =
@@ -2152,13 +2155,15 @@ type MirVerifierTests() =
         let builtins = Helpers.builtins context
 
         let prefix =
-            "module Main; func Apply(take body: scoped func take()) { return; } func Wrap(take f: func take()): func take() { return f; } func Risky(take f: func take(), n: i32): func take() { let k = 10 / n; return f; } func Make(): func take() { return || { return; }; } struct Holder { F: func take(); } "
+            "module Main; func Apply(take body: scoped func take()) { return; } func Wrap(take f: func take()): func take() { return f; } func Risky(take f: func take(), n: i32): func take() { let k = 10 / n; return f; } func Make(): func take() { return || { return; }; } struct Holder { F: func take(); } interface Maker { func Make(self): func take(); } struct Marker { Tag: u8; } conform Marker to Maker { func Make(self): func take() { return || { return; }; } } func Through[T](value: T) requires T: Maker { Apply(value.Make()); } "
 
         let main =
             match shape with
-            | "call" -> "Apply(Wrap(|| { return; }));"
+            | "call"
+            | "effect-call" -> "Apply(Wrap(|| { return; }));"
             | "panicking-call" -> "Apply(Risky(|| { return; }, 2));"
             | "callable-call" -> "let mk: func(): func take() = || Make(); Apply(mk());"
+            | "bounded" -> "let m = Marker { Tag: 1 }; Through(m);"
             | "nopanic-callable-call" -> "let mk: no_panic func(): func take() = || || { return; }; Apply(mk());"
             | _ -> "let h = Holder { F: || { return; } }; Apply(take h.F);"
 
@@ -2177,7 +2182,13 @@ type MirVerifierTests() =
                         match definition.Kind with
                         | HirCallable contract when contract.Scoped ->
                             { definition with
-                                Kind = HirCallable { contract with NoPanic = true } }
+                                Kind =
+                                    HirCallable(
+                                        if shape.StartsWith("effect-") then
+                                            { contract with Effects = Set.empty }
+                                        else
+                                            { contract with NoPanic = true }
+                                    ) }
                         | _ -> definition) }
 
         Assert.Equal(Error hirError, Hir.verify builtins (forgeHir hir) |> Result.map ignore)
@@ -2192,7 +2203,13 @@ type MirVerifierTests() =
                         match definition.Kind with
                         | MirCallable contract when contract.Scoped ->
                             { definition with
-                                Kind = MirCallable { contract with NoPanic = true } }
+                                Kind =
+                                    MirCallable(
+                                        if shape.StartsWith("effect-") then
+                                            { contract with Effects = Set.empty }
+                                        else
+                                            { contract with NoPanic = true }
+                                    ) }
                         | _ -> definition) }
 
         match Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic with
@@ -5357,3 +5374,61 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
             Assert.StartsWith("MIR006 malformed value MirLoadLocal", afterEnd)
             Assert.StartsWith("MIR013 invalid local instruction", unknown)
         | _ -> Assert.True(false, "a forged scope end was admitted")
+
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "Callable");
+      Trait("Category", "HIR");
+      Trait("Category", "MIR")>]
+    member _.``Change callable field slots require bidirectional admission through aliases``(alias: bool) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let body =
+            if alias then
+                "func Probe(value: MutView[Holder]): i32 { return Apply(change value.F); } export func Main(): i32 { return 42; }"
+            else
+                "export func Main(): i32 { var h = Holder { F: || 1 }; return Apply(change h.F); }"
+
+        let hir =
+            Helpers.parse (
+                "module Main; struct Holder { F: noalloc no_panic func change(): i32; } func Apply(change f: scoped noalloc no_panic func change(): i32): i32 { return 42; } "
+                + body
+            )
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+
+        let verified = Hir.verify builtins hir |> Helpers.get
+
+        let forged =
+            { hir with
+                Types =
+                    hir.Types
+                    |> List.map (fun (definition: HirTypeDefinition) ->
+                        match definition.Kind with
+                        | HirCallable contract when contract.Scoped ->
+                            { definition with
+                                Kind = HirCallable { contract with NoPanic = false } }
+                        | _ -> definition) }
+
+        match Hir.verify builtins forged with
+        | Error problem -> Assert.Contains("HIR010 invalid callable Change slot refinement", problem)
+        | Ok _ -> failwith "HIR admitted a broader writer into a stricter callable field"
+
+        let forge (body: UncheckedMir) =
+            { body with
+                Types =
+                    body.Types
+                    |> List.map (fun (definition: MirTypeDefinition) ->
+                        match definition.Kind with
+                        | MirCallable contract when contract.Scoped ->
+                            { definition with
+                                Kind = MirCallable { contract with NoPanic = false } }
+                        | _ -> definition) }
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked forge (Pipeline.lower builtins verified) with
+        | Error problem -> Assert.Contains("MIR018 invalid callable Change slot refinement", problem)
+        | Ok _ -> failwith "MIR admitted a broader writer into a stricter callable field"

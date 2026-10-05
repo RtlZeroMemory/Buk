@@ -1,6 +1,5 @@
 // deps: Std.Kernel, Std.Runtime
 // expect-verdict: accept 42
-// known-failure: internal-error HIR058 a Runtime Scope over a plain struct failure type with infallible work (same on base; G1C2 review probe, open)
 // BF-G1C2 cell: a Runtime Scope child whose failure type is a Send struct.
 module Main;
 import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy, Child, ChildOutcome};

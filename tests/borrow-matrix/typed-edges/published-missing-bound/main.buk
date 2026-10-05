@@ -1,0 +1,4 @@
+// expect-verdict: reject SEM095
+module Main;
+import Lib.{Select};
+export func Main(): i32 { return Select(7, true); }

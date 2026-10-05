@@ -1,0 +1,4 @@
+// expect-verdict: reject SEM064
+module Main;
+func Other(): bool { return false; }
+export func Main(): i32 { return match true { true => 42, false => Other(), }; }

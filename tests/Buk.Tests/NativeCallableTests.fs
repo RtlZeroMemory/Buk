@@ -19,6 +19,24 @@ open Buk.Semantics
 open Buk.Mir
 open Xunit
 
+module private TypedEdgeCounter =
+    let declarations =
+        """export extern unsafe func Record(kind: i32, id: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func Read(kind: i32, id: i32): i32 [noalloc, no_panic, no_trap];
+func Mark(kind: i32, id: i32) [noalloc, no_panic, no_trap] { unsafe "test records an observable event" { Record(kind, id); } }
+func Count(kind: i32, id: i32): i32 [noalloc, no_panic, no_trap] { unsafe "test reads observable events" { return Read(kind, id); } }
+"""
+
+    let native =
+        "static int events[4][8]; void Record(int kind,int id) { if (kind<0 || kind>=4 || id<0 || id>=8) __builtin_trap(); ++events[kind][id]; } int Read(int kind,int id) { return events[kind][id]; }"
+
+    let run name imports source =
+        RuntimeSupport.buildAndRunThreadWithNative
+            name
+            ("@link(test) module Main;" + imports + declarations + source)
+            native
+            (RuntimeSupport.expectExit 42)
+
 [<Trait("Slice", "native")>]
 type NativeCallableTests() =
 
@@ -266,7 +284,7 @@ type NativeCallableTests() =
 
         let model =
             model
-            + " func Seed[T](marker: T): i32 { return 42; } export func NestedCall[T](marker: T, func action(i32): i32): i32 { return action(Seed(marker)); } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Acquire[T](marker: T): Resource { return Resource { Value: 42 }; } export func ThroughUse[T](marker: T): i32 { use resource = Acquire(marker); return resource.Value; }"
+            + " func Seed[T](marker: T): i32 { return 42; } export func NestedCall[T](marker: T, func action(i32): i32): i32 { return action(Seed(marker)); } @must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } } func Acquire[T](marker: T): Resource { return Resource { Value: 42 }; } export func ThroughUse[T](marker: T): i32 { use resource = Acquire(marker); return resource.Value; } export interface Maker { func Make(self): func take(): i32; } export struct MakerValue[T] { Tag: T; } func Right[T](marker: T): func take(): i32 { return || 31; } conform[T] MakerValue[T] to Maker { func Make(self): func take(): i32 { return || 11; } } export func ApplySelected(take work: scoped func take(): i32): i32 { return work(); } export func Selected[T](value: T, flag: bool): i32 requires T: Maker { return ApplySelected(match flag { true => value.Make(), false => Right(value), }); }"
 
         let model =
             if block then
@@ -301,7 +319,7 @@ type NativeCallableTests() =
         Assert.Equal(explicitContract.PublicContractHash, inferredContract.PublicContractHash)
 
         let source =
-            "module Main; import Closure.Model.{Set,ApplyChange,Through,Mutate,Cell,Snapshot,Compose,NestedCall,ThroughUse,Changing,RepeatChange}; export func Main(): i32 { var count = 20; var action: Changing = || { count = count + 1; return count; }; if RepeatChange(change action) != 43 or count != 22 { return 0; } if NestedCall(true, |value| value) != 42 or NestedCall(7, |value| value) != 42 or ThroughUse(true) != 42 or ThroughUse(7) != 42 { return 0; } let seed = 20; let observe: func(): i32 = || seed; var state = Cell { Value: 0 }; Compose(change state, |value| Set(change value.Value)); if state.Value != 42 { return 0; } state.Value = 0; Mutate(change state); return state.Value + ApplyChange(|value| Set(change value)) + Through(Snapshot(0, 21)) + observe() - 62; }"
+            "module Main; import Closure.Model.{Selected,MakerValue,ApplySelected,Set,ApplyChange,Through,Mutate,Cell,Snapshot,Compose,NestedCall,ThroughUse,Changing,RepeatChange}; export func Main(): i32 { let maker = MakerValue[u8] { Tag: 1 }; if Selected(maker, true) != 11 or Selected(maker, false) != 31 { return 1; } var count = 20; var action: Changing = || { count = count + 1; return count; }; if RepeatChange(change action) != 43 or count != 22 { return 0; } if NestedCall(true, |value| value) != 42 or NestedCall(7, |value| value) != 42 or ThroughUse(true) != 42 or ThroughUse(7) != 42 { return 0; } let seed = 20; let observe: func(): i32 = || seed; var state = Cell { Value: 0 }; Compose(change state, |value| Set(change value.Value)); if state.Value != 42 { return 0; } state.Value = 0; Mutate(change state); return state.Value + ApplyChange(|value| Set(change value)) + Through(Snapshot(0, 21)) + observe() - 62; }"
 
         let appSource = Path.Combine(app, "src", "main.buk")
         File.WriteAllText(appSource, source)
@@ -333,7 +351,8 @@ type NativeCallableTests() =
 
         for rejectedSource, diagnosticId in
             [ source.Replace("RepeatChange(change action)", "RepeatChange(action)"), "SEM119"
-              source.Replace("var action: Changing", "let action: Changing"), "SEM122" ] do
+              source.Replace("var action: Changing", "let action: Changing"), "SEM122"
+              source.Replace("Selected(maker, true)", "Selected(7, true)"), "SEM095" ] do
             match
                 Service.compilePublishedSourceFree
                     host
@@ -343,8 +362,8 @@ type NativeCallableTests() =
             with
             | Error(ConsumerDiagnostics diagnostics) ->
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = diagnosticId)
-            | Error failure -> failwithf "unexpected source-free outer Change failure: %A" failure
-            | Ok _ -> failwith "source-free callable contract lost outer Change authority"
+            | Error failure -> failwithf "unexpected source-free callable/generic rejection: %A" failure
+            | Ok _ -> failwith "source-free callable/generic contract lost admission authority"
 
         let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
         let objectPath = Path.Combine(output, "consumer-free" + extension)
@@ -1180,3 +1199,146 @@ path = "vendor/counter{extension}"
                 )
             | Error failure -> failwithf "unexpected source-free erased callable failure %d: %A" index failure
             | Ok _ -> failwithf "exclusive result slot %d crossed a source-free erased interface boundary" index
+
+    [<Theory;
+      InlineData("local");
+      InlineData("produced");
+      InlineData("bounded");
+      InlineData("catch");
+      Trait("Category", "Callable");
+      Trait("Category", "Native")>]
+    member _.``typed callable handoffs execute each selected callback exactly once``(shape: string) =
+        let choose =
+            match shape with
+            | "local" ->
+                "func Choose(flag: bool): i32 { let a: func take(): i32 = Left; let b: func take(): i32 = Right; return Apply(match flag { true => a, false => b, }); }"
+            | "produced" ->
+                "func Choose(flag: bool): i32 { return Apply(match flag { true => MakeLeft(), false => MakeRight(), }); }"
+            | "bounded" ->
+                "interface Maker { func Make(self): func take(): i32; } struct L { Tag: u8; } struct R { Tag: u8; } conform L to Maker { func Make(self): func take(): i32 { return MakeLeft(); } } conform R to Maker { func Make(self): func take(): i32 { return MakeRight(); } } func Through[T](value: T): i32 requires T: Maker { return Apply(value.Make()); } func Choose(flag: bool): i32 { return match flag { true => Through(L { Tag: 1 }), false => Through(R { Tag: 1 }), }; }"
+            | _ ->
+                "func Fallible(flag: bool): (func take(): i32) fails i32 { if flag { fail 7; } return MakeLeft(); } func Choose(flag: bool): i32 { return Apply(Fallible(not flag) catch { error => Recover(error), }); } func Recover(error: i32): func take(): i32 { if error != 7 { trap; } return MakeRight(); }"
+
+        let produced = if shape = "local" then "0" else "1"
+
+        let source =
+            """func Left(): i32 { Mark(2, 1); return 11; }
+func Right(): i32 { Mark(2, 2); return 31; }
+func MakeLeft(): func take(): i32 { Mark(0, 1); return Left; }
+func MakeRight(): func take(): i32 { Mark(0, 2); return Right; }
+func Apply(take work: scoped func take(): i32): i32 { return work(); }
+            """
+            + choose
+            + $"""
+export func Main(): i32 {{
+    let left = Choose(true); let right = Choose(false);
+    if left != 11 or right != 31 {{ return 1; }}
+    if Count(2, 1) != 1 or Count(2, 2) != 1 {{ return 2; }}
+    if Count(0, 1) != {produced} or Count(0, 2) != {produced} {{ return 3; }}
+    return left + right;
+}}
+"""
+
+        TypedEdgeCounter.run ("typed-callable-" + shape) "" source
+
+    [<Theory;
+      InlineData(false, false);
+      InlineData(true, false);
+      InlineData(false, true);
+      Trait("Category", "Iterator");
+      Trait("Category", "Native")>]
+    member _.``MapError preserves item ownership and converts only a real failure``(fallible: bool, empty: bool) =
+        let failure = if fallible then " fails i32" else ""
+        let exhausted = if fallible then "fail 17;" else "return .None;"
+        let inputError = if fallible then "i32" else "Never"
+        let converted = if fallible then "error + 5" else "99"
+
+        let remaining =
+            if empty then 0
+            elif fallible then 1
+            else 3
+
+        let conversionCount = if fallible then 1 else 0
+
+        let result =
+            if fallible then
+                "let value = await Run() catch { .X(error) => error, }; if value != 22 { return 4; }"
+            else
+                $"let value = await Run() catch {{ _ => 0, }}; if value != {remaining} {{ return 4; }}"
+
+        let source =
+            $"""union E {{ X(i32) }}
+@must_drop struct Handle {{ Id: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ Mark(1, self.Id); }} }}
+struct Gen {{ Remaining: i32;
+    func Next(change self): Option[Handle]{failure} {{
+        if self.Remaining == 0 {{ {exhausted} }}
+        let id = self.Remaining; self.Remaining = self.Remaining - 1;
+        Mark(0, id); return .Some(Handle {{ Id: id }});
+    }}
+}}
+conform Gen to Iterator;
+func Convert(take error: {inputError}): E {{ Mark(3, 0); return .X({converted}); }}
+func Eat(take value: Handle): i32 {{ value.Close(); return 1; }}
+func Run(): i32 fails E {{
+    var source = Gen {{ Remaining: {remaining} }}; var adapter = source.MapError(Convert);
+    var count = 0; var more = true;
+    while more {{ let step = match await adapter.Next() {{ .Some(item) => Eat(take item), .None => 0, }};
+        if step == 0 {{ more = false; }} count = count + step;
+    }}
+    return count;
+}}
+export func Main(): i32 {{
+    {result}
+    if Count(3, 0) != {conversionCount} {{ return 5; }}
+    var id = 1; while id <= 3 {{
+        let expected = match id <= {remaining} {{ true => 1, false => 0, }};
+        if Count(0, id) != expected or Count(1, id) != expected {{ return 6; }}
+        id = id + 1;
+    }}
+    if Count(0, 0) != 0 or Count(1, 0) != 0 {{ return 7; }}
+    return 42;
+}}
+"""
+
+        TypedEdgeCounter.run $"typed-maperror-{fallible}-{empty}" "import Std.Kernel.{Iterator};" source
+
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "AdvancedConcurrency"); Trait("Category", "Native")>]
+    member _.``Scope keeps concrete error context and terminal child cleanup``(fallible: bool) =
+        let failure = if fallible then " fails Local" else ""
+
+        let outcome =
+            if fallible then
+                "fail Local { Code: 23 };"
+            else
+                "return held.Value;"
+
+        let observed = if fallible then 23 else 42
+
+        let joined =
+            if fallible then
+                ".Failed(error) => error.Code, _ => trap,"
+            else
+                ".Completed(item) => item, _ => trap,"
+
+        let source =
+            $"""struct Local {{ Code: i32; }}
+@must_drop struct Resource {{ Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{ Mark(1, 1); }} }}
+func Work(): i32{failure} {{ use held = Resource {{ Value: 42 }}; Mark(2, 1); {outcome} }}
+func Config(): RuntimeConfig {{ return RuntimeConfig.Create(1, 8, 8, 4096) catch {{ _ => trap, }}; }}
+func Serve[C](runtime: Runtime[C]): i32 fails i32 {{
+    use scope = Scope[Local].Create(ScopePolicy.CollectAll, 1);
+    let value = match scope.Spawn(|| Work()) {{
+        .Started(child) => match await child.Join() {{ {joined} }},
+        .Capacity(work) => trap,
+    }};
+    use drained = await scope.Finish(); let ignored = drained.Count();
+    if value != {observed} or Count(2, 1) != 1 or Count(1, 1) != 1 {{ return 1; }}
+    return 42;
+}}
+export func Main(in storage: Allocator): i32 {{ return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch {{ _ => 0, }}; }}
+"""
+
+        TypedEdgeCounter.run
+            $"typed-scope-{fallible}"
+            "import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost, Scope, ScopePolicy};"
+            source

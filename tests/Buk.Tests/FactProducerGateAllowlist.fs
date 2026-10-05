@@ -621,8 +621,7 @@ module internal FactProducerGateAllowlist =
               "internConcreteConformanceMethods/terminatorCall", 1, absent
               "materializeFunctionsWithWork/tryMaterialize/snapshotAliases", 1, absent
               "materializeFunctionsWithWork/tryMaterialize/value/kind", 2, leaves
-              "materializeFunctionsWithWork/tryMaterialize/terminator", 1, leaves
-              "materializeFunctionsWithWork/tryMaterialize/materialized/terminatorSuccessors", 1, successors ]
+              "materializeFunctionsWithWork/tryMaterialize/terminator", 1, leaves ]
 
     /// The other fact producers' catch-alls.
     let catchAlls: (string * string * int * string) list = factCatchAlls @ mirCatchAlls

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "buk.owner-slice-reviews.v1",
+  "slice": "BORROW-TYPED-EDGES-001",
+  "tier": "C",
+  "workflow": "Owner-authorized fix-round PR, not an S3 receipt",
+  "reviews": [
+    {
+      "reviewer": "independent GPT-6.1 Sol /root/typed_edges_semantics",
+      "surface": "semantics",
+      "verdict": "clear",
+      "unresolvedFindings": [],
+      "report": "roadmap/assessments/borrow-typed-edges-001/review-semantics.md",
+      "sha256": "9215b7c4617c3938c3d6911a69e27c15b731bb225ba5503780f0126562d7f2d9",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy"
+      ]
+    },
+    {
+      "reviewer": "independent GPT-6.1 Sol /root/typed_edges_architecture",
+      "surface": "architecture",
+      "verdict": "clear",
+      "unresolvedFindings": [],
+      "report": "roadmap/assessments/borrow-typed-edges-001/review-architecture.md",
+      "sha256": "5e6f2600d1d9612a3794f0c8e43b58de9e9843ee82610dd0a136035d24322dbe",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy"
+      ]
+    },
+    {
+      "reviewer": "independent GPT-6.1 Sol /root/typed_edges_tests",
+      "surface": "tests",
+      "verdict": "clear",
+      "unresolvedFindings": [],
+      "report": "roadmap/assessments/borrow-typed-edges-001/review-tests.md",
+      "sha256": "8ebf9c9e302583d673e48aa4e24cd11c2de71306840f8969103374ff63de7db1",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy"
+      ]
+    }
+  ],
+  "standards": [
+    {
+      "path": "development/fsharp-code-standards.md",
+      "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a"
+    },
+    {
+      "path": "development/buk-code-standards.md",
+      "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205"
+    },
+    {
+      "path": "development/greenfield-rules.md",
+      "sha256": "6599f3026ee326e7936ac809f80a6725ea1fcbd11c583e972820eb623e25129d"
+    },
+    {
+      "path": "development/review-language-policy.md",
+      "sha256": "6140b55c8c692cf5d712d269668fbf6361a14cfc45eb32c1a5ef232a75e85953"
+    }
+  ],
+  "finalTreeAttestation": "Retained outside committed tree to avoid self-reference; no production changes after review"
+}

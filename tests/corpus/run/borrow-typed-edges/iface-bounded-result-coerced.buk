@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// IE-39 consumer: a bounded (`requires T: Maker`) interface call's `func take()` result is
+// passed straight to a `scoped func take()` parameter.
+module Main;
+interface Maker { func Make(self): func take(); }
+struct M { Tag: u8; }
+conform M to Maker { func Make(self): func take() { return || { return; }; } }
+func Apply(take body: scoped func take()) { body(); }
+func Through[T](value: T): i32 requires T: Maker { Apply(value.Make()); return 42; }
+export func Main(): i32
+{
+    return Through(M { Tag: 1 });
+}

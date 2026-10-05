@@ -1217,7 +1217,7 @@ module internal BodyBinding =
                 // Both sides are compared by their completed EL1 readings (RE3), so an
                 // implied spelling and the equivalent explicit one coerce both ways.
                 | Some { Kind = CallableType required }, Some { Kind = CallableType actual } ->
-                    ClosureBinding.callableContractSatisfies
+                    CallableContract.satisfies
                         (Map.tryFind NeverType authenticatedTypes)
                         borrowClassifier
                         required
@@ -1230,19 +1230,18 @@ module internal BodyBinding =
             // is the exception: the borrow solver rejects a scoped value stored through a
             // Change parameter (SEM351).
             let callableArgumentAdmits writesBack requiredType actualType =
-                callableTypeSatisfies requiredType actualType
-                && (not writesBack
-                    || match
-                        tryDefinition (substituteInferenceType [] requiredType),
-                        tryDefinition (substituteInferenceType [] actualType)
-                       with
-                       | Some { Kind = CallableType parameter }, Some { Kind = CallableType slot } ->
-                           ClosureBinding.callableContractSatisfies
-                               (Map.tryFind NeverType authenticatedTypes)
-                               borrowClassifier
-                               slot
-                               { parameter with Scoped = slot.Scoped }
-                       | _ -> false)
+                match
+                    tryDefinition (substituteInferenceType [] requiredType),
+                    tryDefinition (substituteInferenceType [] actualType)
+                with
+                | Some { Kind = CallableType required }, Some { Kind = CallableType actual } ->
+                    CallableContract.argumentAdmits
+                        (Map.tryFind NeverType authenticatedTypes)
+                        borrowClassifier
+                        writesBack
+                        required
+                        actual
+                | _ -> false
 
             // A callable value of unknown origin whose contract has no EL1 reading cannot
             // prove it refines a stated contract: SEM357 at the coercion, with the fixing
@@ -1251,7 +1250,7 @@ module internal BodyBinding =
                 match tryDefinition expected, tryDefinition value.Type with
                 | Some { Kind = CallableType required }, Some { Kind = CallableType actual } when
                     not (List.isEmpty (CallableContract.missingReading borrowClassifier actual))
-                    && ClosureBinding.callableContractSatisfies
+                    && CallableContract.satisfies
                         (Map.tryFind NeverType authenticatedTypes)
                         borrowClassifier
                         required
@@ -1273,14 +1272,14 @@ module internal BodyBinding =
                     ->
                     let nested =
                         if compatible (mode = Change) nested.Type then
-                            { nested with Type = expected }
+                            ClosureBinding.refineValue callableTypeSatisfies expected nested
                         else
                             nested
 
                     { value with
                         Kind = BoundPass(index, mode, retires, cleanup, nested)
                         Type = expected }
-                | _ when compatible false value.Type -> { value with Type = expected }
+                | _ when compatible false value.Type -> ClosureBinding.refineValue callableTypeSatisfies expected value
                 | _ ->
                     match missingReadingCoercion expected value with
                     | Some problem ->
@@ -3849,8 +3848,7 @@ module internal BodyBinding =
                                                 expectedArgumentType
                                                 value.Type
                                         then
-                                            { value with
-                                                Type = expectedArgumentType }
+                                            ClosureBinding.refineValue callableTypeSatisfies expectedArgumentType value
                                         else
                                             value
 
@@ -7247,7 +7245,7 @@ module internal BodyBinding =
                                 ConcurrencyBinding.structuredCallback bodyTree range receiverType tryDefinition target
                                 |> Result.map (fun (requirements, expectedWork) ->
                                     Some(target, expectedWork), requirements)
-                            | Ok _ -> Ok(None, ConcurrencyBinding.scopedCallback bodyState.AmbientFailureType)
+                            | Ok _ -> Ok(None, ConcurrencyBinding.runtimeCallback bodyApplications receiverType)
                             | Error problem -> Error problem
 
                         bindWithoutExpected bindExpression receiverSyntax
@@ -8395,7 +8393,7 @@ module internal BodyBinding =
                             ->
                             bindRepeatedCallback
                                 range
-                                (ConcurrencyBinding.scopedCallback bodyState.AmbientFailureType)
+                                (ConcurrencyBinding.runtimeCallback bodyApplications receiver.Type)
                                 arguments
                             |> Result.bind (fun work ->
                                 let resultType, failureType =
@@ -9036,7 +9034,7 @@ module internal BodyBinding =
                         // arms supplied themselves makes a differing arm a conflict here.
                         let armAnchored = bodyState.ExpectedType.IsNone
 
-                        let terminalRoot = PatternBinding.terminalRoot
+                        let terminalRoot = PatternBinding.terminalRoot isNeverType
 
                         for index, arm in bindingOrder do
                             let firstProblem = bodyState.Errors.Count
@@ -9334,14 +9332,17 @@ module internal BodyBinding =
                             let resultArms =
                                 boundArms
                                 |> Seq.map (fun arm ->
-                                    if terminalRoot arm.Value then
+                                    if terminalRoot arm.Value && not (isNeverType arm.Value.Type) then
                                         { arm with
                                             Value = { arm.Value with Type = resultType } }
                                     else
                                         arm)
                                 |> Seq.toList
 
-                            if resultArms |> List.exists (fun arm -> arm.Value.Type <> resultType) then
+                            if
+                                resultArms
+                                |> List.exists (fun arm -> arm.Value.Type <> resultType && not (terminalRoot arm.Value))
+                            then
                                 Error(diagnostic "SEM064" bodyTree range "match arms must have the same result type")
                             else
                                 // A failed arm pattern might have covered the rest; its own
@@ -9627,8 +9628,7 @@ module internal BodyBinding =
                                 value.Type <> expectedTransferType
                                 && callableTypeSatisfies expectedTransferType value.Type
                             then
-                                { value with
-                                    Type = expectedTransferType }
+                                ClosureBinding.refineValue callableTypeSatisfies expectedTransferType value
                             else
                                 value
 

@@ -1,0 +1,9 @@
+// expect-verdict: accept 42
+module Main;
+import Lib.{Cell, Select};
+export func Main(): i32 {
+    let value = Cell[u8] { Tag: 1 };
+    let left = Select(value, true); let right = Select(value, false);
+    if left != 11 or right != 31 { return 1; }
+    return left + right;
+}

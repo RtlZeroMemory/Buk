@@ -1,0 +1,702 @@
+{
+  "schemaVersion": "buk.owner-slice-evidence.v1",
+  "slice": "BORROW-TYPED-EDGES-001",
+  "workflow": "Owner-authorized bounded fix-round PR; no S3 receipt claimed",
+  "baseCommit": "14654d0b5e67caa56f877444ff30302c48983989",
+  "baseCompiler": "673f4aa88a560ec458defd812fc3f74dda81af2df4d971d2e297a768bfd78e10",
+  "candidateCompiler": "7f57106bf2d66de505750e43f8d08f97511d3942364746fe039b5afaf037e507",
+  "candidateSnapshotSourceChanges": true,
+  "snapshotCases": 3087,
+  "identicalRecords": 3073,
+  "changedRecords": [
+    {
+      "id": "tests/borrow-matrix/g1c2/catch-result-coerced.buk",
+      "before": {
+        "id": "tests/borrow-matrix/g1c2/catch-result-coerced.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 5: internal: MIR013 invalid local instruction",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/g1c2/catch-result-coerced.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/g1c2/iface-bounded-result-coerced.buk",
+      "before": {
+        "id": "tests/borrow-matrix/g1c2/iface-bounded-result-coerced.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR024 invalid interface call signature\"",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/g1c2/iface-bounded-result-coerced.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/g1c2/match-arm-call-coerced.buk",
+      "before": {
+        "id": "tests/borrow-matrix/g1c2/match-arm-call-coerced.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR017 invalid match arm\"",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/g1c2/match-arm-call-coerced.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/g1c2/match-arm-local-coerced.buk",
+      "before": {
+        "id": "tests/borrow-matrix/g1c2/match-arm-local-coerced.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR017 invalid match arm\"",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/g1c2/match-arm-local-coerced.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/g1c2/runtime-scope-struct-failure.buk",
+      "before": {
+        "id": "tests/borrow-matrix/g1c2/runtime-scope-struct-failure.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR058 invalid Scope.Spawn\"",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/g1c2/runtime-scope-struct-failure.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/g3c/maperror-handles.buk",
+      "before": {
+        "id": "tests/borrow-matrix/g3c/maperror-handles.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 5: internal: MIR034 invalid invoke success edge value from bb7 to bb9 type #173 (E2/MirEnum); expected Some((TypeId 173, TypeId 1, BlockId 9, BlockId 9)) (E2/MirEnum)",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/g3c/maperror-handles.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/typed-edges/borrowed-never.buk",
+      "before": {
+        "id": "tests/borrow-matrix/typed-edges/borrowed-never.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM064",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 13
+            },
+            "message": "match arms must have the same result type",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/typed-edges/borrowed-never.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/typed-edges/catch-branches.buk",
+      "before": {
+        "id": "tests/borrow-matrix/typed-edges/catch-branches.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 5: internal: MIR013 invalid local instruction",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/typed-edges/catch-branches.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/typed-edges/never-first.buk",
+      "before": {
+        "id": "tests/borrow-matrix/typed-edges/never-first.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM064",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 5,
+              "column": 34
+            },
+            "message": "match arms must have the same result type",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/typed-edges/never-first.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/typed-edges/never-last.buk",
+      "before": {
+        "id": "tests/borrow-matrix/typed-edges/never-last.buk",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM064",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 5,
+              "column": 34
+            },
+            "message": "match arms must have the same result type",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/typed-edges/never-last.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/typed-edges/published-missing-bound",
+      "before": {
+        "id": "tests/borrow-matrix/typed-edges/published-missing-bound",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: HIR017 invalid match arm",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/typed-edges/published-missing-bound",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM095",
+            "position": {
+              "path": "app/src/main.buk",
+              "line": 4,
+              "column": 34
+            },
+            "message": "type argument does not satisfy interface constraint 'Maker'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/typed-edges/published-selection",
+      "before": {
+        "id": "tests/borrow-matrix/typed-edges/published-selection",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: HIR017 invalid match arm",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/typed-edges/published-selection",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/typed-edges/select-local.buk",
+      "before": {
+        "id": "tests/borrow-matrix/typed-edges/select-local.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR017 invalid match arm\"",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/typed-edges/select-local.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/typed-edges/select-produced.buk",
+      "before": {
+        "id": "tests/borrow-matrix/typed-edges/select-produced.buk",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR017 invalid match arm\"",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/typed-edges/select-produced.buk",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      }
+    }
+  ],
+  "counterComparison": [
+    {
+      "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-callable-bounded",
+      "before": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-callable-bounded",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR024 invalid interface call signature\"",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-callable-bounded",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "candidateSnapshot": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-callable-bounded/snapshot.json"
+    },
+    {
+      "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-callable-catch",
+      "before": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-callable-catch",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 5: internal: MIR013 invalid local instruction",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-callable-catch",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "candidateSnapshot": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-callable-catch/snapshot.json"
+    },
+    {
+      "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-callable-local",
+      "before": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-callable-local",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR017 invalid match arm\"",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-callable-local",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "candidateSnapshot": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-callable-local/snapshot.json"
+    },
+    {
+      "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-callable-produced",
+      "before": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-callable-produced",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR017 invalid match arm\"",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-callable-produced",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "candidateSnapshot": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-callable-produced/snapshot.json"
+    },
+    {
+      "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-maperror-False-False",
+      "before": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-maperror-False-False",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 5: internal: MIR034 invalid invoke success edge value from bb7 to bb9 type #314 (E/MirUnion); expected Some((TypeId 314, TypeId 1, BlockId 9, BlockId 9)) (E/MirUnion)",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-maperror-False-False",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "candidateSnapshot": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-maperror-False-False/snapshot.json"
+    },
+    {
+      "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-maperror-False-True",
+      "before": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-maperror-False-True",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 5: internal: MIR034 invalid invoke success edge value from bb7 to bb9 type #314 (E/MirUnion); expected Some((TypeId 314, TypeId 1, BlockId 9, BlockId 9)) (E/MirUnion)",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-maperror-False-True",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "candidateSnapshot": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-maperror-False-True/snapshot.json"
+    },
+    {
+      "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-maperror-True-False",
+      "before": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-maperror-True-False",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-maperror-True-False",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "candidateSnapshot": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-maperror-True-False/snapshot.json"
+    },
+    {
+      "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-scope-False",
+      "before": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-scope-False",
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR058 invalid Scope.Spawn\"",
+        "diagnostics": [],
+        "explain": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-scope-False",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "candidateSnapshot": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-scope-False/snapshot.json"
+    },
+    {
+      "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-scope-True",
+      "before": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-scope-True",
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM137",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 38
+            },
+            "message": "failure type requires one selected direct consuming From conversion",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SEM231",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 19,
+              "column": 97
+            },
+            "message": "call to 'Serve' is Direct and cannot suspend",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-typed-edges-001/counter-inputs/typed-scope-True",
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null
+      },
+      "candidateSnapshot": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-scope-True/snapshot.json"
+    }
+  ],
+  "matrixCounts": {
+    "ok": 2806,
+    "wrong-code": 0,
+    "false-rejection": 0,
+    "wrong-diagnostic": 0,
+    "internal-error": 0,
+    "twin-mismatch": 0,
+    "unsupported": 54,
+    "no-verdict": 0,
+    "tool-error": 0,
+    "known-failure": 43,
+    "stale-known-failure": 0
+  },
+  "originalFinalBatch": {
+    "executed": 5900,
+    "passed": 5899,
+    "failed": 1,
+    "skipped": 0,
+    "receipt": null,
+    "rawReport": ".buk/test-results/3ff118ef720343238dcc493113d5a03a/k3nig_NULLPTRXDE_2026-10-05_20_42_15_net10.0.trx",
+    "failure": "Obsolete SEM064 expectation on semantic Never match; SEM130 catch rejection unchanged"
+  },
+  "focusedExpectationReplacement": {
+    "executed": 1,
+    "passed": 1,
+    "skipped": 0,
+    "receipt": ".buk/reviews/borrow-typed-edges-001/final-expectation-replacement.json"
+  },
+  "artifacts": [
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/base-snapshot/snapshot.json",
+      "sha256": "6f48ed2958c02003d0bb04c76857546b0d21efd3117fb0b8ad6ccb19747a3510"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/base-supplement-final/snapshot.json",
+      "sha256": "8d33ce175b8c1f7756c5bf45935e53f6660c379306ec23143c3c44ae199bdacb"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/baseline-combined/snapshot.json",
+      "sha256": "441148db6550a76d2361425b53dd9d8859edd0055daca53516f888abeb2facf4"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/candidate-snapshot/snapshot.json",
+      "sha256": "7b2773e7d118d7cfe38804f877bbc2f6e75098e4ebe0a159842503b72cde079a"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/changed-records.json",
+      "sha256": "bb91caba5944c118e1289bb2d2de8eca89d115e812645fdb57698811b09fa3ac"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/counter-comparison.json",
+      "sha256": "bdb42f0d83ae9a303d07ba85d512df09e993febadbcabbe26a016be2130d9470"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/final-store/results.json",
+      "sha256": "5462d6a8177a2841a8e01471a18240bdbac1243d428e88e3eb3a9cdda17b9a01"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/final-store/report.md",
+      "sha256": "37646fa97f8aafca33c046c1f5903aaa5e4f24748a72d31e55ef3e575cd16c7f"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/base-malformed-effects.json",
+      "sha256": "704a159a8d4f0752a58bd20230bf3783cb9555a6d353bb3c125c6e4fbf0778b8"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/base-effect-probe.fs.txt",
+      "sha256": "ef0d42f1163373af11df2463029575799e97f59dfd2c660329e0e1fac007be30"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/focused-candidate-tests.json",
+      "sha256": "af95a116e65e97eb6a9ca2b7e8218835c54e8a5de98c5755efd25d43f330c60f"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/review-candidate-tests.json",
+      "sha256": "6310dff864ad1ac46adab6869c5f80e8b68a3af584fdabbb5f35d21bf9df4903"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/scope-oracle-recheck.json",
+      "sha256": "0637f4a87b670a8962583ff2014121569cec6f1599b494f831b586bcbba552cc"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/final-tests.log",
+      "sha256": "b95afb8c402718864e1f93b2dfaa0f0ac5ca23e38cb6fe2aeb764465a99aec28"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/final-expectation-replacement.json",
+      "sha256": "fc54cf1ca9706cfdc3175ddf74e92de9d5794328820b0ef09df951b5299fe94c"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/final-truth.log",
+      "sha256": "058fa1868ba0227dc1c68791a94e61e5d4fe91e73af9591ca41e4033f5b93075"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/final-format.log",
+      "sha256": "3ad2519c9fc0b6362dcb6ae1603a8f044f8e582f7cefddc6ed80d534197d460f"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/final-architecture.json",
+      "sha256": "a562a88e922485f55e70840b404211f0f7e730fd846754b2dafc957de239ee03"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/final-architecture-supported.log",
+      "sha256": "f0fa83c6ee4c93947bd85eb9201e6cc4b891eac0171a222b9d4b3f1213be4a1a"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/final-locks.log",
+      "sha256": "9cab3a149b83308a9d0d341be8369ad40ba83bc52e24433add57187520fbe5d0"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/final-scalars.log",
+      "sha256": "32517e39edddd6354c1b095e7e2886a7f8b172d5d33d8b82977bc6b10f0a72fb"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/final-diff.json",
+      "sha256": "7b45c44a5017594495303fb412f8ecd5f61e168830a9a46dc14748827e086361"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-callable-bounded/snapshot.json",
+      "sha256": "c5d3eda395e0536cdcd01dc8098079551bfa1f8faf01ee0b83ec5d2f6fa1afb0"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-callable-catch/snapshot.json",
+      "sha256": "e8b6eb749801d63b33693aa598484a818b63a16a1f0343ed6ab397fe6cc89bd6"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-callable-local/snapshot.json",
+      "sha256": "265a5b70f6a2f0764ec7e9b6370ff39fb767525157dbe7dcbe52ef6f26898056"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-callable-produced/snapshot.json",
+      "sha256": "30569e644200112e8830e133400ddd376b178cf9f3f8e5ae47520bcbf91556fb"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-maperror-False-False/snapshot.json",
+      "sha256": "1e9c01a74357083f87c060363929925e16b56d9440260526a2cb69a31f23fd2a"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-maperror-False-True/snapshot.json",
+      "sha256": "6fe7465929599316296e903967603bc4c23b318607a149198533cdf6110bbfd8"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-maperror-True-False/snapshot.json",
+      "sha256": "1352ce8ffba48bd58f0ece40fd525f1586c13e33f1a3303af4989262dcfa4cad"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-scope-False/snapshot.json",
+      "sha256": "233cf80683b20e43e308ad0dca7823cfd89e54edf92c11d725fd5481f4b4be02"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/candidate-counter-final-typed-scope-True/snapshot.json",
+      "sha256": "95bfdd9ca2efa274b6b8eb3ce5b4064fdcae968210c3fd446a4777b116e14b1c"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/base-counter-supplement/snapshot.json",
+      "sha256": "461b51ac4275aaa470ccabc7c95642ad7e1d167f5e0fa4affe39edf7d7d5eda7"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/base-scope-completed-final/snapshot.json",
+      "sha256": "d6fa375e7885c905e7ff4cf0845344b086b27408d9a8ac3ce189081b8299bec1"
+    },
+    {
+      "path": ".buk/reviews/borrow-typed-edges-001/base-scope-failed-final/snapshot.json",
+      "sha256": "69e41ff08cbca77232ac784063cd8a0879e43e752e3eaf0aff38007794bf3a60"
+    },
+    {
+      "path": ".buk/test-results/3ff118ef720343238dcc493113d5a03a/k3nig_NULLPTRXDE_2026-10-05_20_42_15_net10.0.trx",
+      "sha256": "792179b957f7e6c32ebba59401a421cdf3469869fdee22ff6bc9613248136918"
+    }
+  ]
+}

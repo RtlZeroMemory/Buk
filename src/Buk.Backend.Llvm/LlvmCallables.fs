@@ -61,7 +61,19 @@ module internal LlvmCallables =
     // contract (MIR verifies the contracts satisfy each other; both share one layout)
     // is rebuilt as that type element by element (no stack temporary, so a coercion in a
     // loop allocates nothing).
-    let coercedCallable (functionState: FunctionState) (resultType: LLVMTypeRef) (produced: LLVMValueRef) =
+    let coercedCallable
+        (mirTypes: Map<TypeId, MirTypeDefinition>)
+        actualType
+        expectedType
+        (functionState: FunctionState)
+        (resultType: LLVMTypeRef)
+        (produced: LLVMValueRef)
+        =
+        if actualType <> expectedType then
+            match mirTypes[actualType].Kind, mirTypes[expectedType].Kind with
+            | MirCallable _, MirCallable _ -> ()
+            | _ -> invalidOp "LLVM callable refinement requires admitted callable types"
+
         if
             produced.TypeOf = resultType
             || produced.TypeOf.Kind <> LLVMTypeKind.LLVMStructTypeKind
@@ -832,7 +844,7 @@ module internal LlvmCallables =
                 )
 
             builder.BuildExtractValue(outcome, 1u, "callable_success")
-            |> coercedCallable functionState (llvmType value.Type)
+            |> coercedCallable mirTypes contract.ResultType value.Type functionState (llvmType value.Type)
         | MirCall(target, arguments) ->
             let functionValue, functionType = functions[target]
             let passing = unit.Abi.ParameterPassing[target]
@@ -880,7 +892,7 @@ module internal LlvmCallables =
                 | _ -> invalidOp "ABI014 invalid foreign return plan"
             | _ ->
                 builder.BuildCall2(functionType, functionValue, ordered |> List.toArray, "call")
-                |> coercedCallable functionState (llvmType value.Type)
+                |> coercedCallable mirTypes exits[target].SuccessType value.Type functionState (llvmType value.Type)
         | MirInterfaceCall(subject, interfaceId, target, arguments, _) when erasedInterfaces.ContainsKey subject ->
             let interface' = interfaces[interfaceId]
 

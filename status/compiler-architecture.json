@@ -702,7 +702,7 @@
         "syntax",
         "project"
       ],
-      "stateLifetime": "SemanticContext owns IDs for one compilation; Query owns request cache/accounting. Successful query products retain own charge runs and fingerprinted child demands; each request replays current products once, and explicit physical receipts observe their own exact work traces. SemanticTypeGraph owns concrete containment state: one eagerly built reverse graph, per-needle closures and a cumulative work counter per existing caller lifetime. HIR retains one such state per substitution-map cache key; other graph walks keep invocation-local traversal state and supplied work callbacks.",
+      "stateLifetime": "SemanticContext owns IDs for one compilation; Query owns request cache/accounting. CallableContract owns completed contract refinement and bidirectional Change-slot admission shared by binder, HIR and MIR; phase catalogs supply their existing authenticated Never and borrow-classifier context. Successful query products retain own charge runs and fingerprinted child demands; each request replays current products once, and explicit physical receipts observe their own exact work traces. SemanticTypeGraph owns concrete containment state: one eagerly built reverse graph, per-needle closures and a cumulative work counter per existing caller lifetime. HIR retains one such state per substitution-map cache key; other graph walks keep invocation-local traversal state and supplied work callbacks.",
       "constructs": []
     },
     {

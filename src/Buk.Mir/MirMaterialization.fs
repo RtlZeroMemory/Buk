@@ -3165,53 +3165,30 @@ module internal MirMaterialization =
                                             terminator item) }) }
 
                     let materialized =
-                        let terminatorSuccessors terminator =
-                            match terminator with
-                            | Some(MirInvoke(_, _, success, failure))
-                            | Some(MirInterfaceInvoke(_, _, _, _, success, failure, _))
-                            | Some(MirBoxCreate(_, _, _, success, failure, _))
-                            | Some(MirSystemBoxAllocate(_, _, _, success, failure, _))
-                            | Some(MirListReserve(_, _, success, failure))
-                            | Some(MirSystemListReserve(_, _, success, failure))
-                            | Some(MirSmallListAdd(_, _, success, failure))
-                            | Some(MirSmallListSet(_, _, _, success, failure))
-                            | Some(MirTryResult(_, _, success, _, failure))
-                            | Some(MirBranch(_, success, failure)) -> [ success; failure ]
-                            | Some(MirCheckedBinary(_, _, _, _, success, panic))
-                            | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, panic, _, _))
-                            | Some(MirCheckedRefCount(_, _, _, success, panic))
-                            | Some(MirInvokePanic(_, _, success, panic))
-                            | Some(MirInterfaceInvokePanic(_, _, _, _, success, panic, _)) -> [ success; panic ]
-                            | Some(MirInvokeNoPanic(_, _, success))
-                            | Some(MirInterfaceInvokeNoPanic(_, _, _, _, success, _)) -> [ success ]
-                            | Some(MirInvokeFailurePanic(_, _, success, failure, panic))
-                            | Some(MirInterfaceInvokeFailurePanic(_, _, _, _, success, failure, panic, _)) ->
-                                [ success; failure; panic ]
-                            | Some(MirCallableInvoke(_, _, success, failure, panic)) ->
-                                [ yield success; yield! Option.toList failure; yield! Option.toList panic ]
-                            | Some(MirGoto target) -> [ target ]
-                            | _ -> []
+                        if orphanedFailureBlocks.Count = 0 then
+                            materialized
+                        else
+                            // Removing an impossible Never failure edge can orphan a
+                            // whole conversion chain, not just its first block. Keep
+                            // only entry-reachable blocks after normalization so every
+                            // retained invoke payload has a live producing edge.
+                            let byId =
+                                materialized.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
 
-                        let liveSuccessors =
-                            materialized.Blocks
-                            |> List.collect (fun block -> terminatorSuccessors block.Terminator)
-                            |> Set.ofList
+                            let reached = HashSet<BlockId>()
+                            let pending = Queue<BlockId>()
+                            pending.Enqueue materialized.Blocks.Head.Id
 
-                        let orphaned =
-                            orphanedFailureBlocks
-                            |> Seq.filter (fun block -> not (liveSuccessors.Contains block))
-                            |> Set.ofSeq
+                            while pending.Count > 0 do
+                                checkWork ()
+                                let block = pending.Dequeue()
 
-                        { materialized with
-                            Blocks =
-                                materialized.Blocks
-                                |> List.map (fun block ->
-                                    if orphaned.Contains block.Id then
-                                        { block with
-                                            Instructions = []
-                                            Terminator = Some MirUnreachable }
-                                    else
-                                        block) }
+                                if reached.Add block then
+                                    MirTerminator.blockSuccessors byId[block].Terminator
+                                    |> List.iter pending.Enqueue
+
+                            { materialized with
+                                Blocks = materialized.Blocks |> List.filter (fun block -> reached.Contains block.Id) }
 
                     // Its contract is its application's (P3c, MirSummaryScheduler); the
                     // export check verifies the materialized body refines it.

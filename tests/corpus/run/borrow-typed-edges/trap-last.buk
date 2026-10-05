@@ -1,0 +1,4 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+export func Main(): i32 { return match true { true => 42, false => trap, }; }
