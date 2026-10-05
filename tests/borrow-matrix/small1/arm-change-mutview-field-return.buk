@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error MIR032 base parity: a write-token field returned or let-bound through match arms of a Change holder still reaches MIR as a transfer (IE-06, fix round G4)
 // Item 2 (BORROW-FIX-SMALL1, review-b F1 w1): rr24 (a returned MutView field reborrowed from a Change holder) selected through match arms.
 module Main;
 struct Cell { Value: i32; }

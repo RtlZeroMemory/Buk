@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// corpus: run
+// expect-exit: 42
+// Each selected span is mutated; the other stays at 7, then a second loan writes.
+module Main;
+struct Pair { Left: MutableSpan[i32]; Right: MutableSpan[i32]; }
+struct Outer { Pair: Pair; }
+func W(s: MutableSpan[i32], value: i32) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(value); } }
+func Head(s: MutableSpan[i32]): i32 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Run(flag: bool): i32 {
+    var a: [i32; 1] = [7; 1];
+    var b: [i32; 1] = [7; 1];
+    var h = Outer { Pair: Pair { Left: a.AsMutableSpan(), Right: b.AsMutableSpan() } };
+    let s = match flag { true => h.Pair.Left, false => h.Pair.Right, };
+    W(s, 42);
+    let actual = Head(s);
+    let other = match flag { true => Head(h.Pair.Right), false => Head(h.Pair.Left), };
+    W(h.Pair.Left, 11);
+    if actual != 42 or other != 7 or Head(h.Pair.Left) != 11 { return 1; }
+    return actual;
+}
+export func Main(): i32 { return Run(true) + Run(false) - 42; }

@@ -1575,25 +1575,15 @@ module internal BodyBinding =
                 | Some(MutViewType _) -> true
                 | _ -> not (isCopy typeId)
 
-            let rec borrowedBound (expression: BoundExpression) =
-                match expression.Kind with
-                | BoundLocal local ->
-                    bodyState.BodyParameters
-                    |> List.exists (fun parameter ->
-                        parameter.LocalId = local
-                        && parameter.Mode <> Take
-                        && isBorrowedType parameter.Type)
-                    || (bodyState.Locals.Values
-                        |> Seq.exists (fun binding ->
-                            binding.Id = local && binding.Borrowed && isBorrowedType binding.Type))
-                | BoundField(receiver, _)
-                | BoundBinary(receiver, BoundFixedArrayIndex, _)
-                | BoundUnary(BoundViewRead, receiver) -> borrowedBound receiver
-                | BoundTransfer(false, _, nested)
-                | BoundPass(_, _, false, _, nested)
-                | BoundOpaquePack(_, nested)
-                | BoundErasedPack(_, _, nested) -> borrowedBound nested
-                | _ -> false
+            let borrowedJoinResults = HashSet<LocalId>()
+
+            let borrowedBound =
+                PatternBinding.borrowedValue
+                    bodyState
+                    isBorrowedType
+                    isWriteToken
+                    tryDefinition
+                    borrowedJoinResults.Contains
 
             // The owned local a `let`/`var` initializer names whole (`let s = h`): lowering
             // moves it into the new local (transferOwnedLocal), so the binding retires here
@@ -8934,6 +8924,7 @@ module internal BodyBinding =
                         let initialUses = bodyState.ArmedUses
                         let armStates = ResizeArray<Map<string, bool>>()
                         let armUses = ResizeArray<Map<LocalId, CleanupId>>()
+                        let armBorrowing = Dictionary<int, bool>()
 
                         // Through an exclusive field loan the arm scope types each binding as
                         // the MutView it is stored as; a binding is named as its payload
@@ -9045,12 +9036,7 @@ module internal BodyBinding =
                         // arms supplied themselves makes a differing arm a conflict here.
                         let armAnchored = bodyState.ExpectedType.IsNone
 
-                        let terminalRoot (expression: BoundExpression) =
-                            match expression.Kind with
-                            | BoundFail _
-                            | BoundPanic
-                            | BoundTrap -> true
-                            | _ -> false
+                        let terminalRoot = PatternBinding.terminalRoot
 
                         for index, arm in bindingOrder do
                             let firstProblem = bodyState.Errors.Count
@@ -9237,6 +9223,7 @@ module internal BodyBinding =
 
                                         armStates.Add(availability outer)
                                         armUses.Add bodyState.ArmedUses
+                                        armBorrowing[index] <- not (isCopy value.Type) && borrowedBound value
 
                                     boundArms.Add(
                                         index,
@@ -9512,15 +9499,17 @@ module internal BodyBinding =
                                             | _ -> Ok subject
 
                                     boundSubject
-                                    |> Result.map (fun subject ->
-                                        let subjectLocal, next = SemanticContext.addLocal bodyState.Context
-                                        bodyState.Context <- next
-                                        let resultLocal, next = SemanticContext.addLocal bodyState.Context
-                                        bodyState.Context <- next
-
-                                        { Kind = BoundMatch(subject, subjectLocal, resultArms, resultLocal)
-                                          Type = resultType
-                                          Origin = range })
+                                    |> Result.bind (
+                                        PatternBinding.publishMatchResult
+                                            bodyState
+                                            bodyTree
+                                            range
+                                            armBorrowing
+                                            unreachableArms
+                                            borrowedJoinResults
+                                            resultType
+                                            resultArms
+                                    )
                 | InvalidExpression _ -> Error(diagnostic "SEM020" bodyTree range "invalid expression")
 
             and bindTransfer expectedTransferType syntax : Result<BoundExpression, Diagnostic> =
@@ -10660,7 +10649,7 @@ module internal BodyBinding =
                                 )
 
                                 None
-                            | Some local when not local.Mutable && not (writesThroughMutView target) ->
+                            | Some local when not local.Mutable && not (tokenRootedWrite target) ->
                                 bodyState.Errors.Add(
                                     diagnostic "SEM202" bodyTree range "field assignment requires a mutable root"
                                 )

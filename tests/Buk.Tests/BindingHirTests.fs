@@ -19,6 +19,64 @@ open Xunit
 type BindingHirTests() =
 
     [<Theory;
+      InlineData("if holder.Value is .Some(token) { let alias = token; Write(alias); }", "take");
+      InlineData("let alias = match flag { true => holder.Token, false => holder.Token, }; Write(alias);", "change");
+      Trait("Category", "Semantics")>]
+    member _.``held token aliases are admitted independently by HIR and MIR``(actions: string, mode: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            $"module Main; union Maybe {{ Some(MutableSpan[i32]), None }} struct Holder {{ Value: Maybe; Token: MutableSpan[i32]; }} func Write(span: MutableSpan[i32]) {{ return; }} func Use({mode} holder: Holder, flag: bool) {{ {actions} }} export func Main(): i32 {{ return 42; }}"
+
+        let hir =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+
+        hir |> Pipeline.lower builtins |> Pipeline.instantiate |> Helpers.get |> ignore
+
+        let mutable injected = false
+
+        let rec forge statements =
+            statements
+            |> List.collect (function
+                | HirLocalDeclaration(local, _, value, origin) when not injected ->
+                    injected <- true
+                    let operand = { value with Kind = HirLocal local }
+
+                    [ HirLocalDeclaration(local, true, value, origin)
+                      HirAssignment(
+                          local,
+                          { operand with
+                              Kind = HirTransfer(true, None, operand) },
+                          origin
+                      ) ]
+                | HirIf(condition, yes, no, origin) -> [ HirIf(condition, forge yes, forge no, origin) ]
+                | statement -> [ statement ])
+
+        let raw = Hir.value hir
+
+        let forged =
+            { raw with
+                Bodies =
+                    raw.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements = forge body.Statements }) }
+
+        Assert.True injected
+
+        match Hir.verify builtins forged with
+        | Ok _ -> failwith "admitted a retiring transfer of a borrowed token alias"
+        | Error problem -> Assert.Contains("HIR027", problem)
+
+    [<Theory;
       InlineData("Keep(take token)");
       InlineData("let alias = token; Keep(take alias)");
       Trait("Category", "Semantics")>]

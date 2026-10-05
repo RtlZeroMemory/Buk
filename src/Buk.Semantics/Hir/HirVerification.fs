@@ -292,6 +292,8 @@ module HirVerification =
                     builtins
                     fixedArrays
                     typeDefinitions
+                    applications
+                    (HirTypes.isNeverWithFacts (program, typeDefinitions))
               Builtins = builtins
               CallExecutions = callExecutions
               CallRuntimeHostEntries = callRuntimeHostEntries

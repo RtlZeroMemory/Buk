@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: reject SEM202
-// known-failure: internal-error HIR004 malformed statement: the write crosses a token field of an immutable root, so the capture is Change on a let local (base too; reviewer (b) F1, backlog)
 // DEFER-ALIAS (review): a defer writes through a MutView held in a field of an immutable let local (shared downgrade, BA9(5)).
 module Main;
 @move_only struct Token { Value: i32; }

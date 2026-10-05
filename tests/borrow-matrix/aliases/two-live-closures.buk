@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+module Main;
+struct Holder { S: MutableSpan[i32]; }
+func W(s: MutableSpan[i32]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(42); } }
+export func Main(): i32 {
+    var a: [i32; 1] = [0; 1];
+    var h = Holder { S: a.AsMutableSpan() };
+    let s = match true { true => h.S, false => h.S, };
+    let first: func() = || W(s);
+    let second: func() = || W(s);
+    first();
+    second();
+    return a[0];
+}

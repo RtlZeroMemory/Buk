@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// corpus: fail
+// expect-error: SEM207 @ 10:13
+module Main;
+struct Holder { S: MutableSpan[i32]; }
+export func Main(): i32 {
+    var a: [i32; 1] = [0; 1];
+    var b: [i32; 1] = [0; 1];
+    var h = Holder { S: a.AsMutableSpan() };
+    let s = match true { true => h.S, false => b.AsMutableSpan(), };
+    return 42;
+}

@@ -206,7 +206,15 @@ module internal MirLowering =
             || not (requiresCleanup fieldType)
 
         let borrowedPatternLocals =
-            HirBorrowedFacts.borrowedPatternLocals unresolvedTypes copyBound builtins fixedArrays typeDefinitions body
+            HirBorrowedFacts.borrowedPatternLocals
+                unresolvedTypes
+                copyBound
+                builtins
+                fixedArrays
+                typeDefinitions
+                typeApplications
+                isNeverType
+                body
 
         let directPassing target =
             Map.tryFind target functionPassing |> Option.defaultValue []
@@ -615,10 +623,12 @@ module internal MirLowering =
         let transferOwnedLocal (value: MirValue) =
             match value.Kind with
             | MirTransfer(false, None, produced) when MirValue.isProducedInPlace produced -> produced
-            | MirLoadLocal _ when not (isCopy value.Type) ->
+            | MirLoadLocal local when not (isCopy value.Type) && not (borrowedPatternLocals.Contains local) ->
                 { Kind = MirTransfer(true, None, value)
                   Type = value.Type }
-            | MirTransfer(false, origin, ({ Kind = MirLoadLocal _ } as local)) when not (isCopy value.Type) ->
+            | MirTransfer(false, origin, ({ Kind = MirLoadLocal source } as local)) when
+                not (isCopy value.Type) && not (borrowedPatternLocals.Contains source)
+                ->
                 { value with
                     Kind = MirTransfer(true, origin, local) }
             | _ -> value
@@ -3439,21 +3449,8 @@ module internal MirLowering =
                             // local that is borrowed only through a later assignment
                             // (`var w = <owned token>; w = h.Slot`) still moves an owned
                             // initializer local in: only a borrowed source stays in place.
-                            let borrowedSource =
-                                match value.Kind with
-                                | MirLoadLocal source
-                                | MirTransfer(false, _, { Kind = MirLoadLocal source }) ->
-                                    borrowedPatternLocals.Contains source
-                                | _ -> true
-
-                            let stored =
-                                if borrowedPatternLocals.Contains local && borrowedSource then
-                                    value
-                                else
-                                    transferOwnedLocal value
-
                             addSourceInstruction origin block (MirDeclareLocal(local, mutable', value.Type))
-                            addSourceInstruction origin block (MirStoreLocal(local, stored))
+                            addSourceInstruction origin block (MirStoreLocal(local, transferOwnedLocal value))
                             endStatement origin (Some block)
                             declareInScope local
 

@@ -1,0 +1,536 @@
+[
+  {
+    "disposition": "supported loan forwarding; executed 42",
+    "before": {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vt02b-match-select-look-field-token.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vt02b-match-select-look-field-token.buk",
+    "after": {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vt02b-match-select-look-field-token.buk",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "supported loan forwarding; executed 42",
+    "before": {
+      "id": "tests/borrow-matrix/aliases/match-alias-defer.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/aliases/match-alias-defer.buk",
+    "after": {
+      "id": "tests/borrow-matrix/aliases/match-alias-defer.buk",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "borrowed ownership or mixed join rejected at source owner",
+    "before": {
+      "id": "tests/borrow-matrix/aliases/mixed-result.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/aliases/mixed-result.buk",
+    "after": {
+      "id": "tests/borrow-matrix/aliases/mixed-result.buk",
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM207",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 9,
+            "column": 13
+          },
+          "message": "match result cannot mix borrowed and owned values",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "supported loan forwarding; executed 42",
+    "before": {
+      "id": "tests/borrow-matrix/aliases/nested-both-arms-last-use.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/aliases/nested-both-arms-last-use.buk",
+    "after": {
+      "id": "tests/borrow-matrix/aliases/nested-both-arms-last-use.buk",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "supported loan forwarding; executed 42",
+    "before": {
+      "id": "tests/borrow-matrix/aliases/never-arm-result.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/aliases/never-arm-result.buk",
+    "after": {
+      "id": "tests/borrow-matrix/aliases/never-arm-result.buk",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "supported loan forwarding; executed 42",
+    "before": {
+      "id": "tests/borrow-matrix/aliases/published-generic",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/aliases/published-generic",
+    "after": {
+      "id": "tests/borrow-matrix/aliases/published-generic",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "borrowed ownership or mixed join rejected at source owner",
+    "before": {
+      "id": "tests/borrow-matrix/aliases/store-join-alias.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/aliases/store-join-alias.buk",
+    "after": {
+      "id": "tests/borrow-matrix/aliases/store-join-alias.buk",
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM207",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 9,
+            "column": 31
+          },
+          "message": "borrowed value ownership cannot be transferred",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "borrowed ownership or mixed join rejected at source owner",
+    "before": {
+      "id": "tests/borrow-matrix/aliases/take-join-alias.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/aliases/take-join-alias.buk",
+    "after": {
+      "id": "tests/borrow-matrix/aliases/take-join-alias.buk",
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM207",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 10,
+            "column": 14
+          },
+          "message": "borrowed pattern binding cannot be transferred",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "authority or live-overlap rejected at source owner",
+    "before": {
+      "id": "tests/borrow-matrix/aliases/write-before-pending-defer.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/aliases/write-before-pending-defer.buk",
+    "after": {
+      "id": "tests/borrow-matrix/aliases/write-before-pending-defer.buk",
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 9,
+            "column": 7
+          },
+          "message": "'h' is changed here while 's', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 9,
+                "column": 7
+              },
+              "label": "'h' is borrowed here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 9,
+                "column": 74
+              },
+              "label": "'s' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 8,
+                "column": 5
+              },
+              "label": "'h' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 7,
+                "column": 5
+              },
+              "label": "'a' holds the storage 's' borrows"
+            }
+          ],
+          "notes": [
+            "'s' holds an exclusive borrow of 'h'; end that use of 's' before 'h' is changed"
+          ]
+        }
+      ],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "supported loan forwarding; executed 42",
+    "before": {
+      "id": "tests/borrow-matrix/cleanup/c03-var-holder-is-token-let-alias-look.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/cleanup/c03-var-holder-is-token-let-alias-look.buk",
+    "after": {
+      "id": "tests/borrow-matrix/cleanup/c03-var-holder-is-token-let-alias-look.buk",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "supported loan forwarding; executed 42",
+    "before": {
+      "id": "tests/borrow-matrix/cleanup/u02-take-holder-is-token-let-alias-look.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/cleanup/u02-take-holder-is-token-let-alias-look.buk",
+    "after": {
+      "id": "tests/borrow-matrix/cleanup/u02-take-holder-is-token-let-alias-look.buk",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "supported loan forwarding; executed 42",
+    "before": {
+      "id": "tests/borrow-matrix/cleanup/u03-var-holder-is-token-var-alias-look.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/cleanup/u03-var-holder-is-token-var-alias-look.buk",
+    "after": {
+      "id": "tests/borrow-matrix/cleanup/u03-var-holder-is-token-var-alias-look.buk",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "authority or live-overlap rejected at source owner",
+    "before": {
+      "id": "tests/borrow-matrix/defer-alias/defer-let-wrap-token-field.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR004 malformed statement\"",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/defer-alias/defer-let-wrap-token-field.buk",
+    "after": {
+      "id": "tests/borrow-matrix/defer-alias/defer-let-wrap-token-field.buk",
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 11,
+            "column": 214
+          },
+          "message": "field assignment requires a mutable root",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "borrowed ownership or mixed join rejected at source owner",
+    "before": {
+      "id": "tests/borrow-matrix/g4b2d-guards/consumer-failure-lent.buk",
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 9,
+            "column": 140
+          },
+          "message": "this use needs write authority, but 'F' reaches the write token only through shared access: a copy stored out of a Change parameter",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 9,
+                "column": 1
+              },
+              "label": "'F' is declared here"
+            }
+          ],
+          "notes": [
+            "pass the write token itself, or the container by `change`",
+            "bukc does not yet report the exact spans for this rule"
+          ]
+        }
+      ],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/g4b2d-guards/consumer-failure-lent.buk",
+    "after": {
+      "id": "tests/borrow-matrix/g4b2d-guards/consumer-failure-lent.buk",
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM207",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 9,
+            "column": 140
+          },
+          "message": "borrowed pattern binding cannot be transferred",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "borrowed ownership or mixed join rejected at source owner",
+    "before": {
+      "id": "tests/borrow-matrix/g4b2d-guards/consumer-take-lent.buk",
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 10,
+            "column": 118
+          },
+          "message": "this use needs write authority, but 'F' reaches the write token only through shared access: a copy stored out of a Change parameter",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 10,
+                "column": 105
+              },
+              "label": "'y' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 10,
+                "column": 1
+              },
+              "label": "'F' is declared here"
+            }
+          ],
+          "notes": [
+            "pass the write token itself, or the container by `change`"
+          ]
+        }
+      ],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/g4b2d-guards/consumer-take-lent.buk",
+    "after": {
+      "id": "tests/borrow-matrix/g4b2d-guards/consumer-take-lent.buk",
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM207",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 10,
+            "column": 125
+          },
+          "message": "borrowed pattern binding cannot be transferred",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "supported loan forwarding; executed 42",
+    "before": {
+      "id": "tests/borrow-matrix/small1/arm-change-mutview-field-return.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/small1/arm-change-mutview-field-return.buk",
+    "after": {
+      "id": "tests/borrow-matrix/small1/arm-change-mutview-field-return.buk",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "supported loan forwarding; executed 42",
+    "before": {
+      "id": "tests/borrow-matrix/small1/arm-change-view-struct-token-let.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/small1/arm-change-view-struct-token-let.buk",
+    "after": {
+      "id": "tests/borrow-matrix/small1/arm-change-view-struct-token-let.buk",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    }
+  },
+  {
+    "disposition": "supported loan forwarding; executed 42",
+    "before": {
+      "id": "tests/borrow-matrix/small1/arm-owned-mutspan-field-let.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR032 borrowed non-Copy parameter cannot transfer ownership",
+      "diagnostics": [],
+      "explain": null
+    },
+    "id": "tests/borrow-matrix/small1/arm-owned-mutspan-field-let.buk",
+    "after": {
+      "id": "tests/borrow-matrix/small1/arm-owned-mutspan-field-let.buk",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    }
+  }
+]

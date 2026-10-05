@@ -1,0 +1,234 @@
+[
+  {
+    "sha256": "2481357336865d047a3df2f19daab3868373c5f26e521f79f9e28a4bea6411db",
+    "path": "src/Buk.Mir/MirFlowVerification.fs"
+  },
+  {
+    "sha256": "0f26be2179a4bf00828eb2812c81b5e39d0814527414b2ee65d7c69eafc9b387",
+    "path": "src/Buk.Mir/MirLowering.fs"
+  },
+  {
+    "sha256": "6e6f38f37fdee235c28f11549b3e09760e09b03b583c8fdd4a94a0657122cd34",
+    "path": "src/Buk.Semantics/Binding/BodyBinding.fs"
+  },
+  {
+    "sha256": "cc61d91be5fbcbe2ec940342d176e31cb02a461e5269e16a090bafb4ba69d4a5",
+    "path": "src/Buk.Semantics/Binding/PatternBinding.fs"
+  },
+  {
+    "sha256": "208592f09d45a0a2feec1587874ddc7d74e214de06aba2f0dbff8d52b9d6abc6",
+    "path": "src/Buk.Semantics/Hir/HirBorrowedFacts.fs"
+  },
+  {
+    "sha256": "bcc34a5bebe28d6fa3c36472933a1b2a39aba0c7243612a840954d0f319d43a7",
+    "path": "src/Buk.Semantics/Hir/HirVerification.fs"
+  },
+  {
+    "sha256": "86cc38af8e03cab090f77d8d09752e803071674dc5b495ac626112a82b58f695",
+    "path": "tests/borrow-matrix/aliases/alias-write-live-closure.buk"
+  },
+  {
+    "sha256": "23d726e80b14f09cc8fd118e505c5dc3bfa33fc15485ccf1f0edd03dee61dbef",
+    "path": "tests/borrow-matrix/aliases/holder-write-live-closure.buk"
+  },
+  {
+    "sha256": "f65bbbd82f5e0c4843f2e7bac111f83b73032ab1cf431a6f997055980a9a16e7",
+    "path": "tests/borrow-matrix/aliases/immutable-join-downgrade.buk"
+  },
+  {
+    "sha256": "82859a4864e9bb4d4eebd7a3832cc4ea0ceba6157b51f5c71300534db1bc9fa4",
+    "path": "tests/borrow-matrix/aliases/match-alias-defer.buk"
+  },
+  {
+    "sha256": "eb235a453d3c41c15f793162c4a0d40c84712f875da6258e650e78526734c230",
+    "path": "tests/borrow-matrix/aliases/mixed-result.buk"
+  },
+  {
+    "sha256": "c141afff49e0bfa48b71c87095a2583832ee5eee964650e8d1c25c3b2dadc139",
+    "path": "tests/borrow-matrix/aliases/nested-both-arms-last-use.buk"
+  },
+  {
+    "sha256": "5cb98b5bf5a1feceeb4b8138289689c5a00d6b504c1d202e5acfa53048dff48d",
+    "path": "tests/borrow-matrix/aliases/never-arm-result.buk"
+  },
+  {
+    "sha256": "689416fbffc74d9f4249da8768965a4c85670c4e4403d95cab815d66f792d4a4",
+    "path": "tests/borrow-matrix/aliases/overlapping-holder-use.buk"
+  },
+  {
+    "sha256": "f0b366f40225ad331843a729b78b3e78d022af9295d7eefec92f29fb803535a2",
+    "path": "tests/borrow-matrix/aliases/published-generic/lib.buk"
+  },
+  {
+    "sha256": "9dec7b8891bdd615167fe03757f40f71e743cfbd8d441fff307a35294d374bb8",
+    "path": "tests/borrow-matrix/aliases/published-generic/main.buk"
+  },
+  {
+    "sha256": "5eb2bdd0fa6810f9c4a8234d1f8eab590aa8a5051e8da2282d1c478ed7ef60da",
+    "path": "tests/borrow-matrix/aliases/returned-view-caller-conflict.buk"
+  },
+  {
+    "sha256": "90411056cef07b34c65989f8bb27f8eb3d5956af626aa7a8a1a7bc373095261e",
+    "path": "tests/borrow-matrix/aliases/store-join-alias.buk"
+  },
+  {
+    "sha256": "c3d6552046f225ca1e7dc1e1d5421ce52566add2dd4ee2e3a555326b8ec83e53",
+    "path": "tests/borrow-matrix/aliases/take-join-alias.buk"
+  },
+  {
+    "sha256": "a15c31a23cb52aa7e41cc9e74088ba87f8515ec1181040a740db2d58d3e79ebe",
+    "path": "tests/borrow-matrix/aliases/two-live-closures.buk"
+  },
+  {
+    "sha256": "ff539bd96e7fc5dfa74f3b2a9585f9cdd29d87fe187815342272a771178be82a",
+    "path": "tests/borrow-matrix/aliases/write-before-pending-defer.buk"
+  },
+  {
+    "sha256": "7b0b9649ca214cc416d638674222d0b8f7217fb802d0130ca7eddd7d8ed07c97",
+    "path": "tests/borrow-matrix/cleanup/c03-var-holder-is-token-let-alias-look.buk"
+  },
+  {
+    "sha256": "f9f31ffc5d99faef3e003b623d8c8eed5d72ed8c6bf70787be6e2c23f738ba1c",
+    "path": "tests/borrow-matrix/cleanup/u02-take-holder-is-token-let-alias-look.buk"
+  },
+  {
+    "sha256": "1db3d11ba2bc60f36bf79849edf48964c1b3d68190a7d48b751233a01f05ddbd",
+    "path": "tests/borrow-matrix/cleanup/u03-var-holder-is-token-var-alias-look.buk"
+  },
+  {
+    "sha256": "5c6603eecaa4dae3f7d78b5cb02f11814d767ae029c3f794a8a12df05a137e0f",
+    "path": "tests/borrow-matrix/defer-alias/defer-let-wrap-token-field.buk"
+  },
+  {
+    "sha256": "682c7e2a07a264bcf31511fc5180bc5bf54683093870b328300226cec2d760d9",
+    "path": "tests/borrow-matrix/g4b2d-guards/consumer-failure-lent.buk"
+  },
+  {
+    "sha256": "daae6d268acc171d8be6024b02b55ddb5890dd60ac5050f288a950545e16d8ea",
+    "path": "tests/borrow-matrix/g4b2d-guards/consumer-take-lent.buk"
+  },
+  {
+    "sha256": "3efa17da2813c6070fd96569383ee5dbce9dd277d7969d8c092c008442fe2725",
+    "path": "tests/borrow-matrix/small1/arm-change-mutview-field-return.buk"
+  },
+  {
+    "sha256": "37087467104c720cba75fc7921fb8fe94fb4b54f51d1b135b3ad57789b6c8a02",
+    "path": "tests/borrow-matrix/small1/arm-change-view-struct-token-let.buk"
+  },
+  {
+    "sha256": "584fc9d7144e100abd0aeccc086d66a75cbe070112d11fca5d96b680819cfa72",
+    "path": "tests/borrow-matrix/small1/arm-owned-mutspan-field-let.buk"
+  },
+  {
+    "sha256": "5daffb777005951ba4f52275835d7484da9e39e514980c80202c2f186097a14d",
+    "path": "tests/Buk.Tests/BindingHirTests.fs"
+  },
+  {
+    "sha256": "763195930a53271d20df56f732f1350acaa8bc86cdacb2a2ed530f220d7aa71c",
+    "path": "tests/Buk.Tests/FactProducerGateAllowlist.fs"
+  },
+  {
+    "sha256": "806d86828701b0c94ec4a74e6020a914240b380a3d652907d607d1abd708e38d",
+    "path": "tests/Buk.Tests/OwnershipAgreementTests.fs"
+  },
+  {
+    "sha256": "e16ae88213368f6ad8eaad31b279ef4ee1e51068061e56b2a7404dc85c1ec21f",
+    "path": "tests/Buk.Tests/RuntimeCancellationTests.fs"
+  },
+  {
+    "sha256": "8b89c21b584bb5b9142ebeba3d769a8e897a81e89adbb986aa799de3a6e7f8d1",
+    "path": "tests/Buk.Tests/SharedDowngradeTests.fs"
+  },
+  {
+    "sha256": "682936fb64a99a73b17d918fab6733a89a4b10a1bf5fb7490de4dc20c6a81f70",
+    "path": "tests/corpus/fail/borrow-aliases/alias-write-live-closure.buk"
+  },
+  {
+    "sha256": "268dc5691651257a2ad29e2a77644263d41169100af9c41a80581272c056649b",
+    "path": "tests/corpus/fail/borrow-aliases/defer-let-wrap-token-field.buk"
+  },
+  {
+    "sha256": "5062864a2650e4921b5ce1fd841edd3cfcf09133ce87c3eb44c0ca987c8b418b",
+    "path": "tests/corpus/fail/borrow-aliases/holder-write-live-closure.buk"
+  },
+  {
+    "sha256": "3ba93a91cd9f3ed569424cdfd6a91b45664c155a83c97e9cf24e39334d8baaa8",
+    "path": "tests/corpus/fail/borrow-aliases/immutable-join-downgrade.buk"
+  },
+  {
+    "sha256": "ba42ac4c128fc400949b40bc5d197300951111fb7dd1e127021c4fab11870118",
+    "path": "tests/corpus/fail/borrow-aliases/mixed-result.buk"
+  },
+  {
+    "sha256": "a2f36499c188c0054e8f54e96db57da490198693a8e2b80992a9591c8c1d2fcd",
+    "path": "tests/corpus/fail/borrow-aliases/overlapping-holder-use.buk"
+  },
+  {
+    "sha256": "a030a0bf4075d00d85ef4eb05db2eec4a8bf0f89a8f45af35b29e204e66d6f7b",
+    "path": "tests/corpus/fail/borrow-aliases/returned-view-caller-conflict.buk"
+  },
+  {
+    "sha256": "2fa396f45c3ea21ade6da0574257e79ca0c07dfb45ef77363eec16450fed9d0b",
+    "path": "tests/corpus/fail/borrow-aliases/store-join-alias.buk"
+  },
+  {
+    "sha256": "91ebcd86274b4467d28fe7f88a427a23a5af9186e875b933ed64d017d7ae42e3",
+    "path": "tests/corpus/fail/borrow-aliases/take-join-alias.buk"
+  },
+  {
+    "sha256": "fce628831f2333543fd84dca5c9f719fffcd3e6907e64dc7bf920c9c3593ce4f",
+    "path": "tests/corpus/fail/borrow-aliases/two-live-closures.buk"
+  },
+  {
+    "sha256": "cc0ce81b435704499ab9b249ead0d3b7bfa8bbf7ce77f22e084b8f7c133b65ef",
+    "path": "tests/corpus/fail/borrow-aliases/write-before-pending-defer.buk"
+  },
+  {
+    "sha256": "a517e7520a05a0ec292a37e1660765c91d24dc858d78bc6c08fca1d7f451a3ba",
+    "path": "tests/corpus/fail/memory-safety/g4b2d-guard-consumer-failure-lent.buk"
+  },
+  {
+    "sha256": "3e01ebed6ad9b9f0f42e9d9cbc048dd959cf7400e9d2c746d74d67741e52f8c2",
+    "path": "tests/corpus/fail/memory-safety/g4b2d-guard-consumer-take-lent.buk"
+  },
+  {
+    "sha256": "3d0354f9e2c75dbfacc7ef8143260574135369a0992791ffed36eabd42dde4e6",
+    "path": "tests/corpus/run/borrow-aliases/arm-change-mutview-field-return.buk"
+  },
+  {
+    "sha256": "874c9a06457a31cb185a7c2ada4f6589e8e650e1c8a709b56f8bfc0eedb8cb89",
+    "path": "tests/corpus/run/borrow-aliases/arm-change-view-struct-token-let.buk"
+  },
+  {
+    "sha256": "47c7b52ad353889f0b3fa61cfd8ffa2f9e11fdcdcbf4ac4d2811551ec0fd77a1",
+    "path": "tests/corpus/run/borrow-aliases/arm-owned-mutspan-field-let.buk"
+  },
+  {
+    "sha256": "d2c0ae0a7eb397a5692b8125ef627740f7192a92d27123e3e0fab417b4a8f1fe",
+    "path": "tests/corpus/run/borrow-aliases/c03-var-holder-is-token-let-alias-look.buk"
+  },
+  {
+    "sha256": "0589415a62edccd33cddfd50df050855f14f656944a4e6ea2df297c7265ff6b2",
+    "path": "tests/corpus/run/borrow-aliases/generic-join.buk"
+  },
+  {
+    "sha256": "46cc135fa8b324f69ce8cba10ea694f25aaa5130a255eef122a0dfff514e01ea",
+    "path": "tests/corpus/run/borrow-aliases/match-alias-defer.buk"
+  },
+  {
+    "sha256": "84def2d939041ef121e4e62498ba833b88ba9c17ade0923bb0f234460e9248d7",
+    "path": "tests/corpus/run/borrow-aliases/nested-both-arms-last-use.buk"
+  },
+  {
+    "sha256": "0449b81a294af3224e3f769c463850f52d849d86da97a089089e815c0f72592c",
+    "path": "tests/corpus/run/borrow-aliases/never-arm-result.buk"
+  },
+  {
+    "sha256": "2fc2f237dcd96c13716d3072a8523a503f873d4d0bd13e2f2855b2add9380356",
+    "path": "tests/corpus/run/borrow-aliases/u02-take-holder-is-token-let-alias-look.buk"
+  },
+  {
+    "sha256": "1718e9c8545d23eeafbff59878e97fb167b4ca24d8d8c4f30034da85e05d98d3",
+    "path": "tests/corpus/run/borrow-aliases/u03-var-holder-is-token-var-alias-look.buk"
+  }
+]

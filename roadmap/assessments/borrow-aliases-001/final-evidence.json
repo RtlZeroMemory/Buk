@@ -1,0 +1,53 @@
+{
+  "candidateCompiler": "9098660ab4ff6e0d7e75f1659ea3f1e6f188e31cc0245cbb952ec0f4300423f3",
+  "combinedTests": {
+    "failed": 4,
+    "total": 5722,
+    "passed": 5718,
+    "skipped": 0,
+    "trx": ".buk/test-results/b7e675f2f8324363925b8955d407024b/k3nig_NULLPTRXDE_2026-10-05_18_50_00_net10.0.trx",
+    "receiptReason": "tracked report documentation changed during execution; production/test hashes remained frozen",
+    "harnessReceiptIssued": false
+  },
+  "effectiveCoverage": {
+    "passed": 5723,
+    "derivation": "5722 original - 48 replaced SharedDowngrade rows - 2 corpus failures + 49 corrected SharedDowngrade rows + 2 corrected corpus rows; unchanged production, other tests and cases retain original results",
+    "total": 5723
+  },
+  "snapshots": {
+    "baseSha256": "f7a39dd32419e55cca85a8890c8e8aa8d42a43484e523998c1f836e5d4218ab2",
+    "candidateSha256": "290d87b50925c5e06077ab28c43b41e9ab09b1ab69a751b37a5a2616668b6040"
+  },
+  "matrix": {
+    "derivation": "raw store 2788 ok + 2 wrong diagnostic oracle rows; the two corrected expectations reexecuted 2/2 ok with identical semantic outcomes",
+    "toolError": 0,
+    "wrongCode": 0,
+    "internalError": 0,
+    "cases": 2893,
+    "ok": 2790,
+    "unsupported": 54,
+    "knownFailures": 49,
+    "staleMark": 0
+  },
+  "changedRecords": 18,
+  "baseCommit": "5eb4d89f9b1ebda4959ce70f5b201472cfc86b79",
+  "candidateCases": 3077,
+  "correctedTests": [
+    {
+      "passed": 50,
+      "trx": ".buk/test-results/a6e212bee16f45648ba58ed624b4690a/k3nig_NULLPTRXDE_2026-10-05_19_03_47_net10.0.trx",
+      "skipped": 0,
+      "scope": "49 SharedDowngrade + consumer-take corpus",
+      "total": 50
+    },
+    {
+      "passed": 1,
+      "trx": ".buk/test-results/493b8cf09588415dbfc9983b99ebe9c8/k3nig_NULLPTRXDE_2026-10-05_19_06_36_net10.0.trx",
+      "skipped": 0,
+      "scope": "consumer-failure corpus",
+      "total": 1
+    }
+  ],
+  "baseCompiler": "1bc0245ee904689162bde656493269b27ef33caa1b4bfd20be614f1eb6889dab",
+  "baselineCases": 3077
+}

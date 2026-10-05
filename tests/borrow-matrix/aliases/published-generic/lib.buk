@@ -1,0 +1,5 @@
+module Lib;
+export struct Holder[T] { Left: MutableSpan[T]; Right: MutableSpan[T]; }
+export func Pick[T](change h: Holder[T], flag: bool): MutableSpan[T] {
+    return match flag { true => h.Left, false => h.Right, };
+}
