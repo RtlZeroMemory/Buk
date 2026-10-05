@@ -383,6 +383,14 @@ module internal MirSourceDiagnostics =
                     "SEM358",
                     $"this return in {functionName} borrows from a source outside the function's stated result relation",
                     "return from a listed source or list this one"
+                | IrreducibleResultRelation(MixedBorrowAuthorities target) ->
+                    let path =
+                        "result"
+                        + (target.Path |> List.map (fun name -> "." + name) |> String.concat "")
+
+                    "SEM410",
+                    $"{functionName} cannot infer a reducible public relation for {path}: shared and exclusive borrows occupy the same public path",
+                    "return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent this mix"
                 | ConformanceRelationNotRefined ->
                     "SEM356",
                     $"{functionName} does not refine the relations or accesses of its interface method",
@@ -422,7 +430,8 @@ module internal MirSourceDiagnostics =
             { Id = id
               Category =
                 match sourced.Violation.Rule with
-                | UninferredBoundaryEvent -> Unsupported
+                | UninferredBoundaryEvent
+                | IrreducibleResultRelation _ -> Unsupported
                 | _ -> Semantic
               Stage = "borrow"
               // A diagnostic without a source range is package-level (decision MD3).
@@ -440,6 +449,7 @@ module internal MirSourceDiagnostics =
                 match sourced.Violation.Rule with
                 | _ when sourced.SourceOrigin.IsSome -> [ advice ]
                 | RawReconstructionUnproven _ when sourced.PointOrigin.IsSome -> [ advice ]
+                | IrreducibleResultRelation _ when sourced.PointOrigin.IsSome -> [ advice ]
                 | _ -> [ advice; "bukc does not yet report the exact spans for this rule" ] })
 
     /// SEM202 per source conflict (conflict point and borrowed place), naming its live view.

@@ -21,6 +21,135 @@ open Xunit
 [<Trait("Slice", "borrow")>]
 type BorrowRelationNativeTests() =
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``artifact-only opaque shared result preserves both sources and mixed producer rejects before publication``
+        ()
+        =
+        let consumer =
+            """module Main;
+import Opaque.Api.{Make, Sum};
+export func Main(): i32 {
+    var left: [u8; 2] = [42; 2]; var right: [u8; 2] = [1; 2];
+    let p = Make(left.AsSpan(), right.AsSpan());
+    return Sum(p);
+}"""
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "opaque")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+
+        let honest =
+            """module Opaque.Api;
+import Std.Kernel.{Option};
+view struct Pair { A: Span[u8]; B: Span[u8]; }
+export opaque P: Pair;
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Make(a: Span[u8], b: Span[u8]): P { return P { Value: Pair { A: a, B: b } }; }
+export func Sum(p: P): i32 { return i32.From(Read(p.Value.A)) + i32.From(Read(p.Value.B)); }
+"""
+
+        File.WriteAllText(librarySource, honest)
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"opaque\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "opaque = { path = \"opaque\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(43, Helpers.run artifact.ExecutablePath)
+
+        // Source is physically removed. The consumer sees P and its admitted
+        // relations, never Pair or the producer's hidden fields.
+        Directory.Delete(Path.Combine(library, "src"), true)
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(File.Exists librarySource)
+
+        let compile source =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(source: string))
+                [ StableKey.create "opaque" |> Helpers.get, Path.Combine(output, "opaque.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(43, Helpers.run executable)
+
+        for source in [ "left"; "right" ] do
+            match compile (consumer.Replace("    return Sum(p);", $"    {source}[0] = 7; return Sum(p);")) with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+            | other -> failwithf "artifact-only opaque backing conflict was lost: %A" other
+
+        // This checks producer refusal, not consumer rejection of an artifact
+        // that could never be built. No failed package is added to the bundle.
+        Directory.CreateDirectory(Path.GetDirectoryName librarySource) |> ignore
+
+        let mixed =
+            honest
+                .Replace("B: Span[u8]", "B: MutableSpan[u8]")
+                .Replace("b: Span[u8]", "change b: [u8; 2]")
+                .Replace("B: b }", "B: b.AsMutableSpan() }")
+                .Replace("Read(p.Value.B)", "Read(p.Value.B.AsSpan())")
+
+        File.WriteAllText(librarySource, mixed)
+        File.WriteAllText(Path.Combine(root, "src", "main.buk"), "module Main; export func Main(): i32 { return 42; }")
+
+        Service.grantResolvedAuthority (Path.Combine(library, "buk.toml")) [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        // Compile the failed library as a dependency: Service.build's root is an
+        // executable, while this dependency is admitted before any consumer call.
+        match Service.build manifest (Path.Combine(root, "mixed-out")) with
+        | Error(PackageDiagnostics(_, diagnostics)) ->
+            let diagnostic = Assert.Single diagnostics
+            Assert.Equal("SEM410", diagnostic.Id)
+            Assert.Equal(Unsupported, diagnostic.Category)
+            Assert.True(diagnostic.Range.IsSome)
+            Assert.Contains("'Make'", diagnostic.Message)
+            Assert.Contains("shared and exclusive", diagnostic.Message)
+        | other -> failwithf "mixed opaque producer did not reject before publication: %A" other
+
+    [<Theory; InlineData("mixed-opaque-valid"); InlineData("mixed-opaque-write"); Trait("Category", "BorrowCore")>]
+    member _.``mixed opaque source diagnostic names the producer and return``(name: string) =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let source =
+            File.ReadAllText(Path.Combine(repository, "tests", "borrow-matrix", "relation-completion", name + ".buk"))
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            let diagnostic = Assert.Single diagnostics
+            Assert.Equal("SEM410", diagnostic.Id)
+            Assert.Equal(Unsupported, diagnostic.Category)
+            Assert.Contains("'Make'", diagnostic.Message)
+            Assert.Contains("same public path", diagnostic.Message)
+            let range = diagnostic.Range.Value
+            let text = File.ReadAllText(Path.Combine(root, "src", "main.buk"))
+            Assert.Contains("return", text.Substring(range.Start, range.Length))
+            Assert.Contains(diagnostic.Notes, fun note -> note.Contains("separate shared and exclusive paths"))
+        | other -> failwithf "expected located producer refusal, got %A" other
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``artifact-only array Box identity reads payload and rejects a live backing write``() =
         let consumer =
             """module Main;

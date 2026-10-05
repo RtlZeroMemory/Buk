@@ -1,0 +1,694 @@
+{
+  "schemaVersion": "buk.borrow-opaque-admission-evidence.v1",
+  "baseCommit": "cb8b4891735f9141e6fdc45da104b3572bfddeb2",
+  "executionCandidate": {
+    "baseIdentity": "cb8b4891735f9141e6fdc45da104b3572bfddeb2",
+    "trackedContentDigest": "1f432a232bfdc129011c6e094187da030674165cfb45891f5bde524063343deb",
+    "treeIdentity": "66aa7e101af95def3e6b40bb823e3c4dff5d9acf",
+    "candidate": "worktree",
+    "paths": [
+      "compiler/diagnostics.md",
+      "roadmap/assessments/borrow-opaque-admission-001/final-filter.txt",
+      "roadmap/assessments/borrow-opaque-admission-001/manifest.md",
+      "roadmap/slices/BORROW-OPAQUE-ADMISSION-001.md",
+      "src/Buk.Compiler/MirSourceDiagnostics.fs",
+      "src/Buk.Mir/BorrowExports.fs",
+      "src/Buk.Mir/MirModel.fs",
+      "src/Buk.Mir/MirRelationInference.fs",
+      "src/Buk.Mir/MirSummaryScheduler.fs",
+      "src/Buk.Semantics/SemanticModel.fs",
+      "tests/Buk.Tests/BorrowRelationNativeTests.fs",
+      "tests/Buk.Tests/BorrowRelationTests.fs",
+      "tests/borrow-matrix/opaque-admission/mixed-callable-coercion.buk",
+      "tests/borrow-matrix/opaque-admission/mixed-explicit-producer.buk",
+      "tests/borrow-matrix/opaque-admission/mixed-generic-producer.buk",
+      "tests/borrow-matrix/opaque-admission/mixed-nested-producer.buk",
+      "tests/borrow-matrix/opaque-admission/opaque-exclusive-left-write.buk",
+      "tests/borrow-matrix/opaque-admission/opaque-exclusive-right-read.buk",
+      "tests/borrow-matrix/opaque-admission/opaque-exclusive.buk",
+      "tests/borrow-matrix/opaque-admission/opaque-shared-left-write.buk",
+      "tests/borrow-matrix/opaque-admission/opaque-shared-right-write.buk",
+      "tests/borrow-matrix/opaque-admission/opaque-shared.buk",
+      "tests/borrow-matrix/opaque-admission/parameter-callable-contract.buk",
+      "tests/borrow-matrix/opaque-admission/visible-exclusive-read.buk",
+      "tests/borrow-matrix/opaque-admission/visible-exclusive-write.buk",
+      "tests/borrow-matrix/opaque-admission/visible-pair.buk",
+      "tests/borrow-matrix/opaque-admission/visible-shared-write.buk",
+      "tests/borrow-matrix/relation-completion/mixed-opaque-valid.buk",
+      "tests/borrow-matrix/relation-completion/mixed-opaque-write.buk",
+      "tests/corpus/fail/opaque-admission/mixed-callable-coercion.buk",
+      "tests/corpus/fail/opaque-admission/mixed-explicit-producer.buk",
+      "tests/corpus/fail/opaque-admission/mixed-generic-producer.buk",
+      "tests/corpus/fail/opaque-admission/mixed-nested-producer.buk",
+      "tests/corpus/fail/opaque-admission/mixed-opaque-valid.buk",
+      "tests/corpus/fail/opaque-admission/mixed-opaque-write.buk",
+      "tests/corpus/fail/opaque-admission/opaque-exclusive-left-write.buk",
+      "tests/corpus/fail/opaque-admission/opaque-exclusive-right-read.buk",
+      "tests/corpus/fail/opaque-admission/opaque-shared-left-write.buk",
+      "tests/corpus/fail/opaque-admission/opaque-shared-right-write.buk",
+      "tests/corpus/fail/opaque-admission/visible-exclusive-read.buk",
+      "tests/corpus/fail/opaque-admission/visible-exclusive-write.buk",
+      "tests/corpus/fail/opaque-admission/visible-shared-write.buk",
+      "tests/corpus/run/opaque-admission/opaque-exclusive.buk",
+      "tests/corpus/run/opaque-admission/opaque-shared.buk",
+      "tests/corpus/run/opaque-admission/parameter-callable-contract.buk",
+      "tests/corpus/run/opaque-admission/visible-pair.buk"
+    ],
+    "reviewTier": "C",
+    "patchIdentity": "820e0f22e32b3af78d579443a0c9b1f727bd3a9e8b160139acb5a790f0b9093b"
+  },
+  "baseCompiler": {
+    "engine": "in-process",
+    "compiler": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "d818166c859c688d983b4e53a3ef5ce150ef6d9d6cdf50d80be2edaea6239807",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll f8bbed045a56fa8b5fd38077bc21bd38e5383f28f0cc3cebaaf361cf323aefe4",
+      "Buk.Base.dll 00c3d20b4b9db87c6b06a819fc623053c201a0b617d9db66452dde5e18da6861",
+      "Buk.Codegen.dll d088ba26a1f710a3509bdf8abdb99daf3cd3dade2058c606a112c8758751df77",
+      "bukc.dll 8b8819df491ff2408dac9ab587656b8c6aa38ba66731087022423578afa63864",
+      "Buk.Mir.dll c27c2a673c8a8963c076c78f42de8f8cb36e8a892d2ca4bc817dcc3d280b9992",
+      "Buk.Project.dll 255253becebd2298dcad5e7206fe6eedba28c6d2f0eb6ea2e2452c3535fb2d8a",
+      "Buk.Semantics.dll d8aba092c576a25f4c864b95c6503aca31de324246b5777b46ca6ed477113e68",
+      "Buk.SourceSyntax.dll 924892d857ea88ba68f66e606ec08530427bfcd0872ec21abec93fd9b54f6271"
+    ],
+    "commit": "cb8b4891735f9141e6fdc45da104b3572bfddeb2",
+    "sourceChanges": false
+  },
+  "candidateCompiler": {
+    "engine": "in-process",
+    "compiler": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "c28fef9899262d4c97d5cc11ff4d598843e332b33f34c5beecf1ba89595acba5",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll f8bbed045a56fa8b5fd38077bc21bd38e5383f28f0cc3cebaaf361cf323aefe4",
+      "Buk.Base.dll 00c3d20b4b9db87c6b06a819fc623053c201a0b617d9db66452dde5e18da6861",
+      "Buk.Codegen.dll d088ba26a1f710a3509bdf8abdb99daf3cd3dade2058c606a112c8758751df77",
+      "bukc.dll 4e5ff141377c93be6bf16e0111eb8c789cae74a8142b33158ac039c874de1aa4",
+      "Buk.Mir.dll 0eb1a58c1000b9d257d8b5251aa3753df7b1423806248642b3fc6c97090cdb1b",
+      "Buk.Project.dll 255253becebd2298dcad5e7206fe6eedba28c6d2f0eb6ea2e2452c3535fb2d8a",
+      "Buk.Semantics.dll 758e8a6f3371fb04d51ff4d315eb9541056e6b4e8fb24e1834a0c0c5403e5793",
+      "Buk.SourceSyntax.dll 924892d857ea88ba68f66e606ec08530427bfcd0872ec21abec93fd9b54f6271"
+    ],
+    "commit": "cb8b4891735f9141e6fdc45da104b3572bfddeb2",
+    "sourceChanges": true
+  },
+  "baselineComposition": {
+    "kind": "explicit-view-not-new-run",
+    "baseCases": 3134,
+    "newCases": 15,
+    "exactInputReplacements": 2,
+    "latestSupplementCases": 17,
+    "assembledFrom": [
+      "base-snapshot/snapshot.json",
+      "base-reviewed-supplement/snapshot.json"
+    ],
+    "supplementCompilerMatches": true,
+    "supplementMetadataNote": "The copied base compiler is authenticated by matching assembly digest. CLI supplement sourceChanges describes the live checkout, not a rebuild of that preserved binary."
+  },
+  "tests": {
+    "executed": 6095,
+    "passed": 6095,
+    "skipped": 0,
+    "toolchainIdentity": "bd0107b98561c7bcbd8f64ff749edbadb228ecaad014857398ba94abc391f195"
+  },
+  "testReports": [
+    {
+      "path": ".buk/test-results/d2a4cec7ea6749c8b00db2a3588d5ce5/k3nig_NULLPTRXDE_2026-10-06_00_29_50_net10.0.trx",
+      "sha256": "6112d7ad71cab9af2b2642b4c043105522e722e0e53799e3ecaf08413bbc3243"
+    }
+  ],
+  "matrixStore": {
+    "cases": 2965,
+    "counts": {
+      "ok": 2868,
+      "wrong-code": 0,
+      "false-rejection": 0,
+      "wrong-diagnostic": 0,
+      "internal-error": 0,
+      "twin-mismatch": 0,
+      "unsupported": 56,
+      "no-verdict": 0,
+      "tool-error": 0,
+      "known-failure": 41,
+      "stale-known-failure": 0
+    },
+    "twinDifferences": 0
+  },
+  "comparison": {
+    "toolExit": 1,
+    "meaning": "differences-inspected-not-clearance",
+    "beforeCases": 3149,
+    "afterCases": 3149,
+    "missingIds": [],
+    "addedIds": [],
+    "identical": 3143,
+    "changed": [
+      {
+        "id": "tests/borrow-matrix/opaque-admission/mixed-callable-coercion.buk",
+        "classification": "internal-to-located-unsupported-producer",
+        "justification": "Fully resolved shared/exclusive origins collapse onto one public result path; the settled algebra has no admitted normal form. This changes admission diagnostics, not supported-feature acceptance.",
+        "before": {
+          "id": "tests/borrow-matrix/opaque-admission/mixed-callable-coercion.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR062 relation contract of function#192 was not produced",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/opaque-admission/mixed-callable-coercion.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM410",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 9,
+                "column": 45
+              },
+              "message": "'Make' cannot infer a reducible public relation for result: shared and exclusive borrows occupy the same public path",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 9,
+                    "column": 1
+                  },
+                  "label": "'Make' is declared here"
+                }
+              ],
+              "notes": [
+                "return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent this mix"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/opaque-admission/mixed-explicit-producer.buk",
+        "classification": "internal-to-located-unsupported-producer",
+        "justification": "Fully resolved shared/exclusive origins collapse onto one public result path; the settled algebra has no admitted normal form. This changes admission diagnostics, not supported-feature acceptance.",
+        "before": {
+          "id": "tests/borrow-matrix/opaque-admission/mixed-explicit-producer.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR062 invalid inferred relation summary in function#192: inference failed",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/opaque-admission/mixed-explicit-producer.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM410",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 9,
+                "column": 83
+              },
+              "message": "'Make' cannot infer a reducible public relation for result: shared and exclusive borrows occupy the same public path",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 9,
+                    "column": 1
+                  },
+                  "label": "'Make' is declared here"
+                }
+              ],
+              "notes": [
+                "return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent this mix"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/opaque-admission/mixed-generic-producer.buk",
+        "classification": "internal-to-located-unsupported-producer",
+        "justification": "Fully resolved shared/exclusive origins collapse onto one public result path; the settled algebra has no admitted normal form. This changes admission diagnostics, not supported-feature acceptance.",
+        "before": {
+          "id": "tests/borrow-matrix/opaque-admission/mixed-generic-producer.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR062 invalid inferred relation summary in function#196: inference failed",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/opaque-admission/mixed-generic-producer.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM410",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 9,
+                "column": 59
+              },
+              "message": "'Make' cannot infer a reducible public relation for result: shared and exclusive borrows occupy the same public path",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 9,
+                    "column": 1
+                  },
+                  "label": "'Make' is declared here"
+                }
+              ],
+              "notes": [
+                "return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent this mix"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/opaque-admission/mixed-nested-producer.buk",
+        "classification": "internal-to-located-unsupported-producer",
+        "justification": "Fully resolved shared/exclusive origins collapse onto one public result path; the settled algebra has no admitted normal form. This changes admission diagnostics, not supported-feature acceptance.",
+        "before": {
+          "id": "tests/borrow-matrix/opaque-admission/mixed-nested-producer.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR062 relation contract of function#192 was not produced",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/opaque-admission/mixed-nested-producer.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM410",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 10,
+                "column": 52
+              },
+              "message": "'Make' cannot infer a reducible public relation for result.Hidden: shared and exclusive borrows occupy the same public path",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 10,
+                    "column": 1
+                  },
+                  "label": "'Make' is declared here"
+                }
+              ],
+              "notes": [
+                "return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent this mix"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/mixed-opaque-valid.buk",
+        "classification": "internal-to-located-unsupported-producer",
+        "justification": "Fully resolved shared/exclusive origins collapse onto one public result path; the settled algebra has no admitted normal form. This changes admission diagnostics, not supported-feature acceptance.",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/mixed-opaque-valid.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR062 relation contract of function#192 was not produced",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/mixed-opaque-valid.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM410",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 10,
+                "column": 45
+              },
+              "message": "'Make' cannot infer a reducible public relation for result: shared and exclusive borrows occupy the same public path",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 10,
+                    "column": 1
+                  },
+                  "label": "'Make' is declared here"
+                }
+              ],
+              "notes": [
+                "return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent this mix"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/mixed-opaque-write.buk",
+        "classification": "internal-to-located-unsupported-producer",
+        "justification": "Fully resolved shared/exclusive origins collapse onto one public result path; the settled algebra has no admitted normal form. This changes admission diagnostics, not supported-feature acceptance.",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/mixed-opaque-write.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR062 relation contract of function#192 was not produced",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/mixed-opaque-write.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM410",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 10,
+                "column": 45
+              },
+              "message": "'Make' cannot infer a reducible public relation for result: shared and exclusive borrows occupy the same public path",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 10,
+                    "column": 1
+                  },
+                  "label": "'Make' is declared here"
+                }
+              ],
+              "notes": [
+                "return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent this mix"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      }
+    ]
+  },
+  "inputProof": {
+    "cases": 3149,
+    "retainedCopiesCompared": 9,
+    "retainedCopiesEqual": 9,
+    "differences": [],
+    "emptySourceCases": [],
+    "artifact": {
+      "path": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\.buk\\reviews\\borrow-opaque-admission-001\\input-hashes.json",
+      "sha256": "849c2870c919ee1594c3659ff698e80ed562b8890aa17f961864892572a22a46",
+      "bytes": 922234
+    },
+    "scopeNote": "The runner deletes normal-outcome scratch packages, so absent copies are not byte-comparison evidence. Nine retained internal-case source copies, including the six changed producers, match final input bytes. This manifest hashes all current case source inputs. Existing input paths are unchanged from base except the two original seeds; all 15 added and two edited direct probes were executed in the latest exact-input base supplement, then their sources stayed frozen. Baseline/candidate ID sets and dependency sources match."
+  },
+  "remainingNonSemanticOutcomes": [
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/ce01-expr-closure-moves-change-capture.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 2: infrastructure: ConsumerVerification\n  \"HIR027 borrowed non-Copy parameter requires restoration before return\"",
+      "diagnostics": [],
+      "explain": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i01-take-capture-look-param.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 2: infrastructure: ConsumerVerification\n  \"HIR027 borrowed non-Copy parameter cannot transfer ownership body=Some(F) local=LocalId 1\"",
+      "diagnostics": [],
+      "explain": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i18-llvm-ownedarray-stringview-nostd.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 2: infrastructure: CMP001 System.Collections.Generic.KeyNotFoundException: The given key was not present in the dictionary.\r\n   at Microsoft.FSharp.Collections.MapTreeModule.throwKeyNotFound[a]() in D:\\a\\_work\\1\\s\\src\\fsharp\\src\\FSharp.Core\\map.fs:line 181\r\n   at Microsoft.FSharp.Collections.MapTreeMod...",
+      "diagnostics": [],
+      "explain": null
+    },
+    {
+      "id": "tests/borrow-matrix/t1/closure-in-both-packages",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 2: infrastructure: LNK006 linker failed (1): lld-link: error: duplicate symbol: buk_callable_1\r\n>>> defined at <case>\\out\\probe.obj\r\n>>> defined at <case>\\out\\Probe.Lib.obj\r\n",
+      "diagnostics": [],
+      "explain": null
+    }
+  ],
+  "productionAndTestSources": [
+    {
+      "path": "src/Buk.Compiler/MirSourceDiagnostics.fs",
+      "sha256": "f3ecadeb11c50c0b1202012c7b118b134272e6a7ee34c61b4a807ca68d532704"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowExports.fs",
+      "sha256": "12a1423aaf5d6a179c955508077744fbc2dfa6360f37a276954adb4303a45920"
+    },
+    {
+      "path": "src/Buk.Mir/MirModel.fs",
+      "sha256": "bbe7f8303ff1180526926864e1a91d1e64e2cd03ae0e86a750e1e19a72549f4c"
+    },
+    {
+      "path": "src/Buk.Mir/MirRelationInference.fs",
+      "sha256": "88f387a4ef7bf11f1c3ed25e03313828d3b57020331f5ce19c89c8b2099e4ed3"
+    },
+    {
+      "path": "src/Buk.Mir/MirSummaryScheduler.fs",
+      "sha256": "02352fb780a7295993740c58f47c06e319e2158bafb00b5ae6ce586f04a1a98c"
+    },
+    {
+      "path": "src/Buk.Semantics/SemanticModel.fs",
+      "sha256": "0b1e0945ab89427df9eb6260ae41c7f278977d92af2433538e01cd1dc3078cfd"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
+      "sha256": "683a8b0af4b802dae56c572f4d1170ec1d3e6aa00e5f3906bdef392aa0478627"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "sha256": "9b74c1afe73679ef98020dba893b23ddeeb74c3c875a291fe6f94fa80b61d35e"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/mixed-callable-coercion.buk",
+      "sha256": "3a0a6af314fcce82748d51029de89903cab71b3ba910c610ac91f4794d90fd77"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/mixed-explicit-producer.buk",
+      "sha256": "7711f09834c9ea24db82615817ac1efa2f733c69bc5fbb622689662b2b4e0c47"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/mixed-generic-producer.buk",
+      "sha256": "c48cba0bf7d404f9088298426a266e7a16c8cbf57537cb57e5a2707157939cd8"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/mixed-nested-producer.buk",
+      "sha256": "82694619c49098e42424fdedaf256520bb4bf4f40740b351a81000a5ee4b021e"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/opaque-exclusive-left-write.buk",
+      "sha256": "01037aca8425ad448785f6ecc28efbd49d733f937f7813416c3cc1a1bdd1e47d"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/opaque-exclusive-right-read.buk",
+      "sha256": "4f541897a5797b9af13dd3b1e192d1b9802b6004deb781186cc7cd72cb33be8c"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/opaque-exclusive.buk",
+      "sha256": "3b868d3f01007dcd03439e57c4a901a4b7d6a8ce6271c411c75a495b0e7fbbb5"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/opaque-shared-left-write.buk",
+      "sha256": "4a214801719ea15cdcd1b3b37a1b704ccc97fc57a3ee47343a4a6e89ec9e5d43"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/opaque-shared-right-write.buk",
+      "sha256": "3f39756c1eea43783cf8f72235df8ab1a22d974d70b69abe63badee86f9dfd7d"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/opaque-shared.buk",
+      "sha256": "1c7d1289927ccaff674e847674e951a1e5ea9e226a349f9c0054afbe43df4f1d"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/parameter-callable-contract.buk",
+      "sha256": "0f9d784425214c15de39f290f1e57656caa5cc7f4761e51103958fecfeb17967"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/visible-exclusive-read.buk",
+      "sha256": "12293de84cedaa0cb654659189f9cfa7a7e1785dc926ff86ebb32da1efb352e1"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/visible-exclusive-write.buk",
+      "sha256": "47cb3b137342189e6a71930bf87453dc8d6433f31b25b665d0c8be5b46b62bea"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/visible-pair.buk",
+      "sha256": "d3c8dc59aa945b8ef78cc3bb1b3499f03c751f62409065839ac79e7eff14bb0e"
+    },
+    {
+      "path": "tests/borrow-matrix/opaque-admission/visible-shared-write.buk",
+      "sha256": "37741bab7bb564eb4a808fd2effff5e15e836fb1fc92e751013b62970249e7d7"
+    },
+    {
+      "path": "tests/borrow-matrix/relation-completion/mixed-opaque-valid.buk",
+      "sha256": "1740b1c5d529132ed55816e2b37cb11d1a0429cdc98aaa1c67c9ba1f6282fa85"
+    },
+    {
+      "path": "tests/borrow-matrix/relation-completion/mixed-opaque-write.buk",
+      "sha256": "754c85ecbd72ba5066d67012f81b5be77e09717515a08ffaf0fdbf3c590f0054"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/mixed-callable-coercion.buk",
+      "sha256": "20283922201a23c8020ace6eac9e4cfaa39b64b208d1d4f251843525fdbf4e88"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/mixed-explicit-producer.buk",
+      "sha256": "7ecddeb7dd7cd0e6b6293b57d16b3b1d1ba45fdfed7e1e0d243a1a06be54227e"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/mixed-generic-producer.buk",
+      "sha256": "f426732e48c3c39196609458d4fe7b33c5ea05d09ac3660dd58803880fea440f"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/mixed-nested-producer.buk",
+      "sha256": "9be869e137d2f761abeb07056534d1a1ea97f5f183a79d55fcc0374e82288a76"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/mixed-opaque-valid.buk",
+      "sha256": "fa500281e26f905e4d17de7abf0522b453b3c2005482d80f86fa52b0ef0ddc7c"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/mixed-opaque-write.buk",
+      "sha256": "267ea3dc21465bc072e35f73ea435d9658fd617a27f1a502be13b9df807de17d"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/opaque-exclusive-left-write.buk",
+      "sha256": "955c29ce20f764d99e8dec968b2458ce9ced09eb1005230de5b357e89cdc04f6"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/opaque-exclusive-right-read.buk",
+      "sha256": "dde7498b5e185f685208d3b30f59b4472fbeb77a0201afc1144159dc293b1baa"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/opaque-shared-left-write.buk",
+      "sha256": "cd92a65c8de7f3028e3c867d908908283f8f2fc0f46df0b73d3ceada65008cd0"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/opaque-shared-right-write.buk",
+      "sha256": "cfb0db9b926e40e0dbb98eed041d3628393f86d580d0037d9a7175a6ba9d326e"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/visible-exclusive-read.buk",
+      "sha256": "747082faef7680f738f09a70a972fc4c30cd9414c7a231c5038c137dd7bd1b01"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/visible-exclusive-write.buk",
+      "sha256": "bdef954e7d64ebb391dbfb1c86cb51d815c792b7880a897ad97fdfeece2f6455"
+    },
+    {
+      "path": "tests/corpus/fail/opaque-admission/visible-shared-write.buk",
+      "sha256": "ff543af5b90d6e52acfff7ad472d8f3015ea9ce2ea0a5b31d42b7486b7cfd094"
+    },
+    {
+      "path": "tests/corpus/run/opaque-admission/opaque-exclusive.buk",
+      "sha256": "03865fdea67d5986d2b42177bfe4704fa7d8447b056d68079fc9c54523fe30d0"
+    },
+    {
+      "path": "tests/corpus/run/opaque-admission/opaque-shared.buk",
+      "sha256": "6ffc53e0152edbfff609f2e6273a39cc7c2cdf127c1e0f875fa772b6245b8e46"
+    },
+    {
+      "path": "tests/corpus/run/opaque-admission/parameter-callable-contract.buk",
+      "sha256": "fe000a282b51a34decae567b194a3b42a8b70d0b74326c7f1edeb82e6b80a63f"
+    },
+    {
+      "path": "tests/corpus/run/opaque-admission/visible-pair.buk",
+      "sha256": "124af9e9c8057859198d6ee1c03472e29ba3ba72a38ebc5205f1a530d6ee1601"
+    }
+  ],
+  "standards": [
+    {
+      "path": "development/fsharp-code-standards.md",
+      "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a"
+    },
+    {
+      "path": "development/buk-code-standards.md",
+      "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205"
+    },
+    {
+      "path": "development/buk-stdlib-code-standards.md",
+      "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30"
+    }
+  ],
+  "rawArtifacts": [
+    {
+      "path": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\.buk\\reviews\\borrow-opaque-admission-001\\base-snapshot\\snapshot.json",
+      "sha256": "e8e769fdb68387781196a9d949cc93fa7e2f53ad6e44a888e9dd95e6314a0fa4",
+      "bytes": 2674238
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\.buk\\reviews\\borrow-opaque-admission-001\\base-reviewed-supplement\\snapshot.json",
+      "sha256": "25796e8caaa6d0faeaf9e4d2888a5d810dd53207c59fdb98472fba958d70f220",
+      "bytes": 14571
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\.buk\\reviews\\borrow-opaque-admission-001\\baseline-combined\\snapshot.json",
+      "sha256": "271c750be58c394d7d819570f647aa517e0c68b020cb40b7e00ce84fe3bc71ec",
+      "bytes": 2686787
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\.buk\\reviews\\borrow-opaque-admission-001\\candidate-snapshot\\snapshot.json",
+      "sha256": "1b16a7618d546398c41af61f6e045254f34ead9a64ffd7ce22eb09ff2ab98599",
+      "bytes": 2691295
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\.buk\\reviews\\borrow-opaque-admission-001\\comparison.txt",
+      "sha256": "c0d59c1b2412068fb355d738e57a13826fc36afed39dec9192fcc8b10d216a60",
+      "bytes": 6022
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\.buk\\reviews\\borrow-opaque-admission-001\\final-tests.json",
+      "sha256": "e46c34134f329fb6369311946a7b5ec157c2c1329ab4ff5c4e1bc2962105c080",
+      "bytes": 765927
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\.buk\\reviews\\borrow-opaque-admission-001\\architecture.json",
+      "sha256": "a562a88e922485f55e70840b404211f0f7e730fd846754b2dafc957de239ee03",
+      "bytes": 112
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\.buk\\reviews\\borrow-opaque-admission-001\\store\\results.json",
+      "sha256": "931e742fe71f902f3604fb7cf09581aecd1a3a76eb5b92841b16600425dd6bdc",
+      "bytes": 4010252
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\.buk\\reviews\\borrow-opaque-admission-001\\store\\report.md",
+      "sha256": "cdcbaf8404540e5dd99a8fb6418e19ca6a9c798403003b6bfaf0e024c99de37c",
+      "bytes": 25698
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-opaque-admission-001\\.buk\\reviews\\borrow-opaque-admission-001\\execution-identity.json",
+      "sha256": "dcdff1d4d50433bf24878b4534ff2185e97b1c5c0c4196e4b467a663eb7b2cef",
+      "bytes": 3348
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+# Semantic review — BORROW-OPAQUE-ADMISSION-001
+
+Reviewer: GPT-6.1 Sol, semantic_review. Read-only review against cb8b4891735f9141e6fdc45da104b3572bfddeb2. Executed treeIdentity: 66aa7e101af95def3e6b40bb823e3c4dff5d9acf; tracked content digest: 1f432a232bfdc129011c6e094187da030674165cfb45891f5bde524063343deb; patch: 820e0f22e32b3af78d579443a0c9b1f727bd3a9e8b160139acb5a790f0b9093b. post-execution-identity.json preserves the frozen execution identity. Later assessment/ledger/backlog evidence notes are documentary additions; they do not imply a runtime rerun or change the reviewed production/test bytes. No build, test or matrix invocation performed by reviewer.
+
+Verdict: clear. Confirmed blockers: none. All three mandatory lenses independently covered; no clearance inferred from other reviewers.
+
+## spec-alignment
+
+language/borrowing.md:77–160 requires body-inferred reducible public summaries and redesign/ownership/authenticated trusted boundary for irreducible exports. BORROW-FIX-ROUND-001 G2B3 retains one opaque public path. BA1 forbids erasing dependencies; EL1/RE3 callable default readings do not replace actual body origins. Therefore the two exact mixed seeds and explicit/generic/nested/coercion variants must reject at Make with SEM410; this is a diagnostic repair, not mixed-authority support. Their previously stated accept-42/SEM202 expectations remain historical. The all-shared/all-exclusive results normalize to one finite set; field-visible Pair preserves separate paths. The parameter-only callable has one exclusive-capable source and remains admitted independently of mixed Make.
+
+src/Buk.Semantics/SemanticModel.fs:140 identifies only a fully known Look/Change mixture. Take mixtures remain Ok None. src/Buk.Mir/MirRelationInference.fs:1960 resolves all returned origins under strict inference before normalization. src/Buk.Mir/BorrowExports.fs:309 limits source proof to Explicit/Unavailable contracts and rederives origins; Verified mismatches and missing facts retain invariant errors. MirSummaryScheduler preserves Error as unavailable even for templates; only Ok None receives the existing generic-template treatment. Descriptor admission remains unchanged.
+
+## strategic-maintainability
+
+Typed failure originates in shared normalization, passes through the existing inference owner, and becomes a located Unsupported source diagnostic at source admission. No syntax-specific opaque exception, public algebra extension, hidden representation publication, new intrinsic or parallel algorithm. Removed inferWithCatalog wrapper has no remaining call sites. Existing phase admission and independent rederivation remain active. Maintainer explanations correctly describe known irreducibility versus unknown facts. F# typed outcomes and current Buk source conventions applied.
+
+## test-adequacy
+
+Independently inspected all new matrix and corpus files, exact seeds, normalization assertions and native source-hidden fixture. Positives compute 43 from distinct backing values. Shared writes to each backing, exclusive read/write and visible mixed paths remain live through actual subsequent reads. Explicit/generic/nested producer negatives reach the same owner. The callable-coercion seed proves producer rejection; it does not claim a downstream coercion diagnostic. Parameter-only Apply is contract-admission coverage, not runtime execution of Apply.
+
+The artifact fixture first runs a representable library, deletes producer source, compiles a consumer from .bki, links/runs 43, and checks both source writes for SEM202; the separate failed producer build asserts a single located SEM410 at Make. The corrected failed library is built as a dependency of restored trivial executable Main; PackageDiagnostics asserts sole SEM410 at Make. Independently read corrected fixture and de65bffe TRX: 1/1 passed. Shared return-block selector correction preserves strict proof/witness behavior. Existing SummaryProductionTests projection valid-seed fixture checks missing/Unavailable/forged summaries with BKI225; existing Verified MIR mutations retain MIR062.
+
+Final evidence independently read under .buk/reviews/borrow-opaque-admission-001: final-tests.json 6095/6095 passed, zero skipped; architecture.json passed; store/results.json 2965 cases = 2868 ok, 56 unsupported, 41 known failures, every error/stale class zero. Candidate compiler SHA256 c28fef9899262d4c97d5cc11ff4d598843e332b33f34c5beecf1ba89595acba5. Independently compared every baseline-combined and candidate-snapshot case JSON record: 3149 matching IDs, exactly six changed records, 3143 identical, no new or lost acceptance. Each changed record is a located SEM410 at Make (nested case names result.Hidden). comparison.txt deliberately exits 1 for differences; classified differences, not that exit status, establish the result.
+
+Fresh base snapshot has 3134 cases; same-digest latest exact-input supplement supplies 15 added probes plus replacements for two edited seeds. inputProof records nine retained copies equal and hashes current inputs; deleted normal scratch copies are not claimed as copied-byte comparisons. Four remaining internal records are independently confirmed byte-equivalent after normalized JSON comparison: ce01/i01 HIR027, i18 no-Std CMP001, closure-in-both-packages LNK006. Their separate owners remain visible. Format/locks/scalars passing is writer execution evidence; no full-suite or whole-core qualification is claimed.
+
+Documentary reconciliation: independently inspected roadmap/assessments/borrow-opaque-admission-001/README.md and evidence.json, the added BORROW-FIX-ROUND-001 admission-followup row, and the language-capabilities ledger delta. They report the executed counts/identities, nine retained copies including all six changed producers, no new/lost acceptance and remaining public limitation accurately. Ledger adds only three BORROWOPAQUE001 evidence IDs; state remains validated. Their later documentary content does not change the executed source/test identity or require another runtime claim.
+
+## Optional improvement
+
+src/Buk.Mir/BorrowExports.fs:325: add a focused join fixture where each return individually normalizes but their combined origins are mixed. Expected: SEM410 anchored to an actual return via fallback; current implementation supplies this fallback, but new source fixtures cover a single mixed return. Repair owner: relation/admission test owner. This is optional boundary strengthening, not a confirmed defect.
+
+## Standards and scope
+
+Applied development/fsharp-code-standards.md SHA256 8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a and development/buk-code-standards.md SHA256 2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205. Std source standards are non-applicable because no Std source changed; current development/buk-stdlib-code-standards.md hash is c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30. Read AGENTS, CONTEXT, slice/manifest, assigned prompt/PR contract, greenfield rules, review language/tier policy, relevant ledgers and canonical decisions. Applied ponytail minimal-owner review guidance; no cleanup expansion.

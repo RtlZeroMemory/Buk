@@ -1,0 +1,14 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+module Main;
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Byte(s: Span[u8]): i32 { return i32.From(Read(s)); }
+struct Impl { Arr: [u8; 2]; }
+view struct Pair { A: Span[u8]; B: MutableSpan[u8]; }
+func Make(change s: Impl, a: Span[u8]): Pair { return Pair { A: a, B: s.Arr.AsMutableSpan() }; }
+export func Main(): i32 {
+    var x: [u8; 2] = [42; 2]; var i = Impl { Arr: [1; 2] };
+    let p = Make(change i, x.AsSpan());
+    i.Arr[0] = 7;
+    return Byte(p.A) + Byte(p.B.AsSpan());
+}

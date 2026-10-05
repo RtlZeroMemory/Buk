@@ -303,6 +303,27 @@ module internal BorrowExports =
                     |> not)
             | _ -> false)
 
+    // Strict inference resolves every return before it may prove irreducibility.
+    // Missing summaries, partial origins and forged Verified contracts stay internal.
+    // A join can fail while each return normalizes; anchor the first return then.
+    let private irreducibleWitness (context: ExportContext) (returns: MirBlock list) inferred =
+        if
+            context.ContractState = Some Unavailable
+            || context.ContractState = Some Explicit
+        then
+            match inferred with
+            | Error failure ->
+                let witness =
+                    returns
+                    |> List.tryFind (fun block -> inferReturning context ((=) block.Id) |> Result.isError)
+                    |> Option.orElse (List.tryHead returns)
+                    |> Option.map (fun block -> block.Id, block.Instructions.Length)
+
+                Some(failure, witness)
+            | Ok _ -> None
+        else
+            None
+
     // The result relations a body infers are compared with its contract; retention is
     // checked store by store (rejectUnretainedStore in forwardLoans).
     let private verifyResultContract (context: ExportContext) =
@@ -315,14 +336,29 @@ module internal BorrowExports =
         let canCarryBorrow = canCarryBorrow recovery
         let inferReturning = inferReturning context
 
+        let inferred = lazy (inferReturning (fun _ -> true))
+
         let returned =
             function'.Blocks
             |> List.choose (fun block ->
                 match block.Terminator with
-                | Some(MirReturn value) -> Some value
+                | Some(MirReturn _) -> Some block
                 | _ -> None)
 
-        if contractState = Some Unavailable then
+        let irreducible =
+            if contractState = Some Unavailable || contractState = Some Explicit then
+                irreducibleWitness context returned inferred.Value
+            else
+                None
+
+        if irreducible.IsSome then
+            let failure, witness = irreducible.Value
+
+            RecoveryProblem.setRule
+                recoveryProblem
+                (violation (IrreducibleResultRelation failure) witness)
+                "MIR062 result origins cannot reduce to one public relation"
+        elif contractState = Some Unavailable then
             RecoveryProblem.set recoveryProblem
             <| Some $"MIR062 relation contract of function#{FunctionId.value function'.FunctionId} was not produced"
         elif
@@ -350,6 +386,8 @@ module internal BorrowExports =
                         match block.Terminator with
                         | Some(MirReturn _) ->
                             inferReturning ((=) block.Id)
+                            |> Result.toOption
+                            |> Option.flatten
                             |> Option.filter (authenticated >> not)
                             |> Option.map (fun facts -> (block.Id, block.Instructions.Length), facts)
                         | _ -> None)
@@ -359,7 +397,7 @@ module internal BorrowExports =
                 |> Option.orElse (List.tryHead returns)
                 |> Option.map fst
 
-            match inferReturning (fun _ -> true) with
+            match inferred.Value |> Result.toOption |> Option.flatten with
             // A template whose result depends on its type arguments leaves it undescribed
             // (MirSummaryScheduler): each application's body is checked against the
             // contract its application completes (P3c).

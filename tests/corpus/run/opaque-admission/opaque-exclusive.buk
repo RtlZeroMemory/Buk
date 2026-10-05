@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 43
+module Main;
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Byte(s: Span[u8]): i32 { return i32.From(Read(s)); }
+struct Impl { Arr: [u8; 2]; }
+view struct Pair { A: MutableSpan[u8]; B: MutableSpan[u8]; }
+opaque P: Pair;
+func Make(change s: Impl, change t: Impl): P { return P { Value: Pair { A: s.Arr.AsMutableSpan(), B: t.Arr.AsMutableSpan() } }; }
+export func Main(): i32 {
+    var i = Impl { Arr: [42; 2] }; var j = Impl { Arr: [1; 2] };
+    var p = Make(change i, change j);
+    return Byte(p.Value.A.AsSpan()) + Byte(p.Value.B.AsSpan());
+}
