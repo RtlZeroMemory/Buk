@@ -1,0 +1,1 @@
+module Lib; export struct Held[T] { Value: Span[T]; } export func Carry[T](s: Span[T]): Held[T] { return Held[T] { Value: s }; }

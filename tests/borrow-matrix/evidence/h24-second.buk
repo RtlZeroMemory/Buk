@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// hole: H-24
+// RR-38 second spelling; original: borrow-matrix/audit/b8/pe01-mustdrop-live-across-bitnot.buk
+// Audit expectation: accept:42 (BitNot cannot panic; binder counts it as a panic edge)
+module Main;
+@must_drop struct Handle
+{
+    Value: i32;
+    @cleanup
+    func Close(take self) { }
+}
+func Invert(x: u8): u8 { return ~x; }
+func Keep(take h: Handle, x: u8): i32 { let y = Invert(x); use kept = take h; return kept.Value + i32.From(y) - 213; }
+export func Main(): i32 { return Keep(Handle { Value: 42 }, 42); }

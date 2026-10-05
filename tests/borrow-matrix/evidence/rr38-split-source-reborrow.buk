@@ -1,0 +1,15 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+// RR-38: shared reborrow of split source must conflict with a live child write.
+module Main;
+func Write(x: MutableSpan[u8]) { unsafe "index 0 is within the fixed split half" { x.AsPointer().Offset(0).Write(7); } }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    var values: [u8; 4] = [42; 4];
+    var source = values.AsMutableSpan();
+    let (head, tail) = source.SplitAtMut(2);
+    let carried = source.AsSpan();
+    Write(head);
+    return i32.From(ReadS(carried)) + i32.Truncate(tail.Count()) - 2;
+}

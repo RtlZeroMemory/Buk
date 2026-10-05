@@ -1,0 +1,6 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM095
+module Main;
+import Lib.{Echo};
+@move_only struct Cell { Value: i32; }
+export func Main(): i32 { var cell = Cell { Value: 43 }; let copy = Echo(cell); return copy.Value; }

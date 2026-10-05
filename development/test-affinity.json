@@ -44,7 +44,7 @@
     { "pattern": "^tests/Buk\\.Tests/StructuralFingerprintTests\\.fs$", "filters": ["Slice=fingerprint"] },
     { "pattern": "^tests/Buk\\.Tests/LibraryCompilationMemoTests\\.fs$", "filters": ["Category=Query", "Category=Projection"] },
     { "pattern": "^tests/(Buk\\.Tests/CorpusTests\\.fs$|corpus/)", "filters": ["Category=Corpus"] },
-    { "pattern": "^(tests/Buk\\.Tests/BorrowMatrixToolTests\\.fs|tools/(generate-borrow-matrix|borrow-matrix)\\.ps1|tests/borrow-matrix/)", "filters": ["Category=BorrowMatrix", "Category=BorrowMatrixSample"] },
+    { "pattern": "^(tests/Buk\\.Tests/BorrowMatrix(ToolTests|Artifact)\\.fs|tools/(generate-borrow-matrix|borrow-matrix)\\.ps1|tests/borrow-matrix/)", "filters": ["Category=BorrowMatrix", "Category=BorrowMatrixSample"] },
     { "pattern": "^tests/fixtures/ffi/", "filters": ["Slice=ffi"] },
     { "pattern": "^tests/fixtures/native-spine/", "filters": ["Category=NativeSpine"] },
     { "pattern": "^lib/", "filters": ["Slice=stdlib", "Slice=architecture"] },

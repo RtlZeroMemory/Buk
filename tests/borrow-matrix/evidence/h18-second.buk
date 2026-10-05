@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: accept 43
+// hole: H-18
+// RR-38 second spelling; original: borrow-matrix/audit/b7/mr01b-counter-then-exclusive-slice-change-param.buk
+// Audit expectation: accept:43 (valid: counts with a var then returns an exclusive slice of a change param)
+module Main;
+import Std.Kernel.{Range};
+func Tail(change items: MutableSpan[u8]): MutableSpan[u8]
+{
+    var i: usize = 0;
+    loop
+    {
+        if i >= 2 { break; } i = i + 1; }
+    return (change items)[i..];
+}
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    var m = a.AsMutableSpan();
+    let t = Tail(change m);
+    return i32.Truncate(t.Count()) + 41;
+}

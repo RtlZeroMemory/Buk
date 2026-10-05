@@ -1,0 +1,6 @@
+// deps: Std.Kernel
+// expect-verdict: reject SEM202
+module Main;
+import Lib.{Tail};
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32 { var values: [u8; 2] = [41, 43]; let carried = Tail(values.AsSpan()); values[1] = 7; return i32.From(ReadS(carried)); }
