@@ -1017,9 +1017,13 @@ type SummaryProductionTests() =
         MirSummaryScheduler.verifyVerified builtins produced.States produced.Body
         |> Helpers.get
 
-        // Narrower (nothing), wider (all of self) and another field: none is the body's.
+        // Omitted, Change-as-Look, wider and another field: none is the body's.
         for accesses in
             [ []
+              [ { AccessKind = AccessLook
+                  Target =
+                    { Root = ReceiverRoot
+                      Path = [ "Count" ] } } ]
               [ { AccessKind = AccessChange
                   Target = { Root = ReceiverRoot; Path = [] } } ]
               [ { AccessKind = AccessChange
