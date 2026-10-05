@@ -1167,20 +1167,7 @@ name = "c"
         let target = Target.admittedHost () |> Helpers.get
         File.AppendAllText(manifest, $"[source.targets.\"{target.Triple}\"]\npaths = [\"src/main.buk\"]\n")
 
-        let compiler =
-            Path.Combine(
-                Helpers.repositoryRoot AppContext.BaseDirectory,
-                "src",
-                "Buk.Compiler",
-                "bin",
-                "Release",
-                "net10.0",
-                (if OperatingSystem.IsWindows() then
-                     "win-x64"
-                 else
-                     "linux-x64"),
-                (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
-            )
+        let compiler = Helpers.compilerPath ()
 
         let run key arguments expected =
             let start =

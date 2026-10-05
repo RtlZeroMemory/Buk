@@ -1149,21 +1149,7 @@ type BorrowMatrixToolTests() =
                 Assert.True((exitCode = 0), $"borrow-matrix.ps1 snapshot ({name}) exited {exitCode}: {text}")
                 Path.Combine(output, "snapshot.json")
 
-            // The command-line compiler of this build: the test assembly's target directory under
-            // the compiler project.
-            let bukc =
-                let release =
-                    Path.Combine(BorrowMatrixTools.root, "tests", "Buk.Tests", "bin", "Release")
-
-                Path.Combine(
-                    BorrowMatrixTools.root,
-                    "src",
-                    "Buk.Compiler",
-                    "bin",
-                    "Release",
-                    Path.GetRelativePath(release, AppContext.BaseDirectory),
-                    (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
-                )
+            let bukc = Helpers.compilerPath ()
 
             let inProcess = snapshot "in-process" []
             let commandLine = snapshot "command-line" [ "-Bukc"; bukc ]

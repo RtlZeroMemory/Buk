@@ -17,6 +17,8 @@ namespace Buk.Tests
 open System
 open System.Diagnostics
 open System.IO
+open System.Reflection.Metadata
+open System.Reflection.PortableExecutable
 open System.Security.Cryptography
 open System.Text
 open System.Text.Json
@@ -131,27 +133,14 @@ module private CacheFixture =
         else
             [||]
 
-    let compiler () =
-        Path.Combine(
-            Helpers.repositoryRoot AppContext.BaseDirectory,
-            "src",
-            "Buk.Compiler",
-            "bin",
-            "Release",
-            "net10.0",
-            (if OperatingSystem.IsWindows() then
-                 "win-x64"
-             else
-                 "linux-x64"),
-            (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
-        )
+    let compiler () = Helpers.compilerPath ()
 
     // Runs the real bukc host with the environment's settings. Standard input is a closed pipe,
     // so a measured executable never waits on the test host's input.
-    let bukcIn (environment: Environment) (arguments: string list) =
+    let bukcWith compilerPath (environment: Environment) (arguments: string list) =
         let start =
             ProcessStartInfo(
-                compiler (),
+                compilerPath,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardInput = true,
@@ -172,6 +161,9 @@ module private CacheFixture =
         child.WaitForExit()
         child.ExitCode, output.GetAwaiter().GetResult(), error.GetAwaiter().GetResult()
 
+    let bukcIn environment arguments =
+        bukcWith (compiler ()) environment arguments
+
     /// One measured build: spans by name with call counts, counters, the executed exit code and
     /// the executable's bytes.
     type Sample =
@@ -181,11 +173,11 @@ module private CacheFixture =
           Executable: byte array
           Error: string }
 
-    let measure (environment: Environment) manifest (buildOut: string) =
+    let measureWith compilerPath (environment: Environment) manifest (buildOut: string) =
         let sample = Path.Combine(buildOut + "-sample", "sample.json")
 
         let exitCode, _, error =
-            bukcIn environment [ "build"; manifest; "--out"; buildOut; "--report"; sample ]
+            bukcWith compilerPath environment [ "build"; manifest; "--out"; buildOut; "--report"; sample ]
 
         Assert.True((exitCode = 0), $"bukc measure failed ({exitCode}): {error}")
         use document = JsonDocument.Parse(File.ReadAllText sample)
@@ -222,6 +214,9 @@ module private CacheFixture =
           Executable = File.ReadAllBytes executable
           Error = error }
 
+    let measure environment manifest buildOut =
+        measureWith (compiler ()) environment manifest buildOut
+
     let span name (sample: Sample) =
         sample.Spans |> Map.tryFind name |> Option.defaultValue 0L
 
@@ -252,6 +247,86 @@ open CacheFixture
 
 [<Trait("Slice", "native"); Trait("Category", "LibraryCache")>]
 type LibraryArtifactCacheTests() =
+
+    [<Fact>]
+    member _.``unlocated compiler images disable physical equality without changing authority identity``() =
+        let authority = CompilerBuildIdentity.value.Value
+
+        let image =
+            Reflection.Assembly.Load(File.ReadAllBytes typeof<CompilerFailure>.Assembly.Location)
+
+        Assert.Equal("", image.Location)
+        let first = CompilerBuildIdentity.physicalImageFor [ image ]
+        let second = CompilerBuildIdentity.physicalImageFor [ image ]
+        Assert.StartsWith("unavailable:", first)
+        Assert.NotEqual<string>(first, second)
+        Assert.Equal(authority, CompilerBuildIdentity.value.Value)
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``ReadyToRun preserves IL module identity but isolates physical compilation caches``() =
+        let root = create ()
+        let environment = environment root
+        let manifest = manifest root
+        let user = Helpers.compilerPath ()
+
+        let jit =
+            Path.Combine(
+                Helpers.repositoryRoot AppContext.BaseDirectory,
+                "src",
+                "Buk.Compiler",
+                "bin",
+                "Release",
+                "net10.0",
+                (if OperatingSystem.IsWindows() then
+                     "win-x64"
+                 else
+                     "linux-x64"),
+                (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
+            )
+
+        let mvid assembly =
+            use stream = File.OpenRead assembly
+            use image = new PEReader(stream)
+            let metadata = image.GetMetadataReader()
+            metadata.GetGuid(metadata.GetModuleDefinition().Mvid)
+
+        for name in [ "bukc.dll"; "Buk.Semantics.dll"; "Buk.Mir.dll" ] do
+            let left = Path.Combine(Path.GetDirectoryName jit, name)
+            let right = Path.Combine(Path.GetDirectoryName user, name)
+            Assert.Equal(mvid left, mvid right)
+            Assert.NotEqual(ContentHash.ofBytes (File.ReadAllBytes left), ContentHash.ofBytes (File.ReadAllBytes right))
+
+        let ilOutput = Path.Combine(root, "il")
+        let userOutput = Path.Combine(root, "ready-to-run")
+        let il = measureWith jit environment manifest ilOutput
+        let native = measureWith user environment manifest userOutput
+        Assert.Equal(2L, span "library-store-miss" il)
+        Assert.Equal(2L, span "library-store-miss" native)
+        Assert.Equal(1L, span "executable-store-miss" native)
+        Assert.Equal(0L, span "library-store-hit" native)
+        Assert.Equal(0L, span "executable-store-hit" native)
+        Assert.Equal(42, il.ExitCode)
+        Assert.Equal(il.ExitCode, native.ExitCode)
+
+        let artifacts output =
+            Directory.GetFiles output
+            |> Array.filter (fun path -> not (path.EndsWith(".bki", StringComparison.Ordinal)))
+            |> Array.map (fun path -> Path.GetFileName path, File.ReadAllBytes path)
+            |> Map.ofArray
+
+        let left = artifacts ilOutput
+        let right = artifacts userOutput
+        Assert.Equal<string list>(left |> Map.keys |> Seq.toList, right |> Map.keys |> Seq.toList)
+
+        for KeyValue(name, bytes) in left do
+            Assert.Equal<byte>(bytes, right[name])
+
+        let warm = measureWith user environment manifest (Path.Combine(root, "warm"))
+        Assert.Equal(2L, span "library-store-hit" warm)
+        Assert.Equal(1L, span "executable-store-hit" warm)
+        Assert.Equal(0L, span "llvm-emit" warm)
+        Assert.Equal<byte>(native.Executable, warm.Executable)
+        Assert.Equal(42, warm.ExitCode)
 
     [<Fact>]
     member _.``executable receipts are bounded before encoding and cannot enter the library role``() =

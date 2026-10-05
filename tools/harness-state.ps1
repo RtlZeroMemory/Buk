@@ -1984,8 +1984,11 @@ function Test-TestEvidenceFixture {
     # and Test-CompilerFixture runs a real suite under -WithCompiler).
     $runStorage = $assembly; $duringRun = $null
     function Ensure-ReleaseBuild { }
+    $userCompiler = Join-Path $script:RepositoryRoot '.buk/compiler/fixture/bukc'
+    function Get-BukCompilerPath { return $userCompiler }
     function Get-TestRunIdentity { return [ordered]@{ tracked = 'tracked'; build = 'build'; testOutput = 'output' } }
     function Invoke-Dotnet([string[]] $Arguments, [string] $Reason) {
+        if ($env:BUK_COMPILER_PATH -cne $userCompiler) { throw 'test run did not select its user compiler' }
         if ($Arguments[0] -cne 'test' -or $Arguments[1] -cne (Join-Path $script:RepositoryRoot 'Buk.sln')) { throw "unexpected dotnet call: $($Arguments -join ' ')" }
         $hang = [array]::IndexOf($Arguments, '--blame-hang-timeout')
         if ($hang -lt 0 -or $Arguments[$hang + 1] -cne $script:TestHangTimeout) { throw "test run without the hang timeout: $($Arguments -join ' ')" }

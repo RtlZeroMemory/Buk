@@ -1,0 +1,35 @@
+<!-- The harness validates exact IL, reference-catalog and publisher identities before
+     naming reusable images. SDK preparation/emission remains the single crossgen owner.
+     This extension is imported only by the harness's no-build publish invocation. -->
+<Project>
+  <Target Name="BukReuseReadyToRunImages" BeforeTargets="_CreateR2RImages">
+    <Error Condition="'$(PublishReadyToRunComposite)' != 'false' or '$(PublishReadyToRunUseCrossgen2)' != 'true' or '$(Crossgen2TasksOverriden)' != 'false' or '$(PublishReadyToRunCrossgen2ExtraArgs)' != '' or '@(PublishReadyToRunPgoFiles)' != '' or '$(PublishReadyToRunUseRuntimePackOptimizationData)' != 'false'"
+           Text="Unsupported R2R policy; reuse requires SDK noncomposite crossgen2 with no extra arguments or PGO files." />
+    <Error Condition="'%(ResolvedCrossgen2Pack.NuGetPackageVersion)' != '$(BukR2RPackVersion)'"
+           Text="The SDK selected an unpinned crossgen pack; update the R2R lock owner before publishing." />
+    <Error Condition="'%(ResolvedRuntimePack.NuGetPackageVersion)' != '$(BukR2RPackVersion)'"
+           Text="The SDK selected an unpinned runtime pack; update the R2R lock owner before publishing." />
+    <ReadLinesFromFile File="$(BukR2RReuseList)" Condition="Exists('$(BukR2RReuseList)')">
+      <Output TaskParameter="Lines" ItemName="_BukR2RReuse" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <_BukR2RMisses Include="@(_ReadyToRunCompileList)" />
+      <_BukR2RMisses Remove="@(_BukR2RReuse)" MatchOnMetadata="Filename;Extension" />
+      <_BukR2RHits Include="@(_ReadyToRunCompileList)" />
+      <_BukR2RHits Remove="@(_BukR2RMisses)" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_BukR2RHits->'$(BukR2RReuseDirectory)/%(Filename)%(Extension)')"
+          DestinationFiles="@(_BukR2RHits->'%(OutputR2RImage)')" />
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(_BukR2RHits)" />
+      <_ReadyToRunCompileList Remove="@(_BukR2RHits)" />
+    </ItemGroup>
+    <!-- Content, not clocks, decides a miss. Remove stale SDK intermediates before
+         its timestamp-based target so equal size/mtime replacements recross too. -->
+    <Delete Files="@(_ReadyToRunCompileList->'%(OutputR2RImage)')" />
+    <WriteLinesToFile File="$(BukR2RCompiledList)"
+                      Lines="@(_ReadyToRunCompileList->'%(Filename)%(Extension)')"
+                      Overwrite="true" />
+    <Message Importance="high" Text="R2R reuse @(_BukR2RHits->Count()); crossgen @(_ReadyToRunCompileList->Count())" />
+  </Target>
+</Project>

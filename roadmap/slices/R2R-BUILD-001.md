@@ -8,7 +8,7 @@
 | Unblocks | the finishing map's "builds in under 5 s warm" criterion |
 | Decisions | WB4 (this slice carries the under-5 s row), WB2 (tiered PGO off); OG1; OD10 (harness-only publication) |
 | Profile | stdlib-core; lands solo (it touches `tools/` and shared build definitions) |
-| Status | queued |
+| Status | Windows implementation and scoped qualification in the COMPILE-SCALE-002 draft; Linux execution open; not landed |
 
 ## Goal
 
@@ -42,8 +42,10 @@ took about 40 s on top of an up-to-date build.
 ## Scope
 
 1. The harness produces a ReadyToRun `bukc` next to the JIT one, incrementally:
-   crossgen runs only for assemblies whose IL changed, and the crossgen pack is
-   pinned in the lock files (locked restore keeps working).
+   crossgen runs only for own-IL or outgoing dependency-catalog misses. The
+   catalog binds reachable public references and exact implementation images;
+   affected consumers recross conservatively. Crossgen/runtime packs are pinned
+   in the lock files (locked restore keeps working).
 2. That `bukc` is the compiler wherever a user-facing compiler runs: `grants`,
    `measure`, dogfood builds and CLI-driven tests. The in-process tests and the
    `build` inner loop keep the JIT assemblies.
@@ -64,7 +66,7 @@ behavior.
 | warm bsum through the ReadyToRun `bukc` | median under 5 s, interleaved at least 3x against the JIT compiler on scratch `BUK_CACHE_DIR`/`BUK_CACHE_KEY_DIR`, shared-machine caveat stated |
 | GC settings on the ReadyToRun compiler | `gcConcurrent=0` and a larger gen0 budget re-measured interleaved; kept only with a gain beyond run-to-run noise |
 | outputs | the ReadyToRun and JIT compilers produce byte-identical objects and executables and identical `.bki` sections (the signed manifest aside) for bsum and the Std packages |
-| incremental crossgen | a compiler edit that changes one assembly recrosses only that assembly; the added time is reported for a Buk.Semantics edit and for a no-op build |
+| incremental crossgen | a private leaf compiler edit changing only bukc recrosses one assembly; a Buk.Semantics edit recrosses only its affected IL/catalog closure, retaining upstream/external images; added time and actual own-IL/crossgen counts are reported separately, including no-op zero-crossgen |
 | `build` inner loop and in-process tests | unchanged time and behavior |
 | locked restore | `build -Full` with locked restore passes with the crossgen pack pinned |
 
@@ -73,3 +75,17 @@ behavior.
 `development/validation-policy.md` and the harness help (which compiler each
 command runs), `compiler/incremental-compilation.md` (the warm numbers), the
 finishing map's Era-1 build row.
+
+## Draft qualification, 5 October 2026
+
+The [frozen assessment](../assessments/compiler-performance-r2r-2026-10-05.md)
+records 441 focused passes, final harness self-tests, Windows locked full build,
+three interleaved JIT/R2R ordinary rounds with native/BKI/runtime parity, private
+Semantics/leaf edits, unchanged and competing cold publication, and nine bounded
+GC-setting runs. Bsum unchanged/private medians are 0.729/2.508 s; forced
+dependency-warm recomputation is 2.497 s. GC defaults remain unchanged.
+
+The owner stopped the session at this feature. Linux engine unavailability,
+full corpus/final Tier C/S3 and landing remain open. Current unchanged timing
+already met under 5 s with JIT; the historical warm experiment used a different
+recomputation path. This draft evidence does not mark the finishing-map row done.

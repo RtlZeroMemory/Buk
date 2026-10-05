@@ -60,6 +60,22 @@
         }
       }
     },
+    "net10.0/linux-x64": {
+      "libLLVM": {
+        "type": "Direct",
+        "requested": "[20.1.2, )",
+        "resolved": "20.1.2",
+        "contentHash": "fKGHH+a/z2amRo7WislrWZxAIJ+25QGDOEwIcEzacNYgu27nBFNv5gudQzPZjGKBD0EwEYmTuiFb7hz4KgiqVQ==",
+        "dependencies": {
+          "libLLVM.runtime.linux-x64": "20.1.2"
+        }
+      },
+      "libLLVM.runtime.linux-x64": {
+        "type": "Transitive",
+        "resolved": "20.1.2",
+        "contentHash": "lo2ZfzVFvnPdh0Ei4x0sRDJj/qThXoocLZBfXTydBiRVS+2i7slMTMtOjQh30MaDy58ok1vjS5MdgJGbl4oBiA=="
+      }
+    },
     "net10.0/win-x64": {
       "libLLVM": {
         "type": "Direct",

@@ -291,4 +291,30 @@ under `.buk/perf/` and `.buk/test-results/`, including
 `.buk/perf/resume-architecture-research.md`. Final focused qualification,
 50k retention measurement, repeated equivalent real-app comparisons, the
 unchanged complete corpus, `check`, tiered review, S3 and a results PR remain
-unfinished. Native partitioning remains unapproved; the branch is not landed.
+unfinished at that checkpoint. CS-NATIVE1 was subsequently owner-ratified on
+5 October 2026; native partitioning is unimplemented and the branch is not landed.
+
+## Ordinary-build continuation and feature stop, 5 October 2026
+
+The owner requested continuation from `6ceef025f473e99d0e2461e4aa8079c9357b5067`
+through the staged user-path plan, then requested a stop after the feature in
+progress. This session stops at ReadyToRun delivery (Stage 2.1). Completed scoped
+evidence is recorded separately:
+
+- [Final CFG/async and ordinary baseline](../assessments/compiler-performance-user-path-2026-10-05.md): 1,115 focused passes and runnable ordinary-build telemetry; baseline cold/unchanged/private/public cells, work and memory. One baseline round overlapped self-tests; no causal historical ratios.
+- [Object-only builds and receipts](../assessments/compiler-performance-object-only-2026-10-05.md): zero compulsory LLVM text, private schema v3, strict same-profile artifact/runtime parity, 216 focused passes and three interleaved rounds. 50k unchanged allocation fell to 466 MB; whole-root edits remain expensive.
+- [Explicit development policy and lock owner](../assessments/compiler-performance-development-2026-10-05.md): machine `none` is an explicit profile, with exact cache policy and artifact-size prices; Windows concurrent lock verification/publication repaired at Loader. 254 focused passes and strengthened isolated regressions; three frozen cross-policy rounds, not same-policy speedup ratios.
+- [ReadyToRun user compiler](../assessments/compiler-performance-r2r-2026-10-05.md): separate SDK publisher, guarded per-assembly/catalog reuse, pinned native Windows/Linux graphs and physical-image cache isolation. Windows 441 focused passes, harness self-tests, locked build, three same-source JIT/R2R ordinary rounds, actual compiler edits and concurrent cold/no-op publication. Nine GC runs do not justify changing defaults.
+
+Latest R2R bsum cold/unchanged/private/public medians are
+5.564/0.729/2.508/5.456 s; 50k cold/unchanged/private are 36.022/1.220/33.030 s.
+The linked reports retain allocation, approximate managed live, private/peak
+memory, package/borrow/emission counts, output publication and setup scope.
+Unchanged requests still link and rewrite outputs; affected-body work is not
+yet stable or bounded. No retained native host, true completed-product reuse,
+body-query scheduling, native partitions or live-memory plateau is delivered.
+
+Linux R2R execution is blocked before container build by the unavailable Docker
+Linux engine. Complete corpus, final Tier C review/S3 and landing remain open.
+The PR stays draft and the throughput/latency targets remain unmet. This feature
+stop is not clearance or authorization to land.

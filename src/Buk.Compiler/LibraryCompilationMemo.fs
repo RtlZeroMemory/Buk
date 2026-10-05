@@ -169,8 +169,9 @@ module internal LibraryCompilationMemo =
             text.Append(name).Append('=').Append(value.Length).Append(':').Append(value).Append('\n')
             |> ignore
 
-        field "schema" "buk.library-memo.v2"
+        field "schema" "buk.library-memo.v3"
         field "compiler" CompilerBuildIdentity.value.Value
+        field "compiler-image" CompilerBuildIdentity.physicalImage.Value
         field "host-dependencies" CompilerBuildIdentity.hostDependencies.Value
         field "cohort" projectionCohort
         field "package" (ContentHash.value snapshot.Identity)

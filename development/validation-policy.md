@@ -188,6 +188,19 @@ that project, and dependents rebuild when its reference assembly changed.
 Failed or interrupted builds issue no stamp. `test` and compiler/native
 execution verify the current stamp.
 
+`build` produces IL assemblies. `build -UserCompiler` additionally publishes an
+immutable ReadyToRun image under `.buk/compiler/`; user-facing commands and CLI
+tests select that image automatically, while in-process tests load IL. The SDK
+owns crossgen; the publisher reuses an assembly only after its exact IL bytes,
+complete outgoing public reference and implementation-image catalog, pinned
+crossgen/runtime packs and publish
+definitions match. A no-op image must retain its exact complete output file set.
+Both native x64 RIDs share committed package locks; the Linux lane restores in
+locked mode. Publication is serialized and never unlinks older images that may
+still serve running commands. The image manifest is separate from the Release
+build stamp; publishing fails if either build inputs or publisher facts change.
+`test` supplies the selected absolute apphost through `BUK_COMPILER_PATH`.
+
 **One root per invocation.** A harness process works only on the worktree
 that contains its own `tools/buk.ps1`, and runs only from inside that
 worktree. It refuses to start when Git places the current directory in any

@@ -698,20 +698,7 @@ export func Main(): i32
         let root = Helpers.tempPackage 42
         File.WriteAllText(Path.Combine(root, "src", "main.buk"), "module Main; func Main(): i32 { return 42; }")
 
-        let compiler =
-            Path.Combine(
-                Helpers.repositoryRoot AppContext.BaseDirectory,
-                "src",
-                "Buk.Compiler",
-                "bin",
-                "Release",
-                "net10.0",
-                (if OperatingSystem.IsWindows() then
-                     "win-x64"
-                 else
-                     "linux-x64"),
-                (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
-            )
+        let compiler = Helpers.compilerPath ()
 
         let start =
             ProcessStartInfo(compiler, UseShellExecute = false, RedirectStandardError = true)

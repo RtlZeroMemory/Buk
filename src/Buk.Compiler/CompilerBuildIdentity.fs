@@ -1,10 +1,10 @@
 // What this file is:
 // CompilerBuildIdentity, the process-immutable compiler build identity owner.
 // What it does:
-// Names the loaded compiler assembly MVIDs and resolved dependency manifests for grants and caches.
+// Names IL module/dependency identities for grants and exact loaded images for physical caches.
 // Why and how:
-// Both trust scope and persistent products must change with the compiler/backend build. Missing
-// dependency manifests make the identity process-unique, so no cross-process reuse is admitted.
+// R2R preserves authority semantics but has different physical images. Each consumer binds its
+// required observations; missing manifests/images disable equality with a process-unique identity.
 namespace Buk.Compiler
 
 open System
@@ -17,6 +17,17 @@ open Buk.Semantics
 open Buk.SourceSyntax
 
 module internal CompilerBuildIdentity =
+    let private compilerAssemblies =
+        [ typeof<ContentHash>
+          typeof<SourceText>
+          typeof<WorkspaceSnapshot>
+          typeof<QueryExecutor>
+          typeof<VerifiedCodegenReady>
+          typeof<CodegenUnit>
+          typeof<BackendArtifact>
+          typeof<CompilerFailure> ]
+        |> List.map _.Assembly
+
     let private dependencyManifests () =
         try
             // An embedding host may have its own .deps.json (xUnit, an editor, etc.).
@@ -35,20 +46,40 @@ module internal CompilerBuildIdentity =
 
     let value =
         lazy
-            (([ typeof<ContentHash>
-                typeof<SourceText>
-                typeof<WorkspaceSnapshot>
-                typeof<QueryExecutor>
-                typeof<VerifiedCodegenReady>
-                typeof<CodegenUnit>
-                typeof<BackendArtifact>
-                typeof<CompilerFailure> ]
-              |> List.map (fun marker ->
-                  marker.Assembly.GetName().Name
+            ((compilerAssemblies
+              |> List.map (fun assembly ->
+                  assembly.GetName().Name
                   + "="
-                  + marker.Assembly.ManifestModule.ModuleVersionId.ToString("N")))
+                  + assembly.ManifestModule.ModuleVersionId.ToString("N")))
              @ [ "deps=" + dependencyManifests () ]
              |> String.concat ",")
+
+    // R2R preserves IL module identities and authority semantics. Physical caches must
+    // additionally distinguish the emitted assembly images, including the resolved
+    // FSharp runtime. Unreadable images disable cross-process equality rather than
+    // silently falling back to the IL identity. The image is immutable for this host.
+    let physicalImageFor (assemblies: Reflection.Assembly list) =
+        if
+            assemblies
+            |> List.exists (fun assembly -> String.IsNullOrWhiteSpace assembly.Location)
+        then
+            "unavailable:" + Guid.NewGuid().ToString("N")
+        else
+            try
+                assemblies
+                |> List.distinctBy _.FullName
+                |> List.map (fun assembly ->
+                    assembly.GetName().Name
+                    + "="
+                    + (ContentHash.ofBytes (IO.File.ReadAllBytes assembly.Location)
+                       |> ContentHash.value))
+                |> String.concat ","
+            with
+            | :? IO.IOException
+            | :? UnauthorizedAccessException -> "unavailable:" + Guid.NewGuid().ToString("N")
+
+    let physicalImage =
+        lazy (physicalImageFor (compilerAssemblies @ [ typeof<int list>.Assembly ]))
 
     // Compilation products also depend on the embedding host's resolved packages.
     // Retain the memo's existing complete host-manifest guard without making authority

@@ -227,6 +227,30 @@ module internal Helpers =
             else
                 repositoryRoot parent.FullName
 
+    /// The harness selects an exact ReadyToRun image for CLI subprocesses. Direct
+    /// in-process test hosts retain their own IL build and can select its apphost.
+    let compilerPath () =
+        match Environment.GetEnvironmentVariable "BUK_COMPILER_PATH" with
+        | value when not (String.IsNullOrWhiteSpace value) ->
+            if not (Path.IsPathRooted value) || not (File.Exists value) then
+                invalidOp "BUK_COMPILER_PATH must name the harness's existing compiler image"
+
+            value
+        | _ ->
+            Path.Combine(
+                repositoryRoot AppContext.BaseDirectory,
+                "src",
+                "Buk.Compiler",
+                "bin",
+                "Release",
+                "net10.0",
+                (if OperatingSystem.IsWindows() then
+                     "win-x64"
+                 else
+                     "linux-x64"),
+                (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
+            )
+
     // Best-effort recursive deletion for test-owned trees. A reparse point (symlink or
     // junction) is removed as a link and never entered, so deletion cannot escape the
     // tree. Locked or vanished entries are left for a later prune: artifact cleanup must

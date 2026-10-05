@@ -761,17 +761,7 @@ type OptimizationTests() =
         let root = Helpers.tempSourcePackage Helpers.canonical
         let manifest = Path.Combine(root, "buk.toml")
 
-        let compiler =
-            Path.Combine(
-                Helpers.repositoryRoot AppContext.BaseDirectory,
-                "src",
-                "Buk.Compiler",
-                "bin",
-                "Release",
-                "net10.0",
-                "win-x64",
-                "bukc.exe"
-            )
+        let compiler = Helpers.compilerPath ()
 
         let runCli arguments =
             let start =

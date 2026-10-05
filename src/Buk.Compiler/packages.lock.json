@@ -8,6 +8,30 @@
         "resolved": "10.1.301",
         "contentHash": "excLf2zM/qUB3WhRUfI0xvOOaPwcRAEdYT/BXe9eiTKySnWVuIKMQTf5+6ETy5nsb1dpLp1s2j2yAM/XcRgFMg=="
       },
+      "Microsoft.NETCore.App.Crossgen2.linux-x64": {
+        "type": "Direct",
+        "requested": "[10.0.11, )",
+        "resolved": "10.0.11",
+        "contentHash": "bY4yiiNwyp/OrjfGxqVTkEYzNLu9MRN2uq19/x9ZkN4F1VmPDW5mXWrl19TtoWYElTr672yj/FjJkPvDu+voTQ=="
+      },
+      "Microsoft.NETCore.App.Crossgen2.win-x64": {
+        "type": "Direct",
+        "requested": "[10.0.11, )",
+        "resolved": "10.0.11",
+        "contentHash": "6ctc3I8exmopOTFgTROfunLDauYw8dlSzVhGzJBaApDH1S6EbExGf1bigdYeFk6WxOCM5HrBAz72f8blcZDd2w=="
+      },
+      "Microsoft.NETCore.App.Runtime.linux-x64": {
+        "type": "Direct",
+        "requested": "[10.0.11, )",
+        "resolved": "10.0.11",
+        "contentHash": "/Xtz8tvuLlzWxHTxyMHX761YIU1IXgehZuLmv9hZx94jYksOrI1Mx9yFfUnQZ1PjNFBl9v7LSbRpE67+CQ81tw=="
+      },
+      "Microsoft.NETCore.App.Runtime.win-x64": {
+        "type": "Direct",
+        "requested": "[10.0.11, )",
+        "resolved": "10.0.11",
+        "contentHash": "AsqluTjZAgnSAbqh8qQ/mPOpkcuerdyhXsPYs4/iUfpBItGENdYI8g5IxLxVD3ztZG/5EbqSW8f60nz1D4VGOA=="
+      },
       "buk.backend.llvm": {
         "type": "Project",
         "dependencies": {
@@ -75,7 +99,47 @@
         }
       }
     },
+    "net10.0/linux-x64": {
+      "Microsoft.NETCore.App.Runtime.linux-x64": {
+        "type": "Direct",
+        "requested": "[10.0.11, )",
+        "resolved": "10.0.11",
+        "contentHash": "/Xtz8tvuLlzWxHTxyMHX761YIU1IXgehZuLmv9hZx94jYksOrI1Mx9yFfUnQZ1PjNFBl9v7LSbRpE67+CQ81tw=="
+      },
+      "Microsoft.NETCore.App.Runtime.win-x64": {
+        "type": "Direct",
+        "requested": "[10.0.11, )",
+        "resolved": "10.0.11",
+        "contentHash": "AsqluTjZAgnSAbqh8qQ/mPOpkcuerdyhXsPYs4/iUfpBItGENdYI8g5IxLxVD3ztZG/5EbqSW8f60nz1D4VGOA=="
+      },
+      "libLLVM.runtime.linux-x64": {
+        "type": "Transitive",
+        "resolved": "20.1.2",
+        "contentHash": "lo2ZfzVFvnPdh0Ei4x0sRDJj/qThXoocLZBfXTydBiRVS+2i7slMTMtOjQh30MaDy58ok1vjS5MdgJGbl4oBiA=="
+      },
+      "libLLVM": {
+        "type": "CentralTransitive",
+        "requested": "[20.1.2, )",
+        "resolved": "20.1.2",
+        "contentHash": "fKGHH+a/z2amRo7WislrWZxAIJ+25QGDOEwIcEzacNYgu27nBFNv5gudQzPZjGKBD0EwEYmTuiFb7hz4KgiqVQ==",
+        "dependencies": {
+          "libLLVM.runtime.linux-x64": "20.1.2"
+        }
+      }
+    },
     "net10.0/win-x64": {
+      "Microsoft.NETCore.App.Runtime.linux-x64": {
+        "type": "Direct",
+        "requested": "[10.0.11, )",
+        "resolved": "10.0.11",
+        "contentHash": "/Xtz8tvuLlzWxHTxyMHX761YIU1IXgehZuLmv9hZx94jYksOrI1Mx9yFfUnQZ1PjNFBl9v7LSbRpE67+CQ81tw=="
+      },
+      "Microsoft.NETCore.App.Runtime.win-x64": {
+        "type": "Direct",
+        "requested": "[10.0.11, )",
+        "resolved": "10.0.11",
+        "contentHash": "AsqluTjZAgnSAbqh8qQ/mPOpkcuerdyhXsPYs4/iUfpBItGENdYI8g5IxLxVD3ztZG/5EbqSW8f60nz1D4VGOA=="
+      },
       "libLLVM.runtime.win-x64": {
         "type": "Transitive",
         "resolved": "20.1.2",

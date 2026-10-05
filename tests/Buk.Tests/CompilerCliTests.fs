@@ -29,20 +29,7 @@ type CompilerCliTests() =
         | CommandLine.Help -> "help"
         | CommandLine.UsageError(message, _) -> $"usage: {message}"
 
-    let compiler () =
-        Path.Combine(
-            Helpers.repositoryRoot AppContext.BaseDirectory,
-            "src",
-            "Buk.Compiler",
-            "bin",
-            "Release",
-            "net10.0",
-            (if OperatingSystem.IsWindows() then
-                 "win-x64"
-             else
-                 "linux-x64"),
-            (if OperatingSystem.IsWindows() then "bukc.exe" else "bukc")
-        )
+    let compiler () = Helpers.compilerPath ()
 
     let runCompilerWith (settings: (string * string) list) (directory: string) (arguments: string list) =
         let start =

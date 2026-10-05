@@ -14,6 +14,7 @@ param(
     [switch] $Check,            # format/numeric-policy: verify only
     [switch] $Locked,           # restore: lock-file mode
     [switch] $Full,             # build: authoritative locked restore plus full rebuild
+    [switch] $UserCompiler,     # build: also publish the incremental ReadyToRun user image
     [string] $Filter,
     [string] $Slice,            # test/linux-test: xUnit Slice trait (slice-start also accepts it as the ID)
     [switch] $FullSuite,
@@ -81,7 +82,7 @@ $script:CommandHelp = @(
     @{ group = 'session'; command = 'slice-start'; text = 'Create ../Buk-worktrees/<id> on slice/<id> from fetched origin/main.'; example = 'slice-start -SliceId SCALAR-001' }
     @{ group = 'session'; command = 'slice-pr'; text = 'Push the slice branch and open (or show) its draft PR.'; example = 'slice-pr [-DryRun]' }
     @{ group = 'session'; command = 'identity'; text = 'Print the candidate identity, changed paths and review tier for the review JSON.'; example = 'identity' }
-    @{ group = 'inner loop'; command = 'build'; text = 'Verified Release build (reuse, changed projects, or full); -Full forces locked restore + rebuild.'; example = 'build [-Full]' }
+    @{ group = 'inner loop'; command = 'build'; text = 'Verified Release IL build; -Full forces locked restore + rebuild; -UserCompiler also publishes incremental ReadyToRun.'; example = 'build [-Full] [-UserCompiler]' }
     @{ group = 'inner loop'; command = 'test'; text = 'Run tests: -Affected (changed paths), -Filter/-Slice, or -FullSuite.'; example = 'test -Affected | test -Filter "Category=Corpus"' }
     @{ group = 'inner loop'; command = 'format'; text = 'Format F# with the pinned Fantomas (-Check verifies only).'; example = 'format [-Check]' }
     @{ group = 'inner loop'; command = 'check'; text = 'Pre-review checkpoint: truth, format -Check, build, architecture, locks, scalars, diff --check.'; example = 'check' }
@@ -439,7 +440,168 @@ function Get-Workspace {
     return $solution
 }
 
-function Get-BukCompilerPath { return [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Compiler', 'bin', 'Release', (Get-ReleaseTargetSuffix), $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' })) }
+function Get-JitCompilerPath { return [IO.Path]::Combine($script:RepositoryRoot, 'src', 'Buk.Compiler', 'bin', 'Release', (Get-ReleaseTargetSuffix), $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' })) }
+
+# The ordinary compiler-development build stays IL. User-facing commands publish
+# a separate immutable image. Exact source/output and publisher identities admit
+# a no-op image or unchanged per-assembly R2R bytes; SDK crossgen owns every miss.
+function Get-CompilerImageFiles([string] $Directory) {
+    return @(Get-ChildItem -LiteralPath $Directory -Recurse -Force | ForEach-Object {
+        if ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "linked compiler image input: $($_.FullName)" }
+        if (-not $_.PSIsContainer) { [ordered]@{ name = [IO.Path]::GetRelativePath($Directory, $_.FullName).Replace('\', '/'); sha256 = Get-FileSha256 $_.FullName } }
+    } | Sort-Object { $_.name })
+}
+
+function Test-UserCompilerImage($Manifest, [string] $Parent, [string] $Root = $script:RepositoryRoot) {
+    try {
+        if (-not $Manifest -or $Manifest.schemaVersion -ne 1) { return $false }
+        $required = @('bukc.dll', $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' }))
+        if (@($required | Where-Object { $_ -cnotin @($Manifest.outputs.name) }).Count) { return $false }
+        $directory = [IO.Path]::GetFullPath([string] $Manifest.directory)
+        if (-not $directory.StartsWith($Parent.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { return $false }
+        Assert-CleanTarget $directory $Parent $Root
+        if ((Get-Item -LiteralPath $directory -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+        return (Get-JsonIdentity @(Get-CompilerImageFiles $directory)) -ceq (Get-JsonIdentity @($Manifest.outputs))
+    } catch { return $false }
+}
+
+# The admitted project graph owns source references. A noncomposite assembly's
+# full reachable reference catalog guards reuse; unrelated refs cannot invalidate
+# it. External managed images and all framework packs remain common policy inputs.
+function Get-UserCompilerReferenceCatalogs($Projects, $CompilerInputs) {
+    $byPath = @{}; foreach ($project in $Projects) { $byPath[$project.path] = $project }
+    $images = @{}; foreach ($input in $CompilerInputs) { $images[$input.name] = $input.sha256 }
+    $catalogs = [ordered]@{}
+    foreach ($project in $Projects | Where-Object { $_.path.StartsWith('src/', [StringComparison]::Ordinal) }) {
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $pending = [Collections.Generic.Stack[string]]::new()
+        foreach ($reference in $project.references) { $pending.Push($reference) }
+        while ($pending.Count) {
+            $current = $pending.Pop()
+            if (-not $seen.Add($current)) { continue }
+            foreach ($reference in $byPath[$current].references) { $pending.Push($reference) }
+        }
+        $facts = @(foreach ($path in $seen | Sort-Object -CaseSensitive) {
+            $identity = Get-ProjectReferenceIdentity $byPath[$path]
+            $implementation = $images[$byPath[$path].assembly + '.dll']
+            if (-not $identity -or -not $implementation) { throw "missing user compiler reference image: $path" }
+            [ordered]@{ assembly = $byPath[$path].assembly; identity = $identity; implementation = $implementation }
+        })
+        $catalogs[$project.assembly + '.dll'] = Get-JsonIdentity ([ordered]@{ references = $facts })
+    }
+    return $catalogs
+}
+
+function Get-UserCompilerFacts {
+    $directory = Split-Path -Parent (Get-JitCompilerPath)
+    $assets = Get-Content -LiteralPath (Join-Path $script:RepositoryRoot 'src/Buk.Compiler/obj/project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
+    $packs = @(foreach ($name in @($assets.libraries.Keys | Sort-Object)) {
+        if ($name -notmatch '^Microsoft\.NETCore\.App\.(Crossgen2|Runtime)\.') { continue }
+        $package = $assets.libraries[$name]
+        $locations = @(foreach ($parent in $assets.packageFolders.Keys) {
+            $path = Join-Path $parent $package.path
+            if (Test-Path -LiteralPath $path -PathType Container) { $path }
+        })
+        if ($locations.Count -ne 1) { throw "R2R pack has no unique restored location: $name" }
+        [ordered]@{ name = $name; contentHash = $package.sha512; files = @(Get-CompilerImageFiles $locations[0]) }
+    })
+    # The harness supports native x64 publication on these two hosts. Bind every
+    # locked pack, but require the host crossgen and matching target runtime pair.
+    $rid = Split-Path -Leaf (Get-ReleaseTargetSuffix)
+    $active = @(foreach ($kind in @('Crossgen2', 'Runtime')) {
+        $selected = @($packs | Where-Object { $_.name.StartsWith("Microsoft.NETCore.App.$kind.$rid/", [StringComparison]::Ordinal) })
+        if ($selected.Count -ne 1) { throw "locked R2R $kind pack for $rid is missing; run restore then build" }
+        $selected[0].name
+    })
+    $projects = @(Get-BuildProjectGraph)
+    $inputs = @(Get-CompilerImageFiles $directory)
+    $sourceAssemblies = @($projects | ForEach-Object { $_.assembly + '.dll' })
+    $policy = [ordered]@{
+        schemaVersion = 1; composite = $false; selfContained = $false
+        toolchain = Get-ToolchainReceipt; packs = $packs; activePacks = $active
+        externalAssemblies = @($inputs | Where-Object { $_.name.EndsWith('.dll', [StringComparison]::Ordinal) -and $_.name -cnotin $sourceAssemblies })
+        manifests = @($inputs | Where-Object { $_.name.EndsWith('.deps.json', [StringComparison]::Ordinal) -or $_.name.EndsWith('.runtimeconfig.json', [StringComparison]::Ordinal) })
+        publisher = Get-TrackedContentDigest @('tools/buk.ps1', 'tools/compiler-r2r.targets', 'src/Buk.Compiler/packages.lock.json')
+        publishDefinitions = Get-TrackedContentDigest (@(Get-SharedBuildInputs $projects) + @($projects.path))
+    }
+    return [ordered]@{ policy = Get-JsonIdentity $policy; inputs = $inputs; referenceCatalogs = Get-UserCompilerReferenceCatalogs $projects $inputs }
+}
+
+# Replace the name, never follow a writable list leaf left by another process.
+function Write-UserCompilerReuseList([string] $Path, [string[]] $Names) {
+    $temporary = $Path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+    try {
+        [IO.File]::WriteAllLines($temporary, $Names)
+        [IO.File]::Move($temporary, $Path, $true)
+    } finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary } }
+}
+
+function Publish-UserCompiler {
+    Assert-ReleaseBuild
+    $parent = Join-Path $script:RepositoryRoot '.buk/compiler'
+    Assert-CleanTarget $parent (Split-Path -Parent $parent) $script:RepositoryRoot
+    New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    Assert-CleanTarget (Join-Path $parent 'image-check') $parent $script:RepositoryRoot
+    $manifestPath = Join-Path $parent 'ready-to-run.json'
+    $previous = if (Test-Path -LiteralPath $manifestPath) { try { Read-Json $manifestPath } catch { $null } } else { $null }
+    $facts = Get-UserCompilerFacts
+    $identity = Get-JsonIdentity $facts
+    $validPrevious = Test-UserCompilerImage $previous $parent
+    if ($validPrevious -and $previous.inputIdentity -ceq $identity) {
+        Write-Host 'R2R reuse (zero crossgen)'
+        $script:UserCompilerPath = Join-Path $previous.directory $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' })
+        return $script:UserCompilerPath
+    }
+    $reusable = @(if ($validPrevious -and $previous.facts.policy -ceq $facts.policy) {
+        $old = @{}; foreach ($file in $previous.facts.inputs) { $old[$file.name] = $file.sha256 }
+        foreach ($file in $facts.inputs) {
+            if ($file.name -notmatch '/' -and $file.name.EndsWith('.dll', [StringComparison]::Ordinal) -and $old[$file.name] -ceq $file.sha256 -and
+                $previous.facts.referenceCatalogs.($file.name) -ceq $facts.referenceCatalogs[$file.name]) { $file.name }
+        }
+    })
+    $image = Join-Path $parent ($identity + '-' + [guid]::NewGuid().ToString('N'))
+    $reuseList = Join-Path $parent 'reuse.txt'
+    $compiledList = Join-Path $parent 'compiled.txt'
+    Write-UserCompilerReuseList $reuseList ([string[]] $reusable)
+    if (Test-Path -LiteralPath $compiledList) { Remove-Item -LiteralPath $compiledList }
+    $extension = Join-Path $script:RepositoryRoot 'tools/compiler-r2r.targets'
+    $arguments = @('publish', (Join-Path $script:RepositoryRoot 'src/Buk.Compiler/Buk.Compiler.fsproj'), '--configuration', 'Release', '--no-build', '--no-restore', '--output', $image,
+        '-p:SelfContained=false', "-p:CustomAfterMicrosoftCommonTargets=$extension", "-p:BukR2RReuseList=$reuseList", "-p:BukR2RCompiledList=$compiledList",
+        "-p:BukR2RReuseDirectory=$(if ($validPrevious) { $previous.directory } else { $parent })")
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    if ((Invoke-Dotnet $arguments 'ReadyToRun publish') -ne 0) { throw 'ReadyToRun publish failed; no user compiler was selected' }
+    $watch.Stop()
+    Assert-ReleaseBuild
+    if ((Get-JsonIdentity (Get-UserCompilerFacts)) -cne $identity) { throw 'compiler/publisher inputs changed during ReadyToRun publish; no user compiler was selected' }
+    $compiled = @(Get-Content -LiteralPath $compiledList | Where-Object { $_ })
+    $manifest = [ordered]@{ schemaVersion = 1; inputIdentity = $identity; facts = $facts; directory = $image; outputs = @(Get-CompilerImageFiles $image); crossgenAssemblies = $compiled; publishMilliseconds = $watch.Elapsed.TotalMilliseconds }
+    Write-HarnessJson $manifestPath $manifest
+    # Old immutable images may still serve a running command. Publishing never
+    # unlinks them; automatic pruning requires an explicit image-lifetime owner.
+    Write-Host "R2R published: $($compiled.Count) crossgen assemblies in $($watch.Elapsed.TotalSeconds.ToString('0.0'))s"
+    $script:UserCompilerPath = Join-Path $image $(if ($IsWindows) { 'bukc.exe' } else { 'bukc' })
+    return $script:UserCompilerPath
+}
+
+function Get-BukCompilerPath {
+    if ($script:UserCompilerPath -and $script:UserCompilerRoot -ceq $script:RepositoryRoot) { return $script:UserCompilerPath }
+    # Parallel validation consumers share the SDK's obj/R2R directory and current
+    # manifest. Serialize the entire observation/publish operation across processes.
+    $name = 'Buk.UserCompiler.' + (Get-JsonIdentity $script:RepositoryRoot.ToUpperInvariant())
+    $gate = [Threading.Mutex]::new($false, $name)
+    $acquired = $false
+    try {
+        try { $acquired = $gate.WaitOne([TimeSpan]::FromSeconds(60)) }
+        catch [Threading.AbandonedMutexException] { $acquired = $true }
+        if (-not $acquired) { throw 'another user-compiler publisher held the gate for 60 seconds' }
+        $path = Publish-UserCompiler
+        $script:UserCompilerRoot = $script:RepositoryRoot
+        return $path
+    } finally {
+        if ($acquired) { $gate.ReleaseMutex() }
+        $gate.Dispose()
+    }
+}
 
 # Runs the verified bukc; -AllowFailure returns the exit code instead of throwing.
 function Invoke-BukCompiler([string[]] $Arguments, [switch] $RequireCurrentBuild, [switch] $AllowFailure) {
@@ -553,11 +715,18 @@ $script:TestHangTimeout = '20m'
 function Invoke-Tests([string] $TestFilter, [switch] $FullSuite, [string] $EvidencePath) {
     Assert-TestSelection $TestFilter -FullSuite:$FullSuite
     Ensure-ReleaseBuild
+    # Only subprocess tests select this image; the xUnit host still loads the IL
+    # assemblies in its verified Release directory.
+    $compiler = Get-BukCompilerPath
     $before = Get-TestRunIdentity
     $directory = Join-Path $script:RepositoryRoot ('.buk/test-results/' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $directory | Out-Null
     $arguments = @('test', (Get-Workspace), '--configuration', 'Release', '--no-build', '--logger', 'trx', '--results-directory', $directory, '--blame-hang-timeout', $script:TestHangTimeout, '--blame-hang-dump-type', 'none') + @(if ($TestFilter) { '--filter', $TestFilter })
-    $exitCode = Invoke-Dotnet $arguments 'tests'
+    $priorCompiler = $env:BUK_COMPILER_PATH
+    try {
+        $env:BUK_COMPILER_PATH = $compiler
+        $exitCode = Invoke-Dotnet $arguments 'tests'
+    } finally { $env:BUK_COMPILER_PATH = $priorCompiler }
     Assert-TestRunIdentity $before
     if ($exitCode -ne 0) { throw 'dotnet test failed' }
     $result = Read-TestEvidence @(Get-ChildItem -LiteralPath $directory -Filter '*.trx' -File -Recurse | ForEach-Object FullName) $TestFilter (Get-TestAssemblyPath)
@@ -786,7 +955,7 @@ function Invoke-LinuxLane([string] $Image, [string] $TestFilter) {
         $run = @('run', '--rm', '--env', 'DOTNET_CLI_HOME=/tmp/dotnet', '--env', 'BUK_AUTHORITY_SIGNING_KEY=buk-linux-test-authority-v1') + $base + @('--volume', 'buk-nuget:/tmp/dotnet/.nuget/packages', '--volume', "${lane}:$($script:LinuxLaneRoot)", '--workdir', $script:LinuxLaneRoot, $Image)
         $harness = $run + @('pwsh', './tools/buk.ps1')
         $evidence = '.buk/test-results/linux-' + [guid]::NewGuid().ToString('N') + '.json'
-        Invoke-Docker ($harness + @('restore')) 'linux restore'
+        Invoke-Docker ($harness + @('restore', '-Locked')) 'linux restore'
         Invoke-Docker ($harness + @('build', '-Full')) 'linux build'
         Invoke-Docker ($run + @('./src/Buk.Compiler/bin/Release/net10.0/linux-x64/bukc', 'authority', 'grant', 'lib/Std.Runtime/buk.toml') + $packages) 'linux authority grant'
         Invoke-Docker ($harness + @('test', '-Output', $evidence) + $(if ($TestFilter) { @('-Filter', $TestFilter) } else { @('-FullSuite') })) 'linux tests'
@@ -2195,6 +2364,7 @@ function Test-LinuxLane {
     function Assert-ReleaseBuild { $laneLog.Add('verify-host'); foreach ($relative in $hostState) { if ([IO.File]::ReadAllText((Join-Path $laneHost $relative)) -cne 'host') { throw "container changed host $relative" } } }
     function Invoke-Docker([string[]] $Arguments, [string] $Name) {
         $laneLog.Add($Name)
+        if ($Name -ceq 'linux restore' -and '-Locked' -cnotin $Arguments) { throw 'Linux lane rewrites committed package locks before qualification' }
         if ($Name -ceq $laneFail) { throw "fixture $Name failed" }
         $mounts = @(for ($index = 0; $index -lt $Arguments.Count - 1; $index++) { if ($Arguments[$index] -ceq '--volume') { $Arguments[$index + 1] } })
         $copy = @($mounts | Where-Object { $_.EndsWith(':/workspace', [StringComparison]::Ordinal) } | ForEach-Object { $_.Substring(0, $_.Length - ':/workspace'.Length) })
@@ -2817,6 +2987,78 @@ function Test-InvocationRoot {
     }
 }
 
+function Test-UserCompilerReferenceCatalogs {
+    $base = [pscustomobject]@{ path = 'src/Base/Base.fsproj'; assembly = 'Base'; references = @(); api = 'base' }
+    $semantics = [pscustomobject]@{ path = 'src/Semantics/Semantics.fsproj'; assembly = 'Semantics'; references = @($base.path); api = 'semantics' }
+    $compiler = [pscustomobject]@{ path = 'src/Compiler/Compiler.fsproj'; assembly = 'Compiler'; references = @($base.path, $semantics.path); api = 'compiler' }
+    $unrelated = [pscustomobject]@{ path = 'src/Other/Other.fsproj'; assembly = 'Other'; references = @(); api = 'other' }
+    $projects = @($base, $semantics, $compiler, $unrelated)
+    $images = @($projects | ForEach-Object { @{ name = $_.assembly + '.dll'; sha256 = $_.api + '-il' } })
+    function Get-ProjectReferenceIdentity($Project) { return $Project.api }
+    $before = Get-UserCompilerReferenceCatalogs $projects $images
+    $semantics.api = 'changed semantics'
+    $changed = Get-UserCompilerReferenceCatalogs $projects $images
+    if ($before['Compiler.dll'] -ceq $changed['Compiler.dll'] -or
+        @('Base.dll', 'Semantics.dll', 'Other.dll' | Where-Object { $before[$_] -cne $changed[$_] }).Count) { throw 'reference catalog does not isolate the outgoing dependency closure' }
+    $compiler.api = 'changed compiler'
+    if ((Get-JsonIdentity (Get-UserCompilerReferenceCatalogs $projects $images)) -cne (Get-JsonIdentity $changed)) { throw 'a root own-reference edit invalidated unrelated images' }
+    $images[1].sha256 = 'private-semantics-implementation'
+    $private = Get-UserCompilerReferenceCatalogs $projects $images
+    if ($private['Compiler.dll'] -ceq $changed['Compiler.dll'] -or $private['Other.dll'] -cne $changed['Other.dll']) { throw 'an unchanged public reference lost a private implementation change' }
+    $base.api = 'changed base'
+    $ancestor = Get-UserCompilerReferenceCatalogs $projects $images
+    if ($ancestor['Semantics.dll'] -ceq $changed['Semantics.dll'] -or $ancestor['Compiler.dll'] -ceq $changed['Compiler.dll'] -or $ancestor['Other.dll'] -cne $changed['Other.dll']) { throw 'transitive reference catalog change was lost' }
+    $base.api = $null
+    Assert-HarnessRejects 'missing R2R reference catalog' 'missing user compiler reference image' { Get-UserCompilerReferenceCatalogs $projects $images }
+    Write-Host 'PASS user compiler reference catalogs: transitive/diamond closure, unrelated cutoff, own-ref cutoff and missing-image refusal'
+}
+
+function Test-UserCompilerImages {
+    $root = Join-Path ([IO.Path]::GetTempPath()) ('buk-harness-user-' + [guid]::NewGuid().ToString('N'))
+    $parent = Join-Path $root 'images'
+    $directory = Join-Path $parent ('a' * 64 + '-' + 'b' * 32)
+    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    try {
+        $apphost = if ($IsWindows) { 'bukc.exe' } else { 'bukc' }
+        foreach ($name in @('bukc.dll', $apphost)) { [IO.File]::WriteAllBytes((Join-Path $directory $name), [byte[]](1, 2, 3)) }
+        $manifest = [ordered]@{ schemaVersion = 1; directory = $directory; outputs = @(Get-CompilerImageFiles $directory) }
+        if (-not (Test-UserCompilerImage $manifest $parent $root)) { throw 'valid user compiler image was refused' }
+        $assembly = Join-Path $directory 'bukc.dll'
+        $time = [IO.File]::GetLastWriteTimeUtc($assembly)
+        [IO.File]::WriteAllBytes($assembly, [byte[]](1, 4, 3))
+        [IO.File]::SetLastWriteTimeUtc($assembly, $time)
+        if (Test-UserCompilerImage $manifest $parent $root) { throw 'equal size/mtime compiler output replacement was reused' }
+        [IO.File]::WriteAllBytes($assembly, [byte[]](1, 2, 3))
+        [IO.File]::WriteAllBytes((Join-Path $directory 'extra.dll'), [byte[]](5))
+        if (Test-UserCompilerImage $manifest $parent $root) { throw 'extra compiler image file was ignored' }
+        Remove-Item -LiteralPath (Join-Path $directory 'extra.dll')
+        $manifest.schemaVersion = 2
+        if (Test-UserCompilerImage $manifest $parent $root) { throw 'unknown user compiler schema was reused' }
+        $manifest.schemaVersion = 1
+        if (Test-UserCompilerImage $manifest $directory $root) { throw 'compiler image outside its parent was reused' }
+        Remove-Item -LiteralPath (Join-Path $directory $apphost)
+        $manifest.outputs = @(Get-CompilerImageFiles $directory)
+        if (Test-UserCompilerImage $manifest $parent $root) { throw 'compiler image without an apphost was reused' }
+        [IO.File]::WriteAllBytes((Join-Path $directory $apphost), [byte[]](1, 2, 3))
+        $manifest.outputs = @(Get-CompilerImageFiles $directory)
+        if (-not (Test-UserCompilerImage $manifest $parent $root)) { throw 'restored compiler image was refused' }
+        $linked = Join-Path $root 'linked'
+        New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $linked -Target $parent | Out-Null
+        $throughLink = Join-Path $linked (Split-Path -Leaf $directory)
+        $manifest.directory = $throughLink
+        if (Test-UserCompilerImage $manifest $linked $root) { throw 'linked compiler image parent was admitted' }
+        Remove-Item -LiteralPath $linked
+        $outside = Join-Path $root 'outside.txt'
+        [IO.File]::WriteAllText($outside, 'outside')
+        $list = Join-Path $parent 'reuse.txt'
+        New-Item -ItemType $(if ($IsWindows) { 'HardLink' } else { 'SymbolicLink' }) -Path $list -Target $outside | Out-Null
+        Write-UserCompilerReuseList $list @('Buk.Semantics.dll')
+        if ([IO.File]::ReadAllText($outside) -cne 'outside' -or [IO.File]::ReadAllLines($list)[0] -cne 'Buk.Semantics.dll' -or
+            (Get-Item -LiteralPath $list -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'reuse-list publication followed its linked leaf' }
+    } finally { Remove-GeneratedDirectory $root 'buk-harness-user-*' }
+    Write-Host 'PASS user compiler: exact bytes/file set, schema, path, apphost and linked-parent refusal'
+}
+
 function Test-Harness([switch] $WithCompiler) {
     Test-CommandHelp
     Test-HarnessFunctionOwners
@@ -2827,6 +3069,8 @@ function Test-Harness([switch] $WithCompiler) {
     Test-ArtifactClean
     Test-ScalarsCheck
     Test-ScaleGenerator
+    Test-UserCompilerReferenceCatalogs
+    Test-UserCompilerImages
     Test-TestAffinity
     Test-InvocationRoot
     Test-ProfileSchedule
@@ -2866,7 +3110,10 @@ try {
             $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
             $identity | ConvertTo-Json -Depth 8
         }
-        'build' { if ($Full) { Invoke-FullReleaseBuild } else { Ensure-ReleaseBuild } }
+        'build' {
+            if ($Full) { Invoke-FullReleaseBuild } else { Ensure-ReleaseBuild }
+            if ($UserCompiler) { Write-Host "USER COMPILER $(Get-BukCompilerPath)" }
+        }
         'test' {
             $selection = Join-TestFilter $Filter $Slice
             Assert-TestSelection $selection -FullSuite:$FullSuite -Affected:$Affected
