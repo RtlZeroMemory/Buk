@@ -835,18 +835,24 @@ module internal MirFacts =
                 answers.Add(root, answer)
                 answer
 
+    let private concreteCopyBound: CopyBounds<TypeId> = CopyBounds.concrete
+
+    // Concrete catalog roots have no parameter proofs. Keep construction of that
+    // context here with the ordinary Copy queries and the complete-root cache.
+    let concreteCopyQuery builtins definitions fixedArrays =
+        completeRootQueries (isDispositionCopyTypeUnder builtins definitions fixedArrays concreteCopyBound)
+
     let copyQueries builtins definitions fixedArrays copyBound =
-        let concreteBound = CopyBounds.concrete
 
         let bound =
             completeRootQueries (isDispositionCopyTypeUnder builtins definitions fixedArrays copyBound)
 
         { Bound = bound
           Concrete =
-            if copyBound = concreteBound then
+            if copyBound = concreteCopyBound then
                 bound
             else
-                completeRootQueries (isDispositionCopyTypeUnder builtins definitions fixedArrays concreteBound) }
+                concreteCopyQuery builtins definitions fixedArrays }
 
     let cleanupQuery builtins boundaryTypes =
         completeRootQueries (requiresCleanup builtins boundaryTypes)

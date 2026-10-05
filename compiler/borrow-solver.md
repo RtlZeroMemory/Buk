@@ -544,10 +544,13 @@ keep their complete immutable meaning guards and contain no classification cache
   interface depends on those members) and writes every application's contract
   from its template's at its substitution (P3c). The P3c completion reads a
   Change input whose template type is a `requires T: Copy` parameter, and whose
-  substituted type is a builtin view or span, as a shared source of a read-only
-  result: the result can only copy its value, which lends only shared, as body
-  inference derives it in the instance body (RR-14, RR-15a). A Copy view struct
-  keeps the exclusive reading, as its instance body infers it.
+  substituted type is a shared Copy descriptor or view struct with known,
+  exclusively read-only carried paths, as a shared source of a read-only result.
+  Copy duplicates its descriptor and preserves the backing dependence; exclusive
+  access to the source slot does not strengthen its shared payload authority.
+  Body inference uses the same classification and expands the precise carried
+  field sources (RR-14, RR-15a). Writable or unresolved payload paths do not
+  qualify for this completion and keep the exclusive reading.
   `HirRelations` keeps only type normalization and interface-constraint
   expansion; HIR holds no inferred relation.
 - **Slot adoption.** A conformance member, or an interface default body, whose

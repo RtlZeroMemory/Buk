@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: unsupported BORROW-BOX-ELEMENT-ACCESS-001: Box Look parameter admission remains SEM149
+module Main;
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func ReadBox(b: Box[Span[u8]]): i32 { return i32.From(Read(b.Get())); }
+func Id[T](take value: T): T { return value; }
+export func Main(in storage: Allocator): i32
+{
+    let a: [u8; 2] = [42; 2];
+    let box = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let items: [Box[Span[u8]]; 1] = [take box];
+    let result = Id(take items);
+
+    let read = ReadBox(result[0]);
+    return read;
+}

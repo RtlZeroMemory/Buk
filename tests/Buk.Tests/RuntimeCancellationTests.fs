@@ -291,6 +291,51 @@ export func Main(in storage: Allocator): i32 {
             (RuntimeSupport.expectExit 42)
 
 
+    [<Theory; InlineData("box"); InlineData("list")>]
+    member _.``result carrier identity preserves payload backing and exactly one final reclaim``(shape: string) =
+        let carrier =
+            match shape with
+            | "box" ->
+                "let call: func(take Box[Span[u8]]): Box[Span[u8]] = Identity; let box = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, }; let result = call(take box); let read = i32.From(Head(result.IntoInner()));"
+            | "list" ->
+                "var items = List[MutableSpan[u8]].Create(1) catch { _ => trap, }; items.AddReserved(a.AsMutableSpan()); let result = Id(take items); var read: i32 = 0; for s in take result { read = read + i32.From(Head(s.AsSpan())); }"
+            | other -> failwithf "unknown carrier fixture %s" other
+
+        let source =
+            """@link(test) module Main;
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+func Id[T](take value: T): T { return value; }
+func Identity(take value: Box[Span[u8]]): Box[Span[u8]] { return value; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Run(in storage: Allocator): i32 {
+    unsafe "tag the referent allocation" { tag_next(1); }
+    var a = OwnedArray[u8].Create(1, |i| 42) catch { _ => trap, };
+    unsafe "tag the carrier allocation" { tag_next(2); }
+    CARRIER
+    unsafe "the transferred descriptor reads live original backing" {
+        if read != 42 or frees(1) != 0 or duplicate_frees() != 0 { return 1; }
+    }
+    return read;
+}
+export func Main(in storage: Allocator): i32 {
+    let result = Run();
+    unsafe "the referent and transferred carrier reclaim exactly once" {
+        if result != 42 or frees(1) != 1 or frees(2) != 1 { return 2; }
+        if allocation_errors() != 0 or duplicate_frees() != 0 or cleanup_count() != 0 { return 3; }
+    }
+    return result;
+}"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"relation-carrier-{shape}"
+            (source.Replace("CARRIER", carrier))
+            (allocationOracle.Replace("tag <= 4", "tag <= 2"))
+            (RuntimeSupport.expectExit 42)
+
     [<Fact>]
     member _.``nested capacity failure cancels active owners in exact reverse order``() =
         let source =

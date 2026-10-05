@@ -1,0 +1,21 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+module Main;
+view struct H { S: Span[u8]; }
+func Pick[T](change left: T, change right: T, first: bool): T requires T: Copy
+{
+    if first { return left; }
+    return right;
+}
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    let b: [u8; 2] = [1; 2];
+    var left = H { S: a.AsSpan() };
+    var right = H { S: b.AsSpan() };
+    let result = Pick(change left, change right, false);
+    a[0] = 7;
+    return i32.From(Read(result.S));
+}

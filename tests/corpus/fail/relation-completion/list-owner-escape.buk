@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM351
+module Main;
+func Id[T](take value: T): T { return value; }
+func Escape(in storage: Allocator): List[MutableSpan[u8]]
+{
+    var a: [u8; 2] = [42; 2];
+    var items = List[MutableSpan[u8]].Create(1) catch { _ => trap, };
+    items.AddReserved(a.AsMutableSpan());
+    return Id(take items);
+}
+export func Main(in storage: Allocator): i32 { return 42; }

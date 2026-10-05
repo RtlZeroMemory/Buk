@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Ident(take b: Box[Span[u8]]): Box[Span[u8]] { return b; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let f: func(take Box[Span[u8]]): Box[Span[u8]] = Ident;
+    let b = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let s = f(take b);
+    let r = i32.From(Head(s.IntoInner()));
+    a[0] = 7;
+    return r;
+}

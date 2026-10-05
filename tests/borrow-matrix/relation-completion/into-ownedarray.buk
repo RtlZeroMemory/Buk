@@ -1,0 +1,10 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 42
+module Main;
+func Into(take a: OwnedArray[i32]): OwnedArray[i32] { return a.IntoIter(); }
+export func Main(in storage: Allocator): i32
+{
+    let a = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    var it = Into(take a);
+    return match it.Next() { .Some(item) => item, .None => 0, };
+}
