@@ -33,4 +33,3 @@ func Run(): i32 fails E2
     return n + 39;
 }
 export func Main(): i32 { return await Run() catch { _ => 0, }; }
-

@@ -27,4 +27,3 @@ Inspected final structural logs: truth passed; Fantomas src/tests exits0; archit
 Standards acknowledged/applied, SHA-256: development/fsharp-code-standards.md 8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a; development/buk-code-standards.md 2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205; development/buk-stdlib-code-standards.md c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30; .agents/skills/buk-stdlib/SKILL.md e713fd3f137b501260d39bb2503e44e6eb5cdd333cbab6780ba513d097b67f1a.
 
 Limits retained: no generic Send design, failure-borrow relations, generic MustDrop redesign, RR14, Box/linker-symbol work, broad verifier audit or matrix artifact-only redesign. Existing Scope MustDrop capture boundary and non-generic callable linker-symbol limitation are not represented as repaired.
-
