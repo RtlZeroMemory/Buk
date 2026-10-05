@@ -1306,7 +1306,14 @@ function Invoke-ArtifactClean([string] $Root = $script:RepositoryRoot, [int] $Re
     Write-Host "CLEAN $(if ($Apply) { 'apply' } else { 'dry-run' }) (retention ${RetentionHours}h; cutoff $($cutoff.ToString('O')))"
     $summary = [Collections.Generic.List[object]]::new()
     $failures = [Collections.Generic.List[string]]::new()
-    foreach ($relative in @('.buk/test-artifacts', 'artifacts/tests', '.buk/test-results', '.buk/linux-lane')) {
+    # The user compiler image that ready-to-run.json names, and the publisher's check
+    # directory, stay protected; older images are generated output like any other.
+    $currentImage = $null
+    $pointer = Join-Path $Root '.buk/compiler/ready-to-run.json'
+    if (Test-Path -LiteralPath $pointer -PathType Leaf) {
+        try { $currentImage = [IO.Path]::GetFileName(([string](Read-Json $pointer).directory).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)) } catch { $currentImage = $null }
+    }
+    foreach ($relative in @('.buk/test-artifacts', 'artifacts/tests', '.buk/test-results', '.buk/linux-lane', '.buk/compiler')) {
         $parent = Join-Path $Root $relative
         $row = [ordered]@{ target = $relative; total = 0; eligible = [Collections.Generic.List[string]]::new(); protected = 0; bytes = $null; removed = 0 }
         $summary.Add($row)
@@ -1314,7 +1321,9 @@ function Invoke-ArtifactClean([string] $Root = $script:RepositoryRoot, [int] $Re
         foreach ($directory in [IO.DirectoryInfo]::new($parent).EnumerateDirectories()) {
             $row.total++
             if ($directory.LastWriteTimeUtc -ge $cutoff) { continue }
-            if ($relative -eq '.buk/test-results' -and $referenced.Contains($directory.Name)) { $row.protected++ } else { $row.eligible.Add($directory.FullName) }
+            if ($relative -eq '.buk/test-results' -and $referenced.Contains($directory.Name)) { $row.protected++ }
+            elseif ($relative -eq '.buk/compiler' -and ($directory.Name -ceq $currentImage -or $directory.Name -ceq 'image-check')) { $row.protected++ }
+            else { $row.eligible.Add($directory.FullName) }
         }
         if ($Measure) { $row.bytes = [long]0; foreach ($path in $row.eligible) { $row.bytes += Get-TreeSize ([IO.DirectoryInfo]::new($path)) } }
         $size = if ($Measure) { '{0:N1} MiB' -f ($row.bytes / 1MB) } else { 'size: pass -Measure' }
@@ -2027,7 +2036,7 @@ function Test-ArtifactClean {
     try {
         $old = [DateTime]::UtcNow.AddDays(-10)
         $referenced = [guid]::NewGuid().ToString('N'); $unreferenced = [guid]::NewGuid().ToString('N'); $fresh = [guid]::NewGuid().ToString('N')
-        foreach ($relative in @('.buk/test-artifacts/old-a/src', '.buk/test-artifacts/new-b', 'artifacts/tests/old-c/nested', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", ".buk/test-results/$fresh", '.buk/linux-lane/old-lane/src', 'sentinel')) {
+        foreach ($relative in @('.buk/test-artifacts/old-a/src', '.buk/test-artifacts/new-b', 'artifacts/tests/old-c/nested', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", ".buk/test-results/$fresh", '.buk/linux-lane/old-lane/src', '.buk/compiler/old-image', '.buk/compiler/current-image', '.buk/compiler/image-check', 'sentinel')) {
             New-Item -ItemType Directory -Force -Path (Join-Path $root $relative) | Out-Null
         }
         [IO.File]::WriteAllText((Join-Path $root 'sentinel/keep.txt'), 'outside the clean targets')
@@ -2040,15 +2049,16 @@ function Test-ArtifactClean {
         try { New-Item -ItemType $linkType -Path (Join-Path $root 'artifacts/tests/old-c/link') -Target (Join-Path $root 'sentinel') -ErrorAction Stop | Out-Null }
         catch { $linked = $false; Write-Host "SKIP clean reparse-point case: $($_.Exception.Message)" }
         Write-HarnessJson (Join-Path $root '.buk/receipts/foundation/receipt.json') ([ordered]@{ results = @([ordered]@{ tests = @([ordered]@{ reports = @([ordered]@{ path = ".buk/test-results/$referenced/run.trx" }) }) }) })
-        foreach ($relative in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane')) { [IO.Directory]::SetLastWriteTimeUtc((Join-Path $root $relative), $old) }
+        Write-HarnessJson (Join-Path $root '.buk/compiler/ready-to-run.json') ([ordered]@{ directory = (Join-Path $root '.buk/compiler/current-image') })
+        foreach ($relative in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$referenced", ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane', '.buk/compiler/old-image', '.buk/compiler/current-image', '.buk/compiler/image-check')) { [IO.Directory]::SetLastWriteTimeUtc((Join-Path $root $relative), $old) }
         $dry = Invoke-ArtifactClean -Root $root -Measure
         $counts = @($dry | ForEach-Object { "$($_.target)=$($_.eligible.Count)/$($_.protected)" }) -join ','
-        if ($counts -cne '.buk/test-artifacts=1/0,artifacts/tests=1/0,.buk/test-results=1/1,.buk/linux-lane=1/0') { throw "clean dry run selected the wrong targets: $counts" }
+        if ($counts -cne '.buk/test-artifacts=1/0,artifacts/tests=1/0,.buk/test-results=1/1,.buk/linux-lane=1/0,.buk/compiler=1/2') { throw "clean dry run selected the wrong targets: $counts" }
         if (-not (Test-Path -LiteralPath (Join-Path $root '.buk/test-artifacts/old-a')) -or ($dry | Where-Object { $_.removed -ne 0 })) { throw 'clean dry run deleted a directory' }
         if (($dry | Where-Object target -EQ '.buk/test-artifacts').bytes -le 0) { throw 'clean -Measure reported no size' }
         $null = Invoke-ArtifactClean -Root $root -Apply
-        foreach ($gone in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane')) { if (Test-Path -LiteralPath (Join-Path $root $gone)) { throw "clean -Apply retained '$gone'" } }
-        foreach ($kept in @('.buk/test-artifacts/new-b', ".buk/test-results/$referenced", ".buk/test-results/$fresh", 'sentinel/keep.txt', '.buk/receipts/foundation/receipt.json')) {
+        foreach ($gone in @('.buk/test-artifacts/old-a', 'artifacts/tests/old-c', ".buk/test-results/$unreferenced", '.buk/linux-lane/old-lane', '.buk/compiler/old-image')) { if (Test-Path -LiteralPath (Join-Path $root $gone)) { throw "clean -Apply retained '$gone'" } }
+        foreach ($kept in @('.buk/test-artifacts/new-b', ".buk/test-results/$referenced", ".buk/test-results/$fresh", 'sentinel/keep.txt', '.buk/receipts/foundation/receipt.json', '.buk/compiler/current-image', '.buk/compiler/image-check', '.buk/compiler/ready-to-run.json')) {
             if (-not (Test-Path -LiteralPath (Join-Path $root $kept))) { throw "clean -Apply removed protected '$kept'" }
         }
         if ($linked -and [IO.File]::ReadAllText((Join-Path $root 'sentinel/keep.txt')) -cne 'outside the clean targets') { throw 'clean followed a reparse point' }

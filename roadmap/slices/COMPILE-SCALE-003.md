@@ -81,6 +81,8 @@ report if two approaches miss its gate.
    emission of misses with one LLVM context and target machine per worker.
 6. **Store hygiene**: `cache clean` and eviction remove retired store schema
    directories (`library-v1` is orphaned since the v3 executable store).
+   Add a self-test of the ReadyToRun publisher's reuse decision (equal manifest,
+   one IL change, policy change, invalid previous image).
 7. **Prepared Std**: a harness or CLI step that builds Std into the
    authenticated store once per compiler identity; report first builds with
    prepared Std separately from an empty cache.

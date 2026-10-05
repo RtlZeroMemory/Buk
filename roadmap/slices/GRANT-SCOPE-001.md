@@ -8,7 +8,7 @@
 | Unblocks | DIAG-003 (lane order only); FLAGSHIP-001 and every application's edit-build loop outside the test harness (bsum pain point 20) |
 | Decisions | F3 (ratified by the owner, 2026-09-25), OC11 (owner ruling, 2026-09-25, amendment 10: the full dependency-closure rule, recomputed requests, full source identity in cache keys), OC12, OG1, MD2, LP1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | partly delivered: the F3 scope owner (Buk.Project AuthorityScope, strict resolved-authority grants and the FfiTests authority-scope matrix) landed with [COMPILE-SCALE-002](COMPILE-SCALE-002.md) on 5 October 2026; open: an end-to-end application edit over a real Std graph, the bsum dogfood row, an extern-without-request row, a grant copied from another target, and applications that declare builtin protocol names counting as requesters |
 
 The owner ratified F3 on 25 September 2026 and required this spec to state
 exactly which facts the grant still binds, with hostile tests. The design

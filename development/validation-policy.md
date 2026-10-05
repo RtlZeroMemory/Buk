@@ -196,8 +196,14 @@ complete outgoing public reference and implementation-image catalog, pinned
 crossgen/runtime packs and publish
 definitions match. A no-op image must retain its exact complete output file set.
 Both native x64 RIDs share committed package locks; the Linux lane restores in
-locked mode. Publication is serialized and never unlinks older images that may
-still serve running commands. The image manifest is separate from the Release
+locked mode. R2R publication has not yet executed on Linux; until
+[COMPILE-SCALE-003](../roadmap/slices/COMPILE-SCALE-003.md) qualifies it, a Linux
+lane failure inside the publisher is that known gap, not evidence about the slice
+under test. The crossgen and runtime packs are pinned (10.0.11): an SDK patch that
+bundles newer packs fails publication closed until the pin is bumped. Publication
+is serialized and never unlinks older images that may still serve running
+commands; `clean` removes images older than its retention except the one
+`ready-to-run.json` names. The image manifest is separate from the Release
 build stamp; publishing fails if either build inputs or publisher facts change.
 `test` supplies the selected absolute apphost through `BUK_COMPILER_PATH`.
 

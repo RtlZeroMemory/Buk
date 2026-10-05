@@ -76,7 +76,7 @@ behavior.
 command runs), `compiler/incremental-compilation.md` (the warm numbers), the
 finishing map's Era-1 build row.
 
-## Draft qualification, 5 October 2026
+## Draft qualification, 5 October 2026 (historical; see Status)
 
 The [frozen assessment](../assessments/compiler-performance-r2r-2026-10-05.md)
 records 441 focused passes, final harness self-tests, Windows locked full build,

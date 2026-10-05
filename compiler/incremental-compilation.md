@@ -299,7 +299,7 @@ floor in that experiment was mostly JIT warm-up: a ReadyToRun bukc with tiered P
 4.8 s median (4.1 s best), which
 [R2R-BUILD-001](../roadmap/slices/R2R-BUILD-001.md) delivers.
 
-The user compiler publisher is now implemented in the COMPILE-SCALE-002 draft.
+The user compiler publisher landed with COMPILE-SCALE-002 for Windows.
 Its ordinary development build remains IL; a separate SDK ReadyToRun publish
 reuses unchanged assembly images behind exact IL, outgoing reference-catalog, toolchain,
 pack and publisher guards. R2R preserves module MVIDs, so physical compilation
@@ -309,8 +309,8 @@ The [frozen Windows comparison](../roadmap/assessments/compiler-performance-r2r-
 measures JIT/R2R bsum private edits at 4.047/2.508 s and unchanged builds at
 1.011/0.729 s, with strict native/BKI parity. The leaf compiler edit recrosses
 one image; a Semantics edit recrosses its five-image affected catalog closure.
-No-op publication recrosses none. GC tuning is not retained. Linux execution,
-full PR qualification and landing remain open. The older warm figures above
+No-op publication recrosses none. GC tuning is not retained. Linux execution is
+unqualified ([COMPILE-SCALE-003](../roadmap/slices/COMPILE-SCALE-003.md)). The older warm figures above
 describe their historical experiment, not this installed image.
 
 A per-user key is not a security boundary against arbitrary code running as the

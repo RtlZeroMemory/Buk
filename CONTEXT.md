@@ -189,8 +189,10 @@ pwsh ./tools/buk.ps1 land -Rebase -Receipt <receipt.json> # rebase with carry-ov
   any other diagnostic fails it, named. Re-lock an edited program first
   (`locks -Apply`). By hand:
   `bukc authority grant buk.toml Buk.Std.Kernel …` once per new graph; the
-  compiler names the command. Today every edit of an application's own source
-  invalidates its grant; GRANT-SCOPE-001 (decision F3) removes that.
+  compiler names the command. An edit of an application's own source keeps its
+  grant when the application requests no authority (decision F3); an application
+  that declares a builtin protocol name (for example `Option`) still counts as a
+  requester (GRANT-SCOPE-001 lists the open cells).
 - **Disk.** Test artifacts accumulate under `.buk/test-artifacts`. Run
   `pwsh ./tools/buk.ps1 clean` (dry run) and `clean -Apply` when needed.
 - **Parallel lanes share one CPU.** Keep heavy runs focused. `validate` serializes
