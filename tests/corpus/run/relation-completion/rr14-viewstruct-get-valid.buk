@@ -1,0 +1,15 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// G2b-2 respelling of rr14 at a view struct (review c F1).
+module Main;
+view struct H { S: Span[u8]; }
+func Get[T](change slot: T): T requires T: Copy { return slot; }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+export func Main(): i32
+{
+    let a: [u8; 4] = [42; 4];
+    var slot = H { S: a.AsSpan() };
+    let r = Get(change slot);
+    return i32.From(ReadS(r.S));
+}

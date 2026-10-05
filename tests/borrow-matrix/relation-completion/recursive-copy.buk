@@ -1,0 +1,22 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+view struct H { S: Span[u8]; }
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Pick[T](change slot: T, n: i32): T requires T: Copy
+{
+    if n <= 0 { return slot; }
+    return Other(change slot, n - 1);
+}
+func Other[T](change slot: T, n: i32): T requires T: Copy
+{
+    if n <= 0 { return slot; }
+    return Pick(change slot, n - 1);
+}
+export func Main(): i32
+{
+    let a: [u8; 2] = [42; 2];
+    var slot = H { S: a.AsSpan() };
+    let result = Other(change slot, 3);
+    return i32.From(Read(result.S));
+}

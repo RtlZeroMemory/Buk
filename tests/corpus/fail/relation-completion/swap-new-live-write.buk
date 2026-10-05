@@ -1,0 +1,16 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+module Main;
+view struct H { S: Span[u8]; }
+func Swap[T](change slot: T, value: T): T requires T: Copy { let old = slot; slot = value; return old; }
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(): i32
+{
+    let a: [u8; 2] = [42; 2];
+    var b: [u8; 2] = [1; 2];
+    var slot = H { S: a.AsSpan() };
+    let old = Swap(change slot, H { S: b.AsSpan() });
+    b[0] = 7;
+    return i32.From(Read(slot.S));
+}

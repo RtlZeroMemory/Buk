@@ -416,7 +416,7 @@ module internal MirSummaryScheduler =
 
     // P3c, the forwarded dependency of a Copy value of parameter type: a Change input
     // whose template type is a `requires T: Copy` parameter and whose substituted type is
-    // a builtin view or span reaches the result only as a copy of its value, which lends
+    // a shared descriptor or Copy aggregate reaches the result only as a copy of its value, which lends
     // only shared (MirRelationInference.lendsShared, the rule body inference applies to
     // the same copy in the instance body), so it lends a read-only result shared, not
     // exclusively. A result with a writable path keeps the exclusive reading: a bound
@@ -438,7 +438,11 @@ module internal MirSummaryScheduler =
             BoundarySignature.item function'.HasReceiver { source.Place with Path = [] } templateTypes
             |> Option.exists (fun templateType ->
                 GenericBounds.provesCopy template.Constraints templateType
-                && MirRelationInference.lendsShared typeDefinitions (substituted templateType))
+                && MirRelationInference.lendsShared
+                    typeDefinitions
+                    classifier
+                    (fun _ -> true)
+                    (substituted templateType))
 
         fun (source: BodylessSource) ->
             match source.Authority with

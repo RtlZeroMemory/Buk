@@ -1214,8 +1214,8 @@ type BorrowRelationNativeTests() =
         |> Helpers.get
         |> ignore
 
-        // Two Change sources on different return paths reduce to one exclusive source
-        // list (RE1); they are no longer an irreducible summary.
+        // Two Change sources on different return paths reduce to shared alternatives
+        // for a Copy descriptor (RE1); exclusive slot access does not alter its payload.
         let pickRelations =
             "module Main; view struct TestView { Value: i32; } func Pick(change left: TestView, change right: TestView): TestView { if true { return left; } return right; } export func Main(): i32 { return 42; }"
             |> Helpers.parse
@@ -1229,15 +1229,52 @@ type BorrowRelationNativeTests() =
             |> RelationDescriptor.relations
 
         Assert.Contains(
-            ExclusiveBorrow(
+            SharedBorrow(
                 { Root = ResultRoot; Path = [] },
                 [ { Root = ParameterRoot 0; Path = [] }; { Root = ParameterRoot 1; Path = [] } ]
             ),
             pickRelations
         )
 
-        "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Rewrite(change holder: Holder, replacement: TestView): TestView { holder.Item = replacement; return holder.Item; } export func Main(): i32 { return 42; }"
-        |> assertSummaryRejected
+        let relations source name =
+            source
+            |> Helpers.parse
+            |> Binding.bindModule context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> fun verified -> Helpers.admittedRelations builtins verified name
+            |> RelationDescriptor.relations
+
+        let rewritten =
+            relations
+                "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Rewrite(change holder: Holder, replacement: TestView): TestView { holder.Item = replacement; return holder.Item; } export func Main(): i32 { return 42; }"
+                "Rewrite"
+
+        Assert.Contains(
+            rewritten,
+            function
+            | BackedBy(target, sources) ->
+                target = { Root = ParameterRoot 0; Path = [] }
+                && List.contains { Root = ParameterRoot 1; Path = [] } sources
+            | _ -> false
+        )
+
+        Assert.Contains(
+            rewritten,
+            function
+            | SharedBorrow(target, sources) ->
+                target = { Root = ResultRoot; Path = [] }
+                && not sources.IsEmpty
+                && sources
+                   |> List.forall (fun source ->
+                       source = { Root = ParameterRoot 0
+                                  Path = [ "Item" ] }
+                       || source = { Root = ParameterRoot 1; Path = [] })
+            | _ -> false
+        )
 
         // A Change pass is an in-place write into the whole local (G2a, WC-15): after
         // Rewrite, `holder` holds only values it held or values Rewrite retains (none),
@@ -1261,13 +1298,21 @@ type BorrowRelationNativeTests() =
 
         for relation in hiddenRelations do
             match relation with
-            | ExclusiveBorrow(target, sources) ->
+            | SharedBorrow(target, sources) ->
                 Assert.Equal(ResultRoot, target.Root)
                 Assert.All(sources, (fun source -> Assert.Equal(ParameterRoot 0, source.Root)))
             | other -> failwith $"unexpected Hidden relation: {other}"
 
-        "module Main; view struct TestView { Value: i32; } view struct Pair { Left: TestView; Right: TestView; } func Duplicate(change source: TestView): Pair { return Pair { Left: source, Right: source }; } export func Main(): i32 { return 42; }"
-        |> assertSummaryRejected
+        let duplicated =
+            relations
+                "module Main; view struct TestView { Value: i32; } view struct Pair { Left: TestView; Right: TestView; } func Duplicate(change source: TestView): Pair { return Pair { Left: source, Right: source }; } export func Main(): i32 { return 42; }"
+                "Duplicate"
+
+        Assert.Equal<BoundaryRelation list>(
+            [ for field in [ "Left"; "Right" ] ->
+                  SharedBorrow({ Root = ResultRoot; Path = [ field ] }, [ { Root = ParameterRoot 0; Path = [] } ]) ],
+            duplicated
+        )
 
         "module Main; view struct TestView { Value: i32; } view struct Holder { Item: TestView; } func Wrong(left: TestView, right: TestView): Holder [borrows(result.Item, left)] { return Holder { Item: right }; } export func Main(): i32 { return 42; }"
         |> assertSummaryRejected
@@ -3138,3 +3183,67 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
               "hint: name the callable's parameters and state [relation result = .ExclusiveFrom(parameter0, parameter1)]" ],
             call.Notes
         )
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``artifact-only Copy descriptor Get and Swap preserve old new backing and authority``() =
+        let consumer =
+            "module Main; import Descriptors.Api.{H,Get,Swap}; func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; } export func Main(): i32 { let a: [u8; 2] = [42; 2]; let b: [u8; 2] = [1; 2]; var slot = H { S: a.AsSpan() }; let copied = Get(change slot); let old = Swap(change slot, H { S: b.AsSpan() }); let copiedValue = Read(copied.S); let oldValue = Read(old.S); let newValue = Read(slot.S); if copiedValue != 42 { return 1; } if oldValue != 42 { return 2; } if newValue != 1 { return 3; } return i32.From(copiedValue) + i32.From(oldValue) + i32.From(newValue); }"
+
+        let root = Helpers.tempKernelSourcePackage consumer
+        let library = Path.Combine(root, "descriptors")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "api.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Descriptors.Api; export view struct H { S: Span[u8]; } export func Get[T](change slot: T): T requires T: Copy { return slot; } export func Swap[T](change slot: T, value: T): T requires T: Copy { let old = slot; slot = value; return old; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"descriptors\"\nkind = \"library\"\nroot = \"src\"\n[dependencies]\nkernel = { path = \"../../Std.Kernel\" }\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "descriptors = { path = \"descriptors\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(85, Helpers.run artifact.ExecutablePath)
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(File.Exists librarySource)
+
+        let compile source =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(source: string))
+                [ StableKey.create "descriptors" |> Helpers.get, Path.Combine(output, "descriptors.bki"), true
+                  StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(85, Helpers.run executable)
+
+        for source, expected in
+            [ "module Main; import Descriptors.Api.{H,Get}; export func Main(): i32 { var a: [u8; 2] = [42; 2]; var slot = H { S: a.AsSpan() }; let r = Get(change slot); a[0] = 7; return i32.Truncate(r.S.Count()); }",
+              "SEM202"
+              "module Main; import Descriptors.Api.{Get}; view struct W { S: MutableSpan[u8]; } export func Main(): i32 { var a: [u8; 2] = [42; 2]; var slot = W { S: a.AsMutableSpan() }; let r = Get(change slot); return i32.Truncate(r.S.Count()); }",
+              "SEM095" ] do
+            match compile source with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
+            | Error failure -> failwithf "unexpected artifact-only descriptor failure: %A" failure
+            | Ok _ -> failwithf "artifact-only descriptor lost %s" expected

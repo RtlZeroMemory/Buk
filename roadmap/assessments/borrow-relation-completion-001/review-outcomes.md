@@ -1,0 +1,48 @@
+# Observable outcomes review — BORROW-RELATION-COMPLETION-001
+
+**CLEAR — zero unresolved confirmed findings within this review surface.** Reviewer: Codex GPT-6.1 Sol, agent `/root/outcomes_review`. Read-only review; builds and executions were queued to the writer and their complete records inspected independently.
+
+Reviewed base: `6bf9876e04b06ff6e129b183cb1d33b5995abfc1`. Reviewed execution tree: `fc8747987a5598e3e481c901e5d0df879ad99418`, tracked digest `593d9d3d8ebec958500fc3f81a41d3d16a02b828c5fa6e8ececcde41557ec166`. Also reviewed the subsequent test-only unchanged-caller discriminator in `tests/Buk.Tests/CompilerCliTests.fs`, final SHA-256 `05d2570178436e741af5df055779bb35207e5cfbca8f2e2728945d89cdc59558`. Its focused 1/1 result is recorded by `reuse-correction.json`. Production compiler assemblies remain byte-identical to the execution candidate. Final documentary identity may be added by a scoped attestation without another runtime run.
+
+Scope: five changed production owner files (`BoundaryRelations`, `MirFacts`, `MirRelationInference`, `MirSummaryScheduler`, `SemanticModel`), four changed F# test files, original RR14/RR15a, finite relation-completion corpus/matrix, published source-free/reuse helpers, preserved base and candidate records. No reviewer compilation/probe or tracked edit was performed.
+
+## Required individual lenses
+
+- **spec-alignment / correctness:** Derived outcomes from borrowing.md's backing/authority, EL1 per-path readings and retention, BA1 transfer, RE3 callable completion, ownership.md's Copy/Take/StorageReclaim distinction, arrays.md's element/inline-backing rules and the frozen census. Change slot authority does not strengthen a Copy shared payload; replacement preserves old and new sources independently. Every newly accepted program remains within these settled contracts, with the explicit owner-approved array-access and opaque exclusions below.
+- **strategic-maintainability:** The repair remains at the shared classifier, canonical relation/refinement, body/application completion and concrete Copy-query owners. Existing published-consumer and native allocation helpers are reused. There is no test-only alternate compiler route, new dependency, semantic ID shortcut, representation exposure or source workaround. Independent verifier and budget fixtures remain active.
+- **test-adequacy / Buk-source ergonomics:** Tests use ordinary Copy/Change/Take, native array syntax and justified narrow observation FFI. No cloning, materialization or unsafe access bypasses the repaired loan mechanism. Outcomes check values, backing, conflict diagnostics, escape, last use, generic/public transport, malformed descriptors and current proof reuse. No changed Std production/API exercises numeric-policy migration; both Buk standards nevertheless apply to the scope.
+
+## Independently derived outcome matrix
+
+| Contract | Oracle and checked evidence |
+| --- | --- |
+| Copy shared result from Change slot | Original RR14: exact base MIR061, candidate execution 42. Live backing write is SEM202; last-use/slot replacement control executes 42. |
+| Swap old/replacement identity | Original RR15a: exact base SEM351, candidate 43. Artifact consumer separately checks copied=42, old=42, replacement=1. Old-only and replacement-only live mutation companions each reject SEM202. |
+| Finite alternative sources | Pick true branch explicitly 42, false branch explicitly 1, combined exit 43. Unselected possible-source mutation rejects SEM202 under the finite source-set ceiling. |
+| Shared versus exclusive payload | Exclusive descriptor fails Copy-bound Get with SEM095, including the artifact-only companion. Classifier fixture independently checks writable payloads/siblings, nonempty versus empty arrays, recursive containment and unknown generic payloads. |
+| Owner transfer and escape | Box callable and generic List execute actual payload reads of 42; their live-source writes reject SEM202. List backed by callee-local array rejects escape with SEM351. |
+| Actual backing and final reclaim | Native Box/List read original backing while referent frees=0; after Run, referent and carrier frees each equal 1, with zero duplicates/allocation errors/semantic cleanup. Expecting exit 42 detects every alternate error return. Exact base counter inputs are MIR061, candidate inputs execute 42. |
+| Fixed array of Box | Historical identity executes 1 and proves admission/transfer only. Array payload-read/free qualification is explicitly absent. Exact SEM150 consuming-iterator, SEM039 element-Get and SEM149 Look-helper residues remain unchanged and unsupported. |
+| Reassignment / iterator control | Reassigned projection reads current source 42; its write neighbor is SEM202, both base controls retained. Corrected OwnedArray IntoIter is exact base MIR062 to actual yielded value 42 under BF-ITER. |
+| Recursive completion and admission | Mutual-recursive Copy case executes 42. SummaryProduction recursive/budget guards, malformed refinement variants, MIR/borrow admission and prior cleanup/alias/typed-edge controls pass in the combined batch. |
+| Published source-free behavior | Producer and initial consumer source files are deleted before `compilePublishedSourceFree`, which loads only published `.bki` dependencies. Actual source-deleted consumer is 85 after independent value checks; backing write is SEM202, exclusive Copy attempt SEM095. |
+| Changed-input proof reuse | Positive left→right edit has changed snapshot identity, equal current fresh/retained object bytes and request work, retained codegen borrow hits, emitted identity and replacement execution 1. The negative companion changes ONLY Choose: unchanged Main writes b while copied H remains live. Baseline succeeds, unchanged candidate has canonical codegen-ready borrow hits, and edited fresh/seeded diagnostics match and contain SEM202. |
+
+The commutative Swap/Pick and paired-loan oracle gap found in this review is corrected and executed. The changed-input negative discriminator now tests admission that a stale left-source relation could incorrectly allow. Its initial generic-stage hit assertion was inapplicable to this program; the correction checks the canonical codegen-ready stage reached by Mir(), rather than removing evidence of reuse.
+
+## Exact evidence and comparison
+
+- Original base snapshot: 3,087 cases over all four required roots, exact base commit/compiler digest `3df3370a28457611d48eca4aedaf86d2dfe3e26d74a4e689177107bbd2726119`. Every assembly hash matches the preserved base compiler. New finite inputs and six corrected inputs have supplements using that same assembly digest; supplementary dirty-worktree metadata does not identify the copied compiler. Corrected Pick's retained base input contains its distinct branch checks.
+- Candidate snapshot and store compiler digest: `67d93fdc15d9ba93b91bbe2f9fd46bcce1872364bc8afea1ec5325104f7f0a9e`. Every current compiler assembly matches, including after the final test-only correction.
+- Independently compared every full record in the combined base/candidate snapshots: both have the same 3,109 case IDs. Exactly 17 changes: nine new accepts (RR14, RR15a, Box callable, fixed Box identity, Get last-use, IntoIter, List identity, Pick and recursive Copy); four MIR061→SEM202 negatives; two SEM351→SEM202 Swap negatives; two SEM202 diagnostic-only changes. No lost acceptance, changed accepted output, or new internal/tool outcome. Each acceptance is justified by the matrix above; array identity carries only its expressly limited claim.
+- Whole store completed all 2,925 cases: 2,825 ok, 57 unsupported, 43 known failures; zero wrong code, false rejection, wrong diagnostic, unmarked internal/tool error or stale mark. Slice non-ok records are precisely the three Box access residues and two marked opaque MIR062 outcomes.
+- `final-tests-corrected.json` and raw TRX `abdf75cfd2594126bf3246381fdb2683`: **6,044/6,044 passed, zero skipped**, including corpus, borrow smoke, changed-owner/architecture/fact-producer, native backing, source-free, summary, admission and prior controls. The earlier 40/41 run's canonical whole-holder retention assertion is corrected by the independently read 1/1 `boundary-correction.json`.
+- `reuse-correction.json` and raw TRX `d2380b24d914431d9f59a79b9c24cf56`: **1/1 passed, zero skipped**, exact test `changed Copy descriptor callee invalidates an unchanged caller loan proof`; TRX SHA-256 `ea58fc452fe35dffab26928439b9f312bc998ba2aeb734d64746bc9136f11469` verified. Earlier failed focused runs and zero-match attempts remain preserved and are not counted as clearance.
+
+## Limitations and disposition
+
+The owner-approved `BORROW-OPAQUE-ADMISSION-001` keeps two exact MIR062 marks without claiming mixed opaque support. `BORROW-BOX-ELEMENT-ACCESS-001` is required before qualification; the historical fixed-array identity supplies no array payload-read or reclaim evidence. The combined two-package native counter run's grant-cache tool error remains explicit; the isolated identical List input proves base MIR061→candidate counted exit 42. No failure-payload relations, RR15b/d associated-item precision, nested Box storage, full-suite, generated-triples or Linux qualification is claimed. No optional changes or further broad runs requested.
+
+## Standards acknowledgements
+
+Applied `development/buk-code-standards.md` SHA-256 `2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205`; `development/buk-stdlib-code-standards.md` SHA-256 `c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30`; `development/fsharp-code-standards.md` SHA-256 `8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a`. Current hashes independently rechecked.

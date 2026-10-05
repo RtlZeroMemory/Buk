@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+view struct Pair { X: Span[u8]; Y: Span[u8]; }
+func Make(a: Span[u8], b: Span[u8]): Pair { return Pair { X: a, Y: b }; }
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 9, }; }
+export func Main(): i32
+{
+    let a: [u8; 2] = [1; 2];
+    var b: [u8; 2] = [42; 2];
+    var p = Make(a.AsSpan(), a.AsSpan());
+    p = Make(b.AsSpan(), a.AsSpan());
+    let result = p.X;
+    return i32.From(Read(result));
+}

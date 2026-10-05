@@ -5721,3 +5721,71 @@ export func Main(): i32 {{
             None,
             BodylessReading.sharedOnWritable (fun _ -> UnknownBorrow) [ shared [] ] "Pair"
         )
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``carried result paths include owners arrays writable siblings and unknown payloads``() =
+        let t = TypeId.create
+
+        let classifier =
+            BorrowClassifier.create
+                (t 1)
+                ((=) (t 22))
+                (fun id ->
+                    if id = t 6 then Some(t 5, false)
+                    elif id = t 7 then Some(t 5, true)
+                    else None)
+                (fun id ->
+                    if id = t 2 then
+                        Some(BorrowLeaf false)
+                    elif id = t 3 then
+                        Some(BorrowLeaf true)
+                    elif id = t 4 then
+                        Some(BorrowLender(Some [ t 2 ]))
+                    elif id = t 5 then
+                        Some(BorrowLender(Some [ t 3 ]))
+                    elif id = t 8 then
+                        Some(BorrowComposite(true, false, [ "R", t 2; "W", t 5 ], [], []))
+                    elif id = t 9 then
+                        Some(BorrowLender(Some [ t 10 ]))
+                    elif id = t 10 then
+                        Some(BorrowComposite(false, false, [ "Next", t 9; "R", t 2 ], [], []))
+                    elif id = t 11 then
+                        Some(BorrowLender(Some [ t 22 ]))
+                    else
+                        None)
+
+        Assert.Equal(ReadOnlyBorrow, classifier.BorrowShape(t 4))
+        Assert.Equal(WritableBorrow, classifier.BorrowShape(t 5))
+        Assert.Equal(WritableBorrow, classifier.BorrowShape(t 6))
+        Assert.Equal(NoBorrow, classifier.BorrowShape(t 7))
+        Assert.Equal(Some(Some true), classifier.Carries(t 8))
+        Assert.Equal(ReadOnlyBorrow, classifier.BorrowShape(t 9))
+        Assert.Equal(UnknownBorrow, classifier.BorrowShape(t 11))
+        Assert.Equal(None, classifier.Carries(t 11))
+        Assert.Equal(Some None, classifier.Carries(t 7))
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``a shared result ceiling admits a complete Take payload without lending its environment``() =
+        let result = { Root = ResultRoot; Path = [] }
+        let input = { Root = ParameterRoot 0; Path = [] }
+        let environment = { Root = EnvironmentRoot; Path = [] }
+        let signature = BoundarySignature.create false (Some Look) [ Take ]
+
+        let descriptor atoms =
+            RelationDescriptor.create atoms |> Helpers.get
+
+        let required =
+            descriptor
+                [ SharedBorrow(result, [ environment ])
+                  BackedBy(result, [ environment; input ]) ]
+
+        let valid = descriptor [ BackedBy(result, [ input ]) ]
+        Assert.Empty(RelationDescriptor.validateSignatureWithEnvironment false (Some Look) [ Take ] [ false ] valid)
+        Assert.True(RelationDescriptor.refines signature (fun _ -> false) required valid)
+
+        for malformed in
+            [ descriptor [ Owned result ]
+              descriptor [ BackedBy(result, [ environment ]) ]
+              descriptor [ BackedBy({ result with Path = [ "Part" ] }, [ input ]) ]
+              descriptor [ ExclusiveBorrow(result, [ input ]); BackedBy(result, [ input ]) ] ] do
+            Assert.False(RelationDescriptor.refines signature (fun _ -> false) required malformed)

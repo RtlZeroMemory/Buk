@@ -1,0 +1,15 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: unsupported BORROW-BOX-ELEMENT-ACCESS-001: element Get receiver routing remains SEM039
+module Main;
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+func Id[T](take value: T): T { return value; }
+export func Main(in storage: Allocator): i32
+{
+    let a: [u8; 2] = [42; 2];
+    let box = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let items: [Box[Span[u8]]; 1] = [take box];
+    let result = Id(take items);
+
+    let read = i32.From(Read(result[0].Get()));
+    return read;
+}

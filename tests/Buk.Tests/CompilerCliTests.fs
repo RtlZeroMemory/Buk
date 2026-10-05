@@ -1372,3 +1372,104 @@ type CompilerCliTests() =
         let payload = document.RootElement
         Assert.Equal("infrastructure", payload.GetProperty("failure").GetString())
         Assert.Equal($"header does not exist: {header}", payload.GetProperty("message").GetString())
+
+    [<Fact; Trait("Category", "Query")>]
+    member _.``changed Copy descriptor source produces fresh and retained equivalent current relations``() =
+        let source selected =
+            $"module Main; view struct H {{ S: Span[u8]; }} func Choose(change left: H, change right: H): H {{ return {selected}; }} func Get[T](change slot: T): T requires T: Copy {{ return slot; }} func Read(s: Span[u8]): u8 {{ return match s.GetChecked(0) {{ .Some(v) => v, .None => 0, }}; }} func Stay(): i32 {{ return 0; }} export func Main(): i32 {{ let a: [u8; 2] = [42; 2]; let b: [u8; 2] = [1; 2]; var l = H {{ S: a.AsSpan() }}; var r = H {{ S: b.AsSpan() }}; var chosen = Choose(change l, change r); return i32.From(Read(Get(change chosen).S)) + Stay(); }}"
+
+        let root = Helpers.tempKernelSourcePackage (source "left")
+        let replacement = Path.Combine(root, "replacement.buk")
+        File.WriteAllText(replacement, source "right")
+        let sample = Path.Combine(root, "edit.json")
+
+        Service.measureSessionEditRequests "src/main.buk" replacement (Path.Combine(root, "buk.toml")) sample
+        |> Helpers.get
+
+        use document = JsonDocument.Parse(File.ReadAllText sample)
+
+        let operations =
+            document.RootElement.GetProperty("sessionOperations").EnumerateArray()
+            |> Seq.toArray
+
+        Assert.Equal("edited-fresh-codegen", operations[7].GetProperty("label").GetString())
+        Assert.Equal("edited-reused-codegen", operations[8].GetProperty("label").GetString())
+
+        Assert.NotEqual<string>(
+            operations[0].GetProperty("snapshotIdentity").GetString(),
+            operations[7].GetProperty("snapshotIdentity").GetString()
+        )
+
+        Assert.Equal(
+            operations[7].GetProperty("snapshotIdentity").GetString(),
+            operations[8].GetProperty("snapshotIdentity").GetString()
+        )
+
+        Assert.Equal(
+            operations[7].GetProperty("requestWork").GetRawText(),
+            operations[8].GetProperty("requestWork").GetRawText()
+        )
+
+        Assert.Equal("released", (Array.last operations).GetProperty("label").GetString())
+
+        let hits =
+            operations[8].GetProperty("counters").EnumerateArray()
+            |> Seq.find (fun counter -> counter.GetProperty("name").GetString() = "codegen-ready-borrow-hits")
+
+        Assert.True(hits.GetProperty("value").GetInt64() > 0L)
+        Assert.NotEqual<string>("not-emitted", document.RootElement.GetProperty("codegenIdentity").GetString())
+        File.Copy(replacement, Path.Combine(root, "src", "main.buk"), true)
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "edited-out"))
+            |> Helpers.get
+
+        Assert.Equal(1, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
+    member _.``changed Copy descriptor callee invalidates an unchanged caller loan proof``() =
+        let source =
+            "module Main; view struct H { S: Span[u8]; } func Choose(change left: H, change right: H): H { return left; } func Get[T](change slot: T): T requires T: Copy { return slot; } func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; } export func Main(): i32 { let a: [u8; 2] = [42; 2]; var b: [u8; 2] = [1; 2]; var l = H { S: a.AsSpan() }; var r = H { S: b.AsSpan() }; var chosen = Choose(change l, change r); let copied = Get(change chosen); b[0] = 7; return i32.From(Read(copied.S)); }"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let session, _ =
+            PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        let snapshotOf (text: string) =
+            let admitted =
+                Text.admit (Text.fileId (PackageSources.text session.Snapshot.Sources)) (Encoding.UTF8.GetBytes text)
+                |> Helpers.get
+
+            let sources =
+                PackageSources.replace
+                    (PackageSources.primary session.Snapshot.Sources).RelativePath
+                    admitted
+                    session.Snapshot.Sources
+                |> Helpers.get
+
+            { session.Snapshot with
+                Sources = sources
+                Identity = Text.hash admitted }
+
+        session.CodegenUnit() |> Helpers.get |> ignore
+        let unchanged = session.Candidate(snapshotOf source, QueryExecutor(measure = true))
+        unchanged.Mir() |> Helpers.get |> ignore
+        let unchangedCounts = unchanged.Queries.Counters() |> Map.ofList
+        Assert.True(unchangedCounts["codegen-ready-borrow-hits"] > 0L, string unchangedCounts)
+
+        // Only Choose changes: the live copied descriptor now makes the same write invalid.
+        let edited = snapshotOf (source.Replace("{ return left; }", "{ return right; }"))
+
+        let fresh =
+            PackageCompilation.sessionFromSnapshot
+                LibraryCompilationMemo.shared
+                System.Threading.CancellationToken.None
+                (QueryExecutor())
+                edited
+
+        let reused = session.Candidate(edited, QueryExecutor())
+        let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
+        let reusedDiagnostics = reused.Diagnostics() |> Helpers.get
+        Assert.Contains(freshDiagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+        Assert.Equal<Diagnostic list>(freshDiagnostics, reusedDiagnostics)

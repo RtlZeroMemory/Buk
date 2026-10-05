@@ -1,0 +1,17 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM202
+module Main;
+func Id[T](take value: T): T { return value; }
+func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 9, }; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 2] = [42; 2];
+    var items = List[MutableSpan[u8]].Create(1) catch { _ => trap, };
+    items.AddReserved(a.AsMutableSpan());
+    let result = Id(take items);
+    a[0] = 7;
+    var total: i32 = 0;
+    for s in take result { total = total + i32.From(Read(s.AsSpan())); }
+    return total;
+}

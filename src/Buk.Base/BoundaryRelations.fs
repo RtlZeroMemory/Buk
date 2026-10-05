@@ -561,6 +561,34 @@ module RelationDescriptor =
 
             let expected = expected |> List.filter (unborrowedListedInvalidation >> not)
 
+            // EL1 can bound a read-only result by a lent environment and a Take
+            // payload. A body returning only that payload transfers its existing
+            // loans (BA1), without borrowing the environment. The shared atom is
+            // an unused dependency ceiling in this case, not a missing guarantee.
+            // Require a whole-path transfer and keep every actual lending atom.
+            let transferredInstead relation =
+                match relation with
+                | SharedBorrow(target, _) ->
+                    not (
+                        actual
+                        |> List.exists (function
+                            | SharedBorrow(place, _)
+                            | ExclusiveBorrow(place, _) -> covers place target || covers target place
+                            | _ -> false)
+                    )
+                    && (actual
+                        |> List.exists (function
+                            | BackedBy(place, sources) as transfer when
+                                covers place target
+                                && not sources.IsEmpty
+                                && sources |> List.forall (BoundarySignature.isTransferSource signature)
+                                ->
+                                expected |> List.exists (fun bound -> matches bound transfer)
+                            | _ -> false))
+                | _ -> false
+
+            let expected = expected |> List.filter (transferredInstead >> not)
+
             // A stated retention is an upper bound: a supplied contract may retain into
             // fewer targets from fewer sources, never more; its callers then keep fewer
             // loans on their containers than the wider contract makes them keep.

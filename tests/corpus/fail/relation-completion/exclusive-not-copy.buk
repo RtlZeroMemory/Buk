@@ -1,0 +1,13 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM095
+module Main;
+view struct H { S: MutableSpan[u8]; }
+func Get[T](change slot: T): T requires T: Copy { return slot; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [42; 2];
+    var slot = H { S: a.AsMutableSpan() };
+    let result = Get(change slot);
+    return i32.Truncate(result.S.Count());
+}

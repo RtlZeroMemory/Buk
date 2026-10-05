@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 1
+// Historical mutation after the carrier's last use: no later payload read needs a loan.
+module Main;
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func Id[T](take x: T): T { return x; }
+export func Main(in storage: Allocator): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let b = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, };
+    let arr: [Box[Span[u8]]; 1] = [take b];
+    let r = Id(take arr);
+    a[0] = 7;
+    return 1;
+}

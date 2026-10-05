@@ -1,0 +1,1558 @@
+{
+  "schemaVersion": "buk.borrow-relation-completion-evidence.v1",
+  "baseCommit": "6bf9876e04b06ff6e129b183cb1d33b5995abfc1",
+  "executionCandidate": {
+    "baseIdentity": "6bf9876e04b06ff6e129b183cb1d33b5995abfc1",
+    "trackedContentDigest": "593d9d3d8ebec958500fc3f81a41d3d16a02b828c5fa6e8ececcde41557ec166",
+    "treeIdentity": "fc8747987a5598e3e481c901e5d0df879ad99418",
+    "candidate": "worktree",
+    "paths": [
+      "compiler/borrow-solver.md",
+      "roadmap/assessments/borrow-relation-completion-001/final-filter.txt",
+      "roadmap/assessments/borrow-relation-completion-001/manifest.md",
+      "roadmap/slices/BORROW-RELATION-COMPLETION-001.md",
+      "src/Buk.Base/BoundaryRelations.fs",
+      "src/Buk.Mir/MirFacts.fs",
+      "src/Buk.Mir/MirRelationInference.fs",
+      "src/Buk.Mir/MirSummaryScheduler.fs",
+      "src/Buk.Semantics/SemanticModel.fs",
+      "status/language-capabilities.json",
+      "tests/Buk.Tests/BorrowRelationNativeTests.fs",
+      "tests/Buk.Tests/BorrowRelationTests.fs",
+      "tests/Buk.Tests/CompilerCliTests.fs",
+      "tests/Buk.Tests/RuntimeCancellationTests.fs",
+      "tests/borrow-matrix/g2a/caller-hidden-change-result-loan.buk",
+      "tests/borrow-matrix/g2b2/rr14-viewstruct-get-valid.buk",
+      "tests/borrow-matrix/g2b2/rr15a-viewstruct-swap-valid.buk",
+      "tests/borrow-matrix/relation-completion/box-callable-valid.buk",
+      "tests/borrow-matrix/relation-completion/box-callable-write.buk",
+      "tests/borrow-matrix/relation-completion/exclusive-not-copy.buk",
+      "tests/borrow-matrix/relation-completion/fixed-box-consuming-read.buk",
+      "tests/borrow-matrix/relation-completion/fixed-box-element-get.buk",
+      "tests/borrow-matrix/relation-completion/fixed-box-identity.buk",
+      "tests/borrow-matrix/relation-completion/fixed-box-look-helper.buk",
+      "tests/borrow-matrix/relation-completion/get-last-use.buk",
+      "tests/borrow-matrix/relation-completion/get-live-write.buk",
+      "tests/borrow-matrix/relation-completion/into-ownedarray.buk",
+      "tests/borrow-matrix/relation-completion/list-identity-valid.buk",
+      "tests/borrow-matrix/relation-completion/list-identity-write.buk",
+      "tests/borrow-matrix/relation-completion/list-owner-escape.buk",
+      "tests/borrow-matrix/relation-completion/mixed-opaque-valid.buk",
+      "tests/borrow-matrix/relation-completion/mixed-opaque-write.buk",
+      "tests/borrow-matrix/relation-completion/pick-both-sources.buk",
+      "tests/borrow-matrix/relation-completion/pick-unselected-live-write.buk",
+      "tests/borrow-matrix/relation-completion/project-reassigned-valid.buk",
+      "tests/borrow-matrix/relation-completion/project-reassigned-write.buk",
+      "tests/borrow-matrix/relation-completion/recursive-copy.buk",
+      "tests/borrow-matrix/relation-completion/swap-new-live-write.buk",
+      "tests/borrow-matrix/relation-completion/swap-old-live-write.buk",
+      "tests/corpus/fail/relation-completion/box-callable-write.buk",
+      "tests/corpus/fail/relation-completion/exclusive-not-copy.buk",
+      "tests/corpus/fail/relation-completion/get-live-write.buk",
+      "tests/corpus/fail/relation-completion/list-identity-write.buk",
+      "tests/corpus/fail/relation-completion/list-owner-escape.buk",
+      "tests/corpus/fail/relation-completion/pick-unselected-live-write.buk",
+      "tests/corpus/fail/relation-completion/project-reassigned-write.buk",
+      "tests/corpus/fail/relation-completion/swap-new-live-write.buk",
+      "tests/corpus/fail/relation-completion/swap-old-live-write.buk",
+      "tests/corpus/run/relation-completion/box-callable-valid.buk",
+      "tests/corpus/run/relation-completion/fixed-box-identity.buk",
+      "tests/corpus/run/relation-completion/get-last-use.buk",
+      "tests/corpus/run/relation-completion/into-ownedarray.buk",
+      "tests/corpus/run/relation-completion/list-identity-valid.buk",
+      "tests/corpus/run/relation-completion/pick-both-sources.buk",
+      "tests/corpus/run/relation-completion/project-reassigned-valid.buk",
+      "tests/corpus/run/relation-completion/recursive-copy.buk",
+      "tests/corpus/run/relation-completion/rr14-viewstruct-get-valid.buk",
+      "tests/corpus/run/relation-completion/rr15a-viewstruct-swap-valid.buk"
+    ],
+    "reviewTier": "C",
+    "patchIdentity": "a21e9b2559a25c6a7a5add0586c9a14246505069f08e60c629f9b20634be71ca"
+  },
+  "baseCompiler": {
+    "engine": "in-process",
+    "compiler": "F:\\Buk-worktrees\\borrow-relation-completion-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "3df3370a28457611d48eca4aedaf86d2dfe3e26d74a4e689177107bbd2726119",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll 1b52367964ff7630f522b3b9edfbaafa8ca36a753fadb251db33c3a35a7892f8",
+      "Buk.Base.dll 63385695bd59720e1c147680cabe35f5e67a30bb66fbb4a37fd7749c05b200ef",
+      "Buk.Codegen.dll f78e93a8e0d385ea2991e351be660269c227cbcaa74d1e3826f952df4d6d5212",
+      "bukc.dll e5dc91a9dab66965631b89b9a21538484336f896ea69034fab160d0ed8158b48",
+      "Buk.Mir.dll a9057d22112813276f4bc6d95d9efcf83ae3b8129b99daf8b07bd01adfd4da4a",
+      "Buk.Project.dll e1c0a9818559388ddb9885ed5b53830451bb8abe064bbf7d7a89d33d9a966f88",
+      "Buk.Semantics.dll a9dd50415728cc78e2ff1e9030f23a7112c8a85b5d65d512b30103fb2db3dc95",
+      "Buk.SourceSyntax.dll 9ed1c95d14d96cba6d14696cd9e98787e6025f39e1e91abe0a0850e1f9b9f730"
+    ],
+    "commit": "6bf9876e04b06ff6e129b183cb1d33b5995abfc1",
+    "sourceChanges": false
+  },
+  "candidateCompiler": {
+    "engine": "in-process",
+    "compiler": "F:\\Buk-worktrees\\borrow-relation-completion-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "67d93fdc15d9ba93b91bbe2f9fd46bcce1872364bc8afea1ec5325104f7f0a9e",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll 1b52367964ff7630f522b3b9edfbaafa8ca36a753fadb251db33c3a35a7892f8",
+      "Buk.Base.dll 3789698104d9b9d7694c6a8b680c4dfd28da87655dabaaa6538cac3362ad1298",
+      "Buk.Codegen.dll 01c76d15e18b2d9e8a4b4da53b8691fa64289f9cb9051b2bfb38bb8f4e2f39b8",
+      "bukc.dll ba658468434e9d6b3caa3740313df460b8ad0d68e5b0d3da85afef8a452c548d",
+      "Buk.Mir.dll e0c980806f87c6ac6424109dfcc4a807485522f2653f9ad63ab0223b44d09dae",
+      "Buk.Project.dll e1c0a9818559388ddb9885ed5b53830451bb8abe064bbf7d7a89d33d9a966f88",
+      "Buk.Semantics.dll da4afdcb73deb0f14deb55c6afa27dc5cff2b7548606217e89a8772cb4f5e02f",
+      "Buk.SourceSyntax.dll 9ed1c95d14d96cba6d14696cd9e98787e6025f39e1e91abe0a0850e1f9b9f730"
+    ],
+    "commit": "6bf9876e04b06ff6e129b183cb1d33b5995abfc1",
+    "sourceChanges": true
+  },
+  "currentCandidateAssemblies": [
+    {
+      "name": "Buk.Backend.Llvm.dll",
+      "sha256": "1b52367964ff7630f522b3b9edfbaafa8ca36a753fadb251db33c3a35a7892f8"
+    },
+    {
+      "name": "Buk.Base.dll",
+      "sha256": "3789698104d9b9d7694c6a8b680c4dfd28da87655dabaaa6538cac3362ad1298"
+    },
+    {
+      "name": "Buk.Codegen.dll",
+      "sha256": "01c76d15e18b2d9e8a4b4da53b8691fa64289f9cb9051b2bfb38bb8f4e2f39b8"
+    },
+    {
+      "name": "bukc.dll",
+      "sha256": "ba658468434e9d6b3caa3740313df460b8ad0d68e5b0d3da85afef8a452c548d"
+    },
+    {
+      "name": "Buk.Mir.dll",
+      "sha256": "e0c980806f87c6ac6424109dfcc4a807485522f2653f9ad63ab0223b44d09dae"
+    },
+    {
+      "name": "Buk.Project.dll",
+      "sha256": "e1c0a9818559388ddb9885ed5b53830451bb8abe064bbf7d7a89d33d9a966f88"
+    },
+    {
+      "name": "Buk.Semantics.dll",
+      "sha256": "da4afdcb73deb0f14deb55c6afa27dc5cff2b7548606217e89a8772cb4f5e02f"
+    },
+    {
+      "name": "Buk.SourceSyntax.dll",
+      "sha256": "9ed1c95d14d96cba6d14696cd9e98787e6025f39e1e91abe0a0850e1f9b9f730"
+    }
+  ],
+  "currentProductionAndTestSources": [
+    {
+      "path": "src/Buk.Base/BoundaryRelations.fs",
+      "sha256": "9f6e586e72fcaac7d709059202609f264e23ca4675688d963d46d2050ae28d88",
+      "bytes": 77667
+    },
+    {
+      "path": "src/Buk.Mir/MirFacts.fs",
+      "sha256": "47b0a25398bc334e0ac513ec81dcda2824bf64b749d889b1a064fa3b97da7c9f",
+      "bytes": 125787
+    },
+    {
+      "path": "src/Buk.Mir/MirRelationInference.fs",
+      "sha256": "8e896fe2115bfdcced4a0cd900360bd52fed8951a405119ef3383030b0c091d9",
+      "bytes": 98452
+    },
+    {
+      "path": "src/Buk.Mir/MirSummaryScheduler.fs",
+      "sha256": "de43dadff4d8465b264dac683124f41adbcb92fca894dd85430153f63747828c",
+      "bytes": 90706
+    },
+    {
+      "path": "src/Buk.Semantics/SemanticModel.fs",
+      "sha256": "3ff5f4732c490ff6b9d427683012303f11e598761fcfa77a49608394c864de2a",
+      "bytes": 97038
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "sha256": "804cf435ba337038905d535c493a18d4f4dc3bc8d09559e9111220da1dc3de71",
+      "bytes": 244768
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowRelationNativeTests.fs",
+      "sha256": "278b13567da4ba92a7f9805c0003938e057262b9360004ffad3dcd28cde921c9",
+      "bytes": 209538
+    },
+    {
+      "path": "tests/Buk.Tests/RuntimeCancellationTests.fs",
+      "sha256": "91851fd6256e7817d2d23307861d929da3ecedd209406305f03fbfca20771164",
+      "bytes": 37487
+    },
+    {
+      "path": "tests/Buk.Tests/CompilerCliTests.fs",
+      "sha256": "05d2570178436e741af5df055779bb35207e5cfbca8f2e2728945d89cdc59558",
+      "bytes": 69580
+    }
+  ],
+  "standards": [
+    {
+      "path": "development/fsharp-code-standards.md",
+      "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+      "bytes": 11146
+    },
+    {
+      "path": "development/buk-code-standards.md",
+      "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+      "bytes": 37309
+    },
+    {
+      "path": "development/buk-stdlib-code-standards.md",
+      "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+      "bytes": 12265
+    }
+  ],
+  "baselineComposition": {
+    "kind": "explicit-view-not-new-run",
+    "baseCases": 3087,
+    "newCases": 22,
+    "correctedInputReplacements": 6,
+    "assembledFrom": [
+      "base-snapshot/snapshot.json",
+      "base-supplement/snapshot.json",
+      "base-corrected-inputs/snapshot.json"
+    ]
+  },
+  "comparison": {
+    "toolExit": 1,
+    "meaning": "differences-inspected-not-clearance",
+    "beforeCases": 3109,
+    "afterCases": 3109,
+    "missingIds": [],
+    "addedIds": [],
+    "identical": 3092,
+    "changed": [
+      {
+        "id": "tests/borrow-matrix/g2a/caller-hidden-change-result-loan.buk",
+        "classification": "diagnostic-only",
+        "justification": "Same SEM202 rejection: shared authority wording or more precise live-result blame.",
+        "before": {
+          "id": "tests/borrow-matrix/g2a/caller-hidden-change-result-loan.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM202",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 16,
+                "column": 5
+              },
+              "message": "'holder' is changed here while 'item', which borrows from it, is still live",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 15,
+                    "column": 5
+                  },
+                  "label": "'holder' is borrowed here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 17,
+                    "column": 8
+                  },
+                  "label": "'item' is used later here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 14,
+                    "column": 5
+                  },
+                  "label": "'holder' is declared here"
+                }
+              ],
+              "notes": [
+                "'item' holds an exclusive borrow of 'holder'; end that use of 'item' before 'holder' is changed"
+              ]
+            }
+          ],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/g2a/caller-hidden-change-result-loan.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM202",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 16,
+                "column": 5
+              },
+              "message": "'holder' is changed here while 'item', which borrows from it, is still live",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 15,
+                    "column": 5
+                  },
+                  "label": "'holder' is borrowed here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 17,
+                    "column": 8
+                  },
+                  "label": "'item' is used later here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 14,
+                    "column": 5
+                  },
+                  "label": "'holder' is declared here"
+                }
+              ],
+              "notes": [
+                "'item' holds a shared borrow of 'holder'; end that use of 'item' before 'holder' is changed"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/g2a/r3-view-struct-returned-whole-keeps-loan.buk",
+        "classification": "diagnostic-only",
+        "justification": "Same SEM202 rejection: shared authority wording or more precise live-result blame.",
+        "before": {
+          "id": "tests/borrow-matrix/g2a/r3-view-struct-returned-whole-keeps-loan.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM202",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 14,
+                "column": 5
+              },
+              "message": "'a' is changed here while 'w', which borrows from it, is still live",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 12,
+                    "column": 5
+                  },
+                  "label": "'a' is borrowed here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 15,
+                    "column": 5
+                  },
+                  "label": "'w' is used later here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 11,
+                    "column": 5
+                  },
+                  "label": "'a' is declared here"
+                }
+              ],
+              "notes": [
+                "'w' holds a shared borrow of 'a'; end that use of 'w' before 'a' is changed"
+              ]
+            }
+          ],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/g2a/r3-view-struct-returned-whole-keeps-loan.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM202",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 14,
+                "column": 5
+              },
+              "message": "'a' is changed here while 'r', which borrows from it, is still live",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 13,
+                    "column": 5
+                  },
+                  "label": "'a' is borrowed here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 15,
+                    "column": 5
+                  },
+                  "label": "'r' is used later here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 11,
+                    "column": 5
+                  },
+                  "label": "'a' is declared here"
+                }
+              ],
+              "notes": [
+                "'r' holds a shared borrow of 'a'; end that use of 'r' before 'a' is changed"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/g2b2/rr14-viewstruct-get-valid.buk",
+        "classification": "existing-rule-acceptance",
+        "justification": "Copy copies a shared descriptor while retaining its precise backing; Change slot access does not strengthen payload authority.",
+        "before": {
+          "id": "tests/borrow-matrix/g2b2/rr14-viewstruct-get-valid.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR061 forwarded relation cannot weaken its source loan",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/g2b2/rr14-viewstruct-get-valid.buk",
+          "outcome": "accepted",
+          "runExit": 42,
+          "failure": null,
+          "diagnostics": [],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/g2b2/rr15a-viewstruct-swap-valid.buk",
+        "classification": "existing-rule-acceptance",
+        "justification": "Old descriptor retains old backing, while the replacement remains in the Change slot with its own backing.",
+        "before": {
+          "id": "tests/borrow-matrix/g2b2/rr15a-viewstruct-swap-valid.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM351",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 10,
+                "column": 5
+              },
+              "message": "a borrowed value in 'Swap' escapes into storage, a result or a failure that outlives what it borrows from",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 7,
+                    "column": 1
+                  },
+                  "label": "'Swap' is declared here"
+                }
+              ],
+              "notes": [
+                "return or store an owned value instead of the borrowed one",
+                "bukc does not yet report the exact spans for this rule"
+              ]
+            }
+          ],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/g2b2/rr15a-viewstruct-swap-valid.buk",
+          "outcome": "accepted",
+          "runExit": 43,
+          "failure": null,
+          "diagnostics": [],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/box-callable-valid.buk",
+        "classification": "existing-rule-acceptance",
+        "justification": "BA1/EL1 transfer carries the known shared payload dependence; complete Take-backed result refines the unused shared environment ceiling.",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/box-callable-valid.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR061 borrowed argument forwarding is not yet admitted in function #227: ({ HasReceiver = false\n  EnvironmentMode = None\n  ParameterModes = [Look; Take] }, TypeId 104, UnspecifiedRelationDescriptor, , [{ Kind = MirPass (0, Look, false, None, { Kind = MirLoadLocal (LocalId 44)\n            ...",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/box-callable-valid.buk",
+          "outcome": "accepted",
+          "runExit": 42,
+          "failure": null,
+          "diagnostics": [],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/box-callable-write.buk",
+        "classification": "live-backing-mutation-refusal",
+        "justification": "Once the supported relation is admitted, the attempted write conflicts with live carried backing (SEM202).",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/box-callable-write.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR061 borrowed argument forwarding is not yet admitted in function #227: ({ HasReceiver = false\n  EnvironmentMode = None\n  ParameterModes = [Look; Take] }, TypeId 104, UnspecifiedRelationDescriptor, , [{ Kind = MirPass (0, Look, false, None, { Kind = MirLoadLocal (LocalId 44)\n            ...",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/box-callable-write.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM202",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 12,
+                "column": 5
+              },
+              "message": "'a' is changed here while 's', which borrows from it, is still live",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 11,
+                    "column": 5
+                  },
+                  "label": "'a' is borrowed here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 13,
+                    "column": 5
+                  },
+                  "label": "'s' is used later here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 8,
+                    "column": 5
+                  },
+                  "label": "'a' is declared here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 9,
+                    "column": 5
+                  },
+                  "label": "'f' holds the storage 's' borrows"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 6,
+                    "column": 18
+                  },
+                  "label": "'storage' holds the storage 's' borrows"
+                }
+              ],
+              "notes": [
+                "'s' holds a shared borrow of 'a'; end that use of 's' before 'a' is changed"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/fixed-box-identity.buk",
+        "classification": "existing-rule-acceptance",
+        "justification": "Nonempty fixed array carries known Box Span loans through Take identity. Transfer acceptance only; no payload-access or reclaim qualification.",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/fixed-box-identity.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR061 borrowed argument forwarding is not yet admitted in function #227: ({ HasReceiver = false\n  EnvironmentMode = None\n  ParameterModes = [Take] }, TypeId 109, RelationDescriptor [], Some(AccessSummary [{ AccessKind = AccessTake\n                 Target = { Root = ParameterRoot 0\n       ...",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/fixed-box-identity.buk",
+          "outcome": "accepted",
+          "runExit": 1,
+          "failure": null,
+          "diagnostics": [],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/get-last-use.buk",
+        "classification": "existing-rule-acceptance",
+        "justification": "Copied shared descriptor has no exclusive slot loan; backing can be mutated after its last use.",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/get-last-use.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR061 forwarded relation cannot weaken its source loan",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/get-last-use.buk",
+          "outcome": "accepted",
+          "runExit": 42,
+          "failure": null,
+          "diagnostics": [],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/get-live-write.buk",
+        "classification": "live-backing-mutation-refusal",
+        "justification": "Once the supported relation is admitted, the attempted write conflicts with live carried backing (SEM202).",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/get-live-write.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR061 forwarded relation cannot weaken its source loan",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/get-live-write.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM202",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 12,
+                "column": 5
+              },
+              "message": "'a' is changed here while 'slot', which borrows from it, is still live",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 10,
+                    "column": 5
+                  },
+                  "label": "'a' is borrowed here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 13,
+                    "column": 5
+                  },
+                  "label": "'slot' is used later here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 9,
+                    "column": 5
+                  },
+                  "label": "'a' is declared here"
+                }
+              ],
+              "notes": [
+                "'slot' holds a shared borrow of 'a'; end that use of 'slot' before 'a' is changed"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/into-ownedarray.buk",
+        "classification": "existing-rule-acceptance",
+        "justification": "IntoIter transfers the Take owner; it does not borrow destroyed parameter storage.",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/into-ownedarray.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR062 relation contract of function#225 was not produced",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/into-ownedarray.buk",
+          "outcome": "accepted",
+          "runExit": 42,
+          "failure": null,
+          "diagnostics": [],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/list-identity-valid.buk",
+        "classification": "existing-rule-acceptance",
+        "justification": "Take identity transfers the known mutable-view payload loan without downgrading its exclusive authority.",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/list-identity-valid.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR061 borrowed argument forwarding is not yet admitted in function #227: ({ HasReceiver = false\n  EnvironmentMode = None\n  ParameterModes = [Take] }, TypeId 110, RelationDescriptor [], Some(AccessSummary [{ AccessKind = AccessTake\n                 Target = { Root = ParameterRoot 0\n       ...",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/list-identity-valid.buk",
+          "outcome": "accepted",
+          "runExit": 42,
+          "failure": null,
+          "diagnostics": [],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/list-identity-write.buk",
+        "classification": "live-backing-mutation-refusal",
+        "justification": "Once the supported relation is admitted, the attempted write conflicts with live carried backing (SEM202).",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/list-identity-write.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR061 borrowed argument forwarding is not yet admitted in function #227: ({ HasReceiver = false\n  EnvironmentMode = None\n  ParameterModes = [Take] }, TypeId 110, RelationDescriptor [], Some(AccessSummary [{ AccessKind = AccessTake\n                 Target = { Root = ParameterRoot 0\n       ...",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/list-identity-write.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM202",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 12,
+                "column": 5
+              },
+              "message": "'a' is changed here while 'items', which borrows from it, is still live",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 14,
+                    "column": 5
+                  },
+                  "label": "'items' is used later here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 8,
+                    "column": 5
+                  },
+                  "label": "'a' is declared here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 9,
+                    "column": 5
+                  },
+                  "label": "'items' is declared here"
+                }
+              ],
+              "notes": [
+                "'items' holds an exclusive borrow of 'a'; end that use of 'items' before 'a' is changed"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/pick-both-sources.buk",
+        "classification": "existing-rule-acceptance",
+        "justification": "Shared result keeps both possible precise backing sources; each branch reads its selected distinct value.",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/pick-both-sources.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR062 invalid inferred relation summary in function#195: inferred=[ExclusiveBorrow ({ Root = ResultRoot\n                   Path = [] }, [{ Root = ParameterRoot 0\n                                   Path = [] }; { Root = ParameterRoot 1\n                                                  Path...",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/pick-both-sources.buk",
+          "outcome": "accepted",
+          "runExit": 43,
+          "failure": null,
+          "diagnostics": [],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/pick-unselected-live-write.buk",
+        "classification": "live-backing-mutation-refusal",
+        "justification": "Once the supported relation is admitted, the attempted write conflicts with live carried backing (SEM202).",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/pick-unselected-live-write.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR061 forwarded relation cannot weaken its source loan",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/pick-unselected-live-write.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM202",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 18,
+                "column": 5
+              },
+              "message": "'a' is changed here while 'left', which borrows from it, is still live",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 15,
+                    "column": 5
+                  },
+                  "label": "'a' is borrowed here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 19,
+                    "column": 5
+                  },
+                  "label": "'left' is used later here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 13,
+                    "column": 5
+                  },
+                  "label": "'a' is declared here"
+                }
+              ],
+              "notes": [
+                "'left' holds a shared borrow of 'a'; end that use of 'left' before 'a' is changed"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/recursive-copy.buk",
+        "classification": "existing-rule-acceptance",
+        "justification": "Finite supported recursive completion preserves the shared Copy descriptor relation under existing fixed-point rules.",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/recursive-copy.buk",
+          "outcome": "internal",
+          "runExit": null,
+          "failure": "bukc exit 5: internal: MIR061 forwarded relation cannot weaken its source loan",
+          "diagnostics": [],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/recursive-copy.buk",
+          "outcome": "accepted",
+          "runExit": 42,
+          "failure": null,
+          "diagnostics": [],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/swap-new-live-write.buk",
+        "classification": "live-backing-mutation-refusal",
+        "justification": "Once the supported relation is admitted, the attempted write conflicts with live carried backing (SEM202).",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/swap-new-live-write.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM351",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 5,
+                "column": 78
+              },
+              "message": "a borrowed value in 'Swap' escapes into storage, a result or a failure that outlives what it borrows from",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 5,
+                    "column": 1
+                  },
+                  "label": "'Swap' is declared here"
+                }
+              ],
+              "notes": [
+                "return or store an owned value instead of the borrowed one",
+                "bukc does not yet report the exact spans for this rule"
+              ]
+            }
+          ],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/swap-new-live-write.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM202",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 13,
+                "column": 5
+              },
+              "message": "'b' is changed here while 'slot', which borrows from it, is still live",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 12,
+                    "column": 5
+                  },
+                  "label": "'b' is borrowed here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 14,
+                    "column": 5
+                  },
+                  "label": "'slot' is used later here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 10,
+                    "column": 5
+                  },
+                  "label": "'b' is declared here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 11,
+                    "column": 5
+                  },
+                  "label": "'slot' is declared here"
+                }
+              ],
+              "notes": [
+                "'slot' holds a shared borrow of 'b'; end that use of 'slot' before 'b' is changed"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      },
+      {
+        "id": "tests/borrow-matrix/relation-completion/swap-old-live-write.buk",
+        "classification": "live-backing-mutation-refusal",
+        "justification": "Once the supported relation is admitted, the attempted write conflicts with live carried backing (SEM202).",
+        "before": {
+          "id": "tests/borrow-matrix/relation-completion/swap-old-live-write.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM351",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 5,
+                "column": 78
+              },
+              "message": "a borrowed value in 'Swap' escapes into storage, a result or a failure that outlives what it borrows from",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 5,
+                    "column": 1
+                  },
+                  "label": "'Swap' is declared here"
+                }
+              ],
+              "notes": [
+                "return or store an owned value instead of the borrowed one",
+                "bukc does not yet report the exact spans for this rule"
+              ]
+            }
+          ],
+          "explain": null
+        },
+        "after": {
+          "id": "tests/borrow-matrix/relation-completion/swap-old-live-write.buk",
+          "outcome": "rejected",
+          "runExit": null,
+          "failure": null,
+          "diagnostics": [
+            {
+              "id": "SEM202",
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 13,
+                "column": 5
+              },
+              "message": "'a' is changed here while 'old', which borrows from it, is still live",
+              "related": [
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 12,
+                    "column": 5
+                  },
+                  "label": "'a' is borrowed here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 14,
+                    "column": 5
+                  },
+                  "label": "'old' is used later here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 9,
+                    "column": 5
+                  },
+                  "label": "'a' is declared here"
+                },
+                {
+                  "position": {
+                    "path": "pkg/src/main.buk",
+                    "line": 10,
+                    "column": 5
+                  },
+                  "label": "'b' holds the storage 'old' borrows"
+                }
+              ],
+              "notes": [
+                "'old' holds a shared borrow of 'a'; end that use of 'old' before 'a' is changed"
+              ]
+            }
+          ],
+          "explain": null
+        }
+      }
+    ],
+    "newAcceptances": 9,
+    "mutationRefusals": 6,
+    "diagnosticOnly": 2,
+    "lostAcceptance": 0,
+    "changedAcceptedExit": 0,
+    "newInternalOrToolOutcome": 0
+  },
+  "matrixStore": {
+    "cases": 2925,
+    "ok": 2825,
+    "unsupported": 57,
+    "knownFailure": 43,
+    "errorOrStaleClasses": 0
+  },
+  "nativeCounters": {
+    "boxBefore": {
+      "id": ".buk/reviews/borrow-relation-completion-001/counter-inputs/box",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR061 borrowed argument forwarding is not yet admitted in function #358: ({ HasReceiver = false\n  EnvironmentMode = None\n  ParameterModes = [Look; Take] }, TypeId 201, UnspecifiedRelationDescriptor, , [{ Kind = MirPass (0, Look, false, None, { Kind = MirLoadLocal (LocalId 59)\n            ...",
+      "diagnostics": [],
+      "explain": null
+    },
+    "boxAfter": {
+      "id": ".buk/reviews/borrow-relation-completion-001/counter-inputs/box",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    },
+    "isolatedListBefore": {
+      "id": ".buk/reviews/borrow-relation-completion-001/counter-inputs/list",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR061 borrowed argument forwarding is not yet admitted in function #358: ({ HasReceiver = false\n  EnvironmentMode = None\n  ParameterModes = [Take] }, TypeId 206, RelationDescriptor [], Some(AccessSummary [{ AccessKind = AccessTake\n                 Target = { Root = ParameterRoot 0\n       ...",
+      "diagnostics": [],
+      "explain": null
+    },
+    "isolatedListAfter": {
+      "id": ".buk/reviews/borrow-relation-completion-001/counter-inputs/list",
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null
+    },
+    "preservedCombinedListBefore": {
+      "id": ".buk/reviews/borrow-relation-completion-001/counter-inputs/list",
+      "outcome": "tool-error",
+      "runExit": null,
+      "failure": "grant failed: infrastructure: resolved authority package was not requested: relation-carrier-box",
+      "diagnostics": [],
+      "explain": null
+    },
+    "preservedCombinedListAfter": {
+      "id": ".buk/reviews/borrow-relation-completion-001/counter-inputs/list",
+      "outcome": "tool-error",
+      "runExit": null,
+      "failure": "grant failed: infrastructure: resolved authority package was not requested: relation-carrier-box",
+      "diagnostics": [],
+      "explain": null
+    },
+    "inputs": [
+      {
+        "path": ".buk/reviews/borrow-relation-completion-001/counter-inputs/box/buk.toml",
+        "sha256": "7222c583eb6e0cb818a6a57017efa5fb2ac21c04b59a8aec48f378cec7e941cc",
+        "bytes": 591
+      },
+      {
+        "path": ".buk/reviews/borrow-relation-completion-001/counter-inputs/box/src/main.buk",
+        "sha256": "277882326d66a491c63e547ba21bc2d88904d31bb5c6e544b331823c6b92936d",
+        "bytes": 1581
+      },
+      {
+        "path": ".buk/reviews/borrow-relation-completion-001/counter-inputs/box/vendor/runtime.c",
+        "sha256": "1b74dd19a80e6671227fc2c792cb7b9f001d8fcafc871765fe2efd67e9904707",
+        "bytes": 2445
+      },
+      {
+        "path": ".buk/reviews/borrow-relation-completion-001/counter-inputs/box/vendor/runtime.obj",
+        "sha256": "5da6d21d5aab971d7d2db1cc7efc5ffa2be77635f3a03553f5a41b3f4ff4a628",
+        "bytes": 3308
+      },
+      {
+        "path": ".buk/reviews/borrow-relation-completion-001/counter-inputs/list/buk.toml",
+        "sha256": "cc17ea5d7723c981e072e2e6d096e1833a4a3167bab2869c5974b2f7fa7eb7fb",
+        "bytes": 592
+      },
+      {
+        "path": ".buk/reviews/borrow-relation-completion-001/counter-inputs/list/src/main.buk",
+        "sha256": "4527c1037788ff1c77f598dc05f3b8ee9bed009cac72caa3851302c77cfaeb3e",
+        "bytes": 1597
+      },
+      {
+        "path": ".buk/reviews/borrow-relation-completion-001/counter-inputs/list/vendor/runtime.c",
+        "sha256": "1b74dd19a80e6671227fc2c792cb7b9f001d8fcafc871765fe2efd67e9904707",
+        "bytes": 2445
+      },
+      {
+        "path": ".buk/reviews/borrow-relation-completion-001/counter-inputs/list/vendor/runtime.obj",
+        "sha256": "5cfc6e5c2e3534c03cbe5b63cd1bf9c20485bfad0141daa21a13f734b640f7b6",
+        "bytes": 3308
+      }
+    ],
+    "limitation": "Empty dependency grant cache key aliases Box/List authority requests; BORROW-EVIDENCE-001 owns repair. Isolated identical List input measured separately."
+  },
+  "unchangedInternalOrInfrastructure": [
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/ce01-expr-closure-moves-change-capture.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 2: infrastructure: ConsumerVerification\n  \"HIR027 borrowed non-Copy parameter requires restoration before return\"",
+      "diagnostics": [],
+      "explain": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i01-take-capture-look-param.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 2: infrastructure: ConsumerVerification\n  \"HIR027 borrowed non-Copy parameter cannot transfer ownership body=Some(F) local=LocalId 1\"",
+      "diagnostics": [],
+      "explain": null
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i18-llvm-ownedarray-stringview-nostd.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 2: infrastructure: CMP001 System.Collections.Generic.KeyNotFoundException: The given key was not present in the dictionary.\r\n   at Microsoft.FSharp.Collections.MapTreeModule.throwKeyNotFound[a]() in D:\\a\\_work\\1\\s\\src\\fsharp\\src\\FSharp.Core\\map.fs:line 181\r\n   at Microsoft.FSharp.Collections.MapTreeMod...",
+      "diagnostics": [],
+      "explain": null
+    },
+    {
+      "id": "tests/borrow-matrix/relation-completion/mixed-opaque-valid.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR062 relation contract of function#192 was not produced",
+      "diagnostics": [],
+      "explain": null
+    },
+    {
+      "id": "tests/borrow-matrix/relation-completion/mixed-opaque-write.buk",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 5: internal: MIR062 relation contract of function#192 was not produced",
+      "diagnostics": [],
+      "explain": null
+    },
+    {
+      "id": "tests/borrow-matrix/t1/closure-in-both-packages",
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 2: infrastructure: LNK006 linker failed (1): lld-link: error: duplicate symbol: buk_callable_1\r\n>>> defined at <case>\\out\\probe.obj\r\n>>> defined at <case>\\out\\Probe.Lib.obj\r\n",
+      "diagnostics": [],
+      "explain": null
+    }
+  ],
+  "testRuns": [
+    {
+      "artifact": {
+        "path": ".buk/test-results/2c4d6159b94646259a0769b291736d35/k3nig_NULLPTRXDE_2026-10-05_21_51_12_net10.0.trx",
+        "sha256": "7ab0a260ab0bd5565dd09da1c11532fe58de5295bdef1e80a81b39dad1114964",
+        "bytes": 248826
+      },
+      "total": 160,
+      "executed": 160,
+      "passed": 155,
+      "failed": 5,
+      "notExecuted": 0
+    },
+    {
+      "artifact": {
+        "path": ".buk/test-results/c3a84918b88548b3bc54e0b33b7c7282/k3nig_NULLPTRXDE_2026-10-05_21_53_42_net10.0.trx",
+        "sha256": "eb394b5d349fa190555bb935a0d8a82d44323ac3b8832e7be5fa2a8271c2a209",
+        "bytes": 49033
+      },
+      "total": 26,
+      "executed": 26,
+      "passed": 22,
+      "failed": 4,
+      "notExecuted": 0
+    },
+    {
+      "artifact": {
+        "path": ".buk/test-results/6efe612b70fa4e21b149695474351126/k3nig_NULLPTRXDE_2026-10-05_21_56_06_net10.0.trx",
+        "sha256": "ae00f6995709620d2625f0f9704746ff4373d29cf44387a5d1117d5187b54560",
+        "bytes": 17506
+      },
+      "total": 4,
+      "executed": 4,
+      "passed": 1,
+      "failed": 3,
+      "notExecuted": 0
+    },
+    {
+      "artifact": {
+        "path": ".buk/test-results/b993c9d7359543db81db0750f0db364b/k3nig_NULLPTRXDE_2026-10-05_22_07_08_net10.0.trx",
+        "sha256": "e075c9057e56054777676d534e53b8d7640d4aca15fe6c2714b5f1b67c1e15b3",
+        "bytes": 8477409
+      },
+      "total": 6044,
+      "executed": 6044,
+      "passed": 6041,
+      "failed": 3,
+      "notExecuted": 0
+    },
+    {
+      "artifact": {
+        "path": ".buk/test-results/8602ac4d69d74f5ba446050c2c16440d/k3nig_NULLPTRXDE_2026-10-05_22_15_21_net10.0.trx",
+        "sha256": "e514a7314508a0659e76c3ec0e17794da3ef46eb8c003f0203ff784d173fc872",
+        "bytes": 62440
+      },
+      "total": 41,
+      "executed": 41,
+      "passed": 40,
+      "failed": 1,
+      "notExecuted": 0
+    },
+    {
+      "artifact": {
+        "path": ".buk/test-results/754116db8bb94518bc7ddf123e76cec0/k3nig_NULLPTRXDE_2026-10-05_22_17_25_net10.0.trx",
+        "sha256": "4eab5b09ba044098655ae9375d2ef6e259677edaf1f249a31ae752dbb3e520b0",
+        "bytes": 3182
+      },
+      "total": 1,
+      "executed": 1,
+      "passed": 1,
+      "failed": 0,
+      "notExecuted": 0
+    },
+    {
+      "artifact": {
+        "path": ".buk/test-results/abdf75cfd2594126bf3246381fdb2683/k3nig_NULLPTRXDE_2026-10-05_22_27_56_net10.0.trx",
+        "sha256": "c85d07bbae801e04f56bda429e71b15c37ba7f15eb2372498096e20dd0a9eaeb",
+        "bytes": 8469652
+      },
+      "total": 6044,
+      "executed": 6044,
+      "passed": 6044,
+      "failed": 0,
+      "notExecuted": 0
+    },
+    {
+      "artifact": {
+        "path": ".buk/test-results/daca12a885304082b05282508e0e2dc3/k3nig_NULLPTRXDE_2026-10-05_22_36_49_net10.0.trx",
+        "sha256": "b17e794042e86f8208b941343f3a21c7c9f82a605599a831ef77c27fb51034de",
+        "bytes": 1980
+      },
+      "total": 0,
+      "executed": 0,
+      "passed": 0,
+      "failed": 0,
+      "notExecuted": 0
+    },
+    {
+      "artifact": {
+        "path": ".buk/test-results/6462570d3cc3461f87827c6a8ece71be/k3nig_NULLPTRXDE_2026-10-05_22_37_29_net10.0.trx",
+        "sha256": "1a5ed3103a0a8d8ae17b2809d6ba3a1edaeb57647389a3c4c67522289d8900d8",
+        "bytes": 2006
+      },
+      "total": 0,
+      "executed": 0,
+      "passed": 0,
+      "failed": 0,
+      "notExecuted": 0
+    },
+    {
+      "artifact": {
+        "path": ".buk/test-results/8a3058527c764649b51970b66dd97627/k3nig_NULLPTRXDE_2026-10-05_22_38_05_net10.0.trx",
+        "sha256": "6b3f4c6df5b1236f0080b693e7deed56d4141c7eaa11408c423e6ab65009bdf9",
+        "bytes": 198913
+      },
+      "total": 121,
+      "executed": 121,
+      "passed": 120,
+      "failed": 1,
+      "notExecuted": 0
+    },
+    {
+      "artifact": {
+        "path": ".buk/test-results/d2380b24d914431d9f59a79b9c24cf56/k3nig_NULLPTRXDE_2026-10-05_22_40_56_net10.0.trx",
+        "sha256": "ea58fc452fe35dffab26928439b9f312bc998ba2aeb734d64746bc9136f11469",
+        "bytes": 3251
+      },
+      "total": 1,
+      "executed": 1,
+      "passed": 1,
+      "failed": 0,
+      "notExecuted": 0
+    }
+  ],
+  "rawArtifacts": [
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/base-snapshot/snapshot.json",
+      "sha256": "7c547bd60af44b0f0064a44240788a58f790f63cac0a7c60da5db837ff57e7c2",
+      "bytes": 2643241
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/base-supplement/snapshot.json",
+      "sha256": "917432a0a4a1d09af66e2ed7a9a386e6e3ab0c2875d772d8aff43185cda91d05",
+      "bytes": 13206
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/base-corrected-inputs/snapshot.json",
+      "sha256": "79985d0b89529986ec8cd433718508be12553e6045a3d8ee6f345e4ce36230c6",
+      "bytes": 5685
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/baseline-combined/snapshot.json",
+      "sha256": "6c4846363d2d4dd007cbf180a00b80d80dd318cb676d5f4d168111784519e70c",
+      "bytes": 2655301
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/candidate-snapshot/snapshot.json",
+      "sha256": "aa1a6bd2483f8c432313b6185a32097c2eb3ca02cd00932718daa3c369697ebf",
+      "bytes": 2658272
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/base-counter/snapshot.json",
+      "sha256": "b9a5e0a7c566230c2b33b30ac09ea0c462793f8b61daf9c2be99f7c810d6b379",
+      "bytes": 2242
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/candidate-counter/snapshot.json",
+      "sha256": "d7f46a2c62c322c2debd918bddaeb5a099dcd4b3ab58bddc448bfc1c3b9cd5c8",
+      "bytes": 1917
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/base-counter-list-isolated/snapshot.json",
+      "sha256": "cb39c45670afa37f8cac8a7556b7cf1ffec0255f4913967438fc6f6dba32dc90",
+      "bytes": 1855
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/candidate-counter-list-isolated/snapshot.json",
+      "sha256": "b896975da1aee78fa5cd0d693b5de2a0f0db0e46bc062ce97fcf737cc92b5b8f",
+      "bytes": 1529
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/census-base/snapshot.json",
+      "sha256": "4b1f355a05146ccb6eeb42da8c8d2222f276dab09d840de3bd5dd4479609b180",
+      "bytes": 6965
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/census-into-corrected/snapshot.json",
+      "sha256": "245b02747a11d0ff94fc41e288b6443eb1ebd1e3a1d342500bf9a975d679449a",
+      "bytes": 1654
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/focused-initial/snapshot.json",
+      "sha256": "2474711e87b2ac9779820b740c783ace4ad3dc2b6ba7b857d0aff1b4d8390e0e",
+      "bytes": 8520
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/focused-transfer/snapshot.json",
+      "sha256": "3777caa684756991a587116b30e8abacb7c9c986c01c856cb277965f83085fb9",
+      "bytes": 3526
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/focused-array-helper/snapshot.json",
+      "sha256": "22c71802fbeefcf4c6e049adc033dbde904a133286d97b10398f6b4eddaf7b0d",
+      "bytes": 2413
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/store/results.json",
+      "sha256": "d9cf3a75ca720eb483ea6e501c150f58eaf25f5bc3da93b287a2ebc9cd5cccce",
+      "bytes": 3958378
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/store/report.md",
+      "sha256": "31d5242581812246ab5560063b3de646814c398641fccbe4ea3d9bdfaaff7982",
+      "bytes": 26653
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/execution-candidate.json",
+      "sha256": "2bb4718430fae02b8818ddd5b121a5b008760ee116d6fb0e625099f1bc206650",
+      "bytes": 4161
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/final-tests-corrected.json",
+      "sha256": "984c1b97a987eed5ac02e0b67dc326e3e3e2bb4f8fcf1326adfdc56e73cdb6c4",
+      "bytes": 760244
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/reuse-correction.json",
+      "sha256": "4961063385c6bcb572f2f0c77b7ce48250e7dfdfd9a446089344f74ae5d8c003",
+      "bytes": 1208
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/boundary-correction.json",
+      "sha256": "755eb8ee8f9e368e6f3e88e54fe6f2ca68e0605a36ae9ddf2c241d21805d5844",
+      "bytes": 1184
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/final-architecture.json",
+      "sha256": "a562a88e922485f55e70840b404211f0f7e730fd846754b2dafc957de239ee03",
+      "bytes": 112
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/focused-complete/results.json",
+      "sha256": "85bbe422475104771e73ef5a19df66b82c7f8f2c37a2eb5cf43fbde6d4433c0a",
+      "bytes": 29816
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/structural-checks.json",
+      "sha256": "cb1b1257f66b08d3f242adef888dceb49895e8ebe72020e3eda6df2c15e4fb0e",
+      "bytes": 1443
+    },
+    {
+      "path": ".buk/reviews/borrow-relation-completion-001/final-diff.json",
+      "sha256": "7b45c44a5017594495303fb412f8ecd5f61e168830a9a46dc14748827e086361",
+      "bytes": 110
+    }
+  ],
+  "structuralChecks": {
+    "format": {
+      "command": "pwsh ./tools/buk.ps1 format -Check",
+      "exitCode": 0,
+      "result": "passed"
+    },
+    "truth": {
+      "command": "pwsh ./tools/buk.ps1 truth",
+      "exitCode": 0,
+      "result": "passed"
+    },
+    "architecture": {
+      "command": "pwsh ./tools/buk.ps1 profile-step -Step architecture -Profile semantic-generics-interfaces -Output <final-architecture.json>",
+      "exitCode": 0,
+      "result": "passed",
+      "rejectionSelfTests": 46,
+      "receipt": {
+        "path": ".buk/reviews/borrow-relation-completion-001/final-architecture.json",
+        "sha256": "a562a88e922485f55e70840b404211f0f7e730fd846754b2dafc957de239ee03",
+        "bytes": 112
+      }
+    },
+    "locks": {
+      "command": "pwsh ./tools/buk.ps1 locks",
+      "exitCode": 0,
+      "result": "passed",
+      "trackedLocks": 10
+    },
+    "scalars": {
+      "command": "pwsh ./tools/buk.ps1 scalars",
+      "exitCode": 0,
+      "result": "passed"
+    },
+    "diff": {
+      "command": "pwsh ./tools/buk.ps1 profile-step -Step diff-check -Profile foundation -Output <final-diff.json>",
+      "exitCode": 0,
+      "result": "passed",
+      "receipt": {
+        "path": ".buk/reviews/borrow-relation-completion-001/final-diff.json",
+        "sha256": "7b45c44a5017594495303fb412f8ecd5f61e168830a9a46dc14748827e086361",
+        "bytes": 110
+      },
+      "baseToStagedCheck": "Executed after all files staged; final commit base-to-HEAD check also required."
+    }
+  },
+  "followups": [
+    "BORROW-OPAQUE-ADMISSION-001",
+    "BORROW-BOX-ELEMENT-ACCESS-001",
+    "BORROW-EVIDENCE-001",
+    "existing ce01/i01 diagnostic-admission, i18 qualification repair, CALLABLE-THUNK-LINK-001"
+  ],
+  "noS3ReceiptClaim": true,
+  "reviews": [
+    {
+      "path": "roadmap/assessments/borrow-relation-completion-001/review-semantics.md",
+      "sha256": "05f0499b96a823ab6cda7255375af726bdbcb480f346ad440a9b2c5cd18bd3cb",
+      "bytes": 7371
+    },
+    {
+      "path": "roadmap/assessments/borrow-relation-completion-001/review-architecture.md",
+      "sha256": "2d41ab19f63f580677f5c0012b854f6b2d42ac061783062ca3a6e45137f27953",
+      "bytes": 5935
+    },
+    {
+      "path": "roadmap/assessments/borrow-relation-completion-001/review-outcomes.md",
+      "sha256": "7fc927a2542b31c9d66eb54de2dbbfa25e6650670c076a1b32f692911b9111ca",
+      "bytes": 9717
+    }
+  ]
+}

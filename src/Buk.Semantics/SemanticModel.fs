@@ -1289,11 +1289,13 @@ type BorrowClassifier =
 /// whether it can write), a composite with named fields and sum cases (whether it
 /// is itself a view, whether it lends even without fields, and the values it holds
 /// beyond them: an opaque type's representation, a tuple's elements), a type that
-/// owns or captures storage it can lend but holds no borrowed result path, or a
+/// owns or captures storage it can lend, or a
 /// plain value. `held` of a lender or plain value lists the payloads a value holds
 /// (a container's elements, a Box, Shared or Weak payload), None when it hides what
 /// it holds (a callable's captures, an erased interface value). Generic over the type
 /// identity so that projected types (stable keys) read through the same walk.
+/// Known held dependencies form one public result path on an owner; its storage
+/// ownership does not erase the payload's shared or exclusive carried authority.
 type BorrowTypeView<'Type> =
     | BorrowLeaf of writable: bool
     | BorrowComposite of
@@ -1305,8 +1307,56 @@ type BorrowTypeView<'Type> =
     | BorrowLender of held: 'Type list option
     | BorrowPlain of held: 'Type list option
 
+// The layer-neutral type classifier supplies result paths, carried authority and
+// lending capability from one type view. Copy admission remains its caller's
+// concern. Each carried walk owns fresh per-root graph state; hidden captures
+// retain their separate callable/erasure contract instead of exposing payloads.
 [<RequireQualifiedAccess>]
 module BorrowClassifier =
+    // Carried authority is a property of all reachable payloads, including an
+    // owner's unnamed payload and nonempty array elements. Walk the type graph
+    // once per root; a borrowed field must not stop a writable sibling's walk.
+    let private carriedOver stringView isParameter fixedArrayElement describe typeId =
+        let reached = System.Collections.Generic.HashSet<TypeId>()
+        let pending = System.Collections.Generic.Stack<TypeId>([ typeId ])
+        let mutable unknown = false
+        let mutable carried = false
+        let mutable writable = false
+
+        while pending.Count > 0 do
+            let current = pending.Pop()
+
+            if reached.Add current then
+                if current = stringView then
+                    carried <- true
+                elif isParameter current then
+                    unknown <- true
+                else
+                    match fixedArrayElement current with
+                    | Some(_, true) -> ()
+                    | Some(element, false) -> pending.Push element
+                    | None ->
+                        match describe current with
+                        | Some(BorrowLeaf writes) ->
+                            carried <- true
+                            writable <- writable || writes
+                        | Some(BorrowComposite(view, _, fields, cases, held)) ->
+                            carried <- carried || view
+
+                            (fields |> List.map snd) @ (cases |> List.collect (snd >> List.map snd)) @ held
+                            |> List.iter pending.Push
+                        | Some(BorrowLender(Some held))
+                        | Some(BorrowPlain(Some held)) -> held |> List.iter pending.Push
+                        // Hidden captures retain their existing callable/erasure
+                        // contract; no representation path is invented here.
+                        | Some(BorrowLender None)
+                        | Some(BorrowPlain None)
+                        | None -> ()
+
+        if unknown then None
+        elif carried then Some(Some writable)
+        else Some None
+
     /// Whether a value of the type can hold a view anywhere it holds values: in a
     /// field, case, element, payload or capture. A string view, a generic parameter
     /// (not known before substitution) and what hides what it holds can; a type met
@@ -1356,6 +1406,15 @@ module BorrowClassifier =
         (fixedArrayElement: TypeId -> (TypeId * bool) option)
         (describe: TypeId -> BorrowTypeView<TypeId> option)
         =
+        let carries = carriedOver stringView isParameter fixedArrayElement describe
+
+        let carriedShape typeId =
+            match carries typeId with
+            | None -> UnknownBorrow
+            | Some None -> NoBorrow
+            | Some(Some false) -> ReadOnlyBorrow
+            | Some(Some true) -> WritableBorrow
+
         let rec shape typeId =
             if typeId = stringView then
                 ReadOnlyBorrow
@@ -1363,12 +1422,7 @@ module BorrowClassifier =
                 match fixedArrayElement typeId with
                 | Some(_, true) -> NoBorrow
                 // An array is one borrowed path: it can write when an element can.
-                | Some(element, false) ->
-                    match BodylessReading.borrowedPaths shape element with
-                    | None -> UnknownBorrow
-                    | Some paths when paths |> List.exists snd -> WritableBorrow
-                    | Some [] -> NoBorrow
-                    | Some _ -> ReadOnlyBorrow
+                | Some(_, false) -> carriedShape typeId
                 | None when isParameter typeId -> UnknownBorrow
                 | None ->
                     match describe typeId with
@@ -1377,19 +1431,7 @@ module BorrowClassifier =
                     // An opaque type (the only composite that lends when empty) is an
                     // owner: a boundary path stops at it (as relation inference's
                     // publicPath stops), so it is one borrowed path over what it holds.
-                    | Some(BorrowComposite(_, true, fields, _, held)) ->
-                        let paths =
-                            (fields |> List.map snd) @ held
-                            |> List.map (BodylessReading.borrowedPaths shape)
-
-                        if paths |> List.exists Option.isNone then
-                            UnknownBorrow
-                        elif paths |> List.exists (Option.exists (List.exists snd)) then
-                            WritableBorrow
-                        elif paths |> List.exists (Option.exists (List.isEmpty >> not)) then
-                            ReadOnlyBorrow
-                        else
-                            NoBorrow
+                    | Some(BorrowComposite(_, true, _, _, _)) -> carriedShape typeId
                     | Some(BorrowComposite(view, _, fields, cases, _)) ->
                         let children =
                             (fields |> List.map (fun (name, field) -> [ name ], field))
@@ -1409,8 +1451,10 @@ module BorrowClassifier =
                             ReadOnlyBorrow
                         else
                             BorrowPaths children
-                    | Some(BorrowLender _)
-                    | Some(BorrowPlain _)
+                    | Some(BorrowLender(Some _))
+                    | Some(BorrowPlain(Some _)) -> carriedShape typeId
+                    | Some(BorrowLender None)
+                    | Some(BorrowPlain None)
                     | None -> NoBorrow
 
         let lends typeId =
@@ -1438,45 +1482,6 @@ module BorrowClassifier =
 
         let mayHoldView =
             mayHoldViewOver ((=) stringView) isParameter fixedArrayElement describe
-
-        // What a moved value carries: its borrowed paths, or, when it has none of its
-        // own, the borrowed paths of what it holds (a Box's payload, a list's
-        // elements, a field of such an owner). A holder that hides what it holds (a
-        // callable, an erased value) keeps its own reading. Each type reached is read
-        // once (a diamond of nested owners is linear in its types).
-        let held typeId =
-            match fixedArrayElement typeId, describe typeId with
-            | Some _, _ -> []
-            | None, Some(BorrowComposite(_, _, fields, cases, held)) ->
-                (fields |> List.map snd) @ (cases |> List.collect (snd >> List.map snd)) @ held
-            | None, Some(BorrowLender(Some held))
-            | None, Some(BorrowPlain(Some held)) -> held
-            | None, Some(BorrowLeaf _)
-            | None, Some(BorrowLender None)
-            | None, Some(BorrowPlain None)
-            | None, None -> []
-
-        let carries typeId =
-            let reached = System.Collections.Generic.HashSet<TypeId>()
-            let pending = System.Collections.Generic.Stack<TypeId>([ typeId ])
-            let mutable unknown = false
-            let mutable carried = false
-            let mutable writable = false
-
-            while pending.Count > 0 do
-                let current = pending.Pop()
-
-                if reached.Add current then
-                    match BodylessReading.borrowedPaths shape current with
-                    | None -> unknown <- true
-                    | Some [] -> held current |> List.iter pending.Push
-                    | Some paths ->
-                        carried <- true
-                        writable <- writable || (paths |> List.exists snd)
-
-            if unknown then None
-            elif carried then Some(Some writable)
-            else Some None
 
         { BorrowShape = shape
           Lends = lends

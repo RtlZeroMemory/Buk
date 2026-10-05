@@ -23,11 +23,29 @@ type internal RelationInferenceCatalog =
       // dependencies (BA2, RR-10).
       CallableTypes: Set<TypeId>
       ViewTypes: Set<TypeId>
+      SharedCopyTypes: Set<TypeId>
       FieldNames: Map<FieldId, string>
       Cases: Map<CaseId, MirCaseDefinition> }
 
 module internal MirRelationInference =
     open MirFacts
+
+    /// Copy duplicates read-only carried descriptors, not the source slot's
+    /// exclusive authority. Both body inference and application completion read
+    /// this classification; writable or unresolved payloads never qualify.
+    let internal lendsShared
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (classifier: BorrowClassifier)
+        isCopy
+        typeId
+        =
+        (match Map.tryFind typeId typeDefinitions with
+         | Some { Kind = MirView _ | MirSpan _ | MirViewStruct } -> true
+         | Some _
+         | None -> false)
+        && isCopy typeId
+        && (BodylessReading.borrowedPaths classifier.BorrowShape typeId
+            |> Option.exists (fun paths -> not paths.IsEmpty && paths |> List.forall (snd >> not)))
 
     let internal catalogWithWork
         (checkWork: unit -> unit)
@@ -35,10 +53,22 @@ module internal MirRelationInference =
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (fixedArrays: Map<TypeId, MirFixedArray>)
         : RelationInferenceCatalog =
+        let classifier =
+            MirParameterPassing.borrowClassifier builtins.StringView (fun _ -> false) typeDefinitions fixedArrays
+
+        let copy = concreteCopyQuery builtins typeDefinitions fixedArrays
+
         { RelationTypes = borrowReachableTypes true checkWork builtins typeDefinitions fixedArrays
           AllocationBackedTypes = allocationBackedTypes checkWork typeDefinitions fixedArrays
           CallableTypes = callableReachableTypes checkWork typeDefinitions fixedArrays
           ViewTypes = borrowReachableTypes false checkWork builtins typeDefinitions fixedArrays
+          SharedCopyTypes =
+            Seq.append (Map.keys typeDefinitions) (Map.keys fixedArrays)
+            |> Seq.append [ builtins.StringView ]
+            |> Seq.filter (fun typeId ->
+                checkWork ()
+                lendsShared typeDefinitions classifier copy typeId)
+            |> Set.ofSeq
           FieldNames =
             seq {
                 for definition in Map.values typeDefinitions do
@@ -582,22 +612,22 @@ module internal MirRelationInference =
             | TransferOrigin -> target, (source, origin))
         |> List.distinct
 
-    // A view of its operand's own storage (an array's span, a list's iterator, a Shared
-    // owner's Get): through a Take input it has no origin (BA1,
-    // InferredBorrowOrigin.deriveStorageView), so the loan check reports its escape.
-    /// Whether a value of this type lends only shared whatever its source's mode: a
-    /// builtin view or span, which inference derives as a Look origin (joinedMode). The
-    /// P3c completion of a Copy input reads the same rule (MirSummaryScheduler).
-    let internal lendsShared (typeDefinitions: Map<TypeId, MirTypeDefinition>) typeId =
-        match Map.tryFind typeId typeDefinitions with
-        | Some { Kind = MirView _ }
-        | Some { Kind = MirSpan _ } -> true
-        | Some _
-        | None -> false
+    // Shared Copy descriptors retain the precise carried paths of their source.
+    let private carriedFacts (catalog: RelationInferenceCatalog) inPlaceSources typeId target sources =
+        sources
+        |> List.collect (fun (source, mode) ->
+            (if catalog.SharedCopyTypes.Contains typeId then
+                 inPlaceSources source
+             else
+                 [ source ])
+            |> List.map (fun source -> target, (source, mode)))
 
+    // A view of its operand's own storage (an array's span or a Shared owner's
+    // Get) cannot escape a Take input (BA1, deriveStorageView). IntoIter instead
+    // transfers the owner and its payload dependencies.
     let private storageView (value: MirValue) =
         match value.Kind with
-        | MirUnary((MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirOwnedArrayAsPointer | MirListIntoIter | MirSmallListIntoIter | MirSharedGet),
+        | MirUnary((MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirSmallListAsSpan | MirSmallListAsMutableSpan | MirOwnedArrayAsPointer | MirSharedGet),
                    _) -> true
         | _ -> false
 
@@ -972,13 +1002,11 @@ module internal MirRelationInference =
             let derived =
                 match operationBacking value with
                 | Some _ -> BackingOrigin
+                | None when catalog.SharedCopyTypes.Contains value.Type -> AccessOrigin Look
                 | None ->
-                    match value.Kind, Map.tryFind value.Type typeDefinitions with
+                    match value.Kind with
                     | MirUnary((MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirSpanUtf8View | MirFixedArrayAsSpan | MirListAsSpan | MirSmallListAsSpan),
-                               _),
-                      _
-                    | _, Some { Kind = MirView _ }
-                    | _, Some { Kind = MirSpan _ } -> AccessOrigin Look
+                               _) -> AccessOrigin Look
                     | _ when copiedRawDescriptor value -> BackingOrigin
                     | _ -> mode
 
@@ -1195,7 +1223,7 @@ module internal MirRelationInference =
                 match operationBacking value with
                 | Some _ -> BackingOrigin
                 | None ->
-                    if lendsShared typeDefinitions value.Type then
+                    if catalog.SharedCopyTypes.Contains value.Type then
                         AccessOrigin Look
                     elif copiedRawDescriptor value then
                         BackingOrigin
@@ -1568,7 +1596,8 @@ module internal MirRelationInference =
                 // captures (RR-10, closureFacts).
                 | Some sources when mayCarryRelation Set.empty value.Type && not (callableOnly value.Type) ->
                     let target = operationBackingTarget target value
-                    Some(sources |> List.map (fun source -> target, source))
+
+                    Some(carriedFacts catalog inPlaceSources value.Type target sources)
                 | Some _ -> Some []
                 | None ->
                     match operationBacking value with

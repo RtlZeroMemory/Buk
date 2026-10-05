@@ -1,6 +1,5 @@
 // deps: Std.Kernel
 // expect-verdict: accept 43
-// known-failure: false-rejection SEM351 RR-15a at a Copy view struct, as on base 47123bc3 (G2b-2 follow-up, backlog)
 // G2b-2 respelling of rr15a at a view struct (review c F1).
 module Main;
 view struct H { S: Span[u8]; }
