@@ -53,6 +53,8 @@ The final bounded batch passed 5,800 tests with zero skips; strict matrix store
 passed 3,048 cases. Exact assigned, unchanged-store and published-artifact
 comparisons passed. The whole comparison preserves 33 historical failures and
 the explicit input refusal for the separately reviewed G6a SEM171-to-SEM120
-oracle migration. Original input bodies and baseline records remain intact.
+oracle migration. Original raw inputs and baseline records remain preserved;
+the publication-only EOF normalization is mapped in the evidence carry-over
+record, without claiming execution on the normalized fixtures.
 Qualification must refresh its final compiler evidence after merge; no full
 suite, generated triples, S3 receipt or whole-core qualification is claimed.

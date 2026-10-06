@@ -20,4 +20,3 @@ export func Main(in storage: Allocator): i32
 }
 func Run(s: Shared[i32]): i32 { use r = Make(s, true); return r.N; }
 func Make(s: Shared[i32], flag: bool): Handle { use prior = MakeH(1, s); use r = match prior { _ if prior.N == 1 => MakeH(42, s), _ => MakeH(7, s), }; return take r; }
-

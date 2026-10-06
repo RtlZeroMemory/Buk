@@ -430,17 +430,19 @@
     },
     {
       "path": "README.md",
-      "sha256": "0782e486b927db43b560208260d5f67d04091a7a74bb9c963ce856d9aca9f096",
-      "copy": null
+      "sha256": "5d44bcb402916b5bd8ba9340f045e23ec541e22eb5be26844a05da0e4e6b9f8d",
+      "copy": null,
+      "priorPortableSha256": "0782e486b927db43b560208260d5f67d04091a7a74bb9c963ce856d9aca9f096"
     },
     {
       "path": "review-architecture.md",
-      "sha256": "bc9a3603f3f92190b1ac623d3991e3a3f94ecdcb12c1d965f84677ac35bee68c",
+      "sha256": "3031f9e730f92708c8406d8ef02381a60ec337b07c819276f1ff9e6a1e0e2151",
       "copy": {
         "source": "F:\\Buk-worktrees\\borrow-use-construction-001-scratch\\review-architecture.md",
         "sourceRawSha256": "06b54385ff6fac3e54ead43d0a6dd5d002917ae2f70f442b62fef5b56e078f05",
-        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
-      }
+        "representation": "UTF-8 LF copy with only repeated final line breaks removed after review. Original report text and raw-source hash retained; explicit whitespace carry-over applies."
+      },
+      "priorPortableSha256": "bc9a3603f3f92190b1ac623d3991e3a3f94ecdcb12c1d965f84677ac35bee68c"
     },
     {
       "path": "review-semantics-initial.md",
@@ -671,9 +673,21 @@
         "sourceRawSha256": "79e2cbe5c71de5e8d429bb8ba4075e68dd9be12c7aa9ac7e9ebec947c69b1db9",
         "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
       }
+    },
+    {
+      "path": "whitespace-carry-over.json",
+      "sha256": "ea0cbacf8713704aa46313f339e1aae115fe1babce2e004d4f6940e74a071294",
+      "copy": null
     }
   ],
   "historicalWholeRefusal": "35 problem lines: unchanged 33 historical classes and two lines for one G6a input/oracle migration; original scope and baseline not relabeled.",
-  "whitespace": "Raw diff-check refused only 22 new EOF blank lines; byte-preserved originals/derivatives retained. Disabling only blank-at-eof passed; both logs preserved.",
-  "publication": "Completed reviewed slice-pr workflow; no S3 receipt, full suite, generated triples or whole-core qualification claimed."
+  "whitespace": "Historical default execution diff check refused22 fixture EOF blank lines; original results stay preserved. Publication correction trims these22 plus one later portable architecture-report EOF blank line, keeping one final newline. Raw old/new hashes and original bytes are preserved in whitespace-carry-over.json. Final publication uses the default complete diff check with no override; actual committed-head result is sent with READY.",
+  "publication": "Completed reviewed slice-pr workflow; no S3 receipt, full suite, generated triples or whole-core qualification claimed.",
+  "publicationWhitespaceCarryOver": {
+    "record": "roadmap/assessments/borrow-use-construction-001/whitespace-carry-over.json",
+    "sha256": "ea0cbacf8713704aa46313f339e1aae115fe1babce2e004d4f6940e74a071294",
+    "fromPublicationHead": "923a87c2ecdfa43ce8c9b9ad6d9a7fe8a848dac9",
+    "normalizedFixturesExecuted": false,
+    "originalSourceTestHashesRemainExecutedInputs": true
+  }
 }

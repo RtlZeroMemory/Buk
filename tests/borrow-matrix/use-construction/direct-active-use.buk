@@ -27,4 +27,3 @@ export func Main(in storage: Allocator): i32
     var b = Alive(w);
     return Verdict(n, a, b);
 }
-

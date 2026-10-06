@@ -10,8 +10,14 @@ Executed/reviewed implementation: `a935cbe85707ee76079a0a50e244b5eb0818e8b1`,
 tree `12d41fac431248eeb347f3eb716b6505437bac03`, tracked content digest
 `581827fd25c08e41c923e7771127df6cb18dfe1bb5a2f21afb9b7fb02760debf`.
 Reports and this documentary assembly follow execution. Source/test hashes in
-[evidence.json](evidence.json) bind the unchanged executed inputs; documentation
-does not claim a new compiler execution.
+[evidence.json](evidence.json) bind the original executed inputs. A subsequent
+publication correction removes trailing blank lines from 22 fixtures and one
+portable review report; [whitespace carry-over](whitespace-carry-over.json) maps
+the exact old/new hashes and preserves the raw original bytes. Compiler and F#
+test bytes remain identical. The normalized fixtures were not executed.
+The record distinguishes raw working hashes from exact Git publication hashes;
+qualification uses `normalizedPublicationSha256` for the post-merge fixtures.
+Existing repository line-ending attributes remain unchanged.
 
 ## Owning repair
 
@@ -76,13 +82,15 @@ from match arms and requires HIR047. These preserve independent rejection.
 | Published artifact | Consumer stage, sourceUnavailable and consumerImportReached true, exit 149 |
 | Truth, locks, scalars | Passed; truth checks structure, not evidence sufficiency |
 | Source architecture and self-test | Passed; 46 rejection controls |
-| Base-to-head whitespace | Raw check refused 22 blank lines at EOF in preserved original/derived copies; check disabling only blank-at-EOF passed |
+| Publication whitespace | 22 fixture endings and one portable report ending normalized; default complete base-to-final-head diff check required before READY |
 
-The exact original bytes deliberately retain their EOF padding. No source
-rewrite was made to hide a check failure or invalidate the baseline. Both raw
-and bounded whitespace results are preserved. Native execution is Windows
-host evidence. No full suite, generated triples, S3 receipt or whole-core
-qualification was run or claimed.
+Historical raw and bounded whitespace results remain preserved as executed
+history. The final publication removes only trailing blank lines, keeping the
+normal final newline, and uses the default diff check without a whitespace
+override. The carry-over record preserves original fixture/report hashes and
+bytes; it does not rewrite snapshots or claim a run on normalized fixtures.
+Native execution is Windows host evidence. No full suite, generated triples,
+S3 receipt or whole-core qualification was run or claimed.
 
 ## Exact comparisons and provenance
 
@@ -123,7 +131,9 @@ Runner, generator, artifact driver and Std inputs are unchanged. Qualification's
 compiler identity differed, so its saved snapshot was used only as reference;
 this slice executed its own exact base (historical3218 plus original3).
 [Original provenance](../../../tests/borrow-matrix/use-construction/provenance.json)
-distinguishes raw-file hashes from the runner's package input digest.
+distinguishes executed raw-file hashes from the runner's package input digest.
+Those historical provenance values remain unchanged; current normalized
+fixture hashes are recorded separately in the whitespace carry-over mapping.
 
 [Whole verdicts](whole-verdicts.jsonl) retain every final case record without
 truncation. [Original scope](whole-base-inputs.json) preserves the original3221
