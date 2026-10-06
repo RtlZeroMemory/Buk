@@ -1,0 +1,1454 @@
+{
+  "schemaVersion": "buk.remaining-owners.v1",
+  "qualificationOwner": "BORROW-QUALIFICATION-001",
+  "cases": [
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/er01-nested-storage-let.buk",
+      "inputSha256": "26ca554f1990aa6bec927c1be20b9bd46834f11f8335abd0dca4631dd2056f66",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM151",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 9,
+            "column": 9
+          },
+          "message": "Box owners are not admitted in nested control scopes before edge cleanup",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/f03-failure-payload-take.buk",
+      "inputSha256": "d094a5cb38359a72f61bcdc65fcd490996e61fbcc47d1ef796767227d72ece34",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 4,
+            "column": 63
+          },
+          "message": "a borrowed value in 'Fl' escapes into storage, a result or a failure that outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 4,
+                "column": 1
+              },
+              "label": "'Fl' is declared here"
+            }
+          ],
+          "notes": [
+            "return or store an owned value instead of the borrowed one"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/f09-carried-loan-consumed-by-nested-call.buk",
+      "inputSha256": "081bb2af9b0597bedc9a8e6b8f9b5c84a26f5e52d2eb3970f0ef38c197c0e5a8",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM125",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 10,
+            "column": 12
+          },
+          "message": "conflicting call authority in 'Main': the arguments of this call use 'a' at the same time, and one of them changes, moves or exclusively borrows it",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 8,
+                "column": 5
+              },
+              "label": "'a' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 6,
+                "column": 1
+              },
+              "label": "'Main' is declared here"
+            }
+          ],
+          "notes": [
+            "pass disjoint places or end the conflicting borrow before this call"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/f18-take-range-slice-temporary.buk",
+      "inputSha256": "5bbba1dbe4f5d3b19bab44684b74777e85f9c15ebf9779a5a272d3f621984b91",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM206",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 8,
+            "column": 32
+          },
+          "message": "ranges require authenticated Range[T]",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/fx03-generic-box-mustdrop.buk",
+      "inputSha256": "2c20d6e40a2e78aecb8097e0bc2fdf2595a82dc211bcaa79a5efcaf08be0bbf8",
+      "class": "wrong-diagnostic",
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM166"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM095",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 13,
+            "column": 12
+          },
+          "message": "type argument 'Handle' for 'T' of 'Wrap' carries a cleanup obligation; the parameter needs 'requires T: MustDrop'",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 6,
+                "column": 1
+              },
+              "label": "the generic permission is declared here"
+            }
+          ],
+          "notes": [
+            "MustDrop permits obligation-bearing type arguments; it does not prove an exact @cleanup. The generic body must transfer or explicitly discharge each obligation on every exit."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/fx06-scope-child-body-view-body-write.buk",
+      "inputSha256": "18f2d95e0c8e6421a54466d8aff88c8b3926855ca69c775c5e637f12988713ce",
+      "class": "wrong-diagnostic",
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 17,
+            "column": 9
+          },
+          "message": "a borrowed value in a closure escapes into storage, a result or a failure that outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 16,
+                "column": 32
+              },
+              "label": "a closure is declared here"
+            }
+          ],
+          "notes": [
+            "return or store an owned value instead of the borrowed one"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i13-field-of-elem-asspan.buk",
+      "inputSha256": "7e8c7db34520cdb6ae5a44f762efa9ea2586a302b299bd22ef3eb51760e6b22d",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM124",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 12,
+            "column": 13
+          },
+          "message": "a span of an array inside an indexed element is not supported yet: the borrow checker has no place source through an element index",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i18-llvm-ownedarray-stringview-nostd.buk",
+      "inputSha256": "1ee9d473877b5f807c551ebd050de52854b4ff94771c23da474234451bea36bf",
+      "class": "internal-error",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/md02-mustdrop-temp-field.buk",
+      "inputSha256": "7bc8003d029d2e86719293774dff3fbe37979b3356d29b11ff8569ab6bce29cd",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM166",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 5,
+            "column": 34
+          },
+          "message": "MustDrop temporary must be bound with use or transferred before it is observed",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/ra02b-generic-shared-on-writable.buk",
+      "inputSha256": "2c46847a98d0008c1b019ea6425997c7e5ea4a69fc4a28d51ac8ee904fa7abbd",
+      "class": "wrong-diagnostic",
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM359"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM019",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 6,
+            "column": 114
+          },
+          "message": "argument 1 to 'UseShared' has the wrong type: expected 'func(change Buffer): (T, u8)', found 'func(change Buffer): (T, u8)'",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vt03-mutview-field-of-view-match.buk",
+      "inputSha256": "554871f34eca704a41f7dd944e512247118248582150001c1b83d67ea35ddfb3",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 11,
+            "column": 1
+          },
+          "message": "'m' is changed here while 'hold', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 16,
+                "column": 5
+              },
+              "label": "'m' is borrowed here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 14,
+                "column": 5
+              },
+              "label": "'m' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 13,
+                "column": 5
+              },
+              "label": "'ps' holds the storage 'hold' borrows"
+            }
+          ],
+          "notes": [
+            "'hold' holds an exclusive borrow of 'm'"
+          ]
+        },
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 11,
+            "column": 1
+          },
+          "message": "'m' is changed here while 'hold', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 18
+              },
+              "label": "'m' is borrowed here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 14,
+                "column": 5
+              },
+              "label": "'m' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 16,
+                "column": 5
+              },
+              "label": "'hold' holds the storage 'hold' borrows"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 13,
+                "column": 5
+              },
+              "label": "'ps' holds the storage 'hold' borrows"
+            }
+          ],
+          "notes": [
+            "'hold' holds a shared borrow of 'm'"
+          ]
+        },
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 17,
+            "column": 12
+          },
+          "message": "'m' is changed here while 'hold', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 16,
+                "column": 5
+              },
+              "label": "'m' is borrowed here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 12
+              },
+              "label": "'hold' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 14,
+                "column": 5
+              },
+              "label": "'m' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 13,
+                "column": 5
+              },
+              "label": "'ps' holds the storage 'hold' borrows"
+            }
+          ],
+          "notes": [
+            "'hold' holds an exclusive borrow of 'm'; end that use of 'hold' before 'm' is changed"
+          ]
+        },
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 17,
+            "column": 18
+          },
+          "message": "'m' is changed here while 'hold', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 16,
+                "column": 5
+              },
+              "label": "'m' is borrowed here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 18
+              },
+              "label": "'hold' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 14,
+                "column": 5
+              },
+              "label": "'m' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 13,
+                "column": 5
+              },
+              "label": "'ps' holds the storage 'hold' borrows"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 12
+              },
+              "label": "'hold' is also used later here"
+            }
+          ],
+          "notes": [
+            "'hold' holds an exclusive borrow of 'm'; end that use of 'hold' before 'm' is changed"
+          ]
+        },
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 17,
+            "column": 77
+          },
+          "message": "'m' is changed here while 'hold', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 16,
+                "column": 5
+              },
+              "label": "'m' is borrowed here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 77
+              },
+              "label": "'hold' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 14,
+                "column": 5
+              },
+              "label": "'m' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 13,
+                "column": 5
+              },
+              "label": "'ps' holds the storage 'hold' borrows"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 18
+              },
+              "label": "'hold' also borrows 'm' here"
+            }
+          ],
+          "notes": [
+            "'hold' holds an exclusive borrow of 'm'; end that use of 'hold' before 'm' is changed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vt04-owned-array-field-asmutablespan.buk",
+      "inputSha256": "377d198eaca1ef9d6759505c9ea71ca540885b5b7b65b50a6d428901e07a6db4",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM205",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 8,
+            "column": 12
+          },
+          "message": "numeric conversion requires one exact From or TryFrom conformance",
+          "related": [],
+          "notes": []
+        },
+        {
+          "id": "SEM031",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 12,
+            "column": 58
+          },
+          "message": "call target must be a function name",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw01-slot-set.buk",
+      "inputSha256": "e25ce979de2878f50df6b5acc529ca5b99ffbdbf40b263af23874c031b8cd57f",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM039",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 4,
+            "column": 49
+          },
+          "message": "type has no function 'Set'",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw02-span-index-write-look.buk",
+      "inputSha256": "29892cd394b5547402871b1294809e05f4282c63d0a6d62c90c9ef07357da79f",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 7,
+            "column": 35
+          },
+          "message": "indexed mutation requires mutable backing",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw03-let-token-write.buk",
+      "inputSha256": "e03955563ace9ac8b082d0b841fbbe180aa0f0b1d8e00bb8b318926391d3d74c",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 8,
+            "column": 5
+          },
+          "message": "indexed mutation requires mutable backing",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw04-span-read-index.buk",
+      "inputSha256": "5c16cd290bb7c077c9fa79e4f7bb6ae973b2e0756a89dd1427af43832436b879",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM079",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 8,
+            "column": 35
+          },
+          "message": "bracket suffix is neither a generic application nor an index",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw05-slot-get.buk",
+      "inputSha256": "7bbcd31c522fd7eaeaec5213452a8a61cd504d81742d39c7b3079eb24328802e",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM105",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 8,
+            "column": 76
+          },
+          "message": "type has no constrained interface method 'Get'",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/w05-thread-scope-take-capture-callable.buk",
+      "inputSha256": "6b8169d531d5e28d501819ad5491ec3064cb2d7c4322516166f8321004bba4e2",
+      "class": "wrong-diagnostic",
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM125",
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 14,
+            "column": 9
+          },
+          "message": "a borrowed value in a closure escapes into storage, a result or a failure that outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 13,
+                "column": 32
+              },
+              "label": "a closure is declared here"
+            }
+          ],
+          "notes": [
+            "return or store an owned value instead of the borrowed one"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-astra-probes/c04-p51-stringmap-failure-payload.buk",
+      "inputSha256": "613790651d9a6412db9cd5504e637c4b2c0cea602ba17216ab45c01c65aae637",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 12,
+            "column": 5
+          },
+          "message": "a borrowed value in the generic body instantiated by this call escapes into storage, a result or a failure that outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 12,
+                "column": 5
+              },
+              "label": "this call instantiates the generic body"
+            }
+          ],
+          "notes": [
+            "return or store an owned value instead of the borrowed one"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr11-scratch-escape-take-capture.buk",
+      "inputSha256": "e24b41fc43f170551097b934408196ef4b4115ee97ffa4863985be39cfa6db4c",
+      "class": "wrong-diagnostic",
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM329"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 24,
+            "column": 9
+          },
+          "message": "a closure in 'Make' escapes into storage, a result or a failure that outlives the function, but its captured environment lives in the function's frame",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 17,
+                "column": 1
+              },
+              "label": "'Make' is declared here"
+            }
+          ],
+          "notes": [
+            "use the closure within the function, or pass it down to a call; a capturing closure cannot leave the frame that builds it"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr12-look-closure-taken-into-child.buk",
+      "inputSha256": "384e40f8f5133257b9af3b70a49c0091edff1f0067be4b968c0411ab88f26a17",
+      "class": "wrong-diagnostic",
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM125",
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 17,
+            "column": 9
+          },
+          "message": "a borrowed value in a closure escapes into storage, a result or a failure that outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 16,
+                "column": 32
+              },
+              "label": "a closure is declared here"
+            }
+          ],
+          "notes": [
+            "return or store an owned value instead of the borrowed one"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr15b-generic-iterator-pull.buk",
+      "inputSha256": "f6f5cbf23e6407102065a56867022a8378328eb899af616d2d2852bd5c05c242",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 29,
+            "column": 1
+          },
+          "message": "'c' is changed here while the borrowed value, which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 33,
+                "column": 17
+              },
+              "label": "the borrowed value is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 32,
+                "column": 5
+              },
+              "label": "'c' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 31,
+                "column": 5
+              },
+              "label": "'a' holds the storage the borrowed value borrows"
+            }
+          ],
+          "notes": [
+            "the borrowed value holds an exclusive borrow of 'c'; end that use of the borrowed value before 'c' is changed"
+          ]
+        },
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 29,
+            "column": 1
+          },
+          "message": "'c' is changed here while the borrowed value, which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 32,
+                "column": 5
+              },
+              "label": "'c' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 31,
+                "column": 5
+              },
+              "label": "'a' holds the storage the borrowed value borrows"
+            }
+          ],
+          "notes": [
+            "the borrowed value holds an exclusive borrow of 'c'"
+          ]
+        },
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 33,
+            "column": 17
+          },
+          "message": "'c' is changed here while the borrowed value, which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 33,
+                "column": 17
+              },
+              "label": "the borrowed value is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 32,
+                "column": 5
+              },
+              "label": "'c' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 31,
+                "column": 5
+              },
+              "label": "'a' holds the storage the borrowed value borrows"
+            }
+          ],
+          "notes": [
+            "the borrowed value holds an exclusive borrow of 'c'; end that use of the borrowed value before 'c' is changed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr15d-generic-iterator-first-item.buk",
+      "inputSha256": "289dafe225375271e9115b6c4ab2a0c38453d3ddedbcb642e57403317bc87e45",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 25,
+            "column": 5
+          },
+          "message": "'cursor' is changed here while 'item', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 25,
+                "column": 5
+              },
+              "label": "'cursor' is borrowed here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 24,
+                "column": 5
+              },
+              "label": "'cursor' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 23,
+                "column": 5
+              },
+              "label": "'a' holds the storage 'item' borrows"
+            }
+          ],
+          "notes": [
+            "'item' holds an exclusive borrow of 'cursor'; end that use of 'item' before 'cursor' is changed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk",
+      "inputSha256": "9dea8abbf184cdcea478fe88f87a03f70198bf35e2fc3c19f8e179e30a921684",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 14,
+            "column": 5
+          },
+          "message": "a borrowed value in 'Main' escapes into storage, a result or a failure that outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 9,
+                "column": 1
+              },
+              "label": "'Main' is declared here"
+            }
+          ],
+          "notes": [
+            "return or store an owned value instead of the borrowed one"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk",
+      "inputSha256": "46a9987666b0dd6d0c21f0e289ea55e856312fcd9a1bc5dbac0e300ddb85509e",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 13,
+            "column": 5
+          },
+          "message": "a borrowed value in 'Main' escapes into storage, a result or a failure that outlives what it borrows from",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 8,
+                "column": 1
+              },
+              "label": "'Main' is declared here"
+            }
+          ],
+          "notes": [
+            "return or store an owned value instead of the borrowed one"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk",
+      "inputSha256": "c82a7efd566224c560202055f755d07de8e9f781f0e6dbd8ac2a3ed3dec03ab9",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 7,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 12,
+            "column": 77
+          },
+          "message": "this use needs write authority, but 'F' reaches the write token only through shared access: a Look parameter",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 12,
+                "column": 46
+              },
+              "label": "'cur' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 12,
+                "column": 1
+              },
+              "label": "'F' is declared here"
+            }
+          ],
+          "notes": [
+            "pass the write token itself, or the container by `change`"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk",
+      "inputSha256": "1f565637b4164b60be71b9831b97e56f63407403b5476afe9a76b64c6eedc20c",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 14,
+            "column": 5
+          },
+          "message": "'m' is changed here while 'r', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 13,
+                "column": 5
+              },
+              "label": "'m' is borrowed here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 16,
+                "column": 5
+              },
+              "label": "'r' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 12,
+                "column": 5
+              },
+              "label": "'m' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 10,
+                "column": 5
+              },
+              "label": "'a' holds the storage 'r' borrows"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 11,
+                "column": 5
+              },
+              "label": "'b' holds the storage 'r' borrows"
+            }
+          ],
+          "notes": [
+            "'r' holds a shared borrow of 'm'; end that use of 'r' before 'm' is changed"
+          ]
+        },
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 15,
+            "column": 5
+          },
+          "message": "'m' is changed here while 'r', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 13,
+                "column": 5
+              },
+              "label": "'m' is borrowed here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 16,
+                "column": 5
+              },
+              "label": "'r' is used later here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 12,
+                "column": 5
+              },
+              "label": "'m' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 10,
+                "column": 5
+              },
+              "label": "'a' holds the storage 'r' borrows"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 11,
+                "column": 5
+              },
+              "label": "'b' holds the storage 'r' borrows"
+            }
+          ],
+          "notes": [
+            "'r' holds a shared borrow of 'm'; end that use of 'r' before 'm' is changed"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr26-affine-var-pair-change.buk",
+      "inputSha256": "ab3e4410b47c7196e4cbc07c02d07afa889e75f234d6ec06588f2f74dad7efe7",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM125",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 10,
+            "column": 5
+          },
+          "message": "conflicting call authority in 'Main': the arguments of this call use 'a' at the same time, and one of them changes, moves or exclusively borrows it",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 8,
+                "column": 5
+              },
+              "label": "'a' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 6,
+                "column": 1
+              },
+              "label": "'Main' is declared here"
+            }
+          ],
+          "notes": [
+            "pass disjoint places or end the conflicting borrow before this call"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr28-defer-constant-index.buk",
+      "inputSha256": "f923ece0c2bb559649c2caff410c612411ce364f8ccd80dece2faf30a2457430",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM168",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 10,
+            "column": 19
+          },
+          "message": "cleanup/defer ceiling disallows 'checked indexing or slicing': this operation may panic",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr29-template-look-before-change.buk",
+      "inputSha256": "03e342f666d93ffa886f8ab288fc51ba8236b291754e24b5dbdfea3eda982f78",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM125",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 7,
+            "column": 35
+          },
+          "message": "conflicting call authority in 'Update': the arguments of this call use 'state' at the same time, and one of them changes, moves or exclusively borrows it",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 7,
+                "column": 16
+              },
+              "label": "'state' is declared here"
+            },
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 7,
+                "column": 1
+              },
+              "label": "'Update' is declared here"
+            }
+          ],
+          "notes": [
+            "pass disjoint places or end the conflicting borrow before this call; a Copy bound on the conflicting Look parameter's type lets that argument be read into a copy"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr30b-take-then-look-sem117.buk",
+      "inputSha256": "603c6844c05e1fb20d28be171816aa0c4a0e0ad8b32783f464dc19e08ae72782",
+      "class": "wrong-diagnostic",
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM125"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM117",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 11,
+            "column": 27
+          },
+          "message": "binding 'arr' was retired",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr31-view-item-token-field-alias.buk",
+      "inputSha256": "5696b2be5ea17b32a7ffe495b076d98ac3fe7e77642a561fa93614744b6d0800",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 4,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM206",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 12,
+            "column": 67
+          },
+          "message": "non-Copy field observation through a View cannot transfer ownership",
+          "related": [],
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr45-generic-callable-result-nested-argument.buk",
+      "inputSha256": "f67cf5bd8622c3aafe0962fc699269835e6364adbd1ac6328c23cee6ccfbc2e6",
+      "class": "false-rejection",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "diagnostics": [
+        {
+          "id": "SEM354",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 66,
+            "column": 5
+          },
+          "message": "a borrowed result in 'Main' outlives its computed argument",
+          "related": [
+            {
+              "position": {
+                "path": "pkg/src/main.buk",
+                "line": 59,
+                "column": 1
+              },
+              "label": "'Main' is declared here"
+            }
+          ],
+          "notes": [
+            "bind the argument to a local first, then borrow from that local"
+          ]
+        }
+      ]
+    }
+  ],
+  "callableLinkOwner": "CALLABLE-THUNK-LINK-001 / LNK006",
+  "excluded": [
+    "new failure relations",
+    "generic Send",
+    "affine/item precision",
+    "nested storage",
+    "View-write APIs",
+    "stable escaping closures"
+  ]
+}

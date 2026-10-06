@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "buk.borrow-verdict-snapshot.v2",
+  "sources": [
+    "tests/borrow-matrix/m8/sf-generic-container-downgrade"
+  ],
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/m8/sf-generic-container-downgrade",
+      "inputSha256": "c12f6178f6d9fbc5fe0b3f41d31fc89d9eaf3af41ac32d913a7c82626fa480ef",
+      "mode": "published-artifact",
+      "stage": "consumer",
+      "execution": {
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "producerInputSha256": "0ab345bfbc6cedc20cfb5c036058ae366bcc585077aa45bcc526e4ff445f7a3a",
+        "consumerInputSha256": "6739721778ea21f00c8b4c8d0804c353711df8dd6d90401fe1041bdfecfab141",
+        "sourceUnavailable": true,
+        "consumerImportReached": true,
+        "artifacts": [
+          {
+            "package": "Buk.Std.Kernel",
+            "sha256": "b6bacead8dc82d908876cb8ebfe5d6d88ea0ceea7eeb05bd05e49a509f05be9c",
+            "direct": true
+          },
+          {
+            "package": "Probe.Lib",
+            "sha256": "619338a385f18ae6dd27fbafafa51c79534a96f49cc74b16b94b0589b2b1bde3",
+            "direct": true
+          }
+        ],
+        "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "consumer/main.buk",
+            "line": 13,
+            "column": 5
+          },
+          "message": "this use needs write authority, but the generic body instantiated by this call reaches the write token only through shared access: a Look parameter",
+          "related": [
+            {
+              "position": {
+                "path": "consumer/main.buk",
+                "line": 13,
+                "column": 5
+              },
+              "label": "this call instantiates the generic body"
+            }
+          ],
+          "notes": [
+            "pass the write token itself, or the container by `change`"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    }
+  ],
+  "compiler": {
+    "engine": "in-process",
+    "compiler": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "880ca0b3a24cf8ca1966b0f5a557f0a68ef111127bcb7c87f0a9e7d46b3c85e7",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll 6411b936943d3c010cdb77022f0e80a4ad02376f940154f0e247464ba1ef5789",
+      "Buk.Base.dll 8c6323f9e6701b8edb934e35ca279639b77a350f4e1c7b22a8ca77c0562e1225",
+      "Buk.Codegen.dll 1df920893d942ddd181e296b885c4d3de6bb60c3b1dc4074d329c1efe905bb5e",
+      "bukc.dll b0d716fd0121f0cab0138a2110afb32cbbba10712fed9fb9a589a3a017e963b4",
+      "Buk.Mir.dll 55798fe6b6a159a940b3a5514b3031eee021da6218bec6f1109f3f735c90c680",
+      "Buk.Project.dll 75824a98dc6b3117b07d2ea07ba4df576124212291c59558b8501d6b674a61f5",
+      "Buk.Semantics.dll 9855550b440c7be9b5a571efeea34b7be3c5accb886c448728ca687d939dd15a",
+      "Buk.SourceSyntax.dll ada1d99323dc0b818cc8f20fc326bb69ab5820f122df47ee8e17e3dab8887907"
+    ],
+    "commit": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
+    "sourceChanges": false
+  },
+  "engineBinary": {
+    "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+    "sha256": "aa49f6801537f88aca236b3010929d0e56bb10dbfa22cec5cecdbf77ccb0c798"
+  },
+  "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+  "driverSources": {
+    "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+    "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+  },
+  "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+  "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+}

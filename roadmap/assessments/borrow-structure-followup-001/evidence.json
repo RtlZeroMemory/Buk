@@ -1,0 +1,790 @@
+{
+  "schemaVersion": "buk.borrow-structure-evidence.v1",
+  "slice": "BORROW-STRUCTURE-FOLLOWUP-001",
+  "base": "31043166a1e78d624b212c4a3ba8056debcc6ca3",
+  "worktree": "F:/Buk-worktrees/borrow-structure-followup-001",
+  "executedHead": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
+  "executed": {
+    "baseIdentity": "31043166a1e78d624b212c4a3ba8056debcc6ca3",
+    "trackedContentDigest": "d1270d9ef3aaf296a1f7f3f78c656878e9ffe66fe32f16a20edda84f79084343",
+    "treeIdentity": "45b089fa8ecfc8e4f8dc79563e02d1827bf8fbfa",
+    "candidate": "slice-branch",
+    "branch": "slice/borrow-structure-followup-001",
+    "originMain": "31043166a1e78d624b212c4a3ba8056debcc6ca3",
+    "paths": [
+      "development/test-affinity.json",
+      "roadmap/assessments/borrow-structure-followup-001/README.md",
+      "roadmap/assessments/borrow-structure-followup-001/final-filter.txt",
+      "roadmap/assessments/borrow-structure-followup-001/manifest.md",
+      "roadmap/slices/BORROW-FIX-ROUND-001.md",
+      "roadmap/slices/BORROW-STRUCTURE-FOLLOWUP-001.md",
+      "src/Buk.Mir/BorrowAccesses.fs",
+      "src/Buk.Mir/BorrowIssue.fs",
+      "src/Buk.Mir/BorrowPlaces.fs",
+      "src/Buk.Mir/BorrowRecovery.fs",
+      "src/Buk.Mir/MirFlowVerification.fs",
+      "src/Buk.Mir/MirModel.fs",
+      "src/Buk.Mir/MirTransforms.fs",
+      "src/Buk.Mir/Provenance.fs",
+      "tests/Buk.Tests/BorrowStructureTests.fs",
+      "tests/Buk.Tests/Buk.Tests.fsproj",
+      "tests/Buk.Tests/FactProducerGateAllowlist.fs",
+      "tests/borrow-matrix/structure-followup/array-disjoint.buk",
+      "tests/borrow-matrix/structure-followup/array-overlap.buk",
+      "tests/borrow-matrix/structure-followup/array-unknown.buk",
+      "tests/borrow-matrix/structure-followup/callable-reconstruction.buk",
+      "tests/borrow-matrix/structure-followup/conformance-take.buk",
+      "tests/borrow-matrix/structure-followup/consume-pair.buk",
+      "tests/borrow-matrix/structure-followup/empty-shell.buk",
+      "tests/borrow-matrix/structure-followup/live-pair-loan.buk",
+      "tests/borrow-matrix/structure-followup/unproven-reconstruction.buk",
+      "tests/corpus/fail/borrow-structure-array-overlap.buk",
+      "tests/corpus/fail/borrow-structure-array-unknown.buk",
+      "tests/corpus/fail/borrow-structure-live-pair-loan.buk",
+      "tests/corpus/fail/borrow-structure-unproven-reconstruction.buk",
+      "tests/corpus/run/borrow-structure-array-disjoint.buk",
+      "tests/corpus/run/borrow-structure-callable-reconstruction.buk",
+      "tests/corpus/run/borrow-structure-conformance-take.buk",
+      "tests/corpus/run/borrow-structure-consume-pair.buk",
+      "tests/corpus/run/borrow-structure-empty-shell.buk"
+    ],
+    "reviewTier": "C",
+    "patchIdentity": "e595464268be911a862277dafc9e8eeefeedbd211c4be7fe08728008598f35ec"
+  },
+  "frozenTrackedFiles": true,
+  "sourceAndTestHashes": [
+    {
+      "path": "development/test-affinity.json",
+      "sha256": "dea0e471b4520e3c353a98f2687ff115d3c77cdb088c8482fe8386986551dc07"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/final-filter.txt",
+      "sha256": "d05bec3630193a49573c7105b43e001e45ae0f381d4f3c13b213a067204c6da2"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowAccesses.fs",
+      "sha256": "a419f2c08d6e6872cb805321ecd7a9aeb2e290a99eb7b9a9574c286ee30edf35"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowIssue.fs",
+      "sha256": "9ee805f6a0b03b800cd352bce87ed4452f287b42411959aaa57096fea2973766"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowPlaces.fs",
+      "sha256": "3c8a09c1f9f6c29301b5468d6dd169a4095c3905ad7454f17b7b2a5beb9c237c"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowRecovery.fs",
+      "sha256": "9e45bdb44b3201c54b123f21a2931e67efee0d7ff787dd9aca7526fea4ea0271"
+    },
+    {
+      "path": "src/Buk.Mir/MirFlowVerification.fs",
+      "sha256": "8c52e922dc182572255e5edec7680b0e476a15c9669f0b72c0572f90cef2d50e"
+    },
+    {
+      "path": "src/Buk.Mir/MirModel.fs",
+      "sha256": "cf6815e2f17b7ee188d05efc41599e86b36426181b2f3c0ffc35964cd1f43b2a"
+    },
+    {
+      "path": "src/Buk.Mir/MirTransforms.fs",
+      "sha256": "63ba93efac1f93dbd445d935555910db4d497b1518690e7953b64631645f98e8"
+    },
+    {
+      "path": "src/Buk.Mir/Provenance.fs",
+      "sha256": "2460eaab6fbea2c256ca3db47a943c94420a4d94756dee168db478ecc1573efa"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowStructureTests.fs",
+      "sha256": "64ceded55ad14b45ba8e638cbc726fc359049e9666e806432a3607be289411af"
+    },
+    {
+      "path": "tests/Buk.Tests/Buk.Tests.fsproj",
+      "sha256": "5ec87c29d977c4b19fb6da600515022c1daafa96438511893383b8ccc3a43052"
+    },
+    {
+      "path": "tests/Buk.Tests/FactProducerGateAllowlist.fs",
+      "sha256": "4aac944b4f4fdac7056dcfe6351503b08465a2e14d831baa8b7d0324e4caa1ac"
+    },
+    {
+      "path": "tests/borrow-matrix/structure-followup/array-disjoint.buk",
+      "sha256": "a7c19b799ec1a4edb6015d6ecb2d6fe6fe081a88f2d95d2cc4d5f024d6b62a35"
+    },
+    {
+      "path": "tests/borrow-matrix/structure-followup/array-overlap.buk",
+      "sha256": "cc7ba6196fdeed13d3bdc7b6dccb936dbecd5f62f20db0fd17f5e49ef23a6cd5"
+    },
+    {
+      "path": "tests/borrow-matrix/structure-followup/array-unknown.buk",
+      "sha256": "058bd6b9d8902c7ab68d1f8516fcf31136eecf70dfbd9426d1bc1b40470c0ea8"
+    },
+    {
+      "path": "tests/borrow-matrix/structure-followup/callable-reconstruction.buk",
+      "sha256": "a03d9388a50a923a535c431b2af6b0827b633216a0df9f598d43055d0bca2468"
+    },
+    {
+      "path": "tests/borrow-matrix/structure-followup/conformance-take.buk",
+      "sha256": "18f3130f7e69e6c8aaf3b46ee557b7d2a205ebff2fb9174737b6051595564523"
+    },
+    {
+      "path": "tests/borrow-matrix/structure-followup/consume-pair.buk",
+      "sha256": "c4642106bed04fe0a721d4382c5f43b0e9efca4bc35528bbc76d535bbe15798e"
+    },
+    {
+      "path": "tests/borrow-matrix/structure-followup/empty-shell.buk",
+      "sha256": "e40f940f32f6236d4106cd37134fab5cfe18f6d29c3b60ca937fe1ae1eae6a8a"
+    },
+    {
+      "path": "tests/borrow-matrix/structure-followup/live-pair-loan.buk",
+      "sha256": "2f500e73306c15c29d48874965d046717945f1c98e8c1b6f195f0e90782f0d72"
+    },
+    {
+      "path": "tests/borrow-matrix/structure-followup/unproven-reconstruction.buk",
+      "sha256": "711a46d3b98c6e2897769ededaa2fa887437480c1964afb130727ed5afeb184f"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-structure-array-overlap.buk",
+      "sha256": "4d5c09e5ac382ec555af473ad97fbe522ddf40dd41286ba00854244591426852"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-structure-array-unknown.buk",
+      "sha256": "33f66435f897f46b883af3196b46b03d533873b4955cf36ab1ac00860decc827"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-structure-live-pair-loan.buk",
+      "sha256": "023b69f8f1eea8ff2af679d1b973ef11f82bcd76fe3902d6b94d590ec0a69d94"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-structure-unproven-reconstruction.buk",
+      "sha256": "2636384eb136d8e243a70a8fe867ce259b7e5e65b0498639495e3c4831a9b38a"
+    },
+    {
+      "path": "tests/corpus/run/borrow-structure-array-disjoint.buk",
+      "sha256": "3d3c3a18c5a1d27e4a4c90336ae7b6e247a373b5fdae228c180ddb3d2688a6d1"
+    },
+    {
+      "path": "tests/corpus/run/borrow-structure-callable-reconstruction.buk",
+      "sha256": "0298bd7008dd603fc1c007f871e1990b52ebcc223e3a74add04e914ade6ccc5f"
+    },
+    {
+      "path": "tests/corpus/run/borrow-structure-conformance-take.buk",
+      "sha256": "527b8bfbbd28f8dd2492041529670ce217e6ee1b0f236cfb8ff694a3c39ebccc"
+    },
+    {
+      "path": "tests/corpus/run/borrow-structure-consume-pair.buk",
+      "sha256": "08a0708fe4f387e9f5be98c769c1bdd18f8757511d80b70c604214d5bcd43010"
+    },
+    {
+      "path": "tests/corpus/run/borrow-structure-empty-shell.buk",
+      "sha256": "faa375f286746f9bd66b1ca3c188c6099a93e6e8b4f2d83be9bab35d65ce43f6"
+    }
+  ],
+  "baseComposite": {
+    "record": {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\base-composite.json",
+      "sha256": "50da499a20a0611b7fea84d04c2fed179c2b6c0fc0cb9ffec2bc8d2d1eee2e0b"
+    },
+    "components": [
+      {
+        "record": {
+          "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\base-whole\\snapshot.json",
+          "sha256": "91a266ddc6c4d8f586352082f96c75c322cf596a7a58a98e0e7586369407c39b"
+        },
+        "caseCount": 3216,
+        "classifications": [
+          {
+            "class": "false-rejection",
+            "count": 26
+          },
+          {
+            "class": "internal-error",
+            "count": 1
+          },
+          {
+            "class": "known-failure",
+            "count": 41
+          },
+          {
+            "class": "ok",
+            "count": 3081
+          },
+          {
+            "class": "unsupported",
+            "count": 60
+          },
+          {
+            "class": "wrong-diagnostic",
+            "count": 7
+          }
+        ],
+        "compiler": {
+          "engine": "in-process",
+          "compiler": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+          "compilerSha256": "ce6af07c6395e3866baad5e61569e6dbdeb4593102674332f641e86f7c065225",
+          "assemblies": [
+            "Buk.Backend.Llvm.dll 324cc8e46ad05324b41eff744f9775dfc28b8f82e3373907204c8d85bd72ac26",
+            "Buk.Base.dll 1529e10dbe095df7d72bee7d3a88980cacae02e6fc26e4bad4df498ea9f36a3f",
+            "Buk.Codegen.dll aa0659aed8208e2f17d8abce8a715b255a899ba523b3e9f4f1cf83d5e7df8c0d",
+            "bukc.dll 45be4e385b6dd9605fde6e93b294e51e19c932fa0d091e6d274ab7e6fadd2525",
+            "Buk.Mir.dll ea7d2d550ef5a386c5edd779dfd230851a04c7b078a02a687aea963ee89286cc",
+            "Buk.Project.dll 52699451bdc760be14c9702ec089649bbea89b11c644d236ad2be24436bf0c93",
+            "Buk.Semantics.dll 9087fce0d2a7a60c314871435adb15245c997d2218f8c424ecc71765b0125e31",
+            "Buk.SourceSyntax.dll 0b91937a151b5d6daa5559d511b43c799ffc25bfc2c47fd278a4ee8d5a9627d8"
+          ],
+          "commit": "31043166a1e78d624b212c4a3ba8056debcc6ca3",
+          "sourceChanges": false
+        },
+        "engineBinary": {
+          "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+          "sha256": "631d57b6a3daf57bfaf17c32662fdcf5b477ef7c8e31128b3ee6c09657ef3c60"
+        },
+        "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+        "driverSources": {
+          "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+          "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+        },
+        "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+        "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b",
+        "role": "Original 3216-input base run; original callable safe-shape refusal retained."
+      },
+      {
+        "record": {
+          "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\base-input-correction\\snapshot.json",
+          "sha256": "473cf2ac46584b7c1d00954c5f38b393722549201753278ec5dad9e949f0156f"
+        },
+        "caseCount": 1,
+        "classifications": [
+          {
+            "class": "ok",
+            "count": 1
+          }
+        ],
+        "compiler": {
+          "engine": "in-process",
+          "compiler": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+          "compilerSha256": "ce6af07c6395e3866baad5e61569e6dbdeb4593102674332f641e86f7c065225",
+          "assemblies": [
+            "Buk.Backend.Llvm.dll 324cc8e46ad05324b41eff744f9775dfc28b8f82e3373907204c8d85bd72ac26",
+            "Buk.Base.dll 1529e10dbe095df7d72bee7d3a88980cacae02e6fc26e4bad4df498ea9f36a3f",
+            "Buk.Codegen.dll aa0659aed8208e2f17d8abce8a715b255a899ba523b3e9f4f1cf83d5e7df8c0d",
+            "bukc.dll 45be4e385b6dd9605fde6e93b294e51e19c932fa0d091e6d274ab7e6fadd2525",
+            "Buk.Mir.dll ea7d2d550ef5a386c5edd779dfd230851a04c7b078a02a687aea963ee89286cc",
+            "Buk.Project.dll 52699451bdc760be14c9702ec089649bbea89b11c644d236ad2be24436bf0c93",
+            "Buk.Semantics.dll 9087fce0d2a7a60c314871435adb15245c997d2218f8c424ecc71765b0125e31",
+            "Buk.SourceSyntax.dll 0b91937a151b5d6daa5559d511b43c799ffc25bfc2c47fd278a4ee8d5a9627d8"
+          ],
+          "commit": "31043166a1e78d624b212c4a3ba8056debcc6ca3",
+          "sourceChanges": false
+        },
+        "engineBinary": {
+          "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+          "sha256": "b90f1ae444e64fbc529acafef075ae24f99eeb243bfd59a6600bf71443a0628b"
+        },
+        "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+        "driverSources": {
+          "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+          "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+        },
+        "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+        "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b",
+        "role": "Replaces only the corrected unsafe callable input with its actual base accept42 result."
+      },
+      {
+        "record": {
+          "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\base-added-inputs\\snapshot.json",
+          "sha256": "1a03a8e9f8a237dd2b17c15e13e8ae53f9d3f70b4775cfa7413943f290f28920"
+        },
+        "caseCount": 2,
+        "classifications": [
+          {
+            "class": "ok",
+            "count": 2
+          }
+        ],
+        "compiler": {
+          "engine": "bukc",
+          "compiler": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\base-compiler",
+          "compilerSha256": "7634752c03d3b3dbac18a9a1343bce3c64fe6732ced3c69f99e3e2bc2be7a4c6",
+          "assemblies": [
+            "Buk.Backend.Llvm.dll 324cc8e46ad05324b41eff744f9775dfc28b8f82e3373907204c8d85bd72ac26",
+            "Buk.Base.dll 1529e10dbe095df7d72bee7d3a88980cacae02e6fc26e4bad4df498ea9f36a3f",
+            "Buk.Codegen.dll aa0659aed8208e2f17d8abce8a715b255a899ba523b3e9f4f1cf83d5e7df8c0d",
+            "bukc.dll 7bd97805ce08fc769b408a1fa99db4bbfbfd3616420dde7703063f8b57ebd864",
+            "Buk.Mir.dll 4fe62fb99204a7805d133a75f6273be780081b33ce87a0d4ef995397dd971b47",
+            "Buk.Project.dll 52699451bdc760be14c9702ec089649bbea89b11c644d236ad2be24436bf0c93",
+            "Buk.Semantics.dll bdbfec0986625ee9196eb1b9b10785ffae780e044d5683fc34217afe2e0e059a",
+            "Buk.SourceSyntax.dll 0b91937a151b5d6daa5559d511b43c799ffc25bfc2c47fd278a4ee8d5a9627d8"
+          ],
+          "commit": "31043166a1e78d624b212c4a3ba8056debcc6ca3",
+          "sourceChanges": true
+        },
+        "engineBinary": {
+          "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\base-compiler\\bukc.exe",
+          "sha256": "6d9d27938f266e0cf69d28d92a6fce4c5cfd090bc306de79344afb684ce1cd86"
+        },
+        "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+        "driverSources": {
+          "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+          "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+        },
+        "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+        "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b",
+        "role": "Adds empty-shell and original safe reconstruction neighbor; copied exact-base CLI."
+      }
+    ],
+    "definition": "Union actual case records, replacing the one corrected input and adding two. Header identifies the primary run only; component identities above govern each supplement.",
+    "copiedCompilerAuthentication": {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\base-copy-authentication.json",
+      "sha256": "c4a6118e28da9f820b7d7d501906c050f06c784782c2d39961556082b9f08de9"
+    },
+    "pdbSourceMatches": 204,
+    "pdbSourceMismatches": 0,
+    "originalHistoricalOraclesChanged": false
+  },
+  "basePayloadSourceIdentity": {
+    "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\base-payload-sources.json",
+    "sha256": "e784631edd3bcd78406eb9e985961d2701f70507481af53163e095f193375ebd"
+  },
+  "testRuns": [
+    {
+      "log": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\base-shell-authenticated.log",
+        "sha256": "112b2b162f4daecdc46935b7092d6a332807a84e09813f3749440083abcf343d"
+      },
+      "trx": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\test-results\\dc3c35c4ede04cffb8977ff913e428af\\k3nig_NULLPTRXDE_2026-10-06_11_54_45_net10.0.trx",
+        "sha256": "26581f24a72e7e823b20f2eef71728667f75e734e52025201b19ebfbb0f83887"
+      },
+      "total": 12,
+      "executed": 12,
+      "passed": 8,
+      "failed": 4,
+      "notExecuted": 0,
+      "claim": "12 exact-base owner controls: eight pass, four intended regression failures (shell capture and three missing-proof operands)."
+    },
+    {
+      "log": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\base-payload-preservation.log",
+        "sha256": "f916611f40cd12b350d0442028d52f05d557f1771f40b236b20c14d3b7a733d5"
+      },
+      "trx": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\test-results\\7a3d945bd4c84bcc8ff78183ecdf1fc8\\k3nig_NULLPTRXDE_2026-10-06_12_22_58_net10.0.trx",
+        "sha256": "7adc1805eeb814b2610dcbbcd3b8b0d1a6ba34b8acd52ce60de2312450050b2c"
+      },
+      "total": 2,
+      "executed": 2,
+      "passed": 1,
+      "failed": 1,
+      "notExecuted": 0,
+      "claim": "Two added exact-base semantic cells: heap accepts, inline wrongly accepts; both dead neighbors accept. Original phase-test extension was not part of this supplement."
+    },
+    {
+      "log": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\review-payload-final.log",
+        "sha256": "1a498cbce323ca5fc8301e7f2658444aff2ed90328dc0f792b115aec7a573ba1"
+      },
+      "trx": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\test-results\\42dead6ec1bc4517bafe89c61ff2f2e6\\k3nig_NULLPTRXDE_2026-10-06_12_21_09_net10.0.trx",
+        "sha256": "5556fcb3b6d1fd39eaa67ee2c47af0954ae7f579a373b490c5572abab9888379"
+      },
+      "total": 14,
+      "executed": 14,
+      "passed": 13,
+      "failed": 1,
+      "notExecuted": 0,
+      "claim": "Review reproducer: new marker falsely invalidates transferred heap backing; 13/14 pass, heap positive fails MIR061."
+    },
+    {
+      "log": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\review-codegen-reached.log",
+        "sha256": "8fa97ba91eeb7fabbd7e2b18dda6a7f421662d48b036d1e8831992019a11d631"
+      },
+      "trx": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\test-results\\06d0453e0f06407abd92e32cdc13db4a\\k3nig_NULLPTRXDE_2026-10-06_12_30_38_net10.0.trx",
+        "sha256": "f0994d8b18998194a2da9d3b963e0960012abac15626effd8f27ed9a1eefd6e1"
+      },
+      "total": 2,
+      "executed": 2,
+      "passed": 1,
+      "failed": 1,
+      "notExecuted": 0,
+      "claim": "Pre-selector CodegenReady control: inline row passes, heap late-use positive assertion fails. xUnit hides actual Result string; no exact diagnostic claimed."
+    },
+    {
+      "log": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-owner-focused.log",
+        "sha256": "fea7751ddfae7bd7913920d0000e55d9663747d4a3eed0ff94cde6ab6298a01d"
+      },
+      "trx": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\test-results\\77e786c92bfa4e36ac5ab9e522427055\\k3nig_NULLPTRXDE_2026-10-06_12_32_04_net10.0.trx",
+        "sha256": "4d04e0c097ef59f036a469ebb7a01dd9ef8f90d5a9a1e5e633fff99251f473b5"
+      },
+      "total": 286,
+      "executed": 286,
+      "passed": 286,
+      "failed": 0,
+      "notExecuted": 0,
+      "claim": "286/286 final focused owner/authority/collection/architecture controls, including both phases of all14 structure controls."
+    },
+    {
+      "log": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-combined.log",
+        "sha256": "c371d6392cd56ce87f96dc2cc9ba5b6fd61434ff3fe4cf83169d8fcff8600eae"
+      },
+      "trx": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\test-results\\7e42dfd445e84c6aaad1c8b03e916bb3\\k3nig_NULLPTRXDE_2026-10-06_12_34_01_net10.0.trx",
+        "sha256": "1cfc5b2fb92583c9c943a832b321e5644d5a906273a1ba867ab140d8d070be20"
+      },
+      "total": 6333,
+      "executed": 6333,
+      "passed": 6333,
+      "failed": 0,
+      "notExecuted": 0,
+      "claim": "Required final combined corpus, borrow smoke, architecture/fact-producer and changed-owner batch. No full suite or triples."
+    }
+  ],
+  "snapshots": [
+    {
+      "record": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\base-composite.json",
+        "sha256": "50da499a20a0611b7fea84d04c2fed179c2b6c0fc0cb9ffec2bc8d2d1eee2e0b"
+      },
+      "caseCount": 3218,
+      "classifications": [
+        {
+          "class": "false-rejection",
+          "count": 25
+        },
+        {
+          "class": "internal-error",
+          "count": 1
+        },
+        {
+          "class": "known-failure",
+          "count": 41
+        },
+        {
+          "class": "ok",
+          "count": 3084
+        },
+        {
+          "class": "unsupported",
+          "count": 60
+        },
+        {
+          "class": "wrong-diagnostic",
+          "count": 7
+        }
+      ],
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "ce6af07c6395e3866baad5e61569e6dbdeb4593102674332f641e86f7c065225",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll 324cc8e46ad05324b41eff744f9775dfc28b8f82e3373907204c8d85bd72ac26",
+          "Buk.Base.dll 1529e10dbe095df7d72bee7d3a88980cacae02e6fc26e4bad4df498ea9f36a3f",
+          "Buk.Codegen.dll aa0659aed8208e2f17d8abce8a715b255a899ba523b3e9f4f1cf83d5e7df8c0d",
+          "bukc.dll 45be4e385b6dd9605fde6e93b294e51e19c932fa0d091e6d274ab7e6fadd2525",
+          "Buk.Mir.dll ea7d2d550ef5a386c5edd779dfd230851a04c7b078a02a687aea963ee89286cc",
+          "Buk.Project.dll 52699451bdc760be14c9702ec089649bbea89b11c644d236ad2be24436bf0c93",
+          "Buk.Semantics.dll 9087fce0d2a7a60c314871435adb15245c997d2218f8c424ecc71765b0125e31",
+          "Buk.SourceSyntax.dll 0b91937a151b5d6daa5559d511b43c799ffc25bfc2c47fd278a4ee8d5a9627d8"
+        ],
+        "commit": "31043166a1e78d624b212c4a3ba8056debcc6ca3",
+        "sourceChanges": false
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "631d57b6a3daf57bfaf17c32662fdcf5b477ef7c8e31128b3ee6c09657ef3c60"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+    },
+    {
+      "record": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-whole\\snapshot.json",
+        "sha256": "ef627f323f3be9129281960ac2151e004ce349bff30c3b4d7c347d389c5d58cd"
+      },
+      "caseCount": 3218,
+      "classifications": [
+        {
+          "class": "false-rejection",
+          "count": 25
+        },
+        {
+          "class": "internal-error",
+          "count": 1
+        },
+        {
+          "class": "known-failure",
+          "count": 41
+        },
+        {
+          "class": "ok",
+          "count": 3084
+        },
+        {
+          "class": "unsupported",
+          "count": 60
+        },
+        {
+          "class": "wrong-diagnostic",
+          "count": 7
+        }
+      ],
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "880ca0b3a24cf8ca1966b0f5a557f0a68ef111127bcb7c87f0a9e7d46b3c85e7",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll 6411b936943d3c010cdb77022f0e80a4ad02376f940154f0e247464ba1ef5789",
+          "Buk.Base.dll 8c6323f9e6701b8edb934e35ca279639b77a350f4e1c7b22a8ca77c0562e1225",
+          "Buk.Codegen.dll 1df920893d942ddd181e296b885c4d3de6bb60c3b1dc4074d329c1efe905bb5e",
+          "bukc.dll b0d716fd0121f0cab0138a2110afb32cbbba10712fed9fb9a589a3a017e963b4",
+          "Buk.Mir.dll 55798fe6b6a159a940b3a5514b3031eee021da6218bec6f1109f3f735c90c680",
+          "Buk.Project.dll 75824a98dc6b3117b07d2ea07ba4df576124212291c59558b8501d6b674a61f5",
+          "Buk.Semantics.dll 9855550b440c7be9b5a571efeea34b7be3c5accb886c448728ca687d939dd15a",
+          "Buk.SourceSyntax.dll ada1d99323dc0b818cc8f20fc326bb69ab5820f122df47ee8e17e3dab8887907"
+        ],
+        "commit": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
+        "sourceChanges": false
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "aa49f6801537f88aca236b3010929d0e56bb10dbfa22cec5cecdbf77ccb0c798"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+    },
+    {
+      "record": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\base-artifact\\snapshot.json",
+        "sha256": "074d8e57cc63b7657421869c77f591c0df202185de1488e37cf5a48f8e60aac9"
+      },
+      "caseCount": 1,
+      "classifications": [
+        {
+          "class": "ok",
+          "count": 1
+        }
+      ],
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "ce6af07c6395e3866baad5e61569e6dbdeb4593102674332f641e86f7c065225",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll 324cc8e46ad05324b41eff744f9775dfc28b8f82e3373907204c8d85bd72ac26",
+          "Buk.Base.dll 1529e10dbe095df7d72bee7d3a88980cacae02e6fc26e4bad4df498ea9f36a3f",
+          "Buk.Codegen.dll aa0659aed8208e2f17d8abce8a715b255a899ba523b3e9f4f1cf83d5e7df8c0d",
+          "bukc.dll 45be4e385b6dd9605fde6e93b294e51e19c932fa0d091e6d274ab7e6fadd2525",
+          "Buk.Mir.dll ea7d2d550ef5a386c5edd779dfd230851a04c7b078a02a687aea963ee89286cc",
+          "Buk.Project.dll 52699451bdc760be14c9702ec089649bbea89b11c644d236ad2be24436bf0c93",
+          "Buk.Semantics.dll 9087fce0d2a7a60c314871435adb15245c997d2218f8c424ecc71765b0125e31",
+          "Buk.SourceSyntax.dll 0b91937a151b5d6daa5559d511b43c799ffc25bfc2c47fd278a4ee8d5a9627d8"
+        ],
+        "commit": "31043166a1e78d624b212c4a3ba8056debcc6ca3",
+        "sourceChanges": false
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "23edd2dbf9e1feeba5845d15aae1279b9f299f0137dfb566db68da5a623d388b"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+    },
+    {
+      "record": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-artifact\\snapshot.json",
+        "sha256": "fb210d3669a5d72b87cca0d427709bcdaa7eb1bc7655d86ed4452f9c2bc8371a"
+      },
+      "caseCount": 1,
+      "classifications": [
+        {
+          "class": "ok",
+          "count": 1
+        }
+      ],
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "880ca0b3a24cf8ca1966b0f5a557f0a68ef111127bcb7c87f0a9e7d46b3c85e7",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll 6411b936943d3c010cdb77022f0e80a4ad02376f940154f0e247464ba1ef5789",
+          "Buk.Base.dll 8c6323f9e6701b8edb934e35ca279639b77a350f4e1c7b22a8ca77c0562e1225",
+          "Buk.Codegen.dll 1df920893d942ddd181e296b885c4d3de6bb60c3b1dc4074d329c1efe905bb5e",
+          "bukc.dll b0d716fd0121f0cab0138a2110afb32cbbba10712fed9fb9a589a3a017e963b4",
+          "Buk.Mir.dll 55798fe6b6a159a940b3a5514b3031eee021da6218bec6f1109f3f735c90c680",
+          "Buk.Project.dll 75824a98dc6b3117b07d2ea07ba4df576124212291c59558b8501d6b674a61f5",
+          "Buk.Semantics.dll 9855550b440c7be9b5a571efeea34b7be3c5accb886c448728ca687d939dd15a",
+          "Buk.SourceSyntax.dll ada1d99323dc0b818cc8f20fc326bb69ab5820f122df47ee8e17e3dab8887907"
+        ],
+        "commit": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
+        "sourceChanges": false
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "aa49f6801537f88aca236b3010929d0e56bb10dbfa22cec5cecdbf77ccb0c798"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+    },
+    {
+      "record": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-store\\snapshot.json",
+        "sha256": "cf71aed5f2993423019f0197c7f72732a8a24298dac2d79e824417520f63ae7d"
+      },
+      "caseCount": 3034,
+      "classifications": [
+        {
+          "class": "known-failure",
+          "count": 41
+        },
+        {
+          "class": "ok",
+          "count": 2936
+        },
+        {
+          "class": "unsupported",
+          "count": 57
+        }
+      ],
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "880ca0b3a24cf8ca1966b0f5a557f0a68ef111127bcb7c87f0a9e7d46b3c85e7",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll 6411b936943d3c010cdb77022f0e80a4ad02376f940154f0e247464ba1ef5789",
+          "Buk.Base.dll 8c6323f9e6701b8edb934e35ca279639b77a350f4e1c7b22a8ca77c0562e1225",
+          "Buk.Codegen.dll 1df920893d942ddd181e296b885c4d3de6bb60c3b1dc4074d329c1efe905bb5e",
+          "bukc.dll b0d716fd0121f0cab0138a2110afb32cbbba10712fed9fb9a589a3a017e963b4",
+          "Buk.Mir.dll 55798fe6b6a159a940b3a5514b3031eee021da6218bec6f1109f3f735c90c680",
+          "Buk.Project.dll 75824a98dc6b3117b07d2ea07ba4df576124212291c59558b8501d6b674a61f5",
+          "Buk.Semantics.dll 9855550b440c7be9b5a571efeea34b7be3c5accb886c448728ca687d939dd15a",
+          "Buk.SourceSyntax.dll ada1d99323dc0b818cc8f20fc326bb69ab5820f122df47ee8e17e3dab8887907"
+        ],
+        "commit": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
+        "sourceChanges": false
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "aa49f6801537f88aca236b3010929d0e56bb10dbfa22cec5cecdbf77ccb0c798"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+    },
+    {
+      "record": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-assigned\\snapshot.json",
+        "sha256": "522b18484fc03ac34f2ed2b9f8a43240f88f87644910593f14ed4ce2962e899c"
+      },
+      "caseCount": 9,
+      "classifications": [
+        {
+          "class": "ok",
+          "count": 9
+        }
+      ],
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "880ca0b3a24cf8ca1966b0f5a557f0a68ef111127bcb7c87f0a9e7d46b3c85e7",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll 6411b936943d3c010cdb77022f0e80a4ad02376f940154f0e247464ba1ef5789",
+          "Buk.Base.dll 8c6323f9e6701b8edb934e35ca279639b77a350f4e1c7b22a8ca77c0562e1225",
+          "Buk.Codegen.dll 1df920893d942ddd181e296b885c4d3de6bb60c3b1dc4074d329c1efe905bb5e",
+          "bukc.dll b0d716fd0121f0cab0138a2110afb32cbbba10712fed9fb9a589a3a017e963b4",
+          "Buk.Mir.dll 55798fe6b6a159a940b3a5514b3031eee021da6218bec6f1109f3f735c90c680",
+          "Buk.Project.dll 75824a98dc6b3117b07d2ea07ba4df576124212291c59558b8501d6b674a61f5",
+          "Buk.Semantics.dll 9855550b440c7be9b5a571efeea34b7be3c5accb886c448728ca687d939dd15a",
+          "Buk.SourceSyntax.dll ada1d99323dc0b818cc8f20fc326bb69ab5820f122df47ee8e17e3dab8887907"
+        ],
+        "commit": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
+        "sourceChanges": false
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "aa49f6801537f88aca236b3010929d0e56bb10dbfa22cec5cecdbf77ccb0c798"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+    }
+  ],
+  "comparisons": [
+    {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-store\\comparison.json",
+      "sha256": "934027413c5ee113490eb3e59d409b28efce381877cf7de6d2db28dc87be5d3b"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-assigned\\comparison.json",
+      "sha256": "581f6a80108cc6d17478d9af02db935cbbea80a29c4c201309d6612d9dfa0bca"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-artifact\\comparison.json",
+      "sha256": "4db78ea48ed3c0da4b0ad8b03d0475568394e3f99b3caa01a99d3eb7d842a134"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-whole\\comparison.json",
+      "sha256": "e1c9d0c1bfa76f70939553682a33a5c9fa283d089e27df2acd20c59e5eb2e269"
+    }
+  ],
+  "stageExits": {
+    "build": 0,
+    "combined": 0,
+    "wholeRun": 1,
+    "artifact": 0,
+    "store": 0,
+    "assigned": 0,
+    "artifactComparison": 0,
+    "wholeComparison": 1,
+    "format": 0
+  },
+  "structural": [
+    {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-format-check.log",
+      "sha256": "6ba75fcac1b4cb1b054e83bf33198c50cabc035993962ecaa183769842873fc1"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-build.log",
+      "sha256": "c1c5e3e20badf02efd69d17c9075d995099784229fba506ea46456250281fee7"
+    }
+  ],
+  "artifactClaim": "One generic descriptor consumer, sources unavailable and import reached; negative SEM202. No new runtime cleanup claim inferred from artifact admission.",
+  "changedSourceVerdicts": [],
+  "changedDirectMirVerdicts": [
+    "empty-shell live capture now MIR061",
+    "inline payload live loan now MIR061",
+    "callable argument missing raw proof now MIR083",
+    "callable receiver missing raw proof now MIR083",
+    "structured callback missing raw proof now MIR083"
+  ],
+  "limits": "Strict store/assigned/artifact comparisons pass; whole qualification explicitly refused for32 unchanged historical disagreements and unchanged i18/no-Std CMP001. No full suite, generated triples, S3 receipt or merge."
+}

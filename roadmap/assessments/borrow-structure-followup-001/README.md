@@ -43,10 +43,12 @@ source timing or claiming a new reachable SEM118 path.
 
 Raw evidence is retained under
 `F:/Buk-worktrees/borrow-structure-followup-001/.buk/reviews/borrow-structure-followup-001/`.
-The initial Release build passed. The final exact-base owner probes had eight
-passing controls and four expected regression failures: empty-shell late use
-and the three nested reconstruction forms. Earlier invalid fixture/header
-attempts are preserved and are not counted as clearance.
+The initial Release build passed. The first twelve exact-base owner probes had
+eight passing controls and four expected regression failures: empty-shell late
+use and the three nested reconstruction forms. The two added payload controls
+preserved heap acceptance and exposed inline late-use admission on the base;
+both dead neighbors admitted. Earlier invalid fixture/header attempts are
+preserved and are not counted as clearance.
 
 The first focused candidate batch found one valid with-update rejection from
 crossing the transfer boundary in containsLoad. The recognizer was restored
@@ -62,14 +64,39 @@ One base whole run covers 3,216 inputs. Its new callable control initially used
 a safe function that could not assert the missing raw extent: that exact result
 is retained. A corrected unsafe-function input has an exact-base supplement
 and accept42; the original safe shape is now an explicit SEM397 neighbor.
-Two added inputs use the copied exact-base CLI compiler. The composite baseline
-records the original run and each supplement separately; original historical
-oracles stay unchanged. One existing generic descriptor case is also executed
-in genuine published-artifact mode, with producer sources unavailable at import.
+Two added inputs use the copied exact-base CLI compiler. The
+[execution identity](execution-identity.json) and [evidence](evidence.json)
+record each component's actual compiler/engine identity separately; the
+composite snapshot's header describes its primary run only. The copied compiler
+is authenticated by 204 PDB source checksums matching exact-base Git blobs, with
+zero mismatches. Original historical oracles stay unchanged.
 
-Final combined batch, strict store/assigned/artifact comparisons, whole
-comparison and three independent reviews are pending at this review candidate.
-Final counts, hashes and review conclusions will be recorded after execution.
+The final frozen candidate is `d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd`,
+tree `45b089fa8ecfc8e4f8dc79563e02d1827bf8fbfa`. The Release build, final
+combined **6,333/6,333** tests (zero skipped), formatting, architecture and
+46 architecture rejection self-controls passed. Ten tracked locks and generated
+scalars are current. Final documentation and base-to-head diff checks accompany
+publication; documentary changes preserve every executed source/test/filter hash.
+
+The final [3,218-input verdict record](final-verdicts.json) has **3,084 ok,
+60 unsupported, 41 known failures, 25 false rejections, seven wrong diagnostics
+and one internal error**. Strict [store](comparison-store.json) (3,034 inputs),
+[assigned](comparison-assigned.json) (nine) and [artifact](comparison-artifact.json)
+(one) comparisons pass with zero differences or problems. The
+[artifact record](artifact-verdicts.json) confirms producer sources unavailable,
+consumer import reached and expected SEM202; it makes no runtime cleanup claim.
+The [whole comparison](comparison-whole.json) has zero differences and explicitly
+refuses qualification for the same 33 unresolved records. These expected whole
+run/comparison exits are 1; other final stage exits are 0.
+
+Three independent GPT-6.1 Sol XHIGH reports cover
+[semantics](review-semantics.md), [architecture](review-architecture.md) and
+[tests/outcomes](review-testing.md). The confirmed review blocker was shell
+access expansion into transferred heap backing; its correction preserves the
+direct shell conflict, stable payloads and authenticated CodegenReady boundary.
+All three reports clear their assigned surfaces with no remaining confirmed
+findings or optional notes. Exact report/standard hashes are in
+[the tier-C attestation](review.json).
 
 ## Residual owners
 
