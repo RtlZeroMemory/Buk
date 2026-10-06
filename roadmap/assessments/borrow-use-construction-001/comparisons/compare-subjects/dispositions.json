@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "buk.borrow-dispositions.v1",
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/use-construction/guard-subject.buk",
+      "beforeSha256": "8455a1f419da398a06ce0b5aab5fa7d102879249cae2de07091a9c1172ba0851",
+      "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+      "reason": "Observing match subjects/guards do not provide the result owner. Selected arms acquire fresh claims; prior use remains armed. Exit142, trace22/count2 and one allocation/reclaim are observed; raw arm aliases still fail HIR004.",
+      "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/owner-subject.buk",
+      "beforeSha256": "8455a1f419da398a06ce0b5aab5fa7d102879249cae2de07091a9c1172ba0851",
+      "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+      "reason": "Observing match subjects/guards do not provide the result owner. Selected arms acquire fresh claims; prior use remains armed. Exit142, trace22/count2 and one allocation/reclaim are observed; raw arm aliases still fail HIR004.",
+      "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/scalar-subject.buk",
+      "beforeSha256": "8455a1f419da398a06ce0b5aab5fa7d102879249cae2de07091a9c1172ba0851",
+      "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+      "reason": "Observing match subjects/guards do not provide the result owner. Selected arms acquire fresh claims; prior use remains armed. Exit142, trace22/count2 and one allocation/reclaim are observed; raw arm aliases still fail HIR004.",
+      "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+    }
+  ]
+}

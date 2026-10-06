@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "buk.borrow-dispositions.v1",
+  "cases": [
+    {
+      "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/nested-use-construction.buk",
+      "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reason": "Fresh aggregate components and non-retiring transfer wrappers compose acquisition without reusing an existing cleanup owner. Original exit42, cleanup trace1212/count4 and one Shared allocation/reclaim are observed; raw-owner HIR004 control still rejects.",
+      "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+    },
+    {
+      "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/use-match-initializer.buk",
+      "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+      "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+      "reason": "Each selected result is a fresh acquired owner; use registers after success, return take disarms it, and caller cleanup runs once. Original142/false107 and generic149 execute; genuine artifact mode reaches consumer after producer-source removal. Independent transfer/cleanup checks remain.",
+      "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+    },
+    {
+      "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/wildcard-returns-use.buk",
+      "beforeSha256": "73ef7a9a11b2b3a3c681ff83ba962878bb8f6d943f49dc2bb28c492bb4802fb0",
+      "afterSha256": "e7853af72ad7d59cc96c2e09b36cf4505104fa8b7732ad7cf187e9fe33f3eb45",
+      "reason": "An ordinary arm result naming an armed MustDrop use owner requires explicit take (ownership/control-patterns); source SEM120 replaces the internal escape, with HIR047 retained independently.",
+      "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+    }
+  ]
+}

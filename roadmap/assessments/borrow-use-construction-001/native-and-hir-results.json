@@ -1,0 +1,74 @@
+{
+  "sourceTrx": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\test-results\\278e738e76894e5a8bb6e54090fc6330\\k3nig_NULLPTRXDE_2026-10-06_14_09_25_net10.0.trx",
+  "sourceSha256": "cd57b8c3cfef920a481fe202876e7dffc2a9b463fa793c9431d5b441c378d999",
+  "counters": [],
+  "nativeRows": [
+    {
+      "testName": "Buk.Tests.FfiTests.use construction preserves cleanup trace and backing balance(caseName: \"initializer-failure\", expected: 107, trace: 2, count: 1)",
+      "outcome": "Passed",
+      "duration": "00:00:01.2662518"
+    },
+    {
+      "testName": "Buk.Tests.FfiTests.use construction preserves cleanup trace and backing balance(caseName: \"scalar-subject\", expected: 142, trace: 22, count: 2)",
+      "outcome": "Passed",
+      "duration": "00:00:01.0584904"
+    },
+    {
+      "testName": "Buk.Tests.FfiTests.use construction preserves cleanup trace and backing balance(caseName: \"nested-use-construction\", expected: 42, trace: 1212, count: 4)",
+      "outcome": "Passed",
+      "duration": "00:00:01.1970722"
+    },
+    {
+      "testName": "Buk.Tests.FfiTests.use construction preserves cleanup trace and backing balance(caseName: \"initializer-trap\", expected: 0, trace: 0, count: 0)",
+      "outcome": "Passed",
+      "duration": "00:00:01.3116769"
+    },
+    {
+      "testName": "Buk.Tests.FfiTests.use construction preserves cleanup trace and backing balance(caseName: \"copy-field\", expected: 142, trace: 22, count: 2)",
+      "outcome": "Passed",
+      "duration": "00:00:01.2158175"
+    },
+    {
+      "testName": "Buk.Tests.FfiTests.use construction preserves cleanup trace and backing balance(caseName: \"use-match-initializer\", expected: 142, trace: 2, count: 1)",
+      "outcome": "Passed",
+      "duration": "00:00:01.3053103"
+    },
+    {
+      "testName": "Buk.Tests.FfiTests.use construction preserves cleanup trace and backing balance(caseName: \"match-false\", expected: 107, trace: 2, count: 1)",
+      "outcome": "Passed",
+      "duration": "00:00:01.5878426"
+    },
+    {
+      "testName": "Buk.Tests.FfiTests.use construction preserves cleanup trace and backing balance(caseName: \"owner-subject\", expected: 142, trace: 22, count: 2)",
+      "outcome": "Passed",
+      "duration": "00:00:01.4903454"
+    },
+    {
+      "testName": "Buk.Tests.FfiTests.use construction preserves cleanup trace and backing balance(caseName: \"guard-subject\", expected: 142, trace: 22, count: 2)",
+      "outcome": "Passed",
+      "duration": "00:00:01.6914943"
+    },
+    {
+      "testName": "Buk.Tests.FfiTests.use construction preserves cleanup trace and backing balance(caseName: \"initializer-panic\", expected: 0, trace: 2, count: 1)",
+      "outcome": "Passed",
+      "duration": "00:00:01.1361616"
+    }
+  ],
+  "malformedHirRows": [
+    {
+      "testName": "Buk.Tests.ResourceConstructionTests.HIR independently rejects an active use returned through match without disarm",
+      "outcome": "Passed",
+      "duration": "00:00:00.0024657"
+    },
+    {
+      "testName": "Buk.Tests.ResourceConstructionTests.use freshness rejects raw owners inside admitted initializer shapes(branch: True)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0047282"
+    },
+    {
+      "testName": "Buk.Tests.ResourceConstructionTests.use freshness rejects raw owners inside admitted initializer shapes(branch: False)",
+      "outcome": "Passed",
+      "duration": "00:00:00.0037789"
+    }
+  ]
+}

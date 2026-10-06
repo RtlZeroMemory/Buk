@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "buk.borrow-inputs.v1",
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/use-construction/direct-active-use.buk",
+      "inputSha256": "d76c01db85c61109c84f46b67ca3e33b200587df621e1fc1247da966e2226ae5",
+      "mode": "source-path"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/explicit-arm-take.buk",
+      "inputSha256": "c4f3e13500e47a48eb8e073de8e19011661130b2491a7f4a368213e78bdce9e7",
+      "mode": "source-path"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/generic-library",
+      "inputSha256": "385565dab64cd072bb1876535df32238664e8259084e9d6f9cc3879b5159bfe5",
+      "mode": "source-path"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/initializer-failure.buk",
+      "inputSha256": "3edc9052cb2fd7ab4daba0872b58c0c878c7bb8900c3c0c0802aa90dfcd47b90",
+      "mode": "source-path"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/match-false.buk",
+      "inputSha256": "42f430682eb9cb21d6160c339559231668a15d3ebe7576553cb24dcdfcbbbea1",
+      "mode": "source-path"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/nested-active-use.buk",
+      "inputSha256": "cdf8dc296c1070017dff9d9f9d29a2af2edb37f19bc7522f450fe81c49fa909d",
+      "mode": "source-path"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/nested-use-construction.buk",
+      "inputSha256": "7663bd7e62eed7c4309cbe0cb7d5fd9b0bddf130338fceb5514a84b11c5ff8da",
+      "mode": "source-path"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/use-match-initializer.buk",
+      "inputSha256": "a8b49c8acb7ec96e4c175a06fef76ddfb1edd0eb7ef6c8a3323c716169a654c6",
+      "mode": "source-path"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/whole-match-transfer.buk",
+      "inputSha256": "74095eb84640af38e1169f87606e3c472f5aade3446c8343242c4c815448f052",
+      "mode": "source-path"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/wildcard-returns-use.buk",
+      "inputSha256": "c41f046fbedcadf010a4b2d448a97c3a690de6e4a214a59a21ef0f182e7b29fc",
+      "mode": "source-path"
+    }
+  ]
+}

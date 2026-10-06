@@ -1,0 +1,106 @@
+{
+  "schemaVersion": "buk.borrow-comparison.v1",
+  "complete": true,
+  "qualification": true,
+  "passed": true,
+  "baselineSha256": "72d3e2a377a204ede6a23876d9c32386831708c4c8a7f81fa2f1f5979f996ed9",
+  "candidateSha256": "3136d9cdad531427a501cb868c5c08fed548720674a9c3fbdd236df9828a7754",
+  "scopeSha256": "79e2cbe5c71de5e8d429bb8ba4075e68dd9be12c7aa9ac7e9ebec947c69b1db9",
+  "dispositionsSha256": "c30056a015504e9a25629995d5e894cc97badf89ec02901ac10edbe27c025dfb",
+  "cases": 1,
+  "differences": [
+    {
+      "id": "tests/borrow-matrix/use-construction/generic-library",
+      "before": {
+        "id": "tests/borrow-matrix/use-construction/generic-library",
+        "inputSha256": "385565dab64cd072bb1876535df32238664e8259084e9d6f9cc3879b5159bfe5",
+        "mode": "published-artifact",
+        "stage": "producer",
+        "execution": {
+          "mode": "published-artifact",
+          "stage": "producer",
+          "producerInputSha256": "0f5d3181130009215d9fc92782596b0baeb27dc7e070749f59b38351d962d281",
+          "consumerInputSha256": "5b2914fe162abb88af25f9079055cb8667bd7079a19b73ae031578541100dcbc",
+          "sourceUnavailable": false,
+          "consumerImportReached": false
+        },
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR004 malformed statement\"",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 149,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/use-construction/generic-library",
+        "inputSha256": "385565dab64cd072bb1876535df32238664e8259084e9d6f9cc3879b5159bfe5",
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "execution": {
+          "mode": "published-artifact",
+          "stage": "consumer",
+          "producerInputSha256": "0f5d3181130009215d9fc92782596b0baeb27dc7e070749f59b38351d962d281",
+          "consumerInputSha256": "5b2914fe162abb88af25f9079055cb8667bd7079a19b73ae031578541100dcbc",
+          "sourceUnavailable": true,
+          "consumerImportReached": true,
+          "artifacts": [
+            {
+              "package": "Buk.Std.Kernel",
+              "sha256": "a81dbbf7a1b070baa02cbd86b073b660613fb84a75790b48f50f96b87c9abdb4",
+              "direct": true
+            },
+            {
+              "package": "Buk.Std.Memory",
+              "sha256": "a49166139710a6a4d19cf156b15ab40901ddf033c461091b1ef1d500e0693fa2",
+              "direct": true
+            },
+            {
+              "package": "Probe.Lib",
+              "sha256": "df07631f0d0857b51b67fa5199678459fb83f3333afa206162589ea3761556fb",
+              "direct": true
+            }
+          ],
+          "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+          "consumerObjectSha256": "405d36c58b011914a1811055b533df31b8a380ff327da6f3474850da35c1b45b"
+        },
+        "outcome": "accepted",
+        "runExit": 149,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 149,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "89131e274282f2a4d23bbdc5ac740568f51ac20b7260c2cd9bf5be5ccdd568be",
+      "afterSha256": "fd97ceb64b8b05c0d4a9ed8a0c7973656d25338ad4d1c14d5bcc466d15d57293",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/use-construction/generic-library",
+        "beforeSha256": "89131e274282f2a4d23bbdc5ac740568f51ac20b7260c2cd9bf5be5ccdd568be",
+        "afterSha256": "fd97ceb64b8b05c0d4a9ed8a0c7973656d25338ad4d1c14d5bcc466d15d57293",
+        "reason": "Each selected result is a fresh acquired owner; use registers after success, return take disarms it, and caller cleanup runs once. Original142/false107 and generic149 execute; genuine artifact mode reaches consumer after producer-source removal. Independent transfer/cleanup checks remain.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    }
+  ],
+  "problems": []
+}

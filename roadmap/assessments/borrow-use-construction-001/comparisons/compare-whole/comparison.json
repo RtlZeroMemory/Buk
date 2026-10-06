@@ -1,0 +1,243 @@
+{
+  "schemaVersion": "buk.borrow-comparison.v1",
+  "complete": false,
+  "qualification": true,
+  "passed": false,
+  "baselineSha256": "61411573887721aaf2232a62975dfed97a0bd78459f6905ead9dd3b9899fa58c",
+  "candidateSha256": "657bb48a122b39b894c83a56df0d87b6fda5ad8acfdff5e93b2249d82fd9a693",
+  "scopeSha256": "4316ff9f52b2cfd4176c105688fd9fcea33651443949018902e49a6af1b984ec",
+  "dispositionsSha256": "7be00b6cb580dc809833daadcf6a597557fb0b3befb689eb6c84a6457c9efa2b",
+  "cases": 3221,
+  "differences": [
+    {
+      "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/nested-use-construction.buk",
+      "before": {
+        "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/nested-use-construction.buk",
+        "inputSha256": "7663bd7e62eed7c4309cbe0cb7d5fd9b0bddf130338fceb5514a84b11c5ff8da",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR004 malformed statement\"",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/nested-use-construction.buk",
+        "inputSha256": "7663bd7e62eed7c4309cbe0cb7d5fd9b0bddf130338fceb5514a84b11c5ff8da",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/nested-use-construction.buk",
+        "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Fresh aggregate components and non-retiring transfer wrappers compose acquisition without reusing an existing cleanup owner. Original exit42, cleanup trace1212/count4 and one Shared allocation/reclaim are observed; raw-owner HIR004 control still rejects.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    },
+    {
+      "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/use-match-initializer.buk",
+      "before": {
+        "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/use-match-initializer.buk",
+        "inputSha256": "a8b49c8acb7ec96e4c175a06fef76ddfb1edd0eb7ef6c8a3323c716169a654c6",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR004 malformed statement\"",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 142,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/use-match-initializer.buk",
+        "inputSha256": "a8b49c8acb7ec96e4c175a06fef76ddfb1edd0eb7ef6c8a3323c716169a654c6",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 142,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 142,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+      "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+      "reviewed": true,
+      "disposition": {
+        "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/use-match-initializer.buk",
+        "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+        "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+        "reason": "Each selected result is a fresh acquired owner; use registers after success, return take disarms it, and caller cleanup runs once. Original142/false107 and generic149 execute; genuine artifact mode reaches consumer after producer-source removal. Independent transfer/cleanup checks remain.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    },
+    {
+      "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/wildcard-returns-use.buk",
+      "before": {
+        "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/wildcard-returns-use.buk",
+        "inputSha256": "c41f046fbedcadf010a4b2d448a97c3a690de6e4a214a59a21ef0f182e7b29fc",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR047 active cleanup owner escapes return\"",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM120"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/wildcard-returns-use.buk",
+        "inputSha256": "c41f046fbedcadf010a4b2d448a97c3a690de6e4a214a59a21ef0f182e7b29fc",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM120",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 16,
+              "column": 79
+            },
+            "message": "storage transfer of 'h' requires explicit 'take'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM120"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "73ef7a9a11b2b3a3c681ff83ba962878bb8f6d943f49dc2bb28c492bb4802fb0",
+      "afterSha256": "e7853af72ad7d59cc96c2e09b36cf4505104fa8b7732ad7cf187e9fe33f3eb45",
+      "reviewed": true,
+      "disposition": {
+        "id": ".buk/reviews/borrow-qualification-001/g6c-census-inputs/wildcard-returns-use.buk",
+        "beforeSha256": "73ef7a9a11b2b3a3c681ff83ba962878bb8f6d943f49dc2bb28c492bb4802fb0",
+        "afterSha256": "e7853af72ad7d59cc96c2e09b36cf4505104fa8b7732ad7cf187e9fe33f3eb45",
+        "reason": "An ordinary arm result naming an armed MustDrop use owner requires explicit take (ownership/control-patterns); source SEM120 replaces the internal escape, with HIR047 retained independently.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    }
+  ],
+  "problems": [
+    "scope input/mode differs: tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/er01-nested-storage-let.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/f03-failure-payload-take.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/f09-carried-loan-consumed-by-nested-call.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/f18-take-range-slice-temporary.buk",
+    "qualification class wrong-diagnostic: roadmap/assessments/borrow-backlog-2026-09-probes/fx03-generic-box-mustdrop.buk",
+    "qualification class wrong-diagnostic: roadmap/assessments/borrow-backlog-2026-09-probes/fx06-scope-child-body-view-body-write.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/i13-field-of-elem-asspan.buk",
+    "qualification class internal-error: roadmap/assessments/borrow-backlog-2026-09-probes/i18-llvm-ownedarray-stringview-nostd.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/md02-mustdrop-temp-field.buk",
+    "qualification class wrong-diagnostic: roadmap/assessments/borrow-backlog-2026-09-probes/ra02b-generic-shared-on-writable.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/vt03-mutview-field-of-view-match.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/vt04-owned-array-field-asmutablespan.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/vw01-slot-set.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/vw02-span-index-write-look.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/vw03-let-token-write.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/vw04-span-read-index.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-backlog-2026-09-probes/vw05-slot-get.buk",
+    "qualification class wrong-diagnostic: roadmap/assessments/borrow-backlog-2026-09-probes/w05-thread-scope-take-capture-callable.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-re-review-2026-09-astra-probes/c04-p51-stringmap-failure-payload.buk",
+    "qualification class wrong-diagnostic: roadmap/assessments/borrow-re-review-2026-09-probes/rr11-scratch-escape-take-capture.buk",
+    "qualification class wrong-diagnostic: roadmap/assessments/borrow-re-review-2026-09-probes/rr12-look-closure-taken-into-child.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-re-review-2026-09-probes/rr15b-generic-iterator-pull.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-re-review-2026-09-probes/rr15d-generic-iterator-first-item.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-re-review-2026-09-probes/rr26-affine-var-pair-change.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-re-review-2026-09-probes/rr28-defer-constant-index.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-re-review-2026-09-probes/rr29-template-look-before-change.buk",
+    "qualification class wrong-diagnostic: roadmap/assessments/borrow-re-review-2026-09-probes/rr30b-take-then-look-sem117.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-re-review-2026-09-probes/rr31-view-item-token-field-alias.buk",
+    "qualification class false-rejection: roadmap/assessments/borrow-re-review-2026-09-probes/rr45-generic-callable-result-nested-argument.buk",
+    "input/mode differs: tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk"
+  ]
+}

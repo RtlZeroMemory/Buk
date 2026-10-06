@@ -1,0 +1,123 @@
+{
+  "schemaVersion": "buk.use-construction-oracle-migration.v1",
+  "id": "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+  "bodySha256": "72df124ba119a14f5222310101e554ff990ea70222988427c8cad05160cc12a3",
+  "bodyIdentity": "Byte-identical from module Main onward; only matrix/corpus oracle headers migrate.",
+  "oldMatrixRawSha256": "300bdf4d9a45c5915b13bd7a9ad4a24388529aec9d75f77f18bb6638657684a2",
+  "newMatrixRawSha256": "5d21a475f18148a46cf5a95aec447b9193fe42e35ee45625c7e06a547e78463d",
+  "oldCorpusRawSha256": "0dad5fb8383dbffabceff160dcaf26f0ac21348d88f7c8c4f773e7f1ae39d139",
+  "newCorpusRawSha256": "b92622cc8f160bba6c229636a1f0ef750eca6b21a4c7adfa626349452ffb9b65",
+  "oldWholeRecord": {
+    "id": "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+    "inputSha256": "71d485a37501c09833e0c56c456bd9c5bf74b6acd6cb84b0227bd3ec169049ea",
+    "mode": "source-path",
+    "stage": "package",
+    "execution": null,
+    "outcome": "rejected",
+    "runExit": null,
+    "failure": null,
+    "diagnostics": [
+      {
+        "id": "SEM171",
+        "position": {
+          "path": "pkg/src/main.buk",
+          "line": 7,
+          "column": 5
+        },
+        "message": "use initializer must create a fresh owner",
+        "related": [],
+        "notes": []
+      }
+    ],
+    "explain": null,
+    "class": "ok",
+    "knownFailure": null,
+    "expected": {
+      "kind": "verdict",
+      "reject": [
+        "SEM171"
+      ],
+      "accept": null,
+      "reason": null
+    },
+    "expectedStage": null,
+    "twinOf": null,
+    "rewrite": null
+  },
+  "exactNewHeaderBaseRecord": {
+    "id": "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+    "inputSha256": "9a585b2a8ecff4d71227e642ca6397df5071139d6dd34d0329df1c2cb9c05a65",
+    "mode": "source-path",
+    "stage": "package",
+    "execution": null,
+    "outcome": "rejected",
+    "runExit": null,
+    "failure": null,
+    "diagnostics": [
+      {
+        "id": "SEM171",
+        "position": {
+          "path": "pkg/src/main.buk",
+          "line": 7,
+          "column": 5
+        },
+        "message": "use initializer must create a fresh owner",
+        "related": [],
+        "notes": []
+      }
+    ],
+    "explain": null,
+    "class": "wrong-diagnostic",
+    "knownFailure": null,
+    "expected": {
+      "kind": "verdict",
+      "reject": [
+        "SEM120"
+      ],
+      "accept": null,
+      "reason": null
+    },
+    "expectedStage": null,
+    "twinOf": null,
+    "rewrite": null
+  },
+  "finalRecord": {
+    "id": "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+    "inputSha256": "9a585b2a8ecff4d71227e642ca6397df5071139d6dd34d0329df1c2cb9c05a65",
+    "mode": "source-path",
+    "stage": "package",
+    "execution": null,
+    "outcome": "rejected",
+    "runExit": null,
+    "failure": null,
+    "diagnostics": [
+      {
+        "id": "SEM120",
+        "position": {
+          "path": "pkg/src/main.buk",
+          "line": 7,
+          "column": 59
+        },
+        "message": "storage transfer of 'a' requires explicit 'take'",
+        "related": [],
+        "notes": []
+      }
+    ],
+    "explain": null,
+    "class": "ok",
+    "knownFailure": null,
+    "expected": {
+      "kind": "verdict",
+      "reject": [
+        "SEM120"
+      ],
+      "accept": null,
+      "reason": null
+    },
+    "expectedStage": null,
+    "twinOf": null,
+    "rewrite": null
+  },
+  "reason": "Catch is a match arm; raw armed a requires explicit take. Ordinary-transfer SEM120 at operand precedes initializer freshness SEM171. Both verdicts reject.",
+  "oldBaselinePreserved": true
+}

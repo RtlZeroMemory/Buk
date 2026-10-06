@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "buk.borrow-dispositions.v1",
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+      "beforeSha256": "f172e28be168c555b228ef57390f3ad4c41a884284f41c650fa11c8daebbca0f",
+      "afterSha256": "94a2abdac63f11107dde596d5c84b3f71b3a8e186728914cd04636b44652b999",
+      "reason": "Catch handlers are match arms (failure.md). Raw armed a needs explicit take at its ordinary transfer; located SEM120 is earlier than use freshness SEM171. Both verdicts reject; exact new-header supplement preserves the old oracle separately.",
+      "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+    }
+  ]
+}

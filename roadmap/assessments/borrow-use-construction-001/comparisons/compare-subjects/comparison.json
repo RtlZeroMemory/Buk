@@ -1,0 +1,227 @@
+{
+  "schemaVersion": "buk.borrow-comparison.v1",
+  "complete": true,
+  "qualification": true,
+  "passed": true,
+  "baselineSha256": "26e796f38ab1b09cbcfef4e514881808a8b94b78db4484bf548b6b1deade3c0a",
+  "candidateSha256": "aca14edb0c2b73a8c43ac2eab0e311f99ba384c79b470ee2a38e2abc8bd44611",
+  "scopeSha256": "fb289611cf9f686e6a2b658601022be2d525bfd05feee7f1eb300a585bd404a5",
+  "dispositionsSha256": "ddfc84bd0e330298ceec22549424e232f539a8a543a1e9146f90e3ade03b6e3d",
+  "cases": 3,
+  "differences": [
+    {
+      "id": "tests/borrow-matrix/use-construction/guard-subject.buk",
+      "before": {
+        "id": "tests/borrow-matrix/use-construction/guard-subject.buk",
+        "inputSha256": "fa3c019cb562f480ac0f6eaee2da58eaed50a4a1046b5f6a60eac55783907d7b",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM171",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 21,
+              "column": 74
+            },
+            "message": "use initializer must create a fresh owner",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null,
+        "class": "false-rejection",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 142,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/use-construction/guard-subject.buk",
+        "inputSha256": "fa3c019cb562f480ac0f6eaee2da58eaed50a4a1046b5f6a60eac55783907d7b",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 142,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 142,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "8455a1f419da398a06ce0b5aab5fa7d102879249cae2de07091a9c1172ba0851",
+      "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/use-construction/guard-subject.buk",
+        "beforeSha256": "8455a1f419da398a06ce0b5aab5fa7d102879249cae2de07091a9c1172ba0851",
+        "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+        "reason": "Observing match subjects/guards do not provide the result owner. Selected arms acquire fresh claims; prior use remains armed. Exit142, trace22/count2 and one allocation/reclaim are observed; raw arm aliases still fail HIR004.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/owner-subject.buk",
+      "before": {
+        "id": "tests/borrow-matrix/use-construction/owner-subject.buk",
+        "inputSha256": "e8b54a3fd1ef4d885c49ccafbcf31f26bd03fa95bbb27a7ce5745b461ed5fd6b",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM171",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 21,
+              "column": 74
+            },
+            "message": "use initializer must create a fresh owner",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null,
+        "class": "false-rejection",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 142,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/use-construction/owner-subject.buk",
+        "inputSha256": "e8b54a3fd1ef4d885c49ccafbcf31f26bd03fa95bbb27a7ce5745b461ed5fd6b",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 142,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 142,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "8455a1f419da398a06ce0b5aab5fa7d102879249cae2de07091a9c1172ba0851",
+      "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/use-construction/owner-subject.buk",
+        "beforeSha256": "8455a1f419da398a06ce0b5aab5fa7d102879249cae2de07091a9c1172ba0851",
+        "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+        "reason": "Observing match subjects/guards do not provide the result owner. Selected arms acquire fresh claims; prior use remains armed. Exit142, trace22/count2 and one allocation/reclaim are observed; raw arm aliases still fail HIR004.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/scalar-subject.buk",
+      "before": {
+        "id": "tests/borrow-matrix/use-construction/scalar-subject.buk",
+        "inputSha256": "0bf479afe71549c82cff2dc554eb3220c5eca02bed69ad8fecf8d2d08f6f752b",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM171",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 21,
+              "column": 74
+            },
+            "message": "use initializer must create a fresh owner",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null,
+        "class": "false-rejection",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 142,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/use-construction/scalar-subject.buk",
+        "inputSha256": "0bf479afe71549c82cff2dc554eb3220c5eca02bed69ad8fecf8d2d08f6f752b",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 142,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 142,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "8455a1f419da398a06ce0b5aab5fa7d102879249cae2de07091a9c1172ba0851",
+      "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/use-construction/scalar-subject.buk",
+        "beforeSha256": "8455a1f419da398a06ce0b5aab5fa7d102879249cae2de07091a9c1172ba0851",
+        "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+        "reason": "Observing match subjects/guards do not provide the result owner. Selected arms acquire fresh claims; prior use remains armed. Exit142, trace22/count2 and one allocation/reclaim are observed; raw arm aliases still fail HIR004.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    }
+  ],
+  "problems": []
+}

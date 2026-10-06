@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "buk.borrow-comparison.v1",
+  "complete": true,
+  "qualification": true,
+  "passed": true,
+  "baselineSha256": "5dff594c4a3ca677bbf395b308a54cc706188f81f139f9b41ada5a73a12e143b",
+  "candidateSha256": "90baa9cb3a733ff273227cb337fec04d4d0ed8e88c113dbde85cc8454d5a8bda",
+  "scopeSha256": "ae55a93eede21c6965870475230f90e66a2dcb6da6fb307df02cfc8d60d400b5",
+  "dispositionsSha256": "3fda3e7475066a88c311a5d928b0bcf158945a61c736429f6fce150bf8661b39",
+  "cases": 1,
+  "differences": [
+    {
+      "id": "tests/borrow-matrix/use-construction/copy-field.buk",
+      "before": {
+        "id": "tests/borrow-matrix/use-construction/copy-field.buk",
+        "inputSha256": "218a413fd44e4e20b9af8d2ef0d066802e9a80322f752e23ba4fb3013416caeb",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM171",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 21,
+              "column": 74
+            },
+            "message": "use initializer must create a fresh owner",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null,
+        "class": "false-rejection",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 142,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/use-construction/copy-field.buk",
+        "inputSha256": "218a413fd44e4e20b9af8d2ef0d066802e9a80322f752e23ba4fb3013416caeb",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 142,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 142,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "8455a1f419da398a06ce0b5aab5fa7d102879249cae2de07091a9c1172ba0851",
+      "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/use-construction/copy-field.buk",
+        "beforeSha256": "8455a1f419da398a06ce0b5aab5fa7d102879249cae2de07091a9c1172ba0851",
+        "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+        "reason": "Contextually proven Copy components and a fresh Retain claim do not reuse prior cleanup identity. Existing CopyBoundTypes and canonical ClaimCount facts establish acquisition; exit142/trace22/count2 and independent raw-alias checks preserve the contract.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    }
+  ],
+  "problems": []
+}

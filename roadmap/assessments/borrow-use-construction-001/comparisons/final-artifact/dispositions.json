@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "buk.borrow-dispositions.v1",
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/use-construction/generic-library",
+      "beforeSha256": "89131e274282f2a4d23bbdc5ac740568f51ac20b7260c2cd9bf5be5ccdd568be",
+      "afterSha256": "fd97ceb64b8b05c0d4a9ed8a0c7973656d25338ad4d1c14d5bcc466d15d57293",
+      "reason": "Each selected result is a fresh acquired owner; use registers after success, return take disarms it, and caller cleanup runs once. Original142/false107 and generic149 execute; genuine artifact mode reaches consumer after producer-source removal. Independent transfer/cleanup checks remain.",
+      "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+    }
+  ]
+}

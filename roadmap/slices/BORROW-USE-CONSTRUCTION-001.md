@@ -1,7 +1,10 @@
 # BORROW-USE-CONSTRUCTION-001
 
-Status: implementation in progress on PR57 base
-`50b2396920a1473db36e40fa15c11174cfd71b37`.
+Status: implemented in this PR on PR57 base
+`50b2396920a1473db36e40fa15c11174cfd71b37`; not landed.
+Executed implementation head:
+`a935cbe85707ee76079a0a50e244b5eb0818e8b1`.
+[Evidence and independent reviews](../assessments/borrow-use-construction-001/README.md).
 
 Repair the finite construction/use-return prerequisite found by
 BORROW-QUALIFICATION-001. Canonical contracts are
@@ -25,12 +28,14 @@ BORROW-QUALIFICATION-001. Canonical contracts are
 
 Direct siblings cover direct/nested constructors, both match branches, direct
 and nested active-use escape versus explicit take/whole-match transfer, and
-controlled exits during initialization. Instrumented native tests observe
+controlled exits during initialization, observing subjects/guards and Copy
+components with fresh claims. Instrumented native tests observe
 cleanup and backing balance, beyond the original exit oracles. Generic or
 published-artifact coverage is required where the repair crosses that boundary.
 
 Producer owners: BodyBinding ordinary transfer/use/return/match binding,
-ConstructionBinding and existing bound/HIR normalization. Consumers:
+BoundFlow retained-result ownership, ConstructionBinding and existing bound/HIR
+normalization. Consumers:
 HirLowering, HirExpressionVerification and HirOwnershipVerification, then MIR
 cleanup lowering. Trace the malformed producer before changing admission.
 Do not weaken verification, add an implicit disarm or a parallel construction
@@ -43,3 +48,11 @@ saved qualification baseline and supplement only new/changed inputs on the
 preserved base compiler. Review with three independent semantic, architecture
 and outcome reviewers, then publish one reviewed PR and hand off to the
 orchestrator without merging.
+
+The final bounded batch passed 5,800 tests with zero skips; strict matrix store
+passed 3,048 cases. Exact assigned, unchanged-store and published-artifact
+comparisons passed. The whole comparison preserves 33 historical failures and
+the explicit input refusal for the separately reviewed G6a SEM171-to-SEM120
+oracle migration. Original input bodies and baseline records remain intact.
+Qualification must refresh its final compiler evidence after merge; no full
+suite, generated triples, S3 receipt or whole-core qualification is claimed.

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "buk.borrow-inputs.v1",
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+      "inputSha256": "9a585b2a8ecff4d71227e642ca6397df5071139d6dd34d0329df1c2cb9c05a65",
+      "mode": "source-path"
+    }
+  ]
+}

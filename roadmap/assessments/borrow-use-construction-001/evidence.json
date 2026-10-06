@@ -1,0 +1,679 @@
+{
+  "schemaVersion": "buk.use-construction-evidence.v1",
+  "execution": {
+    "baseIdentity": "50b2396920a1473db36e40fa15c11174cfd71b37",
+    "trackedContentDigest": "581827fd25c08e41c923e7771127df6cb18dfe1bb5a2f21afb9b7fb02760debf",
+    "treeIdentity": "12d41fac431248eeb347f3eb716b6505437bac03",
+    "candidate": "slice-branch",
+    "branch": "slice/borrow-use-construction-001",
+    "originMain": "50b2396920a1473db36e40fa15c11174cfd71b37",
+    "paths": [
+      "roadmap/slices/BORROW-USE-CONSTRUCTION-001.md",
+      "src/Buk.Semantics/Binding/BodyBinding.fs",
+      "src/Buk.Semantics/Binding/BoundFlow.fs",
+      "src/Buk.Semantics/Hir/HirExpressionVerification.fs",
+      "tests/Buk.Tests/FactProducerGateAllowlist.fs",
+      "tests/Buk.Tests/FfiTests.fs",
+      "tests/Buk.Tests/OwnershipDefinitionGateTests.fs",
+      "tests/Buk.Tests/ResourceConstructionTests.fs",
+      "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+      "tests/borrow-matrix/use-construction/copy-field.buk",
+      "tests/borrow-matrix/use-construction/direct-active-use.buk",
+      "tests/borrow-matrix/use-construction/explicit-arm-take.buk",
+      "tests/borrow-matrix/use-construction/generic-library/lib.buk",
+      "tests/borrow-matrix/use-construction/generic-library/main.buk",
+      "tests/borrow-matrix/use-construction/guard-subject.buk",
+      "tests/borrow-matrix/use-construction/initializer-failure.buk",
+      "tests/borrow-matrix/use-construction/match-false.buk",
+      "tests/borrow-matrix/use-construction/nested-active-use.buk",
+      "tests/borrow-matrix/use-construction/nested-use-construction.buk",
+      "tests/borrow-matrix/use-construction/owner-subject.buk",
+      "tests/borrow-matrix/use-construction/provenance.json",
+      "tests/borrow-matrix/use-construction/scalar-subject.buk",
+      "tests/borrow-matrix/use-construction/use-match-initializer.buk",
+      "tests/borrow-matrix/use-construction/whole-match-transfer.buk",
+      "tests/borrow-matrix/use-construction/wildcard-returns-use.buk",
+      "tests/corpus/fail/borrow-fix-g6a/hir004-use-catch-handler-yields-local.buk",
+      "tests/corpus/fail/use-construction/direct-active-use.buk",
+      "tests/corpus/fail/use-construction/nested-active-use.buk",
+      "tests/corpus/fail/use-construction/wildcard-returns-use.buk",
+      "tests/corpus/run/use-construction/copy-field.buk",
+      "tests/corpus/run/use-construction/explicit-arm-take.buk",
+      "tests/corpus/run/use-construction/generic-match.buk",
+      "tests/corpus/run/use-construction/guard-subject.buk",
+      "tests/corpus/run/use-construction/initializer-failure.buk",
+      "tests/corpus/run/use-construction/match-false.buk",
+      "tests/corpus/run/use-construction/nested-use-construction.buk",
+      "tests/corpus/run/use-construction/owner-subject.buk",
+      "tests/corpus/run/use-construction/scalar-subject.buk",
+      "tests/corpus/run/use-construction/use-match-initializer.buk",
+      "tests/corpus/run/use-construction/whole-match-transfer.buk"
+    ],
+    "reviewTier": "B",
+    "patchIdentity": "00766cb790bede886939e660e62ea817dcc1909646cf443831f403dcc159aeb0"
+  },
+  "executionHead": "a935cbe85707ee76079a0a50e244b5eb0818e8b1",
+  "worktree": "F:/Buk-worktrees/borrow-use-construction-001",
+  "sourceTestHashes": [
+    {
+      "path": "src/Buk.Semantics/Binding/BodyBinding.fs",
+      "sha256": "6b8eac4014f30c7064511931c57f85b381b18a84bf18376ec58d792f087e2298"
+    },
+    {
+      "path": "src/Buk.Semantics/Binding/BoundFlow.fs",
+      "sha256": "1ec4be700a7ce05f70367dbcea29875415ee4e1c3b8a76499657e4a92a36ed95"
+    },
+    {
+      "path": "src/Buk.Semantics/Hir/HirExpressionVerification.fs",
+      "sha256": "e858d897dff9cc45d25cdc8997e7a4def742d13d558f277a2882792e6ca4e6dd"
+    },
+    {
+      "path": "tests/Buk.Tests/FactProducerGateAllowlist.fs",
+      "sha256": "a2a65148b74ab9ec330aeefc0bef362d2d438e332fe589a295c34398c4df5980"
+    },
+    {
+      "path": "tests/Buk.Tests/FfiTests.fs",
+      "sha256": "f9244bd19f24cc6a0e1967707020b856f066c84e7e0cd3182fab4f1ca6e75463"
+    },
+    {
+      "path": "tests/Buk.Tests/OwnershipDefinitionGateTests.fs",
+      "sha256": "d87658a45304fece14251a0c7b77d73cdb2b5e06b940232c0071c31d559e9769"
+    },
+    {
+      "path": "tests/Buk.Tests/ResourceConstructionTests.fs",
+      "sha256": "920c8d10295c1358b12f86ed0a9fe8705ed1edbca76afd9f09fb3898feffc9a1"
+    },
+    {
+      "path": "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+      "sha256": "5d21a475f18148a46cf5a95aec447b9193fe42e35ee45625c7e06a547e78463d"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/copy-field.buk",
+      "sha256": "f936c1cc4ecf6aba7c78bf1252474c506394ece406aa98dda7e53aca2e55cf53"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/direct-active-use.buk",
+      "sha256": "2a1c9f31106b7ce1f7b35a803243df1e3eccf6c7f9ebad945ea1c6b857a5c31c"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/explicit-arm-take.buk",
+      "sha256": "fccb6f1aab0f7ef80dc84014a634b427e11c4e6e2c9bc9440b3008ea67c62c37"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/generic-library/lib.buk",
+      "sha256": "0f5d3181130009215d9fc92782596b0baeb27dc7e070749f59b38351d962d281"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/generic-library/main.buk",
+      "sha256": "5b2914fe162abb88af25f9079055cb8667bd7079a19b73ae031578541100dcbc"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/guard-subject.buk",
+      "sha256": "b6763151e93bcea2468e13ef5f77db27a0bacaede2cc9a8474b6d02cdf0218c0"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/initializer-failure.buk",
+      "sha256": "05a5577f53385c1aa8194b5b0b65634bd77be0209f0fc9ad1c2e61150c6518fb"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/match-false.buk",
+      "sha256": "18d77502e1509634b5fe85b83e2019a20bf72b264b6910a0965a5212f048dc35"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/nested-active-use.buk",
+      "sha256": "8abf52e041d25e56befe9d6e5b2e885137fddf0a9016dc7b90af0419a1a29569"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/nested-use-construction.buk",
+      "sha256": "74f35d762e3a620faf32cf375ad685a048496b4b67f952c91dba876286d573eb"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/owner-subject.buk",
+      "sha256": "244b9cf0ccd51befb2c8a40848530b9d2f5f0926088ae51c295af1978369f219"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/provenance.json",
+      "sha256": "feb01f5eb984c796389b180ead9cce658b55a4a7998fa9c64624b6f9e51f734d"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/scalar-subject.buk",
+      "sha256": "7215338fcf5ae61425a1bf57219d1c18e3380a228ff7de35d43f8994e3294102"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/use-match-initializer.buk",
+      "sha256": "84e7c9ab64e7743b363dfd993041d117a544805f90f26e0cbaae44ae86cd693e"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/whole-match-transfer.buk",
+      "sha256": "5bc7ce2787beaec7d879ac9aa13f090a10923284daf14b58efc32487268d39f6"
+    },
+    {
+      "path": "tests/borrow-matrix/use-construction/wildcard-returns-use.buk",
+      "sha256": "7cdbfd4d697945bea67971be947ff6c15f85ee09f02f674de423f601840394e2"
+    },
+    {
+      "path": "tests/corpus/fail/borrow-fix-g6a/hir004-use-catch-handler-yields-local.buk",
+      "sha256": "b92622cc8f160bba6c229636a1f0ef750eca6b21a4c7adfa626349452ffb9b65"
+    },
+    {
+      "path": "tests/corpus/fail/use-construction/direct-active-use.buk",
+      "sha256": "6974a2ce2d1500592591f7f2b492cd7a545157e3f35dfaca4ce825ff427ff447"
+    },
+    {
+      "path": "tests/corpus/fail/use-construction/nested-active-use.buk",
+      "sha256": "368294b47317ad53b91c883c2edbcd50bbdbcf9390c67ff3fc4d4139cf47b042"
+    },
+    {
+      "path": "tests/corpus/fail/use-construction/wildcard-returns-use.buk",
+      "sha256": "9aff68a153ce353495b6a7e5118b2b94a1e46b33838f8d043cb7d2d061c8c6f4"
+    },
+    {
+      "path": "tests/corpus/run/use-construction/copy-field.buk",
+      "sha256": "a60e9fd3ec1828234a2c64990c5399865afeec6b13d767484344b8b108390c98"
+    },
+    {
+      "path": "tests/corpus/run/use-construction/explicit-arm-take.buk",
+      "sha256": "7262780ac4bdd45c7bfb3f73ccaaa2c59705145e8cfc16d50f5871fc2b36554f"
+    },
+    {
+      "path": "tests/corpus/run/use-construction/generic-match.buk",
+      "sha256": "5f728d8e263a661ce335172431ab0d15107f2efbb5c51133ebe4af1cd5f65bbe"
+    },
+    {
+      "path": "tests/corpus/run/use-construction/guard-subject.buk",
+      "sha256": "61070f1eed33b487b3774f5a2372d5d2033633cbacf08092f17441d491647c36"
+    },
+    {
+      "path": "tests/corpus/run/use-construction/initializer-failure.buk",
+      "sha256": "483afc8dc8eb3e93e1352dc1653adbcbad88f0fe5b38e63e5160be2a5fb62422"
+    },
+    {
+      "path": "tests/corpus/run/use-construction/match-false.buk",
+      "sha256": "4b1aa706a4ed4cee4f5c1200be5eec793ed83ada6a942ffd5c308f817cd40dfc"
+    },
+    {
+      "path": "tests/corpus/run/use-construction/nested-use-construction.buk",
+      "sha256": "e5601ab128e24358ea3bd2543490ba108d1b995cd58b5cd6866c2dfa168e8009"
+    },
+    {
+      "path": "tests/corpus/run/use-construction/owner-subject.buk",
+      "sha256": "a1dc29ea6d61b9661cfbd70b7dfd7a2e73ba7aa6d9c6359a7511830093132992"
+    },
+    {
+      "path": "tests/corpus/run/use-construction/scalar-subject.buk",
+      "sha256": "5ba4b922d6ba0afba58657171770fe78a079c5c433594f81b699d089f5fe2434"
+    },
+    {
+      "path": "tests/corpus/run/use-construction/use-match-initializer.buk",
+      "sha256": "d2bfa91f4aa70e515387678f93e1d0f7c59d2824d33c92bf5886c19cff9de9db"
+    },
+    {
+      "path": "tests/corpus/run/use-construction/whole-match-transfer.buk",
+      "sha256": "50635c3e4fdefdf3f208aa7f079689060c27c6923a185828613b891995741d19"
+    }
+  ],
+  "sourceTestChangesAfterExecution": [],
+  "finalCompiler": {
+    "engine": "in-process",
+    "compiler": "F:\\Buk-worktrees\\borrow-use-construction-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "59468f2127e0afea9981702dfd21f84f7a5e34284f83e0b1c2b215dd8a2849cb",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll 809394e2762ef15b76adc9b1740043662b1db8dc4df17e2d895bf28b2caed532",
+      "Buk.Base.dll 8df2d9bc7649ca157201d9a7799f6b28f92923f0a79f342b2b62a24553e22dfb",
+      "Buk.Codegen.dll 50c6f603d3fff0a49aeaf5c5b6104374d929efb38fa57169664f7f27b5b68e4b",
+      "bukc.dll c6ae00d6e82a2cbd9b9eecba401ffa50af07fc30c2efde796c43e6b202d68f01",
+      "Buk.Mir.dll 23ec246fcae9c93541aa27063d8f0ef6a98de009590113f92d8c49513cb0cdbf",
+      "Buk.Project.dll 2927724be46352cef4f58ece253059e10e3e304bdc9e11c82c4c1872f03ad6a7",
+      "Buk.Semantics.dll f5037870e40d803e95c5091d6d646ca59f58b5f9eb574cc8e18bb344f41f322b",
+      "Buk.SourceSyntax.dll d7429b4fa04428667a185c41071ee1650806ecba6c273b92f93189d58d4a4bf5"
+    ],
+    "commit": "a935cbe85707ee76079a0a50e244b5eb0818e8b1",
+    "sourceChanges": false
+  },
+  "finalWholeCases": 3235,
+  "finalWholeCounts": [
+    {
+      "Name": "false-rejection",
+      "Count": 25
+    },
+    {
+      "Name": "internal-error",
+      "Count": 1
+    },
+    {
+      "Name": "known-failure",
+      "Count": 41
+    },
+    {
+      "Name": "ok",
+      "Count": 3101
+    },
+    {
+      "Name": "unsupported",
+      "Count": 60
+    },
+    {
+      "Name": "wrong-diagnostic",
+      "Count": 7
+    }
+  ],
+  "wholeVerdictDerivation": {
+    "parent": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-whole\\snapshot.json",
+    "parentSha256": "e07d3fbb628e5b36d693882153fdc2b4d68284bfde82dbc37d2800441f9a72ad",
+    "method": "Every original case record serialized as one JSON line; compiler/engine/driver identity copied separately, no field edits."
+  },
+  "strictStoreCounts": {
+    "ok": 2950,
+    "wrong-code": 0,
+    "false-rejection": 0,
+    "wrong-diagnostic": 0,
+    "internal-error": 0,
+    "twin-mismatch": 0,
+    "unsupported": 57,
+    "no-verdict": 0,
+    "tool-error": 0,
+    "known-failure": 41,
+    "stale-known-failure": 0
+  },
+  "finalTestCounters": [],
+  "rawArtifacts": [
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\base-whole\\snapshot.json",
+      "sha256": "61411573887721aaf2232a62975dfed97a0bd78459f6905ead9dd3b9899fa58c"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\base-whole\\inputs.json",
+      "sha256": "4316ff9f52b2cfd4176c105688fd9fcea33651443949018902e49a6af1b984ec"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\base-assigned\\snapshot.json",
+      "sha256": "e8386f93608afd775023702b45b7795d85be1fa55161e991aadb7a5d19ed79ec"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\base-subject-supplement\\snapshot.json",
+      "sha256": "26e796f38ab1b09cbcfef4e514881808a8b94b78db4484bf548b6b1deade3c0a"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\base-copy-supplement\\snapshot.json",
+      "sha256": "5dff594c4a3ca677bbf395b308a54cc706188f81f139f9b41ada5a73a12e143b"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\base-oracle-supplement\\snapshot.json",
+      "sha256": "2a9bd1d5644ce1ee9fd8e113634bfacec1341043abc99152a32d399d7d64d16c"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\base-artifact\\snapshot.json",
+      "sha256": "72d3e2a377a204ede6a23876d9c32386831708c4c8a7f81fa2f1f5979f996ed9"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-whole\\snapshot.json",
+      "sha256": "e07d3fbb628e5b36d693882153fdc2b4d68284bfde82dbc37d2800441f9a72ad"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-whole\\inputs.json",
+      "sha256": "e0dd2be4722d734c47acb8cc74ac35efb1ae5d64732b7bbe48029dcef175be2a"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-artifact\\snapshot.json",
+      "sha256": "3136d9cdad531427a501cb868c5c08fed548720674a9c3fbdd236df9828a7754"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-truth.log",
+      "sha256": "058fa1868ba0227dc1c68791a94e61e5d4fe91e73af9591ca41e4033f5b93075"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-locks.log",
+      "sha256": "d501828382ab5d6cbb64605cded4a0a64b89b5e4135544c471b9885415e222c2"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-scalars.log",
+      "sha256": "32517e39edddd6354c1b095e7e2886a7f8b172d5d33d8b82977bc6b10f0a72fb"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-architecture.log",
+      "sha256": "f0fa83c6ee4c93947bd85eb9201e6cc4b891eac0171a222b9d4b3f1213be4a1a"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-architecture.json",
+      "sha256": "a562a88e922485f55e70840b404211f0f7e730fd846754b2dafc957de239ee03"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-diff.log",
+      "sha256": "26d445ec1c262dd1b8d74e353d42a32264911313540d79a68ca4a6a97c1da737"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-diff-preserved-inputs.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "correctedLadderArtifacts": [
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001-scratch\\ladder-final-corrected\\summary.txt",
+      "sha256": "165b9e4366886e09786b229808d2e68318c0d96d6dd3f84430f13466b61e053a"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001-scratch\\ladder-final-corrected\\build.log",
+      "sha256": "13cd710b61082b8300869192f44c94a534d28a1b8431d93dec1d5e324033665d"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001-scratch\\ladder-final-corrected\\tests.log",
+      "sha256": "6625ff7c5fc7c1b4f1a2702843c3d14e9ddd84c5a76851a2b47efe4cba85907d"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001-scratch\\ladder-final-corrected\\store.log",
+      "sha256": "c7263611775ecde480e2ba6ef8c526d37e04aa95b4e6bb4fe443c54fd67aa111"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001-scratch\\ladder-final-corrected\\format.log",
+      "sha256": "9720a67531822b50c0b61326e52501b87e75c42af8bce872e96f06f40c3d6874"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-use-construction-001-scratch\\ladder-final-corrected\\store\\results.json",
+      "sha256": "3750b06ebeb13246dc161a4ab12e3ee1ce68b8d5bf5ff5c40f3c288b0a869a7e"
+    }
+  ],
+  "portableArtifacts": [
+    {
+      "path": "base-execution-identity.json",
+      "sha256": "08aa88c56c3c5f48b0a478bfac7f407d4dc5ac58be8094f878cfb7c44339bbb9",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\base-whole\\execution-identity.json",
+        "sourceRawSha256": "bb292d57b16c72591aeff69b90c3f31f8251c38485760b53f87c1b26e0bf1d0d",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparison-summary.json",
+      "sha256": "c2817a219363913d1bb9b863b4b29651d38ec06bd79a6f5ddd12c871dc04dd7c",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\comparison-summary.json",
+        "sourceRawSha256": "b4f03a6eb7c8e67ee577fb9b5b9ba08ba6d08a311337ac1a563a0b2fd08ba586",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "execution-identity.json",
+      "sha256": "56efd3bf39cc485559c73a0e0e84df6ef31f5d9ae467163501631deba95c8600",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-whole\\execution-identity.json",
+        "sourceRawSha256": "aea14689074cd0184268adc95b3e7c1c94d78bcb080307aadcab256943c91cde",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "final-filter.txt",
+      "sha256": "4218887583ebb56d116f5366c2b136b45716f1d42c7498c123c3d66a47a9213d",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001-scratch\\final-filter.txt",
+        "sourceRawSha256": "4218887583ebb56d116f5366c2b136b45716f1d42c7498c123c3d66a47a9213d",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "implementation-identity.json",
+      "sha256": "3133aa01389b75b5d64fd1234252c7e6b930b96d690c45bd32c2929302fe30f9",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-execution-identity.json",
+        "sourceRawSha256": "2c8757fd496e3d6d7ad5d95c04aedce414f4272d5c27715fe214a781cab995d0",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "native-and-hir-results.json",
+      "sha256": "8a9e2924dc9874df5faad1cb1458f6b629fc417bf7575848244e859e3fea4541",
+      "copy": null
+    },
+    {
+      "path": "oracle-migration.json",
+      "sha256": "04dae666f0b9e0f2aa714e178e2c62f419f295cfb7fb4d8a20779224bb60ee8d",
+      "copy": null
+    },
+    {
+      "path": "README.md",
+      "sha256": "0782e486b927db43b560208260d5f67d04091a7a74bb9c963ce856d9aca9f096",
+      "copy": null
+    },
+    {
+      "path": "review-architecture.md",
+      "sha256": "bc9a3603f3f92190b1ac623d3991e3a3f94ecdcb12c1d965f84677ac35bee68c",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001-scratch\\review-architecture.md",
+        "sourceRawSha256": "06b54385ff6fac3e54ead43d0a6dd5d002917ae2f70f442b62fef5b56e078f05",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "review-semantics-initial.md",
+      "sha256": "3f69782476043b8a2fb6bb35855b6bf602166e34d580955a5ea568a1d37185e0",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001-scratch\\review-semantics-initial.md",
+        "sourceRawSha256": "3f69782476043b8a2fb6bb35855b6bf602166e34d580955a5ea568a1d37185e0",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "review-semantics.md",
+      "sha256": "32e153a6318240d1e80066602b1d91aaa88f38e7acc98684fcd838aaf10b2178",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001-scratch\\review-semantics.md",
+        "sourceRawSha256": "1b50df4478047e3304b5229daf311956de2bdb3ba6e5d99d3c79892396d6b617",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "review-testing.md",
+      "sha256": "28f6ff02c505af3d66d6f61ebee7a1920660a8179bc941e18510ab92319d7780",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001-scratch\\review-testing.md",
+        "sourceRawSha256": "28f6ff02c505af3d66d6f61ebee7a1920660a8179bc941e18510ab92319d7780",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "whole-base-inputs.json",
+      "sha256": "65313ab58a66245ab4aeddc8ab153f69c070c13d99f77bc70d5a8e82627d9aea",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\base-whole\\inputs.json",
+        "sourceRawSha256": "4316ff9f52b2cfd4176c105688fd9fcea33651443949018902e49a6af1b984ec",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "whole-verdicts.jsonl",
+      "sha256": "b56eafedeb2408f3c7d35bdbb578c3d68f8672540b861add677c30d0cc2d36fb",
+      "copy": null
+    },
+    {
+      "path": "comparisons/compare-assigned/comparison.json",
+      "sha256": "167b719a810b80523446000ba0422535b00f62daebd3a8e123b3893e627bc859",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-assigned\\comparison.json",
+        "sourceRawSha256": "d54d65402740951d5a2abd5eb641c42a98889c82607f36183b33e99dd5ef59e1",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-assigned/dispositions.json",
+      "sha256": "b332a8e9179ba38b87c43e1edc0bc88556fc67134492ce735f368305acac093e",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-assigned\\dispositions.json",
+        "sourceRawSha256": "f319efa52f419b0a65b7db650247be239ca608aad05bd3a11eee0abf3551b903",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-assigned/inputs.json",
+      "sha256": "a69443bede7cd1b152a28ac3465b2618c7f1bf077af14abb728aee38d4034411",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-assigned\\inputs.json",
+        "sourceRawSha256": "891c034cb5f07d14c0f6d40697a4dd8d581a40cd2321aae4ea315f5cf75c4a52",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-copy/comparison.json",
+      "sha256": "b907a9780b6cf7ca6de4a6ef2ce5e02996cab5092b2ff98c7974e28ab30a4455",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-copy\\comparison.json",
+        "sourceRawSha256": "8f19a3dce2e51a671eecbd83ccaa0cfef597ef9d4a7b53b4b8b1479905f66b07",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-copy/dispositions.json",
+      "sha256": "eca99ffc84965192e10c807252a108ce6ff2e51f27cfcf2c09f9eacb65671a1f",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-copy\\dispositions.json",
+        "sourceRawSha256": "3fda3e7475066a88c311a5d928b0bcf158945a61c736429f6fce150bf8661b39",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-copy/inputs.json",
+      "sha256": "07eb50f9eb580c217ed4df82d8bbc630d04704c045df95045de6e71bf38038c1",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-copy\\inputs.json",
+        "sourceRawSha256": "ae55a93eede21c6965870475230f90e66a2dcb6da6fb307df02cfc8d60d400b5",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-oracle/comparison.json",
+      "sha256": "41e8cf55bc490d55f5e7d870ec70d959ca935130a4f15d408b1267c1e1cf6c36",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-oracle\\comparison.json",
+        "sourceRawSha256": "63632498017cbbeba1bf55ecefdd917900e9fe3bbf47deca03ed004f5922a30f",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-oracle/dispositions.json",
+      "sha256": "6de05c2c8fda82dd69667d46fe4cdf694faf075455bad0798b09935df1826c18",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-oracle\\dispositions.json",
+        "sourceRawSha256": "c979998aefda49c6d6377ec07c2ab66632e5807cfe49ecf5f08937d993290850",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-oracle/inputs.json",
+      "sha256": "b9d121d64b0843f217385b0d4ce412030885e7f675b92fadb4d78fbb3706de89",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-oracle\\inputs.json",
+        "sourceRawSha256": "8ed92f8b30c091e611e5ca62a816f0708ece28f9777d39ead269be3d81039bcc",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-store/comparison.json",
+      "sha256": "17c6409dac5b9dd00ccb9d40c87a494368fd8ec70aaefc52197a6d401288ed03",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-store\\comparison.json",
+        "sourceRawSha256": "0bd2558e82268e6b40759c38d79d65e1a7f302e6b2c36ecf4e65601cdeb9d19a",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-store/dispositions.json",
+      "sha256": "1b9c8bae054a42258ca64bb9ff5e66c89822cc5dac91adb663d9eaea27e9d63d",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-store\\dispositions.json",
+        "sourceRawSha256": "686a23bbfae618cf6b7138dcb34161392c81d1f96c91a96d6027ab317ac34ad7",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-store/inputs.json",
+      "sha256": "c7bb7ac77c71c467b2271b87595840ec2329cbbcb7b311e1d13b49e8526b7e93",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-store\\inputs.json",
+        "sourceRawSha256": "8ce5806ee77b8be72d238c4ec9391373c3b873ce891415ebede244cffe15067f",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-subjects/comparison.json",
+      "sha256": "98b65490cc08838b3c2d02fa39873f08ef941a1c1672a31f66455fd049558b1d",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-subjects\\comparison.json",
+        "sourceRawSha256": "c1c95569d36731793bd50724ef02324c066ca3cc478088aceccef1c12f847b32",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-subjects/dispositions.json",
+      "sha256": "bff295a9a3f2c4d67b11964e4437a46e7f5ecc2000d5afb23c53d04f46ae67e5",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-subjects\\dispositions.json",
+        "sourceRawSha256": "ddfc84bd0e330298ceec22549424e232f539a8a543a1e9146f90e3ade03b6e3d",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-subjects/inputs.json",
+      "sha256": "49e140824e7744060607ef6b140e342b34f6bebafac735486c4366808be7be89",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-subjects\\inputs.json",
+        "sourceRawSha256": "fb289611cf9f686e6a2b658601022be2d525bfd05feee7f1eb300a585bd404a5",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-whole/comparison.json",
+      "sha256": "229c2cd6a59544c5a27d5ff5575c1e277a76630529b09508984d95b32f6a6633",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-whole\\comparison.json",
+        "sourceRawSha256": "1eea1a96810fd88b7f1146ea982c530b257f7e87abfb0e2970fa940f34d51ebb",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-whole/dispositions.json",
+      "sha256": "afe06e53601ee5d7effa7917474d469966395894df19e8724c89611626d6d272",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\compare-whole\\dispositions.json",
+        "sourceRawSha256": "7be00b6cb580dc809833daadcf6a597557fb0b3befb689eb6c84a6457c9efa2b",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/compare-whole/inputs.json",
+      "sha256": "65313ab58a66245ab4aeddc8ab153f69c070c13d99f77bc70d5a8e82627d9aea",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\base-whole\\inputs.json",
+        "sourceRawSha256": "4316ff9f52b2cfd4176c105688fd9fcea33651443949018902e49a6af1b984ec",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/final-artifact/comparison.json",
+      "sha256": "d1810bf00fba1f6e54ee78470fd3a3a260773f94c7f395f34354f5ec7663e144",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-artifact\\comparison.json",
+        "sourceRawSha256": "e48156f26afed083b6b61fa0fb55343d13040ee386a36c11dc3731dc3ed2ee87",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/final-artifact/dispositions.json",
+      "sha256": "844007fd927ea26aa14580470080e9eac475336a1b03361d63c47c763380ada9",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-artifact\\dispositions.json",
+        "sourceRawSha256": "c30056a015504e9a25629995d5e894cc97badf89ec02901ac10edbe27c025dfb",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    },
+    {
+      "path": "comparisons/final-artifact/inputs.json",
+      "sha256": "59ab6ecb55fa814c710104e4cf0dd633d3aefe2423b6ef49eab70fdaaef3a8e1",
+      "copy": {
+        "source": "F:\\Buk-worktrees\\borrow-use-construction-001\\.buk\\reviews\\borrow-use-construction-001\\final-artifact\\inputs.json",
+        "sourceRawSha256": "79e2cbe5c71de5e8d429bb8ba4075e68dd9be12c7aa9ac7e9ebec947c69b1db9",
+        "representation": "UTF-8 LF copy; JSON values and source report text unchanged. Original hash fields still refer to original raw evidence."
+      }
+    }
+  ],
+  "historicalWholeRefusal": "35 problem lines: unchanged 33 historical classes and two lines for one G6a input/oracle migration; original scope and baseline not relabeled.",
+  "whitespace": "Raw diff-check refused only 22 new EOF blank lines; byte-preserved originals/derivatives retained. Disabling only blank-at-eof passed; both logs preserved.",
+  "publication": "Completed reviewed slice-pr workflow; no S3 receipt, full suite, generated triples or whole-core qualification claimed."
+}
