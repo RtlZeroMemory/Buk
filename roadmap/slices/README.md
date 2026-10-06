@@ -5,6 +5,11 @@ coherent, independently landable change. The [roadmap](../roadmap.md) owns lane
 order; each spec owns its slice's scope and acceptance. Decisions referenced as
 D*/P*/W*/SB* and the other decision IDs are in the [decision log](../../development/decision-log.md).
 
+Queued borrow precision remainder:
+[CALLABLE-RESULT-BACKING-001](CALLABLE-RESULT-BACKING-001.md) owns original RR45
+and the two generated nested callable-result cases. Its exclusion is not
+implementation; the later roadmap reconciliation sets its placement.
+
 ## Lanes
 
 A lane is a sequence of slices with one writer at a time and mostly disjoint

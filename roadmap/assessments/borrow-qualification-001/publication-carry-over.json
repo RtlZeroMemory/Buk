@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "buk.qualification-publication-carry-over.v1",
+  "executedCompiler": "319927f86a726c33defe4ffa6aec8d097c457792bef3691b3278871f57676934",
+  "productionDeltaAfterFullSuite": [],
+  "commentOnlyInputs": [
+    {
+      "path": "roadmap/assessments/borrow-qualification-001/reconciled/i18-llvm-ownedarray-stringview-nostd.buk",
+      "executedSource": "F:\\Buk-worktrees\\borrow-qualification-001\\.buk\\reviews\\borrow-qualification-001\\executed-reconciled-i18.buk",
+      "executedGitBlob": "8de1eca44b57a8c1639d0dafa12d9cbf186f5f6d:roadmap/assessments/borrow-qualification-001/reconciled/i18-llvm-ownedarray-stringview-nostd.buk",
+      "executedRawSha256": "87c5fbc87a08a5b255413ca37859c0503ff878c304e2fc04ac3acf6a90c42e0d",
+      "publicationRawSha256": "3cc95d2a1db005b91b810ff98d6e4b5740a132c9cde8a63455c044eb83651c55",
+      "proof": "Exact bytes after the first free-text comment line are equal; expected oracle, body and EOF unchanged. Snapshot retains executed identity; publication makes no new execution claim."
+    }
+  ],
+  "publicationDelta": "Final evidence/review/status/documentation and one corrected historical fixture comment. Tooling correction has distinct frozen execution identity and focused checks; no new runtime compiler/source semantics."
+}

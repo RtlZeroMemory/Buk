@@ -241,9 +241,10 @@ seven from the command line), and writes each outcome in this runner's worker
 format; `borrow-matrix.ps1 classify -Output <directory>` then classifies them,
 writes `results.json` and `report.md` (with the compiler identity: a digest of
 every compiler assembly) and exits 1 on an **internal error, wrong code, a
-tool error or a stale known-failure mark** (a case without a readable outcome
-is a tool error). A false rejection, a wrong diagnostic, a twin mismatch or a
-known failure is reported, not gated: the open holes produce them on purpose. The test prints the plan and the counts
+tool error, stale known-failure mark, false rejection, wrong diagnostic,
+twin mismatch or missing verdict** (a case without a readable outcome is a
+tool error). Known failures and explicitly unsupported cases stay visible in
+the declared scope. The test prints the plan and the counts
 into its output, which the S3 test evidence (TRX) keeps.
 
 The base commit is `BUK_BORROW_MATRIX_BASE` when set (`validate` and the train
@@ -338,8 +339,9 @@ the loan and the carrier is used afterwards, SEM125 for a call's own argument
 conflict, exit 42 otherwise, and `either` only for a Count-only method whose
 precision decides. The eight metamorphic rewrites (let-bind, reorder, block,
 closure, generic, helper, library, parenthesize) each state the precondition
-that keeps them an equivalence; the `library` twin of every helper case is the
-source-free comparison.
+that keeps them an equivalence. A `library` twin crosses the package boundary
+in the selected LibraryMode: the default `source-path` retains dependency
+source; `published-artifact` removes it and authenticates the consumer import.
 
 RR45's `C=gcall,K=idfn` construction `IdS(Call(lambda))`, including its twins,
 is excluded by canonical generator admission until

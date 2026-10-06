@@ -47,3 +47,9 @@ and owner records remain in historical/debt tables. CALLABLE-THUNK-LINK-001
 owns the sole scheduled linkage exception LNK006. The orchestrator owns the
 remaining live roadmap/status cleanup, inference anchors, linkage, review tiers
 and subsequent MEMORY-SAFETY-003/features; none is started here.
+
+The original RR45 and both generated `C=gcall,K=idfn` disagreements have one
+queued durable owner:
+[CALLABLE-RESULT-BACKING-001](../../slices/CALLABLE-RESULT-BACKING-001.md).
+Its model exclusion does not implement the intended42/SEM202 behavior. The
+live roadmap links this precision remainder without changing immediate order.
