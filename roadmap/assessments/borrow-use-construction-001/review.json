@@ -89,7 +89,7 @@
     {
       "reviewer": "GPT-6.1 Sol XHIGH /root/use_architecture_review",
       "report": "roadmap/assessments/borrow-use-construction-001/review-architecture.md",
-      "reportSha256": "bc9a3603f3f92190b1ac623d3991e3a3f94ecdcb12c1d965f84677ac35bee68c",
+      "reportSha256": "3031f9e730f92708c8406d8ef02381a60ec337b07c819276f1ff9e6a1e0e2151",
       "originalReportSha256": "06b54385ff6fac3e54ead43d0a6dd5d002917ae2f70f442b62fef5b56e078f05",
       "verdict": "clear",
       "lenses": [
@@ -116,7 +116,8 @@
           "applied": true
         }
       ],
-      "blockingFindings": []
+      "blockingFindings": [],
+      "priorPortableReportSha256": "bc9a3603f3f92190b1ac623d3991e3a3f94ecdcb12c1d965f84677ac35bee68c"
     },
     {
       "reviewer": "GPT-6.1 Sol XHIGH /root/use_outcomes_review",
@@ -151,5 +152,11 @@
       "blockingFindings": []
     }
   ],
-  "publication": "Attests executed/reviewed implementation a935cbe85707ee76079a0a50e244b5eb0818e8b1, not later documentary HEAD. Source/test/tool/standard inputs unchanged. Documentary tree captured before adding this attestation to avoid self-reference. Owner-authorized completed slice-pr; no S3 receipt or whole-core qualification claimed."
+  "publication": "Attests executed/reviewed implementation a935cbe85707ee76079a0a50e244b5eb0818e8b1, not later publication HEAD. Compiler and F# test bytes stay identical.22 fixture and one portable-report EOF trims carry explicitly through whitespace-carry-over.json; normalized fixtures were not executed. Original reviewed documentary identity is preserved. Owner-authorized completed slice-pr; no S3 receipt or whole-core qualification claimed.",
+  "publicationWhitespaceCarryOver": {
+    "record": "roadmap/assessments/borrow-use-construction-001/whitespace-carry-over.json",
+    "sha256": "ea0cbacf8713704aa46313f339e1aae115fe1babce2e004d4f6940e74a071294",
+    "fromPublicationHead": "923a87c2ecdfa43ce8c9b9ad6d9a7fe8a848dac9",
+    "reviewRoundUnchanged": true
+  }
 }

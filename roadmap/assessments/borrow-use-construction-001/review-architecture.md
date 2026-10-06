@@ -53,4 +53,3 @@ Read final-truth.log, final-locks.log, final-scalars.log and final-architecture.
 No whole-qualification success, S3 receipt, full suite, generated-target, Linux-native or arbitrary-input coverage is claimed. The settled result is the finite in-scope repair and its bounded executed evidence.
 
 Optional non-blocker: the FfiTests opening comment describes observations after Main returns; the added Panic oracle observes during final reclaim. Its adjacent Panic comment accurately describes that boundary. This wording issue does not affect implementation or the executed assertions and does not justify a runtime rerun.
-

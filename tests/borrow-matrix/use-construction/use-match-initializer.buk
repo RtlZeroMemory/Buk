@@ -19,4 +19,3 @@ export func Main(in storage: Allocator): i32
 }
 func Run(s: Shared[i32]): i32 { use r = Make(s, true); return r.N; }
 func Make(s: Shared[i32], flag: bool): Handle { use r = match flag { true => MakeH(42, s), false => MakeH(7, s), }; return take r; }
-
