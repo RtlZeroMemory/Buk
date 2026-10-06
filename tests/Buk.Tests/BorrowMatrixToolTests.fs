@@ -648,7 +648,7 @@ module internal BorrowMatrixEngine =
     let writeEngine (runDirectory: string) =
         let engine = JsonObject()
         engine["engine"] <- JsonValue.Create "in-process"
-        engine["compiler"] <- JsonValue.Create AppContext.BaseDirectory
+        engine["compiler"] <- JsonValue.Create(Path.TrimEndingDirectorySeparator AppContext.BaseDirectory)
         File.WriteAllText(Path.Combine(runDirectory, "engine.json"), engine.ToJsonString())
 
 // BorrowMatrixEngineParity drives both engines with one fake command-line compiler, so a test can
@@ -772,6 +772,19 @@ module internal BorrowMatrixEngineParity =
 
 [<Trait("Category", "BorrowMatrix")>]
 type BorrowMatrixToolTests() =
+    [<Fact>]
+    member _.``engine directory names the loaded compiler assemblies``() =
+        Helpers.withArtifactRoot "borrow-matrix-engine-directory" (fun artifacts ->
+            BorrowMatrixEngine.writeEngine artifacts
+
+            let engine =
+                JsonNode.Parse(File.ReadAllText(Path.Combine(artifacts, "engine.json")))
+
+            let loadedDirectory =
+                Path.GetDirectoryName(typeof<CompilerSession>.Assembly.Location)
+
+            Assert.Equal(loadedDirectory, engine["compiler"].GetValue<string>()))
+
     let generate (selection: string) (directory: string) (seed: int) =
         let exitCode, output =
             BorrowMatrixTools.pwsh

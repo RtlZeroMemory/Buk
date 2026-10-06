@@ -350,7 +350,9 @@ type StructuralFingerprintTests() =
         Assert.Equal(5, actual |> Set.ofList |> Set.count)
 
         let expected =
-            [ "69eb334a268309fcee6a5a5393c219013d1945c07475372c262cc8febc261a04"
+            // PR56 added InstantiationOrigin to the generic application record.
+            // Its None participates in the complete root; later phases erase it.
+            [ "9fdd69c9e5961d1f98ced787a072db497da82e2e2eee442df663dde8d55c8b6b"
               "987604175d9a4662447c20cc8c0ea510d31cc8e2812d2b9cef3a2145faa240c9"
               "ba018d371da18edf5d9e8ceb4dfe556c6934603fba91cd3869434f7ed88bdc33"
               "1636410f15b66a853935d378f82cbe8bc3369a7d84c46c2a9c132fff354da4b9"

@@ -21,8 +21,8 @@ No known supported-case wrong code or internal error may receive clearance.
 
 Resolve no-Std i18 CMP001 through the authenticated layout owner. Reuse the
 completed PR48–59 evidence, including ce01/i01 source admission, PR57's five
-structural rows, PR58's use construction and PR59's aggregate edges. These
-structural rows. New failure relations, generic Send, BA11/BA13, affine and
+structural rows, PR58's use construction and PR59's aggregate edges. New failure
+relations, generic Send, BA11/BA13, affine and
 borrowed-pattern precision, nested storage, opaque iterators, stable escaping
 closures, Channel and broader generic features remain explicit limitations.
 CALLABLE-THUNK-LINK-001/LNK006 is the named scheduled exception.
