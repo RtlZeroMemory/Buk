@@ -272,10 +272,9 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/validStorageDischarge/discharge", 1, fallsBack
               "verifyFunction/validStorageDischarge", 1, delegates
               "verifyFunction/containsAwait", 1, delegates
-              "verifyFunction/values", 2, all [ selects; absent ]
               "verifyFunction/suspendPoints", 1, selects
               "verifyFunction/provenanceTypes", 1, selects
-              "verifyFunction/containsLoad", 1, leaves
+              "verifyFunction/containsLoad", 1, delegates
               "verifyFunction/validOwnedLocal/stores", 1, selects
               "verifyFunction/validProvenanceInstruction", 6, all [ rejects; byOther; accepts ]
               "verifyFunction/validCleanupValue", 1, rejects
@@ -283,7 +282,7 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/panicContinuation", 1, delegates
               "verifyFunction/invokeValues", 1, absent
               "verifyFunction/resolvedByCopyOnlyCase", 1, absent
-              "verifyFunction/hasUnauthenticatedPanicCall", 1, leaves
+              "verifyFunction/hasUnauthenticatedPanicCall", 1, delegates
               "verifyFunction/hasUncheckedOperation", 1, leaves
               "verifyFunction/verifyFormWithMode/invalidDispatch", 1, accepts
               "verifyFunction/verifyInvokeArguments", 2, all [ absent; rejects ]
@@ -496,11 +495,9 @@ module internal FactProducerGateAllowlist =
               "instantiateWithWork/instantiated/concreteValue", 1, accepts
               "instantiateWithWork/instantiated/concreteInstruction", 1, accepts
               "instantiateWithWork/instantiated/concreteTerminator", 1, accepts
-              "instantiateWithWork/instantiated/valueUsesNativeThread", 1, leaves
-              "instantiateWithWork/instantiated/instructionUsesNativeThread", 1, absent
-              "instantiateWithWork/instantiated/terminatorUsesNativeThread", 1, absent
-              "primitiveWithWork/retirements/visit", 1, accepts
-              "primitiveWithWork/containsAwait", 1, leaves
+              "instantiateWithWork/instantiated/valueUsesNativeThread", 1, delegates
+              "primitiveWithWork/retirements/visit", 1, delegates
+              "primitiveWithWork/containsAwait", 1, delegates
               "primitiveWithWork/transferredPlace", 1, absent
               "primitiveWithWork/invokeOperands", 1, absent
               "primitiveWithWork/takenPlaces", 1, absent
@@ -599,10 +596,9 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/factFor/remaining", 1, absent
               "verifyFunction/factFor/extentValue", 1, fallsBack
               "verifyFunction/factFor", 1, absent
-              "verifyFunction/validateReconstruction/validate", 3, all [ rejects; leaves ]
+              "verifyFunction/validateReconstruction/validate", 3, all [ rejects; delegates ]
               "verifyFunction/collect", 1, absent
-              "verifyFunction", 1, absent
-              "verifyFunction/terminatorValues", 1, absent ]
+              "verifyFunction", 1, absent ]
         @ inFile
             (mir "MirAuthority")
             [ "captureEventEffectAuthority/concurrencySignatures", 1, leaves

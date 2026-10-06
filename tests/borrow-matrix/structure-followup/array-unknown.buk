@@ -1,0 +1,5 @@
+// expect-verdict: reject SEM125
+module Main;
+func Set(change left: i32, change right: i32) { left = right; }
+func At(change values: [i32; 2], left: usize, right: usize) { Set(change values[left], change values[right]); }
+export func Main(): i32 { return 42; }

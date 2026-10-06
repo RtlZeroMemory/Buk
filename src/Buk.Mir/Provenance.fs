@@ -374,26 +374,9 @@ module internal Provenance =
                              | MirMutableSpanFromRaw _ -> true
                              | _ -> false)
                         |> Option.orElseWith (fun () -> validateMany [ pointer; count ])
-                    | MirCall(_, values)
-                    | MirInterfaceCall(_, _, _, values, _)
-                    | MirSumCase(_, _, values)
-                    | MirAtomicOperation(_, _, values)
-                    | MirIntegerNamed(_, values)
-                    | MirFixedArrayValue values -> validateMany values
-                    | MirClosedThunk(_, captures, _, _, _)
-                    | MirProduct(_, captures) -> captures |> List.map snd |> validateMany
-                    | MirTransfer(_, _, nested)
-                    | MirPass(_, _, _, _, nested)
-                    | MirOpaquePack(_, nested)
-                    | MirErasedPack(_, _, nested)
-                    | MirUnary(_, nested)
-                    | MirAwait nested
-                    | MirField(nested, _)
-                    | MirCaseTest(nested, _)
-                    | MirCasePayload(nested, _, _, _) -> validate nested
-                    | MirBinary(left, _, right) -> validateMany [ left; right ]
-                    | MirFixedArrayRepeat(nested, _) -> validate nested
-                    | _ -> None
+                    // Reconstruction operators above own their proof/stopping rule.
+                    // Every other evaluated form uses the canonical operand domain.
+                    | _ -> MirValue.children candidate |> List.tryPick validate
 
                 validate value |> Option.map (fun gap -> blockId, index, gap)
 
@@ -523,32 +506,7 @@ module internal Provenance =
                     | _ -> ()
 
             if error.IsNone then
-                let terminatorValues =
-                    match block.Terminator with
-                    | Some(MirReturn value)
-                    | Some(MirFail value)
-                    | Some(MirTryResult(value, _, _, _, _))
-                    | Some(MirBranch(value, _, _)) -> [ value ]
-                    | Some(MirInvoke(_, values, _, _))
-                    | Some(MirInvokeNoPanic(_, values, _))
-                    | Some(MirInvokePanic(_, values, _, _))
-                    | Some(MirInvokeFailurePanic(_, values, _, _, _))
-                    | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
-                    | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
-                    | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
-                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                    | Some(MirBoxCreate(_, _, values, _, _, _))
-                    | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> values
-                    | Some(MirCallableInvoke(callable, values, _, _, _)) -> callable :: values
-                    | Some(MirListReserve(left, right, _, _))
-                    | Some(MirSystemListReserve(left, right, _, _))
-                    | Some(MirSmallListAdd(left, right, _, _))
-                    | Some(MirCheckedBinary(left, _, right, _, _, _)) -> [ left; right ]
-                    | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
-                        [ left; right ] @ (bounds |> Option.toList) @ (distinct |> Option.toList)
-                    | Some(MirCheckedRefCount(_, value, _, _, _)) -> [ value ]
-                    | Some(MirSmallListSet(first, second, third, _, _)) -> [ first; second; third ]
-                    | _ -> []
+                let terminatorValues = MirTerminator.blockValues block.Terminator
 
                 error <-
                     terminatorValues

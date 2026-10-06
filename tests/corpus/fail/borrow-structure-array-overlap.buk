@@ -1,0 +1,5 @@
+// corpus: fail
+// expect-error: SEM125
+module Main;
+func Set(change left: i32, change right: i32) { left = right; }
+export func Main(): i32 { var values = [0, 42]; Set(change values[0], change values[0]); return values[0]; }

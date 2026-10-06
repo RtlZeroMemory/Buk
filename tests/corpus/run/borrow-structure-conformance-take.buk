@@ -1,0 +1,8 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+interface Getter { type Item; func Get(take self): Self.Item; }
+struct Holder[T] { Value: T; }
+conform[T] Holder[T] to Getter { type Item = T; func Get(take self): T { return self.Value; } }
+@move_only struct Token { Value: i32; }
+export func Main(): i32 { let holder = Holder { Value: Token { Value: 42 } }; let value = holder.Get(); return value.Value; }

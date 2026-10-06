@@ -795,47 +795,8 @@ module internal MirFlowVerification =
         let values =
             function'.Blocks
             |> List.collect (fun block ->
-                [ yield!
-                      block.Instructions
-                      |> List.choose (function
-                          | MirSnapshotLocal(_, value)
-                          | MirStoreLocal(_, value)
-                          | MirStoreField(_, _, value)
-                          | MirEvaluate value -> Some value
-                          | _ -> None)
-
-                  match block.Terminator with
-                  | Some(MirReturn value)
-                  | Some(MirFail value)
-                  | Some(MirTryResult(value, _, _, _, _))
-                  | Some(MirBranch(value, _, _)) -> yield value
-                  | Some(MirInvoke(_, arguments, _, _))
-                  | Some(MirInvokeNoPanic(_, arguments, _))
-                  | Some(MirInvokePanic(_, arguments, _, _))
-                  | Some(MirInvokeFailurePanic(_, arguments, _, _, _))
-                  | Some(MirInterfaceInvoke(_, _, _, arguments, _, _, _))
-                  | Some(MirInterfaceInvokeNoPanic(_, _, _, arguments, _, _))
-                  | Some(MirInterfaceInvokePanic(_, _, _, arguments, _, _, _))
-                  | Some(MirInterfaceInvokeFailurePanic(_, _, _, arguments, _, _, _, _))
-                  | Some(MirBoxCreate(_, _, arguments, _, _, _))
-                  | Some(MirSystemBoxAllocate(_, _, arguments, _, _, _)) -> yield! arguments
-                  | Some(MirListReserve(left, right, _, _))
-                  | Some(MirSystemListReserve(left, right, _, _))
-                  | Some(MirSmallListAdd(left, right, _, _))
-                  | Some(MirCheckedBinary(left, _, right, _, _, _)) ->
-                      yield left
-                      yield right
-                  | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, bounds, distinct)) ->
-                      yield left
-                      yield right
-                      yield! bounds |> Option.toList
-                      yield! distinct |> Option.toList
-                  | Some(MirCheckedRefCount(_, operand, _, _, _)) -> yield operand
-                  | Some(MirSmallListSet(first, second, third, _, _)) ->
-                      yield first
-                      yield second
-                      yield third
-                  | _ -> () ])
+                (block.Instructions |> List.collect MirInstruction.values)
+                @ MirTerminator.blockValues block.Terminator)
 
         let hasAwait = values |> List.exists containsAwait
 
@@ -888,23 +849,12 @@ module internal MirFlowVerification =
             |> Map.ofList
 
         let rec containsLoad (value: MirValue) =
-            let any values = values |> List.exists containsLoad
-
             match value.Kind with
-            | MirLoadLocal local -> Map.tryFind local provenanceTypes |> Option.exists (isMustDrop)
-            | MirCall(_, values)
-            | MirInterfaceCall(_, _, _, values, _)
-            | MirSumCase(_, _, values) -> any values
-            | MirPass(_, _, _, _, value)
-            | MirUnary(_, value)
-            | MirField(value, _)
-            | MirCaseTest(value, _)
-            | MirCasePayload(value, _, _, _) -> containsLoad value
-            | MirBinary(left, _, right) -> containsLoad left || containsLoad right
-            | MirProduct(_, fields) -> fields |> List.exists (snd >> containsLoad)
-            | MirFixedArrayValue values -> values |> List.exists containsLoad
-            | MirFixedArrayRepeat(value, _) -> containsLoad value
-            | _ -> false
+            | MirLoadLocal local -> Map.tryFind local provenanceTypes |> Option.exists isMustDrop
+            // A transfer establishes new ownership; cleanup/availability verification
+            // authenticates it. Its old owner's load is not borrowed provenance.
+            | MirTransfer _ -> false
+            | _ -> MirValue.children value |> List.exists containsLoad
 
         let validOwnedLocal local typeId =
             let stores =
@@ -1405,22 +1355,7 @@ module internal MirFlowVerification =
                             | _ -> false
 
                         panics || nested arguments
-                    | MirCall(_, arguments)
-                    | MirSumCase(_, _, arguments) -> nested arguments
-                    | MirTransfer(_, _, operand)
-                    | MirOpaquePack(_, operand)
-                    | MirErasedPack(_, _, operand)
-                    | MirAwait operand
-                    | MirPass(_, _, _, _, operand)
-                    | MirUnary(_, operand)
-                    | MirField(operand, _)
-                    | MirCaseTest(operand, _)
-                    | MirCasePayload(operand, _, _, _) -> hasUnauthenticatedPanicCall operand
-                    | MirBinary(left, _, right) -> hasUnauthenticatedPanicCall left || hasUnauthenticatedPanicCall right
-                    | MirProduct(_, fields) -> fields |> List.exists (snd >> hasUnauthenticatedPanicCall)
-                    | MirFixedArrayValue values -> values |> List.exists hasUnauthenticatedPanicCall
-                    | MirFixedArrayRepeat(value, _) -> hasUnauthenticatedPanicCall value
-                    | _ -> false
+                    | _ -> MirValue.children value |> List.exists hasUnauthenticatedPanicCall
 
                 let rec hasUncheckedOperation (value: MirValue) =
                     (match value.Kind with

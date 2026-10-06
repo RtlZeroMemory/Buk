@@ -1,0 +1,11 @@
+// expect-verdict: accept 42
+module Main;
+@move_only union Choice { Some, None }
+func Read(choice: Choice): i32 { return 42; }
+func Consume(take choice: Choice): i32
+{
+    var observer: scoped func(): i32 = || Read(choice);
+    let count = observer();
+    return match choice { .Some => count, .None => 0, };
+}
+export func Main(): i32 { return Consume(Choice.Some); }
