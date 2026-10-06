@@ -91,9 +91,18 @@ let selected = Pick(data.AsSpan(), 40);              // i64
 let reversed = Pick(seed: 40, values: data.AsSpan()); // i64
 let fixed = PickFixed(data, 40);                    // i64
 let nominal = Wrap(fallback: 0, value: Find());      // u64
+let indexed = Same(data[0], 40);                    // i64
+let big: i64 = 1;
+let literal = PickFixed([2, big, 3], 40);            // i64
 ```
 
-The same structural matcher descends nested nominal applications. The anchor
+The same structural matcher descends nested nominal applications: matching
+`Boxed[Option[T]]` with `Boxed[Option[u64]]`, or `Boxed[[T; 3]]` with
+`Boxed[[i64; 3]]`, fixes T before a sibling literal defaults. Known fixed-array
+element reads and a typed element inside an array literal supply the same
+independent evidence. Reading these shapes does not evaluate indexes or elements.
+Selected member chains share their receiver evidence within discovery.
+The anchor
 also makes `Fold(data.AsSpan(), 0, |acc, item| acc + item)` ready with i64
 callback inputs, including when the named callback precedes the span argument.
 With `bytes: [u8; 4]`, `Pick(bytes.AsSpan(), 300)` reports SEM006 at `300`.

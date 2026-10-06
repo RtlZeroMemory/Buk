@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM006 @ 11:30
+module Main;
+
+struct Boxed[T] { Value: T; }
+func Find(): Boxed[[u8; 3]] { return Boxed[[u8; 3]] { Value: [1, 2, 3] }; }
+func Nested[T](value: Boxed[[T; 3]], seed: T): T requires T: Copy { return seed; }
+
+export func Main(): i32
+{
+    let value = Nested(seed: 300, value: Find());
+    return 42;
+}

@@ -1126,6 +1126,26 @@ module internal BodyBinding =
                   ResolveAnnotation = Some >> bodyResolveType scope >> Result.toOption
                   SelectMember = fun owner name -> resolveOwned true owner name |> Result.toOption |> Option.flatten
                   UnaryResult = discoverUnaryResult
+                  IndexResult =
+                    fun owner item ->
+                        RangeBinding.classifyBracketItem bodyTree item
+                        |> Result.toOption
+                        |> Option.bind (function
+                            | Choice1Of2 _ ->
+                                let payload =
+                                    match tryDefinition owner |> Option.map _.Kind with
+                                    | Some(ViewType payload)
+                                    | Some(MutViewType payload) -> payload
+                                    | _ -> owner
+
+                                bodyTryFixedArray payload
+                                |> Option.map (fun array ->
+                                    if isCopy array.ElementTypeId then
+                                        array.ElementTypeId
+                                    else
+                                        bodyRequestBuiltinApplication BuiltinView array.ElementTypeId)
+                            | Choice2Of2 _ -> None)
+                  FixedArrayShape = bodyTryFixedArray
                   SelectCall =
                     fun locals syntax ->
                         match syntax with
@@ -1190,6 +1210,7 @@ module internal BodyBinding =
                                 expected)
                   Contains = bodyContainsInferenceType
                   Tuple = bodyRequestTupleType
+                  FixedArray = bodyRequestFixedArray
                   Callable = bodyRequestCallableType
                   Record = moduleState.ExpressionInferenceFacts.Add
                   Nominal =

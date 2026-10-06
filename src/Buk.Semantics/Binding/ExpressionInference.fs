@@ -371,6 +371,8 @@ module internal ExpressionInference =
           SelectCall: Map<string, TypeId> -> ExpressionSyntax -> (FunctionHeader * TypeId option list) option
           SelectMember: TypeId -> Token -> FunctionHeader option
           UnaryResult: ExpressionSyntax -> TypeId -> Token -> TypeId option
+          IndexResult: TypeId -> BracketItemSyntax -> TypeId option
+          FixedArrayShape: TypeId -> SemanticFixedArray option
           Substitute: (TypeId * TypeId) list -> TypeId -> TypeId
           Infer:
               FunctionHeader
@@ -381,6 +383,7 @@ module internal ExpressionInference =
                   -> Result<TypeId option list, Diagnostic * TypeId option list>
           Contains: Set<TypeId> -> TypeId -> bool
           Tuple: TypeId list -> TypeId
+          FixedArray: TypeId -> ConstantExtent -> TypeId
           Callable: CallableContract -> TypeId
           Record: ExpressionInferenceFact -> unit
           Nominal: ExpressionSyntax -> (TypeHeader * SemanticTypeDefinition * TypeId option list) option
@@ -629,6 +632,30 @@ module internal ExpressionInference =
                     nominal allowIntegerDefault locals header explicit expected fields range
                 | None -> queries.ResolveType owner
             | WithUpdateExpression(_, owner, _, _) -> expression allowIntegerDefault locals expected owner
+            | FixedArrayExpression(values, _) ->
+                // Elements form one join: use fixed evidence before the same
+                // default batch, then intern only the common admitted shape.
+                let elementContext =
+                    expected |> Option.bind queries.FixedArrayShape |> Option.map _.ElementTypeId
+
+                let discover allow context =
+                    values |> List.map (expression allow locals context)
+
+                let initial = discover false elementContext
+
+                let completed =
+                    match initial |> List.choose id |> List.distinct with
+                    | [ anchor ] -> discover false (Some anchor)
+                    | [] when allowIntegerDefault -> discover true elementContext
+                    | _ -> initial
+
+                match completed |> List.choose id |> List.distinct with
+                | [ element ] when completed |> List.forall Option.isSome ->
+                    Some(queries.FixedArray element (KnownExtent(uint64 values.Length)))
+                | _ -> None
+            | BracketExpression(owner, [ item ], _) ->
+                expression allowIntegerDefault locals None owner
+                |> Option.bind (fun ownerType -> queries.IndexResult ownerType item)
             | TupleExpression _ ->
                 structuralEvidence
                     allowIntegerDefault
@@ -660,32 +687,41 @@ module internal ExpressionInference =
             | CaseExpression _ -> expected
             | CallExpression(CaseExpression _, _, _) -> expected
             | CallExpression(callee, values, range) ->
-                let unaryResult =
-                    match callee, values with
-                    | MemberExpression(owner, Some name, _), [] ->
-                        expression allowIntegerDefault locals None owner
-                        |> Option.bind (fun ownerType -> queries.UnaryResult owner ownerType name)
-                    | _ -> None
-
-                let selected =
+                // Share the receiver's immutable evidence across contract selection
+                // and the call's slot zero. A receiver chain is discovered once per
+                // pass; selecting a member must not recursively expand it again.
+                let memberReceiver =
                     match callee with
                     | MemberExpression(owner, Some name, _) ->
                         expression allowIntegerDefault locals None owner
-                        |> Option.bind (fun ownerType -> queries.SelectMember ownerType name)
-                        |> Option.map (fun target ->
-                            target, List.replicate target.GenericParameters.Length None, owner :: values)
+                        |> Option.map (fun ownerType -> owner, name, ownerType)
                     | _ -> None
 
-                match
-                    unaryResult,
-                    selected
-                    |> Option.orElseWith (fun () ->
-                        queries.SelectCall locals callee
-                        |> Option.map (fun (target, explicit) -> target, explicit, values))
-                with
+                let unaryResult =
+                    match memberReceiver, values with
+                    | Some(owner, name, ownerType), [] -> queries.UnaryResult owner ownerType name
+                    | _ -> None
+
+                let selected =
+                    if unaryResult.IsSome then
+                        None
+                    else
+                        memberReceiver
+                        |> Option.bind (fun (owner, name, ownerType) ->
+                            queries.SelectMember ownerType name
+                            |> Option.map (fun target ->
+                                target,
+                                List.replicate target.GenericParameters.Length None,
+                                Some ownerType,
+                                owner :: values))
+                        |> Option.orElseWith (fun () ->
+                            queries.SelectCall locals callee
+                            |> Option.map (fun (target, explicit) -> target, explicit, None, values))
+
+                match unaryResult, selected with
                 | Some result, _ -> Some result
-                | None, Some(selected, explicit, values) ->
-                    call allowIntegerDefault locals None selected explicit expected values range
+                | None, Some(selected, explicit, receiver, values) ->
+                    call allowIntegerDefault locals receiver selected explicit expected values range
                     |> Option.bind (fun (_, result) ->
                         let genericIds = selected.GenericParameters |> List.map _.TypeId |> Set.ofList
 

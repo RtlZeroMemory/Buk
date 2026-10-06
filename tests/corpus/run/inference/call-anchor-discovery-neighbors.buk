@@ -1,0 +1,35 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+struct Cell
+{
+    Value: i64;
+    func Next(self): Cell { return Cell { Value: self.Value }; }
+    func Score(self): i64 { return self.Value; }
+    func Step(self, proceed: bool): Cell { return Cell { Value: self.Value }; }
+    func Read(self, proceed: bool): i64 { return self.Value; }
+}
+func Same[T](left: T, right: T): T requires T: Copy { return right; }
+func Pick[T](values: [T; 3], seed: T): T requires T: Copy { return seed; }
+func Index(change count: i32): usize { count = count + 1; return 0; }
+func Element(change count: i32): i64 { count = count + 1; return 1; }
+
+export func Main(): i32
+{
+    let data: [i64; 3] = [1, 2, 3];
+    let big: i64 = 1;
+    let indexed = Same(data[0], 40);
+    let reversed = Same(right: 40, left: data[0]);
+    let literal = Pick([big, 2, 3], 40);
+    let literalReversed = Pick(seed: 40, values: [2, big, 3]);
+    let cell = Cell { Value: 42 };
+    let chain = Same(cell.Next().Next().Next().Next().Next().Next().Next().Next().Next().Next().Next().Next().Score(), 42);
+    let control = Same(cell.Step(true).Step(true).Step(true).Step(true).Step(true).Step(true).Step(true).Step(true).Step(true).Step(true).Step(true).Step(true).Read(true), 42);
+    var count: i32 = 0;
+    let effectIndex = Same(data[Index(change count)], 40);
+    let effectElement = Pick([Element(change count), 2, 3], 40);
+    if indexed + reversed + literal + literalReversed + effectIndex + effectElement == 240 and chain == 42 and control == 42 and count == 2
+    { return 42; }
+    return 1;
+}

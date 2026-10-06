@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM019 @ 11:17
+module Main;
+
+func Same[T](left: T, right: T): T requires T: Copy { return right; }
+
+export func Main(): i32
+{
+    let data: [i64; 3] = [1, 2, 3];
+    let seed: i32 = 40;
+    let value = Same(data[0], seed);
+    return 42;
+}

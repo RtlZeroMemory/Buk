@@ -3,17 +3,16 @@
 module Main;
 
 union Option[T] { None, Some(T) }
-struct Nest[T] { Value: Option[T]; }
-struct ArrayHolder[T] { Values: [T; 3]; }
+struct Boxed[T] { Value: T; }
 func Find(): Option[u64] { return .Some(42); }
-func FindNested(): Nest[u64] { return Nest[u64] { Value: Find() }; }
-func FindArray(): ArrayHolder[i64] { return ArrayHolder[i64] { Values: [1, 2, 3] }; }
-func ArrayNested[T](value: ArrayHolder[T], fallback: T): T requires T: Copy { return fallback; }
+func FindNested(): Boxed[Option[u64]] { return Boxed[Option[u64]] { Value: Find() }; }
+func FindArray(): Boxed[[i64; 3]] { return Boxed[[i64; 3]] { Value: [1, 2, 3] }; }
+func ArrayNested[T](value: Boxed[[T; 3]], fallback: T): T requires T: Copy { return fallback; }
 func Wrap[T](value: Option[T], fallback: T): T requires T: Copy
 {
     return match value { .Some(item) => item, .None => fallback, };
 }
-func Nested[T](value: Nest[T], fallback: T): T requires T: Copy
+func Nested[T](value: Boxed[Option[T]], fallback: T): T requires T: Copy
 {
     return Wrap(value.Value, fallback);
 }
@@ -32,8 +31,9 @@ export func Main(): i32
     let arrayNested = ArrayNested(fallback: 40, value: FindArray());
     let bytes: [u8; 3] = [1, 2, 3];
     let byte = FixedFirst(255, bytes);
-    let defaulted: i32 = Same(1, 2);
-    if left + fixed + arrayNested == 120 and found == 42 and reversed == 42 and nested == 42 and byte == 255 and defaulted == 2
+    let defaulted = Same(1, 2);
+    let defaultWidth: i32 = defaulted;
+    if left + fixed + arrayNested == 120 and found == 42 and reversed == 42 and nested == 42 and byte == 255 and defaultWidth == 2
     { return 42; }
     return 1;
 }

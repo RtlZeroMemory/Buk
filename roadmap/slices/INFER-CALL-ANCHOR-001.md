@@ -102,7 +102,11 @@ failures above; the named span local and bare-T controls already worked.
 ExpressionInference now matches fixed arrays with the same normalized extent
 and descends their element type, including arrays inside nominal applications.
 BodyBinding's declaration-only discovery reads existing StorageBinding and
-PlaceBinding unary-result contracts. Declared function/member results and
+PlaceBinding unary-result contracts and the existing fixed-array index shape.
+Array literals propagate independently typed element evidence before defaults.
+Selected member calls share receiver evidence with contract selection and the
+call's receiver slot, so a receiver chain does not repeatedly expand its tree.
+Declared function/member results and
 nominal applications continue through the same structural equation owner.
 No AsSpan spelling branch, new primitive, default retry or alternate binder
 was added. The canonical interner and ordinary source-order argument binder
@@ -120,12 +124,17 @@ Permanent native/diagnostic cases live under `tests/corpus/`:
 | --- | --- |
 | `run/inference/call-anchor-reproduction.buk` | exact five-call reproduction exits 42 |
 | `run/inference/call-anchor-structural-results.buk` | literal-first Span/array signatures, Option[u64] selected results in both orders, nested nominal/array boundary, u8 255 boundary and unanchored i32 default exit 42 |
+| `run/inference/call-anchor-discovery-neighbors.buk` | indexed and inline-array anchors in both orders, twelve-step declared member chains with/without ordinary arguments, and index/element effects executing once exit 42 |
 | `run/inference/call-anchor-fold.buk` | forward and named callback-before-anchor folds both compute i64 sum 42; uses authenticated Std.Kernel Option for Span iteration |
 | `run/inference/call-anchor-evaluation-order.buk` | four argument effects run once in source order, producing 1234, and exits 42 |
 | `fail/inference/call-anchor-range.buk` | SEM006 at literal 300, line 9 column 41 |
 | `fail/inference/call-anchor-fixed-conflict.buk` | typed i32 seed remains SEM019, at the existing call diagnostic range |
 | `fail/inference/call-anchor-two-fixed-conflicts.buk` | conflicting typed values remain an exact SEM019 rejection |
 | `fail/inference/call-anchor-fixed-array-length.buk` | different fixed extents remain SEM019 |
+| `fail/inference/call-anchor-indexed-range.buk` | indexed u8 anchor reports SEM006 at 300, line 10 column 29 |
+| `fail/inference/call-anchor-literal-range.buk` | typed u8 array element reports SEM006 at sibling 300, line 10 column 28 |
+| `fail/inference/call-anchor-indexed-conflict.buk` and `call-anchor-literal-conflict.buk` | typed i32 seeds remain exact SEM019 conflicts, line 11 column 17 |
+| `fail/inference/call-anchor-nested-range.buk` | nested nominal/fixed-array u8 result reports SEM006 at 300, line 11 column 30 |
 
 `NativeGenericTests.call anchors execute with producer sources unavailable`
 executes 42 with sources present and after both packages' sources are deleted,
@@ -141,7 +150,24 @@ setup failure (missing authenticated Option); `fold-check.log` passes the
 corrected native Fold case. Both are retained in ignored
 `.buk/reviews/infer-call-anchor-001/`, with the earlier failed probes preserved.
 These are focused Windows results with DOTNET_PROCESSOR_COUNT=1, not a full
-suite or new cleanup/platform qualification. The final three independent reports
+suite or new cleanup/platform qualification.
+
+The initial three independent reviews found two missing discovery forms, repeated
+receiver discovery, two masked test conditions and a stale delivery number.
+Their original reports and the writer's independent confirmations are preserved.
+The correction stays at the discovery/shape owners. The nested tests now match
+`Boxed[Option[T]]` and `Boxed[[T; 3]]` against selected typed results; the i32
+default control completes an unannotated `Same(1, 2)` initializer before a
+separate i32 consumer. The permanent receiver-chain case fails with the original
+candidate's unchanged 1,000,000-work capacity limit and executes 42 after repair.
+
+`review-focused.log` records 210 passes out of 215, with five new negative-fixture
+header setup failures. After header correction, `review-corpus-corrected.log`
+records 13 passes out of 14 and one expected-position header mismatch;
+`review-indexed-range-corrected.log` passes the corrected last case. Together
+the settled focused matrix has 201 non-corpus tests and all 14 corpus scenarios
+passing, zero skipped. Earlier failed/setup logs remain evidence, not clearance.
+The final three independent reports
 and authentic stdlib-core receipt govern publication; this slice is not landed.
 
 No bsum seed binding exists solely for this defect, so no flagship edit was
