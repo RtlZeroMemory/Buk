@@ -899,7 +899,7 @@
     "disposition": "required bounded compiler repair",
     "owner": "LlvmTypes.sizeOf consuming Codegen.ValueLayout.tryBuiltin",
     "canonicalReason": "status/compiler-primitives.json storage-types; compiler/abi-layout.md",
-    "reason": "No-Std builtin StringView is authenticated and has admitted size16/alignment8. LLVM sizeOf omits it and indexes missing aggregate layout. Delegate to ValueLayout rather than rejecting legal source or adding a parallel width table. Repair is deferred until prerequisite merge.",
+    "reason": "Legal authenticated no-Std StringView allocation consumed a missing nominal layout on base; canonical ValueLayout.tryBuiltin now supplies its descriptor size. Exact valid, negative and artifact regressions accompany the owning repair.",
     "reviewStatus": "pending independent semantic review",
     "nextWork": "Completed here: canonical builtin allocation sizing"
   },
@@ -1115,13 +1115,13 @@
       }
     },
     "reconciledId": "roadmap/assessments/borrow-qualification-001/reconciled/ra02b-generic-shared-on-writable.buk",
-    "reconciledRawSha256": "ee7431b9d043a7536fc84097d1437538588fb6a523446e202b7443685fe7f9eb",
+    "reconciledRawSha256": "872ac468bbd40d11bbadc795ab81c90810b9ac61f7143d6b5d813e0060650996",
     "adaptation": "Only expected verdict and explicit qualification explanation changed; original body retained.",
     "expectedCurrent": "reject SEM019",
     "disposition": "diagnostic phase reconciliation",
     "owner": "generic callable argument compatibility / CallableContract.admits",
     "canonicalReason": "language/callables.md; language/generics-interfaces.md",
-    "reason": "Exclusive result contract cannot satisfy the stated shared result contract. Binder reports SEM019 for incompatible callable argument type before MIR coercion SEM359. Verify phase reason and retain actual contract text; indistinguishable printed types are still diagnostic debt.",
+    "reason": "This generic callable returns abstract T and cannot establish the required shared result contract for its writable instantiation (Main supplies MutableSpan). RE5 permits exclusive facts to refine shared for read-only results; this is not such a proven result. Binder SEM019 reports incompatible argument contract before MIR coercion SEM359; indistinguishable printed types remain diagnostic debt.",
     "reviewStatus": "pending independent semantic review",
     "nextWork": "Callable diagnostic rendering debt: show authority distinction; rejection itself correct"
   },

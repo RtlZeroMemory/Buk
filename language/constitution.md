@@ -89,7 +89,7 @@ Cancellation, panic, trap, process exit, and foreign unwind are separate.
 Buk uses Look, Change, and Take. Calls visibly spell Change and Take on ordinary arguments under the existing
 Copy/fresh-value rules; method receivers carry their mode in the declaration
 (`change self` or `take self`) and need no call-site marker. A named
-non-Copy ordinary argument requires its visible transfer mode; explicit capture
+non-Copy value passed to a Take parameter requires visible `take`; explicit capture
 lists pin modes, and principal Take capture inference requires visible consuming
 intent in the body ([callables](callables.md)). Local and aggregate storage
 copies proven-Copy values and moves other
