@@ -772,19 +772,6 @@ module internal BorrowMatrixEngineParity =
 
 [<Trait("Category", "BorrowMatrix")>]
 type BorrowMatrixToolTests() =
-    [<Fact>]
-    member _.``engine directory names the loaded compiler assemblies``() =
-        Helpers.withArtifactRoot "borrow-matrix-engine-directory" (fun artifacts ->
-            BorrowMatrixEngine.writeEngine artifacts
-
-            let engine =
-                JsonNode.Parse(File.ReadAllText(Path.Combine(artifacts, "engine.json")))
-
-            let loadedDirectory =
-                Path.GetDirectoryName(typeof<CompilerSession>.Assembly.Location)
-
-            Assert.Equal(loadedDirectory, engine["compiler"].GetValue<string>()))
-
     let generate (selection: string) (directory: string) (seed: int) =
         let exitCode, output =
             BorrowMatrixTools.pwsh
@@ -813,6 +800,19 @@ type BorrowMatrixToolTests() =
              || path.EndsWith("/main.buk", StringComparison.Ordinal))
             && not (path.Contains '~')
             && not (path.EndsWith("/lib.buk", StringComparison.Ordinal)))
+
+    [<Fact>]
+    member _.``engine directory names the loaded compiler assemblies``() =
+        Helpers.withArtifactRoot "borrow-matrix-engine-directory" (fun artifacts ->
+            BorrowMatrixEngine.writeEngine artifacts
+
+            let engine =
+                JsonNode.Parse(File.ReadAllText(Path.Combine(artifacts, "engine.json")))
+
+            let loadedDirectory =
+                Path.GetDirectoryName(typeof<CompilerSession>.Assembly.Location)
+
+            Assert.Equal(loadedDirectory, engine["compiler"].GetValue<string>()))
 
     [<Fact>]
     member _.``one seed reproduces the generated files and another seed changes them``() =
