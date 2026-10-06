@@ -1,0 +1,551 @@
+{
+  "schemaVersion": "buk.qualification-debt-reconciliation.v1",
+  "base": "915bc76fc9dcd1ad78703fe5197178ee92ba55c2",
+  "historicalSourceSha256": "a8c246ac8d3a79a677e48a851fe0934a1b6e2de3dd501f01eebcb9c17bf521e4",
+  "entries": [
+    {
+      "id": "DOC-01",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-01 | `language/ownership.md` (defer, line 133) does not say a defer action must be `noalloc`; the implementation and SEM168 require it | open | none | b2 rules F4 |",
+      "disposition": "Corrected ownership.md noalloc defer requirement.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-02",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-02 | `compiler/borrow-solver.md` still names `conflictingArgumentAuthority` in `forwardLoans` (line 827), and \"One call's arguments\" does not list closure capture loans as created borrows (BA2) | open (S2 rewrote the owner but not this text; S2 review b F6) | fix round G8 | m3 rules N3 |",
+      "disposition": "Corrected current argument/capture narrative in borrow-solver.md; obsolete symbol absent in current source.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-03",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-03 | ARGUMENT-CLOSURE-LOAN-001's \"same verdict in all three spellings\" row reads as the SEM125/SEM202 split | done in this slice (the spec's Closed by line) | - | m3 tests F4 |",
+      "disposition": "Already closed by ARGUMENT-CLOSURE-LOAN-001 Closed by; historical immediate/carried split retained.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-04",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-04 | Stale file headers: HirSourceDiagnostics, HirVerification (CallableRelationMismatch, HIR060), HirRelations' module name, MirAdmission (S1a); OwnershipObligations, SemanticModel, HirModel, MirModel (B4) | open | S4/S5 may touch | S1a code F3; b4 code F7 |",
+      "disposition": "Named current headers inspected; retired HirSourceDiagnostics absent; no general header sweep claimed.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-05",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-05 | The OD2b escape `AsPointer` of a downgraded token yields a writable pointer (exit 7): ruled the unsafe block's obligation (S3 D-6); state it where unsafe obligations are documented | open (ruling recorded, text not written) | none | S3 prep D-6 |",
+      "disposition": "Corrected unsafe-ffi.md OD2b raw pointer authority obligation (D-6).",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-06",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-06 | Before the re-review: `git diff pre-borrow-sprint..main -- development/decision-log.md compiler/borrow-solver.md` for accidental reverts (D1's rebase once reverted BA1/BA2) | open (process) | coordinator | status ruling |",
+      "disposition": "Historical coordinator rebase-audit process preserved; no retroactive claim of executing it.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-07",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-07 | \"One write-token test per layer\" is overstated; see CS-03 | open | none | m8 b F3 |",
+      "disposition": "Reach agreement and predicate adapter coverage distinguished; CS-03 still open.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-08",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-08 | `tests/borrow-matrix/README.md`: state that the take, idfn and generic carrier expectations assume BA1; mark H-22/H-23 snapshot-only | open | S5a may touch the README | t1 a F4, c F3 |",
+      "disposition": "Corrected matrix README BA1 carrier and snapshot-only H22/H23 scope.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-09",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-09 | D1 design nits (a-N1 to a-N7, b-F2 to b-F7, c-F3 to c-F6): consumed by the story-2 implementation of BA6 | covered | S1a, S1b, S2 (landed) | d1 backlog |",
+      "disposition": "Historical S1a/S1b BA6 coverage retained; current MIR producer documented.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-10",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-10 | `language/types.md` and `language/borrowing.md` still say \"Look access gives at most a shared downgrade\" without the directly-held distinction (OD2b) | open | spec VIEW-WRITE-001 | spec |",
+      "disposition": "Current direct-token/shared-holder OD2b distinction recorded in borrowing/types/callables; future view API precision remains.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-11",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-11 | `compiler/borrow-solver.md`'s \"Consumers unchanged\" bullet misdescribes `BorrowCalls.callable`; the diagnostics.md SEM356 row should say a default-body access excess is SEM201 | open | fix round G8 | S1b review rules F5, code F3 |",
+      "disposition": "Corrected BorrowCalls empty body summary reading and operation-specific SEM356/SEM201 table.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-12",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-12 | SEM149 for a discarded storage-holding aggregate (R6) needs an ownership.md sentence; decision BA9 records the ruling, including `Holder.Empty;` of a union holding storage in another case | open | fix round G8 | R6 review a F4 |",
+      "disposition": "Corrected ownership.md aggregate SEM149 disposition including empty storage-holding cases.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-13",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-13 | `std/memory-storage.md` still describes the `Discharge[T]` fallback beside `IntoInner`; align it when the intrinsic lands | open | [BOX-TAKE-PAYLOAD-001](../slices/BOX-TAKE-PAYLOAD-001.md) | R5b review c F3 |",
+      "disposition": "Current memory-storage.md IntoInner exact discharge contract inspected; BOX-TAKE-PAYLOAD-001 landed, no fallback claim added.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "DOC-14",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| DOC-14 | Story-2 stale headers and comments: `MirSourceDiagnostics.fs` header, the `HirVerification.fs` identity `invariant` alias, the `BorrowAffine.fs` header (it owns the argument-place walk), the MirLowering `HirClosedThunk` comment \"Every Look capture is lent\" | open | fix round G8 | S1b code F4; S2 b F6; R8 b F2 |",
+      "disposition": "Named current source headers/comments inspected in documentary supplement; general remaining comment maintenance belongs to later docs pass.",
+      "nextWork": "Canonical documentation owner; remaining live roadmap cleanup belongs to orchestrator documentation pass",
+      "evidence": "Changed canonical docs plus documentation-inventory-pr58.md; final gates/review"
+    },
+    {
+      "id": "CS-01",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-01 | BA3 wildcard arms in fact producers: the capture walker's `\\| _ -> children ()`, `BoundFlow.changedReceiver`'s trailing arm, the cleanup walkers' `\\| _ -> true`, drain/exit walkers, `expressionEffect`/`valueEffect` `\\| _ -> None`, `ProjectionTypeIndex.declaredShape`, `ownerCreation`'s `\\| _ -> Look`. **Fail-open:** terminator `readPlaces` records no read for a non-affine index (m6 b F4); a re-review should check it for a missed read conflict | S5 `66aab7b5` in part: explicit arms in the core producers, the directCall fail-open arm fixed, and the BA3 gate with ratchet allowlists; the rest is CS-25 | b2 code F3; b4; m6 b F4; m7 b F6 |",
+      "disposition": "Partial BA3 total producers and gate; remaining classifier arms are CS-25 debt.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-01 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-02",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-02 | Functions over BA3's 150 lines: `BorrowArguments.checker` (233), `verifyBoundaryLoans` (219), `expandLoanSources` (196), `solveAccesses`, `recoverBorrowValues`, `collectLoans`, `forwardLoans`, `verifyBoundaryExports`, `issueStoredLoans` (about 265), `inferRetentions` (about 148), `rewriteCapturedLocals`' nested `rewrite` (about 105) | fixed by S4 `f6db3b2d` (BORROW-SPLIT-002) | m5 b F1; m7 b F7; b2 code F4 |",
+      "disposition": "Completed BORROW-SPLIT-002 f6db3b2d; current size ratchet rechecked by full suite.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-02 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-03",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-03 | Write-token predicate copies: `MirParameterPassing.writeToken`, `MirMaterialization.lookWriteToken`, `FunctionSummaries.exclusiveView`, `SourceFreeDependencies.writeToken`, `ProjectionTypeIndex.writeTokenKey`, `BorrowClassifier.WriteToken`, `DeclarationCompletion.isWriteToken`, `HirModel.writeToken`, `MirFacts.fs` (about line 817) | none (S3 unifies reach, not the predicate) | m6 b F2; m8 a F4, b F2, F3 |",
+      "disposition": "Open predicate-adapter debt; write-token reach tests do not prove all predicates identical.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-03 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-04",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-04 | About 11 sites compute the receiver-offset argument index by hand instead of `BoundarySignature.argumentIndex` | none | m4 a F5, b F3; m7 b F6 |",
+      "disposition": "Open BoundarySignature argument-index consolidation debt.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-04 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-05",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-05 | Affine duplicates: `affineScope` builds its own successor map and settles to a fixed point, computed twice per function; two reachability walks for \"a store between creation and use\"; `addAffine` repeats `affineValueFor`; `instructionChangedRoots` repeats `planChangedRoots`; fixed-array index projection in four places; two cycle policies over the snapshot graph | S4 (partly) | m1 b F1, F2, F5, F6, F9; m6 b F4, F5; m3 code F2 |",
+      "disposition": "Partial BORROW-SPLIT-002; remaining affine/snapshot traversal consolidation deferred.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-05 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-06",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-06 | Ownership and cleanup duplicates: `DrainSafe` = `ExitSafe(true, true)`; the imported cleanup predicate three times; storage-owner kind lists; the ScratchAllocator panic seed; `cleanupShape`'s Box case; `builtinObligation` placeholder; `LlvmCleanup` discarded Set parameters; `hasUncheckedOperation`'s own `MirNegate` arm; the remaining `CopyBounds.concrete` sites; `isMustDrop`'s fifth fixed-array adapter; three MIR retirement classifications | none | b4 code F5, F6; b1 b F5; S3 prep |",
+      "disposition": "Open ownership/cleanup adapter debt; no permission to conflate MustDrop, reclaim and cleanup.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-06 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-07",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-07 | Per-call passing: `readArguments` applies `ofSignature` to every boundary kind and rebuilds the rule per call; per-boundary passing should come from the owner in the call tuple | none | m6 b F3; m8 HANDOFF |",
+      "disposition": "Open per-boundary passing consolidation debt; current canonical passing contract retained.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-07 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-08",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-08 | Dead code and placement: `BorrowModel.BorrowForwardingState`; `BoundaryLoanProgram.ViewTypes`/`BorrowTypes` beside the catalog's; unused opens and inline `locationOf` copies; the dead `\\| BackedBy _ -> true` arm; misplaced doc comments (MirBorrow `boundaryArgument`/`boundaryPlace`, `readValuePlaces`, `MirParameterPassing.fs` 96-99, FunctionSummaries about 913); `RelationDescriptor.transfers` returns every root; `CaptureDependency` placement; orphans of the HirRelations deletion (`HirTypes.mayCarryRelationWithFacts`, `HirTypeFacts.RelationTypes`) | S4/S5 (partly) | m5 b F4, F5, F6; m7 b F6; m4 b F4, F5; m2 b F2; m3 code F4; m8 b F5; S1a code F2 |",
+      "disposition": "Partial S4/S5 deletion; remaining placement/dead-adapter checklist deferred.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-08 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-09",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-09 | NR1 (no reflection): `BorrowExports.fs` (about line 370) interpolates union lists in a rewritten arm | none | S1a code F5 |",
+      "disposition": "Open BorrowExports diagnostic rendering debt (NR1); no new reflection introduced.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-09 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-10",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-10 | `refinementViolations`' fall-through arms end in invariants instead of located SEM356/SEM359; BKI225 lacks the conformance legs; `statedAssociated` accepts an underived ForwardedRelation | none | S1a code F4, F6 |",
+      "disposition": "Open refinement/imported-associated admission checklist; PR56 source admission closes ce01/i01 only.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-10 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-11",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-11 | `ProjectionIndexVerify` passes no undetermined parameters for interface methods; `ProjectionGenericVerify` gates differently; `associatedSlotKeys` belongs outside `invalidDefinitionAccess` | none | m8 a F5, b F4 |",
+      "disposition": "Open ProjectionIndexVerify/ProjectionGenericVerify associated-slot context checklist.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-11 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-12",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-12 | The source-lending predicate `sourceLends` is repeated (8 uses in DeclarationCompletion, TypeSyntaxBinding and SignatureBinding) and disagrees with `BorrowClassifier.Lends` on field-less structs and plain enums | spec RELATION-ANY-SOURCE-002 | RAS-001 review a F3 |",
+      "disposition": "RELATION-ANY-SOURCE-002 owns structural source-lending predicate alignment; not closed by counts.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-12 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-13",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-13 | Superseded by S1a (check they are gone): HIR/MIR `transferred`/`exclusiveAdmitted` copies, the HIR retention readers, the two HIR payload catalogs, `MirParameterPassing.borrowClassifier`'s `isParameter = fun _ -> false`, the third return walker in HirRelations and the shared SEM359 `ResizeArray` | S1a (landed; check they are gone in the re-review) | m4 b F2; m7 b F4, F5; b3 a F2; RAS-002 |",
+      "disposition": "Historical S1a replaced production HIR relation publication; broader deletion checklist stays explicit.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-13 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-14",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-14 | An agreement test for receiver-change classification across the binder, HIR and MIR lists; `inferWithCatalog` equals `inferWithWork` on a materialized generic body | S5 in part (gates); the agreement tests remain (fix round G8) | m5 c F5, F6 |",
+      "disposition": "Partial agreement gates; unexecuted adapter/catalog equivalence cells remain test debt.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-14 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-15",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-15 | One owner for `canCarryBorrow` (private copies in BorrowForwarding, BorrowExports, BorrowRecovery, nested copies in BorrowIssue, BorrowPlaces) and `needsCarrierGuard` (BorrowIssue, BorrowForwarding) | fix round G8 (S5 did not collapse them either) | S4 review a F1, b F3 |",
+      "disposition": "Completed PR57 canonical carrier/guard owners; exact scope in borrow-structure-followup-001.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-15 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-16",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-16 | The facade boundary: `BorrowSolve.solveAccesses` runs `generateAccesses` itself and `GeneratedAccesses` exposes the mutable `AccessPass`; hoist `structuredSharedLoanUses` into generation | fix round G8 | S4 review b F2 |",
+      "disposition": "Open BorrowSolve generation-facade lifetime consolidation debt.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-16 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-17",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-17 | The lent-authority table exists twice: `BorrowArguments.lentAuthority` and an inline match in `HirOwnershipVerification` (HIR027) | fix round G8 | S2 review b F3; R5b review b2 |",
+      "disposition": "Completed PR55 ArgumentAuthority.lent shared by user/invariant adapters.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-17 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-18",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-18 | Two type-parameter sets: `MirFacts.genericParameterTypes` vs `MirSummaryScheduler.typeParameters` (also conformance, interface, method, Self); a computed Take of a conformance-parameter value can classify NoBorrow instead of MoveAccess (check for soundness in the re-review) | fix round G8 | S2 review b F4 |",
+      "disposition": "Reconciled PR57: contextual generic sets deliberately differ; computed Take controls checked, no false unification.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-18 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-19",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-19 | MIR033 keeps its own place walk (the root of the erased-pack divergence; move `MirFlowVerification.callAuthority` onto `BorrowAffine.argumentPlace`); `MirFlowVerification` keeps a second, narrower `mutablePlace` | fix round G8 | S2 review b; S2 finisher |",
+      "disposition": "Reconciled PR57: MIR033 transformed-place domain deliberately differs; shell versus payload controls checked.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-19 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-20",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-20 | `ownsNestedStorage` duplicates `requiresOwnedDisposition true` (BA4 owner); fold the two SEM149 arms into one typed message | fix round G8 | R6 review b F1, F2 |",
+      "disposition": "Open nested-disposition/message consolidation; current SEM149 rule documented here.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-20 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-21",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-21 | Structure found by S5's prep: instruction and terminator traversals copied in about seven modules; call resolution twice (`BorrowCalls`, `MirRelationInference`); `HirExpression.children` ends in `\\| _ -> []` | S5 `66aab7b5` (canonical `MirInstruction.values`/`MirTerminator.values`, total `BorrowForms` call classifiers); the remaining copies are CS-26 | S5 prep |",
+      "disposition": "Partial S5 canonical operands/forms; remaining exact omissions closed only under CS-26.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-21 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-22",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-22 | The tuple move drops the binder's transfer node (the disarm is None for tuples); the `TupleBindingStatement` arm is about 80 lines | fix round G8 | R5 review b F3, F6 |",
+      "disposition": "Open tuple transfer-node/size checklist; tuple storage semantics remain settled.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-22 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-23",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-23 | The members check uses `Some method'.Relations` as a marker value (make it a predicate); the access side lacks the receiver-as-first-parameter conversion | fix round G8 | S1b review rules F4, code F2 |",
+      "disposition": "Open stated-access marker/receiver-index adapter checklist.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-23 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-24",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-24 | The retained `Thread.Spawn` callback (`LlvmConcurrency` about line 890) passes captures by value and ignores `ParameterPassing`; safe only through SEM227; fail closed on a by-address capture | fix round G1 | R8 review b F3 |",
+      "disposition": "Retained Thread callback by-address capture remains fail-closed SEM227; deferred stable environment/ABI facility.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-24 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-25",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-25 | The BA3 ratchet allowlists of S5 (`tests/Buk.Tests/FactProducerGateAllowlist.fs`): 182 core-producer catch-all arms (precision recognizers, delegations, hand-written operator lists) wait for a total operator-loan classifier (about 112 operators) plus passing and capture classifiers at the remaining `MirPass` arms, which empties the core list; the other-producer list holds 219 arms and 26 oversized functions (`MirRelationInference.inferFrom`, `MirFlowVerification.verifyFunction`, `MirSummaryScheduler` `witnessedAccesses`/`produceWithBudget`/`refinementViolations`, HirOwnershipVerification, FunctionSummaries) | fix round G8 | S5 writer |",
+      "disposition": "Current shrinking FactProducerGate allowlists retained; total operator/passing/capture classifier remains finite debt.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-25 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-26",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-26 | Remaining duplicate traversals after S5: `MirFlowVerification` (three, drifted: misses CheckedBinary/CheckedRefCount operands), `Provenance` (two), `MirCleanupVerification`, `MirTransforms`, `MirMaterialization` (ignores the initializer plan) | fix round G8 | S5 review b |",
+      "disposition": "Completed PR57 three missing canonical reconstruction operands with MIR083 negative controls; other domain-specific traversals retained.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-26 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-27",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-27 | The BA3 scanner misses named catch-alls (`other ->` arms) and one-line matches, and counts per function name | fix round G8 | S5 review b, c |",
+      "disposition": "Scanner implemented in G8A: named/headless one-line arms and nesting-path identity; tests rechecked, allowlists not erased.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-27 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "CS-28",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| CS-28 | `MirRetireLocal` records no MIR MoveAccess (unreachable from source today: SEM118) | fix round G8 | S5 review a |",
+      "disposition": "Completed PR57 MirRetireLocal shell access; missing shell/inline negative controls MIR061, transferred heap valid.",
+      "nextWork": "BORROW-STRUCTURE-DEBT follow-up: CS-28 exact checklist; BA3/BA4 owners named in original row",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-01",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-01 | B1: `Own((take t))` SEM118; Shared/Weak Release, List IntoIter/DischargeRemaining, SmallList IntoIter of a Look parameter, `fail e` of a borrowed binding; `ungroupPlace` branches; a dependent-length MustDrop array in a view struct; `copy-bound-token-holder`'s latent SEM202; `@ line:col` positions; Atomic/Out/Uninit MoveOnly and a transitive Copy bound | none | b1 |",
+      "disposition": "Ownership/copy-bound corpus has partial coverage; listed respellings/position/atomic cells remain finite test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-01 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-02",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-02 | B2: the defer SEM154 conflict; defer respellings (Take capture with cleanup transfer, `take` of a field, a callable lacking only `noalloc`, atomic Store then take) | none | b2 |",
+      "disposition": "Defer requires noalloc and conflict tests exist; listed capture/field/atomic respellings remain test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-02 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-03",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-03 | B3: H-10 respellings (Option result, view struct argument, typed callable local, two-argument `Pick[T]`) | none | b3 c F2 |",
+      "disposition": "Take carried relations are implemented; H-10 alternate result/container/callable cells remain test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-03 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-04",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-04 | B4: a verifier-level cleanup body with a runtime index; OwnershipAgreement cells (distinct TypeIds, Box, a positive-length Copy array, the projection adapter); `Dup(SmallList[Handle, 2])`, `Dup(Span[Handle])` twice, `@cleanup` with `<<` or SplitAtMut, ProcessArgument `no_trap` | none | b4 tests |",
+      "disposition": "Cleanup/ownership verifier controls exist; listed uncommon operator/type adapter cells remain test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-04 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-05",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-05 | M1: source-free H-01 to H-11; affine cells for defer and suspension captures; a subslice of a split half; `i` changed inside a loop between creations; backing replacement of the indexed span | none | m1 a F3, c F5 |",
+      "disposition": "Bounded artifact and affine tests exist; all H01-H11 and mutation/suspension variants are not claimed.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-05 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-06",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-06 | M2: an index-nested pass, a Take pass nested in an argument, a callable type with a stated access summary; run twins; H-25 narrowing against an exclusive view; the instruction-form `MirCallableCall` arm is unreached | none | m2 c |",
+      "disposition": "Planned twins run here; unreached instruction-call and narrowed H25 cells remain test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-06 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-07",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-07 | M3: iterator adapters capturing, a nested closure literal, a struct returned by `Wrap(\\|\\| …)`, a closure local in a struct literal, a generic `Cell[func]`, a fixed array of closures, a let-bound Option argument, `catch`, a `change self` method | none | m3 rules N4, tests F7 |",
+      "disposition": "Borrowed iterator composition added; listed closure-container/catch/method permutation matrix remains test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-07 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-08",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-08 | M4: run twins (Option-returning Take callee, interface slot with a Take parameter, view-field transfer, downgrade through a transfer, the `.bki` forms) | none | m4 review c F2 |",
+      "disposition": "Planned transfer twins run here; listed interface/downgrade-specific publication permutations remain test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-08 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-09",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-09 | M6: unit tests for the reject direction of `AccessSummary.admits` and FunctionSummaries' Take/Invalidate to Change on a Look token | none | m6 c F5 |",
+      "disposition": "Access ceiling fixture coverage is partial; listed reject-direction and Take/Invalidate cells remain test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-09 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-10",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-10 | M8: position pins of the four generic-container cases; missing neighbours (associated-type write-visible, MutView token through a generic or closure, generic method with a Look self container, token as the second generic parameter); an F# source-free test | S3 (partly, capsule tests) | m8 c F5, F6, F3 |",
+      "disposition": "Generic token/capsule tests run; listed associated-type/second-parameter and full position matrix remains test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-10 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-11",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-11 | R1: Look capture read before Join (accepted), Change capture read before Join (rejected), fixed-array subslice variants | none | r1 c F2 |",
+      "disposition": "Scope capture tests run; fixed-array subslice and every before-Join permutation remain test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-11 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-12",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-12 | S1a: per-row MIR061/MIR062 pins in MirBorrowTests and BorrowRelationNativeTests; empty and wider forgeries; a component-convergence fact that discriminates the least fixed point; SEM359 position pins; `produceWithBudget`'s Unavailable branches | none | S1a tests F2 to F8 |",
+      "disposition": "Summary/native fresh-retained tests and PR51 semantic-edit invalidation evidence reused; full malformed/convergence matrix not claimed.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-12 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-13",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-13 | D1: the pending-argument matrix (lend-capable or handle, addressable or not, last or not, later nested Change/Take); evaluation-order cases (`Observe(buffer, Bump(change buffer.Start))`, `Pick(v, Consume(take v))`); a specialization broader than its template | S2 (partly) | d1 a-tests |",
+      "disposition": "Argument windows/alias controls run; complete pending-argument Cartesian matrix remains test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-13 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-14",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-14 | T1: selftest coverage of DG1 detection; exclusive carriers for 21 skipped pairs; the notCovered dimensions; narrow the H-05 expectations now that M3 settled the split; `var ov` for the Option carrier | S5a (partly) | t1 |",
+      "disposition": "Generator and canonical judge tests plus planned triples/twins run; notCovered/exclusive exclusions retained explicitly.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-14 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-15",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-15 | TAKE-CALLABLE-RESULT-001: pin `Apply[T](f: scoped func take(): T)` as SEM207 at 3:53 (fixed, unpinned) | none | this slice |",
+      "disposition": "PR56 restored Take callable source admission; see diagnostics assessment exact positive/negative controls.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-15 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-16",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-16 | The 94 probes of this list: each fixed probe becomes a corpus case in the fix round | none | this slice |",
+      "disposition": "Original probe directories preserved and executed; every fixed historical probe is not claimed promoted to corpus.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-16 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-17",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-17 | The m6, m7 and m8 matrix programs carry no `hole:` directive, so the S3 sample did not run them | fixed by S5a `1b855497` | m8 c F3 |",
+      "disposition": "Completed S5a 1b855497: fixed regressions included without hole directives; whole store runs here.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-17 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-18",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-18 | S1b: `places` through let/var/temps and alias chains (unit), closure SEM359 access, capsule access MIR062, a BKI225 stated ceiling published otherwise, var multi-store, default-body SEM201 | none | S1b reviews |",
+      "disposition": "Access summary/default-body tests run; listed full alias/multi-store/forgery combinations remain test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-18 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-19",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-19 | S2: the capsule token-twice test asserts only the ID (no D-5 location, no generic-callable capsule variant); unit-table cells (carried/carried, the same-argument branch, a transient fact); pin `buffer.Grow(Len(buffer.Bytes.AsMutableSpan()))`; `Ordered(change value, Keep(take value))` (SEM125); BindingHirTests' misnamed `rejected` | none | S2 review c F6 to F9, M5 |",
+      "disposition": "Argument authority shared rule/control tests run; listed complete location/capsule/unit-cell matrix remains test debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-19 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-20",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-20 | R5 and R5b: loops, `var`, Change and borrowed sources, a Box element, a wildcard, a take-parameter with-update, a `var` MutView change, a 2-D element, an OOB index, List-holding observable cleanup; a `let` of a Weak from `Downgrade` (SEM166); `use` of `Box[Holder]` (SEM165); an observable `Close` in weak-must-drop-with-cleanup; R5b's part-2 `[copy x]` cells | none | R5 review c; R5b review a F2, c, c2 |",
+      "disposition": "PR49/51/52/58/59 cover named transfer/Box/weak/cleanup repairs; unimplemented precision and remaining respellings retained.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-20 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-21",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-21 | R6: the SEM149 fail case lacks fixed-array, generic, catch/match discard, storage-free discard and zero-length array lines; the MIR043 test should also admit at Primitive; the storage balance counter can mask a leak plus a double reclaim | none | R6 review c F2, F3, F5 |",
+      "disposition": "SEM149 empty/type-classification documented; actual once-only counters PR59/runtime composition; exhaustive discard permutations remain debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-21 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-22",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-22 | R8: the middle-capture respelling of the first-written fail case; a suspending closure reading Look captures after an `await`; separate before-fix coverage of the ABI and lowering halves | none | R8 review c F2, a F4 |",
+      "disposition": "Callable capture ABI tests run; full middle-capture/suspension and separated old ABI/lowering evidence remains debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-22 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-23",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-23 | S5a: no compiler-free test runs `plan` and pins caseSeconds, stopAfterTimeouts and regressionCases; classify selftests for a known-failure mark of another class; timeout cells on the command line | none | S5a review b F5, c F1, F2, F4 |",
+      "disposition": "PR54 canonical comparison/plan/judge selftests run; every historical timeout-class permutation is not claimed.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-23 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-24",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-24 | S4 evidence: no snapshot case reaches the internal MIR061 guards (work limits, callback store rejections, partition alias, weaken-source, proof-domain guards); a later split's identity snapshot should include the corpus relations and diagnostics folders | none | S4 review c F4, F5 |",
+      "disposition": "PR57 malformed shell/MIR083 controls discriminate owners; other internal work-budget/proof-domain fixtures remain debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-24 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-25",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-25 | S3: SharedDowngradeTests covers 4 of about 9 write forms (field store, Join, GetMutChecked and others missing) | none | S3 review round 1 b F4, c F3 |",
+      "disposition": "SharedDowngradeTests partial forms run; full nine-form mutation matrix remains debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-25 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    },
+    {
+      "id": "TG-26",
+      "historicalSource": "roadmap/assessments/borrow-backlog-2026-09.md",
+      "historicalRow": "| TG-26 | S5: no case fails if the ScopeCall arm of `BorrowCalls.directCall` is reverted; run counterparts for several prep fail cases; duplicate SEM202 pinned twice in nine cases; a selftest for the `known-failure: wrong-code <none>` mark | none | S5 review c; S5 writer |",
+      "disposition": "PR54/55 scope/call/judge controls run; all listed ScopeCall-revert/run/duplicate-position variants remain debt.",
+      "nextWork": "BORROW-TEST-DEBT follow-up: TG-26 listed matrix, linked production owner",
+      "evidence": "PR48-59 exact assessments; current full-suite named fixtures; no blanket row closure"
+    }
+  ]
+}

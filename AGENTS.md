@@ -48,11 +48,12 @@ If a requirement is ambiguous:
 
 ## Execute and publish through the harness
 
-> **Temporary exception (BA5, BA7):** borrow story 2 is done; until the fix
-> round after [BORROW-RE-REVIEW-001](roadmap/slices/BORROW-RE-REVIEW-001.md)
-> lands, borrow-program slices land by a direct fast-forward push after one
-> review round, the build and the corpus run. The rest of this section applies
-> again after the fix round.
+> **Closeout transition (BA5, BA7, BA18):** merging the completed, reviewed
+> [BORROW-QUALIFICATION-001](roadmap/slices/BORROW-QUALIFICATION-001.md) ends the
+> borrow fix-round exception. Subsequent slices use every gate below, including
+> tiered reviews, authentic S3 profiles/receipts and `land -Rebase`. Qualification
+> itself uses the final exception's one full suite and one review round; its
+> dated assessment records the exact supported scope and deferred facilities.
 
 - `pwsh ./tools/buk.ps1 <command>` is the only repository entry point
   (`pwsh ./tools/buk.ps1 help` lists commands).

@@ -1,0 +1,12 @@
+// expect-verdict: reject SEM351
+module Main;
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+func Make(in storage: Allocator): OwnedArray[StringView] fails AllocError
+{
+    var bytes: [u8; 2] = [40, 2];
+    return OwnedArray[StringView].Create(2, |index| Text(bytes.AsSpan()));
+}
+export func Main(): i32 { return 42; }

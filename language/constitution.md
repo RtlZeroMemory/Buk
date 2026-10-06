@@ -44,8 +44,11 @@ not a prerequisite for Std IO. `System` is the process-root allocator value
 handed to a `Main` that declares `in storage: Allocator`; it is never a hidden
 fallback.
 
-Every effect that changes control or ownership is visible at its use site:
-`change`, `take`, `await`, and `try` for propagated typed failure. The `try`
+Call and capture authority and control effects are visible at their use sites:
+`change`, `take`, `await`, and `try` for propagated typed failure. Local bindings,
+assignments and aggregate construction also transfer values under the settled
+Copy, borrowed-place and MustDrop rules in [ownership](ownership.md); the storage
+construct itself expresses that transfer. The `try`
 marker is ratified design; until the language capability ledger records it as
 implemented, typed failure propagates without it.
 
@@ -86,7 +89,13 @@ Cancellation, panic, trap, process exit, and foreign unwind are separate.
 Buk uses Look, Change, and Take. Calls visibly spell Change and Take on ordinary arguments under the existing
 Copy/fresh-value rules; method receivers carry their mode in the declaration
 (`change self` or `take self`) and need no call-site marker. A named
-non-Copy value is never consumed implicitly. Every fallible Take has a verified
+non-Copy ordinary argument requires its visible transfer mode; explicit capture
+lists pin modes, and principal Take capture inference requires visible consuming
+intent in the body ([callables](callables.md)). Local and aggregate storage
+copies proven-Copy values and moves other
+owned values under the [ownership rules](ownership.md), retiring the source;
+borrowed ownership cannot move and MustDrop still requires explicit transfer.
+Every fallible Take has a verified
 Returned, Transferred, Discharged, or Committed disposition on every failure
 edge. MustDrop is a semantic ownership obligation, not a destructor or memory
 reclamation. A resource must be transferred, returned, stored, explicitly

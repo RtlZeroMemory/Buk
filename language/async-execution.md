@@ -144,6 +144,16 @@ failure may abandon before handoff; cancellation may abandon only after the
 foreign operation is terminal and drained. A callback that never reaches a
 terminal protocol keeps the Operation unresolved rather than releasing loans.
 
+Implementation boundary (BORROW-QUALIFICATION-001): today's value-backed
+Operation and its public completer do not establish genuine pending native
+containment. The latent Abandon corpus pin uses a completed, ready value holding
+a span and checks current admission only. It cannot prove release or transfer of
+a pending runtime loan. BA15 keeps such a loan in the surviving containment owner
+until terminal drain; implementing pending work must add the rejecting
+owner-write counterpart. Raw views of an unpinned suspending function's own frame
+remain rejected with SEM349; future stable-frame facilities are not supplied by
+the value model.
+
 Panic is a controlled safe-language containment exit. Compiler/runtime-owned
 propagation runs statically known `use`/`defer` cleanup through every exiting
 safe frame and may become a `Panicked`

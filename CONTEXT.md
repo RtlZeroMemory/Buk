@@ -1,11 +1,13 @@
 # Buk session context
 
-> **Borrow sprint mode (decisions BA5, BA7, temporary).** The borrow re-review is
-> done: [consolidated findings](roadmap/assessments/borrow-re-review-2026-09-consolidated.md)
-> (not ready: 12 new wrong-code classes). Next is the fix round, run in waves by
-> [BORROW-FIX-ROUND-001](roadmap/slices/BORROW-FIX-ROUND-001.md) with the guardrail of BA18;
-> the strict harness returns after it. New agents start with the
-> [handover note](development/handover-2026-09-borrow.md).
+> **Borrow closeout (BA5, BA7, BA18).** The re-review and its finite fix-round
+> repairs are recorded in [BORROW-QUALIFICATION-001](roadmap/slices/BORROW-QUALIFICATION-001.md)
+> and its [dated assessment](roadmap/assessments/borrow-qualification-001/README.md).
+> On merge of that completed, reviewed qualification, the strict harness returns:
+> `check`, tiered reviews, authentic `validate` S3 receipts and `land -Rebase`.
+> Deferred precision/features and CALLABLE-THUNK-LINK-001/LNK006 remain explicit;
+> this transition does not claim those facilities work. The orchestrator owns
+> the subsequent live-roadmap reconciliation and next implementation slices.
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.

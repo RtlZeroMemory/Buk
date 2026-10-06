@@ -1,0 +1,14 @@
+// Qualification disposition — oracle correction candidate. Explicit Take retires arr before the later argument is bound, so SEM117 precedes MIR argument conflict. PR56 already pins this current control and valid neighbor; preserve historical SEM125 expectation unchanged.
+// Intended language and current supported surface remain distinct; see the adjacent historical reconciliation.
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM117
+// DQ-14 confirm: Pick(take buffer, buffer) with a non-Copy buffer (known: SEM117 today).
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Pick(take x: OwnedArray[i32], y: OwnedArray[i32]): i32 { return 42; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    return Pick(take arr, arr);
+}

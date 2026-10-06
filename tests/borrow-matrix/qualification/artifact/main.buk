@@ -1,0 +1,21 @@
+// expect-verdict: accept 42
+module Main;
+import Lib.{Make};
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+export func Main(): i32
+{
+    var bytes: [u8; 2] = [40, 2];
+    scratch 128 as storage
+    {
+        let values = Make(Text(bytes.AsSpan()), in: storage) catch { _ => trap, };
+        let first = unsafe "two initialized StringView elements; index zero is in bounds" { values.AsSpan().AsPointer().Read() };
+        let second = unsafe "two initialized StringView elements; index one is in bounds" { values.AsSpan().AsPointer().Offset(1).Read() };
+        if first.ByteLength() != 2 or second.ByteLength() != 2 { return 1; }
+        let a = unsafe "the checked first descriptor has two live initialized bytes" { first.AsBytes().AsPointer().Read() };
+        let b = unsafe "the checked second descriptor has two live initialized bytes" { second.AsBytes().AsPointer().Offset(1).Read() };
+        return i32.From(a) + i32.From(b);
+    }
+}

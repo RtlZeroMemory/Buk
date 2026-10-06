@@ -131,11 +131,18 @@ for such an owner on Panic, so the program is rejected at that operation;
 consuming the owner first or registering it with `use retained = take owner;`
 admits it.
 
-Defer registers an arbitrary synchronous infallible, panic-free, trap-free Unit
+Defer registers an arbitrary synchronous infallible, noalloc, panic-free, trap-free Unit
 action. It cannot await, fail, or transfer control. Use and defer share one
 compile-time registration stack and run in reverse order on controlled exits,
 including Panic. There is no
 runtime armed flag, universal destructor, or destructor table.
+
+A standalone expression cannot discard a known storage-holding aggregate or
+collection without an owned disposition (SEM149). Bind it so statement/scope
+retirement has a complete owner, or transfer it to an ordinary consumer. A sum's
+empty case still has its type's storage classification. This is a storage-owner
+admission rule, distinct from MustDrop and from the generic fresh-value rule
+below; it grants no implicit semantic cleanup.
 
 Meaningful consuming `Finish`, `Commit`, `Stop`, `FlushAndClose`, and `Wait`
 operations are distinct from `@cleanup`: they may fail and express domain

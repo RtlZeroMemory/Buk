@@ -141,6 +141,11 @@ through which the cleanup obligation transfers to the result: some field stays
 unchanged, at most one unchanged field is non-Copy, and every replacement is
 Copy; any other with-update of it (replacing every field, moving several fields,
 or replacing a non-Copy field) is rejected (SEM118).
+BA14's complete-product update remains the intended source-order contract;
+BF-G3B4 records these implemented destructure/rebuild restrictions. An update
+binding form that lifts them is future work. Exact semantic cleanup, automatic
+StorageReclaim and a generic MustDrop permission are separate obligations; none
+of them substitutes for the others.
 Product fields inherit the containing declaration's visibility. Thus the fields,
 construction, and destructuring of `export struct User` and `export view struct
 SplitView` are public. Mixed public/private fields are absent; an abstraction

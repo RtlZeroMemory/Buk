@@ -64,7 +64,11 @@ call (SEM095 at the call, also for a generic caller that forwards an unbound
 parameter), at each literal of a generic type that declares bounds, and at
 each conformance selection, where a conformance whose bound its argument does
 not satisfy does not match. Ordinary definition-checked generic bodies do not acquire new typing errors
-after monomorphization. Explicit [staged extents](metaprogramming.md#staged-generics)
+after monomorphization. BA12 supersedes historical BA9(14): an unbounded template
+must satisfy borrowing and authority rules before any instance exists. A call's
+Copy/MustDrop signature-bound check is a different obligation and legitimately
+reports SEM095 at that application.
+Explicit [staged extents](metaprogramming.md#staged-generics)
 are the bounded exception: substitution completes only the dependent construct,
 and errors are reported at its application. Public contracts stay fixed at the
 definition; a universal conformance requires symbolic proof under its declared

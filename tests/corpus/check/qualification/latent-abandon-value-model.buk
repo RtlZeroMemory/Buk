@@ -1,0 +1,17 @@
+// corpus: check
+// deps: Std.Kernel, Std.Runtime
+// RR42/BA15 latent pin: the public completer creates a ready value Operation, with no native work.
+// This checks the loan-carrying Abandon shape only. It proves no pending-runtime containment.
+// A future genuinely pending operation must retain its loan at Abandon until terminal drain;
+// an owner write in that pending variant must be rejected. async-execution.md keeps the obligation.
+module Main;
+import Std.Runtime.{ExternalCompleter};
+export func Main(): i32
+{
+    var bytes: [u8; 2] = [40, 2];
+    use completer = ExternalCompleter[Span[u8]].Create();
+    use operation = completer.Complete(bytes.AsSpan());
+    operation.Abandon();
+    bytes[0] = 42;
+    return i32.From(bytes[0]);
+}

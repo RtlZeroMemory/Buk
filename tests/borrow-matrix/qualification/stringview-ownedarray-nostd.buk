@@ -1,0 +1,27 @@
+// expect-verdict: accept 42
+// Authenticated bootstrap StringView layout needs no nominal Std declaration.
+module Main;
+
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+
+func Echo[T](value: T): T requires T: Copy { return value; }
+
+export func Main(): i32
+{
+    var bytes: [u8; 2] = [40, 2];
+    scratch 128 as storage
+    {
+        let values = OwnedArray[StringView].Create(2, |index| Echo(Text(bytes.AsSpan())), in: storage) catch { _ => trap, };
+        let first = unsafe "two initialized StringView elements; index zero is in bounds" { values.AsSpan().AsPointer().Read() };
+        let second = unsafe "two initialized StringView elements; index one is in bounds" { values.AsSpan().AsPointer().Offset(1).Read() };
+        if first.ByteLength() != 2 or second.ByteLength() != 2 { return 1; }
+        let a = unsafe "the checked first descriptor has two live initialized bytes" { first.AsBytes().AsPointer().Read() };
+        let b = unsafe "the checked second descriptor has two live initialized bytes" { second.AsBytes().AsPointer().Offset(1).Read() };
+        let empty = OwnedArray[StringView].Create(0, |index| Text(bytes.AsSpan()), in: storage) catch { _ => trap, };
+        if empty.AsSpan().Count() != 0 { return 2; }
+        return i32.From(a) + i32.From(b);
+    }
+}
