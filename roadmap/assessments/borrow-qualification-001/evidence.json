@@ -6760,5 +6760,24 @@
     "problems": []
   },
   "LNK006": "The sole named scheduled linkage exception: CALLABLE-THUNK-LINK-001. Its exact known-failure record remains visible; it is not supported borrow-core clearance.",
-  "workflow": "Effective only on owner-reviewed qualification merge: return from BA5/BA7/BA18 exception to ordinary tiered review, check, authentic S3 receipts and land -Rebase. This task creates no S3 receipt and performs no merge."
+  "workflow": "Effective only on owner-reviewed qualification merge: return from BA5/BA7/BA18 exception to ordinary tiered review, check, authentic S3 receipts and land -Rebase. This task creates no S3 receipt and performs no merge.",
+  "finalCheck": {
+    "command": "pwsh ./tools/buk.ps1 check (through heavy.ps1)",
+    "executedHead": "5af1d897467bb1242f5cd2e317f3e926097c3586",
+    "treeIdentity": "b1564af20085f999d3904e0825ab1696f78afb30",
+    "log": "F:\\Buk-worktrees\\borrow-qualification-001\\.buk\\reviews\\borrow-qualification-001\\final-publication-check.log",
+    "logSha256": "fe17cb75acf4d2adc6226101b4144f211658910f9f71609a4516d8c16176d2fe",
+    "trx": "F:\\Buk-worktrees\\borrow-qualification-001\\.buk\\test-results\\ad7e132b28cc40d183b0a0d07a1d10c7\\k3nig_NULLPTRXDE_2026-10-06_18_25_16_net10.0.trx",
+    "trxSha256": "0baa949c1556260e8b63d657451cbe9b8ba2f7a43ce4d402a238c9c3dba154ec",
+    "architectureTests": 33,
+    "passed": 33,
+    "skipped": 0,
+    "truth": "passed",
+    "format": "passed",
+    "build": "reuse verified",
+    "locks": 10,
+    "scalars": "current",
+    "diff": "passed"
+  },
+  "publicationCarryOver": "publication-carry-over.json"
 }
