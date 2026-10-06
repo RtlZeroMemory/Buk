@@ -46,6 +46,13 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
 Generated programs are never stored here: `tools/generate-borrow-matrix.ps1`
 writes them into the run directory.
 
+Carrier expectations for Take, identity functions and generic forwarding assume
+BA1: moving a descriptor transfers the value and preserves its backing loans.
+H-22/H-23 are snapshot-only probes, excluded from the supported S3 sample. The
+current generator manifest also records its other named exclusions; a skipped
+family is a limitation, not execution evidence. Historical hole/classifier rows
+retain their dated status until their individual owning slice closes them.
+
 ## Running
 
 Build first (`pwsh ./tools/buk.ps1 build`), then:

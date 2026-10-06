@@ -94,6 +94,14 @@ paths:
 - `CrossingRequirement(place, fact)`;
 - `Disjoint(place, place)`.
 
+An explicit allocator destination is also a backing source: a returned owned
+descriptor may depend on that allocator's storage even though the descriptor
+itself is moved. Moving a descriptor transfers its existing backing and carried
+loans; it neither copies the referent nor erases a dependency. Nested product/sum
+paths inside an opaque collection normalize at its valid public prefix while
+preserving every distinct backing origin. Internal initializer field names do
+not become public collection members.
+
 `Disjoint` means the two named public places cannot overlap under the published
 contract. It exists so independently returned exclusive views remain usable
 through interfaces and source-free `.bki`. It is not a general proposition or
@@ -110,7 +118,13 @@ meant this; `ExclusiveBorrow` takes the same kind of set, so "exclusive from
 place stay a conjunctive claim and conflict; only one set states alternatives.
 
 Body-bearing declarations infer a reducible public summary unless source pins
-it. Interface methods and callable types read their missing facts by one default
+it. Fully resolved shared and exclusive origins on one public path that cannot
+reduce to that algebra currently produce located Unsupported SEM410 at the
+producer's return. This is source admission, not support for a richer public
+mixed-authority summary. Separate public paths, owned results and authenticated
+trusted boundaries remain distinct contracts. Missing or malformed summaries
+still fail independent verification.
+Interface methods and callable types read their missing facts by one default
 reading (decision EL1), applied to each borrowed path of the result (the result,
 each field, each sum payload). An interface method with a default body is a slot
 like a bodyless one: it reads the same way, and its default body must refine the

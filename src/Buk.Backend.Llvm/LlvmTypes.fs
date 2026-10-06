@@ -371,57 +371,12 @@ module internal LlvmTypes =
     let sizeOf (moduleState: ModuleState) (types: TypeState) typeId =
         let unit = moduleState.Unit
 
-        let cScalarSize typeId =
-            unit.Layout.CScalarLayouts
-            |> List.find (fst >> (=) typeId)
-            |> snd
-            |> fun layout -> uint64 layout.CSize
-
-        match Buk.Semantics.IntegerConversion.admitted unit.Builtins typeId with
-        | Some(bits, _) -> uint64 (bits / 8)
-        | None ->
-
-            if typeId = unit.Builtins.AllocError || typeId = unit.Builtins.Rune then
-                4UL
-            elif typeId = unit.Builtins.Bool then
-                1UL
-            elif typeId = unit.Builtins.Unit then
-                0UL
-            elif typeId = unit.Builtins.Allocator then
-                16UL
-            elif typeId = unit.Builtins.CVoid then
-                0UL
-            elif
-                typeId = unit.Builtins.CChar
-                || typeId = unit.Builtins.CSChar
-                || typeId = unit.Builtins.CUChar
-                || typeId = unit.Builtins.CBool
-            then
-                1UL
-            elif typeId = unit.Builtins.CShort || typeId = unit.Builtins.CUShort then
-                2UL
-            elif
-                typeId = unit.Builtins.CInt
-                || typeId = unit.Builtins.CUInt
-                || typeId = unit.Builtins.CFloat
-            then
-                4UL
-            elif
-                typeId = unit.Builtins.CLongLong
-                || typeId = unit.Builtins.CULongLong
-                || typeId = unit.Builtins.CSize
-                || typeId = unit.Builtins.CSSize
-                || typeId = unit.Builtins.CDouble
-            then
-                8UL
-            elif typeId = unit.Builtins.CLong then
-                cScalarSize unit.Builtins.CLong
-            elif typeId = unit.Builtins.CULong then
-                cScalarSize unit.Builtins.CULong
-            elif typeId = unit.Builtins.CWChar then
-                cScalarSize unit.Builtins.CWChar
-            else
-                uint64 types.LayoutsByType[typeId].Size
+        // Builtins may have no nominal declaration (for example no-Std StringView).
+        // Allocation sizing consumes the same admitted policy as physical layout planning.
+        match ValueLayout.tryBuiltin unit.Layout.Target unit.Builtins typeId with
+        | Ok(Some(size, _)) -> uint64 size
+        | Ok None -> uint64 types.LayoutsByType[typeId].Size
+        | Error error -> invalidOp error
 
     let rec runtimePhysicalType
         (moduleState: ModuleState)

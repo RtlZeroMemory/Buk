@@ -1,0 +1,43 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// The ordinary lazy adapter/Collect fixture consumes shared input and writes an explicit destination.
+module Main;
+import Std.Kernel.{Iterator,Option};
+struct Borrowed
+{
+    Values: Span[i32];
+    Index: usize;
+    func Next(change self): Option[i32]
+    {
+        if self.Index >= self.Values.Count() { return .None; }
+        let item: i32 = match self.Values.GetChecked(self.Index) { .None => 0, .Some(value) => value, };
+        self.Index = self.Index + 1;
+        return .Some(item);
+    }
+}
+conform Borrowed to Iterator;
+func Run(input: Span[i32], in storage: Allocator): i32 fails AllocError
+{
+    var source = Borrowed { Values: input, Index: 0 };
+    var filtered = source.Filter(|value| value > 2);
+    var mapped = filtered.Map(|value| value + 6);
+    let values = await mapped.Collect(in: storage);
+    if values.Count() != 2 { return 1; }
+    let first: i32 = match values.GetChecked(0) { .None => 0, .Some(value) => value, };
+    let second: i32 = match values.GetChecked(1) { .None => 0, .Some(value) => value, };
+    if first != 16 or second != 26 { return 2; }
+    var total = 0;
+    var count = 0;
+    for value in take values { total = total + value; count = count + 1; }
+    if count != 2 { return 3; }
+    return total;
+}
+export func Main(in storage: Allocator): i32
+{
+    var input: [i32; 4] = [10, 20, 1, 2];
+    let result = await Run(input.AsSpan(), in: storage) catch { _ => 0, };
+    input[0] = 7;
+    if input[0] != 7 { return 4; }
+    return result;
+}

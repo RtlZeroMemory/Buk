@@ -1,0 +1,26 @@
+// expect-verdict: accept 42
+// deps: Std.Kernel
+module Main;
+import Std.Kernel.{Option};
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "the fixture supplies initialized ASCII bytes" { return StringView.FromTrustedUtf8(bytes); }
+}
+func Read(text: StringView): i32
+{
+    if text.ByteLength() != 2 { return 1; }
+    let a: u8 = match text.AsBytes().GetChecked(0) { .None => 0, .Some(value) => value, };
+    let b: u8 = match text.AsBytes().GetChecked(1) { .None => 0, .Some(value) => value, };
+    return i32.From(a) + i32.From(b);
+}
+export func Main(): i32
+{
+    var bytes: [u8; 2] = [40, 2];
+    scratch 128 as storage
+    {
+        let owner = Box[StringView].Create(Text(bytes.AsSpan()), in: storage) catch { _ => trap, };
+        let result = Read(owner.Get());
+        bytes[1] = 2;
+        return result;
+    }
+}

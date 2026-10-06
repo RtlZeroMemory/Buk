@@ -7,6 +7,12 @@ Planning consumes verified CodegenReady MIR, target triple/data layout,
 representation facts, build profile, runtime policy, calling convention, and
 foreign policy. It never inspects syntax or recovers semantics.
 
+Authenticated machine builtins use `ValueLayout.tryBuiltin` for both physical
+layout planning and LLVM allocation sizing. A bootstrap StringView remains a
+16-byte/alignment8 descriptor without a nominal Std declaration; it must not be
+looked up as an absent nominal layout. Other types consume their admitted
+LayoutPlan. Backend sizing does not add a second builtin width policy.
+
 `ModeledTypeLayout(TypeDefinitionId, TargetIdentity)` is a separate early query
 over a fully resolved add-only declaration shape. It rejects recursive shapes
 or layout depending on current expansion output. Specialization/meta may consume

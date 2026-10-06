@@ -147,6 +147,18 @@ If an inferred Look/Change capture cannot legally escape/cross, the program
 rejects and the programmer expresses the real ownership/snapshot decision.
 There is no hidden Clone, Retain, Shared creation, allocation, boxing or erasure.
 
+Capture backing follows the actual environment lifetime. A closure formed in a
+Scope child body cannot export a view of that body's frame merely because the
+parent later joins the child: the child body frame has already ended (SEM351).
+An allocator argument or a moved descriptor does not detach a captured view
+from its backing. Explicit stable environment materialization is the designed
+escape facility; it is not currently implemented for these escaping closures.
+
+A Look capture of a directly held write token preserves the token's authority.
+A token reached through a shared holder is downgraded to observation under OD2b.
+BA10 pattern bindings preserve the borrowed place and its holder authority;
+matching does not transfer ownership of a borrowed non-Copy payload.
+
 Inferred Take is allowed only when the closure body itself contains visible
 consuming intent. For example:
 
@@ -232,7 +244,8 @@ let callback: Box[erased func take(event: Event): Result suspends always] =
     CallableBox.Erase(take handler, in: storage);
 ```
 
-A retained one-shot foreign callback materializes its concrete target,
+The designed retained one-shot foreign callback facility (not implemented)
+materializes its concrete target,
 environment fields, and static cleanup plan into explicitly selected stable
 storage before the retaining call returns. The public callable parameter remains
 nonescaping; retention is an authenticated operation performed by the callee.

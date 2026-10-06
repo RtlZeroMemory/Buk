@@ -101,6 +101,11 @@ advance no observable address and still carry the same provenance and extent
 obligations. Reinterpretation changes the element type only under its own unsafe
 alignment and extent obligations.
 
+OD2b's safe shared-holder downgrade does not make a raw `AsPointer` write safe.
+If an unsafe escape exposes a writable raw pointer from a downgraded token,
+the unsafe block must establish mutation authority and preserve live loans
+(BORROW-OWNERS-003, D-6). Raw mutability never restores safe Change authority.
+
 `View[T].FromRaw(Ptr[T])`, `MutView[T].FromRaw(MutPtr[T])`,
 `Span[T].FromRaw(Ptr[T], count)`, and
 `MutableSpan[T].FromRaw(MutPtr[T], count)` are the one compiler-known

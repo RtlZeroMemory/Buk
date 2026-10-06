@@ -104,13 +104,12 @@ unspecified slot or callable contract reads no retention).
 `BoundarySignature.conservativeRetentions` is the reading of foreign and
 runtime-link imports: every Change input retains every Take and Look input.
 
-- **Publisher (interim, until BA6).** `HirRelations.inferRetentions` infers a
-  body's retention for the published contract (stores into a Change input's
-  reachable storage, through retained locals and retaining calls, including
-  compiler-owned mutators). A body with stated relations is pinned: its
-  retention is not inferred, and MIR checks each store against the statement.
-  Materialized MIR inference keeps retention and treats retention-only
-  relations as unpinned. BA6 moves the publisher to MIR.
+- **Publisher (BA6, implemented).** `MirSummaryScheduler` completes body-derived
+  relations through `MirRelationInference`, including retention into a Change
+  input's reachable storage through retained locals and retaining calls.
+  `HirRelations.inferRetentions` is not a production publisher. A stated
+  relation is a ceiling checked against the completed MIR body; callers consume
+  the admitted contract, including source-unavailable imported contracts.
 - **Callee check.** `BorrowForwarding.rejectUnretainedStore` (run by `forwardLoans` for each entry) checks every store into a
   Change parameter's storage (through views, indexed places, write-token
   referents and retained locals): a stored loan whose source is not a stated or
@@ -366,8 +365,11 @@ is killed where its issuing store executes again. The implemented loop rules:
   a compiler-known view or the result of a call whose result relation borrows
   (a borrow of the places that relation names, exclusive for
   `ExclusiveBorrow`); it reaches the argument through aggregates, wrappers,
-  sequencing temporaries and further borrowing calls. One consumed by a nested
-  call that returns no borrow has ended.
+  sequencing temporaries and further borrowing calls. Closure captures contribute
+  created and carried facts under BA2, whatever mode passes the closure. A
+  transient borrow consumed by a nested non-borrowing call ends there; the
+  current flow-insensitive carried-value scan can still conservatively reject
+  an enclosing call (the f09/FR-08 precision limit).
 - **Partitions.** `SplitAtMut`, `GetDisjointMut` and `Next` split each
   exclusive or backing loan of their source into disjoint children where they
   are evaluated and keep the parent: a child is one authority with its parent
@@ -463,7 +465,11 @@ audit's are on `076f5c1b`.
 summary (`RelationDescriptor`) and its access summary (`AccessSummary`).
 "Contract" means the summary a consumer reads, whatever produced it.
 
-### Today: producers and earlier consumers
+### Historical pre-S1a snapshot: producers and earlier consumers
+
+The following table and empty-summary discussion preserve the pre-S1a audit.
+They are not current producer or consumer descriptions. Current production is
+the MIR schedule below, with the callable access reading corrected in S1b.
 
 Producers (audit section 4.1, fact rows 1 and 4):
 
@@ -684,8 +690,12 @@ keep their complete immutable meaning guards and contain no classification cache
   become one (a type parameter, or an application of a constructor parameter or
   an associated type), may state a Change, so every ceiling MIR can need is
   writable; a Look parameter of plain data still may not.
-- **Consumers unchanged.** `BorrowCalls.callable` still reads a local summary
-  only when it is non-empty, as it read the binder's.
+- **Callable access consumers.** `BorrowCalls.appliedAccessSummary` reads a
+  completed body-bearing local or ordinary imported function's summary even
+  when it is empty: empty means no access. Foreign, runtime-link and concurrency
+  boundaries, and bodyless callable contracts, fall back to parameter modes
+  only when no stated summary is available. Missing body-derived facts are not
+  independence.
 
 ### Contract states
 
@@ -1062,7 +1072,9 @@ argument token move to the call; BORROW-OWNERS-002's acceptance lists them
   `BorrowAffine.argumentPlace` (fields and fixed-array elements, which the binder's
   check also distinguished); overlap is `Relations.placeOverlaps`, without affine
   facts, as strict as the deleted binder check. A view consumed by a nested call
-  that returns no borrow has ended and gives no fact (no transient created facts).
+  that returns no borrow has ended and gives no transient created fact. This
+  does not promise flow-sensitive elimination of carried facts; f09 retains
+  the explicit FR-08 conservative limitation.
 - **Carried facts** (D-1) are every loan whose carrier the argument's value names,
   carrier guards included, raw-pointer loans excluded, so a loan held in a local or
   captured by a let-bound closure meets the rule and is SEM125 at the call, as a
@@ -1078,10 +1090,11 @@ argument token move to the call; BORROW-OWNERS-002's acceptance lists them
   creates or carries (two borrows it creates still meet); two carried facts never
   meet, since the solver already admitted them live together. An erased-interface
   pack lends the packed place, and a read through a checked element view (a
-  dynamically indexed `change v[i]`) lends that element, so elements of one array
-  whose indices are not proven distinct overlap (SEM125 at the call); constant or
-  affine-distinct indices (`i` and `i + 1`) do not.
-- **MIR033** reads the same lent authority (`BorrowArguments.lentAuthority`) over
+  dynamically indexed `change v[i]`) lends that element. This argument adapter
+  supplies no affine facts: unproved dynamic indices overlap (SEM125), while
+  distinct constants can be disjoint. Affine `i`/`i + 1` precision is deferred
+  here even where other solver operations can prove it.
+- **MIR033** reads the same lent authority (`ArgumentAuthority.lent`) over
   its own place walk without passing facts, so a Copy Look is a Copy read there;
   MIR066 runs first in each function's verification and its located SEM125 wins.
 - **HIR027** checks lent facts only, on imported capsule bodies
