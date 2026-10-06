@@ -815,6 +815,31 @@ type BorrowMatrixToolTests() =
             Assert.Equal(loadedDirectory, engine["compiler"].GetValue<string>()))
 
     [<Fact>]
+    member _.``computed callable nesting is excluded while direct and transfer neighbors stay admitted``() =
+        Helpers.withArtifactRoot "borrow-matrix-callable-result-backing" (fun artifacts ->
+            let excluded = Path.Combine(artifacts, "excluded")
+
+            let files =
+                generate "slice:C=gcall,K=idfn,W=write,X=plain,U=before,B=same" excluded 1
+
+            Assert.Empty(baseCases files)
+            let exclusion = File.ReadAllText(Path.Combine(excluded, "matrix.json"))
+            Assert.Contains("RR45", exclusion)
+            Assert.Contains("CALLABLE-RESULT-BACKING-001", exclusion)
+
+            let admitted = Path.Combine(artifacts, "admitted")
+
+            let neighbors =
+                generate "slice:C=gcall,K=direct,W=write,X=plain,U=before,B=same" admitted 1
+
+            Assert.Single(baseCases neighbors) |> ignore
+            Assert.Contains(neighbors, fun (path, _) -> path.Contains("~generic", StringComparison.Ordinal))
+
+            for path, bytes in neighbors do
+                if path.EndsWith(".buk", StringComparison.Ordinal) then
+                    Assert.Contains("// expect-verdict: accept 42", Text.Encoding.UTF8.GetString bytes))
+
+    [<Fact>]
     member _.``one seed reproduces the generated files and another seed changes them``() =
         Helpers.withArtifactRoot "borrow-matrix-generator" (fun artifacts ->
             let first = generate "pairs" (Path.Combine(artifacts, "first")) 1
