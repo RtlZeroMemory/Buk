@@ -1,0 +1,17 @@
+// corpus: fail
+// expect-error: SEM006 @ 12:25
+// The joined u8 component checks the literal at its own width.
+module Main;
+func Check(byte: u8)
+{
+    let (status, count) = match true
+    {
+        true => (0, byte),
+        false => match false
+        {
+            true => (1, 256),
+            false => (2, 0),
+        },
+    };
+}
+export func Main(): i32 { return 42; }

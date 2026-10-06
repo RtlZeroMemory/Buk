@@ -1,0 +1,18 @@
+// corpus: fail
+// expect-error: SEM019 @ 13:31
+// A fixed i32 component cannot adopt a sibling's usize.
+module Main;
+func Count(): usize { return 5; }
+func Check(actual: i32)
+{
+    let marker = 1;
+    let (status, count) = match true
+    {
+        true => (0, Count()),
+        false => match false {
+            false => (marker, actual),
+            true => (2, 99),
+        },
+    };
+}
+export func Main(): i32 { return 42; }

@@ -375,6 +375,13 @@ module internal ExpressionInference =
                   -> (TypeId * TypeId) list
                   -> Result<TypeId option list, Diagnostic> }
 
+    // Missing components remain discovery facts, never semantic types. In
+    // `(0, count)` the second component survives until the first can default.
+    type private JoinEvidence =
+        | Missing
+        | Fixed of TypeId
+        | Components of JoinEvidence list
+
     // One region owns its pending slots. Solved slots never re-run discovery;
     // unresolved slots are retried only after a substitution grows. Nested work
     // uses the same request callback, so neither nesting nor wide calls reset it.
@@ -394,11 +401,40 @@ module internal ExpressionInference =
         let isNever typeId =
             Map.tryFind NeverType queries.AuthenticatedTypes = Some typeId
 
-        let rec expression allowIntegerDefault locals expected syntax =
+        let rec typeEvidence typeId =
             queries.CheckWork()
 
-            let definition typeId =
-                queries.Definition typeId |> Option.map _.Kind
+            match queries.Definition typeId |> Option.map _.Kind with
+            | Some(TupleType elements) -> Components(List.map typeEvidence elements)
+            | _ -> Fixed typeId
+
+        let rec evidenceType evidence =
+            queries.CheckWork()
+
+            match evidence with
+            | Missing -> None
+            | Fixed typeId -> Some typeId
+            | Components elements ->
+                let types = List.map evidenceType elements
+
+                if List.forall Option.isSome types then
+                    Some(queries.Tuple(List.choose id types))
+                else
+                    None
+
+        let rec mergeEvidence first next =
+            queries.CheckWork()
+
+            match first, next with
+            | Missing, _ -> next
+            | Components first, Components next when first.Length = next.Length ->
+                Components(List.map2 mergeEvidence first next)
+            // Keep the first fixed evidence. Ordinary binding reports a later
+            // contradiction at its source; discovery never widens a fixed type.
+            | _ -> first
+
+        let rec expression allowIntegerDefault locals expected syntax =
+            queries.CheckWork()
 
             match syntax with
             | NameExpression name -> Map.tryFind name.Text locals
@@ -513,27 +549,13 @@ module internal ExpressionInference =
                     nominal allowIntegerDefault locals header explicit expected fields range
                 | None -> queries.ResolveType owner
             | WithUpdateExpression(_, owner, _, _) -> expression allowIntegerDefault locals expected owner
-            | TupleExpression(values, _) ->
-                let expectedElements =
-                    expected
-                    |> Option.bind definition
-                    |> Option.bind (function
-                        | TupleType elements when elements.Length = values.Length -> Some elements
-                        | _ -> None)
-
-                let values =
-                    values
-                    |> List.mapi (fun index value ->
-                        expression
-                            allowIntegerDefault
-                            locals
-                            (expectedElements |> Option.map (fun elements -> elements[index]))
-                            value)
-
-                if values |> List.forall Option.isSome then
-                    Some(queries.Tuple(values |> List.choose id))
-                else
-                    None
+            | TupleExpression _ ->
+                structuralEvidence
+                    allowIntegerDefault
+                    locals
+                    (expected |> Option.map typeEvidence |> Option.defaultValue Missing)
+                    syntax
+                |> evidenceType
             | MemberExpression(owner, Some name, range) ->
                 match expression allowIntegerDefault locals None owner with
                 | Some ownerType ->
@@ -676,9 +698,6 @@ module internal ExpressionInference =
                         |> Option.defaultWith (fun () ->
                             PatternBinding.maskEvidence queries.CheckWork locals arm.Pattern)
 
-                    let discover allow expected =
-                        arms |> List.map (fun arm -> expression allow (armScope arm) expected arm.Value)
-
                     // A `fail`, `panic` or `trap` arm supplies no type and needs none, as
                     // in the binder's join.
                     let diverges (arm: MatchArmSyntax) =
@@ -688,39 +707,81 @@ module internal ExpressionInference =
                         | TrapExpression _ -> true
                         | _ -> false
 
-                    let candidates results =
-                        List.zip arms results
-                        |> List.choose (fun (arm, result) -> if diverges arm then None else result)
-                        |> List.distinct
+                    let anchor, _ =
+                        joinEvidence allowIntegerDefault Missing (arms |> List.map (fun arm -> armScope arm, arm.Value))
 
-                    let visible results =
-                        List.zip arms results
-                        |> List.forall (fun (arm, result) -> diverges arm || Option.isSome result)
-
-                    let initial = discover false None
-
-                    match candidates initial with
-                    | [ anchor ] ->
-                        let completed = discover false (Some anchor)
-
-                        if
-                            List.zip arms completed
-                            |> List.forall (fun (arm, result) -> diverges arm || result = Some anchor)
-                        then
-                            Some anchor
-                        else
-                            None
-                    | [] when allowIntegerDefault ->
-                        // The default batch types the match only when every arm is visible
-                        // here; an arm known only once bound may anchor the literals, so the
-                        // binder's own join decides instead of a premature i32.
-                        let defaulted = discover true None
-
-                        match candidates defaulted with
-                        | [ result ] when visible defaulted -> Some result
-                        | _ -> None
-                    | _ -> None
+                    evidenceType anchor
+                    |> Option.filter (fun anchor ->
+                        arms
+                        |> List.forall (fun arm ->
+                            diverges arm
+                            || expression allowIntegerDefault (armScope arm) (Some anchor) arm.Value = Some anchor))
             | _ -> None
+
+        // Discover structural positions before any default, then revisit them
+        // with the joined component context. Nested matches share that context
+        // without interning a tuple containing unresolved slots. A defaulted
+        // nested arm can therefore never replace a sibling's fixed component.
+        and structuralEvidence allow locals expected syntax =
+            queries.CheckWork()
+
+            match syntax with
+            | GroupedExpression(value, _)
+            | PassingExpression(_, value, _)
+            | LabeledExpression(_, value, _)
+            | UnsafeExpression(_, value, _)
+            | AwaitExpression(value, _) -> structuralEvidence allow locals expected value
+            | TupleExpression(values, _) ->
+                let contexts =
+                    match expected with
+                    | Components elements when elements.Length = values.Length -> elements
+                    | _ -> List.replicate values.Length Missing
+
+                Components(List.map2 (structuralEvidence allow locals) contexts values)
+            | MatchExpression(subject, arms, _) ->
+                let subjectType = expression false locals None subject
+
+                arms
+                |> List.map (fun arm ->
+                    let scope =
+                        subjectType
+                        |> Option.map (fun subjectType ->
+                            PatternBinding.armEvidence
+                                queries.CheckWork
+                                queries.Definition
+                                queries.View
+                                locals
+                                subjectType
+                                arm.Pattern)
+                        |> Option.defaultWith (fun () ->
+                            PatternBinding.maskEvidence queries.CheckWork locals arm.Pattern)
+
+                    scope, arm.Value)
+                |> joinEvidence allow expected
+                |> fst
+            | _ ->
+                expression allow locals (evidenceType expected) syntax
+                |> Option.filter (isNever >> not)
+                |> Option.map typeEvidence
+                |> Option.defaultValue Missing
+
+        and joinEvidence allow expected arms =
+            queries.CheckWork()
+
+            let initial =
+                arms
+                |> List.map (fun (locals, value) -> structuralEvidence false locals expected value)
+
+            let anchor = List.fold mergeEvidence expected initial
+
+            if allow then
+                let completed =
+                    arms
+                    |> List.map (fun (locals, value) -> structuralEvidence true locals anchor value)
+
+                List.fold mergeEvidence anchor completed, initial
+            else
+                anchor, initial
 
         and nominal allowIntegerDefault locals (header: TypeHeader) explicit expected fields range =
             let genericIds = header.Parameters |> List.map _.TypeId |> Set.ofList
@@ -941,10 +1002,10 @@ module internal ExpressionInference =
                 // callback parameter is Counter.Item, not the template slot.
                 Some(inferred, result)
 
-        expression, call, (fun () -> problem)
+        expression, call, joinEvidence, evidenceType, (fun () -> problem)
 
     let discoverCall queries locals receiver target explicitArguments expected arguments range =
-        let _, call, problem = discovery queries range
+        let _, call, _, _, problem = discovery queries range
 
         let result =
             call true locals receiver target explicitArguments expected arguments range
@@ -955,7 +1016,7 @@ module internal ExpressionInference =
         | None, None -> Ok explicitArguments
 
     let discoverExpression queries locals expected syntax =
-        let expression, _, problem = discovery queries (expressionRange syntax)
+        let expression, _, _, _, problem = discovery queries (expressionRange syntax)
         let result = expression true locals expected syntax
 
         match problem () with
@@ -963,8 +1024,32 @@ module internal ExpressionInference =
         | None -> Ok result
 
     let discoverExpressionWithoutIntegerDefaults queries locals expected syntax =
-        let expression, _, problem = discovery queries (expressionRange syntax)
+        let expression, _, _, _, problem = discovery queries (expressionRange syntax)
         let result = expression false locals expected syntax
+
+        match problem () with
+        | Some error -> Error error
+        | None -> Ok result
+
+    // BodyBinding's existing scalar/view join remains responsible for its
+    // adaptations. A structural anchor is available only when a tuple contains
+    // fixed evidence before defaults; a literal-only tuple is not an anchor.
+    let discoverTupleJoinAnchor queries arms range =
+        let _, _, join, toType, problem = discovery queries range
+        let evidence, initial = join false Missing arms
+
+        let rec hasFixed evidence =
+            queries.CheckWork()
+
+            match evidence with
+            | Fixed _ -> true
+            | Components elements -> List.exists hasFixed elements
+            | Missing -> false
+
+        let result =
+            match evidence with
+            | Components _ when List.exists hasFixed initial -> join true evidence arms |> fst |> toType
+            | _ -> None
 
         match problem () with
         | Some error -> Error error

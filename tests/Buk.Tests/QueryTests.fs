@@ -2307,8 +2307,14 @@ type QueryTests() =
 
         Assert.Equal<string list>([ "alternate" ], executor.Dependencies parent)
 
-    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Query"); Trait("Category", "Callable")>]
-    member _.``wide and nested callback discovery share the request inference limit``(nested: bool) =
+    [<Theory;
+      InlineData(false, false);
+      InlineData(true, false);
+      InlineData(false, true);
+      InlineData(true, true);
+      Trait("Category", "Query");
+      Trait("Category", "Callable")>]
+    member _.``wide and nested callback discovery share the request inference limit``(nested: bool, tuple: bool) =
         let source count =
             let call input =
                 $"Chain(second: |score| score.Value, first: |item| Cell {{ Value: item }}, input: {input})"
@@ -2324,9 +2330,27 @@ type QueryTests() =
                     |> String.concat " "
                     |> fun declarations -> declarations + " return 42;"
 
-            "module Main; struct Cell { Value: i32; } func Chain[T,U,R](input: T, func first(T): U, func second(U): R): R { return second(first(input)); } export func Main(): i32 { "
-            + body
-            + " }"
+            if tuple then
+                let join value =
+                    $"match true {{ true => {value}, false => (1, 99), }}"
+
+                let tupleBody =
+                    if nested then
+                        let value = [ 1..count ] |> List.fold (fun value _ -> join value) "(0, Count())"
+                        $"let (status, count) = {value};"
+                    else
+                        let value = join "(0, Count())"
+
+                        [ for index in 1..count -> $"let (status{index}, count{index}) = {value};" ]
+                        |> String.concat " "
+
+                "module Main; func Count(): usize { return 5; } export func Main(): i32 { "
+                + tupleBody
+                + " return 42; }"
+            else
+                "module Main; struct Cell { Value: i32; } func Chain[T,U,R](input: T, func first(T): U, func second(U): R): R { return second(first(input)); } export func Main(): i32 { "
+                + body
+                + " }"
 
         let work source =
             let mutable count = 0
@@ -2372,10 +2396,18 @@ type QueryTests() =
         |> Helpers.get
         |> ignore
 
-    [<Fact; Trait("Category", "Query"); Trait("Category", "Callable"); Trait("Category", "HIR")>]
-    member _.``cancelled callback discovery leaves no success and a fresh request binds the same source``() =
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "Query");
+      Trait("Category", "Callable");
+      Trait("Category", "HIR")>]
+    member _.``cancelled callback discovery leaves no success and a fresh request binds the same source``(tuple: bool) =
         let source =
-            "module Main; struct Cell { Value: i32; } func Transform[T,R](input: T, func transform(T): R): R { return transform(input); } export func Main(): i32 { let result = Transform(transform: |item| { let selected = item.Value; return selected; }, input: Cell { Value: 42 }); return result; }"
+            if tuple then
+                "module Main; func Count(): usize { return 5; } export func Main(): i32 { let (status, count) = match true { true => (0, Count()), false => match true { true => (1, 99), false => (2, 0), }, }; return 42; }"
+            else
+                "module Main; struct Cell { Value: i32; } func Transform[T,R](input: T, func transform(T): R): R { return transform(input); } export func Main(): i32 { let result = Transform(transform: |item| { let selected = item.Value; return selected; }, input: Cell { Value: 42 }); return result; }"
 
         let tree = Helpers.parse source
 

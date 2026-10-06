@@ -9051,6 +9051,9 @@ module internal BodyBinding =
                         // before any default (a typed local, call result or nominal value),
                         // anchors every arm, so an integer-literal arm adopts it in either
                         // source order and a conflicting typed arm is reported at that arm.
+                        // Tuple components are gathered first: an unresolved literal in
+                        // one position cannot hide fixed evidence in another position or
+                        // let a later fully typed tuple change the first component anchor.
                         // Otherwise a nominal arm solved through the default batch anchors
                         // its contextual siblings. Without either, arms whose type discovery
                         // cannot see bind first, so their fixed type anchors the literal
@@ -9062,11 +9065,29 @@ module internal BodyBinding =
                             match bodyState.ExpectedType with
                             | Some expected -> Some expected, sourceOrder
                             | None ->
-                                match armEvidence false |> List.choose id with
-                                | anchor :: _ -> Some anchor, sourceOrder
-                                | [] ->
+                                let queries = discoveryQueries ()
+                                let locals = discoveryLocals ()
+
+                                let fixedAnchor =
+                                    arms
+                                    |> List.map (fun arm ->
+                                        PatternBinding.armEvidence
+                                            queries.CheckWork
+                                            queries.Definition
+                                            queries.View
+                                            locals
+                                            subject.Type
+                                            arm.Pattern,
+                                        arm.Value)
+                                    |> fun arms -> ExpressionInference.discoverTupleJoinAnchor queries arms range
+                                    |> Result.toOption
+                                    |> Option.flatten
+                                    |> Option.orElseWith (fun () -> armEvidence false |> List.choose id |> List.tryHead)
+
+                                match fixedAnchor with
+                                | Some anchor -> Some anchor, sourceOrder
+                                | None ->
                                     let defaulted = armEvidence true
-                                    let queries = discoveryQueries ()
 
                                     match
                                         defaulted

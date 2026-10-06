@@ -1,0 +1,18 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+func Count(): usize { return 5; }
+func Read(ok: bool, failed: bool, actual: usize): usize {
+    let (status, count) = match ok {
+        true => (0, Count()),
+        false => match failed {
+            true => match true { true => (2, 99), false => (3, 0), },
+            false => (1, actual),
+        },
+    };
+    return count;
+}
+export func Main(): i32 {
+    if Read(true, false, 3) == 5 and Read(false, false, 3) == 3 and Read(false, true, 3) == 99 { return 42; }
+    return 1;
+}

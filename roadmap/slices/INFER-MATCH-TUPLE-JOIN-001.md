@@ -1,0 +1,90 @@
+# INFER-MATCH-TUPLE-JOIN-001: retain fixed tuple components through nested joins
+
+| Field | Value |
+| --- | --- |
+| Lane | G |
+| Minimum review tier | C (three independent reviews requested by the owner) |
+| Depends on | CALLABLE-RESULT-BACKING-001 (landed at `3ea58608fae54343eb41f259939e59c63df6aa82`) |
+| Unblocks | INFER-CALL-ANCHOR-001, held at `399688f2796e1f042dbbf43400b5e213800a162f` pending this prerequisite |
+| Profile | stdlib-core |
+| Status | implemented; origin integration pending the strict review/S3 gates |
+
+## Contract and owners
+
+[Local inference](../../language/inference.md#expected-structure-and-anchored-matches)
+already requires independently fixed evidence to reach structural components before
+[integer defaults](../../language/inference.md#delayed-integer-defaulting--separate-semantic-amendment).
+No public semantic decision changes. ExpressionInference owns immutable discovery
+and structural joins; BodyBinding alone binds values and branch state;
+PatternBinding owns immutable payload evidence and ordinary pattern binding;
+NumericBinding owns target-width literal admission.
+
+On exact base `3ea58608fae54343eb41f259939e59c63df6aa82`, a tuple
+`(0, Count())` with `Count(): usize` loses its second component when its first
+literal is unresolved. A nested literal-only match then supplies a complete
+`(i32, i32)` result which overrides the fixed usize. The exact reproduction is
+the corpus case `run/match-join/nested-tuple-declared-result.buk`.
+
+Retain partial structural evidence without interning/publishing partial contracts.
+Gather fixed components through nested matches before committing unresolved
+integer defaults. Fixed mismatches remain located exact conflicts; range errors
+stay at their literal. No wider-type search, retries, syntax-specific owner,
+parallel binder, duplicated runtime evaluation or annotation workaround.
+Preserve Never, branch state, cleanup, source evaluation order, cumulative request
+work and cancellation. Existing default-class scheduling remains unchanged.
+
+## Finite acceptance matrix
+
+| Requirement | Scenario and observable evidence |
+| --- | --- |
+| Declared result anchors a nested tuple | Exact reproduction observes count 5, count 3 and count 99 and native exit 42; demonstrate failed-before/passed-after |
+| Component solution ignores arm order and nesting | Small permutations with typed local and pattern payload; existing simple usize tuple regression stays |
+| Fixed values remain fixed | i32 in a usize component produces SEM019 at the conflicting value |
+| Target-width range checking | 256 against a u8 component produces SEM006 at 256; boundary 255 succeeds |
+| Unanchored components default | Literal-only tuple components stay i32; existing independent default-class and Never controls |
+| Ordinary execution and cleanup | Unchanged NativeIoReadExactTests and NativeIoReadUpToTests check actual bytes, errors, counts and Panic cleanup; relevant ownership controls |
+| Request lifetime | Existing cumulative inference/cancellation controls plus one nested tuple control if the discovery traversal changes |
+| Publication | Focused tests, check, three independent Sol6.1 XHIGH reviews, final commit, actual build -Full, grants and one authentic stdlib-core validate |
+
+No selected-result expansion from the held call-anchor candidate is copied here.
+Its required INFER-ARRAY-DISCOVERY-001 remainder is owned by the unchanged spec in
+the preserved parent branch at the held commit; it follows call-anchor before
+CALLABLE-THUNK-LINK-001, REVIEW-TIERS-001, MEMORY-SAFETY-003 and the existing
+borrow/language queue. That remainder is not completed by this prerequisite.
+
+## Execution evidence
+
+The permanent exact reproduction failed on the base compiler with SEM019 at
+Count(), actual and the count return (2026-10-07, `before.log`, one failed
+corpus row). The initial setup build was invalidated by an input edit during
+execution and is retained separately as `invalidated-build.log`; it is not
+semantic evidence.
+
+The structural summary keeps independently fixed components while leaving
+unresolved positions absent. The shared join gathers these facts before its
+default pass and projects the component context through nested tuples/matches.
+Only complete tuples are interned. BodyBinding selects this structural anchor
+before a later complete arm can displace earlier component evidence; all
+ordinary pattern, transfer, availability, cleanup and diagnostic owners remain.
+KEEP: ExpressionInference, BodyBinding, PatternBinding and NumericBinding retain
+their existing unique capabilities. COLLAPSED: all-or-nothing tuple discovery
+is replaced by the shared component summary. No new primitive or production owner.
+
+The first focused run passed 199 tests. A stronger negative with a later complete
+fixed tuple then demonstrated the diagnostic at the earlier Count() instead of
+the conflicting actual; `conflict-before.log` retains that failure. After the
+anchor-order correction, `focused-final.log` records 252 passed, zero failed and
+zero skipped. That run includes all four new corpus rows, the existing match-join
+corpus, ExpressionInferenceTests, SemanticFoundationGenericTests (including the
+independent default-class negative), unchanged ReadExact and ReadUpTo classes,
+SemanticFoundationOwnershipTests, native call evaluation/selected-branch controls,
+and the extended cumulative-work/cancellation controls. The latter retain their
+original callback rows and add wide/nested tuple and cancelled/fresh tuple rows.
+Grants preparation reported 37 Std sources, zero violations and compliance.
+The pre-review check passed truth, format, build reuse, architecture with 33
+passing gate tests, all ten tracked locks, scalars and diff-check.
+
+The three independent review reports, attestation and authentic final
+stdlib-core receipt are required publication evidence under `.buk/` in the slice worktree. The final
+full suite belongs only to validate. No base full suite, broad census, pending
+candidate integration or array-discovery completion is claimed here.

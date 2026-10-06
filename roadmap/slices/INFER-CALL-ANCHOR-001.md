@@ -4,11 +4,17 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | B (an implementation gap inside a settled inference contract; the harness floor applies if it is higher) |
-| Depends on | none; owner delivery order starts with CALLABLE-RESULT-BACKING-001 closeout |
+| Depends on | INFER-MATCH-TUPLE-JOIN-001; CALLABLE-RESULT-BACKING-001 landed at `3ea58608` |
 | Unblocks | generic span and array algorithms called with a literal seed, floor or default (`Largest(values.AsSpan(), 0)` over `List[i64]`) without a typed `let` |
 | Decisions | LA1 (owner ruling, 2026-09-26), CORE-INFERENCE-001 with the delayed integer defaulting amendment ([local inference](../../language/inference.md)), P2, OG1 |
 | Profile | stdlib-core |
-| Status | queued (found by COMPILE-SCALE-001, 2026-09-26; confirmed by the wave-3 orchestrator's probes on `20814bbd`) |
+| Status | held at `399688f2796e1f042dbbf43400b5e213800a162f` pending INFER-MATCH-TUPLE-JOIN-001; no PR or S3 receipt |
+
+The preserved candidate's W4 extraction leaves INFER-ARRAY-DISCOVERY-001 as a
+required successor before thunk linkage. Its unchanged specification remains in
+the held parent branch at the commit above; neither work is completed by the
+tuple-join prerequisite. Original discovery and acceptance below retain their
+existing scope.
 
 ## Goal
 

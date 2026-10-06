@@ -12,7 +12,7 @@ lane (H) is left out of the tracks; its items appear in the delivery order.
 When a slice lands, moves or is pulled forward, the slice that does it
 updates this page in the same change; a deviation needs only that record.
 
-## Where Buk stands (6 October 2026)
+## Where Buk stands (7 October 2026)
 
 - Wave 1 landed scalars, multi-file packages, text formatting, generic
   interface methods, diagnostics, the harness flow and the bsum flagship.
@@ -29,8 +29,10 @@ updates this page in the same change; a deviation needs only that record.
 - The borrow stories and finite PR48–60 fix round, including BOX-TAKE-PAYLOAD-001,
   have landed. PR60 qualification at `6ba26cab` restores strict publication;
   its dated assessment preserves failed executions and deferred scope.
-- Next: [CALLABLE-RESULT-BACKING-001](slices/CALLABLE-RESULT-BACKING-001.md),
-  INFER-CALL-ANCHOR-001, CALLABLE-THUNK-LINK-001, REVIEW-TIERS-001, then the
+- CALLABLE-RESULT-BACKING-001 landed at `3ea58608` (PR61).
+- Next: [INFER-MATCH-TUPLE-JOIN-001](slices/INFER-MATCH-TUPLE-JOIN-001.md),
+  held INFER-CALL-ANCHOR-001, its required INFER-ARRAY-DISCOVERY-001 remainder,
+  CALLABLE-THUNK-LINK-001, REVIEW-TIERS-001, then the
   existing MEMORY-SAFETY-003 umbrella after reconciling its old findings.
   The roadmap queues later precision groups after removing umbrella overlap.
 - Then the roadmap's Delivery order, by priority, towards the Era 1 finish
@@ -54,8 +56,8 @@ Borrow, ownership, verifiers, internal errors.
 | Where | Slices |
 | --- | --- |
 | Landed | memory safety (wave 3: [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md), [MEMORY-SAFETY-002](slices/MEMORY-SAFETY-002.md), [RELATION-ANY-SOURCE-001](slices/RELATION-ANY-SOURCE-001.md)), generic crashes and literal joins (wave 3: [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md), [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md), [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md), [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md)), view soundness ([VIEW-SELF-COPY-001](slices/VIEW-SELF-COPY-001.md)), scalar coverage re-proof ([SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md)), diagnostics ([DIAG-002](slices/DIAG-002.md), [CONFORM-DIAG-001](slices/CONFORM-DIAG-001.md)) |
-| Delivery order | [CALLABLE-RESULT-BACKING-001](slices/CALLABLE-RESULT-BACKING-001.md), then [INFER-CALL-ANCHOR-001](slices/INFER-CALL-ANCHOR-001.md), [CALLABLE-THUNK-LINK-001](slices/CALLABLE-THUNK-LINK-001.md), [REVIEW-TIERS-001](slices/REVIEW-TIERS-001.md), the reconciled [MEMORY-SAFETY-003](slices/MEMORY-SAFETY-003.md) remainder and the roadmap's later precision queue; [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md) remains a prerequisite of GENERIC-IFACE-001 |
-| Era 1 | [CALLABLE-THUNK-LINK-001](slices/CALLABLE-THUNK-LINK-001.md) (OOS-01, scheduled after this RR45 closeout and INFER-CALL-ANCHOR-001; strict harness restored, BOX-TAKE-PAYLOAD-001 landed), [HIR-MATCH-COVERAGE-001](slices/HIR-MATCH-COVERAGE-001.md), [FFI-SYMBOL-LINK-001](slices/FFI-SYMBOL-LINK-001.md), [RAW-RECONSTRUCTION-DIAG-001](slices/RAW-RECONSTRUCTION-DIAG-001.md), [DIAG-003](slices/DIAG-003.md) |
+| Delivery order | [INFER-MATCH-TUPLE-JOIN-001](slices/INFER-MATCH-TUPLE-JOIN-001.md), held [INFER-CALL-ANCHOR-001](slices/INFER-CALL-ANCHOR-001.md), its required INFER-ARRAY-DISCOVERY-001 remainder (spec preserved at `399688f2796e1f042dbbf43400b5e213800a162f` in the held parent branch), [CALLABLE-THUNK-LINK-001](slices/CALLABLE-THUNK-LINK-001.md), [REVIEW-TIERS-001](slices/REVIEW-TIERS-001.md), the reconciled [MEMORY-SAFETY-003](slices/MEMORY-SAFETY-003.md) remainder and the roadmap's later precision queue; [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md) remains a prerequisite of GENERIC-IFACE-001 |
+| Era 1 | [CALLABLE-THUNK-LINK-001](slices/CALLABLE-THUNK-LINK-001.md) (OOS-01, scheduled after tuple-join, held call-anchor and its required array-discovery remainder; strict harness restored, BOX-TAKE-PAYLOAD-001 landed), [HIR-MATCH-COVERAGE-001](slices/HIR-MATCH-COVERAGE-001.md), [FFI-SYMBOL-LINK-001](slices/FFI-SYMBOL-LINK-001.md), [RAW-RECONSTRUCTION-DIAG-001](slices/RAW-RECONSTRUCTION-DIAG-001.md), [DIAG-003](slices/DIAG-003.md) |
 | Era 2 | explain service with failure sites |
 | Era 4 | advanced borrow precision (`BORROW-FINISH-001`; `BKI-INFERENCE-001` frozen, P4) |
 

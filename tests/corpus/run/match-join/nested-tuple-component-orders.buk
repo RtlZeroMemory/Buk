@@ -1,0 +1,56 @@
+// corpus: run
+// expect-exit: 42
+// Both tuple positions, arm orders and pattern payloads carry fixed evidence.
+module Main;
+union Choice { Value(usize), Empty }
+
+func Local(ok: bool, failed: bool, actual: usize): usize
+{
+    let countSource = actual;
+    let (count, status) = match ok
+    {
+        false => match failed
+        {
+            false => (countSource, 1),
+            true => match true { false => (0, 3), true => (99, 2), },
+        },
+        true => (countSource + 2, 0),
+    };
+    return count;
+}
+
+func Payload(choice: Choice, literal: bool): usize
+{
+    let (status, count) = match choice
+    {
+        .Empty => match literal { true => (0, 99), false => (1, 0), },
+        .Value(actual) => (2, actual),
+    };
+    return count;
+}
+
+func Boundary(useLiteral: bool, byte: u8): u8
+{
+    let (status, value) = match useLiteral
+    {
+        true => match true { true => (0, 255), false => (1, 0), },
+        false => (2, byte),
+    };
+    return value;
+}
+
+func Default(value: i32): i32 { return value; }
+export func Main(): i32
+{
+    let (left, right) = match false
+    {
+        true => (1, 2),
+        false => match true { true => (20, 22), false => (0, 0), },
+    };
+    if Local(true, false, 3) == 5 and Local(false, false, 3) == 3
+        and Local(false, true, 3) == 99 and Payload(Choice.Value(3), false) == 3
+        and Payload(Choice.Empty, true) == 99 and Payload(Choice.Empty, false) == 0
+        and Boundary(true, 3) == 255 and Boundary(false, 3) == 3
+        and Default(left) + Default(right) == 42 { return 42; }
+    return 1;
+}
