@@ -1,0 +1,12 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+module Main;
+import Std.Kernel.{Option};
+import Lib.{Holder,Set};
+func Run(in storage: Allocator): i32 fails AllocError {
+    var holder = Holder[i32] { V: OwnedArray[i32].Create(1, |index| 20) };
+    let incoming = OwnedArray[i32].Create(1, |index| 42);
+    Set[i32](change holder, take incoming);
+    return match holder.V.GetChecked(0) { .Some(value) => value, .None => 0, };
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

@@ -913,10 +913,14 @@ type MirExclusiveUse =
     | ReceiverMutationUse
 
 type MirOperationClassification =
-    { Loan: MirOperationLoan option
-      ExclusiveUse: MirExclusiveUse
-      Backing: MirOperationBacking option
-      ReceiverChange: ReceiverChange }
+    {
+        Loan: MirOperationLoan option
+        ExclusiveUse: MirExclusiveUse
+        Backing: MirOperationBacking option
+        ReceiverChange: ReceiverChange
+        /// Backing preservation need not preserve place identity (OwnedArray.FromList).
+        PreservesPlace: bool
+    }
 
 type MirOperationValueClassification =
     { Operand: MirValue
@@ -946,6 +950,10 @@ module MirOperation =
         { classification with
             ReceiverChange = receiverChange }
 
+    let private preservesPlace classification =
+        { classification with
+            PreservesPlace = true }
+
     let private classifyLoan result =
         let exclusive =
             result |> Option.exists (fun loan -> loan.Authority = ExclusiveOperationLoan)
@@ -953,6 +961,7 @@ module MirOperation =
         { Loan = result
           ExclusiveUse = if exclusive then ExclusiveLoanUse else NoExclusiveUse
           Backing = None
+          PreservesPlace = false
           ReceiverChange =
             if exclusive then
                 ReceiverChange.Changed
@@ -963,6 +972,7 @@ module MirOperation =
         { Loan = noLoan
           ExclusiveUse = ReceiverMutationUse
           Backing = None
+          PreservesPlace = false
           ReceiverChange = ReceiverChange.Changed }
 
     // A scope's spawn and a structured child's start change the scope; their
@@ -974,6 +984,7 @@ module MirOperation =
         { Loan = noLoan
           ExclusiveUse = ExclusivePartitionUse
           Backing = None
+          PreservesPlace = false
           ReceiverChange = ReceiverChange.Changed }
 
     // The one compiler-known loan table. SplitAt and GetDisjointMut keep their
@@ -983,7 +994,7 @@ module MirOperation =
         function
         | MirBoxGet -> classifyLoan (loan SharedOperationLoan false direct)
         | MirBoxGetMut -> classifyLoan (loan ExclusiveOperationLoan true direct)
-        | MirSharedGet
+        | MirSharedGet -> classifyLoan (loan SharedOperationLoan true direct)
         | MirMutableSpanAsSpan
         | MirSpanAsPointer
         | MirViewFromRaw _
@@ -993,14 +1004,14 @@ module MirOperation =
         | MirListAsSpan
         | MirSmallListAsSpan
         | MirSpanIter
-        | MirMutableSpanIter -> classifyLoan (loan SharedOperationLoan true direct)
+        | MirMutableSpanIter -> classifyLoan (loan SharedOperationLoan true direct) |> preservesPlace
         | MirMutableSpanAsPointer
         | MirOwnedArrayAsPointer
         | MirMutViewFromRaw _
         | MirFixedArrayAsMutableSpan
         | MirListAsMutableSpan
         | MirSmallListAsMutableSpan
-        | MirMutableSpanMut -> classifyLoan (loan ExclusiveOperationLoan true direct)
+        | MirMutableSpanMut -> classifyLoan (loan ExclusiveOperationLoan true direct) |> preservesPlace
         | MirSpanNext ->
             classifyLoan (loan SharedOperationLoan true payload)
             |> withReceiverChange ReceiverChange.Changed
@@ -1030,10 +1041,8 @@ module MirOperation =
         | MirNullPointer
         | MirPointerNullable
         | MirPointerIsNotNull
-        | MirViewRead
         | MirPointerRead
         | MirPointerTake
-        | MirPointerReinterpret
         | MirAssumeNonNull
         | MirOutTake
         | MirAssumeInit
@@ -1048,13 +1057,11 @@ module MirOperation =
         | MirListCount
         | MirListCapacity
         | MirListIsEmpty
-        | MirListIntoIter
         | MirListDischargeRemaining
         | MirSmallListCreate
         | MirSmallListDischargeRemaining
         | MirSmallListCount
         | MirSmallListCapacity
-        | MirSmallListIntoIter
         | MirRetainedCallbackFinish _
         | MirProcessArgumentCount _
         | MirProcessArgument _
@@ -1062,6 +1069,10 @@ module MirOperation =
         | MirRangeTryLength
         | MirRangeIter
         | MirRangeIterRev -> classifyLoan noLoan
+        | MirViewRead
+        | MirPointerReinterpret
+        | MirListIntoIter
+        | MirSmallListIntoIter -> classifyLoan noLoan |> preservesPlace
         // The array takes over the list's storage: it keeps the list's allocation
         // backing and everything its elements carry. Box.IntoInner's payload keeps
         // everything the Box carried (BA1); the freed backing only over-approximates.

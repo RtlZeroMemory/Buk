@@ -511,6 +511,12 @@ Sizes: small (under a day of one writer), medium (one to two days), large
 - **Structure:** RR-39 (a MIR ownership verifier for a storage owner copied
   into two carriers, after G4a), CS-15, CS-17, CS-18, CS-19, CS-26 to CS-28
   and the other CS items.
+  [BORROW-OWNER-INTEGRITY-001](BORROW-OWNER-INTEGRITY-001.md) implements RR-39
+  and the finite RR-33/RR-36/classifier repair in this PR. Its
+  [reconciliation](../assessments/borrow-owner-integrity-001/README.md) records
+  exact checks and preserved qualification limits;
+  [BORROW-STRUCTURE-FOLLOWUP-001](BORROW-STRUCTURE-FOLLOWUP-001.md) owns the
+  remaining bounded CS-15/18/19/26/28 audits. Other CS rows remain open.
 - **Docs:** RR-40 (`compiler/borrow-solver.md`), DOC items, a latent-case
   corpus pin for RR-42 after BA15.
 - **Tests:** add every fixed probe of both re-reviews to the S3 sample's fixed

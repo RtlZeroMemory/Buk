@@ -1,0 +1,10 @@
+// expect-verdict: accept 42
+module Main;
+struct Holder[T] { V: T; }
+func Set[T](change holder: Holder[T], incoming: T) requires T: Copy { holder.V = incoming; }
+export func Main(): i32 {
+    let incoming = 21;
+    var holder = Holder[i32] { V: 0 };
+    Set[i32](change holder, incoming);
+    return holder.V + incoming;
+}

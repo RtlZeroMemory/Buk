@@ -1,0 +1,142 @@
+{
+  "schemaVersion": "buk.review.v1",
+  "profile": "semantic-generics-interfaces",
+  "goal": "BORROW-OWNER-INTEGRITY-001",
+  "tier": "C",
+  "baseIdentity": "844ff93f507c192d6fff60a7740bec57b486254d",
+  "treeIdentity": "0db7ba8c21aba0d123932d592344acbbc5385b9a",
+  "trackedContentDigest": "5caf12c3cec4097c62868fa7c15aa791c5160f4546783bc150235ea5c4228f74",
+  "reviewedDocumentationTree": "c312740e0e5012136ab197f7d77eb7850844e123",
+  "paths": [
+    "roadmap/slices/BORROW-OWNER-INTEGRITY-001.md",
+    "src/Buk.Base/ArgumentAuthority.fs",
+    "src/Buk.Mir/BorrowArguments.fs",
+    "src/Buk.Mir/BorrowForwarding.fs",
+    "src/Buk.Mir/BorrowIssue.fs",
+    "src/Buk.Mir/BorrowPlaces.fs",
+    "src/Buk.Mir/BorrowRecovery.fs",
+    "src/Buk.Mir/MirCleanupVerification.fs",
+    "src/Buk.Mir/MirFlowVerification.fs",
+    "src/Buk.Mir/MirLowering.fs",
+    "src/Buk.Mir/MirModel.fs",
+    "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
+    "tests/Buk.Tests/BorrowRelationTests.fs",
+    "tests/Buk.Tests/FactProducerGateAllowlist.fs",
+    "tests/Buk.Tests/MirVerifierTests.fs",
+    "tests/Buk.Tests/NativeCollectionTests.fs",
+    "tests/Buk.Tests/NativeWriteFailureTests.fs",
+    "tests/borrow-matrix/owner-integrity/borrowed-source.buk",
+    "tests/borrow-matrix/owner-integrity/copy-fields.buk",
+    "tests/borrow-matrix/owner-integrity/field-transfer.buk",
+    "tests/borrow-matrix/owner-integrity/from-list.buk",
+    "tests/borrow-matrix/owner-integrity/published-transfer/lib.buk",
+    "tests/borrow-matrix/owner-integrity/published-transfer/main.buk",
+    "tests/borrow-matrix/owner-integrity/retired-source.buk",
+    "tests/borrow-matrix/owner-integrity/try-result.buk",
+    "tests/corpus/fail/owner-integrity/borrowed-source.buk",
+    "tests/corpus/fail/owner-integrity/retired-source.buk",
+    "tests/corpus/run/owner-integrity/copy-fields.buk",
+    "tests/corpus/run/owner-integrity/field-transfer.buk",
+    "tests/corpus/run/owner-integrity/from-list.buk",
+    "tests/corpus/run/owner-integrity/try-result.buk"
+  ],
+  "unresolvedConfirmedFindings": [],
+  "reviews": [
+    {
+      "reviewer": "GPT-6.1 Sol xhigh /root/review_semantics",
+      "report": "roadmap/assessments/borrow-owner-integrity-001/review-semantics.md",
+      "reportSha256": "fee3ced1a9c98a44910b2aeeaf8e9ed0fd9f8c1c24475040b026a498fb4542c1",
+      "verdict": "clear",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy",
+        "correctness",
+        "buk-source-ergonomics"
+      ],
+      "standards": [
+        {
+          "path": "development/fsharp-code-standards.md",
+          "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+          "applied": true
+        },
+        {
+          "path": "development/buk-code-standards.md",
+          "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+          "applied": true
+        },
+        {
+          "path": "development/buk-stdlib-code-standards.md",
+          "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+          "applied": true
+        }
+      ],
+      "blockingFindings": [],
+      "optionalFindings": []
+    },
+    {
+      "reviewer": "GPT-6.1 Sol xhigh /root/review_architecture",
+      "report": "roadmap/assessments/borrow-owner-integrity-001/review-architecture.md",
+      "reportSha256": "58a146258d070864259f7f71bf0b2b9a9ed9fbe8b04b254fee4cc14479b9c884",
+      "verdict": "clear",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy",
+        "architecture"
+      ],
+      "standards": [
+        {
+          "path": "development/fsharp-code-standards.md",
+          "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+          "applied": true
+        },
+        {
+          "path": "development/buk-code-standards.md",
+          "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+          "applied": true
+        },
+        {
+          "path": "development/buk-stdlib-code-standards.md",
+          "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+          "applied": true
+        }
+      ],
+      "blockingFindings": [],
+      "optionalFindings": []
+    },
+    {
+      "reviewer": "GPT-6.1 Sol xhigh /root/review_outcomes",
+      "report": "roadmap/assessments/borrow-owner-integrity-001/review-testing.md",
+      "reportSha256": "76ac3795c8496737e881c09cecc56c2c92f9a4248961eeacc044ba2a36030d4e",
+      "verdict": "clear",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy",
+        "correctness",
+        "buk-source-ergonomics"
+      ],
+      "standards": [
+        {
+          "path": "development/fsharp-code-standards.md",
+          "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+          "applied": true
+        },
+        {
+          "path": "development/buk-code-standards.md",
+          "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+          "applied": true
+        },
+        {
+          "path": "development/buk-stdlib-code-standards.md",
+          "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+          "applied": true
+        }
+      ],
+      "blockingFindings": [],
+      "optionalFindings": []
+    }
+  ],
+  "publication": "Owner-authorized slice-pr workflow; no S3 receipt or whole-core qualification claimed. Documentary assembly follows execution; 30 source/test blobs are unchanged."
+}

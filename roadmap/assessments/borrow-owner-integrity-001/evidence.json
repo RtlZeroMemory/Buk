@@ -1,0 +1,1075 @@
+{
+  "schemaVersion": "buk.owner-integrity-evidence.v1",
+  "slice": "BORROW-OWNER-INTEGRITY-001",
+  "base": "844ff93f507c192d6fff60a7740bec57b486254d",
+  "executed": {
+    "baseIdentity": "844ff93f507c192d6fff60a7740bec57b486254d",
+    "trackedContentDigest": "5caf12c3cec4097c62868fa7c15aa791c5160f4546783bc150235ea5c4228f74",
+    "treeIdentity": "0db7ba8c21aba0d123932d592344acbbc5385b9a",
+    "candidate": "worktree",
+    "paths": [
+      "roadmap/slices/BORROW-OWNER-INTEGRITY-001.md",
+      "src/Buk.Base/ArgumentAuthority.fs",
+      "src/Buk.Mir/BorrowArguments.fs",
+      "src/Buk.Mir/BorrowForwarding.fs",
+      "src/Buk.Mir/BorrowIssue.fs",
+      "src/Buk.Mir/BorrowPlaces.fs",
+      "src/Buk.Mir/BorrowRecovery.fs",
+      "src/Buk.Mir/MirCleanupVerification.fs",
+      "src/Buk.Mir/MirFlowVerification.fs",
+      "src/Buk.Mir/MirLowering.fs",
+      "src/Buk.Mir/MirModel.fs",
+      "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
+      "tests/Buk.Tests/BorrowRelationTests.fs",
+      "tests/Buk.Tests/FactProducerGateAllowlist.fs",
+      "tests/Buk.Tests/MirVerifierTests.fs",
+      "tests/Buk.Tests/NativeCollectionTests.fs",
+      "tests/Buk.Tests/NativeWriteFailureTests.fs",
+      "tests/borrow-matrix/owner-integrity/borrowed-source.buk",
+      "tests/borrow-matrix/owner-integrity/copy-fields.buk",
+      "tests/borrow-matrix/owner-integrity/field-transfer.buk",
+      "tests/borrow-matrix/owner-integrity/from-list.buk",
+      "tests/borrow-matrix/owner-integrity/published-transfer/lib.buk",
+      "tests/borrow-matrix/owner-integrity/published-transfer/main.buk",
+      "tests/borrow-matrix/owner-integrity/retired-source.buk",
+      "tests/borrow-matrix/owner-integrity/try-result.buk",
+      "tests/corpus/fail/owner-integrity/borrowed-source.buk",
+      "tests/corpus/fail/owner-integrity/retired-source.buk",
+      "tests/corpus/run/owner-integrity/copy-fields.buk",
+      "tests/corpus/run/owner-integrity/field-transfer.buk",
+      "tests/corpus/run/owner-integrity/from-list.buk",
+      "tests/corpus/run/owner-integrity/try-result.buk"
+    ],
+    "reviewTier": "C",
+    "patchIdentity": "143350f935b8fc0c1b3a4d1ae03977f23c353c138933965796b44f77e88e6fb7"
+  },
+  "reviewedDocumentationTree": "c312740e0e5012136ab197f7d77eb7850844e123",
+  "standards": [
+    {
+      "path": "development/fsharp-code-standards.md",
+      "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+      "applied": true
+    },
+    {
+      "path": "development/buk-code-standards.md",
+      "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+      "applied": true
+    },
+    {
+      "path": "development/buk-stdlib-code-standards.md",
+      "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+      "applied": true
+    }
+  ],
+  "review": {
+    "path": "F:/Buk-worktrees/borrow-owner-integrity-001/roadmap/assessments/borrow-owner-integrity-001/review.json",
+    "sha256": "2cff0d428ce55bcbb439535e6b21364446465a3a7c0046fc1b7b288e78de5d73"
+  },
+  "sourceHashes": [
+    {
+      "path": "src/Buk.Base/ArgumentAuthority.fs",
+      "sha256": "74641502adb495c0aa4579864d62434602efcf9de934d3e905504e3a9072a87c"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowArguments.fs",
+      "sha256": "844300b205cfd6e01387d962368917b3ab58284f8771f3a026df28e7c49cfee6"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowForwarding.fs",
+      "sha256": "72909b09bf6b26f8cf6bf5d2d192282711ea149672568ffad8edfb6808e8fd2d"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowIssue.fs",
+      "sha256": "6b8814f91574a51524992aabcc71c9afe1fc41d9c47cfaee53c46815714c10cf"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowPlaces.fs",
+      "sha256": "e464a6c5b94c4a11b9df3466cb65764a25cd6cddda84e5ac75b63a9111ecd221"
+    },
+    {
+      "path": "src/Buk.Mir/BorrowRecovery.fs",
+      "sha256": "09f32f1620e1540750889e850e65647cc222d959fc4edd5ede7a399cc1b93b39"
+    },
+    {
+      "path": "src/Buk.Mir/MirCleanupVerification.fs",
+      "sha256": "1ff914e9a1931310603687d41aca4a099d6ee86d41627c290744733dd26a449b"
+    },
+    {
+      "path": "src/Buk.Mir/MirFlowVerification.fs",
+      "sha256": "1392ceac28f174b8653cce5f56b196bf53c78513967dfdb6d63a026a6310516e"
+    },
+    {
+      "path": "src/Buk.Mir/MirLowering.fs",
+      "sha256": "c59578d0f3936691ac73af7196dcf1dae712d4ad6b95001583e3ba501d79d445"
+    },
+    {
+      "path": "src/Buk.Mir/MirModel.fs",
+      "sha256": "a03676870bd1d500f08887b7a4ee53b24b675954a0443617ff83b2925480950d"
+    },
+    {
+      "path": "src/Buk.Semantics/Hir/HirOwnershipVerification.fs",
+      "sha256": "b1c81d66676ae568ee879c94386daa8c1d90271718a203422831c9dd5364d543"
+    },
+    {
+      "path": "tests/Buk.Tests/BorrowRelationTests.fs",
+      "sha256": "4c4fb50e9eae359a5c860617e2e7a41c522934041ca9c4bec16cd91e0075d2a4"
+    },
+    {
+      "path": "tests/Buk.Tests/FactProducerGateAllowlist.fs",
+      "sha256": "5b53b2d7579b175eb61b78b539f6d15eaa48d80851aff7a96767243bc90cd3d2"
+    },
+    {
+      "path": "tests/Buk.Tests/MirVerifierTests.fs",
+      "sha256": "70b0992ddd70b6fa00df1713667df2034bdc3f7b90fae43057a285ab6bb2e5cc"
+    },
+    {
+      "path": "tests/Buk.Tests/NativeCollectionTests.fs",
+      "sha256": "4a152819421c6985d0420ee079599a0033c85f154bba8d40b46e7d61f0e8b7a9"
+    },
+    {
+      "path": "tests/Buk.Tests/NativeWriteFailureTests.fs",
+      "sha256": "fbeae19dd61577f561b5b9d620471587b33ccc4be4213ae3ca1a3029f9fc31b1"
+    },
+    {
+      "path": "tests/borrow-matrix/owner-integrity/borrowed-source.buk",
+      "sha256": "567f13f6bc7d875e1ae42a8d516f376546abf68f718cc9959a4defe2ba09ef35"
+    },
+    {
+      "path": "tests/borrow-matrix/owner-integrity/copy-fields.buk",
+      "sha256": "1d80e8c7a10630d253ffd93f365b9fdecfd42b5ac977765f5a46f0fbff66eca2"
+    },
+    {
+      "path": "tests/borrow-matrix/owner-integrity/field-transfer.buk",
+      "sha256": "b58920f9321a53203b8e2174cc14611527adcb9de7f9f53182b5e64e6242db67"
+    },
+    {
+      "path": "tests/borrow-matrix/owner-integrity/from-list.buk",
+      "sha256": "6fa32ebd4b7a75ddda9fc020c283202445f1353a5111c5ddc4bbd7124f502dea"
+    },
+    {
+      "path": "tests/borrow-matrix/owner-integrity/published-transfer/lib.buk",
+      "sha256": "ede7a4ea2c6308a95cb66db135431f4abb4d23fa4e623b14220583e86876ee6d"
+    },
+    {
+      "path": "tests/borrow-matrix/owner-integrity/published-transfer/main.buk",
+      "sha256": "8b882604e2c4e55fcd99d5864d6b1f48497d7d52153124987f40747d9a9a0694"
+    },
+    {
+      "path": "tests/borrow-matrix/owner-integrity/retired-source.buk",
+      "sha256": "e586098772279bc95503533d61eb3d9bc2e94a23f61a6c56615d55692ffdd193"
+    },
+    {
+      "path": "tests/borrow-matrix/owner-integrity/try-result.buk",
+      "sha256": "a975e2d255bca06cf2b3cbf46d7d86e003b1a455a7a622ccb56e59e2a40fe18b"
+    },
+    {
+      "path": "tests/corpus/fail/owner-integrity/borrowed-source.buk",
+      "sha256": "14b368bfb0697b72c757afa8fda56f9c6d23be95580a7dd2974dd9df69ba732f"
+    },
+    {
+      "path": "tests/corpus/fail/owner-integrity/retired-source.buk",
+      "sha256": "68c047453e9053c48c73a1ffe26cbff8e5bf00079bba20dda001969dc9c196a3"
+    },
+    {
+      "path": "tests/corpus/run/owner-integrity/copy-fields.buk",
+      "sha256": "068d7da500856339df32122b2c30222612035c96522768e6c6265bacb013abcb"
+    },
+    {
+      "path": "tests/corpus/run/owner-integrity/field-transfer.buk",
+      "sha256": "a3948035e9c454b4d9f681b4d35e0197f62f657de2710a1429ba314807c0484b"
+    },
+    {
+      "path": "tests/corpus/run/owner-integrity/from-list.buk",
+      "sha256": "eb4237ac69af9123c8d1b5114b36982e228952488297765d1e9e05b2c2c594d5"
+    },
+    {
+      "path": "tests/corpus/run/owner-integrity/try-result.buk",
+      "sha256": "f65944ad56103856765d5e9008098275a379b1052833be28558e4aa85ec1d28c"
+    }
+  ],
+  "snapshots": [
+    {
+      "snapshot": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/base-whole-exact/snapshot.json",
+        "sha256": "3a7a2bfcafbfca9d5d70c60f57bc68dc9fd14e85ad76e56b5120a2ac7a691b68"
+      },
+      "cases": 3169,
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "57870cdf55aa3088300d1bb2f465bd7d61dacb808fbcda4693e51054f84b0645",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll a9833c2a35ae66c596fe390f1900c72b05170f1f0169e51de58628e9ae0d3a5a",
+          "Buk.Base.dll 2ee435d7ff39dabf1239a417b63afb8439d5b59adfbbc6d0dbeca0680a30c4fe",
+          "Buk.Codegen.dll 40c16a59e61f0691fc220610d6c17f54a1091cf5f10901b30ada0abee5ce723c",
+          "bukc.dll 71ace5290bf1278f4191ec19c22119c358e4dd3169ce6d03d4a8014a7853fff4",
+          "Buk.Mir.dll 6076c8327c5b52cb41a5e3ff04bfddf23eec7bf07d74c196d8e2c555efdc4df3",
+          "Buk.Project.dll f27490cca04d2174f68f373e179be3c8bb67da479220686365f2599be95e6dc3",
+          "Buk.Semantics.dll fccb2ae1f4973ba709ac67b3b9699d3e1ce287951c513543c9d1ddf70be6d851",
+          "Buk.SourceSyntax.dll 61e0138c6713689cdd3fbf9020f2cb5ca246ef16c9edbd58139daf24054445d1"
+        ],
+        "commit": "844ff93f507c192d6fff60a7740bec57b486254d",
+        "sourceChanges": false
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "eae5f520c47bbedbf122fb8e116158670a91cf5c451d58277f1a020aa3d195ac"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+    },
+    {
+      "snapshot": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/base-supplement/snapshot.json",
+        "sha256": "d8322e71d6d7de827862e68327c00153a98ae228e48bdff052be2060b84a44a3"
+      },
+      "cases": 6,
+      "compiler": {
+        "engine": "bukc",
+        "compiler": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\.buk\\reviews\\borrow-owner-integrity-001\\base-compiler",
+        "compilerSha256": "57870cdf55aa3088300d1bb2f465bd7d61dacb808fbcda4693e51054f84b0645",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll a9833c2a35ae66c596fe390f1900c72b05170f1f0169e51de58628e9ae0d3a5a",
+          "Buk.Base.dll 2ee435d7ff39dabf1239a417b63afb8439d5b59adfbbc6d0dbeca0680a30c4fe",
+          "Buk.Codegen.dll 40c16a59e61f0691fc220610d6c17f54a1091cf5f10901b30ada0abee5ce723c",
+          "bukc.dll 71ace5290bf1278f4191ec19c22119c358e4dd3169ce6d03d4a8014a7853fff4",
+          "Buk.Mir.dll 6076c8327c5b52cb41a5e3ff04bfddf23eec7bf07d74c196d8e2c555efdc4df3",
+          "Buk.Project.dll f27490cca04d2174f68f373e179be3c8bb67da479220686365f2599be95e6dc3",
+          "Buk.Semantics.dll fccb2ae1f4973ba709ac67b3b9699d3e1ce287951c513543c9d1ddf70be6d851",
+          "Buk.SourceSyntax.dll 61e0138c6713689cdd3fbf9020f2cb5ca246ef16c9edbd58139daf24054445d1"
+        ],
+        "commit": "844ff93f507c192d6fff60a7740bec57b486254d",
+        "sourceChanges": true
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\.buk\\reviews\\borrow-owner-integrity-001\\base-compiler\\bukc.exe",
+        "sha256": "ed1abc75826a19d354d51137330fa90fbf63f7c4b737be79a05d6d48b1e1b81b"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+    },
+    {
+      "snapshot": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/base-try-result-corrected/snapshot.json",
+        "sha256": "29a7a37dc59da10ea6e93e61b0e52a5af1328af786cd8572f5ac03ab58f5e1ee"
+      },
+      "cases": 1,
+      "compiler": {
+        "engine": "bukc",
+        "compiler": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\.buk\\reviews\\borrow-owner-integrity-001\\base-compiler",
+        "compilerSha256": "57870cdf55aa3088300d1bb2f465bd7d61dacb808fbcda4693e51054f84b0645",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll a9833c2a35ae66c596fe390f1900c72b05170f1f0169e51de58628e9ae0d3a5a",
+          "Buk.Base.dll 2ee435d7ff39dabf1239a417b63afb8439d5b59adfbbc6d0dbeca0680a30c4fe",
+          "Buk.Codegen.dll 40c16a59e61f0691fc220610d6c17f54a1091cf5f10901b30ada0abee5ce723c",
+          "bukc.dll 71ace5290bf1278f4191ec19c22119c358e4dd3169ce6d03d4a8014a7853fff4",
+          "Buk.Mir.dll 6076c8327c5b52cb41a5e3ff04bfddf23eec7bf07d74c196d8e2c555efdc4df3",
+          "Buk.Project.dll f27490cca04d2174f68f373e179be3c8bb67da479220686365f2599be95e6dc3",
+          "Buk.Semantics.dll fccb2ae1f4973ba709ac67b3b9699d3e1ce287951c513543c9d1ddf70be6d851",
+          "Buk.SourceSyntax.dll 61e0138c6713689cdd3fbf9020f2cb5ca246ef16c9edbd58139daf24054445d1"
+        ],
+        "commit": "844ff93f507c192d6fff60a7740bec57b486254d",
+        "sourceChanges": true
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\.buk\\reviews\\borrow-owner-integrity-001\\base-compiler\\bukc.exe",
+        "sha256": "ed1abc75826a19d354d51137330fa90fbf63f7c4b737be79a05d6d48b1e1b81b"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+    },
+    {
+      "snapshot": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/base-artifact/snapshot.json",
+        "sha256": "9c39cbdeb078ca513387060d3d21a0d46a35b7213925c41bae2ece94ecafc24f"
+      },
+      "cases": 1,
+      "compiler": {
+        "engine": "bukc",
+        "compiler": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\.buk\\reviews\\borrow-owner-integrity-001\\base-compiler",
+        "compilerSha256": "57870cdf55aa3088300d1bb2f465bd7d61dacb808fbcda4693e51054f84b0645",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll a9833c2a35ae66c596fe390f1900c72b05170f1f0169e51de58628e9ae0d3a5a",
+          "Buk.Base.dll 2ee435d7ff39dabf1239a417b63afb8439d5b59adfbbc6d0dbeca0680a30c4fe",
+          "Buk.Codegen.dll 40c16a59e61f0691fc220610d6c17f54a1091cf5f10901b30ada0abee5ce723c",
+          "bukc.dll 71ace5290bf1278f4191ec19c22119c358e4dd3169ce6d03d4a8014a7853fff4",
+          "Buk.Mir.dll 6076c8327c5b52cb41a5e3ff04bfddf23eec7bf07d74c196d8e2c555efdc4df3",
+          "Buk.Project.dll f27490cca04d2174f68f373e179be3c8bb67da479220686365f2599be95e6dc3",
+          "Buk.Semantics.dll fccb2ae1f4973ba709ac67b3b9699d3e1ce287951c513543c9d1ddf70be6d851",
+          "Buk.SourceSyntax.dll 61e0138c6713689cdd3fbf9020f2cb5ca246ef16c9edbd58139daf24054445d1"
+        ],
+        "commit": "844ff93f507c192d6fff60a7740bec57b486254d",
+        "sourceChanges": true
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\.buk\\reviews\\borrow-owner-integrity-001\\base-compiler\\bukc.exe",
+        "sha256": "ed1abc75826a19d354d51137330fa90fbf63f7c4b737be79a05d6d48b1e1b81b"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+    },
+    {
+      "snapshot": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-whole/snapshot.json",
+        "sha256": "f9e8b0428c0b5546e04c988b4b4049e2ba107802d38cb20ad8c26ad26fea35d1"
+      },
+      "cases": 3176,
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "0a3696dbadbbabba350801295d5ac43245196a91b5e06763c2bdab7206f627f1",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll a9833c2a35ae66c596fe390f1900c72b05170f1f0169e51de58628e9ae0d3a5a",
+          "Buk.Base.dll 47ef1f4083e3e06d81f1ea43c0da8be396ecf9798849c16b2e021386f3c6ee0e",
+          "Buk.Codegen.dll 40c16a59e61f0691fc220610d6c17f54a1091cf5f10901b30ada0abee5ce723c",
+          "bukc.dll 545938c6e9ca9bdeadec9b28b9e8d39e83ac27d065d38b1175a7ac20d9e9ff39",
+          "Buk.Mir.dll 428ddaa6cd830aef338982e0aa20df87b45df561c321efe3e0e063bbf4c99470",
+          "Buk.Project.dll f27490cca04d2174f68f373e179be3c8bb67da479220686365f2599be95e6dc3",
+          "Buk.Semantics.dll c9e4eca076e4229cf4d1a046f43aba90ac48823217178a5f705f7a51b8043046",
+          "Buk.SourceSyntax.dll 61e0138c6713689cdd3fbf9020f2cb5ca246ef16c9edbd58139daf24054445d1"
+        ],
+        "commit": "844ff93f507c192d6fff60a7740bec57b486254d",
+        "sourceChanges": true
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "56fce4379125db2cb81d5b3b1f631e2c02b3ea9c5202f53bc2c4797f61bf7e92"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+    },
+    {
+      "snapshot": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/base-store/snapshot.json",
+        "sha256": "b8aa873f401aec85eaf71f4bf5d29598469ca5662efac71d3f94a5d6f48c125c"
+      },
+      "cases": 2985,
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "57870cdf55aa3088300d1bb2f465bd7d61dacb808fbcda4693e51054f84b0645",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll a9833c2a35ae66c596fe390f1900c72b05170f1f0169e51de58628e9ae0d3a5a",
+          "Buk.Base.dll 2ee435d7ff39dabf1239a417b63afb8439d5b59adfbbc6d0dbeca0680a30c4fe",
+          "Buk.Codegen.dll 40c16a59e61f0691fc220610d6c17f54a1091cf5f10901b30ada0abee5ce723c",
+          "bukc.dll 71ace5290bf1278f4191ec19c22119c358e4dd3169ce6d03d4a8014a7853fff4",
+          "Buk.Mir.dll 6076c8327c5b52cb41a5e3ff04bfddf23eec7bf07d74c196d8e2c555efdc4df3",
+          "Buk.Project.dll f27490cca04d2174f68f373e179be3c8bb67da479220686365f2599be95e6dc3",
+          "Buk.Semantics.dll fccb2ae1f4973ba709ac67b3b9699d3e1ce287951c513543c9d1ddf70be6d851",
+          "Buk.SourceSyntax.dll 61e0138c6713689cdd3fbf9020f2cb5ca246ef16c9edbd58139daf24054445d1"
+        ],
+        "commit": "844ff93f507c192d6fff60a7740bec57b486254d",
+        "sourceChanges": false
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "eae5f520c47bbedbf122fb8e116158670a91cf5c451d58277f1a020aa3d195ac"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b",
+      "derivedFrom": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/base-whole-exact/snapshot.json",
+        "sha256": "3a7a2bfcafbfca9d5d70c60f57bc68dc9fd14e85ad76e56b5120a2ac7a691b68",
+        "method": "Exact record subset; no compiler execution or changed record fields."
+      }
+    },
+    {
+      "snapshot": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-historical/snapshot.json",
+        "sha256": "22b9bc86958ac57292b45fa9f497d509002d3491e174cd467475ba7c255ee4de"
+      },
+      "cases": 3169,
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "0a3696dbadbbabba350801295d5ac43245196a91b5e06763c2bdab7206f627f1",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll a9833c2a35ae66c596fe390f1900c72b05170f1f0169e51de58628e9ae0d3a5a",
+          "Buk.Base.dll 47ef1f4083e3e06d81f1ea43c0da8be396ecf9798849c16b2e021386f3c6ee0e",
+          "Buk.Codegen.dll 40c16a59e61f0691fc220610d6c17f54a1091cf5f10901b30ada0abee5ce723c",
+          "bukc.dll 545938c6e9ca9bdeadec9b28b9e8d39e83ac27d065d38b1175a7ac20d9e9ff39",
+          "Buk.Mir.dll 428ddaa6cd830aef338982e0aa20df87b45df561c321efe3e0e063bbf4c99470",
+          "Buk.Project.dll f27490cca04d2174f68f373e179be3c8bb67da479220686365f2599be95e6dc3",
+          "Buk.Semantics.dll c9e4eca076e4229cf4d1a046f43aba90ac48823217178a5f705f7a51b8043046",
+          "Buk.SourceSyntax.dll 61e0138c6713689cdd3fbf9020f2cb5ca246ef16c9edbd58139daf24054445d1"
+        ],
+        "commit": "844ff93f507c192d6fff60a7740bec57b486254d",
+        "sourceChanges": true
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "56fce4379125db2cb81d5b3b1f631e2c02b3ea9c5202f53bc2c4797f61bf7e92"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b",
+      "derivedFrom": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-whole/snapshot.json",
+        "sha256": "f9e8b0428c0b5546e04c988b4b4049e2ba107802d38cb20ad8c26ad26fea35d1",
+        "method": "Exact record subset; no compiler execution or changed record fields."
+      }
+    },
+    {
+      "snapshot": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-store/snapshot.json",
+        "sha256": "6a298d986cc7e7bec3f4ad1ece0fd68c44a0c1067893d82a302cf72ec73f31ac"
+      },
+      "cases": 2992,
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "0a3696dbadbbabba350801295d5ac43245196a91b5e06763c2bdab7206f627f1",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll a9833c2a35ae66c596fe390f1900c72b05170f1f0169e51de58628e9ae0d3a5a",
+          "Buk.Base.dll 47ef1f4083e3e06d81f1ea43c0da8be396ecf9798849c16b2e021386f3c6ee0e",
+          "Buk.Codegen.dll 40c16a59e61f0691fc220610d6c17f54a1091cf5f10901b30ada0abee5ce723c",
+          "bukc.dll 545938c6e9ca9bdeadec9b28b9e8d39e83ac27d065d38b1175a7ac20d9e9ff39",
+          "Buk.Mir.dll 428ddaa6cd830aef338982e0aa20df87b45df561c321efe3e0e063bbf4c99470",
+          "Buk.Project.dll f27490cca04d2174f68f373e179be3c8bb67da479220686365f2599be95e6dc3",
+          "Buk.Semantics.dll c9e4eca076e4229cf4d1a046f43aba90ac48823217178a5f705f7a51b8043046",
+          "Buk.SourceSyntax.dll 61e0138c6713689cdd3fbf9020f2cb5ca246ef16c9edbd58139daf24054445d1"
+        ],
+        "commit": "844ff93f507c192d6fff60a7740bec57b486254d",
+        "sourceChanges": true
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "56fce4379125db2cb81d5b3b1f631e2c02b3ea9c5202f53bc2c4797f61bf7e92"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b",
+      "derivedFrom": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-whole/snapshot.json",
+        "sha256": "f9e8b0428c0b5546e04c988b4b4049e2ba107802d38cb20ad8c26ad26fea35d1",
+        "method": "Exact record subset; no compiler execution or changed record fields."
+      }
+    },
+    {
+      "snapshot": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-store-existing/snapshot.json",
+        "sha256": "da23202760a9e3eb786105e023700a39f575f02e0fe3594b3c51d71947edee28"
+      },
+      "cases": 2985,
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "0a3696dbadbbabba350801295d5ac43245196a91b5e06763c2bdab7206f627f1",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll a9833c2a35ae66c596fe390f1900c72b05170f1f0169e51de58628e9ae0d3a5a",
+          "Buk.Base.dll 47ef1f4083e3e06d81f1ea43c0da8be396ecf9798849c16b2e021386f3c6ee0e",
+          "Buk.Codegen.dll 40c16a59e61f0691fc220610d6c17f54a1091cf5f10901b30ada0abee5ce723c",
+          "bukc.dll 545938c6e9ca9bdeadec9b28b9e8d39e83ac27d065d38b1175a7ac20d9e9ff39",
+          "Buk.Mir.dll 428ddaa6cd830aef338982e0aa20df87b45df561c321efe3e0e063bbf4c99470",
+          "Buk.Project.dll f27490cca04d2174f68f373e179be3c8bb67da479220686365f2599be95e6dc3",
+          "Buk.Semantics.dll c9e4eca076e4229cf4d1a046f43aba90ac48823217178a5f705f7a51b8043046",
+          "Buk.SourceSyntax.dll 61e0138c6713689cdd3fbf9020f2cb5ca246ef16c9edbd58139daf24054445d1"
+        ],
+        "commit": "844ff93f507c192d6fff60a7740bec57b486254d",
+        "sourceChanges": true
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "56fce4379125db2cb81d5b3b1f631e2c02b3ea9c5202f53bc2c4797f61bf7e92"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b",
+      "derivedFrom": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-whole/snapshot.json",
+        "sha256": "f9e8b0428c0b5546e04c988b4b4049e2ba107802d38cb20ad8c26ad26fea35d1",
+        "method": "Exact record subset; no compiler execution or changed record fields."
+      }
+    },
+    {
+      "snapshot": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-new-six/snapshot.json",
+        "sha256": "2305b7b1152e3f543c6e7b6ee5d790e82eabdbace80ca3bcc6352be1d0b2a23e"
+      },
+      "cases": 6,
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "0a3696dbadbbabba350801295d5ac43245196a91b5e06763c2bdab7206f627f1",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll a9833c2a35ae66c596fe390f1900c72b05170f1f0169e51de58628e9ae0d3a5a",
+          "Buk.Base.dll 47ef1f4083e3e06d81f1ea43c0da8be396ecf9798849c16b2e021386f3c6ee0e",
+          "Buk.Codegen.dll 40c16a59e61f0691fc220610d6c17f54a1091cf5f10901b30ada0abee5ce723c",
+          "bukc.dll 545938c6e9ca9bdeadec9b28b9e8d39e83ac27d065d38b1175a7ac20d9e9ff39",
+          "Buk.Mir.dll 428ddaa6cd830aef338982e0aa20df87b45df561c321efe3e0e063bbf4c99470",
+          "Buk.Project.dll f27490cca04d2174f68f373e179be3c8bb67da479220686365f2599be95e6dc3",
+          "Buk.Semantics.dll c9e4eca076e4229cf4d1a046f43aba90ac48823217178a5f705f7a51b8043046",
+          "Buk.SourceSyntax.dll 61e0138c6713689cdd3fbf9020f2cb5ca246ef16c9edbd58139daf24054445d1"
+        ],
+        "commit": "844ff93f507c192d6fff60a7740bec57b486254d",
+        "sourceChanges": true
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "56fce4379125db2cb81d5b3b1f631e2c02b3ea9c5202f53bc2c4797f61bf7e92"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b",
+      "derivedFrom": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-whole/snapshot.json",
+        "sha256": "f9e8b0428c0b5546e04c988b4b4049e2ba107802d38cb20ad8c26ad26fea35d1",
+        "method": "Exact record subset; no compiler execution or changed record fields."
+      }
+    },
+    {
+      "snapshot": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-new-try/snapshot.json",
+        "sha256": "9864c7f3bdca5508a0c97e6ed6d8a127fee48ec52c8409902a619299ceb78094"
+      },
+      "cases": 1,
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "0a3696dbadbbabba350801295d5ac43245196a91b5e06763c2bdab7206f627f1",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll a9833c2a35ae66c596fe390f1900c72b05170f1f0169e51de58628e9ae0d3a5a",
+          "Buk.Base.dll 47ef1f4083e3e06d81f1ea43c0da8be396ecf9798849c16b2e021386f3c6ee0e",
+          "Buk.Codegen.dll 40c16a59e61f0691fc220610d6c17f54a1091cf5f10901b30ada0abee5ce723c",
+          "bukc.dll 545938c6e9ca9bdeadec9b28b9e8d39e83ac27d065d38b1175a7ac20d9e9ff39",
+          "Buk.Mir.dll 428ddaa6cd830aef338982e0aa20df87b45df561c321efe3e0e063bbf4c99470",
+          "Buk.Project.dll f27490cca04d2174f68f373e179be3c8bb67da479220686365f2599be95e6dc3",
+          "Buk.Semantics.dll c9e4eca076e4229cf4d1a046f43aba90ac48823217178a5f705f7a51b8043046",
+          "Buk.SourceSyntax.dll 61e0138c6713689cdd3fbf9020f2cb5ca246ef16c9edbd58139daf24054445d1"
+        ],
+        "commit": "844ff93f507c192d6fff60a7740bec57b486254d",
+        "sourceChanges": true
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "56fce4379125db2cb81d5b3b1f631e2c02b3ea9c5202f53bc2c4797f61bf7e92"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b",
+      "derivedFrom": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-whole/snapshot.json",
+        "sha256": "f9e8b0428c0b5546e04c988b4b4049e2ba107802d38cb20ad8c26ad26fea35d1",
+        "method": "Exact record subset; no compiler execution or changed record fields."
+      }
+    },
+    {
+      "snapshot": {
+        "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-artifact/snapshot.json",
+        "sha256": "038ada3af25bea470d61493cf200d59c65cc97b57b47c0be300c2afcb5a89ccb"
+      },
+      "cases": 1,
+      "compiler": {
+        "engine": "in-process",
+        "compiler": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+        "compilerSha256": "0a3696dbadbbabba350801295d5ac43245196a91b5e06763c2bdab7206f627f1",
+        "assemblies": [
+          "Buk.Backend.Llvm.dll a9833c2a35ae66c596fe390f1900c72b05170f1f0169e51de58628e9ae0d3a5a",
+          "Buk.Base.dll 47ef1f4083e3e06d81f1ea43c0da8be396ecf9798849c16b2e021386f3c6ee0e",
+          "Buk.Codegen.dll 40c16a59e61f0691fc220610d6c17f54a1091cf5f10901b30ada0abee5ce723c",
+          "bukc.dll 545938c6e9ca9bdeadec9b28b9e8d39e83ac27d065d38b1175a7ac20d9e9ff39",
+          "Buk.Mir.dll 428ddaa6cd830aef338982e0aa20df87b45df561c321efe3e0e063bbf4c99470",
+          "Buk.Project.dll f27490cca04d2174f68f373e179be3c8bb67da479220686365f2599be95e6dc3",
+          "Buk.Semantics.dll c9e4eca076e4229cf4d1a046f43aba90ac48823217178a5f705f7a51b8043046",
+          "Buk.SourceSyntax.dll 61e0138c6713689cdd3fbf9020f2cb5ca246ef16c9edbd58139daf24054445d1"
+        ],
+        "commit": "844ff93f507c192d6fff60a7740bec57b486254d",
+        "sourceChanges": true
+      },
+      "engineBinary": {
+        "path": "F:\\Buk-worktrees\\borrow-owner-integrity-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+        "sha256": "56fce4379125db2cb81d5b3b1f631e2c02b3ea9c5202f53bc2c4797f61bf7e92"
+      },
+      "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+      "driverSources": {
+        "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+        "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+      },
+      "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+      "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+    }
+  ],
+  "comparisons": [
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/roadmap/assessments/borrow-owner-integrity-001/comparison-whole-observational.json",
+      "sha256": "d7107991e165f727fa7ae4a5eba84461ce396addc9dd95daa6cab667674cd466"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/roadmap/assessments/borrow-owner-integrity-001/comparison-whole.json",
+      "sha256": "87a292a0b7fe3920c3b952259170231e1466e27cb843c69c157bf564c78bd9a8"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/roadmap/assessments/borrow-owner-integrity-001/comparison-store.json",
+      "sha256": "857d7b3655e6b9b7f162eb71e3fc08c10a1b03530931f771bc1104b47036fb4e"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/roadmap/assessments/borrow-owner-integrity-001/comparison-new-six.json",
+      "sha256": "6d06371005c729cd7873c5f4d08cf9ad6794b93a7df15021b2a5efc83a28ae13"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/roadmap/assessments/borrow-owner-integrity-001/comparison-try-result.json",
+      "sha256": "5c1a061fa930a244e6ea60e48c07c16027f83062f0852a1da40b51276e2e02da"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/roadmap/assessments/borrow-owner-integrity-001/comparison-artifact.json",
+      "sha256": "ca2725f432d797f0274954bb01b9f25f9663e0dcb68d3c42d1d7ba4af080f9d9"
+    }
+  ],
+  "dispositions": [
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/roadmap/assessments/borrow-owner-integrity-001/try-result-disposition.json",
+      "sha256": "c21c594c332cdd4ebd5809ce6ee35401e8424f2ce51b7eab101e88ae04f27d2d"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/roadmap/assessments/borrow-owner-integrity-001/historical-internal-dispositions.json",
+      "sha256": "8537deb2952dfce6cc038e502903e5597d32f601e7128e4e606559982eb9f59c"
+    }
+  ],
+  "newSourceRecords": [
+    {
+      "id": "tests/borrow-matrix/owner-integrity/borrowed-source.buk",
+      "inputSha256": "f909bd03a6f0dd4f7be316a5ed611f9262769ee4ca459b8ae908385190c2c141",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM207",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 4,
+            "column": 78
+          },
+          "message": "borrowed value ownership cannot be transferred",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM207"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/owner-integrity/copy-fields.buk",
+      "inputSha256": "042db75f052cae185f1913566eabf58d1bb06910f1de1e52d8d385429790173e",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/owner-integrity/field-transfer.buk",
+      "inputSha256": "c7a38193da19aef1671e693de80276b5170d6dd8a49a16815e5810477fc74cef",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/owner-integrity/from-list.buk",
+      "inputSha256": "1cf79b4ec60694fc755e66c1ebb031bad0d383e015caa5f86d865c7dd162711f",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/owner-integrity/published-transfer",
+      "inputSha256": "78cac24dd72e9bf2df84508995fe1cacd3959e73c80c889b586dbaa96f62020e",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/owner-integrity/retired-source.buk",
+      "inputSha256": "008c5bbe47f00aa2fb249a07ae373e0901bec65ea43e4c4d02b56a7e0d52addd",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM117",
+          "position": {
+            "path": "pkg/src/main.buk",
+            "line": 6,
+            "column": 12
+          },
+          "message": "binding 'incoming' was retired",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM117"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/owner-integrity/try-result.buk",
+      "inputSha256": "1530e2eb2f6a0ce6439f0a8a1837651fb96ab1ca72d9d72d23fa905cd992b332",
+      "mode": "source-path",
+      "stage": "package",
+      "execution": null,
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    }
+  ],
+  "artifactRecord": [
+    {
+      "id": "tests/borrow-matrix/owner-integrity/published-transfer",
+      "inputSha256": "78cac24dd72e9bf2df84508995fe1cacd3959e73c80c889b586dbaa96f62020e",
+      "mode": "published-artifact",
+      "stage": "consumer",
+      "execution": {
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "producerInputSha256": "ede7a4ea2c6308a95cb66db135431f4abb4d23fa4e623b14220583e86876ee6d",
+        "consumerInputSha256": "8b882604e2c4e55fcd99d5864d6b1f48497d7d52153124987f40747d9a9a0694",
+        "sourceUnavailable": true,
+        "consumerImportReached": true,
+        "artifacts": [
+          {
+            "package": "Buk.Std.Kernel",
+            "sha256": "17ef233a53f20efdfd4de4f507411aa873046d50c9ef38a3052375529c515b2a",
+            "direct": true
+          },
+          {
+            "package": "Probe.Lib",
+            "sha256": "54d18fa312041a3291428dcbeeb37828cff4b0a72e42cd5935438de09c03673a",
+            "direct": true
+          }
+        ],
+        "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+        "consumerObjectSha256": "ca93566cd85b67e52ed0ec288216b3a031fed4a69f9cab10b278a03358a2b2f4"
+      },
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    }
+  ],
+  "receipts": [
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-batch-verified.log",
+      "sha256": "9e10af30124d3eefbc563b534c439c41e8a0cc8069446d9d95902418d894f532"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/test-results/f73162160a7142459483f00e34dccc47/k3nig_NULLPTRXDE_2026-10-06_08_41_13_net10.0.trx",
+      "sha256": "ea47fc4bc2da7554b6a244a7a1e05b4b34ec9b1393eaebd6e06aad638eb7a309"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-whole.log",
+      "sha256": "11b241e4014423fe9f68320544ad0327b16ab0e7c39cff1e44d459cd497cd49c"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-whole/results.json",
+      "sha256": "c51eb3732573c06d4e0f0bb9253bce72334d2971234be1caf0051f9d06a3164c"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-whole/inputs.json",
+      "sha256": "ad71b2e628c29957addc20d97e965a678a2ffc7a7d9814c9241752d15dd75940"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-artifact.log",
+      "sha256": "d0be5a5b882aae09c8f909346f11522d0f0b6879ae7dc14e33713545dc7142a6"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-artifact/results.json",
+      "sha256": "55753c0a094300196a1f24379d4bb9edefa3bfad34617787f7b052fa48b7c1f4"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/final-artifact/inputs.json",
+      "sha256": "9d080dd65e521aea389d0a543e4b73935cc861ad1598cfc2a778c60283971198"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/compare-store.log",
+      "sha256": "401c4a679606ffbd9bcf44d69a2e86bed8c358921db75bfa40d2d203e7616a81"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/compare-new-six.log",
+      "sha256": "49e1ebe0e3c7e1c38a5fc5d1d27317cac32421b8d1ecd8bca53212160f98f58d"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/compare-new-try.log",
+      "sha256": "a581bbc8e8cd4553ce8bc787fbd150ab44833245b504a9b4f199a1b6128a015f"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/compare-final-artifact.log",
+      "sha256": "ad770986252b6e2b198bc2ac6384f32b6a1307b5a97ac420bcd79fab27649cb9"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/compare-whole-observational.log",
+      "sha256": "0ed2117ec6cd11dae83b0c4e06ff3601d8fc8066e707c518dcb82765ebb94272"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/compare-whole-qualification.log",
+      "sha256": "b0776d3a0102fbf81303f8713937024bb406b933e5fb98048dbc16a786ffb171"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/format-check.log",
+      "sha256": "9f8174a8541e209169d724c332bdb0a9f23fe982c6205fd3d5f01dd1dcc84a63"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/architecture-verified.log",
+      "sha256": "f0fa83c6ee4c93947bd85eb9201e6cc4b891eac0171a222b9d4b3f1213be4a1a"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/architecture.json",
+      "sha256": "a562a88e922485f55e70840b404211f0f7e730fd846754b2dafc957de239ee03"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/locks.log",
+      "sha256": "70d89b863e2f31582c5b3508448782523dee90c8e0d4c0cc3db96d1e299aeeee"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/scalars.log",
+      "sha256": "32517e39edddd6354c1b095e7e2886a7f8b172d5d33d8b82977bc6b10f0a72fb"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/documentary-carry-over.log",
+      "sha256": "23cc7fb50a8808b0436f18ab2a49eeb4d49d9689e6deea8de4b039036f58383d"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/rr39-base-verified.log",
+      "sha256": "a40b9485716671c1e7bd398070f01399c3d111276b7b2ad3ae88cfa2d4a2466d"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/truth.log",
+      "sha256": "058fa1868ba0227dc1c68791a94e61e5d4fe91e73af9591ca41e4033f5b93075"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/diff-check.log",
+      "sha256": "ee2984da40acc615256dd72d92d4cb6791cf24941f13641553401f718f18bb44"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/carrier-correction-matrix/results.json",
+      "sha256": "8375526be23944bf2cfb94ddd7989553adc85183678347ff2cbb7e2ce47fc580"
+    },
+    {
+      "path": "F:/Buk-worktrees/borrow-owner-integrity-001/.buk/reviews/borrow-owner-integrity-001/focused-carrier-controls.log",
+      "sha256": "af3a2927796748d96170f1ad79d5fc6558b288e63fb3becb09a1f2d2a7ace7be"
+    },
+    {
+      "path": "F:/Buk-owner-integrity-review-probes/closure-call-order.fsx",
+      "sha256": "3d32083f71f6fa917ad28b666341a3d7bbc0702ee868222fb717b087607cdc14"
+    },
+    {
+      "path": "F:/Buk-owner-integrity-review-probes/closure-call-order.log",
+      "sha256": "18e6331dc892710122252c948a2e3e617e990691eff9089f18e760dd9854a576"
+    },
+    {
+      "path": "F:/Buk-owner-integrity-review-probes/closure-call-order-base.fsx",
+      "sha256": "32311b982223c1f4dfe879b586a3ffb48848c9a9456f562394cb70eb15baf8f3"
+    },
+    {
+      "path": "F:/Buk-owner-integrity-review-probes/closure-call-order-base.log",
+      "sha256": "5b4b7e1d4d835ece0d2d404ed64da99e87a43bd8a4bf64eebb0dc64759cd82ed"
+    },
+    {
+      "path": "F:/Buk-owner-integrity-review-probes/derive-evidence.ps1",
+      "sha256": "0f9ee9e47ff1d189e279460ec5c37caf74c50d68d70d6e23cf8c4516a6dbe559"
+    }
+  ],
+  "results": {
+    "finalTests": {
+      "passed": 5863,
+      "failed": 0,
+      "executed": 5863,
+      "skipped": 0
+    },
+    "store": {
+      "ok": 2894,
+      "unexpected": 0,
+      "cases": 2992,
+      "knownFailure": 41,
+      "unsupported": 57
+    },
+    "whole": {
+      "falseRejection": 25,
+      "wrongDiagnostic": 7,
+      "internalError": 3,
+      "cases": 3176,
+      "ok": 3040,
+      "unsupported": 60,
+      "knownFailure": 41
+    },
+    "existingCompared": 3169,
+    "existingChanged": 0,
+    "newSourceCases": 7,
+    "reviewedChangedVerdicts": 1,
+    "qualification": false
+  },
+  "provenance": "The 3169-case base execution is reused unchanged. CLI supplements use the preserved eight-assembly base compiler, whose digest exactly matches the baseline; their sourceChanges flag describes the dirty runner checkout. Engines remain separately recorded. Derived scopes preserve exact parent records; no mixed-engine baseline or re-execution was manufactured.",
+  "limitations": [
+    "32 unchanged historical disagreements: existing historical-probe-owners.json",
+    "ce01/i01 HIR027: BORROW-DIAGNOSTICS-001 and admission follow-up",
+    "i18/no-Std CMP001: BORROW-QUALIFICATION-001",
+    "LNK006: CALLABLE-THUNK-LINK-001",
+    "CS-15/18/19/26/28 residuals: BORROW-STRUCTURE-FOLLOWUP-001",
+    "No full suite, generated triples, S3 receipt or whole-core qualification"
+  ]
+}

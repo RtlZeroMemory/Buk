@@ -1073,11 +1073,14 @@ module internal BorrowRecovery =
                     nested (CaseFieldProjection(caseId, field.FieldId)) child)
         | MirBinary(child, MirFixedArrayIndex, index) ->
             let projection =
-                match affineValueFor graph.BlocksById graph.Affine Set.empty index with
-                | Some(AffineConstant index) when index <= uint64 System.Int32.MaxValue -> IndexProjection(int index)
-                | Some index when graph.FunctionBody.FunctionId = function'.FunctionId -> AffineIndexProjection index
-                | Some _ -> RangeProjection(0UL, System.UInt64.MaxValue)
-                | None -> RangeProjection(0UL, System.UInt64.MaxValue)
+                // Symbolic affine identities belong to the function that produced them.
+                BorrowPlaces.elementProjection
+                    (fun index ->
+                        match affineValueFor graph.BlocksById graph.Affine Set.empty index with
+                        | Some(AffineConstant _) as constant -> constant
+                        | affine when graph.FunctionBody.FunctionId = function'.FunctionId -> affine
+                        | _ -> None)
+                    index
 
             push (child, prefix, projection :: selection)
         | MirFixedArrayValue children ->

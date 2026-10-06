@@ -15,6 +15,350 @@ open Xunit
 [<Trait("Slice", "mir")>]
 type MirVerifierTests() =
 
+    [<Theory;
+      InlineData("struct Holder { Span: MutableSpan[u8]; }", "Holder", "Holder { Span: Mk(change b) }");
+      InlineData("union Holder { Some(MutableSpan[u8]) }", "Holder", "Holder.Some(Mk(change b))");
+      InlineData("", "[MutableSpan[u8]; 1]", "[Mk(change b)]");
+      Trait("Category", "MIR")>]
+    member _.``sequenced constructor takes materialized call result carrier``
+        (declaration: string, holderType: string, constructed: string)
+        =
+        let bound =
+            Helpers.bind
+                $"module Main; {declaration} func Mk(change b: [u8; 4]): MutableSpan[u8] {{ return b.AsMutableSpan(); }} func Two(take c: {holderType}, change d: [u8; 4]) {{ }} export func Main(): i32 {{ var b: [u8; 4] = [42; 4]; var d: [u8; 4] = [1; 4]; Two({constructed}, change d); return 42; }}"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        Hir.lower bound
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+
+    [<Theory;
+      InlineData("raw", "MIR056");
+      InlineData("non-retiring", "MIR056");
+      InlineData("await", "MIR056");
+      InlineData("reuse", "MIR032");
+      InlineData("borrowed", "MIR032");
+      Trait("Category", "MIR")>]
+    member _.``field storage verifies owner transfer independently of availability``
+        (mutation: string, diagnostic: string)
+        =
+        let bound =
+            Helpers.bind
+                "module Main; struct Holder { V: OwnedArray[i32]; } func Set(change h: Holder, take incoming: OwnedArray[i32], borrowed: OwnedArray[i32]) { h.V = take incoming; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+        let mutable changed = 0
+
+        let forge (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        { function' with
+                            Blocks =
+                                function'.Blocks
+                                |> List.map (fun block ->
+                                    { block with
+                                        Instructions =
+                                            block.Instructions
+                                            |> List.collect (fun instruction ->
+                                                match instruction with
+                                                | MirStoreField(target,
+                                                                path,
+                                                                ({ Kind = MirTransfer(true, cleanup, nested) } as value)) ->
+                                                    changed <- changed + 1
+
+                                                    match mutation with
+                                                    | "raw" -> [ MirStoreField(target, path, nested) ]
+                                                    | "await" ->
+                                                        [ MirStoreField(
+                                                              target,
+                                                              path,
+                                                              { value with Kind = MirAwait nested }
+                                                          ) ]
+                                                    | "non-retiring" ->
+                                                        [ MirStoreField(
+                                                              target,
+                                                              path,
+                                                              { value with
+                                                                  Kind = MirTransfer(false, cleanup, nested) }
+                                                          ) ]
+                                                    | "reuse" -> [ instruction; MirEvaluate nested ]
+                                                    | "borrowed" ->
+                                                        let borrowed =
+                                                            function'.Parameters
+                                                            |> List.find (fun parameter -> parameter.Mode = Look)
+
+                                                        let alias =
+                                                            { nested with
+                                                                Kind = MirLoadLocal borrowed.LocalId }
+
+                                                        [ MirStoreField(
+                                                              target,
+                                                              path,
+                                                              { value with
+                                                                  Kind = MirTransfer(true, cleanup, alias) }
+                                                          ) ]
+                                                    | _ -> failwith "unknown transfer mutation"
+                                                | _ -> [ instruction ]) }) }) }
+
+        let actual = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+        Assert.Equal(1, changed)
+
+        match actual with
+        | Error message -> Assert.StartsWith(diagnostic, message)
+        | Ok _ -> failwith "field storage admitted incomplete ownership"
+
+    [<Theory;
+      InlineData("struct Holder { V: OwnedArray[i32]; } func Set(change h: Holder, take incoming: OwnedArray[i32], take other: OwnedArray[i32]) { h.V = take incoming; h.V = take other; }");
+      InlineData("struct Holder { V: i32; } func Set(change h: Holder, incoming: i32) { h.V = incoming; h.V = incoming; }");
+      InlineData("union Borrowed { Some(OwnedArray[i32]), None } func Observe(incoming: Borrowed): usize { if incoming is .Some(alias) { return alias.Count(); } return 0; }");
+      InlineData("func Forward(take incoming: OwnedArray[i32]): OwnedArray[i32] { return incoming; }");
+      Trait("Category", "MIR")>]
+    member _.``ownership handoffs preserve independent owners Copy reads aliases and results``(declarations: string) =
+        let bound =
+            Helpers.bind ("module Main; " + declarations + " export func Main(): i32 { return 42; }")
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        Hir.lower bound
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked id
+        |> Helpers.get
+
+    [<Theory;
+      InlineData("struct Holder { V: OwnedArray[i32]; } func Wrap(take incoming: OwnedArray[i32]): Holder { return Holder { V: take incoming }; }");
+      InlineData("union Holder { Some(OwnedArray[i32]), None } func Wrap(take incoming: OwnedArray[i32]): Holder { return Holder.Some(take incoming); }");
+      InlineData("union Error { Payload(OwnedArray[i32]) } func Wrap(take incoming: OwnedArray[i32]): i32 fails Error { fail Error.Payload(take incoming); }");
+      InlineData("func Wrap(take incoming: OwnedArray[i32]): [OwnedArray[i32]; 1] { return [take incoming]; }");
+      InlineData("struct Holder { V: OwnedArray[i32]; } func Consume(take value: Holder) {} func Wrap(take incoming: OwnedArray[i32]) { Consume(Holder { V: take incoming }); }");
+      InlineData("struct Holder { V: i32; } func Set(change h: Holder, take incoming: Box[i32]) { h.V = incoming.IntoInner(); }");
+      InlineData("func Consume(take incoming: List[i32]) { let iterator = incoming.IntoIter(); }");
+      InlineData("func Consume(take incoming: SmallList[OwnedArray[i32], 1]) { let iterator = incoming.IntoIter(); }");
+      InlineData("func Consume(take incoming: [OwnedArray[i32]; 1]) { let iterator = incoming.IntoIter(); }");
+      Trait("Category", "MIR")>]
+    member _.``owning constructors and consuming conversions require constituent transfers``(declarations: string) =
+        let bound =
+            Helpers.bind ("module Main; " + declarations + " export func Main(): i32 { return 42; }")
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+
+        for retires in [ None; Some false ] do
+            let mutable changed = 0
+
+            let rec rewrite (value: MirValue) =
+                let kind =
+                    match value.Kind with
+                    | MirTransfer(true, cleanup, nested) ->
+                        changed <- changed + 1
+
+                        match retires with
+                        | None -> nested.Kind
+                        | Some flag -> MirTransfer(flag, cleanup, nested)
+                    | MirUnary(operation, nested) -> MirUnary(operation, rewrite nested)
+                    | MirBinary(left, operation, right) -> MirBinary(rewrite left, operation, rewrite right)
+                    | MirProduct(typeId, fields) ->
+                        MirProduct(typeId, fields |> List.map (fun (field, nested) -> field, rewrite nested))
+                    | MirSumCase(typeId, caseId, values) -> MirSumCase(typeId, caseId, List.map rewrite values)
+                    | MirFixedArrayValue values -> MirFixedArrayValue(List.map rewrite values)
+                    | MirCall(target, values) -> MirCall(target, List.map rewrite values)
+                    | MirPass(index, mode, retires, cleanup, nested) ->
+                        MirPass(index, mode, retires, cleanup, rewrite nested)
+                    | kind -> kind
+
+                { value with Kind = kind }
+
+            let forge (body: UncheckedMir) =
+                { body with
+                    Functions =
+                        body.Functions
+                        |> List.map (fun function' ->
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.map (function
+                                                    | MirStoreLocal(local, value) ->
+                                                        MirStoreLocal(local, rewrite value)
+                                                    | MirStoreField(local, path, value) ->
+                                                        MirStoreField(local, path, rewrite value)
+                                                    | MirEvaluate value -> MirEvaluate(rewrite value)
+                                                    | instruction -> instruction)
+                                            Terminator =
+                                                block.Terminator
+                                                |> Option.map (function
+                                                    | MirReturn value -> MirReturn(rewrite value)
+                                                    | MirFail value -> MirFail(rewrite value)
+                                                    | terminator -> terminator) }) }) }
+
+            let actual = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+            Assert.Equal(1, changed)
+
+            match actual with
+            | Error message -> Assert.StartsWith("MIR056", message)
+            | Ok _ -> failwith "owning handoff admitted an untransferred constituent"
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``borrowed view read cannot become an owning field``() =
+        let bound =
+            Helpers.bind
+                "module Main; struct Holder { V: OwnedArray[i32]; } func Set(take incoming: OwnedArray[i32], take replacement: OwnedArray[i32], borrowed: View[OwnedArray[i32]]): usize { var h = Holder { V: take incoming }; let count = borrowed.Count(); h.V = take replacement; return count; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+        let mutable changed = 0
+
+        let forge (body: UncheckedMir) =
+            { body with
+                Functions =
+                    body.Functions
+                    |> List.map (fun function' ->
+                        match function'.Parameters |> List.tryFind (fun parameter -> parameter.Mode = Look) with
+                        | None -> function'
+                        | Some borrowed ->
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.map (function
+                                                    | MirStoreField(local, path, value) ->
+                                                        changed <- changed + 1
+
+                                                        let alias =
+                                                            { Kind = MirLoadLocal borrowed.LocalId
+                                                              Type = borrowed.Type }
+
+                                                        MirStoreField(
+                                                            local,
+                                                            path,
+                                                            { value with
+                                                                Kind = MirUnary(MirViewRead, alias) }
+                                                        )
+                                                    | instruction -> instruction) }) }) }
+
+        let actual = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+        Assert.Equal(1, changed)
+
+        match actual with
+        | Error message -> Assert.StartsWith("MIR056", message)
+        | Ok _ -> failwith "borrowed view read acquired allocation ownership"
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``constructor capture transfer must follow call operands``() =
+        let bound =
+            Helpers.bind
+                "module Main; struct Output { Work: func take(): usize; Tag: i32; } func Later(divisor: i32): i32 { return 42; } func Invoke(take action: func take(): usize): usize { return action(); } func Make(take incoming: OwnedArray[i32]): usize { let tag = Later(1); let output = Output { Work: [take incoming] || incoming.Count(), Tag: tag }; output.Tag; return Invoke(take output.Work); } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+
+        let later =
+            hir.Bodies |> List.find (fun body -> body.Name = "Later") |> _.FunctionId
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        Pipeline.tryAdmitSemanticGenericUnchecked id generic |> Helpers.get
+
+        for mayExit in [ false; true ] do
+            let mutable changed = 0
+
+            let forge (body: UncheckedMir) =
+                let output = body.Types |> List.find (fun definition -> definition.Name = "Output")
+                let tag = output.Fields |> List.find (fun field -> field.Name = "Tag")
+
+                let rewrite (value: MirValue) =
+                    match value.Kind with
+                    | MirProduct(typeId, fields) when typeId = output.TypeId ->
+                        changed <- changed + 1
+
+                        let rec containsCapture (value: MirValue) =
+                            match value.Kind with
+                            | MirPass(_, Take, true, _, _) -> true
+                            | _ -> MirValue.children value |> List.exists containsCapture
+
+                        Assert.True(fields |> List.exists (snd >> containsCapture))
+
+                        let fields =
+                            fields
+                            |> List.map (fun (field, child) ->
+                                if field <> tag.FieldId then
+                                    field, child
+                                else
+                                    let one =
+                                        { Kind = MirInt32Constant 1
+                                          Type = builtins.I32 }
+
+                                    let argument =
+                                        { one with
+                                            Kind = MirPass(0, Look, false, None, one) }
+
+                                    field,
+                                    { child with
+                                        Kind =
+                                            if mayExit then
+                                                MirCall(later, [ argument ])
+                                            else
+                                                MirInt32Constant 42 })
+
+                        { value with
+                            Kind = MirProduct(typeId, fields) }
+                    | _ -> value
+
+                { body with
+                    Functions =
+                        body.Functions
+                        |> List.map (fun function' ->
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions =
+                                                block.Instructions
+                                                |> List.map (function
+                                                    | MirStoreLocal(local, value) ->
+                                                        MirStoreLocal(local, rewrite value)
+                                                    | instruction -> instruction) }) }) }
+
+            let actual = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+            Assert.Equal(1, changed)
+
+            match actual, mayExit with
+            | Ok _, false -> ()
+            | Error message, true -> Assert.StartsWith("MIR056", message)
+            | _ -> failwithf "unexpected ordering verdict: %A" actual
+
     [<Theory; InlineData(false); InlineData(true); Trait("Category", "MIR")>]
     member _.``borrowed storage aliases reject owned stores and ownership transfers``(transfer: bool) =
         let ready =

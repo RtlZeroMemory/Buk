@@ -792,12 +792,12 @@ module internal MirLowering =
         let mutable patternPreview = Map.empty<LocalId, MirValue>
         let mutable argumentWindows = 0
 
-        let lowerFailureConversion (block: BlockDraft) targetType failed conversion =
+        let lowerFailureConversionWithRetirement retires (block: BlockDraft) targetType failed conversion =
             match conversion with
             | HirFailureIdentity -> block, failed
             | HirFailureFrom functionId ->
                 let arguments =
-                    [ { Kind = MirPass(0, Take, false, None, failed)
+                    [ { Kind = MirPass(0, Take, retires, None, failed)
                         Type = failed.Type } ]
 
                 match Map.tryFind functionId interfaceMethods with
@@ -809,6 +809,8 @@ module internal MirLowering =
                     block,
                     { Kind = MirCall(functionId, arguments)
                       Type = targetType }
+
+        let lowerFailureConversion = lowerFailureConversionWithRetirement false
 
         // A MoveOnly value that carries a borrow and has no disposal obligation (an exclusive
         // view, or a type whose parts are views and Copy values): moving it into a carrier
@@ -897,7 +899,9 @@ module internal MirLowering =
                     |> List.mapFold
                         (fun block value ->
                             let block, value = sequenceValue origin block value
-                            value, block)
+                            // Sequencing can materialize a fresh result in a carrier.
+                            // The enclosing constructor takes that named owner.
+                            transferOwnedLocal value, block)
                         block
 
                 block, values
@@ -1600,18 +1604,7 @@ module internal MirLowering =
                         local = resultLocal && not (isCopy passed.Type)
                         ->
                         true
-                    | Take,
-                      false,
-                      None,
-                      HirTryResult(result, okCase, okField, _, _, resultLocal, _, _),
-                      MirCasePayload(({ Kind = MirLoadLocal local } as owner), actualCase, actualField, _) when
-                        local = resultLocal
-                        && owner.Type = result.Type
-                        && actualCase = okCase
-                        && actualField = okField
-                        && not (isCopy passed.Type)
-                        ->
-                        true
+                    | Take, false, None, HirTryResult _, MirLoadLocal _ when not (isCopy passed.Type) -> true
                     | _ -> retires
 
                 block,
@@ -3155,7 +3148,7 @@ module internal MirLowering =
                 joinBlock,
                 { Kind = MirLoadLocal resultLocal
                   Type = expression.Type }
-            | HirTryResult(value, okCase, okField, errorCase, errorField, resultLocal, failureType, failure) ->
+            | HirTryResult(value, okCase, _, errorCase, errorField, resultLocal, failureType, failure) ->
                 let block, value = lowerExpression block value
 
                 if block.Terminator.IsSome then
@@ -3171,17 +3164,27 @@ module internal MirLowering =
                     let successBlock, failureBlock = createBlock (), createBlock ()
                     block.Terminator <- Some(MirTryResult(value, okCase, successBlock.Id, errorCase, failureBlock.Id))
 
-                    let failed =
-                        { Kind = MirCasePayload(value, errorCase, errorField, false)
-                          Type = fieldDefinitions[errorField].Type }
+                    // `try` consumes its Result. Use the same exact active-case
+                    // decomposition and retirement as a consuming sum pattern.
+                    let extractPayload block caseId payloadType =
+                        let local = allocateLocal ()
+                        let pattern = HirCasePattern(value.Type, caseId, [ HirBinding(local, false) ])
+                        bindPattern true true block value pattern
+                        retirePatternOwner block value pattern
+
+                        { Kind = MirLoadLocal local
+                          Type = payloadType }
+
+                    let failed = extractPayload failureBlock errorCase fieldDefinitions[errorField].Type
 
                     match failure, capturedFailureTarget with
                     | HirCapture, Some(errorLocal, failureTarget, targetType) when targetType = failureType ->
-                        failureBlock.Instructions.Add(MirStoreLocal(errorLocal, failed))
+                        failureBlock.Instructions.Add(MirStoreLocal(errorLocal, transferOwnedLocal failed))
                         failureBlock.Terminator <- Some(MirGoto failureTarget)
                     | HirPropagate conversion, _ ->
                         let failureEnd, failed =
-                            lowerFailureConversion
+                            lowerFailureConversionWithRetirement
+                                (not (isCopy failed.Type))
                                 failureBlock
                                 (body.FailureType |> Option.defaultValue failed.Type)
                                 failed
@@ -3190,9 +3193,7 @@ module internal MirLowering =
                         failureEnd.Terminator <- Some(MirFail failed)
                     | _ -> invalidOp "captured try escaped its boundary"
 
-                    successBlock,
-                    { Kind = MirCasePayload(value, okCase, okField, false)
-                      Type = expression.Type }
+                    successBlock, extractPayload successBlock okCase expression.Type
             | HirMatch(subject, subjectLocal, arms, resultLocal) ->
                 let deferredTransfer, subjectExpression =
                     match subject.Kind with

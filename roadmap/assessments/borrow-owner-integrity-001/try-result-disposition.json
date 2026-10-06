@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "buk.borrow-dispositions.v1",
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/owner-integrity/try-result.buk",
+      "beforeSha256": "770c41fd1f0375ad7d822ca32d552bb53e6a4952107f21a59a66a6355e246903",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "owner": "BORROW-OWNER-INTEGRITY-001 / review_semantics (GPT-6.1 Sol xhigh)",
+      "reason": "Restored acceptance: failure.md permits consuming a non-Copy Result into ordinary data, and ownership.md requires taking the extracted named array. Same input1530e2eb2f6a0ce6439f0a8a1837651fb96ab1ca72d9d72d23fa905cd992b332: base MIR032 retired Result -> candidate payload42. HirTryResult now binds the active payload and retires its container through the existing pattern owner; Read(take values) discharges the later array obligation. Independently approved by semantic reviewer."
+    }
+  ]
+}

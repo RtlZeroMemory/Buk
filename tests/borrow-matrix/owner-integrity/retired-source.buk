@@ -1,0 +1,8 @@
+// expect-verdict: reject SEM117
+module Main;
+struct Holder { V: OwnedArray[i32]; }
+func Set(change holder: Holder, take incoming: OwnedArray[i32]): usize {
+    holder.V = take incoming;
+    return incoming.Count();
+}
+export func Main(): i32 { return 42; }

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "buk.borrow-dispositions.v1",
+  "cases": [
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/ce01-expr-closure-moves-change-capture.buk",
+      "beforeSha256": "8e988d4fbe41161962d134eb524e4b16bc21963c7750db4b13ed4c530934af61",
+      "afterSha256": "8e988d4fbe41161962d134eb524e4b16bc21963c7750db4b13ed4c530934af61",
+      "owner": "BORROW-DIAGNOSTICS-001 / admission follow-up",
+      "reason": "Exact unchanged historical internal outcome. Residual ownership only; no fix or whole-core qualification is claimed. ce01/i01 HIR027 remain diagnostics/admission; i18/no-Std CMP001 remains qualification."
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i01-take-capture-look-param.buk",
+      "beforeSha256": "24f7ed95651011426b4a9b495c4496dde68f6b10f597b5c4ec8ce328c230eaaa",
+      "afterSha256": "24f7ed95651011426b4a9b495c4496dde68f6b10f597b5c4ec8ce328c230eaaa",
+      "owner": "BORROW-DIAGNOSTICS-001 / admission follow-up",
+      "reason": "Exact unchanged historical internal outcome. Residual ownership only; no fix or whole-core qualification is claimed. ce01/i01 HIR027 remain diagnostics/admission; i18/no-Std CMP001 remains qualification."
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i18-llvm-ownedarray-stringview-nostd.buk",
+      "beforeSha256": "37735d6df3785a17d2ebc1bf37679fe3e332d1b9c095ba37f498f77edd69173b",
+      "afterSha256": "37735d6df3785a17d2ebc1bf37679fe3e332d1b9c095ba37f498f77edd69173b",
+      "owner": "BORROW-QUALIFICATION-001",
+      "reason": "Exact unchanged historical internal outcome. Residual ownership only; no fix or whole-core qualification is claimed. ce01/i01 HIR027 remain diagnostics/admission; i18/no-Std CMP001 remains qualification."
+    }
+  ]
+}
