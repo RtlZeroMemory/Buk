@@ -2,7 +2,6 @@
   "schemaVersion": "buk.test-affinity.v1",
   "description": "Maps changed repository paths (Git spelling, case-sensitive regexes) to xUnit filter fragments over the existing Slice and Category traits for `buk.ps1 test -Affected`. Every matching rule contributes its filters; fragments are joined with '|'. A fullSuite rule, or a path matching no rule and no noTests entry, cannot be narrowed and requires -AllowFullSuite. This is an inner-loop accelerator: S3 profiles still run the full suite.",
   "rules": [
-    { "pattern": "^tests/Buk\\.Tests/BorrowStructureTests\\.fs$", "filters": ["FullyQualifiedName~BorrowStructureTests"] },
     { "pattern": "^src/Buk\\.Base/", "fullSuite": true, "reason": "base primitives are used by every compiler phase" },
     { "pattern": "^src/Buk\\.Base/StructuralFingerprint\\.fs$", "filters": ["Slice=fingerprint"] },
     { "pattern": "^src/Buk\\.SourceSyntax/", "fullSuite": true, "reason": "every test parses source" },
@@ -32,7 +31,7 @@
     { "pattern": "^tests/Buk\\.Tests/(CapsuleDispatch|CheckedArithmeticNative|GenericCopyBound|FiniteScalarNative|Iterator|NativeCallable|NativeCollection|NativeExecution|NativeGeneric|NativeIo[A-Za-z]*|NativePublishedReader|NativeResidualPayload|NativeStartup|NativeWriteFailure|ScratchStorage)Tests\\.fs$", "filters": ["Slice=native"] },
     { "pattern": "^tests/Buk\\.Tests/(CompilerPrimitiveInventory|NumericPolicy|SourceErgonomicsPolicy|TestArtifact)Tests\\.fs$", "filters": ["Slice=architecture"] },
     { "pattern": "^tests/Buk\\.Tests/FfiTests\\.fs$", "filters": ["Slice=ffi"] },
-    { "pattern": "^tests/Buk\\.Tests/(HirVerifier|MirAsync|MirBorrow|MirVerifier)Tests\\.fs$", "filters": ["Slice=mir"] },
+    { "pattern": "^tests/Buk\\.Tests/(BorrowStructure|HirVerifier|MirAsync|MirBorrow|MirVerifier)Tests\\.fs$", "filters": ["Slice=mir"] },
     { "pattern": "^tests/Buk\\.Tests/(NativeConcurrency|ProjectionConcurrency)Tests\\.fs$", "filters": ["Slice=concurrency"] },
     { "pattern": "^tests/Buk\\.Tests/(NativeDogfood|NativeStd)Tests\\.fs$", "filters": ["Slice=stdlib"] },
     { "pattern": "^tests/Buk\\.Tests/Optimization(Consumer)?Tests\\.fs$", "filters": ["Slice=optimization"] },
