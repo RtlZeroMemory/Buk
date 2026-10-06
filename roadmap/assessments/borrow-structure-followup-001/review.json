@@ -44,12 +44,12 @@
     "tests/corpus/run/borrow-structure-empty-shell.buk"
   ],
   "reviewedHead": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
-  "reviewedDocumentationTree": "5e7ebb6d4f75847c62a9d9e9d5db08cea8736614",
+  "reviewedDocumentationTree": "6bd3ea9050890d8b6152e2f1780fe4dfe4944d74",
   "documentationHashDefinition": "Completed substantive documentation/reports/matrix records, excluding evidence.json and review.json attestation metadata to avoid self-reference. Documentary tree captured before final attestation edits.",
   "documentationHashes": [
     {
       "path": "roadmap/assessments/borrow-structure-followup-001/README.md",
-      "sha256": "fd61a29addca4b1321df6edfd64717826e1d0020e03c451acd1de65ac2569615"
+      "sha256": "36580455184d3132b423669cd3a3077126420df466a8bbef432e97931115f4d0"
     },
     {
       "path": "roadmap/assessments/borrow-structure-followup-001/artifact-verdicts.json",
@@ -93,7 +93,7 @@
     },
     {
       "path": "roadmap/assessments/borrow-structure-followup-001/review-architecture.md",
-      "sha256": "6b9b0086f8c620f267aa3a3665b0e4e4de936df214a511792a249e830bb8c8c3"
+      "sha256": "9a340914dfbd89a4328236ec708c1d15369662020d56b528d2abe6d46dbfd0e7"
     },
     {
       "path": "roadmap/assessments/borrow-structure-followup-001/review-semantics.md",
@@ -101,7 +101,7 @@
     },
     {
       "path": "roadmap/assessments/borrow-structure-followup-001/review-testing.md",
-      "sha256": "70747ee3c7d6255e7ab53810670bcf8a97a08f54c8bce1f26216c70a88b0dae1"
+      "sha256": "a3c20b407f7e4b08599347f26901f8e7eb658ec46dc089c05daa00fd05c63dac"
     },
     {
       "path": "roadmap/assessments/borrow-structure-followup-001/whole-inputs.json",
@@ -155,7 +155,7 @@
     {
       "reviewer": "GPT-6.1 Sol xhigh /root/structure_architecture",
       "report": "roadmap/assessments/borrow-structure-followup-001/review-architecture.md",
-      "reportSha256": "6b9b0086f8c620f267aa3a3665b0e4e4de936df214a511792a249e830bb8c8c3",
+      "reportSha256": "9a340914dfbd89a4328236ec708c1d15369662020d56b528d2abe6d46dbfd0e7",
       "reviewedHead": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
       "reviewedTreeIdentity": "45b089fa8ecfc8e4f8dc79563e02d1827bf8fbfa",
       "verdict": "clear",
@@ -189,7 +189,7 @@
     {
       "reviewer": "GPT-6.1 Sol xhigh /root/structure_testing",
       "report": "roadmap/assessments/borrow-structure-followup-001/review-testing.md",
-      "reportSha256": "70747ee3c7d6255e7ab53810670bcf8a97a08f54c8bce1f26216c70a88b0dae1",
+      "reportSha256": "a3c20b407f7e4b08599347f26901f8e7eb658ec46dc089c05daa00fd05c63dac",
       "reviewedHead": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
       "reviewedTreeIdentity": "45b089fa8ecfc8e4f8dc79563e02d1827bf8fbfa",
       "verdict": "clear",

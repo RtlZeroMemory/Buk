@@ -787,6 +787,18 @@
     {
       "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\scalars.log",
       "sha256": "32517e39edddd6354c1b095e7e2886a7f8b172d5d33d8b82977bc6b10f0a72fb"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-architecture.log",
+      "sha256": "f0fa83c6ee4c93947bd85eb9201e6cc4b891eac0171a222b9d4b3f1213be4a1a"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\locks.log",
+      "sha256": "a1bfa0ff980cb59d772bd677faca3f0e424085a14a6effd9b097f92a3c84006b"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\scalars.log",
+      "sha256": "32517e39edddd6354c1b095e7e2886a7f8b172d5d33d8b82977bc6b10f0a72fb"
     }
   ],
   "artifactClaim": "One generic descriptor consumer, sources unavailable and import reached; negative SEM202. No new runtime cleanup claim inferred from artifact admission.",
@@ -799,11 +811,11 @@
     "structured callback missing raw proof now MIR083"
   ],
   "limits": "Strict store/assigned/artifact comparisons pass; whole qualification explicitly refused for32 unchanged historical disagreements and unchanged i18/no-Std CMP001. No full suite, generated triples, S3 receipt or merge.",
-  "reviewedDocumentationTree": "5e7ebb6d4f75847c62a9d9e9d5db08cea8736614",
+  "reviewedDocumentationTree": "6bd3ea9050890d8b6152e2f1780fe4dfe4944d74",
   "documentationHashes": [
     {
       "path": "roadmap/assessments/borrow-structure-followup-001/README.md",
-      "sha256": "fd61a29addca4b1321df6edfd64717826e1d0020e03c451acd1de65ac2569615"
+      "sha256": "36580455184d3132b423669cd3a3077126420df466a8bbef432e97931115f4d0"
     },
     {
       "path": "roadmap/assessments/borrow-structure-followup-001/artifact-verdicts.json",
@@ -847,7 +859,7 @@
     },
     {
       "path": "roadmap/assessments/borrow-structure-followup-001/review-architecture.md",
-      "sha256": "6b9b0086f8c620f267aa3a3665b0e4e4de936df214a511792a249e830bb8c8c3"
+      "sha256": "9a340914dfbd89a4328236ec708c1d15369662020d56b528d2abe6d46dbfd0e7"
     },
     {
       "path": "roadmap/assessments/borrow-structure-followup-001/review-semantics.md",
@@ -855,7 +867,7 @@
     },
     {
       "path": "roadmap/assessments/borrow-structure-followup-001/review-testing.md",
-      "sha256": "70747ee3c7d6255e7ab53810670bcf8a97a08f54c8bce1f26216c70a88b0dae1"
+      "sha256": "a3c20b407f7e4b08599347f26901f8e7eb658ec46dc089c05daa00fd05c63dac"
     },
     {
       "path": "roadmap/assessments/borrow-structure-followup-001/whole-inputs.json",
@@ -872,14 +884,22 @@
   ],
   "productionCarryOver": {
     "fromHead": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
-    "documentaryHead": "d1cf628163d700f1127c951e51a3a0bc14e1a6e0",
-    "definition": "Only final reports, execution records and status prose changed after frozen execution; all source/test/filter hashes remain exact."
+    "documentaryHead": "e3256c2fe2faac0bd69a8a5cc8565ec1eb77247f",
+    "definition": "Final reports, execution records, status prose and one affinity-selector correction follow frozen execution. All compiler/test source and explicit final-filter hashes remain exact; configuration delta separately bound."
   },
   "review": {
     "path": "roadmap/assessments/borrow-structure-followup-001/review.json",
-    "sha256": "98285581bc3288dc39f0a2565cf7f14929b8fffcaf2955a9279f6ea953a70ea6",
+    "sha256": "f8f5a9c7dbc3b5987818a53572e7dc1ad9237b9b24d6400d19b91bd0d46d3e76",
     "tier": "C",
     "unresolvedConfirmedFindings": []
   },
-  "publicationChecksRecord": ".buk/reviews/borrow-structure-followup-001/publication-checks.json (written after final metadata; final truth and base-to-head diff checks, no S3 claim)"
+  "publicationChecksRecord": ".buk/reviews/borrow-structure-followup-001/publication-checks.json (written after final metadata; final truth and base-to-head diff checks, no S3 claim)",
+  "postExecutionConfiguration": [
+    {
+      "path": "development/test-affinity.json",
+      "executedSha256": "dea0e471b4520e3c353a98f2687ff115d3c77cdb088c8482fe8386986551dc07",
+      "finalSha256": "fb26c96a24e79fcecc58ef9ccd1402f49f62cb2aacea479c1c2aacfb5566f40d",
+      "change": "Truth rejected the initial name filter. BorrowStructure now joins the existing Slice=mir trait rule; compiled sources and explicit executed filter unchanged."
+    }
+  ]
 }
