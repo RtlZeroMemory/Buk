@@ -13,6 +13,14 @@ The final qualification results and exact identities are recorded in
 owner completion audit and merge establish whole closeout. Base is PR59
 `915bc76fc9dcd1ad78703fe5197178ee92ba55c2`.
 
+Three independent final reviews are clear within the declared supported scope;
+their byte-identical reports and resolved findings are in the
+[review index](reviews/README.md). Reports retain the identities they reviewed.
+The final publication adds only these copies, this index and status wording;
+each reviewer separately confirms that documentary delta against the published
+tree in the retained exact-identity attestation. Execution identities do not
+change, and no later runtime invocation or S3 receipt is implied.
+
 ## Executed qualification
 
 Production compiler digest is

@@ -5,7 +5,7 @@
 | Lane | C |
 | Minimum review tier | C |
 | Base | `915bc76fc9dcd1ad78703fe5197178ee92ba55c2` (PR59) |
-| Status | implemented in this PR; supported-scope evidence complete, final independent review/publication pending |
+| Status | implemented in this PR; supported-scope evidence and three independent reviews complete; owner completion audit and merge pending |
 | Depends on | BORROW-CLEANUP-001, BORROW-ALIASES-001, BORROW-TYPED-EDGES-001, BORROW-RELATION-COMPLETION-001, BORROW-BOX-ELEMENT-ACCESS-001, BORROW-OPAQUE-ADMISSION-001, BORROW-EVIDENCE-001, BORROW-OWNER-INTEGRITY-001, BORROW-DIAGNOSTICS-001, BORROW-STRUCTURE-FOLLOWUP-001, BORROW-USE-CONSTRUCTION-001, BORROW-AGGREGATE-EDGES-001 |
 | Canonical owners | [fix-round contract](BORROW-FIX-ROUND-001.md), [consolidated findings](../assessments/borrow-re-review-2026-09-consolidated.md), `language/ownership.md`, `language/borrowing.md`, `language/callables.md`, `language/arrays.md`, `language/async-execution.md`, `compiler/borrow-solver.md`, `compiler/abi-layout.md`; BA1–BA18 and BF decisions |
 
