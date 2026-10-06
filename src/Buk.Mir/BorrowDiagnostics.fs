@@ -9,6 +9,7 @@ namespace Buk.Mir
 open System.Collections.Generic
 open Buk.Base
 open Buk.Semantics
+open Buk.SourceSyntax
 
 module internal BorrowDiagnostics =
     open MirFacts
@@ -79,11 +80,12 @@ module internal BorrowDiagnostics =
         (associated @ boundaries) |> List.distinct
 
     let sourceOrigins (body: UncheckedMir) functionId =
-        let sourceFunction, localMap =
+        let sourceFunction, localMap, instantiation =
             body.FunctionApplications
             |> List.tryFind (fun application -> application.FunctionId = functionId)
-            |> Option.map (fun application -> application.TemplateFunctionId, application.LocalIds |> Map.ofList)
-            |> Option.defaultValue (functionId, Map.empty)
+            |> Option.map (fun application ->
+                application.TemplateFunctionId, application.LocalIds |> Map.ofList, application.InstantiationOrigin)
+            |> Option.defaultValue (functionId, Map.empty, None)
 
         let sourceLocal local =
             localMap
@@ -102,11 +104,13 @@ module internal BorrowDiagnostics =
             |> List.sortByDescending _.Index
             |> List.tryHead
             |> Option.map _.Origin
+            |> Option.filter (SyntheticOrigin.isSynthetic >> not)
 
         let localOrigin local =
             body.LocalOrigins
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction && entry.LocalId = sourceLocal local)
             |> Option.map _.Origin
+            |> Option.filter (SyntheticOrigin.isSynthetic >> not)
 
         // A statement temporary: a local the source never names (no parameter, declaration
         // or pattern binding) that holds a value produced in place (a call result or an
@@ -139,10 +143,10 @@ module internal BorrowDiagnostics =
             && (body.Functions |> List.exists storesProducedValue
                 || body.FunctionTemplates |> List.exists (_.Function >> storesProducedValue))
 
-        sourceFunction, localOrigin, sourcePoint, statementTemporary
+        sourceFunction, localOrigin, sourcePoint, statementTemporary, instantiation
 
     let borrowConflictOrigins (body: UncheckedMir) (conflict: BorrowConflict) =
-        let sourceFunction, localOrigin, sourcePoint, statementTemporary =
+        let sourceFunction, localOrigin, sourcePoint, statementTemporary, instantiation =
             sourceOrigins body conflict.FunctionId
 
         let sourceOrigin =
@@ -152,12 +156,15 @@ module internal BorrowDiagnostics =
                 |> List.filter (fun entry -> entry.FunctionId = sourceFunction)
                 |> List.tryItem index
                 |> Option.map _.Origin)
+            |> Option.filter (SyntheticOrigin.isSynthetic >> not)
             |> Option.orElseWith (fun () -> localOrigin conflict.Source.Root)
 
         { FunctionOrigin =
             body.FunctionOrigins
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
             |> Option.map _.Origin
+            |> Option.filter (SyntheticOrigin.isSynthetic >> not)
+          InstantiationOrigin = instantiation
           SourceOrigin = sourceOrigin
           SourceIsStatementTemporary =
             conflict.SourceParameterIndex.IsNone
@@ -168,36 +175,98 @@ module internal BorrowDiagnostics =
             |> Option.orElseWith (fun () -> sourcePoint false conflict.IssuedLocation)
           IssuedOrigin = sourcePoint false conflict.IssuedLocation
           WitnessUseOrigin = conflict.WitnessUseLocation |> Option.bind (sourcePoint true)
-          ConflictOrigin = sourcePoint true conflict.ConflictLocation }
+          ConflictOrigin = sourcePoint true conflict.ConflictLocation |> Option.orElse instantiation }
 
     let sourcedBorrowConflict (body: UncheckedMir) (conflict: BorrowConflict) : SourcedBorrowConflict =
         { Borrow = conflict
           BorrowOrigins = borrowConflictOrigins body conflict }
 
     let sourcedSuspensionConflict (body: UncheckedMir) (conflict: SuspensionConflict) : SourcedSuspensionConflict =
-        let sourceFunction, localOrigin, sourcePoint, _ =
+        let sourceFunction, localOrigin, sourcePoint, _, instantiation =
             sourceOrigins body conflict.FunctionId
 
         { Suspension = conflict
           ValueOrigin = localOrigin conflict.Place.Root
-          SuspensionOrigin = sourcePoint true conflict.Location
+          SuspensionOrigin = sourcePoint true conflict.Location |> Option.orElse instantiation
           EnclosingFunctionOrigin =
             body.FunctionOrigins
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
-            |> Option.map _.Origin }
+            |> Option.map _.Origin
+            |> Option.filter (SyntheticOrigin.isSynthetic >> not) }
 
     let sourcedRuleViolation (body: UncheckedMir) (violation: MirRuleViolation) : SourcedRuleViolation =
-        let sourceFunction, localOrigin, sourcePoint, statementTemporary =
+        let sourceFunction, localOrigin, sourcePoint, statementTemporary, instantiation =
             sourceOrigins body violation.FunctionId
 
+        let contract =
+            match violation.Rule with
+            | ConformanceRelationNotRefined witness
+            | CallableRelationNotRefined witness -> Some witness
+            | _ -> None
+
+        let contractInputs =
+            contract
+            |> Option.map (fun witness ->
+                let target, _, _, _, _ = sourceOrigins body witness.TargetFunction
+
+                body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+                |> List.tryFind (fun function' -> function'.FunctionId = target)
+                |> Option.map (fun function' ->
+                    function'.Parameters
+                    |> List.mapi (fun index parameter ->
+                        let root =
+                            if index < witness.CaptureCount then
+                                EnvironmentRoot
+                            elif function'.HasReceiver && index = 0 then
+                                ReceiverRoot
+                            else
+                                ParameterRoot(
+                                    index - witness.CaptureCount - (if function'.HasReceiver then 1 else 0)
+                                )
+
+                        root,
+                        (body.LocalOrigins
+                         |> List.tryFind (fun origin ->
+                             origin.FunctionId = target && origin.LocalId = parameter.LocalId)
+                         |> Option.map _.Origin
+                         |> Option.filter (SyntheticOrigin.isSynthetic >> not))))
+                |> Option.defaultValue [])
+            |> Option.defaultValue []
+
         { Violation = violation
-          PointOrigin = violation.Location |> Option.bind (sourcePoint true)
+          PointOrigin =
+            violation.Location
+            |> Option.bind (sourcePoint true)
+            |> Option.orElse instantiation
           SourceOrigin = violation.SourceLocal |> Option.bind localOrigin
           SourceIsStatementTemporary = violation.SourceLocal |> Option.exists (statementTemporary None)
           EnclosingFunctionOrigin =
             body.FunctionOrigins
             |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
-            |> Option.map _.Origin }
+            |> Option.map _.Origin
+            |> Option.filter (SyntheticOrigin.isSynthetic >> not)
+          InstantiationOrigin = instantiation
+          TemplateName =
+            body.ImportedFunctions
+            |> List.tryFind (fun entry -> entry.FunctionId = sourceFunction)
+            |> Option.map _.Name
+          ContractOrigin =
+            contract
+            |> Option.bind _.ContractFunction
+            |> Option.bind (fun functionId ->
+                body.Interfaces
+                |> List.collect _.Methods
+                |> List.tryFind (fun method' -> method'.FunctionId = functionId))
+            |> Option.map _.Origin
+            |> Option.filter (SyntheticOrigin.isSynthetic >> not)
+          SuppliedContractOrigin =
+            contract
+            |> Option.bind (fun witness ->
+                let target, _, _, _, _ = sourceOrigins body witness.TargetFunction
+                body.FunctionOrigins |> List.tryFind (fun origin -> origin.FunctionId = target))
+            |> Option.map _.Origin
+            |> Option.filter (SyntheticOrigin.isSynthetic >> not)
+          ContractInputs = contractInputs }
 
     // Producers classify by the rule they check (compiler/diagnostics.md): a problem that
     // comes with a borrow or suspension witness or a user-caused rule is the source

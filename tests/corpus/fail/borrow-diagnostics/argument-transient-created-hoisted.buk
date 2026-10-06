@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM125
+module Main;
+func Borrow(change a: [i32; 1]): MutableSpan[i32] { return a.AsMutableSpan(); }
+func F(change a: [i32; 1], s: MutableSpan[i32]): i32 { a[0] = 7; return i32.Truncate(s.Count()); }
+export func Main(): i32 { var a: [i32; 1] = [42]; var s = Borrow(change a); return F(change a, s); }

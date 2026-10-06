@@ -1,0 +1,4 @@
+// expect-verdict: reject SEM168
+// BORROW-DIAGNOSTICS-001: defer-nested-distinct.
+module Main;
+export func Main(): i32 { defer { defer { trap; } panic; } return 42; }

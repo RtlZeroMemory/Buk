@@ -342,6 +342,30 @@ module internal ClosureBinding =
         else
             Ok(capture, binding)
 
+    let admitExplicitCapture tree bodyState isCopy (capture: ClosureCaptureSyntax) (binding: LocalBinding) =
+        match capture.Mode with
+        | CaptureCopy -> copiedCapture tree capture binding (isCopy binding.Type)
+        | CaptureTake when not (isCopy binding.Type) ->
+            BodyState.transferAuthority tree bodyState capture.Range binding
+            |> Result.map (fun () -> capture, binding)
+        | CaptureTake
+        | CaptureLook
+        | CaptureChange -> Ok(capture, binding)
+
+    // An expression body's synthesized return has the same restoration obligation
+    // as a block return. A diverging expression creates no synthesized exit.
+    let expressionBody isNever (state: BodyBindingState) validateExit range (value: BoundExpression) =
+        let statements = [ BoundExpressionStatement(value, range) ]
+        let before = state.Errors.Count
+
+        if not (BoundFlow.sequenceDivergesWithFacts isNever statements) then
+            validateExit value.Origin
+
+        if state.Errors.Count > before then
+            Error state.Errors[before]
+        else
+            Ok(value.Type, statements)
+
     let captureMode =
         function
         | CaptureLook -> Look

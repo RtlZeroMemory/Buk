@@ -1,0 +1,6 @@
+// expect-verdict: reject SEM095
+// BORROW-DIAGNOSTICS-001: cleanup-missing-requirement.
+module Main;
+interface Gate { func Check(self): i32; }
+@must_drop struct Resource[T] { Value: T; @cleanup func Close(take self) requires T: Gate { return; } }
+export func Main(): i32 { use item = Resource[i32] { Value: 42 }; return 42; }

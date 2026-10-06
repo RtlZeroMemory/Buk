@@ -4995,6 +4995,7 @@ module internal MirLowering =
                         @ (Map.tryFind application.TemplateFunctionId templateSnapshots
                            |> Option.defaultValue []
                            |> List.map (fun local -> local, allocateLocal ()))
+                      InstantiationOrigin = application.InstantiationOrigin
                       Concrete = application.Concrete
                       Relations = application.Relations })
               ImportedFunctionTemplateIds =
@@ -5088,6 +5089,7 @@ module internal MirLowering =
                         interface'.Methods
                         |> List.map (fun method' ->
                             { FunctionId = method'.FunctionId
+                              Origin = method'.Origin
                               HasReceiver = method'.HasReceiver
                               Parameters =
                                 method'.Parameters

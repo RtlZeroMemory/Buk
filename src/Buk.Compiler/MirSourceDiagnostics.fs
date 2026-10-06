@@ -188,7 +188,16 @@ module internal MirSourceDiagnostics =
         match origins.ConflictOrigin with
         // A write's MIR points span its place read and the whole store; both start where
         // the source operation starts.
-        | Some point -> Choice1Of2(origins.FunctionOrigin, point.Start, origins.SourceOrigin)
+        | Some point ->
+            Choice1Of2(
+                origins.FunctionOrigin,
+                point.Start,
+                origins.SourceOrigin,
+                (if origins.SourceOrigin.IsNone then
+                     Some(sourced.Borrow.FunctionId, sourced.Borrow.Source)
+                 else
+                     None)
+            )
         | None -> Choice2Of2(sourced.Borrow.FunctionId, sourced.Borrow.Item, sourced.Borrow.ConflictAt)
 
     // The witness a report names: an access that changes, moves or ends the place before a
@@ -250,6 +259,33 @@ module internal MirSourceDiagnostics =
                     let backing = quoted "this place" (nameIn tokens origin)
                     origin, $"{backing} holds the storage {itemText} borrows")
 
+            let otherBorrows =
+                grouped
+                |> List.filter (fun other ->
+                    other <> sourced
+                    && other.BorrowOrigins.WitnessUseOrigin.IsSome
+                    && (other.Borrow.WitnessUse |> Option.exists ((<>) other.Borrow.ConflictAt)))
+                |> List.collect (fun other ->
+                    let otherOrigins = other.BorrowOrigins
+                    let otherName = nameIn tokens otherOrigins.ItemOrigin
+                    let sameName = otherName.IsSome && otherName = sourceName
+
+                    let otherItem =
+                        if sameName then
+                            "another borrow"
+                        else
+                            quoted "another borrowed value" otherName
+
+                    let issued =
+                        if sameName then
+                            $"another borrow of {sourceText} is held here"
+                        else
+                            $"{otherItem} also borrows {sourceText} here"
+
+                    [ otherOrigins.IssuedOrigin, issued
+                      otherOrigins.WitnessUseOrigin, $"{otherItem} is also used later here" ])
+
+            sourced,
             { Id = "SEM202"
               Category = Semantic
               Stage = "borrow"
@@ -266,6 +302,8 @@ module internal MirSourceDiagnostics =
                       origins.SourceOrigin, $"{sourceText} is declared here"
                       origins.ItemOrigin, $"{itemText} is declared here" ]
                     @ backings
+                    @ otherBorrows
+                    @ [ origins.InstantiationOrigin, "this call instantiates the generic body" ]
                 )
               Notes =
                 [ holds conflict.LoanKind itemText sourceText
@@ -273,6 +311,15 @@ module internal MirSourceDiagnostics =
                          $"; end that use of {itemText} before {sourceText} {happens}"
                      else
                          "") ] })
+        |> List.distinctBy (fun (sourced, diagnostic) ->
+            let unnamedSource =
+                if sourced.BorrowOrigins.SourceOrigin.IsNone then
+                    Some(sourced.Borrow.FunctionId, sourced.Borrow.Source)
+                else
+                    None
+
+            unnamedSource, diagnostic)
+        |> List.map snd
 
     // A scope-end conflict of a statement temporary is SEM354, one per lending call; every
     // other conflict is SEM202.
@@ -317,12 +364,90 @@ module internal MirSourceDiagnostics =
               Related = related [ sourced.ValueOrigin, $"{theValue} is declared here" ]
               Notes = [ note ] })
 
+    let private contractDiagnostic
+        tokens
+        (sourced: SourcedRuleViolation)
+        functionName
+        (witness: ContractMismatchWitness)
+        =
+        let place (place: BoundaryPlace) =
+            let name =
+                sourced.ContractInputs
+                |> List.filter (fun (root, _) -> root = place.Root)
+                |> List.choose (snd >> nameIn tokens)
+                |> List.distinct
+                |> String.concat ", "
+
+            let root =
+                if place.Root = ReceiverRoot then
+                    "the receiver 'self'"
+                elif name <> "" then
+                    $"'{name}'"
+                else
+                    match place.Root with
+                    | ReceiverRoot -> "the receiver 'self'"
+                    | EnvironmentRoot -> "the captured environment"
+                    | ParameterRoot _ -> "an input"
+                    | ResultRoot -> "the result"
+
+            root + (place.Path |> List.map (fun name -> "." + name) |> String.concat "")
+
+        let names places =
+            places |> List.map place |> List.distinct |> String.concat ", "
+
+        let cause, advice =
+            match witness.Mismatch with
+            | ResultRelationMismatch places ->
+                $"its result relation for {names places} does not match the published result contract",
+                "return from a permitted source with the permitted authority, or state the required result relation on the contract"
+            | RetentionMismatch places ->
+                $"it retains {names places} beyond the retention permitted by the contract",
+                "stop retaining that input, or state the retention into the receiver or Change input on the contract"
+            | AccessMismatch access ->
+                let operation =
+                    match access.AccessKind with
+                    | AccessLook -> "reads"
+                    | AccessChange -> "changes"
+                    | AccessTake -> "takes"
+                    | AccessInvalidate -> "invalidates"
+                    | AccessRetain -> "retains"
+
+                $"it {operation} {place access.Target} beyond the contract's access ceiling",
+                "remove that access or permit it in the contract's access summary"
+            | UninhabitableCallable places ->
+                $"the callable type is uninhabitable: it requires a shared borrow of writable {names places}",
+                "state exclusive authority for the writable result path, or use a read-only result"
+            | UndeterminedAssociatedRelation ->
+                "its associated relation cannot be derived from the interface members",
+                "state an exact associated relation that all members refine"
+
+        let id, subject =
+            match sourced.Violation.Rule with
+            | ConformanceRelationNotRefined _ -> "SEM356", functionName
+            | _ -> "SEM359", $"the callable coercion in {functionName}"
+
+        id, $"{subject} does not refine its contract: {cause}", advice
+
+    // A source-free implementation may retain only its genuine consumer contract.
+    // Use that origin consistently for the primary location and related-file identity.
+    let private ruleOrigin (sourced: SourcedRuleViolation) =
+        sourced.PointOrigin
+        |> Option.orElse sourced.EnclosingFunctionOrigin
+        |> Option.orElse sourced.SuppliedContractOrigin
+        |> Option.orElse sourced.ContractOrigin
+
     // Rules keep their source point and any known local backing witness.
     let private ruleDiagnosticsWith tokens (source: SourceText) (violations: SourcedRuleViolation list) =
         violations
         |> List.map (fun sourced ->
             let functionName =
-                quoted "a closure" (functionNameIn tokens sourced.EnclosingFunctionOrigin)
+                quoted
+                    (if sourced.InstantiationOrigin.IsSome then
+                         "the generic body instantiated by this call"
+                     else
+                         "a closure")
+                    (functionNameIn tokens sourced.EnclosingFunctionOrigin
+                     |> Option.orElse sourced.TemplateName)
 
             let backing = quoted "what it borrows from" (nameIn tokens sourced.SourceOrigin)
             let lentArgument = quoted "an argument" (nameIn tokens sourced.SourceOrigin)
@@ -358,14 +483,22 @@ module internal MirSourceDiagnostics =
                     "SEM353",
                     $"bukc cannot yet infer that {functionName} invalidates a borrowed parameter through this call",
                     $"pin the invalidation with `invalidated_by(...)` on {functionName}"
-                | ArgumentBorrowConflict ->
+                | ArgumentBorrowConflict advice ->
                     "SEM125",
                     $"conflicting call authority in {functionName}: the arguments of this call use {lentArgument} at the same time, and one of them changes, moves or exclusively borrows it",
-                    // Hoisting an argument ends only a transient access (a value read from the
-                    // place); a view or span of the place stays live into the call (Astra C03).
-                    // A generic argument of a type parameter can be copied under a Copy bound
-                    // (RR-29).
-                    "pass disjoint places; a value read from the place can be computed in an earlier statement, but a view or span of it stays live into the call; in a generic function, a `requires T: Copy` bound lets a Look argument of type T be a copy"
+                    "pass disjoint places or end the conflicting borrow before this call"
+                    + (if advice.HoistTransient then
+                           "; compute the transient access in an earlier statement so it ends before this call"
+                       else
+                           "")
+                    + (if advice.CopyLookParameter then
+                           "; a Copy bound on the conflicting Look parameter's type lets that argument be read into a copy"
+                       else
+                           "")
+                    + (if advice.WholeRootCapture then
+                           "; the closure captures the whole root, including the place used by the other argument; capture a separate field value before the call"
+                       else
+                           "")
                 | SharedTokenWrite source ->
                     let through =
                         match source with
@@ -391,14 +524,8 @@ module internal MirSourceDiagnostics =
                     "SEM410",
                     $"{functionName} cannot infer a reducible public relation for {path}: shared and exclusive borrows occupy the same public path",
                     "return a field-visible result with separate shared and exclusive paths, return ownership, or use an authenticated unsafe/trusted boundary; a relation annotation cannot represent this mix"
-                | ConformanceRelationNotRefined ->
-                    "SEM356",
-                    $"{functionName} does not refine the relations or accesses of its interface method",
-                    "state on the interface method the relation or access this member needs, or change the member so it borrows, keeps or accesses only what the method's contract allows"
-                | CallableRelationNotRefined ->
-                    "SEM359",
-                    $"a function coerced to a callable type in {functionName} does not refine the type's contract: it borrows, keeps or accesses a source the type does not list, or with stronger authority",
-                    "coerce a function whose relations and accesses the callable type lists, or state them on the callable type"
+                | ConformanceRelationNotRefined witness
+                | CallableRelationNotRefined witness -> contractDiagnostic tokens sourced functionName witness
                 | AccessOutsideStatedSummary ->
                     "SEM201",
                     $"this access in {functionName} is outside the function's stated access summary",
@@ -435,29 +562,26 @@ module internal MirSourceDiagnostics =
                 | _ -> Semantic
               Stage = "borrow"
               // A diagnostic without a source range is package-level (decision MD3).
-              FileId =
-                (sourced.PointOrigin |> Option.orElse sourced.EnclosingFunctionOrigin)
-                |> Option.map (fun _ -> Text.fileId source)
-              Range = sourced.PointOrigin |> Option.orElse sourced.EnclosingFunctionOrigin
+              FileId = ruleOrigin sourced |> Option.map (fun _ -> Text.fileId source)
+              Range = ruleOrigin sourced
               Message = message
               Related =
                 related
                     [ sourced.SourceOrigin, $"{backing} is declared here"
+                      sourced.InstantiationOrigin, "this call instantiates the generic body"
+                      sourced.ContractOrigin, "the interface contract is declared here"
+                      sourced.SuppliedContractOrigin, "the supplied implementation's contract is declared here"
                       sourced.EnclosingFunctionOrigin, $"{functionName} is declared here" ]
               Notes =
-                // A raw reconstruction's point is its exact span; it has no backing witness.
-                match sourced.Violation.Rule with
-                | _ when sourced.SourceOrigin.IsSome -> [ advice ]
-                | RawReconstructionUnproven _ when sourced.PointOrigin.IsSome -> [ advice ]
-                | IrreducibleResultRelation _ when sourced.PointOrigin.IsSome -> [ advice ]
-                | _ -> [ advice; "bukc does not yet report the exact spans for this rule" ] })
+                if (ruleOrigin sourced).IsSome then
+                    [ advice ]
+                else
+                    [ advice; "bukc does not yet report the exact spans for this rule" ] })
 
     /// SEM202 per source conflict (conflict point and borrowed place), naming its live view.
     /// The primary span is the activation; the borrow, the later use and the places are labelled.
     let borrowDiagnostics (source: SourceText) (conflicts: SourcedBorrowConflict list) =
-        borrowDiagnosticsWith (tokensOf source) source conflicts
-        |> List.distinct
-        |> Diagnostics.order
+        borrowDiagnosticsWith (tokensOf source) source conflicts |> Diagnostics.order
 
     /// The user diagnostics of a located source violation, ordered for presentation. Witnesses
     /// that render to the same diagnostic (instances of one generic template, several MIR
@@ -465,10 +589,12 @@ module internal MirSourceDiagnostics =
     let violationDiagnostics source (violation: LocatedSourceViolation) =
         let tokens = tokensOf source
 
+        // Borrow grouping keeps semantic places even when two anonymous witnesses
+        // render alike. Only rule/suspension duplicates are presentation duplicates.
         borrowDiagnosticsWith tokens source violation.LocatedBorrows
-        @ suspensionDiagnosticsWith tokens source violation.LocatedSuspensions
-        @ ruleDiagnosticsWith tokens source violation.LocatedRules
-        |> List.distinct
+        @ ((suspensionDiagnosticsWith tokens source violation.LocatedSuspensions
+            @ ruleDiagnosticsWith tokens source violation.LocatedRules)
+           |> List.distinct)
         |> Diagnostics.order
 
     /// The compiler failure for a MIR rejection of the package whose source is `source` and

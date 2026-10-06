@@ -763,6 +763,7 @@ module ImportedGenericHir =
                                     |> List.tryFindIndex (fun candidate -> candidate.TypeId = parameter)
                                     |> Option.map (fun index -> arguments[index])))
                           LocalIds = []
+                          InstantiationOrigin = currentOrigin
                           Concrete = concrete
                           Relations = RelationDescriptor.unspecified }
 
@@ -958,6 +959,7 @@ module ImportedGenericHir =
                                                 |> List.tryFindIndex (fun candidate -> candidate.TypeId = parameter)
                                                 |> Option.map (fun index -> arguments[index]))
                                           LocalIds = []
+                                          InstantiationOrigin = currentOrigin
                                           Concrete = concrete
                                           Relations = RelationDescriptor.unspecified }
 
@@ -1063,6 +1065,13 @@ module ImportedGenericHir =
             byKey.Values
             |> Seq.toList
             |> List.map (fun application ->
+                let application =
+                    { application with
+                        InstantiationOrigin =
+                            match origins.TryGetValue application.FunctionId with
+                            | true, origin when not (SyntheticOrigin.isSynthetic origin) -> Some origin
+                            | _ -> application.InstantiationOrigin }
+
                 match Map.tryFind application.TemplateFunctionId templatesById with
                 | Some template when application.LocalIds.IsEmpty ->
                     let localIds =

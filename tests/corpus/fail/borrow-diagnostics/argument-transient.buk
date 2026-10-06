@@ -1,0 +1,8 @@
+// corpus: fail
+// expect-error: SEM125
+// BORROW-DIAGNOSTICS-001: argument-transient.
+module Main;
+@move_only struct Token { V: i32; }
+func Read(change t: Token): i32 { return t.V; }
+func F(change t: Token, n: i32): i32 { t.V = n; return n; }
+export func Main(): i32 { var t = Token { V: 42 }; return F(change t, Read(change t)); }

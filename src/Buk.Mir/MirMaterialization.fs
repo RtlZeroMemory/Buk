@@ -1471,6 +1471,28 @@ module internal MirMaterialization =
         else
             Error(failures |> Seq.map _.Message |> String.concat "\n")
 
+    // These applications are discovered by materialization. Their lowered call sites
+    // already use the template contract; discovery has no additional source origin.
+    let private concreteFunctionApplication
+        functionId
+        bodyId
+        templateId
+        arguments
+        (template: MirFunctionTemplate)
+        : MirFunctionApplication =
+        { FunctionId = functionId
+          BodyId = bodyId
+          TemplateFunctionId = templateId
+          ConcurrencyPrimitive = template.Function.ConcurrencyPrimitive
+          Effects = template.Function.Effects
+          Blocking = template.Function.Blocking
+          Arguments = arguments
+          GenerativeDomain = None
+          LocalIds = []
+          InstantiationOrigin = None
+          Concrete = true
+          Relations = template.Function.Relations }
+
     // Intern generic recipes for receivers that actually appear at interface-invoke
     // sites in executable functions and the applications they call, including
     // nested adapter methods such as MapIterator.Next. Do not guess owner prefixes
@@ -1569,20 +1591,7 @@ module internal MirMaterialization =
                 let bodyId = BodyId.create (snd nextIdentity)
                 nextIdentity <- fst nextIdentity + 1, snd nextIdentity + 1
 
-                extras.Add
-                    { FunctionId = functionId
-                      BodyId = bodyId
-                      TemplateFunctionId = templateId
-                      ConcurrencyPrimitive = template.Function.ConcurrencyPrimitive
-                      Effects = template.Function.Effects
-                      Blocking = template.Function.Blocking
-                      Arguments = arguments
-                      GenerativeDomain = None
-                      LocalIds = []
-                      Concrete = true
-                      // Found only by materialization: its generic call site was lowered
-                      // from the template's contract, so it keeps that one.
-                      Relations = template.Function.Relations }
+                extras.Add(concreteFunctionApplication functionId bodyId templateId arguments template)
 
                 true
             else
@@ -2007,20 +2016,7 @@ module internal MirMaterialization =
                 internedFailures[functionId] <-
                     collapseNever (template.Function.FailureType |> Option.map (substituteType substitution))
 
-                pendingApplications.Enqueue
-                    { FunctionId = functionId
-                      BodyId = bodyId
-                      TemplateFunctionId = templateId
-                      ConcurrencyPrimitive = template.Function.ConcurrencyPrimitive
-                      Effects = template.Function.Effects
-                      Blocking = template.Function.Blocking
-                      Arguments = arguments
-                      GenerativeDomain = None
-                      LocalIds = []
-                      Concrete = true
-                      // Found only by materialization: its generic call site was lowered
-                      // from the template's contract, so it keeps that one.
-                      Relations = template.Function.Relations }
+                pendingApplications.Enqueue(concreteFunctionApplication functionId bodyId templateId arguments template)
 
                 functionId
 

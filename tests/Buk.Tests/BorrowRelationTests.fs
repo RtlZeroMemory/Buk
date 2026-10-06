@@ -3783,7 +3783,13 @@ type BorrowRelationTests() =
             |> Pipeline.instantiate
         with
         | Error(SourceViolation violation) ->
-            Assert.Contains(violation.Rules, fun rule -> rule.Rule = ConformanceRelationNotRefined)
+            Assert.Contains(
+                violation.Rules,
+                fun rule ->
+                    (match rule.Rule with
+                     | ConformanceRelationNotRefined _ -> true
+                     | _ -> false)
+            )
         | Error(InvariantViolation problem) -> failwith $"expected SEM356, got the invariant {problem}"
         | Ok _ -> failwith "a member whose accesses exceed its slot's ceiling was admitted"
 

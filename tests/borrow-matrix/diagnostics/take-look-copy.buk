@@ -1,0 +1,5 @@
+// expect-verdict: accept 42
+// BORROW-DIAGNOSTICS-001: take-look-copy.
+module Main;
+func Read(t: i32): i32 { let action: scoped func take(): i32 = [take t] || t; return action(); }
+export func Main(): i32 { return Read(42); }

@@ -374,9 +374,21 @@ module internal BorrowTokenReach =
 
         let facts = TokenReach.solve view
 
+        // Presentation follows authenticated snapshots and checked element addresses,
+        // using the same place walk as call arguments. It does not change token reach.
+        let blocks =
+            function'.Blocks |> List.map (fun block -> block.Id, block) |> Map.ofList
+
+        let snapshots = snapshotSources ignore function'
+
+        let sourceLocal value =
+            snapshotSource ignore snapshots Set.empty value
+            |> BorrowPlaces.argumentPlace typeDefinitions blocks (fun _ -> None) []
+            |> Option.map _.Root
+
         let shared (value: MirValue) =
             match TokenReach.reach view facts value with
-            | TokenReach.Shared source -> Some(BorrowPlaces.place typeDefinitions [] value |> Option.map _.Root, source)
+            | TokenReach.Shared source -> Some(sourceLocal value, source)
             | TokenReach.Direct -> None
 
         // An escape carries a holder's tokens out of the function. A token the caller
@@ -384,8 +396,7 @@ module internal BorrowTokenReach =
         // Change parameter's place) holds no write authority to carry; an owned immutable
         // local gives its token away (BF-G4A).
         let located escape (value: MirValue) =
-            escape view facts value
-            |> Option.map (fun source -> BorrowPlaces.place typeDefinitions [] value |> Option.map _.Root, source)
+            escape view facts value |> Option.map (fun source -> sourceLocal value, source)
 
         // A result leaves through the function's projected relation and a Take or Change
         // pass through the call's loans (BorrowIssue); a failure value hands the value on

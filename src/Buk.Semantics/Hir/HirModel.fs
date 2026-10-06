@@ -667,23 +667,29 @@ type HirFunctionTemplate =
       Constraints: SemanticConstraint list }
 
 type HirFunctionApplication =
-    { FunctionId: FunctionId
-      BodyId: BodyId
-      TemplateFunctionId: FunctionId
-      ConcurrencyPrimitive: ConcurrencyPrimitive option
-      Effects: Set<EffectDomain>
-      Blocking: BlockingPolicy
-      Arguments: TypeId list
-      GenerativeDomain: TypeId option
-      LocalIds: (LocalId * LocalId) list
-      Concrete: bool
-      // The application's one relation contract, set by relation normalization: the
-      // template's relations, or the EL1 reading of the substituted signature when the
-      // template's result depends on its type arguments (HirRelations.applicationRelations).
-      Relations: RelationDescriptor }
+    {
+        FunctionId: FunctionId
+        BodyId: BodyId
+        TemplateFunctionId: FunctionId
+        ConcurrencyPrimitive: ConcurrencyPrimitive option
+        Effects: Set<EffectDomain>
+        Blocking: BlockingPolicy
+        Arguments: TypeId list
+        GenerativeDomain: TypeId option
+        LocalIds: (LocalId * LocalId) list
+        /// The consumer call that demanded this application, inherited through
+        /// imported capsule demands whose bodies have synthetic source ranges.
+        InstantiationOrigin: TextRange option
+        Concrete: bool
+        // The application's one relation contract, set by relation normalization: the
+        // template's relations, or the EL1 reading of the substituted signature when the
+        // template's result depends on its type arguments (HirRelations.applicationRelations).
+        Relations: RelationDescriptor
+    }
 
 type HirInterfaceMethod =
     { FunctionId: FunctionId
+      Origin: TextRange
       HasReceiver: bool
       Parameters: HirGenericParameter list
       Constraints: HirConstraint list

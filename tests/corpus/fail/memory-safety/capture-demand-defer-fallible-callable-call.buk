@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM168 @ 16:5
+// expect-error: SEM168 @ 16:21
 // A defer action must be infallible: a callable that can fail is rejected even
 // when its failure is caught inside the action.
 module Main;

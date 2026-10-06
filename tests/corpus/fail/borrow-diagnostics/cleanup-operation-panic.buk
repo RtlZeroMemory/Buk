@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM168
+// BORROW-DIAGNOSTICS-001: cleanup-operation-panic.
+module Main;
+@must_drop struct Resource { @cleanup func Close(take self) { panic; } }
+export func Main(): i32 { return 42; }

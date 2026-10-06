@@ -1,0 +1,7 @@
+// corpus: fail
+// expect-error: SEM117
+// BORROW-DIAGNOSTICS-001: take-then-look-current.
+module Main;
+@move_only struct Token { V: i32; }
+func Pick(take x: Token, y: Token): i32 { return y.V; }
+export func Main(): i32 { var t = Token { V: 42 }; return Pick(take t, t); }

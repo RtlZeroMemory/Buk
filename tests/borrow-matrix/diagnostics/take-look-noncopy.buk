@@ -1,0 +1,6 @@
+// expect-verdict: reject SEM207
+// BORROW-DIAGNOSTICS-001: take-look-noncopy.
+module Main;
+@move_only struct Token { V: i32; }
+func Read(t: Token): i32 { let action: scoped func take(): i32 = [take t] || t.V; return action(); }
+export func Main(): i32 { return Read(Token { V: 42 }); }

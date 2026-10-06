@@ -2584,11 +2584,7 @@ module internal BodyBinding =
                                          bodyState.Locals
                                          seen
                                          capture)
-                                |> Result.bind (fun binding ->
-                                    if capture.Mode = CaptureCopy then
-                                        ClosureBinding.copiedCapture bodyTree capture binding (isCopy binding.Type)
-                                    else
-                                        Ok(capture, binding)))
+                                |> Result.bind (ClosureBinding.admitExplicitCapture bodyTree bodyState isCopy capture))
 
                         match
                             ClosureBinding.finishCaptureAdmission bodyTree seen closureParameterBindings captureBindings
@@ -2600,11 +2596,10 @@ module internal BodyBinding =
                             let authorityFacts = ResizeArray<ClosureAuthorityFact>()
 
                             let takenCaptures =
-                                ResizeArray(
-                                    captureBindings
-                                    |> List.choose (fun (capture, binding) ->
-                                        if capture.Mode = CaptureTake then Some binding else None)
-                                )
+                                captureBindings
+                                |> List.choose (fun (capture, binding) ->
+                                    if capture.Mode = CaptureTake then Some binding else None)
+                                |> ResizeArray
 
                             captureBindings
                             |> List.iteri (fun index (capture, outerBinding) ->
@@ -2694,8 +2689,13 @@ module internal BodyBinding =
                                 match bodySyntax with
                                 | ClosureExpressionBody expression ->
                                     bindExpressionBody expression
-                                    |> Result.map (fun value ->
-                                        value.Type, [ BoundExpressionStatement(value, closureRange) ])
+                                    |> Result.bind (
+                                        ClosureBinding.expressionBody
+                                            isNeverType
+                                            bodyState
+                                            validateChangeRestored
+                                            closureRange
+                                    )
                                 | ClosureBlockBody statements ->
                                     let beforeErrors = bodyState.Errors.Count
                                     let outerFlow = BodyState.enterFlowBody bodyState

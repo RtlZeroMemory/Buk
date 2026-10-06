@@ -508,12 +508,90 @@ module internal BorrowArguments =
             let facts = callFacts context issuedByCall call
 
             ArgumentAuthority.firstConflict Relations.placeOverlaps facts
-            |> Option.iter (fun (_, later) ->
+            |> Option.iter (fun (earlier, later) ->
+                let signature, _, relations, _, arguments = call
+
+                let copyLook (fact: ArgumentAuthorityFact<Place>) =
+                    not fact.Created
+                    && not fact.Carried
+                    && not fact.Transient
+                    && fact.Authority = SharedAuthority
+                    && (arguments
+                        |> List.tryItem fact.Argument
+                        |> Option.exists (fun argument ->
+                            match BorrowForms.passing argument with
+                            | ValuePassing.PassedArgument(_, Look, _, _, passed) ->
+                                recovery.TypeParameters.Contains passed.Type
+                                && not (
+                                    RelationDescriptor.relations relations
+                                    |> List.exists (function
+                                        | SharedBorrow(_, sources)
+                                        | ExclusiveBorrow(_, sources)
+                                        | BackedBy(_, sources) ->
+                                            sources
+                                            |> List.exists (fun source ->
+                                                source.Root = (if signature.HasReceiver && fact.Argument = 0 then
+                                                                   ReceiverRoot
+                                                               else
+                                                                   ParameterRoot(
+                                                                       fact.Argument
+                                                                       - (if signature.HasReceiver then 1 else 0)
+                                                                   )))
+                                        | _ -> false)
+                                )
+                            | ValuePassing.PassedArgument _
+                            | ValuePassing.NoPassingForm -> false))
+
+                let wholeRootCapture (fact: ArgumentAuthorityFact<Place>) =
+                    fact.Created
+                    && (arguments
+                        |> List.tryItem fact.Argument
+                        |> Option.exists (fun argument ->
+                            captureDependencies recovery origins argument
+                            |> List.exists (function
+                                | CapturedPlace(source, _) ->
+                                    source.Root = fact.Place.Root && source.Projections.IsEmpty
+                                | _ -> false)))
+
+                let hoistEndsConflict (fact: ArgumentAuthorityFact<Place>) =
+                    fact.Transient
+                    && (arguments
+                        |> List.tryItem fact.Argument
+                        |> Option.exists (fun argument ->
+                            let passed =
+                                match BorrowForms.passing argument with
+                                | ValuePassing.PassedArgument(_, _, _, _, passed) -> passed
+                                | ValuePassing.NoPassingForm -> argument
+
+                            // Prove a computation here; a prior pattern payload can
+                            // replay old transient facts without a call to hoist.
+                            snapshotSource ignore origins.Snapshots Set.empty passed
+                            |> resolvedCall origins
+                            |> Option.isSome))
+                    // Ending a nested call does not restore a binding it took.
+                    && not (
+                        facts
+                        |> List.exists (fun candidate ->
+                            candidate.Argument = fact.Argument
+                            && candidate.Transient
+                            && candidate.Authority = MovedAuthority)
+                    )
+                    && (facts
+                        |> List.filter (fun candidate ->
+                            candidate.Argument <> fact.Argument || not candidate.Transient)
+                        |> ArgumentAuthority.firstConflict Relations.placeOverlaps
+                        |> Option.isNone)
+
+                let advice =
+                    { HoistTransient = hoistEndsConflict earlier || hoistEndsConflict later
+                      CopyLookParameter = copyLook earlier || copyLook later
+                      WholeRootCapture = wholeRootCapture earlier || wholeRootCapture later }
+
                 RecoveryProblem.setRule
                     recovery.Problem
                     { BorrowRecoveryFacts.violation
                           recovery
-                          ArgumentBorrowConflict
+                          (ArgumentBorrowConflict advice)
                           (BorrowRecoveryFacts.locationOf recovery pointId) with
                         SourceLocal = Some later.Place.Root }
                     "MIR066 conflicting call authority")

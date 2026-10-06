@@ -2399,7 +2399,13 @@ export func Main(): i32 {{ return Run() catch {{ _ => TestFailed, }}; }}
         if retain then
             match hir |> Helpers.get |> Pipeline.lower builtins |> Pipeline.instantiate with
             | Error(SourceViolation violation) ->
-                Assert.Contains(violation.Rules, fun rule -> rule.Rule = ConformanceRelationNotRefined)
+                Assert.Contains(
+                    violation.Rules,
+                    fun rule ->
+                        (match rule.Rule with
+                         | ConformanceRelationNotRefined _ -> true
+                         | _ -> false)
+                )
             | Error problem -> failwith $"wrong rejection: {MirRejection.message problem}"
             | Ok _ -> failwith "Writer retained its call-only source backing"
         else

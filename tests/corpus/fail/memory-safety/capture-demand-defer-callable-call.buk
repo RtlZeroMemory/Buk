@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM168 @ 14:5
+// expect-error: SEM168 @ 14:13
 // H-15's defer program. The defer captures the callable it calls, but a plain
 // `scoped func change()` states no noalloc, no_panic or no_trap ceiling, so the
 // deferred action is not proven panic-free (language/ownership.md, defer;

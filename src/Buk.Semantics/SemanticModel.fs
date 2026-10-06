@@ -2140,6 +2140,7 @@ type SemanticFunctionApplication =
 type SemanticInterfaceMethod =
     { FunctionId: FunctionId
       Name: string
+      Origin: TextRange
       HasReceiver: bool
       GenericParameters: SemanticGenericParameter list
       Constraints: SemanticConstraint list

@@ -1,0 +1,252 @@
+{
+  "schemaVersion": "buk.review.v1",
+  "profile": "semantic-generics-interfaces",
+  "goal": "BORROW-DIAGNOSTICS-001",
+  "tier": "C",
+  "baseIdentity": "08b34f0064101f3393547bc4c1659326fc80aba9",
+  "treeIdentity": "857e9959cf2017b7a8da86e7f0da4f6e9df4a413",
+  "trackedContentDigest": "fe3025e118dff9d93ffbf571376cbd80ea2a141a7d6605286bc75c09b54cb0b6",
+  "paths": [
+    "development/test-affinity.json",
+    "language/ownership.md",
+    "roadmap/assessments/borrow-diagnostics-001/manifest.md",
+    "roadmap/slices/BORROW-DIAGNOSTICS-001.md",
+    "src/Buk.Compiler/MirSourceDiagnostics.fs",
+    "src/Buk.Mir/BorrowArguments.fs",
+    "src/Buk.Mir/BorrowDiagnostics.fs",
+    "src/Buk.Mir/BorrowTokenReach.fs",
+    "src/Buk.Mir/MirLowering.fs",
+    "src/Buk.Mir/MirMaterialization.fs",
+    "src/Buk.Mir/MirModel.fs",
+    "src/Buk.Mir/MirSummaryScheduler.fs",
+    "src/Buk.Semantics/Binding/BodyBinding.fs",
+    "src/Buk.Semantics/Binding/ClosureBinding.fs",
+    "src/Buk.Semantics/Binding/DeclarationCompletion.fs",
+    "src/Buk.Semantics/Binding/FunctionApplications.fs",
+    "src/Buk.Semantics/Binding/FunctionSummaries.fs",
+    "src/Buk.Semantics/Binding/InterfaceBinding.fs",
+    "src/Buk.Semantics/Effects.fs",
+    "src/Buk.Semantics/Hir/HirLowering.fs",
+    "src/Buk.Semantics/Hir/HirModel.fs",
+    "src/Buk.Semantics/Imports/ImportedDeclarations.fs",
+    "src/Buk.Semantics/Imports/ImportedGenericHir.fs",
+    "src/Buk.Semantics/SemanticModel.fs",
+    "tests/Buk.Tests/BorrowDiagnosticTests.fs",
+    "tests/Buk.Tests/BorrowRelationNativeTests.fs",
+    "tests/Buk.Tests/BorrowRelationTests.fs",
+    "tests/Buk.Tests/Buk.Tests.fsproj",
+    "tests/Buk.Tests/SummaryProductionTests.fs",
+    "tests/borrow-matrix/diagnostics/argument-carried.buk",
+    "tests/borrow-matrix/diagnostics/argument-created.buk",
+    "tests/borrow-matrix/diagnostics/argument-field-snapshot.buk",
+    "tests/borrow-matrix/diagnostics/argument-generic-copy-bound.buk",
+    "tests/borrow-matrix/diagnostics/argument-generic-copy-hint.buk",
+    "tests/borrow-matrix/diagnostics/argument-transient-created-hoisted.buk",
+    "tests/borrow-matrix/diagnostics/argument-transient-created.buk",
+    "tests/borrow-matrix/diagnostics/argument-transient-hoisted.buk",
+    "tests/borrow-matrix/diagnostics/argument-transient-retiring-hoisted.buk",
+    "tests/borrow-matrix/diagnostics/argument-transient-retiring.buk",
+    "tests/borrow-matrix/diagnostics/argument-transient.buk",
+    "tests/borrow-matrix/diagnostics/argument-whole-capture.buk",
+    "tests/borrow-matrix/diagnostics/change-block-consumes.buk",
+    "tests/borrow-matrix/diagnostics/change-block-restores.buk",
+    "tests/borrow-matrix/diagnostics/change-expression-consumes.buk",
+    "tests/borrow-matrix/diagnostics/change-expression-copy.buk",
+    "tests/borrow-matrix/diagnostics/cleanup-missing-requirement.buk",
+    "tests/borrow-matrix/diagnostics/cleanup-operation-panic.buk",
+    "tests/borrow-matrix/diagnostics/cleanup-requirement-satisfied.buk",
+    "tests/borrow-matrix/diagnostics/cleanup-smalllist-operation.buk",
+    "tests/borrow-matrix/diagnostics/contract-generic-retention.buk",
+    "tests/borrow-matrix/diagnostics/defer-nested-distinct.buk",
+    "tests/borrow-matrix/diagnostics/defer-safe-neighbor.buk",
+    "tests/borrow-matrix/diagnostics/inferred-look-copy.buk",
+    "tests/borrow-matrix/diagnostics/live-borrows-ended.buk",
+    "tests/borrow-matrix/diagnostics/live-borrows-move.buk",
+    "tests/borrow-matrix/diagnostics/look-then-take-copy.buk",
+    "tests/borrow-matrix/diagnostics/rr30b-current-control.buk",
+    "tests/borrow-matrix/diagnostics/rr30b-valid-neighbor.buk",
+    "tests/borrow-matrix/diagnostics/take-look-copy.buk",
+    "tests/borrow-matrix/diagnostics/take-look-noncopy.buk",
+    "tests/borrow-matrix/diagnostics/take-owned-noncopy.buk",
+    "tests/borrow-matrix/diagnostics/take-then-look-current.buk",
+    "tests/corpus/fail/borrow-diagnostics/argument-carried.buk",
+    "tests/corpus/fail/borrow-diagnostics/argument-created.buk",
+    "tests/corpus/fail/borrow-diagnostics/argument-generic-copy-hint.buk",
+    "tests/corpus/fail/borrow-diagnostics/argument-transient-created-hoisted.buk",
+    "tests/corpus/fail/borrow-diagnostics/argument-transient-created.buk",
+    "tests/corpus/fail/borrow-diagnostics/argument-transient-retiring-hoisted.buk",
+    "tests/corpus/fail/borrow-diagnostics/argument-transient-retiring.buk",
+    "tests/corpus/fail/borrow-diagnostics/argument-transient.buk",
+    "tests/corpus/fail/borrow-diagnostics/argument-whole-capture.buk",
+    "tests/corpus/fail/borrow-diagnostics/change-block-consumes.buk",
+    "tests/corpus/fail/borrow-diagnostics/change-expression-consumes.buk",
+    "tests/corpus/fail/borrow-diagnostics/cleanup-missing-requirement.buk",
+    "tests/corpus/fail/borrow-diagnostics/cleanup-operation-panic.buk",
+    "tests/corpus/fail/borrow-diagnostics/cleanup-smalllist-operation.buk",
+    "tests/corpus/fail/borrow-diagnostics/contract-generic-retention.buk",
+    "tests/corpus/fail/borrow-diagnostics/defer-nested-distinct.buk",
+    "tests/corpus/fail/borrow-diagnostics/live-borrows-move.buk",
+    "tests/corpus/fail/borrow-diagnostics/rr30b-current-control.buk",
+    "tests/corpus/fail/borrow-diagnostics/take-look-noncopy.buk",
+    "tests/corpus/fail/borrow-diagnostics/take-then-look-current.buk",
+    "tests/corpus/fail/memory-safety/capture-demand-defer-callable-call-partial-ceiling.buk",
+    "tests/corpus/fail/memory-safety/capture-demand-defer-callable-call.buk",
+    "tests/corpus/fail/memory-safety/capture-demand-defer-element-read.buk",
+    "tests/corpus/fail/memory-safety/capture-demand-defer-element-write-runtime-index.buk",
+    "tests/corpus/fail/memory-safety/capture-demand-defer-element-write.buk",
+    "tests/corpus/fail/memory-safety/capture-demand-defer-fallible-callable-call.buk",
+    "tests/corpus/fail/memory-safety/capture-demand-defer-fallible-callable-propagate.buk",
+    "tests/corpus/run/borrow-diagnostics/argument-field-snapshot.buk",
+    "tests/corpus/run/borrow-diagnostics/argument-generic-copy-bound.buk",
+    "tests/corpus/run/borrow-diagnostics/argument-transient-hoisted.buk",
+    "tests/corpus/run/borrow-diagnostics/change-block-restores.buk",
+    "tests/corpus/run/borrow-diagnostics/change-expression-copy.buk",
+    "tests/corpus/run/borrow-diagnostics/cleanup-requirement-satisfied.buk",
+    "tests/corpus/run/borrow-diagnostics/defer-safe-neighbor.buk",
+    "tests/corpus/run/borrow-diagnostics/inferred-look-copy.buk",
+    "tests/corpus/run/borrow-diagnostics/live-borrows-ended.buk",
+    "tests/corpus/run/borrow-diagnostics/look-then-take-copy.buk",
+    "tests/corpus/run/borrow-diagnostics/rr30b-valid-neighbor.buk",
+    "tests/corpus/run/borrow-diagnostics/take-look-copy.buk",
+    "tests/corpus/run/borrow-diagnostics/take-owned-noncopy.buk"
+  ],
+  "reviewedDocumentationTree": "e73545670709cb749af9463181902f950358ed0b",
+  "documentationHashDefinition": "Completed substantive documentation/report file hashes; metadata evidence.json/review.json excluded from this list to avoid self-reference. Documentary tree captured before final attestation metadata.",
+  "documentationHashes": [
+    {
+      "path": "language/ownership.md",
+      "sha256": "5f2448773ffcef1369e15c3d8f83c6d8faaeaf0bcfdc7c2e6fd274d779baddfc"
+    },
+    {
+      "path": "roadmap/slices/BORROW-DIAGNOSTICS-001.md",
+      "sha256": "64f1ab61ce95d3f370f8d36e5153df3eb8be9a0be7442f80f8410f15bd510652"
+    },
+    {
+      "path": "roadmap/slices/BORROW-FIX-ROUND-001.md",
+      "sha256": "32ecce4db577cdcaa4e3cb00ba00df3a25a22e069e50b2cb60c658ca5aa72d78"
+    },
+    {
+      "path": "roadmap/assessments/borrow-diagnostics-001/README.md",
+      "sha256": "ac79e418754df28495a24e24c2f6382b2dcd8a09610778135eea964084b7e1c9"
+    },
+    {
+      "path": "roadmap/assessments/borrow-diagnostics-001/manifest.md",
+      "sha256": "f72b7080e3077403eaed3434537edfddd5e49d06c1d52700ba39b82482769256"
+    },
+    {
+      "path": "roadmap/assessments/borrow-diagnostics-001/review-semantics.md",
+      "sha256": "0fa4edad6b7d291139340efbda5935a11718e59eac83f41250c3e56913a84220"
+    },
+    {
+      "path": "roadmap/assessments/borrow-diagnostics-001/review-architecture.md",
+      "sha256": "8622ad38e41f65d056bfe8ab6fa0b3b279cefa02e45087bba9ae2808f6bc3407"
+    },
+    {
+      "path": "roadmap/assessments/borrow-diagnostics-001/review-testing.md",
+      "sha256": "0c7526f98b60649ca61e7455081a57c32c279aafb984b9511e28896644b84385"
+    }
+  ],
+  "unresolvedConfirmedFindings": [],
+  "reviews": [
+    {
+      "reviewer": "GPT-6.1 Sol xhigh /root/diagnostic_semantics",
+      "report": "roadmap/assessments/borrow-diagnostics-001/review-semantics.md",
+      "reportSha256": "0fa4edad6b7d291139340efbda5935a11718e59eac83f41250c3e56913a84220",
+      "reviewedTreeIdentity": "857e9959cf2017b7a8da86e7f0da4f6e9df4a413",
+      "verdict": "clear",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy",
+        "correctness",
+        "buk-source-ergonomics"
+      ],
+      "standards": [
+        {
+          "path": "development/fsharp-code-standards.md",
+          "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+          "applied": true
+        },
+        {
+          "path": "development/buk-code-standards.md",
+          "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+          "applied": true
+        },
+        {
+          "path": "development/buk-stdlib-code-standards.md",
+          "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+          "applied": true
+        }
+      ],
+      "blockingFindings": [],
+      "optionalFindings": "P3 optional retention-direction sentence wording; accurate present mismatch/evidence. See remaining-owners.json."
+    },
+    {
+      "reviewer": "GPT-6.1 Sol xhigh /root/diagnostic_architecture",
+      "report": "roadmap/assessments/borrow-diagnostics-001/review-architecture.md",
+      "reportSha256": "8622ad38e41f65d056bfe8ab6fa0b3b279cefa02e45087bba9ae2808f6bc3407",
+      "reviewedTreeIdentity": "079cb55577f04cd270b838077d7c1a9b4ed0690d",
+      "verdict": "clear",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy",
+        "architecture",
+        "buk-source-ergonomics"
+      ],
+      "standards": [
+        {
+          "path": "development/fsharp-code-standards.md",
+          "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+          "applied": true
+        },
+        {
+          "path": "development/buk-code-standards.md",
+          "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+          "applied": true
+        },
+        {
+          "path": "development/buk-stdlib-code-standards.md",
+          "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+          "applied": true
+        }
+      ],
+      "blockingFindings": [],
+      "optionalFindings": null
+    },
+    {
+      "reviewer": "GPT-6.1 Sol xhigh /root/diagnostic_evidence",
+      "report": "roadmap/assessments/borrow-diagnostics-001/review-testing.md",
+      "reportSha256": "0c7526f98b60649ca61e7455081a57c32c279aafb984b9511e28896644b84385",
+      "reviewedTreeIdentity": "857e9959cf2017b7a8da86e7f0da4f6e9df4a413",
+      "verdict": "clear",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy",
+        "correctness",
+        "buk-source-ergonomics"
+      ],
+      "standards": [
+        {
+          "path": "development/fsharp-code-standards.md",
+          "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+          "applied": true
+        },
+        {
+          "path": "development/buk-code-standards.md",
+          "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+          "applied": true
+        },
+        {
+          "path": "development/buk-stdlib-code-standards.md",
+          "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+          "applied": true
+        }
+      ],
+      "blockingFindings": [],
+      "optionalFindings": null
+    }
+  ],
+  "wholeQualification": "refused; 32 historical disagreements and unchanged i18/no-Std"
+}

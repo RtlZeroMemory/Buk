@@ -841,6 +841,166 @@ module internal FunctionSummaries =
                   | Some _
                   | None -> () ]
 
+    // A diagnostic witness reads already-solved safety predicates. It never
+    // decides admission: cleanupActionSafe remains the owner of that verdict.
+    let private cleanupOperationCause state (expression: BoundExpression) =
+        let effects noAlloc noPanic noTrap infallible =
+            [ if not noAlloc then
+                  "may allocate"
+              if not noPanic then
+                  "may panic"
+              if not noTrap then
+                  "may trap"
+              if not infallible then
+                  "may fail" ]
+
+        let targetCause target =
+            let canonical = canonicalFunction state.Cleanup.ApplicationTemplates target
+
+            let name =
+                Map.tryFind canonical state.Cleanup.Functions
+                |> Option.map _.Name
+                |> Option.orElseWith (fun () ->
+                    state.Cleanup.Imports
+                    |> List.tryFind (fun value -> value.FunctionId = canonical)
+                    |> Option.map _.Name)
+                |> Option.defaultValue "the selected call"
+
+            name,
+            effects
+                (effectSafe state false Set.empty target)
+                (bodyExitSafe state true false Set.empty target)
+                (bodyExitSafe state false true Set.empty target)
+                (infallible state.Cleanup Set.empty target)
+
+        match expression.Kind with
+        | BoundCall(target, _, _, _) -> Some(targetCause target)
+        | BoundCallableCall(callable, failure, _, _) ->
+            SemanticTypeCatalog.tryCallable state.Catalog callable.Type
+            |> Option.map (fun contract ->
+                "callable invocation", effects contract.NoAlloc contract.NoPanic contract.NoTrap failure.IsNone)
+        | BoundInterfaceCall(_, _, slot, failure, _, _, _) ->
+            interfaceSlotMethod state.Cleanup slot
+            |> Option.map (fun method' ->
+                method'.Name, effects method'.NoAlloc method'.NoPanic method'.NoTrap failure.IsNone)
+        | BoundBoxCreate _ -> Some("Box or array construction", [ "may allocate" ])
+        | BoundListReserve _ -> Some("List reservation", [ "may allocate" ])
+        | BoundListAdd(inlineStorage, _, _, _, _, _, _) ->
+            let panics =
+                BoundOperation.expressionEffect expression.Kind
+                |> Option.exists PrimitiveEffect.mayPanic
+
+            let operation, allocation =
+                if inlineStorage then
+                    "SmallList insertion", "lacks a compiler proof of noalloc"
+                else
+                    "List insertion", "may allocate"
+
+            Some(operation, allocation :: effects true (not panics) true true)
+        | BoundSmallListSet _ -> Some("SmallList replacement", [ "lacks a compiler proof of noalloc" ])
+        | BoundFail _ -> Some("failure propagation", [ "may fail" ])
+        | BoundPanic -> Some("panic", [ "may panic" ])
+        | BoundTrap -> Some("trap", [ "may trap" ])
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundTransfer _
+        | BoundPass _
+        | BoundClosedThunk _
+        | BoundOpaquePack _
+        | BoundErasedPack _
+        | BoundUnary _
+        | BoundBinary _
+        | BoundAtomicOperation _
+        | BoundStructuredCallbackScope _
+        | BoundMutableSpanGetDisjointMutChecked _
+        | BoundProduct _
+        | BoundFixedArray _
+        | BoundFixedArrayRepeat _
+        | BoundIntegerNamed _
+        | BoundField _
+        | BoundSumCase _
+        | BoundMatch _
+        | BoundIs _
+        | BoundCatch _
+        | BoundAttempt _
+        | BoundTryResult _
+        | BoundAwait _
+        | BoundScratchAllocator _ ->
+            BoundOperation.expressionEffect expression.Kind
+            |> Option.map (fun effect ->
+                PrimitiveEffect.operationName effect,
+                effects true (not (PrimitiveEffect.mayPanic effect)) (not (PrimitiveEffect.mayTrap effect)) true)
+
+    let private cleanupCauses state functionId =
+        let rec expression value =
+            let children = BoundFlow.expressionChildren value |> List.collect expression
+
+            let own =
+                cleanupOperationCause state value
+                |> Option.filter (snd >> List.isEmpty >> not)
+                |> Option.map (fun (name, effects) -> value.Origin, name, effects)
+                |> Option.toList
+
+            children @ own
+
+        let rec functionCauses visited target =
+            let target = canonicalFunction state.Cleanup.ApplicationTemplates target
+
+            if Set.contains target visited then
+                []
+            else
+                match Map.tryFind target state.Cleanup.Functions with
+                | None -> []
+                | Some function' ->
+                    let expressions =
+                        function'.Body.Statements
+                        |> List.collect BoundFlow.statementExpressions
+                        |> List.collect expression
+
+                    let nested =
+                        function'.Body.Statements
+                        |> List.collect BoundFlow.statementDeferredTargets
+                        |> List.collect (functionCauses (Set.add target visited))
+
+                    expressions @ nested
+
+        functionCauses Set.empty functionId |> List.distinct
+
+    let private reportCleanup state tree (errors: ResizeArray<Diagnostic>) (cleanup: BoundFunction) =
+        match cleanupCauses state cleanup.FunctionId with
+        | [] ->
+            errors.Add(
+                diagnostic
+                    "SEM168"
+                    tree
+                    cleanup.Origin
+                    "cleanup/defer action must be transitively noalloc, no_panic, no_trap, and infallible"
+            )
+        | causes ->
+            for origin, operation, effects in causes do
+                let effects = String.concat ", " effects
+
+                let message =
+                    $"cleanup/defer ceiling disallows '{operation}': this operation {effects}"
+
+                if
+                    not (
+                        errors
+                        |> Seq.exists (fun known ->
+                            known.Id = "SEM168" && known.Range = Some origin && known.Message = message)
+                    )
+                then
+                    errors.Add(diagnostic "SEM168" tree origin message)
+
     // Completed safety results are checked in source phase order: function exit,
     // effect and cleanup ceilings, interface ceilings, then deferred/drain bodies.
     // Keep each pass separate so diagnostics retain their original ordering.
@@ -932,17 +1092,11 @@ module internal FunctionSummaries =
                     )
             | None -> ())
 
+
         allBoundFunctions
         |> Seq.filter _.IsCleanup
         |> Seq.filter (fun cleanup -> not (cleanupActionSafe state Set.empty cleanup.FunctionId))
-        |> Seq.iter (fun cleanup ->
-            errors.Add(
-                diagnostic
-                    "SEM168"
-                    tree
-                    cleanup.Origin
-                    "@cleanup must be transitively noalloc, no_panic, no_trap, and infallible"
-            ))
+        |> Seq.iter (reportCleanup state tree errors)
 
         for target in slotCeilingViolations state semanticConformances semanticInterfacesById do
             errors.Add(
@@ -959,16 +1113,7 @@ module internal FunctionSummaries =
         // A defer action is a cleanup action: the same predicate as `@cleanup`, whose effect
         // and exit parts read a callable call's declared `noalloc no_panic no_trap` contract.
         |> Seq.filter (fun target -> not (cleanupActionSafe state Set.empty target))
-        |> Seq.iter (fun target ->
-            let thunk = state.Cleanup.Functions[target]
-
-            errors.Add(
-                diagnostic
-                    "SEM168"
-                    tree
-                    thunk.Origin
-                    "defer action must be transitively noalloc, no_panic, no_trap, and infallible"
-            ))
+        |> Seq.iter (fun target -> reportCleanup state tree errors state.Cleanup.Functions[target])
 
         allBoundFunctions
         |> Seq.collect (fun function' -> function'.Body.Statements |> List.collect BoundFlow.statementDrainTargets)
