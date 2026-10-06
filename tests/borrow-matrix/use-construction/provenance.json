@@ -1,0 +1,26 @@
+[
+  {
+    "original": "F:/Buk-worktrees/borrow-fix-g6c-scratch/review-a-opus55/new3/h-match-wild-returns-subject/src/main.buk",
+    "originalSha256": "a60a78dbccba38a9a43bd0bea4a97ed0857fbbbf27ff41e3192a96a16f212101",
+    "qualificationInputSha256": "7cdbfd4d697945bea67971be947ff6c15f85ee09f02f674de423f601840394e2",
+    "permanent": "tests/borrow-matrix/use-construction/wildcard-returns-use.buk",
+    "permanentSha256": "7cdbfd4d697945bea67971be947ff6c15f85ee09f02f674de423f601840394e2",
+    "contract": "reject SEM120"
+  },
+  {
+    "original": "F:/Buk-worktrees/borrow-fix-g6c-scratch/review-a-opus55/bisect/n10/src/main.buk",
+    "originalSha256": "550a348ff90c25de441dd11e30c423b41e0ae356545db38712c339ef2fe17dc1",
+    "qualificationInputSha256": "74f35d762e3a620faf32cf375ad685a048496b4b67f952c91dba876286d573eb",
+    "permanent": "tests/borrow-matrix/use-construction/nested-use-construction.buk",
+    "permanentSha256": "74f35d762e3a620faf32cf375ad685a048496b4b67f952c91dba876286d573eb",
+    "contract": "accept 42"
+  },
+  {
+    "original": "F:/Buk-worktrees/borrow-fix-g6c-scratch/review-c-opus55-t1/new4/p23-match-let-plain/src/main.buk",
+    "originalSha256": "2cbc047554bbbca940ef04636dd1b8ae037390ab6950e5bca7644241649a744f",
+    "qualificationInputSha256": "84e7c9ab64e7743b363dfd993041d117a544805f90f26e0cbaae44ae86cd693e",
+    "permanent": "tests/borrow-matrix/use-construction/use-match-initializer.buk",
+    "permanentSha256": "84e7c9ab64e7743b363dfd993041d117a544805f90f26e0cbaae44ae86cd693e",
+    "contract": "accept 142"
+  }
+]

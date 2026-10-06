@@ -1,0 +1,30 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+// expect-exit: 107
+module Main;
+@must_drop struct Handle
+{
+    N: i32;
+    S: Shared[i32];
+    @cleanup func Close(take self) { self.S.Release(); }
+}
+func MakeH(n: i32, s: Shared[i32]): Handle { return Handle { N: n, S: s.Retain() }; }
+func Make(s: Shared[i32], flag: bool): Handle fails i32
+{
+    use prior = MakeH(1, s);
+    use r = match flag { true => MakeH(42, s), false => fail 7, };
+    return take r;
+}
+func Read(take value: Handle): i32 { use own = take value; return own.N; }
+func DropC(take c: Shared[i32]): i32 { c.Release(); return 1; }
+func Alive(w: Weak[i32]): i32 { return match w.Upgrade() { .None => 0, .Some(c) => DropC(take c), }; }
+export func Main(in storage: Allocator): i32
+{
+    use s = Shared[i32].Create(0) catch { _ => panic, };
+    use w = s.Downgrade();
+    let code = Read(Make(s, false)) catch { error => error, };
+    let a = Alive(w);
+    s.Release();
+    let b = Alive(w);
+    return code + a * 100 + b * 10;
+}

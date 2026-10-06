@@ -9585,22 +9585,21 @@ module internal BodyBinding =
             and bindOrdinaryTransfer expectedTransferType boundOperand syntax : Result<BoundExpression, Diagnostic> =
                 bindOrdinaryTransferInto ValueDestination expectedTransferType boundOperand syntax
 
-            // A match arm's result is the match's value. A non-Copy field or element
-            // projection leaves its place only by the ordinary transfer rules (out of a Look
-            // root SEM207, out of a Change root or a sibling-carrying owner SEM124), as when
-            // it is returned or stored directly; before, a Look parameter's MustDrop field
-            // left through an arm unchecked and reached MIR as the internal MIR032. A transfer
-            // that actually retires the field's single-field owner cannot be placed by an arm
-            // result (HIR048): it is SEM124 at the arm, and the owner's state is restored. A
-            // write-token field projection is a reborrow (or, out of a Look holder, the shared
-            // downgrade TokenReach follows through the match's join): it is the arm's value
-            // unchanged, as outside a match.
+            // Arm results obey ordinary transfer rules for active use owners as well as
+            // non-Copy projections. An unmarked active use needs explicit take (SEM120);
+            // pattern-owned results keep their existing disposition. Field-owner retirement
+            // cannot be placed in an arm (HIR048), while write-token projections reborrow.
             and bindArmResult syntax (value: BoundExpression) : Result<BoundExpression, Diagnostic> =
                 let place = BindingModel.ungroupPlace syntax
 
+                let activeUse =
+                    value.Kind.IsBoundLocal
+                    && (BoundFlow.expressionLocals value
+                        |> List.exists (fun local -> Map.containsKey local bodyState.ArmedUses))
+
                 if
                     isCopy value.Type
-                    || Seq.isEmpty (PlaceBinding.fieldReceivers value)
+                    || (Seq.isEmpty (PlaceBinding.fieldReceivers value) && not activeUse)
                     || isWriteTokenFieldProjection value.Type place value
                 then
                     Ok value

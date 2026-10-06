@@ -37,6 +37,112 @@ type FfiTests() =
 
         Binding.bindFfiModule "Buk.Tests" authority context tree
 
+    [<Theory; Trait("Category", "Native"); Trait("Category", "SharedWeak")>]
+    [<InlineData("nested-use-construction", 42, 1212, 4)>]
+    [<InlineData("use-match-initializer", 142, 2, 1)>]
+    [<InlineData("match-false", 107, 2, 1)>]
+    [<InlineData("initializer-failure", 107, 2, 1)>]
+    member _.``use construction preserves cleanup trace and backing balance``
+        (caseName: string, expected: int, trace: int, count: int)
+        =
+        // Keep the original complete source/liveness behavior and add observations only
+        // at the exact cleanup roles and after its Main scope has returned.
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+        let original =
+            File.ReadAllText(Path.Combine(repository, "tests/corpus/run/use-construction", caseName + ".buk"))
+
+        let declarations =
+            "@link(test) module Std.Kernel; union Option[T] { None, Some(T) } export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func counts_match(trace: i32, count: i32): i32 [noalloc, no_panic, no_trap];"
+
+        let handleMarker = "unsafe \"observe exact Handle cleanup\" { mark_cleanup(2); } "
+        let outerMarker = "unsafe \"observe exact Outer cleanup\" { mark_cleanup(1); } "
+
+        let source =
+            original
+                .Replace("module Main;", declarations)
+                .Replace("export func Main", "func OriginalMain")
+                .Replace("{ self.C.Release(); }", "{ " + handleMarker + "self.C.Release(); }")
+                .Replace("{ self.S.Release(); }", "{ " + handleMarker + "self.S.Release(); }")
+                .Replace("{ EatH(take self.Inner); }", "{ " + outerMarker + "EatH(take self.Inner); }")
+            + $"\nexport func Main(in storage: Allocator): i32 {{ let result = OriginalMain(); if result == {expected} {{ if unsafe \"observe balanced cleanup after the original scope\" {{ counts_match({trace}, {count}) }} == 1 {{ return 42; }} }} return 0; }}"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let authority =
+            Ffi.grantRawFfi true "Buk.Std.Kernel" (Set.singleton "Std.Kernel") "use construction counter fixture"
+            |> Helpers.get
+
+        let artifact =
+            source
+            |> Helpers.parse
+            |> Binding.bindPackageModule
+                "Buk.Std.Kernel"
+                (Some authority)
+                None
+                (Helpers.canonicalStdAuthority "Buk.Std.Kernel")
+                context
+            |> Result.bind (EntryPoint.validateExecutable builtins)
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
+            |> Helpers.get
+            |> Abi.plan (Target.admittedHost () |> Helpers.get)
+            |> Helpers.get
+            |> Backend.emitInspectedObject
+            |> Helpers.get
+
+        Helpers.withArtifactRoot "use-construction-counter" (fun root ->
+            let bukObject = Path.Combine(root, "buk.obj")
+            let cSource = Path.Combine(root, "counter.c")
+            let cObject = Path.Combine(root, "counter.obj")
+            let executable = Path.Combine(root, "counter.exe")
+            File.WriteAllBytes(bukObject, artifact.ObjectBytes)
+
+            let counters =
+                "_Alignas(16) static unsigned char pool[4096]; static int allocations, frees, cleanups, trace, invalid; static int released; void mark_cleanup(int value) { cleanups++; trace = trace * 10 + value; } int counts_match(int expected_trace, int expected_count) { return !invalid && allocations == 1 && frees == 1 && trace == expected_trace && cleanups == expected_count; }"
+            // One Shared control block is allocated in each original. Reject duplicate
+            // reclamation and foreign pointers instead of letting a no-op free hide them.
+            let allocation =
+                if OperatingSystem.IsWindows() then
+                    "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; allocations++; if (allocations != 1 || bytes > sizeof(pool)) { invalid = 1; return (void*)0; } return pool; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; if (value != pool || released) invalid = 1; released = 1; frees++; return 1; }"
+                else
+                    "typedef unsigned long size_t; void* malloc(size_t bytes) { allocations++; if (allocations != 1 || bytes > sizeof(pool)) { invalid = 1; return (void*)0; } return pool; } void free(void* value) { if (value != pool || released) invalid = 1; released = 1; frees++; }"
+
+            File.WriteAllText(cSource, counters + allocation)
+
+            let run tool arguments =
+                let start =
+                    ProcessStartInfo(tool, UseShellExecute = false, RedirectStandardError = true)
+
+                arguments |> List.iter start.ArgumentList.Add
+                use child = Process.Start start
+                let errors = child.StandardError.ReadToEnd()
+                child.WaitForExit()
+                Assert.True(child.ExitCode = 0, errors)
+
+            run (Helpers.nativeCCompiler ()) (Helpers.nativeCCompileArguments cSource cObject)
+
+            let plan =
+                Service.createLinkPlanMany
+                    (Target.admittedHost () |> Helpers.get)
+                    (Helpers.nativeLinker ())
+                    [ bukObject; cObject ]
+                    executable
+                |> Service.verifyLinkPlan
+                |> Helpers.get
+                |> LinkPlan.value
+
+            run plan.LinkerPath plan.Arguments
+            Assert.Equal(42, Helpers.run executable))
+
     [<Fact; Trait("Category", "MIR")>]
     member _.``retained flow proof invalidates a removed imported result provenance contract``() =
         let source =
