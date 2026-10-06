@@ -1,0 +1,25 @@
+# BORROW-STRUCTURE-FOLLOWUP-001
+
+Status: bounded follow-up owner, not implemented or executed by
+BORROW-OWNER-INTEGRITY-001. Lane C, within the existing G8 structural backlog;
+the orchestrator decides its execution order. No new public semantics are
+authorized by this registration.
+
+Read language/ownership.md, language/borrowing.md, compiler/borrow-solver.md,
+the current immutable MIR fact/reuse owners and the
+[owner-integrity reconciliation](../assessments/borrow-owner-integrity-001/README.md).
+Reproduce each remaining concern against its actual base before changing code.
+
+| Item | Concrete owning surface and completion boundary |
+| --- | --- |
+| CS-15 residual carrier predicates | Audit BorrowPlaces carrier paths and BorrowIssue.detachedScalar against canonical BorrowFacts.canCarryView/carriesBacking and the BorrowExports/BorrowForwarding/BorrowRecovery adapters. Preserve the difference between carrying a loan and carrying backing. Remove a duplicate only after proving the consumer domains equal; no general predicate sweep. needsCarrierGuard is already shared. |
+| CS-18 generic parameter domains | MirFacts.typeParameters already owns the broad template/conformance/interface/method/Self set used by MirSummaryScheduler. Compare the narrower MirFacts.genericParameterTypes callers for computed Take under conformance/interface parameters. Pin an actual mismatch or document distinct phase obligations; do not union the sets blindly. |
+| CS-19 call-authority places | MirFlowVerification.callAuthority.place still walks its own subset. Compare against BorrowAffine.argumentPlace/BorrowPlaces with fixed-array elements, nested passing forms and erased packs. MirFlowVerification mutablePlace and mutablePlaceOrScopedCallable already delegate to MirFacts; do not record those as remaining duplicate implementations. Preserve MIR033's phase facts and borrowing obligations. |
+| CS-26 remaining traversals | Audit the named MirFlowVerification, Provenance, MirTransforms and MirMaterialization walkers, including checked operands and initializer-plan operands, against MirValue/MirInstruction/MirTerminator canonical traversal. MirCleanupVerification transfer-presence and may-exit walkers are already delegated. Only change a walker with demonstrated domain equivalence or a pinned omission. |
+| CS-28 retirement access | BorrowAccesses.addInstructionAccesses still records no MoveAccess for MirRetireLocal. Trace authenticated aggregate decomposition and borrowed/captured sibling uses through the existing access producer. Pin direct-MIR and source boundaries; preserve existing SEM118 and availability ownership. |
+
+For each item, require a finite behavioral/negative/boundary matrix, canonical
+owner repair, unchanged unrelated acceptance, and exact comparison evidence.
+Any added immutable fact must enter the existing verification dependency/reuse
+contract. Do not weaken scanners or broaden allowlists. New failure relations,
+Send bounds, affine/item precision and nested storage remain outside this slice.

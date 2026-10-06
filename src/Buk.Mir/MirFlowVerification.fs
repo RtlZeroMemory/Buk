@@ -619,7 +619,11 @@ module internal MirFlowVerification =
         let aggregateRetirementShape =
             MirCleanupVerification.aggregateRetirementShape context.Retirement
 
-        let validTransferValue = MirCleanupVerification.validTransferValue
+        let validTransferValue =
+            MirCleanupVerification.validTransferValue (
+                MirCleanupVerification.rawOwnerConstituent typeDefinitions retirementCopy
+            )
+
         let cleanupFunctionSafe = MirFacts.cleanupFunctionSafe typeFacts callFacts
         let exactConformance = MirFacts.exactConformance typeFacts
 

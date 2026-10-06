@@ -40,6 +40,16 @@ type ArgumentAuthorityFact<'place> =
 
 [<RequireQualifiedAccess>]
 module ArgumentAuthority =
+    /// Classifies the authority lent by a pass using the phase's type and ABI facts.
+    let lent writeToken isCopy byAddress mode retires =
+        match mode with
+        | Change -> ExclusiveAuthority
+        | Look when writeToken -> ExclusiveAuthority
+        | Look when byAddress || not isCopy -> SharedAuthority
+        | Look -> SharedCopyReadAuthority
+        | Take when not retires && isCopy -> SharedCopyReadAuthority
+        | Take -> MovedAuthority
+
     let private writes authority =
         match authority with
         | ExclusiveAuthority

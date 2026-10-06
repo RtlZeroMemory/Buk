@@ -11,6 +11,18 @@ open Buk.Base
 open Buk.Semantics
 
 module internal BorrowPlaces =
+    /// Mutable union replacement invalidates a carried payload even when its descriptor is copied.
+    let internal needsCarrierGuard
+        (definitions: Map<TypeId, MirTypeDefinition>)
+        localTypes
+        (mutableLocals: Set<LocalId>)
+        local
+        =
+        mutableLocals.Contains local
+        && (Map.tryFind local localTypes
+            |> Option.bind (fun typeId -> Map.tryFind typeId definitions)
+            |> Option.exists (fun definition -> definition.Kind = MirUnion))
+
     open MirFacts
 
     let internal startsWith (prefix: PlaceProjection list) (value: PlaceProjection list) =
@@ -54,10 +66,9 @@ module internal BorrowPlaces =
         | MirPass(_, _, _, _, nested)
         | MirTransfer(_, _, nested)
         | MirOpaquePack(_, nested)
-        | MirErasedPack(_, _, nested)
-        | MirUnary(MirViewRead, nested)
-        | MirUnary((MirPointerReinterpret | MirViewFromRaw _ | MirMutViewFromRaw _ | MirStringAsBytes | MirMutableSpanAsSpan | MirSpanAsPointer | MirMutableSpanAsPointer | MirOwnedArrayAsPointer | MirSpanUtf8View | MirSpanIter | MirMutableSpanIter | MirMutableSpanMut | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan | MirListAsSpan | MirListAsMutableSpan | MirListIntoIter | MirSmallListIntoIter | MirSmallListAsSpan | MirSmallListAsMutableSpan),
-                   nested) -> place typeDefinitions projections nested
+        | MirErasedPack(_, _, nested) -> place typeDefinitions projections nested
+        | MirUnary(operation, nested) when (MirOperation.unaryClassification operation).PreservesPlace ->
+            place typeDefinitions projections nested
         | MirBinary(nested, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> place typeDefinitions projections nested
         | _ -> element projections value
 

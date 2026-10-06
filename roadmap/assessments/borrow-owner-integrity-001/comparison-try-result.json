@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "buk.borrow-comparison.v1",
+  "complete": true,
+  "qualification": true,
+  "passed": true,
+  "baselineSha256": "29a7a37dc59da10ea6e93e61b0e52a5af1328af786cd8572f5ac03ab58f5e1ee",
+  "candidateSha256": "9864c7f3bdca5508a0c97e6ed6d8a127fee48ec52c8409902a619299ceb78094",
+  "scopeSha256": "01c069b49d6ad58ab956a20e3b2966095cb2872f8bdfeb3b1c246538730207f0",
+  "dispositionsSha256": "a4d1d90ca75f8cbe6fae0f379e9a479f90fa63a7c6674eb6a51829bde16caf9a",
+  "cases": 1,
+  "differences": [
+    {
+      "id": "tests/borrow-matrix/owner-integrity/try-result.buk",
+      "before": {
+        "id": "tests/borrow-matrix/owner-integrity/try-result.buk",
+        "inputSha256": "1530e2eb2f6a0ce6439f0a8a1837651fb96ab1ca72d9d72d23fa905cd992b332",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 5: internal: MIR032 use of retired local 45 (Result) in function 195",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/owner-integrity/try-result.buk",
+        "inputSha256": "1530e2eb2f6a0ce6439f0a8a1837651fb96ab1ca72d9d72d23fa905cd992b332",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "770c41fd1f0375ad7d822ca32d552bb53e6a4952107f21a59a66a6355e246903",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/owner-integrity/try-result.buk",
+        "beforeSha256": "770c41fd1f0375ad7d822ca32d552bb53e6a4952107f21a59a66a6355e246903",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "owner": "BORROW-OWNER-INTEGRITY-001 / review_semantics (GPT-6.1 Sol xhigh)",
+        "reason": "Restored acceptance: failure.md permits consuming a non-Copy Result into ordinary data, and ownership.md requires taking the extracted named array. Same input1530e2eb2f6a0ce6439f0a8a1837651fb96ab1ca72d9d72d23fa905cd992b332: base MIR032 retired Result -> candidate payload42. HirTryResult now binds the active payload and retires its container through the existing pattern owner; Read(take values) discharges the later array obligation. Independently approved by semantic reviewer."
+      }
+    }
+  ],
+  "problems": []
+}

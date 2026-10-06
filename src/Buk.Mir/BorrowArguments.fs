@@ -30,13 +30,7 @@ module internal BorrowArguments =
     /// passed by value, or taken without retiring, is read into a copy; a retiring Take
     /// moves. MIR033 reads the same authority with its own place walk.
     let internal lentAuthority writeToken isCopy byAddress mode retires (passed: MirValue) =
-        match mode with
-        | Change -> ExclusiveAuthority
-        | Look when writeToken passed.Type -> ExclusiveAuthority
-        | Look when byAddress || not (isCopy passed.Type) -> SharedAuthority
-        | Look -> SharedCopyReadAuthority
-        | Take when not retires && isCopy passed.Type -> SharedCopyReadAuthority
-        | Take -> MovedAuthority
+        ArgumentAuthority.lent (writeToken passed.Type) (isCopy passed.Type) byAddress mode retires
 
     // A carried loan holds its place with the authority of its kind: an exclusive loan
     // exclusively, every other loan (shared, backing, event and retention loans) at least

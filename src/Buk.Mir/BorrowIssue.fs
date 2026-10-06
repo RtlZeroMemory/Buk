@@ -348,12 +348,11 @@ module internal BorrowIssue =
             root
 
     let private needsCarrierGuard (context: LoanIssueContext) local =
-        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
-
-        context.Recovery.MutableLocals.Contains local
-        && (Map.tryFind local context.State.LocalTypes
-            |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-            |> Option.exists (fun definition -> definition.Kind = MirUnion))
+        BorrowPlaces.needsCarrierGuard
+            context.Origins.Boundary.Calls.Definitions
+            context.State.LocalTypes
+            context.Recovery.MutableLocals
+            local
 
     let private isRawPointerType (context: LoanIssueContext) typeId =
         match Map.tryFind typeId context.Origins.Boundary.Calls.Definitions with

@@ -846,60 +846,82 @@ module internal MirCleanupVerification =
             )
 
 
-    let rec validTransferValue allowTransfer (value: MirValue) =
+    // Storage destinations must receive a transferred owner or a fresh value. Borrowed
+    // aliases and held write tokens retain their separate authority and backing checks.
+    let rawOwnerConstituent (definitions: Map<TypeId, MirTypeDefinition>) isCopy =
+        let freshWriteTokenProjection (value: MirValue) =
+            let rec root (value: MirValue) =
+                match value.Kind with
+                | MirField(receiver, _)
+                | MirCasePayload(receiver, _, _, _) -> root receiver
+                | _ -> value
+
+            match Map.tryFind value.Type definitions |> Option.map _.Kind with
+            | Some(MirMutView _ | MirMutableSpan _) -> MirValue.isProducedInPlace (root value)
+            | _ -> false
+
+        // A write token read in place out of a held field is lent, not owned
+        // (OD2b), at any depth of an aggregate: the borrow solver issues its
+        // reborrow loan on the component's carrier path (BorrowIssue).
+        let rec hasRawOwnerConstituent (value: MirValue) =
+            let any values =
+                values |> List.exists hasRawOwnerConstituent
+
+            match value.Kind with
+            | MirTransfer(true, _, _)
+            | MirPass(_, Take, true, _, _) -> false
+            | MirField _
+            | MirCasePayload _ when lendsHeldWriteToken definitions false value -> false
+            // A write token read out of a value produced in place (a call result)
+            // moves out of that fresh temporary: no named owner keeps a copy.
+            | MirField _
+            | MirCasePayload _ when freshWriteTokenProjection value -> false
+            | MirLoadLocal _
+            | MirField _
+            | MirUnary(MirViewRead, _)
+            | MirCasePayload _ -> not (isCopy value.Type)
+            | MirOpaquePack(_, nested)
+            | MirErasedPack(_, _, nested)
+            | MirAwait nested
+            | MirTransfer(false, _, nested) -> hasRawOwnerConstituent nested
+            | MirProduct(_, fields) -> fields |> List.map snd |> any
+            | MirSumCase(_, _, values)
+            | MirFixedArrayValue values -> any values
+            | MirFixedArrayRepeat(nested, _) -> hasRawOwnerConstituent nested
+            | _ -> false
+
+        hasRawOwnerConstituent
+
+    let rec validTransferValue hasRawOwnerConstituent allowTransfer (value: MirValue) =
+        let validTransferValue = validTransferValue hasRawOwnerConstituent
+
+        let owned value =
+            not (hasRawOwnerConstituent value) && validTransferValue true value
+
         let all allow values =
             values |> List.forall (validTransferValue allow)
 
-        let rec containsTransfer (value: MirValue) =
-            let many values = values |> List.exists containsTransfer
+        let containsTransfer value =
+            BorrowPlaces.values value
+            |> List.exists (fun nested ->
+                match nested.Kind with
+                | MirTransfer _
+                | MirPass(_, Take, true, _, _) -> true
+                | _ -> false)
 
-            match value.Kind with
-            | MirTransfer _
-            | MirPass(_, Take, true, _, _) -> true
-            | MirOpaquePack(_, nested)
-            | MirErasedPack(_, _, nested)
-            | MirPass(_, _, _, _, nested)
-            | MirUnary(_, nested)
-            | MirField(nested, _)
-            | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _, _) -> containsTransfer nested
-            | MirCall(_, values)
-            | MirInterfaceCall(_, _, _, values, _)
-            | MirStructuredCallbackScope(_, values)
-            | MirSumCase(_, _, values) -> many values
-            | MirBinary(left, _, right) -> containsTransfer left || containsTransfer right
-            | MirProduct(_, fields) -> fields |> List.exists (snd >> containsTransfer)
-            | MirFixedArrayValue values -> values |> List.exists containsTransfer
-            | MirFixedArrayRepeat(value, _) -> containsTransfer value
-            | _ -> false
-
-        let rec mayExit (value: MirValue) =
-            let many values = values |> List.exists mayExit
-
-            match value.Kind with
-            | MirCall _
-            | MirInterfaceCall _
-            | MirStructuredCallbackScope _ -> true
-            // A primitive operation that may panic or trap is an exit (the canonical table, BA4).
-            | kind when
-                MirOperation.valueEffect kind
-                |> Option.exists (fun effect -> PrimitiveEffect.mayPanic effect || PrimitiveEffect.mayTrap effect)
-                ->
-                true
-            | MirTransfer(_, _, nested)
-            | MirOpaquePack(_, nested)
-            | MirErasedPack(_, _, nested)
-            | MirPass(_, _, _, _, nested)
-            | MirUnary(_, nested)
-            | MirField(nested, _)
-            | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _, _) -> mayExit nested
-            | MirBinary(left, _, right) -> mayExit left || mayExit right
-            | MirProduct(_, fields) -> fields |> List.exists (snd >> mayExit)
-            | MirFixedArrayValue values -> values |> List.exists mayExit
-            | MirFixedArrayRepeat(value, _) -> mayExit value
-            | MirSumCase(_, _, values) -> many values
-            | _ -> false
+        let mayExit value =
+            BorrowPlaces.values value
+            |> List.exists (fun nested ->
+                match nested.Kind with
+                | MirCall _
+                | MirInterfaceCall _
+                | MirCallableCall _
+                | MirAwait _
+                | MirStructuredCallbackScope _ -> true
+                // The total operation table owns primitive panic/trap effects.
+                | kind ->
+                    MirOperation.valueEffect kind
+                    |> Option.exists (fun effect -> PrimitiveEffect.mayPanic effect || PrimitiveEffect.mayTrap effect))
 
         let ordered (values: MirValue list) =
             not (OwnershipObligations.transferPrecedesExit containsTransfer mayExit values)
@@ -919,6 +941,10 @@ module internal MirCleanupVerification =
         | MirErasedPack(_, _, nested) -> validTransferValue false nested
         | MirCall(_, values)
         | MirInterfaceCall(_, _, _, values, _) -> ordered values && all false values
+        | MirCallableCall(callable, values) -> ordered (callable :: values) && all false (callable :: values)
+        | MirClosedThunk(_, captures, _, _, _) ->
+            let values = captures |> List.map snd
+            ordered values && all false values
         | MirStructuredCallbackScope(_, [ capacity; body; discharge; storage ]) ->
             ordered [ capacity; body; discharge; storage ]
             && validTransferValue false capacity
@@ -930,17 +956,18 @@ module internal MirCleanupVerification =
                 | _ -> validTransferValue true discharge)
             && validTransferValue false storage
         | MirStructuredCallbackScope _ -> false
-        | MirSumCase(_, _, values) -> ordered values && all true values
-        | MirUnary((MirListIntoIter | MirListDischargeRemaining | MirSmallListIntoIter | MirSmallListDischargeRemaining | MirBoxIntoInner | MirSharedRelease | MirWeakRelease | MirCallableDischarge | MirRetainedCallbackFinish _),
+        | MirSumCase(_, _, values) -> ordered values && List.forall owned values
+        | MirUnary((MirListIntoIter | MirSmallListIntoIter | MirBoxIntoInner), nested) -> owned nested
+        | MirUnary((MirListDischargeRemaining | MirSmallListDischargeRemaining | MirSharedRelease | MirWeakRelease | MirCallableDischarge | MirRetainedCallbackFinish _),
                    nested) -> validTransferValue true nested
-        | MirBinary(left, MirFixedArrayIntoIter, right) ->
-            validTransferValue true left && validTransferValue false right
+        | MirBinary(left, MirFixedArrayIntoIter, right) -> owned left && validTransferValue false right
         | MirBinary(left, MirRetainedCallbackStart _, right) ->
             validTransferValue false left && validTransferValue true right
         | MirBinary(left, (MirScopeSpawn _ | MirStructuredChildStart _), right) ->
             validTransferValue false left && validTransferValue true right
         | MirPass(_, Take, _, _, nested) -> validTransferValue true nested
         | MirPass(_, _, _, _, nested)
+        | MirAwait nested
         | MirUnary(_, nested)
         | MirField(nested, _)
         | MirCaseTest(nested, _)
@@ -949,8 +976,8 @@ module internal MirCleanupVerification =
         | MirBinary(left, _, right) -> validTransferValue false left && validTransferValue false right
         | MirProduct(_, fields) ->
             let values = fields |> List.map snd
-            ordered values && List.forall (validTransferValue true) values
-        | MirFixedArrayValue values -> ordered values && List.forall (validTransferValue true) values
+            ordered values && List.forall owned values
+        | MirFixedArrayValue values -> ordered values && List.forall owned values
         | MirFixedArrayRepeat(value, _) -> validTransferValue false value
         | _ -> true
 
@@ -1193,6 +1220,10 @@ module internal MirCleanupVerification =
         (retirementFacts: MirRetirementFacts)
         (retirementCopy: TypeId -> bool)
         =
+        let hasRawOwnerConstituent =
+            rawOwnerConstituent effectiveTypeDefinitions retirementCopy
+
+        let validTransferValue = validTransferValue hasRawOwnerConstituent
         let aggregateRetirementShape = aggregateRetirementShape retirementFacts
         let projectionPair = projectionPair retirementFacts
 
@@ -1254,6 +1285,7 @@ module internal MirCleanupVerification =
                             // A local bound to a borrowed root is its alias (D-4).
                             | MirLoadLocal local -> borrowedPatternLocals.Contains local
                             | MirField _
+                            | MirUnary(MirViewRead, _)
                             | MirCasePayload _ ->
                                 borrowedStoredValue effectiveTypeDefinitions borrowedPatternLocals value
                             | _ -> false)
@@ -1340,67 +1372,14 @@ module internal MirCleanupVerification =
                             aggregateRetirementShape block index local value.Type |> Option.isSome
                         | _ -> false
 
-                    let freshWriteTokenProjection (value: MirValue) =
-                        let rec root (value: MirValue) =
-                            match value.Kind with
-                            | MirField(receiver, _)
-                            | MirCasePayload(receiver, _, _, _) -> root receiver
-                            | _ -> value
 
-                        match Map.tryFind value.Type effectiveTypeDefinitions |> Option.map _.Kind with
-                        | Some(MirMutView _ | MirMutableSpan _) -> MirValue.isProducedInPlace (root value)
-                        | _ -> false
-
-                    // A write token read in place out of a held field is lent, not owned
-                    // (OD2b), at any depth of an aggregate: the borrow solver issues its
-                    // reborrow loan on the component's carrier path (BorrowIssue).
-                    let rec hasRawOwnerConstituent (value: MirValue) =
-                        let any values =
-                            values |> List.exists hasRawOwnerConstituent
-
-                        match value.Kind with
-                        | MirTransfer(true, _, _)
-                        | MirPass(_, Take, true, _, _) -> false
-                        | MirField _
-                        | MirCasePayload _ when lendsHeldWriteToken effectiveTypeDefinitions false value -> false
-                        // A write token read out of a value produced in place (a call result)
-                        // moves out of that fresh temporary: no named owner keeps a copy.
-                        | MirField _
-                        | MirCasePayload _ when freshWriteTokenProjection value -> false
-                        | MirLoadLocal _
-                        | MirField _
-                        | MirCasePayload _ -> not (retirementCopy value.Type)
-                        | MirOpaquePack(_, nested)
-                        | MirErasedPack(_, _, nested) -> hasRawOwnerConstituent nested
-                        | MirProduct(_, fields) -> fields |> List.map snd |> any
-                        | MirSumCase(_, _, values)
-                        | MirFixedArrayValue values -> any values
-                        | MirFixedArrayRepeat(nested, _) -> hasRawOwnerConstituent nested
-                        | _ -> false
-
-                    let rec containsRetiringTransfer (value: MirValue) =
-                        let any values =
-                            values |> List.exists containsRetiringTransfer
-
-                        match value.Kind with
-                        | MirTransfer(true, _, _)
-                        | MirPass(_, Take, true, _, _) -> true
-                        | MirTransfer(_, _, nested)
-                        | MirOpaquePack(_, nested)
-                        | MirErasedPack(_, _, nested)
-                        | MirPass(_, _, _, _, nested)
-                        | MirUnary(_, nested)
-                        | MirField(nested, _)
-                        | MirCaseTest(nested, _)
-                        | MirCasePayload(nested, _, _, _) -> containsRetiringTransfer nested
-                        | MirCall(_, values)
-                        | MirInterfaceCall(_, _, _, values, _)
-                        | MirSumCase(_, _, values) -> any values
-                        | MirBinary(left, _, right) -> any [ left; right ]
-                        | MirProduct(_, fields) -> fields |> List.map snd |> any
-                        | MirFixedArrayValue values -> any values
-                        | MirFixedArrayRepeat(nested, _) -> containsRetiringTransfer nested
-                        | _ -> false
+                    let containsRetiringTransfer value =
+                        BorrowPlaces.values value
+                        |> List.exists (fun nested ->
+                            match nested.Kind with
+                            | MirTransfer(true, _, _)
+                            | MirPass(_, Take, true, _, _) -> true
+                            | _ -> false)
 
                     let validNestedOwnedTransfer value =
                         containsRetiringTransfer value
@@ -1441,7 +1420,20 @@ module internal MirCleanupVerification =
                                          && not definition.MoveOnlyRoot
                                          && not definition.MustDropRoot)
 
-                                 not (validTransferValue unionUpdate value || validExplicitLocalTransfer value)
+                                 // Placement alone does not grant reclaim entitlement. Check
+                                 // the same owner constituents as local/aggregate stores;
+                                 // flow admission independently retires sources in order.
+                                 not (
+                                     (validTransferValue unionUpdate value && not (hasRawOwnerConstituent value))
+                                     || validExplicitLocalTransfer value
+                                     || validNestedOwnedTransfer value
+                                     // A borrowed write-token descriptor carries no reclaim
+                                     // entitlement. Its field assignment remains subject to
+                                     // the borrow authority/retention checks (BF-G4A).
+                                     || (MirParameterPassing.writeToken effectiveTypeDefinitions value.Type
+                                         && validBorrowedPatternProjection value
+                                         && validTransferValue false value)
+                                 )
                              | MirEvaluate value ->
                                  not (
                                      validTransferValue false value

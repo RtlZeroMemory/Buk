@@ -1320,6 +1320,12 @@ type BorrowRelationTests() =
 
         let next = MirOperation.unaryClassification MirMutableSpanNext
 
+        // A conversion can retain allocation backing without naming the old owner's place.
+        Assert.False((MirOperation.unaryClassification MirOwnedArrayFromList).PreservesPlace)
+        Assert.True((MirOperation.unaryClassification MirOwnedArrayFromList).Backing.IsSome)
+        Assert.True((MirOperation.unaryClassification MirListAsSpan).PreservesPlace)
+        Assert.True((MirOperation.unaryClassification MirViewRead).PreservesPlace)
+
         let sharedNext = MirOperation.unaryClassification MirSpanNext
 
         Assert.Equal(ReceiverMutationUse, (MirOperation.unaryClassification MirSmallListClear).ExclusiveUse)
@@ -1367,6 +1373,7 @@ type BorrowRelationTests() =
                       ResultPath = DirectOperationResult }
               ExclusiveUse = ExclusiveLoanUse
               Backing = None
+              PreservesPlace = false
               ReceiverChange = ReceiverChange.Changed },
             sliced
         )
@@ -1379,6 +1386,7 @@ type BorrowRelationTests() =
                       ResultPath = DirectOperationResult }
               ExclusiveUse = ExclusiveLoanUse
               Backing = None
+              PreservesPlace = false
               ReceiverChange = ReceiverChange.Changed },
             indexed
         )
@@ -1387,6 +1395,7 @@ type BorrowRelationTests() =
             { Loan = None
               ExclusiveUse = ExclusivePartitionUse
               Backing = None
+              PreservesPlace = false
               ReceiverChange = ReceiverChange.Changed },
             split
         )
@@ -1399,6 +1408,7 @@ type BorrowRelationTests() =
                       ResultPath = DirectOperationResult }
               ExclusiveUse = NoExclusiveUse
               Backing = None
+              PreservesPlace = false
               ReceiverChange = ReceiverChange.ChangedWhenExclusive },
             sharedSlice
         )
@@ -1411,6 +1421,7 @@ type BorrowRelationTests() =
                       ResultPath = OptionPayloadOperationResult }
               ExclusiveUse = ExclusiveLoanUse
               Backing = None
+              PreservesPlace = false
               ReceiverChange = ReceiverChange.Changed },
             next
         )

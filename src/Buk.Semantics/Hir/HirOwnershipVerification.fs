@@ -543,13 +543,12 @@ module internal HirOwnershipVerification =
                         |> Option.map (fun place ->
                             ({ Place = place
                                Authority =
-                                 match mode with
-                                 | Change -> ExclusiveAuthority
-                                 | Look when writeToken passed.Type -> ExclusiveAuthority
-                                 | Look when not (isCopy passed.Type) -> SharedAuthority
-                                 | Look -> SharedCopyReadAuthority
-                                 | Take when not retires && isCopy passed.Type -> SharedCopyReadAuthority
-                                 | Take -> MovedAuthority
+                                 ArgumentAuthority.lent
+                                     (writeToken passed.Type)
+                                     (isCopy passed.Type)
+                                     false
+                                     mode
+                                     retires
                                Created = false
                                Carried = false
                                Transient = false

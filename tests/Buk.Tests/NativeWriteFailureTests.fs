@@ -635,15 +635,15 @@ path = "vendor/counter{extension}"
             let artifact = result |> Helpers.get
             Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-    [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
-    member _.``native failure barriers precede one conversion and identity bypasses From``() =
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
+    member _.``native failure barriers precede one conversion and identity bypasses From``(moveOnly: bool) =
         let source =
             """module Main;
 import Std.Kernel.{From,Result};
 union Low { Code(i32) }
 union High { Converted(Low) }
 conform High to From[Low] {
-    func From(take value: Low): High { return High.Converted(value); }
+    func From(take value: Low): High { return High.Converted(take value); }
 }
 // If identity propagation invokes another conversion, execution will Panic.
 conform High to From[High] { func From(take value: High): High { panic; } }
@@ -665,6 +665,12 @@ export func Main(): i32 {
     return 42;
 }
 """
+
+        let source =
+            if moveOnly then
+                source.Replace("union Low", "@move_only union Low")
+            else
+                source
 
         let root = Helpers.tempKernelSourcePackage source
 

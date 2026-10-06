@@ -1,0 +1,5 @@
+module Lib;
+export struct Holder[T] { V: OwnedArray[T]; }
+export func Set[T](change holder: Holder[T], take incoming: OwnedArray[T]) requires T: Copy {
+    holder.V = take incoming;
+}

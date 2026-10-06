@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Option,Result};
+func Wrap[T,E](take outcome: Result[T,E]): Option[T] fails E {
+    return Option[T].Some(try outcome);
+}
+func Read(take values: OwnedArray[i32]): i32 {
+    return match values.GetChecked(0) { .Some(value) => value, .None => 1, };
+}
+func Run(in storage: Allocator): i32 fails AllocError {
+    let created = attempt OwnedArray[i32].Create(1, |index| 42);
+    let wrapped = Wrap(take created);
+    return match wrapped {
+        .Some(values) => Read(take values),
+        .None => 2,
+    };
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 3, }; }

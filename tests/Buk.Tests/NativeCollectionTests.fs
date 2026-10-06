@@ -24,6 +24,82 @@ open Xunit
 [<Trait("Slice", "native")>]
 type NativeCollectionTests() =
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    member _.``owner field reconstruction preserves payload and releases each allocation once``() =
+        let source =
+            """@link(test) module Main;
+import Std.Kernel.{Option,Result};
+export extern unsafe func mark_cleanup(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func invalid_free_count(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Holder {
+    V: OwnedArray[i32]; Tag: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "record semantic cleanup separately from allocation release" { mark_cleanup(); }
+    }
+}
+func Set(change holder: Holder, take incoming: OwnedArray[i32]) { holder.V = take incoming; }
+func Run(in storage: Allocator): i32 fails AllocError {
+    let created = attempt OwnedArray[i32].Create(1, |index| 20);
+    use original = Holder { V: try created, Tag: 0 };
+    use rebuilt = take original with { Tag: 2 };
+    let observer = rebuilt.V.AsSpan();
+    let observed = match observer.GetChecked(0) { .Some(value) => value, .None => 0, };
+    if rebuilt.Tag != 2 or observed != 20 { return 1; }
+    let incoming = OwnedArray[i32].Create(1, |index| 22);
+    Set(change rebuilt, take incoming);
+    unsafe "replacement releases old backing without cleaning the live holder" {
+        if free_count() != 1 or cleanup_count() != 0 { return 6; }
+    }
+    return match rebuilt.V.GetChecked(0) { .Some(value) => observed + value, .None => 0, };
+}
+export func Main(in storage: Allocator): i32 {
+    let payload = Run() catch { _ => 0, };
+    unsafe "all owners and semantic cleanups have left Run" {
+        if payload != 42 { return 1; }
+        if allocation_count() != 2 { return 2; }
+        if free_count() != 2 { return 3; }
+        if cleanup_count() != 1 { return 4; }
+        if invalid_free_count() != 0 { return 5; }
+    }
+    return payload;
+}"""
+
+        let native =
+            """typedef unsigned long DWORD;
+typedef unsigned long long SIZE_T;
+__declspec(align(16)) static unsigned char backing[2][4096];
+static int allocations, frees, cleanups, invalid_frees, released[2];
+void mark_cleanup(void) { cleanups++; }
+int allocation_count(void) { return allocations; }
+int free_count(void) { return frees; }
+int cleanup_count(void) { return cleanups; }
+int invalid_free_count(void) { return invalid_frees; }
+void* GetProcessHeap(void) { return (void*)1; }
+void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) {
+    (void)heap; (void)flags;
+    if (allocations >= 2 || bytes > sizeof(backing[0])) return (void*)0;
+    return backing[allocations++];
+}
+void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) {
+    (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0;
+}
+int HeapFree(void* heap, DWORD flags, void* value) {
+    (void)heap; (void)flags;
+    for (int i = 0; i < allocations; i++) {
+        if (value == backing[i] && !released[i]) { released[i] = 1; frees++; return 1; }
+    }
+    invalid_frees++; return 1;
+}"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            "owner-field-reconstruction"
+            source
+            native
+            (RuntimeSupport.expectExit 42)
+
     [<Fact; Trait("Category", "SemanticCore"); Trait("Category", "Native")>]
     member _.``contextual Drain and OwnedArray parameters preserve callback behavior``() =
         let source =

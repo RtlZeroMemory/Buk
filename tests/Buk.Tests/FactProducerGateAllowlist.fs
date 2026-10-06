@@ -440,7 +440,7 @@ module internal FactProducerGateAllowlist =
               "verifyCleanupFlow/drain/rejectionStack", 1, delegates
               "verifyCleanupFlow/drain/successors", 1, successors
               "validTransferValue/containsTransfer", 1, leaves
-              "validTransferValue/mayExit", 2, leaves
+              "validTransferValue/mayExit", 1, delegates
               "validTransferValue", 5, all [ byOther; rejects; delegates; accepts ]
               "projectionPath", 1, absent
               "projectionPair", 1, absent
@@ -456,8 +456,8 @@ module internal FactProducerGateAllowlist =
               "invalidTransferPlacement/invalidTransferPlacement/validEmptyCaseDiscard", 4, rejects
               "invalidTransferPlacement/invalidTransferPlacement/validProductRetirementInitializer", 2, rejects
               "invalidTransferPlacement/invalidTransferPlacement/validProductRetirementDiscard", 1, rejects
-              "invalidTransferPlacement/invalidTransferPlacement/freshWriteTokenProjection/root", 1, fallsBack
-              "invalidTransferPlacement/invalidTransferPlacement/hasRawOwnerConstituent", 1, leaves
+              "rawOwnerConstituent/freshWriteTokenProjection/root", 1, fallsBack
+              "rawOwnerConstituent/hasRawOwnerConstituent", 1, leaves
               "invalidTransferPlacement/invalidTransferPlacement/containsRetiringTransfer", 1, leaves
               "invalidTransferPlacement/invalidTransferPlacement/invalid/declaredLater", 1, absent
               "invalidTransferPlacement/invalidTransferPlacement/invalid", 2, accepts ]

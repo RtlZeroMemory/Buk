@@ -120,12 +120,11 @@ module internal BorrowForwarding =
         |> Option.bind (fun typeId -> typeAtPlace typeId source.Projections)
 
     let private needsCarrierGuard (context: ForwardingContext) local =
-        let typeDefinitions = context.Origins.Boundary.Calls.Definitions
-
-        context.Recovery.MutableLocals.Contains local
-        && (Map.tryFind local context.State.LocalTypes
-            |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-            |> Option.exists (fun definition -> definition.Kind = MirUnion))
+        BorrowPlaces.needsCarrierGuard
+            context.Origins.Boundary.Calls.Definitions
+            context.State.LocalTypes
+            context.Recovery.MutableLocals
+            local
 
     let private tracksMutableCarrier (context: ForwardingContext) local =
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
