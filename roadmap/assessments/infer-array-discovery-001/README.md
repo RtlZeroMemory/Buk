@@ -16,11 +16,15 @@ inline-array mechanism during another review round.
 - The original independent reports, probes and failed executions remain at
   `F:/Buk-worktrees/infer-call-anchor-001/.buk/reviews/infer-call-anchor-001/`
   and `.buk/product-workers/infer-call-anchor-001/reviewers/` in that worktree.
-- [evidence.json](evidence.json) records every copied body's SHA256, original
-  source identity, intended oracle and all six original report hashes.
+- [evidence.json](evidence.json) records every original byte snapshot's SHA256,
+  repository blob SHA256, source identity, intended oracle and all six original
+  report hashes.
   Historical report identities are not relabelled as split-candidate clearance.
 
-The copied source bodies are byte-for-byte snapshots. Assessment probes are
+The source bodies were copied byte-for-byte. Repository text attributes normalize
+the two original CRLF depth20 inputs to LF; both original and repository hashes
+are recorded, and the original bytes remain in the ignored reviewer inputs.
+Assessment probes are
 outside the executed corpus; their desired native/diagnostic outcomes are future
 acceptance, not passing evidence for the split. Their `[package]` manifests make
 them concrete inputs for the existing harness. The original mixed fixture keeps

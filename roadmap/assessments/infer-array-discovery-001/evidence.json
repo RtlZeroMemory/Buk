@@ -40,7 +40,8 @@
       "sha256": "06c908e29330bf119c2907cdd8f8b7c79920a705b89b38e193897f683cba7c0d",
       "originalPath": "tests/corpus/run/inference/call-anchor-discovery-neighbors.buk",
       "originalIdentity": "checkpoint 92cc556c46c616a78e816488cb1c004a28177e1c",
-      "intendedOracle": "native exit 42"
+      "intendedOracle": "native exit 42",
+      "repositorySha256": "06c908e29330bf119c2907cdd8f8b7c79920a705b89b38e193897f683cba7c0d"
     },
     {
       "id": "list-literal-range",
@@ -48,7 +49,8 @@
       "sha256": "87c9b91b7446d0ed96d86f8c52c1402fb2f413156cd142a7d91ab79db3106020",
       "originalPath": "tests/corpus/fail/inference/call-anchor-literal-range.buk",
       "originalIdentity": "checkpoint 92cc556c46c616a78e816488cb1c004a28177e1c",
-      "intendedOracle": "SEM006 at 300, 10:28"
+      "intendedOracle": "SEM006 at 300, 10:28",
+      "repositorySha256": "87c9b91b7446d0ed96d86f8c52c1402fb2f413156cd142a7d91ab79db3106020"
     },
     {
       "id": "list-literal-conflict",
@@ -56,7 +58,8 @@
       "sha256": "f10071111794268b8ecef0af887633dabaa8fd89673e0f653c355bce577f65f3",
       "originalPath": "tests/corpus/fail/inference/call-anchor-literal-conflict.buk",
       "originalIdentity": "checkpoint 92cc556c46c616a78e816488cb1c004a28177e1c",
-      "intendedOracle": "SEM019 exact typed seed conflict, 11:17"
+      "intendedOracle": "SEM019 exact typed seed conflict, 11:17",
+      "repositorySha256": "f10071111794268b8ecef0af887633dabaa8fd89673e0f653c355bce577f65f3"
     },
     {
       "id": "list-literal",
@@ -64,7 +67,8 @@
       "sha256": "a8decc54f69d22005eda986510a18f2d1e1bdc585461cd45b7c69f9a3a22012a",
       "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_semantics/array-literal/src/main.buk",
       "originalIdentity": "semantics S1 original probe",
-      "intendedOracle": "native exit 42"
+      "intendedOracle": "native exit 42",
+      "repositorySha256": "a8decc54f69d22005eda986510a18f2d1e1bdc585461cd45b7c69f9a3a22012a"
     },
     {
       "id": "list-literal-pinned",
@@ -72,7 +76,8 @@
       "sha256": "98962d338a965b0f439048536a528c7e5db1e4c7fa073bbd4643a0cb52a34482",
       "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_semantics/array-literal-pinned/src/main.buk",
       "originalIdentity": "semantics S1 pinned control",
-      "intendedOracle": "native exit 42"
+      "intendedOracle": "native exit 42",
+      "repositorySha256": "98962d338a965b0f439048536a528c7e5db1e4c7fa073bbd4643a0cb52a34482"
     },
     {
       "id": "repeat-literal",
@@ -80,7 +85,8 @@
       "sha256": "7be6bb405f1462a04a396873657bc5345b882c739f13c86e815033ba29d2826a",
       "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_semantics/array-repeat/src/main.buk",
       "originalIdentity": "semantics S1 residual probe",
-      "intendedOracle": "native exit 42"
+      "intendedOracle": "native exit 42",
+      "repositorySha256": "7be6bb405f1462a04a396873657bc5345b882c739f13c86e815033ba29d2826a"
     },
     {
       "id": "repeat-literal-pinned",
@@ -88,7 +94,8 @@
       "sha256": "d49099fbe17faf042fdcbbe3dfecb3d4162473f90c12937efff8bf044aa81965",
       "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_semantics/array-repeat-pinned/src/main.buk",
       "originalIdentity": "semantics S1 repeat pinned control",
-      "intendedOracle": "native exit 42"
+      "intendedOracle": "native exit 42",
+      "repositorySha256": "d49099fbe17faf042fdcbbe3dfecb3d4162473f90c12937efff8bf044aa81965"
     },
     {
       "id": "nested-list-depth20",
@@ -96,7 +103,9 @@
       "sha256": "7adf961480ec2289304d7ef61784c0ac8530c2ee25f34c0c79ca572f12165c84",
       "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_architecture/nested-singleton-array-20/src/main.buk",
       "originalIdentity": "architecture A2 probe; reviewed tree bb6c62320cee8477d005c57112fb4d51c3e207fa",
-      "intendedOracle": "admitted under default cumulative work limit, native exit 42"
+      "intendedOracle": "admitted under default cumulative work limit, native exit 42",
+      "repositorySha256": "f4831591369cfffa1f4d506d625c5e0bf9c9af60cb22807f3c1e5e08a91ea5c2",
+      "repositoryNormalization": "CRLF to LF under repository text attributes; original bytes retained in ignored reviewer probe"
     },
     {
       "id": "nested-list-hoisted20",
@@ -104,7 +113,9 @@
       "sha256": "ac98ee8f87b7c9f8b320e5e6165d819665b919270a9ef6821f2a2e14cb936a20",
       "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_architecture/nested-singleton-array-20-hoisted/src/main.buk",
       "originalIdentity": "architecture A2 hoisted control",
-      "intendedOracle": "native exit 42"
+      "intendedOracle": "native exit 42",
+      "repositorySha256": "c809b8241c8b7113d36d6b85edba1c3f9ed27601325fc56e1b0a55c5f5487a8a",
+      "repositoryNormalization": "CRLF to LF under repository text attributes; original bytes retained in ignored reviewer probe"
     },
     {
       "id": "nested-list-typed20",
@@ -112,7 +123,8 @@
       "sha256": "c4daa23824a074208c669560cf410a862ba0c37ec30285abd6698d05ea4775a8",
       "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_observables/r2-array-control/src/main.buk",
       "originalIdentity": "observables OBS-04 typed control",
-      "intendedOracle": "native exit 42"
+      "intendedOracle": "native exit 42",
+      "repositorySha256": "c4daa23824a074208c669560cf410a862ba0c37ec30285abd6698d05ea4775a8"
     },
     {
       "id": "normalized-const-length",
@@ -120,7 +132,8 @@
       "sha256": "bdf647cc9e572072b0cc79c27fab56cacb802c9c5a0160054216c8537e0bc99f",
       "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_semantics/fixed-const-length/src/main.buk",
       "originalIdentity": "semantics normalized extent control",
-      "intendedOracle": "native exit 42"
+      "intendedOracle": "native exit 42",
+      "repositorySha256": "bdf647cc9e572072b0cc79c27fab56cacb802c9c5a0160054216c8537e0bc99f"
     }
   ]
 }
