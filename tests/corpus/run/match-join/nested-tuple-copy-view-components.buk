@@ -1,0 +1,48 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// Mixed Copy-view components read payloads; all-view components retain View.
+module Main;
+union Choice { Value(i32), Empty }
+func Mixed(choice: View[Choice]): i32
+{
+    let (status, count) = match choice
+    {
+        .Empty => match true { true => (0, 0), false => (1, 99), },
+        .Value(actual) => (2, actual),
+    };
+    return count;
+}
+func Reversed(choice: View[Choice]): i32
+{
+    let (count, status) = match choice
+    {
+        .Value(actual) => (actual, 2),
+        .Empty => (0, 0),
+    };
+    return count;
+}
+func Observe(value: View[i32]): i32 { return value; }
+func AllViews(left: View[i32], right: View[i32], first: bool): i32
+{
+    let (status, value) = match first
+    {
+        true => (0, left),
+        false => (1, right),
+    };
+    return Observe(value);
+}
+export func Main(): i32
+{
+    let choices: [Choice; 2] = [Choice.Value(3), Choice.Empty];
+    let span = choices.AsSpan();
+    let borrowedChoice = match span.GetChecked(0) { .Some(item) => item, .None => trap, };
+    let empty = match span.GetChecked(1) { .Some(item) => item, .None => trap, };
+    let numbers: [i32; 2] = [20, 22];
+    let numberSpan = numbers.AsSpan();
+    let left = match numberSpan.GetChecked(0) { .Some(item) => item, .None => trap, };
+    let right = match numberSpan.GetChecked(1) { .Some(item) => item, .None => trap, };
+    if Mixed(borrowedChoice) == 3 and Mixed(empty) == 0 and Reversed(borrowedChoice) == 3 and Reversed(empty) == 0
+        and AllViews(left, right, true) + AllViews(left, right, false) == 42 { return 42; }
+    return 1;
+}

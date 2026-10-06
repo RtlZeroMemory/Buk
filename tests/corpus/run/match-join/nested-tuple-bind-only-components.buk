@@ -1,0 +1,43 @@
+// corpus: run
+// expect-exit: 42
+// Binder-only components still anchor literals before defaults, in either order.
+module Main;
+func Count(): usize { return 5; }
+func Indexed(bytes: [u8; 1], literal: bool): u8
+{
+    let (value, count) = match literal
+    {
+        true => (0, Count()),
+        false => (bytes[0], Count()),
+    };
+    if count == 5 { return value; }
+    return 1;
+}
+func Reversed(bytes: [u8; 1], literal: bool): u8
+{
+    let (value, count) = match literal
+    {
+        false => (bytes[0], Count()),
+        true => match true { true => (255, Count()), false => (0, Count()), },
+    };
+    if count == 5 { return value; }
+    return 1;
+}
+func Callable(func item(): u8, literal: bool): u8
+{
+    let (value, count) = match literal
+    {
+        true => match true { true => (0, Count()), false => (255, Count()), },
+        false => (item(), Count()),
+    };
+    if count == 5 { return value; }
+    return 1;
+}
+export func Main(): i32
+{
+    let bytes: [u8; 1] = [3];
+    if Indexed(bytes, true) == 0 and Indexed(bytes, false) == 3
+        and Reversed(bytes, true) == 255 and Reversed(bytes, false) == 3
+        and Callable(|| bytes[0], true) == 0 and Callable(|| bytes[0], false) == 3 { return 42; }
+    return 1;
+}

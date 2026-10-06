@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM019
+module Main;
+@move_only struct Token { Value: i32; }
+union Choice { Value(Token), Empty }
+func Check(choice: View[Choice], take fallback: Token)
+{
+    let (status, value) = match choice
+    {
+        .Empty => (0, take fallback),
+        .Value(actual) => (1, actual),
+    };
+}
+export func Main(): i32 { return 42; }

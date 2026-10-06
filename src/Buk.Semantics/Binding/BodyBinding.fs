@@ -9018,11 +9018,6 @@ module internal BodyBinding =
                         // payload reads it (`adaptExpected`); when every result-producing arm
                         // is that view, the match stays a view.
                         and readCopyViewAnchors (evidence: TypeId option list) =
-                            let copyPayload typeId =
-                                match PlaceBinding.copyViewPayload (tryDefinition typeId) with
-                                | Some payload when isCopy payload -> Some payload
-                                | _ -> None
-
                             let producing =
                                 List.zip arms evidence
                                 |> List.filter (fun (arm, _) ->
@@ -9033,18 +9028,14 @@ module internal BodyBinding =
                                     | _ -> true)
                                 |> List.map snd
 
-                            let mixed =
-                                producing
-                                |> List.exists (fun result ->
-                                    result |> Option.forall (fun typeId -> (copyPayload typeId).IsNone))
+                            let adapt =
+                                PatternBinding.copyViewJoinAdapter
+                                    declarationState.CheckInferenceWork
+                                    tryDefinition
+                                    isCopy
+                                    producing
 
-                            if mixed then
-                                evidence
-                                |> List.map (
-                                    Option.map (fun typeId -> copyPayload typeId |> Option.defaultValue typeId)
-                                )
-                            else
-                                evidence
+                            evidence |> List.map (Option.map adapt)
 
                         // Delayed integer defaulting: arm results are one join, like array
                         // elements. The expected type, else the first arm with a concrete type

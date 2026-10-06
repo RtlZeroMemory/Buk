@@ -6,6 +6,7 @@
 // Also prepares owner-pattern children and filters live payload/parameter exits,
 // gives arm-value discovery its pattern scope and preserves borrowed disposition
 // through local projections and completed match-result publication.
+// Shares Copy-view join adaptation with structural discovery and the body driver.
 // Why and how:
 // Preparation has no declaration or body callback. The driver retains declaration
 // demand and view-type interning at each recursive child, binds all siblings even
@@ -185,6 +186,26 @@ module internal PatternBinding =
     // exposes. Branch refinements and resource states never enter discovery.
     let armEvidence checkWork definition view locals subjectType pattern =
         evidenceScope checkWork definition view (maskEvidence checkWork locals pattern) subjectType pattern
+
+    // Producing edges only: a Copy view reads as its payload beside a value or
+    // unresolved literal. When every edge supplies a view, the join stays a view.
+    // MutView and non-Copy payloads retain their existing authority.
+    let copyViewJoinAdapter checkWork (definition: TypeId -> SemanticTypeDefinition option) isCopy evidence =
+        let copyPayload typeId =
+            checkWork ()
+
+            match definition typeId |> Option.map _.Kind with
+            | Some(ViewType payload) when isCopy payload -> Some payload
+            | _ -> None
+
+        let mixed =
+            evidence
+            |> List.exists (fun result -> result |> Option.forall (fun typeId -> (copyPayload typeId).IsNone))
+
+        if mixed then
+            fun typeId -> copyPayload typeId |> Option.defaultValue typeId
+        else
+            id
 
     // A nominal result type. After the default batch, a nominal arm (such as
     // `Option.Some(42)`, solved to Option[i32]) anchors contextual sibling arms; a bare

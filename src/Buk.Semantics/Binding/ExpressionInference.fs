@@ -375,10 +375,13 @@ module internal ExpressionInference =
                   -> (TypeId * TypeId) list
                   -> Result<TypeId option list, Diagnostic> }
 
-    // Missing components remain discovery facts, never semantic types. In
-    // `(0, count)` the second component survives until the first can default.
+    // Unresolved components remain discovery facts, never semantic types. An
+    // integer may default only after every producing sibling supplied evidence;
+    // a bind-only value keeps that position open for ordinary binding.
     type private JoinEvidence =
         | Missing
+        | Integer
+        | Unresolved
         | Fixed of TypeId
         | Components of JoinEvidence list
 
@@ -412,7 +415,9 @@ module internal ExpressionInference =
             queries.CheckWork()
 
             match evidence with
-            | Missing -> None
+            | Missing
+            | Integer
+            | Unresolved -> None
             | Fixed typeId -> Some typeId
             | Components elements ->
                 let types = List.map evidenceType elements
@@ -427,11 +432,62 @@ module internal ExpressionInference =
 
             match first, next with
             | Missing, _ -> next
+            | _, Missing -> first
+            | (Integer | Unresolved), Fixed _ -> next
+            | Integer, Unresolved -> Unresolved
+            | (Integer | Unresolved), Components elements -> Components(List.map (mergeEvidence first) elements)
+            | Components elements, Unresolved ->
+                Components(List.map (fun element -> mergeEvidence element Unresolved) elements)
             | Components first, Components next when first.Length = next.Length ->
                 Components(List.map2 mergeEvidence first next)
             // Keep the first fixed evidence. Ordinary binding reports a later
             // contradiction at its source; discovery never widens a fixed type.
             | _ -> first
+
+        // Match Copy-view adaptation is shared with the scalar binder. Apply it
+        // at each structural position; explicit context and all-view joins keep
+        // their authority. Missing denotes a terminal edge, not a literal.
+        let rec adaptEvidence expected evidence producing =
+            queries.CheckWork()
+
+            match expected, evidence with
+            | Fixed _, _ -> evidence
+            | _, Components elements ->
+                let contexts =
+                    match expected with
+                    | Components contexts when contexts.Length = elements.Length -> contexts
+                    | _ -> List.replicate elements.Length Missing
+
+                Components(
+                    List.mapi
+                        (fun index element ->
+                            let children =
+                                producing
+                                |> List.map (function
+                                    | Components children when children.Length = elements.Length -> children[index]
+                                    | Missing -> Missing
+                                    | _ -> Unresolved)
+
+                            adaptEvidence contexts[index] element children)
+                        elements
+                )
+            | _, Fixed _ ->
+                let types =
+                    producing
+                    |> List.filter ((<>) Missing)
+                    |> List.map (function
+                        | Fixed typeId -> Some typeId
+                        | _ -> None)
+
+                let adapt =
+                    PatternBinding.copyViewJoinAdapter queries.CheckWork queries.Definition queries.IsCopy types
+
+                types
+                |> List.choose id
+                |> List.tryHead
+                |> Option.map (adapt >> Fixed)
+                |> Option.defaultValue evidence
+            | _ -> evidence
 
         let rec expression allowIntegerDefault locals expected syntax =
             queries.CheckWork()
@@ -735,6 +791,7 @@ module internal ExpressionInference =
                 let contexts =
                     match expected with
                     | Components elements when elements.Length = values.Length -> elements
+                    | Unresolved -> List.replicate values.Length Unresolved
                     | _ -> List.replicate values.Length Missing
 
                 Components(List.map2 (structuralEvidence allow locals) contexts values)
@@ -760,10 +817,16 @@ module internal ExpressionInference =
                 |> joinEvidence allow expected
                 |> fst
             | _ ->
-                expression allow locals (evidenceType expected) syntax
-                |> Option.filter (isNever >> not)
-                |> Option.map typeEvidence
-                |> Option.defaultValue Missing
+                match expression (allow && expected <> Unresolved) locals (evidenceType expected) syntax with
+                | Some typeId when isNever typeId -> Missing
+                | Some typeId -> typeEvidence typeId
+                | None ->
+                    match syntax with
+                    | FailExpression _
+                    | PanicExpression _
+                    | TrapExpression _ -> Missing
+                    | _ when NumericBinding.isIntegerSyntax syntax -> Integer
+                    | _ -> Unresolved
 
         and joinEvidence allow expected arms =
             queries.CheckWork()
@@ -772,7 +835,9 @@ module internal ExpressionInference =
                 arms
                 |> List.map (fun (locals, value) -> structuralEvidence false locals expected value)
 
-            let anchor = List.fold mergeEvidence expected initial
+            let anchor =
+                List.fold mergeEvidence expected initial
+                |> fun evidence -> adaptEvidence expected evidence initial
 
             if allow then
                 let completed =
@@ -1031,9 +1096,9 @@ module internal ExpressionInference =
         | Some error -> Error error
         | None -> Ok result
 
-    // BodyBinding's existing scalar/view join remains responsible for its
-    // adaptations. A structural anchor is available only when a tuple contains
-    // fixed evidence before defaults; a literal-only tuple is not an anchor.
+    // A structural anchor is available only when a tuple contains fixed evidence
+    // before defaults and no bind-only position remains. A literal-only tuple is
+    // not an anchor; ordinary binding retains its existing scheduling boundary.
     let discoverTupleJoinAnchor queries arms range =
         let _, _, join, toType, problem = discovery queries range
         let evidence, initial = join false Missing arms
@@ -1044,7 +1109,9 @@ module internal ExpressionInference =
             match evidence with
             | Fixed _ -> true
             | Components elements -> List.exists hasFixed elements
-            | Missing -> false
+            | Missing
+            | Integer
+            | Unresolved -> false
 
         let result =
             match evidence with

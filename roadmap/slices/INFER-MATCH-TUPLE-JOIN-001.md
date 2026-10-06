@@ -16,7 +16,8 @@ already requires independently fixed evidence to reach structural components bef
 [integer defaults](../../language/inference.md#delayed-integer-defaulting--separate-semantic-amendment).
 No public semantic decision changes. ExpressionInference owns immutable discovery
 and structural joins; BodyBinding alone binds values and branch state;
-PatternBinding owns immutable payload evidence and ordinary pattern binding;
+PatternBinding owns immutable payload evidence, the shared Copy-view join adapter
+and ordinary pattern binding;
 NumericBinding owns target-width literal admission.
 
 On exact base `3ea58608fae54343eb41f259939e59c63df6aa82`, a tuple
@@ -32,6 +33,10 @@ stay at their literal. No wider-type search, retries, syntax-specific owner,
 parallel binder, duplicated runtime evaluation or annotation workaround.
 Preserve Never, branch state, cleanup, source evaluation order, cumulative request
 work and cancellation. Existing default-class scheduling remains unchanged.
+An undiscovered value is distinct from a defaultable integer position: ordinary
+binding must still establish bind-only fixed evidence before a sibling defaults.
+Mixed Copy-view/value components use the existing payload read; all-view components
+stay views and non-Copy or MutView authority is not weakened.
 
 ## Finite acceptance matrix
 
@@ -39,6 +44,8 @@ work and cancellation. Existing default-class scheduling remains unchanged.
 | --- | --- |
 | Declared result anchors a nested tuple | Exact reproduction observes count 5, count 3 and count 99 and native exit 42; demonstrate failed-before/passed-after |
 | Component solution ignores arm order and nesting | Small permutations with typed local and pattern payload; existing simple usize tuple regression stays |
+| Bind-only evidence precedes defaults | Indexed and callable u8 results, both arm orders and nested literal tuples execute their selected values; located fixed-conflict and range neighbors |
+| Existing view adaptation is structural | Mixed Copy-view payload/literal components in both orders and nesting execute; an all-view consumer retains View; a non-Copy payload cannot manufacture ownership |
 | Fixed values remain fixed | i32 in a usize component produces SEM019 at the conflicting value |
 | Target-width range checking | 256 against a u8 component produces SEM006 at 256; boundary 255 succeeds |
 | Unanchored components default | Literal-only tuple components stay i32; existing independent default-class and Never controls |
@@ -60,8 +67,8 @@ corpus row). The initial setup build was invalidated by an input edit during
 execution and is retained separately as `invalidated-build.log`; it is not
 semantic evidence.
 
-The structural summary keeps independently fixed components while leaving
-unresolved positions absent. The shared join gathers these facts before its
+The structural summary keeps independently fixed components while distinguishing
+defaultable integers, bind-only unresolved values and terminal edges. The shared join gathers these facts before its
 default pass and projects the component context through nested tuples/matches.
 Only complete tuples are interned. BodyBinding selects this structural anchor
 before a later complete arm can displace earlier component evidence; all
@@ -83,6 +90,28 @@ original callback rows and add wide/nested tuple and cancelled/fresh tuple rows.
 Grants preparation reported 37 Std sources, zero violations and compliance.
 The pre-review check passed truth, format, build reuse, architecture with 33
 passing gate tests, all ten tracked locks, scalars and diff-check.
+
+Round-one review found two in-scope boundaries. Independent frozen-image session
+probes retained SEM019 for a bind-only u8 indexed component (`probes/index/before.log`)
+and a mixed Copy-view/literal component (`probes/view/before.log`). The architecture
+finding duplicates the first semantic finding; the consolidation ledger preserves
+all three original reports and both failures. The repair preserves the existing
+ordinary binder fallback for unresolved positions and extracts the existing scalar
+Copy-view adapter into PatternBinding for reuse at structural positions. It adds
+no indexing/callable discovery expansion or second binding route.
+
+The repaired focused matrix executed 257 tests: 255 passed and two new fixtures
+stopped before their intended assertions because of missing Option admission and
+unadmitted Box storage in a union. Corrected admitted fixtures use Std.Kernel for
+GetChecked and a move-only Token for the non-Copy control. A subsequent setup-only
+run also exposed prohibited local shadowing; that source was corrected. The final
+two-case delta passed 2/2 with zero skips (`r1-fixture-final.log`). The 255 other
+passing rows include the bind-only native/order/nesting case, located bind-only
+range/conflict neighbors, existing contract controls and unchanged IO/ownership
+tests. The failed setup runs are retained as `r1-repair-focused.log` and
+`r1-fixture-corrected.log`; they are not treated as passing evidence.
+The repair check passed truth, format, architecture and all 33 gate tests, ten
+locks, scalars and diff-check (`r1-repair-check.log`).
 
 The three independent review reports, attestation and authentic final
 stdlib-core receipt are required publication evidence under `.buk/` in the slice worktree. The final

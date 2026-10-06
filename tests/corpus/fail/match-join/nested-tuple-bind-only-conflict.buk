@@ -1,0 +1,14 @@
+// corpus: fail
+// expect-error: SEM019 @ 11:19
+module Main;
+func Count(): usize { return 5; }
+func Check(bytes: [u8; 1])
+{
+    let fixed = 0;
+    let (value, count) = match true
+    {
+        true => (fixed, Count()),
+        false => (bytes[0], Count()),
+    };
+}
+export func Main(): i32 { return 42; }
