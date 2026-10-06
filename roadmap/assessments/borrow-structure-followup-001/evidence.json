@@ -775,6 +775,18 @@
     {
       "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-build.log",
       "sha256": "c1c5e3e20badf02efd69d17c9075d995099784229fba506ea46456250281fee7"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\final-architecture.log",
+      "sha256": "f0fa83c6ee4c93947bd85eb9201e6cc4b891eac0171a222b9d4b3f1213be4a1a"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\locks.log",
+      "sha256": "a1bfa0ff980cb59d772bd677faca3f0e424085a14a6effd9b097f92a3c84006b"
+    },
+    {
+      "path": "F:\\Buk-worktrees\\borrow-structure-followup-001\\.buk\\reviews\\borrow-structure-followup-001\\scalars.log",
+      "sha256": "32517e39edddd6354c1b095e7e2886a7f8b172d5d33d8b82977bc6b10f0a72fb"
     }
   ],
   "artifactClaim": "One generic descriptor consumer, sources unavailable and import reached; negative SEM202. No new runtime cleanup claim inferred from artifact admission.",
@@ -786,5 +798,88 @@
     "callable receiver missing raw proof now MIR083",
     "structured callback missing raw proof now MIR083"
   ],
-  "limits": "Strict store/assigned/artifact comparisons pass; whole qualification explicitly refused for32 unchanged historical disagreements and unchanged i18/no-Std CMP001. No full suite, generated triples, S3 receipt or merge."
+  "limits": "Strict store/assigned/artifact comparisons pass; whole qualification explicitly refused for32 unchanged historical disagreements and unchanged i18/no-Std CMP001. No full suite, generated triples, S3 receipt or merge.",
+  "reviewedDocumentationTree": "5e7ebb6d4f75847c62a9d9e9d5db08cea8736614",
+  "documentationHashes": [
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/README.md",
+      "sha256": "fd61a29addca4b1321df6edfd64717826e1d0020e03c451acd1de65ac2569615"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/artifact-verdicts.json",
+      "sha256": "fb210d3669a5d72b87cca0d427709bcdaa7eb1bc7655d86ed4452f9c2bc8371a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/comparison-artifact.json",
+      "sha256": "4db78ea48ed3c0da4b0ad8b03d0475568394e3f99b3caa01a99d3eb7d842a134"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/comparison-assigned.json",
+      "sha256": "581f6a80108cc6d17478d9af02db935cbbea80a29c4c201309d6612d9dfa0bca"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/comparison-store.json",
+      "sha256": "934027413c5ee113490eb3e59d409b28efce381877cf7de6d2db28dc87be5d3b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/comparison-whole.json",
+      "sha256": "e1c9d0c1bfa76f70939553682a33a5c9fa283d089e27df2acd20c59e5eb2e269"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/execution-identity.json",
+      "sha256": "75d7367297599be6fb4d1a93b0422e330a5ae1a64cec92e37ea1af155aac34f8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/final-filter.txt",
+      "sha256": "d05bec3630193a49573c7105b43e001e45ae0f381d4f3c13b213a067204c6da2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/final-verdicts.json",
+      "sha256": "59b8215e2ad0a848a469d43e32a99536039dab0807b6468af1b2765b3fccbcec"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/manifest.md",
+      "sha256": "f7fe63ef052007e2c598a0ca1449e9236d2b90d4e355425387460f2493fd1bee"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/remaining-owners.json",
+      "sha256": "5b0a5ffb2ad6ad877972cbae91eee03712791fe69022a731e0af1786e5e53df3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/review-architecture.md",
+      "sha256": "6b9b0086f8c620f267aa3a3665b0e4e4de936df214a511792a249e830bb8c8c3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/review-semantics.md",
+      "sha256": "a2d25351c3ca6d9e3fd437b112a555aa64605fa0bc29855c206b8907ef799795"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/review-testing.md",
+      "sha256": "70747ee3c7d6255e7ab53810670bcf8a97a08f54c8bce1f26216c70a88b0dae1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/whole-inputs.json",
+      "sha256": "12653b70a6234dcf14e1324a30e6a33506d5091f76976fb1535efa16b15cdb70"
+    },
+    {
+      "path": "roadmap/slices/BORROW-FIX-ROUND-001.md",
+      "sha256": "4f76ae75971a77108f9b67f8bd4db4d63ed5390e4e455e0b7225a72f04758750"
+    },
+    {
+      "path": "roadmap/slices/BORROW-STRUCTURE-FOLLOWUP-001.md",
+      "sha256": "3187a57cc0b779678df3bf39bad30a87f9924941288aea86ee7a667e300515df"
+    }
+  ],
+  "productionCarryOver": {
+    "fromHead": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
+    "documentaryHead": "d1cf628163d700f1127c951e51a3a0bc14e1a6e0",
+    "definition": "Only final reports, execution records and status prose changed after frozen execution; all source/test/filter hashes remain exact."
+  },
+  "review": {
+    "path": "roadmap/assessments/borrow-structure-followup-001/review.json",
+    "sha256": "98285581bc3288dc39f0a2565cf7f14929b8fffcaf2955a9279f6ea953a70ea6",
+    "tier": "C",
+    "unresolvedConfirmedFindings": []
+  },
+  "publicationChecksRecord": ".buk/reviews/borrow-structure-followup-001/publication-checks.json (written after final metadata; final truth and base-to-head diff checks, no S3 claim)"
 }

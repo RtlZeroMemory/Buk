@@ -1,0 +1,225 @@
+{
+  "schemaVersion": "buk.review.v1",
+  "profile": "semantic-generics-interfaces",
+  "goal": "BORROW-STRUCTURE-FOLLOWUP-001",
+  "tier": "C",
+  "baseIdentity": "31043166a1e78d624b212c4a3ba8056debcc6ca3",
+  "treeIdentity": "45b089fa8ecfc8e4f8dc79563e02d1827bf8fbfa",
+  "trackedContentDigest": "d1270d9ef3aaf296a1f7f3f78c656878e9ffe66fe32f16a20edda84f79084343",
+  "paths": [
+    "development/test-affinity.json",
+    "roadmap/assessments/borrow-structure-followup-001/README.md",
+    "roadmap/assessments/borrow-structure-followup-001/final-filter.txt",
+    "roadmap/assessments/borrow-structure-followup-001/manifest.md",
+    "roadmap/slices/BORROW-FIX-ROUND-001.md",
+    "roadmap/slices/BORROW-STRUCTURE-FOLLOWUP-001.md",
+    "src/Buk.Mir/BorrowAccesses.fs",
+    "src/Buk.Mir/BorrowIssue.fs",
+    "src/Buk.Mir/BorrowPlaces.fs",
+    "src/Buk.Mir/BorrowRecovery.fs",
+    "src/Buk.Mir/MirFlowVerification.fs",
+    "src/Buk.Mir/MirModel.fs",
+    "src/Buk.Mir/MirTransforms.fs",
+    "src/Buk.Mir/Provenance.fs",
+    "tests/Buk.Tests/BorrowStructureTests.fs",
+    "tests/Buk.Tests/Buk.Tests.fsproj",
+    "tests/Buk.Tests/FactProducerGateAllowlist.fs",
+    "tests/borrow-matrix/structure-followup/array-disjoint.buk",
+    "tests/borrow-matrix/structure-followup/array-overlap.buk",
+    "tests/borrow-matrix/structure-followup/array-unknown.buk",
+    "tests/borrow-matrix/structure-followup/callable-reconstruction.buk",
+    "tests/borrow-matrix/structure-followup/conformance-take.buk",
+    "tests/borrow-matrix/structure-followup/consume-pair.buk",
+    "tests/borrow-matrix/structure-followup/empty-shell.buk",
+    "tests/borrow-matrix/structure-followup/live-pair-loan.buk",
+    "tests/borrow-matrix/structure-followup/unproven-reconstruction.buk",
+    "tests/corpus/fail/borrow-structure-array-overlap.buk",
+    "tests/corpus/fail/borrow-structure-array-unknown.buk",
+    "tests/corpus/fail/borrow-structure-live-pair-loan.buk",
+    "tests/corpus/fail/borrow-structure-unproven-reconstruction.buk",
+    "tests/corpus/run/borrow-structure-array-disjoint.buk",
+    "tests/corpus/run/borrow-structure-callable-reconstruction.buk",
+    "tests/corpus/run/borrow-structure-conformance-take.buk",
+    "tests/corpus/run/borrow-structure-consume-pair.buk",
+    "tests/corpus/run/borrow-structure-empty-shell.buk"
+  ],
+  "reviewedHead": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
+  "reviewedDocumentationTree": "5e7ebb6d4f75847c62a9d9e9d5db08cea8736614",
+  "documentationHashDefinition": "Completed substantive documentation/reports/matrix records, excluding evidence.json and review.json attestation metadata to avoid self-reference. Documentary tree captured before final attestation edits.",
+  "documentationHashes": [
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/README.md",
+      "sha256": "fd61a29addca4b1321df6edfd64717826e1d0020e03c451acd1de65ac2569615"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/artifact-verdicts.json",
+      "sha256": "fb210d3669a5d72b87cca0d427709bcdaa7eb1bc7655d86ed4452f9c2bc8371a"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/comparison-artifact.json",
+      "sha256": "4db78ea48ed3c0da4b0ad8b03d0475568394e3f99b3caa01a99d3eb7d842a134"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/comparison-assigned.json",
+      "sha256": "581f6a80108cc6d17478d9af02db935cbbea80a29c4c201309d6612d9dfa0bca"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/comparison-store.json",
+      "sha256": "934027413c5ee113490eb3e59d409b28efce381877cf7de6d2db28dc87be5d3b"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/comparison-whole.json",
+      "sha256": "e1c9d0c1bfa76f70939553682a33a5c9fa283d089e27df2acd20c59e5eb2e269"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/execution-identity.json",
+      "sha256": "75d7367297599be6fb4d1a93b0422e330a5ae1a64cec92e37ea1af155aac34f8"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/final-filter.txt",
+      "sha256": "d05bec3630193a49573c7105b43e001e45ae0f381d4f3c13b213a067204c6da2"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/final-verdicts.json",
+      "sha256": "59b8215e2ad0a848a469d43e32a99536039dab0807b6468af1b2765b3fccbcec"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/manifest.md",
+      "sha256": "f7fe63ef052007e2c598a0ca1449e9236d2b90d4e355425387460f2493fd1bee"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/remaining-owners.json",
+      "sha256": "5b0a5ffb2ad6ad877972cbae91eee03712791fe69022a731e0af1786e5e53df3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/review-architecture.md",
+      "sha256": "6b9b0086f8c620f267aa3a3665b0e4e4de936df214a511792a249e830bb8c8c3"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/review-semantics.md",
+      "sha256": "a2d25351c3ca6d9e3fd437b112a555aa64605fa0bc29855c206b8907ef799795"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/review-testing.md",
+      "sha256": "70747ee3c7d6255e7ab53810670bcf8a97a08f54c8bce1f26216c70a88b0dae1"
+    },
+    {
+      "path": "roadmap/assessments/borrow-structure-followup-001/whole-inputs.json",
+      "sha256": "12653b70a6234dcf14e1324a30e6a33506d5091f76976fb1535efa16b15cdb70"
+    },
+    {
+      "path": "roadmap/slices/BORROW-FIX-ROUND-001.md",
+      "sha256": "4f76ae75971a77108f9b67f8bd4db4d63ed5390e4e455e0b7225a72f04758750"
+    },
+    {
+      "path": "roadmap/slices/BORROW-STRUCTURE-FOLLOWUP-001.md",
+      "sha256": "3187a57cc0b779678df3bf39bad30a87f9924941288aea86ee7a667e300515df"
+    }
+  ],
+  "unresolvedConfirmedFindings": [],
+  "reviews": [
+    {
+      "reviewer": "GPT-6.1 Sol xhigh /root/structure_semantics",
+      "report": "roadmap/assessments/borrow-structure-followup-001/review-semantics.md",
+      "reportSha256": "a2d25351c3ca6d9e3fd437b112a555aa64605fa0bc29855c206b8907ef799795",
+      "reviewedHead": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
+      "reviewedTreeIdentity": "45b089fa8ecfc8e4f8dc79563e02d1827bf8fbfa",
+      "verdict": "clear",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy",
+        "buk-source-ergonomics",
+        "correctness"
+      ],
+      "standards": [
+        {
+          "path": "development/fsharp-code-standards.md",
+          "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+          "applied": true
+        },
+        {
+          "path": "development/buk-code-standards.md",
+          "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+          "applied": true
+        },
+        {
+          "path": "development/buk-stdlib-code-standards.md",
+          "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+          "applied": true
+        }
+      ],
+      "blockingFindings": [],
+      "optionalFindings": []
+    },
+    {
+      "reviewer": "GPT-6.1 Sol xhigh /root/structure_architecture",
+      "report": "roadmap/assessments/borrow-structure-followup-001/review-architecture.md",
+      "reportSha256": "6b9b0086f8c620f267aa3a3665b0e4e4de936df214a511792a249e830bb8c8c3",
+      "reviewedHead": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
+      "reviewedTreeIdentity": "45b089fa8ecfc8e4f8dc79563e02d1827bf8fbfa",
+      "verdict": "clear",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy",
+        "buk-source-ergonomics",
+        "architecture"
+      ],
+      "standards": [
+        {
+          "path": "development/fsharp-code-standards.md",
+          "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+          "applied": true
+        },
+        {
+          "path": "development/buk-code-standards.md",
+          "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+          "applied": true
+        },
+        {
+          "path": "development/buk-stdlib-code-standards.md",
+          "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+          "applied": true
+        }
+      ],
+      "blockingFindings": [],
+      "optionalFindings": []
+    },
+    {
+      "reviewer": "GPT-6.1 Sol xhigh /root/structure_testing",
+      "report": "roadmap/assessments/borrow-structure-followup-001/review-testing.md",
+      "reportSha256": "70747ee3c7d6255e7ab53810670bcf8a97a08f54c8bce1f26216c70a88b0dae1",
+      "reviewedHead": "d4403bb23eef82faf5c6aa7b3a421a7ded1bcffd",
+      "reviewedTreeIdentity": "45b089fa8ecfc8e4f8dc79563e02d1827bf8fbfa",
+      "verdict": "clear",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy",
+        "buk-source-ergonomics",
+        "correctness"
+      ],
+      "standards": [
+        {
+          "path": "development/fsharp-code-standards.md",
+          "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+          "applied": true
+        },
+        {
+          "path": "development/buk-code-standards.md",
+          "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+          "applied": true
+        },
+        {
+          "path": "development/buk-stdlib-code-standards.md",
+          "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+          "applied": true
+        }
+      ],
+      "blockingFindings": [],
+      "optionalFindings": []
+    }
+  ],
+  "wholeQualification": "refused: 32 original historical disagreements plus unchanged i18/no-Std CMP001. Strict store3034, assigned9 and genuine artifact1 pass. No S3 receipt or merge."
+}
