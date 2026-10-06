@@ -450,6 +450,57 @@ module internal BorrowCalls =
             | _ -> [])
         |> List.choose (boundaryArgument signature arguments)
 
+    // BA2: only borrowed captures can stand for a temporary environment's storage.
+    // A Take/copy capture owns its slot there; returning a view of that slot cannot
+    // keep the environment alive. Capture-free environments have no local backing.
+    let internal borrowedCaptureValues captures =
+        (Some [], captures)
+        ||> List.fold (fun recovered (_, capture) ->
+            let values =
+                match BorrowForms.passing capture with
+                | ValuePassing.PassedArgument(mode = (Look | Change); value = passed) -> Some [ passed ]
+                | ValuePassing.PassedArgument(mode = Take)
+                | ValuePassing.NoPassingForm -> None
+
+            Option.map2 (@) recovered values)
+
+    let private borrowedCapturePlaces typeDefinitions captures =
+        borrowedCaptureValues captures
+        |> Option.bind (
+            List.fold
+                (fun recovered value ->
+                    Option.map2 (fun sources source -> source :: sources) recovered (place typeDefinitions [] value))
+                (Some [])
+        )
+        |> Option.map List.distinct
+
+    let private computedResultOrigins (context: BorrowOriginFacts) (value: MirValue) (path: string list) =
+        let call =
+            match BorrowForms.call value with
+            | ValueCall.InvokedCall predecessor ->
+                Map.tryFind predecessor context.Blocks
+                |> Option.bind (fun block -> terminatorCall context.Boundary block.Terminator)
+            | ValueCall.DirectCall _
+            | ValueCall.ScopeCall _
+            | ValueCall.InterfaceCall _
+            | ValueCall.CallableCall _
+            | ValueCall.NotACall -> directCall context.Boundary value
+
+        call
+        |> Option.map (fun (signature, _, relations, _, arguments) ->
+            let sources =
+                RelationDescriptor.lending signature relations
+                |> InferredBorrowOrigin.resultOrigins signature
+                |> List.collect (function
+                    | result, Some(sources, AccessOrigin(Look | Change)) when
+                        result.Path.Length <= path.Length
+                        && List.take result.Path.Length path = result.Path
+                        ->
+                        sources |> List.map (fun source -> source, path |> List.skip result.Path.Length)
+                    | _ -> [])
+
+            signature, arguments, sources)
+
     let rec private valueBoundaryAt (context: BorrowOriginFacts) visiting (value: MirValue) (path: string list) =
         let blocks = context.Blocks
         let snapshots = context.Snapshots
@@ -463,8 +514,6 @@ module internal BorrowCalls =
                 { place' with
                     Projections = projections })
 
-        let terminatorCall = terminatorCall context.Boundary
-
         let passed =
             match BorrowForms.passing value with
             | ValuePassing.PassedArgument(value = nested) -> nested
@@ -473,43 +522,28 @@ module internal BorrowCalls =
         let passed = snapshotSource ignore snapshots visiting passed
         let passed = checkedPredecessorValue blocks passed |> Option.defaultValue passed
 
-        // A call result's boundary: the one argument source its result relation names
-        // for this path.
+        // Recover every lending result origin. Borrowed environments name their
+        // captures, not temporary environment slots. Missing contracts stay unavailable.
         let callBoundary () =
-            let call =
-                (match BorrowForms.call passed with
-                 | ValueCall.InvokedCall predecessor ->
-                     Map.tryFind predecessor blocks
-                     |> Option.bind (fun block -> terminatorCall block.Terminator)
-                 | ValueCall.DirectCall _
-                 | ValueCall.ScopeCall _
-                 | ValueCall.InterfaceCall _
-                 | ValueCall.CallableCall _
-                 | ValueCall.NotACall -> directCall context.Boundary passed)
-                |> Option.map (fun ((signature: BoundarySignature), _, relations, _, arguments) ->
-                    signature, relations, arguments)
-
-            call
-            |> Option.bind (fun ((signature: BoundarySignature), relations, arguments) ->
-                RelationDescriptor.relations relations
-                |> List.choose (function
-                    | SharedBorrow(({ Root = ResultRoot } as result), [ source ])
-                    | ExclusiveBorrow(({ Root = ResultRoot } as result), [ source ]) when
-                        result.Path.Length <= path.Length
-                        && List.take result.Path.Length path = result.Path
-                        ->
-                        Some(source, path |> List.skip result.Path.Length)
-                    | _ -> None)
+            computedResultOrigins context passed path
+            |> Option.bind (fun (signature, arguments, sources) ->
+                sources
                 |> function
-                    | [ (source, suffix) ] ->
-                        BoundarySignature.item signature.HasReceiver source arguments
-                        |> Option.bind (fun argument ->
-                            valueBoundaryAt context visiting argument (source.Path @ suffix))
-                    | _ -> None)
+                    | [] -> None
+                    | sources ->
+                        (Some [], sources)
+                        ||> List.fold (fun recovered (source, suffix) ->
+                            let places =
+                                BoundarySignature.item signature.HasReceiver source arguments
+                                |> Option.bind (fun argument ->
+                                    valueBoundaryAt context visiting argument (source.Path @ suffix))
+
+                            Option.map2 (@) recovered places)
+                        |> Option.map List.distinct)
 
         let direct () =
             match place [] passed |> Option.bind (appendPath passed.Type path) with
-            | Some place -> Some place
+            | Some place -> Some [ place ]
             | None ->
                 match passed.Kind, path with
                 | MirProduct(typeId, fields), name :: rest ->
@@ -551,6 +585,8 @@ module internal BorrowCalls =
                             | [] -> None)
                 | MirBinary(operand, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice), _), _ ->
                     valueBoundaryAt context visiting operand path
+                | MirTransfer(_, _, nested), _ -> valueBoundaryAt context visiting nested path
+                | MirClosedThunk(_, captures, _, _, _), [] -> borrowedCapturePlaces typeDefinitions captures
                 | _ -> callBoundary ()
 
         match passed.Kind, path with
@@ -563,12 +599,21 @@ module internal BorrowCalls =
         | _ -> direct ()
 
 
-    // The argument a boundary place's root names.
-    let internal boundaryPlace (context: BorrowOriginFacts) signature arguments boundary =
+    // The actual sources a boundary argument names, including computed borrowed
+    // results. None means unavailable backing; Some [] is a known empty environment.
+    let internal boundaryPlaces (context: BorrowOriginFacts) signature arguments boundary =
         let valueBoundary = valueBoundaryAt context Set.empty
 
         boundaryArgument signature arguments boundary
         |> Option.bind (fun argument -> valueBoundary argument boundary.Path)
+
+    // Access/event targets must name one physical place; result loans retain the
+    // complete finite source set through boundaryPlaces instead.
+    let internal boundaryPlace (context: BorrowOriginFacts) signature arguments boundary =
+        boundaryPlaces context signature arguments boundary
+        |> Option.bind (function
+            | [ place ] -> Some place
+            | _ -> None)
 
 
     // A string literal's bytes are static data: a result that borrows such an argument
@@ -584,34 +629,6 @@ module internal BorrowCalls =
                 source <> value && literal source
 
         boundaryArgument signature arguments boundary |> Option.exists literal
-
-    // BA2: a result that borrows a closure argument's environment, which is a temporary
-    // of the call, borrows the places the closure captures by Look or Change. None,
-    // so the call still refuses the borrowed temporary (SEM354), when the argument is
-    // not a closure literal or the closure owns a captured value (a Take or copy
-    // capture), whose storage ends with the environment.
-    let internal closureEnvironmentPlaces (context: BorrowOriginFacts) signature arguments boundary =
-        let place = place context.Boundary.Calls.Definitions
-
-        let rec environment (value: MirValue) =
-            match value.Kind with
-            | MirPass(_, _, _, _, nested)
-            | MirTransfer(_, _, nested) -> environment nested
-            | MirClosedThunk(_, captures, _, _, _) ->
-                (Some [], captures)
-                ||> List.fold (fun places (_, capture) ->
-                    match places, capture.Kind with
-                    | Some places, MirPass(_, (Look | Change), _, _, passed) ->
-                        place [] passed |> Option.map (fun source -> source :: places)
-                    | _ -> None)
-            | _ ->
-                let source = snapshotSource ignore context.Snapshots Set.empty value
-                if source <> value then environment source else None
-
-        match boundary.Path with
-        | [] -> boundaryArgument signature arguments boundary |> Option.bind environment
-        | _ -> None
-
 
     let private invokedCall (context: BorrowOriginFacts) predecessor =
         let blocks = context.Blocks

@@ -1335,9 +1335,8 @@ module internal BorrowIssue =
         let typeDefinitions = origins.Boundary.Calls.Definitions
         let blocks = origins.Blocks
         let appendProjections = appendProjections typeDefinitions
-        let boundaryPlace = boundaryPlace origins
+        let boundaryPlaces = boundaryPlaces origins
         let staticBoundary = staticBoundary origins
-        let closureEnvironmentPlaces = closureEnvironmentPlaces origins
         let resolvedCall = resolvedCall origins
         let state = context.State
         let issues = state.Issues
@@ -1434,14 +1433,11 @@ module internal BorrowIssue =
                         LoanCarrier.kill storedIn
                         |> Option.iter (fun point -> loanKills.Add(guard, point))
 
-                match boundaryPlace signature arguments sourceBoundary, carrierFor target with
+                match boundaryPlaces signature arguments sourceBoundary, carrierFor target with
                 | _, Some None -> unselectedTargets.Add target |> ignore
-                | Some source, Some(Some carrier) when afterPoint.IsSome -> issue source carrier
+                | Some sources, Some(Some carrier) when afterPoint.IsSome ->
+                    sources |> List.iter (fun source -> issue source carrier)
                 | None, _ when staticBoundary signature arguments sourceBoundary -> ()
-                | None, Some(Some carrier) when afterPoint.IsSome ->
-                    match closureEnvironmentPlaces signature arguments sourceBoundary with
-                    | Some sources -> sources |> List.iter (fun source -> issue source carrier)
-                    | None -> rejectTemporary context pointId
                 | None, Some _ -> rejectTemporary context pointId
                 | _ ->
                     RecoveryProblem.set recoveryProblem

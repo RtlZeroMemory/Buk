@@ -4,11 +4,11 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (LLVM callable lowering and package linkage) |
-| Depends on | BORROW-FIX-ROUND-001, BOX-TAKE-PAYLOAD-001 and INFER-CALL-ANCHOR-001; strict harness restored |
+| Depends on | CALLABLE-RESULT-BACKING-001, INFER-CALL-ANCHOR-001; BORROW-FIX-ROUND-001 and BOX-TAKE-PAYLOAD-001 landed; strict harness restored |
 | Unblocks | closure literals in a library and its consumer |
 | Decisions | BA18 requires the existing OOS-01 exception to be explicitly scheduled before closeout |
 | Profile | stdlib-core |
-| Status | queued after the borrow round and INFER-CALL-ANCHOR-001, before feature work |
+| Status | queued after CALLABLE-RESULT-BACKING-001 and INFER-CALL-ANCHOR-001, before REVIEW-TIERS-001 |
 
 ## Problem and owner
 

@@ -48,11 +48,11 @@ If a requirement is ambiguous:
 
 ## Execute and publish through the harness
 
-> **Closeout transition (BA5, BA7, BA18):** merging the completed, reviewed
-> [BORROW-QUALIFICATION-001](roadmap/slices/BORROW-QUALIFICATION-001.md) ends the
-> borrow fix-round exception. Subsequent slices use every gate below, including
+> **Strict publication restored (BA5, BA7, BA18):** PR60 merged
+> [BORROW-QUALIFICATION-001](roadmap/slices/BORROW-QUALIFICATION-001.md) at
+> `6ba26cab`; the borrow fix-round exception has ended. Every new slice uses
 > tiered reviews, authentic S3 profiles/receipts and `land -Rebase`. Qualification
-> itself uses the final exception's one full suite and one review round; its
+> itself used the final exception's one full suite and one review round; its
 > dated assessment records the exact supported scope and deferred facilities.
 
 - `pwsh ./tools/buk.ps1 <command>` is the only repository entry point

@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 12:5
+module Main;
+func Call[T](change f: scoped func change(): T): T { return f(); }
+func Id(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func Set(s: MutableSpan[u8]) { unsafe "the test's two-byte span has element zero" { s.AsPointer().Write(42); } }
+export func Main(): i32 {
+    var bytes: [u8; 2] = [42; 2];
+    var action: scoped func change(): MutableSpan[u8] = || bytes.AsMutableSpan();
+    var span = Id(take Call(change action));
+    bytes[0] = 7;
+    Set(span);
+    return 42;
+}

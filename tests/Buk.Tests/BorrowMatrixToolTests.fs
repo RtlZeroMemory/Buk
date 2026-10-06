@@ -815,17 +815,28 @@ type BorrowMatrixToolTests() =
             Assert.Equal(loadedDirectory, engine["compiler"].GetValue<string>()))
 
     [<Fact>]
-    member _.``computed callable nesting is excluded while direct and transfer neighbors stay admitted``() =
+    member _.``computed callable nesting admits twelve access cells and available twins``() =
         Helpers.withArtifactRoot "borrow-matrix-callable-result-backing" (fun artifacts ->
-            let excluded = Path.Combine(artifacts, "excluded")
+            let restored = Path.Combine(artifacts, "restored")
 
-            let files =
-                generate "slice:C=gcall,K=idfn,W=write,X=plain,U=before,B=same" excluded 1
+            let files = generate "slice:C=gcall,K=idfn,X=plain,U=after,B=same" restored 1
 
-            Assert.Empty(baseCases files)
-            let exclusion = File.ReadAllText(Path.Combine(excluded, "matrix.json"))
-            Assert.Contains("RR45", exclusion)
-            Assert.Contains("CALLABLE-RESULT-BACKING-001", exclusion)
+            Assert.Equal(12, (baseCases files).Length)
+            let admission = File.ReadAllText(Path.Combine(restored, "matrix.json"))
+            Assert.DoesNotContain("RR45", admission)
+            Assert.Contains("midarg models a later nested Change", admission)
+            Assert.Contains(files, fun (path, _) -> path.Contains("~block", StringComparison.Ordinal))
+            Assert.Contains(files, fun (path, _) -> path.Contains("~helper", StringComparison.Ordinal))
+            Assert.Contains(files, fun (path, _) -> path.Contains("~parenthesize", StringComparison.Ordinal))
+
+            let libraryTwins =
+                generate
+                    "slice:C=gcall,K=idfn,W=write,X=plain,U=before,B=helper"
+                    (Path.Combine(artifacts, "library"))
+                    1
+
+            Assert.Single(baseCases libraryTwins) |> ignore
+            Assert.Contains(libraryTwins, fun (path, _) -> path.Contains("~library", StringComparison.Ordinal))
 
             let admitted = Path.Combine(artifacts, "admitted")
 
@@ -1471,59 +1482,65 @@ type BorrowMatrixToolTests() =
             let source = Path.Combine(artifacts, "case.buk")
             File.WriteAllText(source, "// expect-verdict: reject SEM202\nmodule Main;\n")
 
-            // The command-line worker with the fake bukc, in the order of the cases.
-            let chunk = JsonObject()
-            chunk["bukc"] <- JsonValue.Create bukc
-            chunk["explain"] <- JsonValue.Create false
-            chunk["caseSeconds"] <- JsonValue.Create 2
-            chunk["stopAfterTimeouts"] <- JsonValue.Create 1
-            chunk["cache"] <- JsonValue.Create(Path.Combine(artifacts, "cache"))
+            // Ordinary results get a bounded startup budget independent of the deliberately
+            // hanging compile. Only the timeout plan uses the short deadline and stops its successor.
+            let run names (seconds: int) =
+                // The command-line worker with the fake bukc, in the order of the cases.
+                let chunk = JsonObject()
+                chunk["bukc"] <- JsonValue.Create bukc
+                chunk["explain"] <- JsonValue.Create false
+                chunk["caseSeconds"] <- JsonValue.Create seconds
+                chunk["stopAfterTimeouts"] <- JsonValue.Create 1
+                chunk["cache"] <- JsonValue.Create(Path.Combine(artifacts, "cache"))
 
-            chunk["cases"] <-
-                JsonArray(
-                    [| for name in names ->
-                           let entry = JsonObject()
-                           entry["path"] <- JsonValue.Create source
-                           entry["kind"] <- JsonValue.Create "file"
-                           entry["directory"] <- JsonValue.Create(Path.Combine(artifacts, "command-line", name))
-                           entry :> JsonNode |]
-                )
+                chunk["cases"] <-
+                    JsonArray(
+                        [| for name in names ->
+                               let entry = JsonObject()
+                               entry["path"] <- JsonValue.Create source
+                               entry["kind"] <- JsonValue.Create "file"
+                               entry["directory"] <- JsonValue.Create(Path.Combine(artifacts, "command-line", name))
+                               entry :> JsonNode |]
+                    )
 
-            let chunkPath = Path.Combine(artifacts, "chunk.json")
-            File.WriteAllText(chunkPath, chunk.ToJsonString())
+                let chunkPath = Path.Combine(artifacts, $"chunk-{seconds}.json")
+                File.WriteAllText(chunkPath, chunk.ToJsonString())
 
-            let exitCode, text =
-                BorrowMatrixTools.pwsh
-                    (TimeSpan.FromMinutes 5.0)
-                    [ BorrowMatrixTools.script "borrow-matrix.ps1"
-                      "worker"
-                      "-Chunk"
-                      chunkPath
-                      "-RepositoryRoot"
-                      BorrowMatrixTools.root ]
+                let exitCode, text =
+                    BorrowMatrixTools.pwsh
+                        (TimeSpan.FromMinutes 5.0)
+                        [ BorrowMatrixTools.script "borrow-matrix.ps1"
+                          "worker"
+                          "-Chunk"
+                          chunkPath
+                          "-RepositoryRoot"
+                          BorrowMatrixTools.root ]
 
-            Assert.True((exitCode = 0), $"the command-line worker exited {exitCode}: {text}")
+                Assert.True((exitCode = 0), $"the command-line worker exited {exitCode}: {text}")
 
-            // The in-process engine with the same fake bukc behind its Compiler.
-            let planned: BorrowMatrixEngine.PlannedCase list =
-                [ for name in names ->
-                      let directory = Path.Combine(artifacts, "in-process", name)
-                      Directory.CreateDirectory directory |> ignore
+                // The in-process engine with the same fake bukc behind its Compiler.
+                let planned: BorrowMatrixEngine.PlannedCase list =
+                    [ for name in names ->
+                          let directory = Path.Combine(artifacts, "in-process", name)
+                          Directory.CreateDirectory directory |> ignore
 
-                      { Id = $"parity/{name}.buk"
-                        Kind = "file"
-                        Directory = directory
-                        Manifest = Some(Path.Combine(directory, "pkg", "buk.toml"))
-                        Dependencies = []
-                        Explain = false } ]
+                          { Id = $"parity/{name}.buk"
+                            Kind = "file"
+                            Directory = directory
+                            Manifest = Some(Path.Combine(directory, "pkg", "buk.toml"))
+                            Dependencies = []
+                            Explain = false } ]
 
-            BorrowMatrixEngine.buildPlan
-                (BorrowMatrixEngineParity.commandLine bukc)
-                { CaseLimit = TimeSpan.FromSeconds 2.0
-                  StopAfterTimeouts = 1
-                  Jobs = 1
-                  Cases = planned }
-            |> ignore
+                BorrowMatrixEngine.buildPlan
+                    (BorrowMatrixEngineParity.commandLine bukc)
+                    { CaseLimit = TimeSpan.FromSeconds(float seconds)
+                      StopAfterTimeouts = 1
+                      Jobs = 1
+                      Cases = planned }
+                |> ignore
+
+            run (names |> List.take 5) 30
+            run (names |> List.skip 5) 2
 
             let recorded engine name =
                 BorrowMatrixEngineParity.outcomeRecord (Path.Combine(artifacts, engine, name, "outcome.json"))

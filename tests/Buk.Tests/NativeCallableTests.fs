@@ -40,6 +40,97 @@ func Count(kind: i32, id: i32): i32 [noalloc, no_panic, no_trap] { unsafe "test 
 [<Trait("Slice", "native")>]
 type NativeCallableTests() =
 
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-free generic callable results keep borrowed capture backing``() =
+        let consumer =
+            "module Main; import Callable.Result.{Call,Id,Observe}; func Read(s: Span[i32]): i32 { unsafe \"test spans are nonempty\" { return s.AsPointer().Read(); } } export func Main(): i32 { var bytes = [11,31]; let answer = Id(Call(|| bytes.AsSpan())); let first = Read(answer); let second = Read(Id(Call(|| bytes.AsSpan()))); let observed = Observe(|| bytes.AsSpan()); bytes[0] = 42; if first != 11 or second != 11 or observed != 11 { return 1; } return bytes[0]; }"
+
+        let root = Helpers.tempSourcePackage consumer
+        let library = Path.Combine(root, "callable")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "result.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Callable.Result; export func Call[T](f: scoped func(): T): T { return f(); } export func Id(s: Span[i32]): Span[i32] { return s; } export func Observe(f: scoped func(): Span[i32]): i32 { let s = f(); unsafe \"the caller supplies a nonempty test span\" { return s.AsPointer().Read(); } }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"callableresult\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\ncallable = { path = \"callable\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+        Assert.False(File.Exists librarySource)
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let bundle =
+            [ StableKey.create "callableresult" |> Helpers.get, Path.Combine(output, "callableresult.bki"), true ]
+
+        let compile source =
+            Service.compilePublishedSourceFree
+                host
+                (SourceFileId.create 1)
+                (Encoding.UTF8.GetBytes(source: string))
+                bundle
+
+        let compiled = compile consumer |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(root, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        let conflict =
+            consumer.Replace("let first = Read(answer)", "bytes[0] = 7; let first = Read(answer)")
+
+        match compile conflict with
+        | Error(ConsumerDiagnostics diagnostics) -> Assert.Equal("SEM202", (Assert.Single diagnostics).Id)
+        | other -> failwithf "expected live backing mutation rejection, got %A" other
+
+    [<Fact; Trait("Category", "Callable"); Trait("Category", "Native")>]
+    member _.``transferred callable captures preserve backing and cleanup once``() =
+        TypedEdgeCounter.run
+            "callable-result-backing-transfer"
+            ""
+            """
+@must_drop struct Resource {
+    Id: i32;
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] { Mark(0, self.Id); }
+}
+func Consume(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); }
+func Call[T](take f: scoped noalloc no_panic no_trap func take(): T): T { return f(); }
+func Id(value: i32): i32 { return value; }
+func ReadSpan(s: Span[i32]): i32 { unsafe "test result points to the nonempty caller array" { return s.AsPointer().Read(); } }
+func Run(): i32 {
+    var bytes = [11,31];
+    let span = bytes.AsSpan();
+    use resource = Resource { Id: 1 };
+    if Count(0,1) != 0 { return 1; }
+    let actual = Id(Call(take [take resource, take span] || { let value = ReadSpan(span); Consume(take resource); return value; }));
+    if actual != 11 or Count(0,1) != 1 { return 2; }
+    bytes[0] = 42;
+    if Count(0,1) != 1 or bytes[1] != 31 { return 3; }
+    return bytes[0];
+}
+export func Main(): i32 {
+    let actual = Run();
+    if Count(0,1) != 1 { return 4; }
+    return actual;
+}
+"""
+
     [<Theory;
       InlineData("fail .Bad");
       InlineData("{ fail .Bad; }");

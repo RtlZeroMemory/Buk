@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory
+// expect-error: SEM354 @ 10:5
+module Main;
+func Call[T](take f: scoped func take(): T): T { return f(); }
+func Id(s: Span[u8]): Span[u8] { return s; }
+export func Main(in storage: Allocator): i32 {
+    let bytes = OwnedArray[u8].Create(2, |i| 42) catch { _ => panic, };
+    let unused = bytes.Count();
+    let span = Id(Call(take [take bytes] || bytes.AsSpan()));
+    return i32.Truncate(span.Count()) + i32.Truncate(unused);
+}

@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | B (an implementation gap inside a settled inference contract; the harness floor applies if it is higher) |
-| Depends on | none |
+| Depends on | none; owner delivery order starts with CALLABLE-RESULT-BACKING-001 closeout |
 | Unblocks | generic span and array algorithms called with a literal seed, floor or default (`Largest(values.AsSpan(), 0)` over `List[i64]`) without a typed `let` |
 | Decisions | LA1 (owner ruling, 2026-09-26), CORE-INFERENCE-001 with the delayed integer defaulting amendment ([local inference](../../language/inference.md)), P2, OG1 |
 | Profile | stdlib-core |

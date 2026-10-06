@@ -8,7 +8,12 @@
 | Unblocks | [BOX-TAKE-PAYLOAD-001](BOX-TAKE-PAYLOAD-001.md); the return of the strict harness (end of BA5/BA7); [BORROW-MATRIX-001](BORROW-MATRIX-001.md)'s S3 sample as a gate |
 | Decisions | BA1 to BA9 (rules), BA5 and BA7 (process), BA10 to BA18 (ratified by the owner on 2026-09-28 with their recommended defaults) |
 | Profile | per group: sprint mode (below); the closing full suite, then `stdlib-core` S3 for the first strict slice |
-| Status | in progress: wave 1; BA1–BA18 are ratified, including G4b and G3's FR-27 |
+| Status | supported fix round closed by BORROW-QUALIFICATION-001, landed PR60 at `6ba26cab`; strict harness restored; precision/features remain explicitly deferred |
+
+> The wave plan and progress journal below are historical. Current supported
+> scope is the [qualification assessment](../assessments/borrow-qualification-001/README.md);
+> current scheduling is the [roadmap](../roadmap.md). Sprint-mode text below no
+> longer authorizes publication of a new slice.
 
 This spec is written for a writer who has **not** seen the re-review
 sessions. Everything needed is in the repository: the findings, the probe

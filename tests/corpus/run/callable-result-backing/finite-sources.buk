@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Option};
+func Call[T](f: scoped func(): T): T { return f(); }
+func Either(left: Span[u8], right: Span[u8], first: bool): Span[u8] { if first { return left; } return right; }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(value) => value, .None => 0, }; }
+export func Main(): i32 {
+    var left: [u8; 2] = [11; 2];
+    var right: [u8; 2] = [31; 2];
+    let first = Head(Id(Either(Call(|| left.AsSpan()), Call(|| right.AsSpan()), true)));
+    let second = Head(Id(Either(Call(|| left.AsSpan()), Call(|| right.AsSpan()), false)));
+    let together = Head(Call(|| Either(left.AsSpan(), right.AsSpan(), false)));
+    if together != 31 { return 1; }
+    left[0] = 7;
+    right[0] = 9;
+    return i32.From(first) + i32.From(second);
+}

@@ -1,13 +1,14 @@
 # Buk session context
 
-> **Borrow closeout (BA5, BA7, BA18).** The re-review and its finite fix-round
-> repairs are recorded in [BORROW-QUALIFICATION-001](roadmap/slices/BORROW-QUALIFICATION-001.md)
-> and its [dated assessment](roadmap/assessments/borrow-qualification-001/README.md).
-> On merge of that completed, reviewed qualification, the strict harness returns:
-> `check`, tiered reviews, authentic `validate` S3 receipts and `land -Rebase`.
-> Deferred precision/features and CALLABLE-THUNK-LINK-001/LNK006 remain explicit;
-> this transition does not claim those facilities work. The orchestrator owns
-> the subsequent live-roadmap reconciliation and next implementation slices.
+> **Borrow closeout (BA5, BA7, BA18).** PR60 merged
+> [BORROW-QUALIFICATION-001](roadmap/slices/BORROW-QUALIFICATION-001.md) at
+> `6ba26cab`. Its [dated assessment](roadmap/assessments/borrow-qualification-001/README.md)
+> preserves the exact supported scope, failed executions and deferred facilities.
+> The strict harness is active: `check`, tiered reviews, authentic `validate`
+> S3 receipts and `land -Rebase`. Current delivery starts with
+> [CALLABLE-RESULT-BACKING-001](roadmap/slices/CALLABLE-RESULT-BACKING-001.md),
+> then inference, thunk linkage, review tiers and the reconciled memory-safety
+> remainder; the [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
 owners; it does not replace them.
@@ -63,20 +64,19 @@ Missing today:
 | L2: types and data | [PATTERN-ALTERNATIVE-001](roadmap/slices/PATTERN-ALTERNATIVE-001.md) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [BORROW-FIX-ROUND-001](roadmap/slices/BORROW-FIX-ROUND-001.md) (waves 1 to 5), then [BOX-TAKE-PAYLOAD-001](roadmap/slices/BOX-TAKE-PAYLOAD-001.md); then [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (VIEW-WRITE-001 and the fail-closed borrow edge shapes) |
+| C: compiler core | [CALLABLE-RESULT-BACKING-001](roadmap/slices/CALLABLE-RESULT-BACKING-001.md), then [CALLABLE-THUNK-LINK-001](roadmap/slices/CALLABLE-THUNK-LINK-001.md) after lane G inference; then [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) after REVIEW-TIERS-001 |
 | G: generics and iterator foundation | [INFER-CALL-ANCHOR-001](roadmap/slices/INFER-CALL-ANCHOR-001.md) |
-| H: harness, tests and tooling | [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) (the Delivery order runs [REVIEW-TIERS-001](roadmap/slices/REVIEW-TIERS-001.md), RT1, first) |
+| H: harness, tests and tooling | [REVIEW-TIERS-001](roadmap/slices/REVIEW-TIERS-001.md), then [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
 
 Delivery mode: the Delivery order in the [roadmap](roadmap/roadmap.md) is the
 priority order, with the [finishing map](roadmap/finishing-map.md) as the big
 picture (decision SQ1). The owner re-enabled parallel work (decision SQ2);
-wave 3 landed on 26 September 2026 (see the roadmap). Next: the borrow-checker
-program (decision BM1, starting with BORROW-AUDIT-001, which the owner runs in
-a separate session), P1 fixes, and REVIEW-TIERS-001; the consolidated
-performance slice waits for the owner's decision. The table above names each lane's
-first queued slice. A deviation from the order is recorded in the roadmap
-table and the finishing map. The owner's rulings of 25 September 2026 (OG1,
+wave 3 and the borrow stories/fix round through PR60 have landed. The next
+closeout repairs RR45, the loaded timeout fixture and live scheduling. Subsequent
+slices use the restored strict gates. The table above names each lane's first
+queued slice; the roadmap's Delivery order sets cross-lane priority.
+The owner's rulings of 25 September 2026 (OG1,
 OD1–OD10, OC1–OC14, OD2b, SQ1, SQ2) and of 26 September 2026 (SX1, LA1,
 BM1, RT1, NR1) are reflected in the specs; read the row
 for your slice.

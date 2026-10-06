@@ -670,6 +670,10 @@ module internal BorrowExports =
                         match origin.Kind, place [] origin with
                         | _ when MirValue.isStaticConstant origin -> None
                         | MirPass(_, _, _, _, passed), _ -> scan visited passed
+                        | MirClosedThunk(_, captures, _, _, _), _ ->
+                            match borrowedCaptureValues captures with
+                            | Some borrowed -> borrowed |> List.tryPick (scan visited)
+                            | None -> Some None
                         | MirLoadLocal local, Some _ when
                             canCarryBorrow Set.empty origin.Type || Map.containsKey local origins.Snapshots
                             ->

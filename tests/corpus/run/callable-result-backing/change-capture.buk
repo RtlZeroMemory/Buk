@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Call[T](change f: scoped func change(): T): T { return f(); }
+func Id(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func Set(s: MutableSpan[u8]) { unsafe "the test's two-byte span has element zero" { s.AsPointer().Write(42); } }
+export func Main(): i32 {
+    var bytes: [u8; 2] = [11, 19];
+    var action: scoped func change(): MutableSpan[u8] = || bytes.AsMutableSpan();
+    var span = Id(take Call(change action));
+    Set(span);
+    bytes[1] = 23;
+    if bytes[1] != 23 { return 1; }
+    return i32.From(bytes[0]);
+}

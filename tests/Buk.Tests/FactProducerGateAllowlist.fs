@@ -109,7 +109,6 @@ module internal FactProducerGateAllowlist =
               "valueBoundaryAt/direct", 1, fallsBack
               "valueBoundaryAt", 1, fallsBack
               "staticBoundary/literal", 1, fallsBack
-              "closureEnvironmentPlaces/environment", 2, all [ fallsBack; absent ]
               "inferenceCall/isForeign", 1, absent
               "retainingCalls/unverifiedCall", 1, absent
               "retentionTargetPlace", 2, all [ absent; fallsBack ] ]

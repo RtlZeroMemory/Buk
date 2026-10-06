@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM354 @ 9:5
+module Main;
+func Call[T](f: scoped func(): T): T { return f(); }
+func Id(s: Span[u8]): Span[u8] { return s; }
+export func Main(): i32 {
+    let bytes: [u8; 2] = [42; 2];
+    let span = Id(Call([copy bytes] || bytes.AsSpan()));
+    return i32.Truncate(span.Count());
+}

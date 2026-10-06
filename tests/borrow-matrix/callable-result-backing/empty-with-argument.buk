@@ -1,0 +1,6 @@
+// expect-verdict: accept 42
+module Main;
+func Call[T](f: scoped func(Span[i32]): T, input: Span[i32]): T { return f(input); }
+func Id(s: Span[i32]): Span[i32] { return s; }
+func Read(s: Span[i32]): i32 { unsafe "test spans have two elements" { return s.AsPointer().Read(); } }
+export func Main(): i32 { var bytes = [42, 7]; let answer = Read(Id(Call([] |p| p, bytes.AsSpan()))); bytes[0] = 9; return answer; }

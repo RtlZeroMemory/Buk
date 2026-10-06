@@ -208,9 +208,10 @@ module internal BorrowArguments =
             | SharedBorrow({ Root = ResultRoot }, sources)
             | BackedBy({ Root = ResultRoot }, sources) -> sources |> List.map (fun source -> source, false)
             | _ -> [])
-        |> List.choose (fun (source, exclusive) ->
-            boundaryPlace context.Origins signature arguments source
-            |> Option.map (fun place -> place, exclusive))
+        |> List.collect (fun (source, exclusive) ->
+            boundaryPlaces context.Origins signature arguments source
+            |> Option.toList
+            |> List.collect (List.map (fun place -> place, exclusive)))
         |> List.groupBy fst
         |> List.map (fun (place, facts) ->
             place,

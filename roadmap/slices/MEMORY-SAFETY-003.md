@@ -4,11 +4,11 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (place semantics, MIR lowering, borrow solver, relation inference) |
-| Depends on | MEMORY-SAFETY-002 |
+| Depends on | MEMORY-SAFETY-002 (landed); REVIEW-TIERS-001 in the owner delivery order |
 | Unblocks | writes through `MutView` and `MutableSpan` elements; `Std.IO.Buffered` span compaction; BYTES-001 |
 | Decisions | MS1 (umbrella, drop rule and round cap), MS3, BM1, SX1, W4, OD2, OD2a (B) with OD2b, MS-VW1, SE1, P1, DG1, OG1 |
 | Profile | stdlib-core |
-| Status | queued (members partly fixed by BORROW-STORY-001 and BORROW-OWNERS-001; trimmed by BORROW-CLOSEOUT-001) |
+| Status | queued after REVIEW-TIERS-001; reconcile dated findings against landed PR48–60 before implementing surviving member remainders |
 
 ## Goal
 
@@ -21,8 +21,15 @@ diagnostic.
 MEMORY-SAFETY-001 dropped item 10 (VIEW-WRITE-001) after its second review
 round and forwarded its fail-closed findings (MS3). The owner's trim of
 MEMORY-SAFETY-002 on 26 September 2026 kept only the wrong-code and P1 members
-there and moved the rest here. Under decision BM1 it waits for the borrow-checker program
-(BORROW-AUDIT-001 and the specs it writes).
+there and moved the rest here. That borrow program and its PR60 qualification have landed. The current
+owner delivery order places this remainder after RR45 closeout, inference,
+thunk linkage and review-tier implementation.
+
+This is the existing fourth originally planned task. Begin by reconciling each
+old member/finding with PR48–60 and qualification's dated evidence; remove
+landed work and overlap before assigning implementation. The later precision
+groups in the [roadmap](../roadmap.md#remaining-borrow-precision-queue) keep only
+survivors outside this umbrella. No fresh broad borrow audit is implied.
 
 ## Members, in order
 

@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 12:5
+module Main;
+func Call[T](f: scoped func(): T): T { return f(); }
+func Id(s: Span[u8]): Span[u8] { return s; }
+func Either(left: Span[u8], right: Span[u8]): Span[u8] { if true { return left; } return right; }
+export func Main(): i32 {
+    var left: [u8; 2] = [11; 2];
+    var right: [u8; 2] = [31; 2];
+    let span = Id(Either(Call(|| left.AsSpan()), Call(|| right.AsSpan())));
+    right[0] = 7;
+    return i32.Truncate(span.Count());
+}

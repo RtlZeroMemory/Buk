@@ -343,11 +343,12 @@ that keeps them an equivalence. A `library` twin crosses the package boundary
 in the selected LibraryMode: the default `source-path` retains dependency
 source; `published-artifact` removes it and authenticates the consumer import.
 
-RR45's `C=gcall,K=idfn` construction `IdS(Call(lambda))`, including its twins,
-is excluded by canonical generator admission until
-[CALLABLE-RESULT-BACKING-001](../../roadmap/slices/CALLABLE-RESULT-BACKING-001.md).
-Current SEM354 is conservative computed-result precision, not a replacement
-for the intended read-before-write42 or live-overlapSEM202 outcomes. Direct
-Call and generic Take-identity neighbors stay admitted. Qualification preserves
-its original3,000-case S3 result and the two raw model disagreements separately
-from the narrowed supported domain; exclusions do not count as implementation.
+RR45's `C=gcall,K=idfn` construction `IdS(Call(lambda))` and its available
+twins are admitted by [CALLABLE-RESULT-BACKING-001](../../roadmap/slices/CALLABLE-RESULT-BACKING-001.md).
+The original RR45 and two failed qualification pair inputs are pinned in
+`tests/borrow-matrix/callable-result-backing/`: read-before-write executes42;
+live overlap reports the intended located SEM202. The bounded closeout restores
+the twelve C/K/W access cells and available twins; all other exclusions retain
+their reasons, including midarg and two-package closure LNK006.
+Qualification's original3,000-case failed S3 and narrowed-domain reconciliation
+remain historical evidence; this slice obtains its own strict S3 receipt.

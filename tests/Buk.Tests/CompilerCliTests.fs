@@ -14,6 +14,7 @@ open Xunit
 // CLI grammar, human/JSON diagnostic presentation and the missing-authority gate.
 [<Trait("Slice", "cli")>]
 type CompilerCliTests() =
+
     let describe arguments =
         match CommandLine.parse arguments with
         | CommandLine.Run invocation ->
@@ -161,6 +162,55 @@ type CompilerCliTests() =
     // A reaped Linux child has no readable processor time: ChildProcess reports None there
     // instead of throwing (every `bukc authority grant` in the Linux lane crashed with exit
     // 139 before), and Windows still observes it through the open handle.
+    [<Fact; Trait("Category", "Query"); Trait("Category", "MIR")>]
+    member _.``edited callable result backing agrees in fresh and retained sessions``() =
+        let source =
+            "module Main; func Call[T](f: scoped func(): T): T { return f(); } func Id(s: Span[i32]): Span[i32] { return s; } func Borrow(left: [i32; 2], right: [i32; 2]): Span[i32] { return Id(Call(|| left.AsSpan())); } func Read(s: Span[i32]): i32 { unsafe \"test span is nonempty\" { return s.AsPointer().Read(); } } export func Main(): i32 { var left = [42,11]; var right = [7,31]; let s = Borrow(left,right); right[0] = 9; return Read(s); }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let session, _ =
+            PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        session.CodegenUnit() |> Helpers.get |> ignore
+
+        let snapshotOf text =
+            let admitted =
+                Text.admit
+                    (Text.fileId (PackageSources.text session.Snapshot.Sources))
+                    (Encoding.UTF8.GetBytes(text: string))
+                |> Helpers.get
+
+            let sources =
+                PackageSources.replace
+                    (PackageSources.primary session.Snapshot.Sources).RelativePath
+                    admitted
+                    session.Snapshot.Sources
+                |> Helpers.get
+
+            { session.Snapshot with
+                Sources = sources
+                Identity = Text.hash admitted }
+
+        let check text expected =
+            let snapshot = snapshotOf text
+
+            let fresh =
+                PackageCompilation.sessionFromSnapshot
+                    LibraryCompilationMemo.shared
+                    System.Threading.CancellationToken.None
+                    (QueryExecutor())
+                    snapshot
+
+            let retained = session.Candidate(snapshot, QueryExecutor())
+            let freshDiagnostics = fresh.Diagnostics() |> Helpers.get
+            let retainedDiagnostics = retained.Diagnostics() |> Helpers.get
+            Assert.Equal<Diagnostic list>(freshDiagnostics, retainedDiagnostics)
+            Assert.Equal<string list>(expected, freshDiagnostics |> List.map _.Id)
+
+        check source []
+        check (source.Replace("|| left.AsSpan()", "|| right.AsSpan()")) [ "SEM202" ]
+
     [<Fact>]
     member _.``a tool run returns its exit code and optional processor time on every host``() =
         let start =

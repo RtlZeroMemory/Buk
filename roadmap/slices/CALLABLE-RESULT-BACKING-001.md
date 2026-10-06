@@ -4,12 +4,12 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C |
-| Status | queued precision follow-up; not implemented by qualification |
-| Depends on | supported-core qualification; exact further dependencies set by the subsequent roadmap reconciliation |
-| Canonical owners | BA2, `language/callables.md`, `language/borrowing.md`, `compiler/borrow-solver.md`; `BorrowCalls.closureEnvironmentPlaces`/call-result origin recovery, `BorrowExports`, `BorrowIssue` and statement temporary recovery |
+| Status | implemented in this PR; independent review and strict S3 publication evidence required; not yet landed |
+| Depends on | BORROW-QUALIFICATION-001 (landed PR60 at `6ba26cab`); strict harness active |
+| Canonical owners | BA2, `language/callables.md`, `language/borrowing.md`, `compiler/borrow-solver.md`; `BorrowCalls.boundaryPlaces`/call-result origin recovery, `BorrowExports`, `BorrowIssue` and statement temporary recovery |
 
 The RR45 expression `IdS(Call(|| b.Bytes.AsSpan()))` nests a generic callable
-result in a computed Look argument. The compiler conservatively reports
+result in a computed Look argument. The PR60 compiler conservatively reports
 SEM354 because the outer call cannot recover the closure's borrowed capture
 backing through the intervening result. This is a precision limitation, not a
 language ban on returning a view into borrowed captures.
@@ -23,8 +23,9 @@ intended accept42) and
 GPoke: intended rejectSEM202). Both reproduce SEM354 on PR59 and qualification.
 Their exact input/result identities remain in the
 [qualification evidence](../assessments/borrow-qualification-001/evidence.json).
-The generator excludes the mechanism `C=gcall,K=idfn`, including its twins,
-from admitted coverage. Exclusion does not implement this feature.
+Qualification excluded `C=gcall,K=idfn` and its twins. This PR removes that
+one guard after bounded behavioral controls; the historical exclusion and
+failed qualification execution remain unchanged.
 
 Repair one canonical result-source recovery mechanism. Preserve borrowed
 Look/Change capture dependencies through nested/direct calls, locals, aggregate
@@ -41,7 +42,13 @@ result-source verification where affected. Observe actual bytes and exactly-once
 cleanup/reclaim when claimed. Removing the generator exclusion requires this
 behavioral evidence and the appropriate independent reviews.
 
-This item does not alter the immediate order INFER-CALL-ANCHOR-001,
-CALLABLE-THUNK-LINK-001, REVIEW-TIERS-001 and the trimmed MEMORY-SAFETY-003 work,
-or any parked/frozen gate. The later owner roadmap pass places it among the
-remaining precision work.
+The owner-selected order is this closeout, INFER-CALL-ANCHOR-001,
+CALLABLE-THUNK-LINK-001, REVIEW-TIERS-001 and the existing MEMORY-SAFETY-003
+remainder (reconcile old findings first), then the trimmed precision queue
+and the remaining roadmap. Preserve parked/frozen and public-design gates.
+
+The [bounded assessment](../assessments/callable-result-backing-001.md) records
+the implementation, exact original identities, controls and remaining scope.
+Take captures are observed through a one-shot callback's scalar result and
+exactly-once cleanup. Returning a borrow from a destroyed Take environment
+does not gain a public result contract in this slice (BA2, callables.md).

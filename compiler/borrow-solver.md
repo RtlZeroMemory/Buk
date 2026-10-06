@@ -1502,6 +1502,16 @@ that memo. Every positive or absent local-function probe passes the same
 `BorrowModel.functionLookup` owner. Each root has fresh call readings so a
 shared call node cannot hide another root's callee dependency.
 
+Computed borrowed arguments recover the complete finite lending source set
+through the canonical boundary reading. A closure borrowed by Look/Change
+names its borrowed capture places rather than its temporary environment slot.
+`BorrowCalls.boundaryPlaces` supplies result-loan issue and argument forwarding;
+the single-place accessor remains for physical access/event targets. An empty
+capture set is known empty; missing backing and owned/Copy capture storage are
+unavailable and cannot extend a temporary's lifetime. `BorrowExports` follows
+the same borrowed captures when checking a helper return. Transfer recovery
+and the prohibition on borrowing a destroyed Take environment remain unchanged.
+
 Each nonterminal admitted phase stages only successful results with no borrow, suspension or rule
 witnesses and no calls to the shared crossing owner. Complete phase admission
 publishes the immutable environment and exact-input function/read certificates.
