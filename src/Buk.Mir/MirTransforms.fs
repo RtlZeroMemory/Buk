@@ -1245,73 +1245,17 @@ module internal MirTransforms =
                     MirFacts.terminatorFunctionTargets checkWork typeDefinitions importedCleanupTargets
 
                 let rec valueUsesNativeThread (value: MirValue) =
-                    let many values =
-                        values |> List.exists valueUsesNativeThread
-
                     match value.Kind with
                     | MirUnary(MirRetainedCallbackFinish _, _) -> true
                     | MirStructuredCallbackScope _ -> true
                     | MirBinary(_, (MirRetainedCallbackStart _ | MirStructuredChildStart _), _) -> true
-                    | MirCall(_, values)
-                    | MirInterfaceCall(_, _, _, values, _)
-                    | MirAtomicOperation(_, _, values)
-                    | MirIntegerNamed(_, values)
-                    | MirFixedArrayValue values
-                    | MirSumCase(_, _, values) -> many values
-                    | MirCallableCall(callable, values) -> many (callable :: values)
-                    | MirClosedThunk(_, captures, _, _, _)
-                    | MirProduct(_, captures) -> captures |> List.map snd |> many
-                    | MirTransfer(_, _, nested)
-                    | MirPass(_, _, _, _, nested)
-                    | MirOpaquePack(_, nested)
-                    | MirErasedPack(_, _, nested)
-                    | MirUnary(_, nested)
-                    | MirField(nested, _)
-                    | MirCaseTest(nested, _)
-                    | MirCasePayload(nested, _, _, _)
-                    | MirAwait nested
-                    | MirFixedArrayRepeat(nested, _) -> valueUsesNativeThread nested
-                    | MirBinary(left, _, right) -> many [ left; right ]
-                    | _ -> false
+                    | _ -> MirValue.children value |> List.exists valueUsesNativeThread
 
-                let instructionUsesNativeThread =
-                    function
-                    | MirSnapshotLocal(_, value)
-                    | MirStoreLocal(_, value)
-                    | MirStoreField(_, _, value)
-                    | MirEvaluate value -> valueUsesNativeThread value
-                    | _ -> false
+                let instructionUsesNativeThread instruction =
+                    MirInstruction.values instruction |> List.exists valueUsesNativeThread
 
-                let valuesUseNativeThread values =
-                    values |> List.exists valueUsesNativeThread
-
-                let terminatorUsesNativeThread =
-                    function
-                    | Some(MirReturn value)
-                    | Some(MirFail value)
-                    | Some(MirBranch(value, _, _))
-                    | Some(MirTryResult(value, _, _, _, _)) -> valueUsesNativeThread value
-                    | Some(MirInvoke(_, values, _, _))
-                    | Some(MirInvokeNoPanic(_, values, _))
-                    | Some(MirInvokePanic(_, values, _, _))
-                    | Some(MirInvokeFailurePanic(_, values, _, _, _))
-                    | Some(MirInterfaceInvoke(_, _, _, values, _, _, _))
-                    | Some(MirInterfaceInvokeNoPanic(_, _, _, values, _, _))
-                    | Some(MirInterfaceInvokePanic(_, _, _, values, _, _, _))
-                    | Some(MirInterfaceInvokeFailurePanic(_, _, _, values, _, _, _, _))
-                    | Some(MirBoxCreate(_, _, values, _, _, _))
-                    | Some(MirSystemBoxAllocate(_, _, values, _, _, _)) -> valuesUseNativeThread values
-                    | Some(MirCallableInvoke(callable, values, _, _, _)) -> valuesUseNativeThread (callable :: values)
-                    | Some(MirListReserve(left, right, _, _))
-                    | Some(MirSystemListReserve(left, right, _, _))
-                    | Some(MirSmallListAdd(left, right, _, _))
-                    | Some(MirCheckedBinary(left, _, right, _, _, _))
-                    | Some(MirCheckedBinaryFailure(left, _, right, _, _, _, _, _, _, _, _)) ->
-                        valuesUseNativeThread [ left; right ]
-                    | Some(MirSmallListSet(receiver, index, value, _, _)) ->
-                        valuesUseNativeThread [ receiver; index; value ]
-                    | Some(MirCheckedRefCount(_, value, _, _, _)) -> valueUsesNativeThread value
-                    | _ -> false
+                let terminatorUsesNativeThread terminator =
+                    MirTerminator.blockValues terminator |> List.exists valueUsesNativeThread
 
                 let resolvedCalls =
                     resolveInterfaceCalls
@@ -1984,29 +1928,12 @@ module internal MirTransforms =
                 | MirTransfer(true, _, { Kind = MirLoadLocal local }) -> Set.remove local available
                 | MirTransfer(true, _, { Kind = MirField({ Kind = MirLoadLocal local }, _) }) ->
                     Set.remove local available
-                | MirTransfer(_, _, nested) -> visit available nested
-                | MirOpaquePack(_, nested) -> visit available nested
-                | MirErasedPack(_, _, nested) -> visit available nested
                 | MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) -> Set.remove local available
                 | MirPass(_, Take, true, _, { Kind = MirField({ Kind = MirLoadLocal local }, _) }) ->
                     Set.remove local available
-                | MirPass(_, _, _, _, nested)
-                | MirUnary(_, nested)
-                | MirField(nested, _)
-                | MirCaseTest(nested, _)
-                | MirCasePayload(nested, _, _, _) -> visit available nested
-                | MirCall(_, values)
-                | MirInterfaceCall(_, _, _, values, _)
-                | MirAtomicOperation(_, _, values)
-                | MirIntegerNamed(_, values) -> List.fold visit available values
+                // Preserve the callable's argument-before-receiver work order.
                 | MirCallableCall(callable, values) -> visit (List.fold visit available values) callable
-                | MirSumCase(_, _, values) -> List.fold visit available values
-                | MirClosedThunk(_, captures, _, _, _) -> captures |> List.map snd |> List.fold visit available
-                | MirBinary(left, _, right) -> visit (visit available left) right
-                | MirProduct(_, values) -> values |> List.map snd |> List.fold visit available
-                | MirFixedArrayValue values -> values |> List.fold visit available
-                | MirFixedArrayRepeat(value, _) -> visit available value
-                | _ -> available
+                | _ -> MirValue.children value |> List.fold visit available
 
             visit available value
 
@@ -2015,30 +1942,10 @@ module internal MirTransforms =
 
         let rec containsAwait (value: MirValue) =
             checkWork ()
-            let any values = values |> List.exists containsAwait
 
             match value.Kind with
             | MirAwait _ -> true
-            | MirTransfer(_, _, nested)
-            | MirPass(_, _, _, _, nested)
-            | MirOpaquePack(_, nested)
-            | MirErasedPack(_, _, nested)
-            | MirUnary(_, nested)
-            | MirField(nested, _)
-            | MirCaseTest(nested, _)
-            | MirCasePayload(nested, _, _, _) -> containsAwait nested
-            | MirCall(_, values)
-            | MirInterfaceCall(_, _, _, values, _)
-            | MirAtomicOperation(_, _, values)
-            | MirIntegerNamed(_, values)
-            | MirSumCase(_, _, values)
-            | MirFixedArrayValue values -> any values
-            | MirCallableCall(callable, values) -> containsAwait callable || any values
-            | MirClosedThunk(_, captures, _, _, _) -> captures |> List.exists (snd >> containsAwait)
-            | MirBinary(left, _, right) -> containsAwait left || containsAwait right
-            | MirProduct(_, fields) -> fields |> List.exists (snd >> containsAwait)
-            | MirFixedArrayRepeat(nested, _) -> containsAwait nested
-            | _ -> false
+            | _ -> MirValue.children value |> List.exists containsAwait
 
         let rec transferredPlace (value: MirValue) : MirRollbackPlace option =
             checkWork ()

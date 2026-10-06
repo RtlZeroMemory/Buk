@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM397
+module Main;
+func Rebuild(values: Span[i32]): i32
+{
+    let callback: func(View[i32]): i32 = |value| value;
+    unsafe "the pointer comes from this live initialized aligned span"
+    {
+        return callback(View.FromRaw(values.AsPointer()));
+    }
+}
+export func Main(): i32 { var values = [42, 0]; return Rebuild(values.AsSpan()); }

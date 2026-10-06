@@ -1,9 +1,10 @@
 # BORROW-STRUCTURE-FOLLOWUP-001
 
-Status: bounded follow-up owner, not implemented or executed by
-BORROW-OWNER-INTEGRITY-001. Lane C, within the existing G8 structural backlog;
-the orchestrator decides its execution order. No new public semantics are
-authorized by this registration.
+Status: implemented in this PR; final evidence and independent review are
+recorded in the [reconciliation](../assessments/borrow-structure-followup-001/README.md).
+Lane C, within the existing G8 structural backlog. CS-15/26/28 have bounded
+owner repairs; CS-18/19 retain documented distinct domains. No new public
+semantics or whole-core qualification is claimed.
 
 Read language/ownership.md, language/borrowing.md, compiler/borrow-solver.md,
 the current immutable MIR fact/reuse owners and the

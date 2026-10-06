@@ -1885,6 +1885,13 @@ module internal BorrowAccesses =
                     { Root = place.Root
                       Projections = place.FieldPath |> List.map (snd >> FieldProjection) }
                   Kind = MoveAccess }
+        | Some(MirRetireLocal(local, _)) ->
+            // Complete decomposition removes the remaining shell. Payload transfers
+            // own their moves; this access independently forbids a live shell capture.
+            accesses.Add
+                { Point = pointId
+                  Place = { Root = local; Projections = [] }
+                  Kind = MoveAccess }
         | Some(MirStoreField(local, path, _)) ->
             let typeDefinitions = accessPass.Origins.Boundary.Calls.Definitions
             let localType = Map.tryFind local accessPass.State.LocalTypes
@@ -1946,16 +1953,14 @@ module internal BorrowAccesses =
         // of an earlier value. Declarations, evaluations (their values' accesses come from
         // addValueAccesses), cleanup registration and runs, cancellation snapshots and
         // suspension points (demands come from addSuspensionDemands) access no place
-        // themselves. Retirement of a transferred local records no MoveAccess here: the
-        // binder's and HIR's move checks own it (open question for MIR, S5 backlog). An
-        // argument window's markers access nothing: its loan comes from addArgumentWindows.
+        // themselves. An argument window's markers access nothing: its loan comes from
+        // addArgumentWindows. Retirement above checks loans without moving payloads again.
         | Some(MirSnapshotLocal _)
         | Some(MirStoreLocal _)
         | Some(MirDeclareLocal _)
         | Some(MirEvaluate _)
         | Some(MirRegisterCleanup _)
         | Some(MirRunCleanups _)
-        | Some(MirRetireLocal _)
         | Some(MirReserveArgument _)
         | Some(MirReleaseArgument _)
         | Some(MirCancellationSnapshot _)

@@ -2004,11 +2004,7 @@ module internal BorrowIssue =
         (issues: ResizeArray<LoanIssue * ResizeArray<Place>>)
         value
         =
-        let builtins = recovery.Builtins
         let typeDefinitions = recovery.Boundary.Calls.Definitions
-
-        let canCarryBorrow _ typeId =
-            typeId = builtins.StringView || recovery.BorrowTypes.Contains typeId
 
         let valuePlaces = valuePlaces typeDefinitions
 
@@ -2016,11 +2012,9 @@ module internal BorrowIssue =
             match value.Kind with
             | MirPass(_, _, _, _, nested)
             | MirTransfer(_, _, nested) -> detachedScalar nested
-            | MirUnary(MirViewRead, _) when
-                recovery.Copy.Concrete value.Type && not (canCarryBorrow Set.empty value.Type)
-                ->
+            | MirUnary(MirViewRead, _) when recovery.Copy.Concrete value.Type && not (canCarryView recovery value.Type) ->
                 true
-            | MirBinary _ when not (canCarryBorrow Set.empty value.Type) -> true
+            | MirBinary _ when not (canCarryView recovery value.Type) -> true
             | _ -> false
 
         if detachedScalar value then

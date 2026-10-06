@@ -516,7 +516,9 @@ Sizes: small (under a day of one writer), medium (one to two days), large
   [reconciliation](../assessments/borrow-owner-integrity-001/README.md) records
   exact checks and preserved qualification limits;
   [BORROW-STRUCTURE-FOLLOWUP-001](BORROW-STRUCTURE-FOLLOWUP-001.md) owns the
-  remaining bounded CS-15/18/19/26/28 audits. Other CS rows remain open.
+  bounded CS-15/18/19/26/28 reconciliation, implemented in its PR with
+  [owner dispositions and evidence](../assessments/borrow-structure-followup-001/README.md).
+  Other CS rows remain open.
 - **Docs:** RR-40 (`compiler/borrow-solver.md`), DOC items, a latent-case
   corpus pin for RR-42 after BA15.
 - **Tests:** add every fixed probe of both re-reviews to the S3 sample's fixed

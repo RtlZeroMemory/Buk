@@ -172,16 +172,12 @@ module internal BorrowPlaces =
 
 
     let rec internal storedViewPaths
-        (builtins: BuiltinTypes)
-        (boundaryBorrowTypes: Set<TypeId>)
+        (canCarryView: TypeId -> bool)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         visiting
         typeId
         =
-        let canCarryBorrow _ typeId =
-            typeId = builtins.StringView || boundaryBorrowTypes.Contains typeId
-
-        if not (canCarryBorrow Set.empty typeId) then
+        if not (canCarryView typeId) then
             []
         elif Set.contains typeId visiting then
             [ [] ]
@@ -192,12 +188,7 @@ module internal BorrowPlaces =
                          Fields = fields } ->
                     fields
                     |> List.collect (fun field ->
-                        storedViewPaths
-                            builtins
-                            boundaryBorrowTypes
-                            typeDefinitions
-                            (Set.add typeId visiting)
-                            field.Type
+                        storedViewPaths canCarryView typeDefinitions (Set.add typeId visiting) field.Type
                         |> List.map (fun path -> FieldProjection field.FieldId :: path))
                 | _ -> []
 

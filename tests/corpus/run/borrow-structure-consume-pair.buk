@@ -1,0 +1,11 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+@move_only struct Pair { Value: [i32; 2]; }
+func Consume(take pair: Pair): i32
+{
+    let observer = pair.Value.AsSpan();
+    let count = observer.Count();
+    return match pair { Pair { Value: value } => value[0] + i32.Truncate(count), };
+}
+export func Main(): i32 { return Consume(take Pair { Value: [40, 0] }); }
