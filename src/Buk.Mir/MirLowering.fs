@@ -674,6 +674,65 @@ module internal MirLowering =
                         Kind = MirField(stored, field) })
             | _ -> materializeOwnedTemporary origin block value
 
+        // A fresh product has no held descriptor to reborrow. Decompose it through
+        // the ordinary exact-cover pattern owner: the selected token moves, while
+        // sibling storage locals end in the statement frame and reclaim normally.
+        // Semantic obligations still require the source's explicit disposition.
+        let materializeFreshTokenProjection origin block (value: MirValue) =
+            let semanticObligation =
+                OwnershipObligations.requiresCleanup UnknownRequiresCleanup isCopy (fun typeId ->
+                    Map.tryFind typeId typeDefinitions
+                    |> Option.map HirTypeDefinition.cleanupShape
+                    |> Option.orElseWith (fun () ->
+                        builtinApplication typeId
+                        |> Option.map (OwnershipObligations.cleanupShape false []))
+                    |> Option.orElseWith (fun () ->
+                        Map.tryFind typeId fixedArrays
+                        |> Option.map (fun array ->
+                            OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)))
+
+            let rec rootAndFields (value: MirValue) fields =
+                match value.Kind with
+                | MirField(receiver, field) -> rootAndFields receiver (field :: fields)
+                | _ -> value, fields
+
+            let root, fields = rootAndFields value []
+
+            let rec project (subject: MirValue) fields =
+                match fields with
+                | [] -> subject
+                | selected :: rest ->
+                    let definition = typeDefinitions[subject.Type]
+
+                    let bindings =
+                        definition.Fields |> List.map (fun field -> field.FieldId, allocateLocal ())
+
+                    let pattern =
+                        HirProductPattern(
+                            subject.Type,
+                            bindings |> List.map (fun (field, local) -> field, HirBinding(local, false))
+                        )
+
+                    bindPattern true true block subject pattern
+                    retirePatternOwner block subject pattern
+                    bindings |> List.iter (snd >> declareInScope)
+                    let local = bindings |> List.find (fst >> (=) selected) |> snd
+
+                    project
+                        { Kind = MirLoadLocal local
+                          Type = fieldDefinitions[selected].Type }
+                        rest
+
+            match builtinApplication value.Type with
+            | Some(BuiltinRepresentation(identity, _)) when
+                OwnershipObligations.builtinOwnership identity = BuiltinOwnership.WriteToken
+                && MirValue.isProducedInPlace root
+                && not (semanticObligation root.Type)
+                ->
+                materializeOwnedTemporary origin block root
+                |> Option.map (fun stored -> project stored fields)
+            | _ -> None
+
         // A subject that is not a stable place is stored once. The store is a source
         // point of the subject, so a conflict of a subject that moves (a field taken out
         // of its holder) is reported at the subject.
@@ -3006,9 +3065,13 @@ module internal MirLowering =
                     else
                         receiver
 
+                let projected =
+                    { Kind = MirField(receiver, field)
+                      Type = expression.Type }
+
                 block,
-                { Kind = MirField(receiver, field)
-                  Type = expression.Type }
+                materializeFreshTokenProjection expression.Origin block projected
+                |> Option.defaultValue projected
             | HirSumCase(typeId, caseId, payload) ->
                 let block, payload = lowerExpressions block payload
 
@@ -3585,7 +3648,13 @@ module internal MirLowering =
 
                         if block.Terminator.IsSome then
                             endStatement origin None
-                        else if carriesView value.Type && nextActive.IsEmpty then
+                        // A materialized token must reach the return spill before its
+                        // statement frame ends; a direct view return has no such locals.
+                        else if
+                            carriesView value.Type
+                            && nextActive.IsEmpty
+                            && scopes[scopes.Count - 1].Count = 0
+                        then
                             endStatement origin (Some block)
                             block.Terminator <- Some(MirReturn value)
                             addSourcePoint origin block

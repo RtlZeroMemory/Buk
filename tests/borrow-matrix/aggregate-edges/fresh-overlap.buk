@@ -1,0 +1,13 @@
+// expect-verdict: reject SEM202
+// Seed h1; original hashes and source-only adaptations in slice evidence.
+// deps: Std.Kernel, Std.Memory
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Holder { Span: MutableSpan[u8]; }
+@move_only struct Token { Value: i32; }
+func Peek(t: Token): i32 { return t.Value; }
+func Own(take t: Token): i32 { return t.Value; }
+func Run(f: scoped func(): i32): i32 { return f(); }
+struct Pair { Span: MutableSpan[u8]; L: List[u32]; }
+func KeepP(take p: Pair): Pair { return p; }
+export func Main(in storage: Allocator): i32 { var a: [u8; 4] = [42; 4]; var h = Holder { Span: a.AsMutableSpan() }; let l = List[u32].Create(4) catch { _ => panic, }; var s = KeepP(Pair { Span: h.Span, L: l }).Span; W(h.Span); W(s); return i32.From(a[1]); }

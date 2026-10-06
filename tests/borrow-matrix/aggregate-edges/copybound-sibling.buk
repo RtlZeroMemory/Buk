@@ -1,0 +1,14 @@
+// expect-verdict: accept 42
+// deps: Std.Kernel, Std.Memory
+module Main;
+func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
+struct Pair[T] { Span: MutableSpan[u8]; L: List[u32]; Extra: T; }
+func KeepP[T](take p: Pair[T]): Pair[T] requires T: Copy { return p; }
+func Project[T](take p: Pair[T]): MutableSpan[u8] requires T: Copy { return KeepP(take p).Span; }
+export func Main(in storage: Allocator): i32 {
+    var a: [u8; 4] = [42; 4];
+    let l = List[u32].Create(4) catch { _ => panic, };
+    var s = Project(Pair[u8] { Span: a.AsMutableSpan(), L: l, Extra: 1 });
+    W(s);
+    return i32.From(a[1]);
+}

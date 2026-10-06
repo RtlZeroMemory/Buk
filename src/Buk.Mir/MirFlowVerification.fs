@@ -1011,7 +1011,7 @@ module internal MirFlowVerification =
                     expectedPhase
                     genericParameterTypes
                     typeFacts.Copy.Bound
-                    typeDefinitions
+                    context.Retirement
                     function'
 
             let scratchLocals = structure.ScratchLocals

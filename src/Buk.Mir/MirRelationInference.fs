@@ -802,7 +802,15 @@ module internal MirRelationInference =
             match path, Map.tryFind typeId typeDefinitions with
             | [], _ -> []
             | _ :: _, _ when Map.containsKey typeId fixedArrays -> []
+            | _ :: _, None when BuiltinTypes.tryIdentity builtins typeId |> Option.isSome -> []
             | _, Some { Kind = MirOpaque _ } -> []
+            | _, Some definition when
+                OwnershipObligations.storageOwnerRoot (ownershipRepresentation definition.Kind definition.InlineOpaque)
+                ->
+                // Lowered collection owners keep their representation-hidden boundary.
+                // Initializer payload paths remain precise until they enter this owner;
+                // its public prefix carries every origin, including nested allocation.
+                []
             | name :: rest, Some definition ->
                 match definition.Fields |> List.tryFind (fun field -> field.Name = name) with
                 | Some field -> name :: publicPath field.Type rest
@@ -1026,10 +1034,7 @@ module internal MirRelationInference =
                     originProjectionNames source
                     |> Option.bind (fun path ->
                         originMode value mode
-                        |> Option.map (fun mode ->
-                            { boundary with
-                                Path = boundary.Path @ path },
-                            mode)))
+                        |> Option.map (fun mode -> extendSource boundary path, mode)))
             | None ->
                 match checkedPredecessorValue blocks value with
                 | Some checkedValue -> origin checkedValue
@@ -1257,14 +1262,7 @@ module internal MirRelationInference =
                 |> Option.bind (fun values ->
                     originProjectionNames source
                     |> Option.bind (fun path ->
-                        (values
-                         |> List.map (fun (boundary, mode) ->
-                             (if inPlaceSource boundary then
-                                  boundary
-                              else
-                                  { boundary with
-                                      Path = boundary.Path @ path }),
-                             mode))
+                        (values |> List.map (fun (boundary, mode) -> readSource boundary path, mode))
                         @ retained
                         |> joinedModes))
             | None ->

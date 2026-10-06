@@ -1,0 +1,28 @@
+@link(test) module Main;
+export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap];
+struct Holder { Span: MutableSpan[u8]; }
+struct Pair { Span: MutableSpan[u8]; L: List[u32]; }
+func KeepP(take p: Pair): Pair { return p; }
+func Write(s: MutableSpan[u8]) {
+    unsafe "index zero is within the four-byte backing array" { s.AsPointer().Offset(0).Write(7); }
+}
+func Check(in storage: Allocator): bool {
+    var a: [u8; 4] = [42; 4];
+    var h = Holder { Span: a.AsMutableSpan() };
+    let l = List[u32].Create(4) catch { _ => panic, };
+    let before = unsafe "observe sibling reclaim before projection" { free_count() };
+    var s = KeepP(Pair { Span: h.Span, L: l }).Span;
+    let after = unsafe "observe statement-boundary sibling reclaim" { free_count() };
+    Write(s);
+    return after - before == 1 and a[0] == 7 and a[1] == 42;
+}
+export func Main(in storage: Allocator): i32 {
+    let frees = unsafe "observe initial reclaim count" { free_count() };
+    let allocations = unsafe "observe initial allocation count" { allocation_count() };
+    let valid = Check(in: storage);
+    unsafe "observe exact reclaim and allocation balance after all scopes end" {
+        if valid and free_count() - frees == 1 and allocation_count() - allocations == 1 { return 42; }
+    }
+    return 0;
+}

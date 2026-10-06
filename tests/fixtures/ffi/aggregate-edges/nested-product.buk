@@ -1,0 +1,37 @@
+@link(test) module Main;
+export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap];
+struct Item { Values: List[i32]; }
+union Stop { Done }
+func First(values: List[i32]): i32 { return match values.AsSpan().GetChecked(0) { .Some(value) => value, .None => 0, }; }
+func One(in storage: Allocator): List[i32] {
+    var values = List[i32].Create(1) catch { _ => panic, };
+    values.AddReserved(21);
+    return values;
+}
+func Make(in storage: Allocator): OwnedArray[Item] {
+    return OwnedArray[Item].Create(2, |index| Item { Values: One(in: storage) }) catch { _ => panic, };
+}
+func Drain(take item: Item): i32 { return First(item.Values); }
+func Sum(in storage: Allocator): i32 {
+    var values = Make(in: storage);
+    var total = 0;
+    for item in take values { total += Drain(take item); }
+    return total;
+}
+func Exit(in storage: Allocator): i32 fails Stop {
+    let values = Make(in: storage);
+    if values.Count() == 2 { fail Stop.Done; }
+    return 0;
+}
+export func Main(in storage: Allocator): i32 {
+    let frees = unsafe "observe initial reclaim count" { free_count() };
+    let allocations = unsafe "observe initial allocation count" { allocation_count() };
+    let total = Sum(in: storage);
+    let afterSum = unsafe "observe successful consumption backing balance" { free_count() };
+    let stopped = Exit(in: storage) catch { _ => 42, };
+    unsafe "observe typed-failure backing balance" {
+        if total == 42 and stopped == 42 and afterSum - frees == 3 and free_count() - afterSum == 3 and allocation_count() - allocations == 6 { return 42; }
+    }
+    return 0;
+}

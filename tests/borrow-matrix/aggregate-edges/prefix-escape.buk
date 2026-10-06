@@ -1,0 +1,17 @@
+// expect-verdict: reject SEM351|SEM329|SEM202
+// Same producer with the overlapping view removed.
+// deps: Std.Kernel, Std.Memory
+module Main;
+func First(l: List[i32]): i32 { return match l.AsSpan().GetChecked(0) { .None => 9, .Some(x) => x, }; }
+func Head(sp: Span[List[i32]]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(l) => First(l), }; }
+func Drain(take l: List[i32]): i32 { return First(l); }
+func One(in storage: Allocator): List[i32] { var l = List[i32].Create(1) catch { _ => trap, }; l.AddReserved(21); return l; }
+func Make(in storage: Allocator): OwnedArray[List[i32]] { return OwnedArray[List[i32]].Create(2, |i| One(in: storage)) catch { _ => trap, }; }
+func Eat[T](take t: T) { }
+struct Box1 { l: List[i32]; }
+func HB(sp: Span[Box1]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(b) => First(b.l), }; }
+func DB(take b: Box1): i32 { return First(b.l); }
+func MakeB(in storage: Allocator): OwnedArray[Box1] { return OwnedArray[Box1].Create(2, |i| Box1 { l: One(in: storage) }) catch { _ => trap, }; }
+struct Envelope { Mark: i32; Values: OwnedArray[Box1]; }
+func Wrap(): Envelope { scratch 256 as temp { return Envelope { Mark: 42, Values: MakeB(in: temp) }; } }
+export func Main(): i32 { let envelope = Wrap(); return envelope.Mark; }
