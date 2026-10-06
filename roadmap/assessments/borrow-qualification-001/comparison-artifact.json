@@ -1,0 +1,104 @@
+{
+  "schemaVersion": "buk.borrow-comparison.v1",
+  "complete": true,
+  "qualification": true,
+  "passed": true,
+  "baselineSha256": "0775614e3aa3c4e859e7b79c4ab96fa4c4789db8e8645b15bd13bbcd83d84801",
+  "candidateSha256": "d9cdd180651a0ae589938479275e6f718653281a27b62497215fe731d893b7fa",
+  "scopeSha256": "5ab42950e2fd35aeacb0f41f0b6160d571adff459d5115f61dc4c87544eee378",
+  "dispositionsSha256": "028702944925328d0673f326193037511aa85cb442e8cc438c46481d9825cb21",
+  "cases": 9,
+  "differences": [
+    {
+      "id": "tests/borrow-matrix/qualification/artifact",
+      "before": {
+        "id": "tests/borrow-matrix/qualification/artifact",
+        "inputSha256": "f79c871fb00523e9ef3d1e68b1e20d637338f09b61b42ba59b3933f68a20b3a2",
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "execution": {
+          "mode": "published-artifact",
+          "stage": "consumer",
+          "producerInputSha256": "3869da41edb51d7f9b72fe549a1ea1f691f29a6d34f4aa85cf87eef042ca5248",
+          "consumerInputSha256": "13100c6630a47fb9de1135543771a72c4b1dfc8bd5c273d142d75527f4402ad4",
+          "sourceUnavailable": true,
+          "consumerImportReached": true,
+          "artifacts": [
+            {
+              "package": "Probe.Lib",
+              "sha256": "0489c614ce65a1993365d33dd670634f1b2fcd6a7acb3c6fc5af45b6411eb2f4",
+              "direct": true
+            }
+          ],
+          "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+        },
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 1: System.Collections.Generic.KeyNotFoundException: The given key was not present in the dictionary.\r\n   at Microsoft.FSharp.Collections.MapTreeModule.throwKeyNotFound[a]() in D:\\a\\_work\\1\\s\\src\\fsharp\\src\\FSharp.Core\\map.fs:line 181\r\n   at Microsoft.FSharp.Collections.MapTreeModule.find[TKey,TValue](I...",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/qualification/artifact",
+        "inputSha256": "f79c871fb00523e9ef3d1e68b1e20d637338f09b61b42ba59b3933f68a20b3a2",
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "execution": {
+          "mode": "published-artifact",
+          "stage": "consumer",
+          "producerInputSha256": "3869da41edb51d7f9b72fe549a1ea1f691f29a6d34f4aa85cf87eef042ca5248",
+          "consumerInputSha256": "13100c6630a47fb9de1135543771a72c4b1dfc8bd5c273d142d75527f4402ad4",
+          "sourceUnavailable": true,
+          "consumerImportReached": true,
+          "artifacts": [
+            {
+              "package": "Probe.Lib",
+              "sha256": "283c1fa7ef1f368885cb8745847250109b23be2268ea237580d5f28ef28b7433",
+              "direct": true
+            }
+          ],
+          "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+          "consumerObjectSha256": "4be2a2ea8145daeb2eda8a9fca15074ef30bc46f973ab94ec0dea739cfb5f019"
+        },
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "306a86e1cf7306620825f476cae9c7039d2e11697e5774932bc3c8e356ad9036",
+      "afterSha256": "f8a00ffd109948a8d14889608e9344ce4e627996d8d30d091953d5a0c9ff473d",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/qualification/artifact",
+        "beforeSha256": "306a86e1cf7306620825f476cae9c7039d2e11697e5774932bc3c8e356ad9036",
+        "afterSha256": "f8a00ffd109948a8d14889608e9344ce4e627996d8d30d091953d5a0c9ff473d",
+        "reason": "Published no-Std StringView generic OwnedArray producer/imported consumer now uses the admitted builtin ValueLayout width. Source-unavailable consumer reads actual distinct descriptor bytes42; the original base consumer internal is preserved.",
+        "owner": "LlvmTypes.sizeOf / Codegen.ValueLayout; independent semantic and architecture review"
+      }
+    }
+  ],
+  "problems": []
+}

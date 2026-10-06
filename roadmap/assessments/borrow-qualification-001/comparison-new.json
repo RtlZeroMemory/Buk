@@ -1,0 +1,309 @@
+{
+  "schemaVersion": "buk.borrow-comparison.v1",
+  "complete": true,
+  "qualification": true,
+  "passed": true,
+  "baselineSha256": "e22891bc635f5cc04bba905b0cd44d530529969d20d4a94a4c135521f2b9ba29",
+  "candidateSha256": "2b96bfded91fd9ef372896ced408850d31ddb31350cab66b9b0c18fd523a49f9",
+  "scopeSha256": "79acd8c39b09660f9f0ba45c02a28aa06d54b33f6f4e9c02a55515aa164af0e1",
+  "dispositionsSha256": "7828ed262be68225747bb60cd36c59f38532ab8616b65335b036b85ff4aef524",
+  "cases": 39,
+  "differences": [
+    {
+      "id": "roadmap/assessments/borrow-qualification-001/reconciled/i18-llvm-ownedarray-stringview-nostd.buk",
+      "before": {
+        "id": "roadmap/assessments/borrow-qualification-001/reconciled/i18-llvm-ownedarray-stringview-nostd.buk",
+        "inputSha256": "5e809b1555c45612210da1feaefc5b838c35dbddf38a60a772a87bd910dc3b50",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: CMP001 System.Collections.Generic.KeyNotFoundException: The given key was not present in the dictionary.\r\n   at Microsoft.FSharp.Collections.MapTreeModule.throwKeyNotFound[a]() in D:\\a\\_work\\1\\s\\src\\fsharp\\src\\FSharp.Core\\map.fs:line 181\r\n   at Microsoft.FSharp.Collections.MapTreeMod...",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "roadmap/assessments/borrow-qualification-001/reconciled/i18-llvm-ownedarray-stringview-nostd.buk",
+        "inputSha256": "5e809b1555c45612210da1feaefc5b838c35dbddf38a60a772a87bd910dc3b50",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "37735d6df3785a17d2ebc1bf37679fe3e332d1b9c095ba37f498f77edd69173b",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": "roadmap/assessments/borrow-qualification-001/reconciled/i18-llvm-ownedarray-stringview-nostd.buk",
+        "beforeSha256": "37735d6df3785a17d2ebc1bf37679fe3e332d1b9c095ba37f498f77edd69173b",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Legal authenticated builtin StringView allocation now uses the canonical admitted ValueLayout policy; the original program/oracle is unchanged. Actual descriptor bytes/count and backing negatives are independently reviewed.",
+        "owner": "LlvmTypes.sizeOf / Codegen.ValueLayout; review_semantics and review_architecture"
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/qualification/artifact",
+      "before": {
+        "id": "tests/borrow-matrix/qualification/artifact",
+        "inputSha256": "f79c871fb00523e9ef3d1e68b1e20d637338f09b61b42ba59b3933f68a20b3a2",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: CMP001 System.Collections.Generic.KeyNotFoundException: The given key was not present in the dictionary.\r\n   at Microsoft.FSharp.Collections.MapTreeModule.throwKeyNotFound[a]() in D:\\a\\_work\\1\\s\\src\\fsharp\\src\\FSharp.Core\\map.fs:line 181\r\n   at Microsoft.FSharp.Collections.MapTreeMod...",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/qualification/artifact",
+        "inputSha256": "f79c871fb00523e9ef3d1e68b1e20d637338f09b61b42ba59b3933f68a20b3a2",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "37735d6df3785a17d2ebc1bf37679fe3e332d1b9c095ba37f498f77edd69173b",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/qualification/artifact",
+        "beforeSha256": "37735d6df3785a17d2ebc1bf37679fe3e332d1b9c095ba37f498f77edd69173b",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Legal authenticated builtin StringView allocation now uses the canonical admitted ValueLayout policy; the original program/oracle is unchanged. Actual descriptor bytes/count and backing negatives are independently reviewed.",
+        "owner": "LlvmTypes.sizeOf / Codegen.ValueLayout; review_semantics and review_architecture"
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/qualification/i18-original-nostd.buk",
+      "before": {
+        "id": "tests/borrow-matrix/qualification/i18-original-nostd.buk",
+        "inputSha256": "1ee9d473877b5f807c551ebd050de52854b4ff94771c23da474234451bea36bf",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: CMP001 System.Collections.Generic.KeyNotFoundException: The given key was not present in the dictionary.\r\n   at Microsoft.FSharp.Collections.MapTreeModule.throwKeyNotFound[a]() in D:\\a\\_work\\1\\s\\src\\fsharp\\src\\FSharp.Core\\map.fs:line 181\r\n   at Microsoft.FSharp.Collections.MapTreeMod...",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/qualification/i18-original-nostd.buk",
+        "inputSha256": "1ee9d473877b5f807c551ebd050de52854b4ff94771c23da474234451bea36bf",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "37735d6df3785a17d2ebc1bf37679fe3e332d1b9c095ba37f498f77edd69173b",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/qualification/i18-original-nostd.buk",
+        "beforeSha256": "37735d6df3785a17d2ebc1bf37679fe3e332d1b9c095ba37f498f77edd69173b",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Legal authenticated builtin StringView allocation now uses the canonical admitted ValueLayout policy; the original program/oracle is unchanged. Actual descriptor bytes/count and backing negatives are independently reviewed.",
+        "owner": "LlvmTypes.sizeOf / Codegen.ValueLayout; review_semantics and review_architecture"
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/qualification/stringview-box-last-use.buk",
+      "before": {
+        "id": "tests/borrow-matrix/qualification/stringview-box-last-use.buk",
+        "inputSha256": "24b4dda3ae177018d2c12bbdd803754e08b09913ae41958a0f161c7961a3a635",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: CMP001 System.Collections.Generic.KeyNotFoundException: The given key was not present in the dictionary.\r\n   at Microsoft.FSharp.Collections.MapTreeModule.throwKeyNotFound[a]() in D:\\a\\_work\\1\\s\\src\\fsharp\\src\\FSharp.Core\\map.fs:line 181\r\n   at Microsoft.FSharp.Collections.MapTreeMod...",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/qualification/stringview-box-last-use.buk",
+        "inputSha256": "24b4dda3ae177018d2c12bbdd803754e08b09913ae41958a0f161c7961a3a635",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "37735d6df3785a17d2ebc1bf37679fe3e332d1b9c095ba37f498f77edd69173b",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/qualification/stringview-box-last-use.buk",
+        "beforeSha256": "37735d6df3785a17d2ebc1bf37679fe3e332d1b9c095ba37f498f77edd69173b",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Legal authenticated builtin StringView allocation now uses the canonical admitted ValueLayout policy; the original program/oracle is unchanged. Actual descriptor bytes/count and backing negatives are independently reviewed.",
+        "owner": "LlvmTypes.sizeOf / Codegen.ValueLayout; review_semantics and review_architecture"
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/qualification/stringview-ownedarray-nostd.buk",
+      "before": {
+        "id": "tests/borrow-matrix/qualification/stringview-ownedarray-nostd.buk",
+        "inputSha256": "51e327ba2bdfd8611dd31757c33a61a1fe0bad063ac04417db43cc22fcbf2f7f",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: CMP001 System.Collections.Generic.KeyNotFoundException: The given key was not present in the dictionary.\r\n   at Microsoft.FSharp.Collections.MapTreeModule.throwKeyNotFound[a]() in D:\\a\\_work\\1\\s\\src\\fsharp\\src\\FSharp.Core\\map.fs:line 181\r\n   at Microsoft.FSharp.Collections.MapTreeMod...",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/qualification/stringview-ownedarray-nostd.buk",
+        "inputSha256": "51e327ba2bdfd8611dd31757c33a61a1fe0bad063ac04417db43cc22fcbf2f7f",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "37735d6df3785a17d2ebc1bf37679fe3e332d1b9c095ba37f498f77edd69173b",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/qualification/stringview-ownedarray-nostd.buk",
+        "beforeSha256": "37735d6df3785a17d2ebc1bf37679fe3e332d1b9c095ba37f498f77edd69173b",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Legal authenticated builtin StringView allocation now uses the canonical admitted ValueLayout policy; the original program/oracle is unchanged. Actual descriptor bytes/count and backing negatives are independently reviewed.",
+        "owner": "LlvmTypes.sizeOf / Codegen.ValueLayout; review_semantics and review_architecture"
+      }
+    }
+  ],
+  "problems": []
+}

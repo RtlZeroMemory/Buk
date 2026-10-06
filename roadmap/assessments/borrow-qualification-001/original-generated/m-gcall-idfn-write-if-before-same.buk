@@ -1,0 +1,79 @@
+// deps: Std.Kernel
+// expect-verdict: accept 42
+// matrix: C=gcall K=idfn W=write X=if U=before B=same
+module Main;
+import Std.Kernel.{Option, Range, Rejected};
+struct B
+{
+    Bytes: [u8; 4];
+    Count: u8;
+    func Poke(change self) { self.Bytes[0] = 7; }
+    func Bump(change self) { self.Count = self.Count + 1; }
+    func ViewS(self): Span[u8] { return self.Bytes.AsSpan(); }
+    func ViewX(change self): MutableSpan[u8] { return self.Bytes.AsMutableSpan(); }
+}
+interface HasView { func IView(self): Span[u8]; }
+conform B to HasView { func IView(self): Span[u8] { return self.Bytes.AsSpan(); } }
+interface Pokeable { func IPoke(change self); func IBump(change self); func IPeek(self): u8; }
+conform B to Pokeable
+{
+    func IPoke(change self) { self.Bytes[0] = 7; }
+    func IBump(change self) { self.Count = self.Count + 1; }
+    func IPeek(self): u8 { return self.Bytes[0]; }
+}
+struct HS { S: Span[u8]; }
+struct HX { S: MutableSpan[u8]; }
+@move_only struct OS { S: Span[u8]; }
+@move_only struct OX { S: MutableSpan[u8]; }
+func MoveS(take owner: OS): OS { return owner; }
+func MoveX(take owner: OX): OX { return owner; }
+func FillS(change target: HS, source: Span[u8]) { target.S = source; }
+func FillX(change target: HX, take source: MutableSpan[u8]) { target.S = source; }
+func FillSlot(change target: [Span[u8]; 1], source: Span[u8]) { target[0] = source; }
+func Poke(change x: B) { x.Bytes[0] = 7; }
+func PokeR(change x: B): i32 { x.Bytes[0] = 7; return 0; }
+func Consume(take x: B): i32 { return i32.From(x.Bytes[0]) - 42; }
+func Fallible(): i32 fails i32 { fail 3; }
+func IdS(s: Span[u8]): Span[u8] { return s; }
+func IdX(take s: MutableSpan[u8]): MutableSpan[u8] { return s; }
+func IdG[T](take x: T): T { return x; }
+func Call[T](f: scoped func(): T): T { return f(); }
+func HeadS(s: Span[u8]): Span[u8] { return s[0..2]; }
+func ExclOf(change x: B): MutableSpan[u8] { return x.Bytes.AsMutableSpan(); }
+func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
+func ReadB(x: B): u8 { return x.Bytes[0]; }
+func Inner(change x: B): i32 { x.Bytes[0] = 7; return 0; }
+func Outer(n: i32): i32 { return n; }
+func Ordered(change x: B, n: i32): i32 { x.Bytes[0] = 7; return n; }
+func NestedRead(change x: B): i32 { let k = x.Bytes[1]; return Outer(Inner(change x)) + i32.From(k) - 42; }
+func RunC(change x: B, f: scoped func(): u8): i32 { x.Bytes[0] = 7; return i32.From(f()) - 7; }
+func RunCSwapped(f: scoped func(): u8, change x: B): i32 { x.Bytes[0] = 7; return i32.From(f()) - 7; }
+func ActWrite(change x: B): i32 { x.Bytes[0] = 7; return 0; }
+func ActRead(x: B): i32 { return i32.From(x.Bytes[0]) - 42; }
+func ActChange(change x: B): i32 { Poke(change x); return 0; }
+func ActMethod(change x: B): i32 { x.Poke(); return 0; }
+func ActBump(change x: B): i32 { x.Bump(); return 0; }
+func ActAssign(change x: B): i32 { x = B { Bytes: [7; 4], Count: 0 }; return 0; }
+func ActTake(take x: B): i32 { return Consume(take x); }
+func ActNested(change x: B): i32 { return Outer(Inner(change x)); }
+func ActNestedRead(change x: B): i32 { let k = x.Bytes[1]; return Outer(Inner(change x)) + i32.From(k) - 42; }
+func ActCallable(change x: B): i32 { let g: func(change y: B) = Poke; g(change x); return 0; }
+func GPoke[T](change x: T): i32 requires T: Pokeable { x.IPoke(); return 0; }
+func GPeek[T](x: T): i32 requires T: Pokeable { return i32.From(x.IPeek()) - 42; }
+func GBump[T](change x: T): i32 requires T: Pokeable { x.IBump(); return 0; }
+func GSet[T](change x: T, take v: T): i32 requires T: Copy { x = v; return 0; }
+func GTake[T](take x: T): i32 { return 0; }
+export func Main(): i32
+{
+    var b = B { Bytes: [42; 4], Count: 0 };
+    var c = B { Bytes: [5; 4], Count: 0 };
+    var other: [u8; 4] = [9; 4];
+    let flag = true;
+    var extra: i32 = 0;
+    let v = IdS(Call(|| b.Bytes.AsSpan()));
+    let item: u8 = ReadS(v);
+    if flag { b.Bytes[0] = 7; }
+    if b.Bytes[0] != 7 { return 3; }
+    return i32.From(item) + extra;
+}

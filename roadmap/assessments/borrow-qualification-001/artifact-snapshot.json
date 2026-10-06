@@ -1,0 +1,537 @@
+{
+  "schemaVersion": "buk.borrow-verdict-snapshot.v2",
+  "sources": [
+    "tests/borrow-matrix/evidence/artifacts",
+    "tests/borrow-matrix/t1/closure-in-both-packages",
+    "tests/borrow-matrix/qualification/artifact"
+  ],
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/evidence/artifacts/callable",
+      "inputSha256": "e70539ae0ca2597405ef56ff067cb4127a32122018b8b45ce86ccde247e27c58",
+      "mode": "published-artifact",
+      "stage": "consumer",
+      "execution": {
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "producerInputSha256": "5dd25845151921f25b762d67ad59ca6a5d766f943ac3bb53e7952fd0d0b4a29d",
+        "consumerInputSha256": "a9c6f21885b9a21aa97868a83238508eaca096fb4260d0aadeff3638e74d32a0",
+        "sourceUnavailable": true,
+        "consumerImportReached": true,
+        "artifacts": [
+          {
+            "package": "Buk.Std.Kernel",
+            "sha256": "8187fffe28b840ecd3c9412197c4921daeaf2d039cfb5fc586e1e6a184fa69e8",
+            "direct": true
+          },
+          {
+            "package": "Probe.Lib",
+            "sha256": "267d9d59d9304ecc99be0bff3a7db8e127d24351381ae5fa45ce82f09a045675",
+            "direct": true
+          }
+        ],
+        "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+        "consumerObjectSha256": "bf9362c840650db52a4710d4de7e0b8cc6ae6bcdcc7cf7e8f41849403d56f2e9"
+      },
+      "outcome": "accepted",
+      "runExit": 43,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 43,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/evidence/artifacts/escape",
+      "inputSha256": "6480051b1920eead12f90676047eadf7c848943cd2c7bc22375a87f020cd241c",
+      "mode": "published-artifact",
+      "stage": "consumer",
+      "execution": {
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "producerInputSha256": "31a559a66d61d3c400767f13f15132a72150b0400c3c4f0df2b8a8532597554e",
+        "consumerInputSha256": "3cb95a27ca868e78d306414b1ce39a9de1aca89c4e5aae804641cc5502f3aef6",
+        "sourceUnavailable": true,
+        "consumerImportReached": true,
+        "artifacts": [
+          {
+            "package": "Buk.Std.Kernel",
+            "sha256": "8187fffe28b840ecd3c9412197c4921daeaf2d039cfb5fc586e1e6a184fa69e8",
+            "direct": true
+          },
+          {
+            "package": "Probe.Lib",
+            "sha256": "34bdf8c1ae4c65fd2082628eb5c3f4f8d32db42efc088e302c2a25a17a56d975",
+            "direct": true
+          }
+        ],
+        "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "consumer/main.buk",
+            "line": 5,
+            "column": 59
+          },
+          "message": "a borrowed value in 'Escape' escapes into storage, a result or a failure that outlives 'values'",
+          "related": [
+            {
+              "position": {
+                "path": "consumer/main.buk",
+                "line": 5,
+                "column": 27
+              },
+              "label": "'values' is declared here"
+            },
+            {
+              "position": {
+                "path": "consumer/main.buk",
+                "line": 5,
+                "column": 1
+              },
+              "label": "'Escape' is declared here"
+            }
+          ],
+          "notes": [
+            "return or store an owned value instead of the borrowed one"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM351"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/evidence/artifacts/generic-carried",
+      "inputSha256": "d2962f3a8d0bbd9b5c6cebdf2930e13494f80cf8d59a20b28f8a8e685bc7e7d3",
+      "mode": "published-artifact",
+      "stage": "consumer",
+      "execution": {
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "producerInputSha256": "0e62565415f73161eae3f3291af3550f3b018766b74d2652efb8c1bf3f6a94e9",
+        "consumerInputSha256": "f441e3ac12a0b276e3fa01731dc722bac4075e9d816e6f52ad0589d1c827f341",
+        "sourceUnavailable": true,
+        "consumerImportReached": true,
+        "artifacts": [
+          {
+            "package": "Buk.Std.Kernel",
+            "sha256": "8187fffe28b840ecd3c9412197c4921daeaf2d039cfb5fc586e1e6a184fa69e8",
+            "direct": true
+          },
+          {
+            "package": "Probe.Lib",
+            "sha256": "18b82e603d3b14d884d4292b025775839ac176c623a7ed4f8a65685ef3c0a8a7",
+            "direct": true
+          }
+        ],
+        "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+        "consumerObjectSha256": "f1e408f0dabf9ac236eb0432b0268dd1846d723d0ca900f8ea852b3f66fce945"
+      },
+      "outcome": "accepted",
+      "runExit": 43,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 43,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/evidence/artifacts/missing-bound",
+      "inputSha256": "584e4e9f695b121423a08e224ad71743357bd196a4e9b51b0210577b497d9b51",
+      "mode": "published-artifact",
+      "stage": "consumer",
+      "execution": {
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "producerInputSha256": "7f1f4b773378036a9c67083a1b7d6406dd266c9c5a52f766886220a464c35414",
+        "consumerInputSha256": "190bc3277159ae220b9c992db91689262acdfbdaf5d8d4d2086ced2b9f71fc1b",
+        "sourceUnavailable": true,
+        "consumerImportReached": true,
+        "artifacts": [
+          {
+            "package": "Buk.Std.Kernel",
+            "sha256": "8187fffe28b840ecd3c9412197c4921daeaf2d039cfb5fc586e1e6a184fa69e8",
+            "direct": true
+          },
+          {
+            "package": "Probe.Lib",
+            "sha256": "b2e9da5ff6e1de1fb0707fa1fa790e82b34c8ce944c772d3d51b7017109531f5",
+            "direct": true
+          }
+        ],
+        "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM095",
+          "position": {
+            "path": "consumer/main.buk",
+            "line": 6,
+            "column": 69
+          },
+          "message": "type argument does not satisfy the structural bound 'Copy' of 'Echo'",
+          "related": [],
+          "notes": []
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM095"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/evidence/artifacts/overlap",
+      "inputSha256": "962987df89840c098d026373f87a217270baa08a863375fbed9d56e3471e90f9",
+      "mode": "published-artifact",
+      "stage": "consumer",
+      "execution": {
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "producerInputSha256": "31a559a66d61d3c400767f13f15132a72150b0400c3c4f0df2b8a8532597554e",
+        "consumerInputSha256": "a48ba63327e35cab776bbe2f59034eb25392576e19489e00e53aaff6d6f05f56",
+        "sourceUnavailable": true,
+        "consumerImportReached": true,
+        "artifacts": [
+          {
+            "package": "Buk.Std.Kernel",
+            "sha256": "8187fffe28b840ecd3c9412197c4921daeaf2d039cfb5fc586e1e6a184fa69e8",
+            "direct": true
+          },
+          {
+            "package": "Probe.Lib",
+            "sha256": "34bdf8c1ae4c65fd2082628eb5c3f4f8d32db42efc088e302c2a25a17a56d975",
+            "direct": true
+          }
+        ],
+        "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795"
+      },
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM202",
+          "position": {
+            "path": "consumer/main.buk",
+            "line": 6,
+            "column": 96
+          },
+          "message": "'values' is changed here while 'carried', which borrows from it, is still live",
+          "related": [
+            {
+              "position": {
+                "path": "consumer/main.buk",
+                "line": 6,
+                "column": 59
+              },
+              "label": "'values' is borrowed here"
+            },
+            {
+              "position": {
+                "path": "consumer/main.buk",
+                "line": 6,
+                "column": 111
+              },
+              "label": "'carried' is used later here"
+            },
+            {
+              "position": {
+                "path": "consumer/main.buk",
+                "line": 6,
+                "column": 27
+              },
+              "label": "'values' is declared here"
+            }
+          ],
+          "notes": [
+            "'carried' holds a shared borrow of 'values'; end that use of 'carried' before 'values' is changed"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/evidence/artifacts/producer-rejection",
+      "inputSha256": "8fc33a404f609d6914baf2808bf0949acdd6f31921a7668658f16d6d97f37981",
+      "mode": "published-artifact",
+      "stage": "producer",
+      "execution": {
+        "mode": "published-artifact",
+        "stage": "producer",
+        "producerInputSha256": "56934ba8d094a48f3a755941cc8a8da6def5f1821a41c111cedc30b6e4f66c0e",
+        "consumerInputSha256": "d1fe4d8ad7063bc193777b18d1429cc02921de4076ac04a8e7cd7c53f3bf61f3",
+        "sourceUnavailable": false,
+        "consumerImportReached": false
+      },
+      "outcome": "rejected",
+      "runExit": null,
+      "failure": null,
+      "diagnostics": [
+        {
+          "id": "SEM351",
+          "position": {
+            "path": "lib/src/lib.buk",
+            "line": 1,
+            "column": 78
+          },
+          "message": "a borrowed value in 'Escape' escapes into storage, a result or a failure that outlives 'values'",
+          "related": [
+            {
+              "position": {
+                "path": "lib/src/lib.buk",
+                "line": 1,
+                "column": 46
+              },
+              "label": "'values' is declared here"
+            },
+            {
+              "position": {
+                "path": "lib/src/lib.buk",
+                "line": 1,
+                "column": 13
+              },
+              "label": "'Escape' is declared here"
+            }
+          ],
+          "notes": [
+            "return or store an owned value instead of the borrowed one"
+          ]
+        }
+      ],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM351"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "expectedStage": "producer",
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/evidence/artifacts/view",
+      "inputSha256": "10c6734a91955dcc751c44485a61716619bc319233a0e9eb7df80086babcc9b7",
+      "mode": "published-artifact",
+      "stage": "consumer",
+      "execution": {
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "producerInputSha256": "31a559a66d61d3c400767f13f15132a72150b0400c3c4f0df2b8a8532597554e",
+        "consumerInputSha256": "e58f31d0caca94509c430a0456e413245f29ab6efdd96b44ff26e96931daacc3",
+        "sourceUnavailable": true,
+        "consumerImportReached": true,
+        "artifacts": [
+          {
+            "package": "Buk.Std.Kernel",
+            "sha256": "8187fffe28b840ecd3c9412197c4921daeaf2d039cfb5fc586e1e6a184fa69e8",
+            "direct": true
+          },
+          {
+            "package": "Probe.Lib",
+            "sha256": "34bdf8c1ae4c65fd2082628eb5c3f4f8d32db42efc088e302c2a25a17a56d975",
+            "direct": true
+          }
+        ],
+        "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+        "consumerObjectSha256": "5d959fa6c3bed5cc2c883c32203002ff813f854ba1b65b6e72b713e5e699d739"
+      },
+      "outcome": "accepted",
+      "runExit": 43,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 43,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/qualification/artifact",
+      "inputSha256": "f79c871fb00523e9ef3d1e68b1e20d637338f09b61b42ba59b3933f68a20b3a2",
+      "mode": "published-artifact",
+      "stage": "consumer",
+      "execution": {
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "producerInputSha256": "3869da41edb51d7f9b72fe549a1ea1f691f29a6d34f4aa85cf87eef042ca5248",
+        "consumerInputSha256": "13100c6630a47fb9de1135543771a72c4b1dfc8bd5c273d142d75527f4402ad4",
+        "sourceUnavailable": true,
+        "consumerImportReached": true,
+        "artifacts": [
+          {
+            "package": "Probe.Lib",
+            "sha256": "283c1fa7ef1f368885cb8745847250109b23be2268ea237580d5f28ef28b7433",
+            "direct": true
+          }
+        ],
+        "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+        "consumerObjectSha256": "4be2a2ea8145daeb2eda8a9fca15074ef30bc46f973ab94ec0dea739cfb5f019"
+      },
+      "outcome": "accepted",
+      "runExit": 42,
+      "failure": null,
+      "diagnostics": [],
+      "explain": null,
+      "class": "ok",
+      "knownFailure": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    },
+    {
+      "id": "tests/borrow-matrix/t1/closure-in-both-packages",
+      "inputSha256": "1e0c2ddd3308e6fd21cbb1f5fe65ed37d00d488404936c1de072c124c0f363c3",
+      "mode": "published-artifact",
+      "stage": "consumer",
+      "execution": {
+        "mode": "published-artifact",
+        "stage": "consumer",
+        "producerInputSha256": "4a0f1e8d33b012d4f4af20c3d85a6bc398bb6590209027ba365b198fa9bc92fb",
+        "consumerInputSha256": "27421d84dc98b701e97e8e7eb5fd25ad27536cfa39ecf5c7bcf8e9d1b6a8400f",
+        "sourceUnavailable": true,
+        "consumerImportReached": true,
+        "artifacts": [
+          {
+            "package": "Buk.Std.Kernel",
+            "sha256": "8187fffe28b840ecd3c9412197c4921daeaf2d039cfb5fc586e1e6a184fa69e8",
+            "direct": true
+          },
+          {
+            "package": "Probe.Lib",
+            "sha256": "769e8d11c73005ec5135623edfc95d1e5306cf735b9fe2bb2de47f405ab1e3df",
+            "direct": true
+          }
+        ],
+        "producerCodegenIdentity": "baseline|x86_64-pc-windows-msvc|e-m:w-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128|lld-link|none|generic||default|default|default|default|none|none|dotnet-10.0.303|llvm-20.1.2|linker:89c1209acd8d69b83d7c1a95173c59f036890de4cce713b508270ec4ac71c795",
+        "consumerObjectSha256": "3d8835ed9b965edd532b9a6ad4fbdc30067d86acce831544e74a9fa02cf9e12b"
+      },
+      "outcome": "internal",
+      "runExit": null,
+      "failure": "bukc exit 2: infrastructure: LNK006 linker failed (1): lld-link: error: duplicate symbol: buk_callable_1\r\n>>> defined at <case>\\out\\consumer.obj\r\n>>> defined at <case>\\consumer\\published\\Probe.Lib.obj\r\n",
+      "diagnostics": [],
+      "explain": null,
+      "class": "known-failure",
+      "knownFailure": {
+        "class": "internal-error",
+        "id": "LNK006",
+        "reason": "each package numbers its callable thunks from 1, so the link sees buk_callable_1 twice (a codegen bug outside the borrow sprint)"
+      },
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null
+    }
+  ],
+  "compiler": {
+    "engine": "in-process",
+    "compiler": "F:\\Buk-worktrees\\borrow-qualification-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "319927f86a726c33defe4ffa6aec8d097c457792bef3691b3278871f57676934",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll 9ce651f482c01126aef31ae7d208cca800f66560e6b2be4497c31575f1fdddc1",
+      "Buk.Base.dll 2a9c8919c2089fb626d98293de607356264cef91b8c7603fdf369e2e7370d3e0",
+      "Buk.Codegen.dll 94434f2e4b60342051dd1f60661bc267fec0d537994a693c9870c9c76ddecad9",
+      "bukc.dll b71e9f3d952fbc503411bb1da73550a7c166ac110e863057fc6f869bde480a89",
+      "Buk.Mir.dll 71c99a81e773ee2d8c5efc0c9f931a60dbe1e96022b53b6866ec9a8039940e49",
+      "Buk.Project.dll 5229bfb0d053c05ed5ace03e6474fc3a8f2cf10661ba282815ddb6360c68b070",
+      "Buk.Semantics.dll 3272a3b2818b62677f879ecfde489fb8f3709e5a64c119c9e6b4bc24c1354012",
+      "Buk.SourceSyntax.dll 82be00e6b3bd3dae8df39cc51fa27b0dffa71ec285a206d19becca26e50dba33"
+    ],
+    "commit": "8de1eca44b57a8c1639d0dafa12d9cbf186f5f6d",
+    "sourceChanges": false
+  },
+  "engineBinary": {
+    "path": "F:\\Buk-worktrees\\borrow-qualification-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+    "sha256": "43b2b7a5498517e95dbeb41dabe67ca8d2ef75fb997e32fc6e7a936744848ecf"
+  },
+  "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+  "driverSources": {
+    "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+    "tests/Buk.Tests/BorrowMatrixToolTests.fs": "09d4eab0bb922d9d9c97ced3a58f74d6e847bcf123f349a24ab4488c31932a39"
+  },
+  "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+  "generatorRevision": "bcdaf46239f22ddde76e27431c50c19b450e9f48a65f780de4192cbd6a7dcb1b"
+}
