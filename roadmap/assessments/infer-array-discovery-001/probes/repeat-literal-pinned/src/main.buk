@@ -1,0 +1,1 @@
+module Main; func Pick[T](values: [T; 3], seed: T): T requires T: Copy { return seed; } export func Main(): i32 { let big: i64 = 1; let selected = Pick[i64]([big; 3], 40); if selected == 40 { return 42; } return 1; }

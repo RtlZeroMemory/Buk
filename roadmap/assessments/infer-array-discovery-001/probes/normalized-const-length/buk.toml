@@ -1,0 +1,5 @@
+[package]
+name = "infer-normalized-const-length"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"

@@ -1,0 +1,5 @@
+[package]
+name = "infer-nested-list-depth20"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"

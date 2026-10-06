@@ -8,7 +8,7 @@
 | Unblocks | generic span and array algorithms called with a literal seed, floor or default (`Largest(values.AsSpan(), 0)` over `List[i64]`) without a typed `let` |
 | Decisions | LA1 (owner ruling, 2026-09-26), CORE-INFERENCE-001 with the delayed integer defaulting amendment ([local inference](../../language/inference.md)), P2, OG1 |
 | Profile | stdlib-core |
-| Status | implementation candidate; current delivery slice; blocked at the two-round review cap; publication pending |
+| Status | partial W4 split: retained call-anchor part implemented; partition confirmation and strict publication pending; inline arrays required next |
 
 ## Goal
 
@@ -95,108 +95,100 @@ the new corpus cases.
 `dogfood/bsum` may drop typed `let` bindings that exist only to anchor a
 literal seed, if it has any.
 
-## Implementation and executed scope (6 October 2026)
+## W4 partition and implemented scope (6 October 2026)
 
-The retained dispatch-base compiler confirms exactly the three reproduction
-failures above; the named span local and bare-T controls already worked.
-ExpressionInference now matches fixed arrays with the same normalized extent
-and descends their element type, including arrays inside nominal applications.
-BodyBinding's declaration-only discovery reads existing StorageBinding and
-PlaceBinding unary-result contracts and the existing fixed-array index shape.
-Array literals propagate independently typed element evidence before defaults.
-Selected member calls share receiver evidence with contract selection and the
-call's receiver slot, so a receiver chain does not repeatedly expand its tree.
-Declared function/member results and
-nominal applications continue through the same structural equation owner.
-No AsSpan spelling branch, new primitive, default retry or alternate binder
-was added. The canonical interner and ordinary source-order argument binder
-retain semantic identity, authority, cleanup and evaluation ownership.
+The whole LA1 goal above remains the intended contract. The two completed review
+rounds left inline-array discovery unfinished. The orchestrator applied W4:
+this first PR publishes the clear call-anchor part, and
+[INFER-ARRAY-DISCOVERY-001](INFER-ARRAY-DISCOVERY-001.md) is the required immediate
+remainder before closure linking. This is partial delivery, not completion of
+all independently typed expression forms. The remaining-default diagnostic row
+is owned by the follow-up for inline list/repeat literals.
 
-The equation result retains a conflicting candidate for fixed-value argument
-context. Ordinary binding reports SEM019 with the exact expected/found types;
-discovery records no successful inference fact for that candidate. Literal,
-callback, explicit-application and expected-result conflicts retain their
-existing inference rejection. Unknown callback cycles remain unsupported.
+The retained production mechanism is the existing ExpressionInference equation
+owner, now matching fixed arrays with equal normalized extents and descending
+their element types, including nested nominal arguments. BodyBinding reads
+existing StorageBinding/PlaceBinding unary contracts and the declared fixed-array
+index result shape. Member calls share receiver type evidence with contract
+selection and slot zero, avoiding the original A1 repeated-receiver expansion.
+The canonical interner, monotone worklist, simultaneous integer default batch,
+callback readiness and ordinary source-order value/ownership binder remain.
+No new primitive, default retry, raised limit, shim or alternate binder exists.
 
-Permanent native/diagnostic cases live under `tests/corpus/`:
+The newly added FixedArrayExpression discovery branch and its solely dependent
+FixedArrayShape/FixedArray hooks were removed as a whole. A2/OBS-04 therefore
+cannot remain in production behind a narrower scope label. Structural matching
+and inference-variable traversal of already typed arrays remain implemented.
+Repeat-array discovery was not added, and neither residual array repair is
+implemented in this extraction.
 
-| Case | Executed outcome |
+A conflicting candidate still supplies fixed-value argument context only.
+Ordinary binding reports exact SEM019 and no successful inference fact is
+recorded for that candidate. Literal, callback, explicit-application and expected
+result conflicts keep the existing inference rejection.
+
+## Retained acceptance and evidence
+
+| Permanent case | Retained outcome |
 | --- | --- |
-| `run/inference/call-anchor-reproduction.buk` | exact five-call reproduction exits 42 |
-| `run/inference/call-anchor-structural-results.buk` | literal-first Span/array signatures, Option[u64] selected results in both orders, nested nominal/array boundary, u8 255 boundary and unanchored i32 default exit 42 |
-| `run/inference/call-anchor-discovery-neighbors.buk` | indexed and inline-array anchors in both orders, twelve-step declared member chains with/without ordinary arguments, and index/element effects executing once exit 42 |
-| `run/inference/call-anchor-fold.buk` | forward and named callback-before-anchor folds both compute i64 sum 42; uses authenticated Std.Kernel Option for Span iteration |
-| `run/inference/call-anchor-evaluation-order.buk` | four argument effects run once in source order, producing 1234, and exits 42 |
-| `fail/inference/call-anchor-range.buk` | SEM006 at literal 300, line 9 column 41 |
-| `fail/inference/call-anchor-fixed-conflict.buk` | typed i32 seed remains SEM019, at the existing call diagnostic range |
-| `fail/inference/call-anchor-two-fixed-conflicts.buk` | conflicting typed values remain an exact SEM019 rejection |
+| `run/inference/call-anchor-reproduction.buk` | exact five-call i64 reproduction exits42; selected Span result, reversed named order, typed fixed array, existing local/bare-T controls |
+| `run/inference/call-anchor-structural-results.buk` | literal-first typed Span/array, declared Option[u64], genuine Boxed[Option[T]]/Boxed[[T;3]] equations, u8 255 and unanchored i32 default exit42 |
+| `run/inference/call-anchor-discovery-neighbors.buk` | indexed anchors in both orders, twelve-step declared member chains with/without arguments and index effect once exit42 |
+| `run/inference/call-anchor-fold.buk` | forward and named callback-before-anchor folds compute i64 sum42; authenticated Std.Kernel Option |
+| `run/inference/call-anchor-evaluation-order.buk` | four ordinary argument effects run once in source order, producing1234; exits42 |
+| `fail/inference/call-anchor-range.buk` | SEM006 at300,9:41 |
+| `fail/inference/call-anchor-indexed-range.buk` | SEM006 at300,10:29 |
+| `fail/inference/call-anchor-nested-range.buk` | nested typed-array u8 result gives SEM006 at300,11:30 |
+| fixed, two-fixed and indexed conflict cases | typed values remain exact SEM019 conflicts |
 | `fail/inference/call-anchor-fixed-array-length.buk` | different fixed extents remain SEM019 |
-| `fail/inference/call-anchor-indexed-range.buk` | indexed u8 anchor reports SEM006 at 300, line 10 column 29 |
-| `fail/inference/call-anchor-literal-range.buk` | typed u8 array element reports SEM006 at sibling 300, line 10 column 28 |
-| `fail/inference/call-anchor-indexed-conflict.buk` and `call-anchor-literal-conflict.buk` | typed i32 seeds remain exact SEM019 conflicts, line 11 column 17 |
-| `fail/inference/call-anchor-nested-range.buk` | nested nominal/fixed-array u8 result reports SEM006 at 300, line 11 column 30 |
 
-`NativeGenericTests.call anchors execute with producer sources unavailable`
-executes 42 with sources present and after both packages' sources are deleted,
-with a fresh u8 array application through imported generic headers.
-`CompilerCliTests.edited structural call anchors agree in fresh and retained sessions`
-checks successful i64 typing/codegen and identical located SEM006 after the u8
-anchor edit. Existing ExpressionInference and numeric-inference tests cover
-Take-before-borrow rejection, cancellation/work bounds, missing callback inputs,
-canonical equality classes and the simultaneous independent default conflict.
+The source-unavailable test executes42 before and after both packages' sources
+are deleted, including a fresh u8 generic fixed-array application through imported
+headers. The edited-anchor test proves successful i64 typing and fresh/retained
+agreement on located SEM006 after changing the anchor to u8. Existing numeric,
+callback, ownership and cumulative work/cancellation controls remain.
 
-Focused evidence: `focused-r3.log` has 126 passing tests and one Fold fixture
-setup failure (missing authenticated Option); `fold-check.log` passes the
-corrected native Fold case. Both are retained in ignored
-`.buk/reviews/infer-call-anchor-001/`, with the earlier failed probes preserved.
-These are focused Windows results with DOTNET_PROCESSOR_COUNT=1, not a full
-suite or new cleanup/platform qualification.
+The retained base compiler confirms exactly the reproduction's three historical
+failures. The original reports, executions, fixture setup failures and all
+checkpoint identities remain in ignored `.buk/reviews/infer-call-anchor-001/`.
+The original mixed native fixture and literal-specific range/conflict bodies,
+reviewer list/repeat/pinned inputs and nested depth20/hoisted/typed controls are
+preserved with exact identities and intended oracles in the
+[array-discovery assessment](../assessments/infer-array-discovery-001/README.md).
+Historical fourteen-case composite results bind to d17b5aa7 and do not establish
+the extracted twelve-case corpus or final S3 clearance.
 
-The initial three independent reviews found two missing discovery forms, repeated
-receiver discovery, two masked test conditions and a stale delivery number.
-Their original reports and the writer's independent confirmations are preserved.
-The correction stays at the discovery/shape owners. The nested tests now match
-`Boxed[Option[T]]` and `Boxed[[T; 3]]` against selected typed results; the i32
-default control completes an unannotated `Same(1, 2)` initializer before a
-separate i32 consumer. The permanent receiver-chain case fails with the original
-candidate's unchanged 1,000,000-work capacity limit and executes 42 after repair.
+After the extraction, the focused retained-scope run passed131/131 tests,
+including all twelve permanent call-anchor corpus cases, with no skipped tests.
+The identical A2 depth20 input passes semantic admission at the unchanged work
+limit (session measurement exit0); this is not a native execution claim. The
+preserved explicitly typed depth20 control executes natively with exit42.
+The original inferred list and repeat inputs both still reject SEM019 at1:154,
+expected i32/found i64, without defaulted-literal provenance. These are failed
+source-acceptance outcomes owned by the remainder. Logs and compiler samples
+are retained as `w4-focused`, `w4-depth20`, `w4-typed-depth20`, `w4-list` and
+`w4-repeat` under the ignored review evidence directory. No new performance
+campaign or third broad review round was run.
 
-`review-focused.log` records 210 passes out of 215, with five new negative-fixture
-header setup failures. After header correction, `review-corpus-corrected.log`
-records 13 passes out of 14 and one expected-position header mismatch;
-`review-indexed-range-corrected.log` passes the corrected last case. Together
-the settled focused matrix has 201 non-corpus tests and all 14 corpus scenarios
-passing, zero skipped. Earlier failed/setup logs remain evidence, not clearance.
-The final three independent reports
-and authentic stdlib-core receipt govern publication; this slice is not landed.
+## Remaining boundary and findings ownership
 
-The final scoped reviews of candidate `d17b5aa7` (tree
-`bb6c62320cee8477d005c57112fb4d51c3e207fa`) close the original indexed/list-array,
-member-chain, nested/default-test and queue findings, but leave two exact blockers:
+Inline list/repeat literal anchors are still required by LA1. For example,
+`Pick([big,2,3],40)` and `Pick([big;3],40)` with big:i64 may default the sibling
+first and reject SEM019 at big (expected i32/found i64). That is a false rejection,
+not the intended rule; the missing defaulted-literal provenance also transfers
+to INFER-ARRAY-DISCOVERY-001. This first part does not claim those forms accepted.
 
-- `Pick([big; 3], 40)` with `big: i64` still rejects SEM019 at `big`, expected
-  i32/found i64, while `Pick[i64]([big; 3], 40)` executes 42. Repeat-array syntax
-  is a remaining unsupported discovery boundary. LA1 still requires the i64
-  solution; the current diagnostic also lacks the required defaulted-literal
-  provenance. ExpressionInference and DeclarationCompletion's existing normalized
-  extent query own the repair.
-- Twenty nested singleton array literals around a typed i64 leaf, passed to
-  `Use[T](value: T): i32`, exhaust the unchanged 1,000,000 inference-work limit.
-  The equivalent value through typed locals is accepted. The new array-literal
-  discovery join repeats already-known children after its initial pass;
-  ExpressionInference owns reuse of their immutable evidence.
+The original S1 index examples and A1 member repetition are repaired and retained.
+S1's list/repeat discovery, and A2/OBS-04's one repeated-child root cause, map to
+the follow-up. OBS-01/02/03's real nested equations, separate i32 consumer and
+queue correction stay in the first part. The same three reviewers confirm only
+the exact W4 partition and surviving analysis, on the split tree with current
+standards; no third broad repair/review loop is authorized. A genuinely clear
+partition report and authentic stdlib-core receipt are still needed to publish.
 
-The writer independently reproduced both final blockers through the harness.
-`semantics-r2.md`, `architecture-r2.md` and `observables-r2.md` preserve the final
-reports and exact controls; architecture A2 and observables OBS-04 are the same
-root cause. Their independent focused runs pass 102, 97 and 29 tests respectively,
-including all 14 corpus cases. Passing the enumerated matrix does not clear these
-counterexamples. The assignment and W4 two-round cap require a bounded follow-up
-or split before further review; no final S3, clear attestation or PR publication
-was attempted. The blocked handoff and all raw evidence remain in ignored storage.
-
-No bsum seed binding exists solely for this defect, so no flagship edit was
-needed. Linkage/LNK006 remains CALLABLE-THUNK-LINK-001, followed by
-REVIEW-TIERS-001 and the reconciled MEMORY-SAFETY-003 remainder. Mutable-view
-writes, associated-family inversion, callback-cycle solving, literal widening,
-new failure/execution inference and later borrow precision are excluded.
+No bsum seed binding exists solely for this defect. Delivery is this partial
+call-anchor part -> INFER-ARRAY-DISCOVERY-001 -> CALLABLE-THUNK-LINK-001 ->
+REVIEW-TIERS-001 -> reconciled MEMORY-SAFETY-003 and the existing precision queue.
+Linkage, mutable-view writes, associated-family inversion, callback-cycle solving,
+literal widening and new failure/execution inference remain outside both the
+retained part and the bounded array repair.

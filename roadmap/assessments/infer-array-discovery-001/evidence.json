@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "disposition": "W4 extraction; no array discovery repair in first PR",
+  "checkpoint": "92cc556c46c616a78e816488cb1c004a28177e1c",
+  "reviewedHead": "d17b5aa777a1cf7ba150a78336ebee438be4017e",
+  "reviewedTree": "bb6c62320cee8477d005c57112fb4d51c3e207fa",
+  "reports": {
+    "directory": "F:/Buk-worktrees/infer-call-anchor-001/.buk/reviews/infer-call-anchor-001",
+    "sha256": [
+      {
+        "sha256": "40dfd1c79b3bef71eedc7df5d9d71a808e40b721c92caf1a34d897d5f289da0f",
+        "report": "semantics-r1.md"
+      },
+      {
+        "sha256": "7634f68273db182e5b03dbd16158c363d3162849a6d50f9b9a50c2953126b263",
+        "report": "architecture-r1.md"
+      },
+      {
+        "sha256": "8d4b4db6fa66dbdf2c125fe4611a46001bd05ab9942ac3f39372055022eb9362",
+        "report": "observables-r1.md"
+      },
+      {
+        "sha256": "e66953c9c4b63ad9a17d9e134f6d647759af08e210962c005edbb5d7ad1904d2",
+        "report": "semantics-r2.md"
+      },
+      {
+        "sha256": "05f979b8d32dc9b2e03677e60dde6ff67654baa821a604c9d73a7d6dbfedcc1a",
+        "report": "architecture-r2.md"
+      },
+      {
+        "sha256": "97660b6d11a91651bfba1aeffd587f99b018d30dbafa4a5e5fd555309a6ad262",
+        "report": "observables-r2.md"
+      }
+    ]
+  },
+  "probes": [
+    {
+      "id": "original-mixed-discovery",
+      "source": "probes/original-mixed-discovery/src/main.buk",
+      "sha256": "06c908e29330bf119c2907cdd8f8b7c79920a705b89b38e193897f683cba7c0d",
+      "originalPath": "tests/corpus/run/inference/call-anchor-discovery-neighbors.buk",
+      "originalIdentity": "checkpoint 92cc556c46c616a78e816488cb1c004a28177e1c",
+      "intendedOracle": "native exit 42"
+    },
+    {
+      "id": "list-literal-range",
+      "source": "probes/list-literal-range/src/main.buk",
+      "sha256": "87c9b91b7446d0ed96d86f8c52c1402fb2f413156cd142a7d91ab79db3106020",
+      "originalPath": "tests/corpus/fail/inference/call-anchor-literal-range.buk",
+      "originalIdentity": "checkpoint 92cc556c46c616a78e816488cb1c004a28177e1c",
+      "intendedOracle": "SEM006 at 300, 10:28"
+    },
+    {
+      "id": "list-literal-conflict",
+      "source": "probes/list-literal-conflict/src/main.buk",
+      "sha256": "f10071111794268b8ecef0af887633dabaa8fd89673e0f653c355bce577f65f3",
+      "originalPath": "tests/corpus/fail/inference/call-anchor-literal-conflict.buk",
+      "originalIdentity": "checkpoint 92cc556c46c616a78e816488cb1c004a28177e1c",
+      "intendedOracle": "SEM019 exact typed seed conflict, 11:17"
+    },
+    {
+      "id": "list-literal",
+      "source": "probes/list-literal/src/main.buk",
+      "sha256": "a8decc54f69d22005eda986510a18f2d1e1bdc585461cd45b7c69f9a3a22012a",
+      "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_semantics/array-literal/src/main.buk",
+      "originalIdentity": "semantics S1 original probe",
+      "intendedOracle": "native exit 42"
+    },
+    {
+      "id": "list-literal-pinned",
+      "source": "probes/list-literal-pinned/src/main.buk",
+      "sha256": "98962d338a965b0f439048536a528c7e5db1e4c7fa073bbd4643a0cb52a34482",
+      "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_semantics/array-literal-pinned/src/main.buk",
+      "originalIdentity": "semantics S1 pinned control",
+      "intendedOracle": "native exit 42"
+    },
+    {
+      "id": "repeat-literal",
+      "source": "probes/repeat-literal/src/main.buk",
+      "sha256": "7be6bb405f1462a04a396873657bc5345b882c739f13c86e815033ba29d2826a",
+      "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_semantics/array-repeat/src/main.buk",
+      "originalIdentity": "semantics S1 residual probe",
+      "intendedOracle": "native exit 42"
+    },
+    {
+      "id": "repeat-literal-pinned",
+      "source": "probes/repeat-literal-pinned/src/main.buk",
+      "sha256": "d49099fbe17faf042fdcbbe3dfecb3d4162473f90c12937efff8bf044aa81965",
+      "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_semantics/array-repeat-pinned/src/main.buk",
+      "originalIdentity": "semantics S1 repeat pinned control",
+      "intendedOracle": "native exit 42"
+    },
+    {
+      "id": "nested-list-depth20",
+      "source": "probes/nested-list-depth20/src/main.buk",
+      "sha256": "7adf961480ec2289304d7ef61784c0ac8530c2ee25f34c0c79ca572f12165c84",
+      "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_architecture/nested-singleton-array-20/src/main.buk",
+      "originalIdentity": "architecture A2 probe; reviewed tree bb6c62320cee8477d005c57112fb4d51c3e207fa",
+      "intendedOracle": "admitted under default cumulative work limit, native exit 42"
+    },
+    {
+      "id": "nested-list-hoisted20",
+      "source": "probes/nested-list-hoisted20/src/main.buk",
+      "sha256": "ac98ee8f87b7c9f8b320e5e6165d819665b919270a9ef6821f2a2e14cb936a20",
+      "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_architecture/nested-singleton-array-20-hoisted/src/main.buk",
+      "originalIdentity": "architecture A2 hoisted control",
+      "intendedOracle": "native exit 42"
+    },
+    {
+      "id": "nested-list-typed20",
+      "source": "probes/nested-list-typed20/src/main.buk",
+      "sha256": "c4daa23824a074208c669560cf410a862ba0c37ec30285abd6698d05ea4775a8",
+      "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_observables/r2-array-control/src/main.buk",
+      "originalIdentity": "observables OBS-04 typed control",
+      "intendedOracle": "native exit 42"
+    },
+    {
+      "id": "normalized-const-length",
+      "source": "probes/normalized-const-length/src/main.buk",
+      "sha256": "bdf647cc9e572072b0cc79c27fab56cacb802c9c5a0160054216c8537e0bc99f",
+      "originalPath": ".buk/product-workers/infer-call-anchor-001/reviewers/review_semantics/fixed-const-length/src/main.buk",
+      "originalIdentity": "semantics normalized extent control",
+      "intendedOracle": "native exit 42"
+    }
+  ]
+}

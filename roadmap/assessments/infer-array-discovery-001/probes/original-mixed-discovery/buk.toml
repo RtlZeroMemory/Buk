@@ -1,0 +1,5 @@
+[package]
+name = "infer-original-mixed-discovery"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"

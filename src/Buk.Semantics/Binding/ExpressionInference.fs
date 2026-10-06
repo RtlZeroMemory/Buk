@@ -372,7 +372,6 @@ module internal ExpressionInference =
           SelectMember: TypeId -> Token -> FunctionHeader option
           UnaryResult: ExpressionSyntax -> TypeId -> Token -> TypeId option
           IndexResult: TypeId -> BracketItemSyntax -> TypeId option
-          FixedArrayShape: TypeId -> SemanticFixedArray option
           Substitute: (TypeId * TypeId) list -> TypeId -> TypeId
           Infer:
               FunctionHeader
@@ -383,7 +382,6 @@ module internal ExpressionInference =
                   -> Result<TypeId option list, Diagnostic * TypeId option list>
           Contains: Set<TypeId> -> TypeId -> bool
           Tuple: TypeId list -> TypeId
-          FixedArray: TypeId -> ConstantExtent -> TypeId
           Callable: CallableContract -> TypeId
           Record: ExpressionInferenceFact -> unit
           Nominal: ExpressionSyntax -> (TypeHeader * SemanticTypeDefinition * TypeId option list) option
@@ -632,27 +630,6 @@ module internal ExpressionInference =
                     nominal allowIntegerDefault locals header explicit expected fields range
                 | None -> queries.ResolveType owner
             | WithUpdateExpression(_, owner, _, _) -> expression allowIntegerDefault locals expected owner
-            | FixedArrayExpression(values, _) ->
-                // Elements form one join: use fixed evidence before the same
-                // default batch, then intern only the common admitted shape.
-                let elementContext =
-                    expected |> Option.bind queries.FixedArrayShape |> Option.map _.ElementTypeId
-
-                let discover allow context =
-                    values |> List.map (expression allow locals context)
-
-                let initial = discover false elementContext
-
-                let completed =
-                    match initial |> List.choose id |> List.distinct with
-                    | [ anchor ] -> discover false (Some anchor)
-                    | [] when allowIntegerDefault -> discover true elementContext
-                    | _ -> initial
-
-                match completed |> List.choose id |> List.distinct with
-                | [ element ] when completed |> List.forall Option.isSome ->
-                    Some(queries.FixedArray element (KnownExtent(uint64 values.Length)))
-                | _ -> None
             | BracketExpression(owner, [ item ], _) ->
                 expression allowIntegerDefault locals None owner
                 |> Option.bind (fun ownerType -> queries.IndexResult ownerType item)

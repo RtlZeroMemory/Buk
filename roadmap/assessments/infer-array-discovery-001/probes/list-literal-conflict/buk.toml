@@ -1,0 +1,5 @@
+[package]
+name = "infer-list-literal-conflict"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"

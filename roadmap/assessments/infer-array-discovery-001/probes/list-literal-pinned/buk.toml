@@ -1,0 +1,5 @@
+[package]
+name = "infer-list-literal-pinned"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"

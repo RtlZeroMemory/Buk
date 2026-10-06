@@ -1145,7 +1145,6 @@ module internal BodyBinding =
                                     else
                                         bodyRequestBuiltinApplication BuiltinView array.ElementTypeId)
                             | Choice2Of2 _ -> None)
-                  FixedArrayShape = bodyTryFixedArray
                   SelectCall =
                     fun locals syntax ->
                         match syntax with
@@ -1210,7 +1209,6 @@ module internal BodyBinding =
                                 expected)
                   Contains = bodyContainsInferenceType
                   Tuple = bodyRequestTupleType
-                  FixedArray = bodyRequestFixedArray
                   Callable = bodyRequestCallableType
                   Record = moduleState.ExpressionInferenceFacts.Add
                   Nominal =

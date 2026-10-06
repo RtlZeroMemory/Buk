@@ -4,16 +4,11 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (LLVM callable lowering and package linkage) |
-| Depends on | INFER-MATCH-TUPLE-JOIN-001, INFER-CALL-ANCHOR-001 and its required array-discovery remainder (pending owner below); CALLABLE-RESULT-BACKING-001, BORROW-FIX-ROUND-001 and BOX-TAKE-PAYLOAD-001 landed; strict harness restored |
+| Depends on | CALLABLE-RESULT-BACKING-001, INFER-CALL-ANCHOR-001, INFER-ARRAY-DISCOVERY-001; BORROW-FIX-ROUND-001 and BOX-TAKE-PAYLOAD-001 landed; strict harness restored |
 | Unblocks | closure literals in a library and its consumer |
 | Decisions | BA18 requires the existing OOS-01 exception to be explicitly scheduled before closeout |
 | Profile | stdlib-core |
-| Status | queued after tuple-join, call-anchor and array discovery, before REVIEW-TIERS-001 |
-
-INFER-ARRAY-DISCOVERY-001 is the required remainder whose unchanged specification
-is preserved in the held INFER-CALL-ANCHOR-001 branch at
-`399688f2796e1f042dbbf43400b5e213800a162f`. This is a pending specification
-reference, not a claim that the remainder has landed.
+| Status | queued after both W4 inference parts (INFER-CALL-ANCHOR-001 then INFER-ARRAY-DISCOVERY-001), before REVIEW-TIERS-001 |
 
 ## Problem and owner
 

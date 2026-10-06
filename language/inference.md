@@ -92,23 +92,35 @@ let reversed = Pick(seed: 40, values: data.AsSpan()); // i64
 let fixed = PickFixed(data, 40);                    // i64
 let nominal = Wrap(fallback: 0, value: Find());      // u64
 let indexed = Same(data[0], 40);                    // i64
-let big: i64 = 1;
-let literal = PickFixed([2, big, 3], 40);            // i64
 ```
 
 The same structural matcher descends nested nominal applications: matching
 `Boxed[Option[T]]` with `Boxed[Option[u64]]`, or `Boxed[[T; 3]]` with
 `Boxed[[i64; 3]]`, fixes T before a sibling literal defaults. Known fixed-array
-element reads and a typed element inside an array literal supply the same
-independent evidence. Reading these shapes does not evaluate indexes or elements.
+element reads supply the same independent evidence. Reading these shapes does
+not evaluate indexes.
 Selected member chains share their receiver evidence within discovery.
-The anchor
-also makes `Fold(data.AsSpan(), 0, |acc, item| acc + item)` ready with i64
+The anchor also makes `Fold(data.AsSpan(), 0, |acc, item| acc + item)` ready with i64
 callback inputs, including when the named callback precedes the span argument.
 With `bytes: [u8; 4]`, `Pick(bytes.AsSpan(), 300)` reports SEM006 at `300`.
 A separately typed `seed: i32` remains an exact SEM019 argument conflict beside
 an i64 span; its value is never retyped. Two independently typed incompatible
 arguments remain conflicts. Only `Same(1, 2)` without an anchor defaults to i32.
+
+LA1 also requires independently typed elements inside inline list/repeat arrays
+to anchor siblings. The current W4 first part implements the selected/typed-shape
+and indexed examples above; inline discovery is the required
+[INFER-ARRAY-DISCOVERY-001 remainder](../roadmap/slices/INFER-ARRAY-DISCOVERY-001.md):
+
+```buk
+let big: i64 = 1;
+let list = PickFixed([2, big, 3], 40); // LA1 requires i64
+let repeat = PickFixed([big; 3], 40); // LA1 requires i64
+```
+
+These inline forms may currently reject SEM019 at the typed element after the
+sibling defaults to i32. That implementation gap and missing defaulted-literal
+provenance remain with the immediate remainder; the inference rule is unchanged.
 
 ## Ready callbacks and output evidence
 
