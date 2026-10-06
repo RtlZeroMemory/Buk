@@ -340,3 +340,12 @@ precision decides. The eight metamorphic rewrites (let-bind, reorder, block,
 closure, generic, helper, library, parenthesize) each state the precondition
 that keeps them an equivalence; the `library` twin of every helper case is the
 source-free comparison.
+
+RR45's `C=gcall,K=idfn` construction `IdS(Call(lambda))`, including its twins,
+is excluded by canonical generator admission until
+[CALLABLE-RESULT-BACKING-001](../../roadmap/slices/CALLABLE-RESULT-BACKING-001.md).
+Current SEM354 is conservative computed-result precision, not a replacement
+for the intended read-before-write42 or live-overlapSEM202 outcomes. Direct
+Call and generic Take-identity neighbors stay admitted. Qualification preserves
+its original3,000-case S3 result and the two raw model disagreements separately
+from the narrowed supported domain; exclusions do not count as implementation.

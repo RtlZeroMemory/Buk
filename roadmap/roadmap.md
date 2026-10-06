@@ -727,6 +727,12 @@ waiting for every precision feature. Its later precision closure is the
 Phase-8 `BORROW-FINISH-001` gate described below; that gate extends the same
 solver and does not invalidate Phase-3 evidence.
 
+Queued precision follow-up: [CALLABLE-RESULT-BACKING-001](slices/CALLABLE-RESULT-BACKING-001.md)
+owns RR45 and both generated `C=gcall,K=idfn` disagreements. Their current
+SEM354 refusal remains unsupported precision; generator exclusion is not
+implementation. The immediate delivery order and parked/frozen gates above
+are unchanged; the subsequent roadmap reconciliation sets its placement.
+
 ## Phase 4 — projection core
 
 Deliver stable cache-boundary keys, declaration index, relation chunks,

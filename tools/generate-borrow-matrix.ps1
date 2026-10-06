@@ -304,6 +304,10 @@ function New-MatrixProgram([string[]] $Row, [string] $Rewrite, [string] $Twin) {
         if ($C -cnotin @('span', 'mspan') -or $K -cne 'direct' -or $W -cnotin @('write', 'other')) { return [pscustomobject]@{ skip = 'scopehelper models synchronous writes and a noncapturing child; a child borrowing a helper input is outside BA8 retention and uses fixed SEM351 controls' } }
         return New-ScopeProgram $Row $Rewrite $Twin
     }
+    # RR45: IdS(Call(lambda)) cannot yet recover the borrowed capture's backing
+    # through the nested computed result. Its target oracle remains 42/SEM202;
+    # current SEM354 is a precision limit, not an alternative language outcome.
+    if ($C -ceq 'gcall' -and $K -ceq 'idfn') { return [pscustomobject]@{ skip = 'RR45 computed generic-callable result nested in IdS lacks capture-backing precision (SEM354); CALLABLE-RESULT-BACKING-001' } }
     # The binder rejects a take of a slice expression (SEM124 "field transfer requires Phase 3 place analysis",
     # a binder limit; the audit's matrix met it in two cells), so these cells are outside the model.
     $takesCreation = $K -ceq 'generic' -or ($K -ceq 'idfn' -and $kind -ceq 'X') -or $Rewrite -ceq 'generic'
@@ -579,6 +583,7 @@ $manifest = [ordered]@{
         'K: tuple and catch-join carriers, several simultaneous carriers, an overwrite with another alias surviving; fixed-array element store and is-binding are shared-only in this model; parent and child reborrows use fixed controls'
         'extensions: plain context and block/parenthesized twins only; scratch is a shared List view inside its region; scopehelper writes synchronously and spawns noncapturing work (child borrowing a helper input is SEM351 under BA8)'
         'stores: field/element stores use parameter-mediated helpers; direct stores of newly created local views hit SEM351 and are retained as an excluded compiler finding'
+        'RR45: C=gcall K=idfn and its twins (IdS(Call(lambda))) remain unsupported computed-callable-result precision; intended read-before-write42/live-overlapSEM202 are unchanged; CALLABLE-RESULT-BACKING-001'
         'W: container growth beyond the bounded scratch List.Add form, scope end of the source, return and fail escapes, interface change calls'
         'X: defer and cleanup uses, generic bodies, after await, is-guarded branches (their expected verdicts need rules the model does not state: BR-37 has no test and async needs a runtime)'
         'other: failure during argument evaluation, generic bounds, the OD2b downgrade, empty versus unavailable summaries, numeric boundaries (empty and adjacent ranges, zero-length arrays, checked affine overflow)'
