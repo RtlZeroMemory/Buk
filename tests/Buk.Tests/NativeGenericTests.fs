@@ -22,6 +22,73 @@ open Xunit
 [<Trait("Slice", "native")>]
 type NativeGenericTests() =
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Inference")>]
+    member _.``call anchors execute with producer sources unavailable``() =
+        let root =
+            Path.Combine(Path.GetTempPath(), "buk-call-anchors-" + Guid.NewGuid().ToString("N"))
+
+        let library = Path.Combine(root, "library")
+        let app = Path.Combine(root, "app")
+
+        for directory in [ library; app ] do
+            Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+        let producer = Path.Combine(library, "src", "model.buk")
+
+        File.WriteAllText(
+            producer,
+            "module Anchors; export union Option[T] { None, Some(T) } export func Find(): Option[u64] { return .Some(42); } export func Wrap[T](value: Option[T], fallback: T): T requires T: Copy { return match value { .Some(item) => item, .None => fallback, }; } export func Fixed[T](values: [T; 3], seed: T): T requires T: Copy { return seed; }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"anchors\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let source =
+            "module Main; import Anchors.{Find,Wrap,Fixed}; export func Main(): i32 { let data: [i64; 3] = [1,2,3]; let value = Wrap(fallback: 0, value: Find()); let fixed = Fixed(data, 40); if value == 42 and fixed == 40 { return 42; } return 1; }"
+
+        let appSource = Path.Combine(app, "src", "main.buk")
+        File.WriteAllText(appSource, source)
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            manifest,
+            "[package]\nname = \"anchor-consumer\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\nmodel = { path = \"../library\" }\n"
+        )
+
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        for path in [ producer; appSource ] do
+            Assert.StartsWith(Path.GetFullPath root + string Path.DirectorySeparatorChar, Path.GetFullPath path)
+            File.Delete path
+            Assert.False(File.Exists path)
+
+        // Select a fresh array application after deleting both packages' source.
+        let consumer = source.Replace("[i64; 3]", "[u8; 3]")
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                (Target.admittedHost () |> Helpers.get)
+                (SourceFileId.create 910)
+                (Encoding.UTF8.GetBytes consumer)
+                [ StableKey.create "anchors" |> Helpers.get, Path.Combine(output, "anchors.bki"), true ]
+            |> Helpers.get
+
+        Assert.Equal(
+            42,
+            Helpers.run (
+                NativeSupport.linkPublishedConsumer
+                    artifact
+                    compiled.Artifact.ObjectBytes
+                    []
+                    (Path.Combine(root, "source-free"))
+            )
+        )
+
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection"); Trait("Category", "Callable")>]
     member _.``associated scalar expressions preserve source deleted metadata and dispatch``() =
         let source =

@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C |
-| Status | implemented in this PR; independent review and strict S3 publication evidence required; not yet landed |
+| Status | landed as PR61 at `3ea58608fae54343eb41f259939e59c63df6aa82` through the strict harness |
 | Depends on | BORROW-QUALIFICATION-001 (landed PR60 at `6ba26cab`); strict harness active |
 | Canonical owners | BA2, `language/callables.md`, `language/borrowing.md`, `compiler/borrow-solver.md`; `BorrowCalls.boundaryPlaces`/call-result origin recovery, `BorrowExports`, `BorrowIssue` and statement temporary recovery |
 

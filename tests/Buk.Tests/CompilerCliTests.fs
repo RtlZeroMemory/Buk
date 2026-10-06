@@ -159,6 +159,59 @@ type CompilerCliTests() =
     member _.``every accepted command form parses independent of flag order``(arguments: string, expected: string) =
         Assert.Equal(expected, describe (arguments.Split '|'))
 
+    [<Fact; Trait("Category", "Query"); Trait("Category", "Inference")>]
+    member _.``edited structural call anchors agree in fresh and retained sessions``() =
+        let source =
+            "module Main; func Pick[T](values: Span[T], seed: T): T requires T: Copy { return seed; } export func Main(): i32 { let data: [i64; 3] = [1,2,3]; let value = Pick(seed: 300, values: data.AsSpan()); let expected: i64 = value; if expected > 0 { return 42; } return 1; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        let session, _ =
+            PackageCompilation.createSession (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+        session.CodegenUnit() |> Helpers.get |> ignore
+
+        let check text expected =
+            let admitted =
+                Text.admit
+                    (Text.fileId (PackageSources.text session.Snapshot.Sources))
+                    (Encoding.UTF8.GetBytes(text: string))
+                |> Helpers.get
+
+            let sources =
+                PackageSources.replace
+                    (PackageSources.primary session.Snapshot.Sources).RelativePath
+                    admitted
+                    session.Snapshot.Sources
+                |> Helpers.get
+
+            let snapshot =
+                { session.Snapshot with
+                    Sources = sources
+                    Identity = Text.hash admitted }
+
+            let fresh =
+                PackageCompilation.sessionFromSnapshot
+                    LibraryCompilationMemo.shared
+                    System.Threading.CancellationToken.None
+                    (QueryExecutor())
+                    snapshot
+
+            let retained = session.Candidate(snapshot, QueryExecutor())
+            let diagnostics = fresh.Diagnostics() |> Helpers.get
+            Assert.Equal<Diagnostic list>(diagnostics, retained.Diagnostics() |> Helpers.get)
+            Assert.Equal<string list>(expected, diagnostics |> List.map _.Id)
+
+            for diagnostic in diagnostics do
+                Assert.Equal("300", text.Substring(diagnostic.Range.Value.Start, diagnostic.Range.Value.Length))
+
+            if expected.IsEmpty then
+                fresh.CodegenUnit() |> Helpers.get |> ignore
+                retained.CodegenUnit() |> Helpers.get |> ignore
+
+        check source []
+        check (source.Replace("i64", "u8")) [ "SEM006" ]
+
     // A reaped Linux child has no readable processor time: ChildProcess reports None there
     // instead of throwing (every `bukc authority grant` in the Linux lane crashed with exit
     // 139 before), and Windows still observes it through the open handle.

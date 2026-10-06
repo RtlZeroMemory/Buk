@@ -1,7 +1,7 @@
 // What this file is:
 // ExpressionInference owns structural equations for selected local type inference.
 // What it does:
-// Matches actual and expected callable, tuple and application shapes, combines
+// Matches actual and expected callable, tuple, fixed-array and application shapes, combines
 // explicit/argument/result evidence, stages type-only syntax summaries, and
 // activates fresh callbacks only after their input contracts become known.
 // Why and how:
@@ -61,12 +61,23 @@ module internal ExpressionInference =
             elif Set.contains expected visiting then
                 []
             else
-                match tryCallable expected, tryCallable actual, tryTuple expected, tryTuple actual with
-                | _, _, Some expectedElements, Some actualElements when expectedElements.Length = actualElements.Length ->
+                match
+                    tryCallable expected,
+                    tryCallable actual,
+                    tryTuple expected,
+                    tryTuple actual,
+                    SemanticTypeCatalog.tryFixedArray catalog expected,
+                    SemanticTypeCatalog.tryFixedArray catalog actual
+                with
+                | _, _, _, _, Some expectedArray, Some actualArray when expectedArray.Length = actualArray.Length ->
+                    infer (Set.add expected visiting) expectedArray.ElementTypeId actualArray.ElementTypeId
+                | _, _, Some expectedElements, Some actualElements, _, _ when
+                    expectedElements.Length = actualElements.Length
+                    ->
                     List.zip expectedElements actualElements
                     |> List.collect (fun (nestedExpected, nestedActual) ->
                         infer (Set.add expected visiting) nestedExpected nestedActual)
-                | Some expectedCallable, Some actualCallable, _, _ when
+                | Some expectedCallable, Some actualCallable, _, _, _, _ when
                     (match expectedCallable.Invocation, actualCallable.Invocation with
                      | Look, Look
                      | Change, (Look | Change)
@@ -238,7 +249,9 @@ module internal ExpressionInference =
                 |> Option.map snd)
 
         if conflict then
-            Error(diagnostic "SEM083" tree diagnosticRange $"{diagnosticName} has conflicting type evidence")
+            // Keep the first exact candidate with the conflict. Discovery may use it
+            // as value-binding context for fixed arguments, never as an admitted call.
+            Error(diagnostic "SEM083" tree diagnosticRange $"{diagnosticName} has conflicting type evidence", arguments)
         else
             Ok arguments
 
@@ -310,11 +323,14 @@ module internal ExpressionInference =
                        match tryTuple current with
                        | Some elements -> elements |> List.exists (contains (Set.add current visiting))
                        | None ->
-                           match applications.TryGetValue current with
-                           | true, application ->
-                               genericIds.Contains((SemanticTypeCatalog.templateId builtins) application.Template)
-                               || (application.Arguments |> List.exists (contains (Set.add current visiting)))
-                           | _ -> false)
+                           match SemanticTypeCatalog.tryFixedArray catalog current with
+                           | Some array -> contains (Set.add current visiting) array.ElementTypeId
+                           | None ->
+                               match applications.TryGetValue current with
+                               | true, application ->
+                                   genericIds.Contains((SemanticTypeCatalog.templateId builtins) application.Template)
+                                   || (application.Arguments |> List.exists (contains (Set.add current visiting)))
+                               | _ -> false)
 
         contains Set.empty typeId
 
@@ -354,6 +370,7 @@ module internal ExpressionInference =
           ResolveAnnotation: TypeSyntax -> TypeId option
           SelectCall: Map<string, TypeId> -> ExpressionSyntax -> (FunctionHeader * TypeId option list) option
           SelectMember: TypeId -> Token -> FunctionHeader option
+          UnaryResult: ExpressionSyntax -> TypeId -> Token -> TypeId option
           Substitute: (TypeId * TypeId) list -> TypeId -> TypeId
           Infer:
               FunctionHeader
@@ -361,7 +378,7 @@ module internal ExpressionInference =
                   -> TypeId option list
                   -> (int * TypeId) list
                   -> TypeId option
-                  -> Result<TypeId option list, Diagnostic>
+                  -> Result<TypeId option list, Diagnostic * TypeId option list>
           Contains: Set<TypeId> -> TypeId -> bool
           Tuple: TypeId list -> TypeId
           Callable: CallableContract -> TypeId
@@ -643,6 +660,13 @@ module internal ExpressionInference =
             | CaseExpression _ -> expected
             | CallExpression(CaseExpression _, _, _) -> expected
             | CallExpression(callee, values, range) ->
+                let unaryResult =
+                    match callee, values with
+                    | MemberExpression(owner, Some name, _), [] ->
+                        expression allowIntegerDefault locals None owner
+                        |> Option.bind (fun ownerType -> queries.UnaryResult owner ownerType name)
+                    | _ -> None
+
                 let selected =
                     match callee with
                     | MemberExpression(owner, Some name, _) ->
@@ -653,18 +677,20 @@ module internal ExpressionInference =
                     | _ -> None
 
                 match
+                    unaryResult,
                     selected
                     |> Option.orElseWith (fun () ->
                         queries.SelectCall locals callee
                         |> Option.map (fun (target, explicit) -> target, explicit, values))
                 with
-                | Some(selected, explicit, values) ->
+                | Some result, _ -> Some result
+                | None, Some(selected, explicit, values) ->
                     call allowIntegerDefault locals None selected explicit expected values range
                     |> Option.bind (fun (_, result) ->
                         let genericIds = selected.GenericParameters |> List.map _.TypeId |> Set.ofList
 
                         if concrete genericIds result then Some result else None)
-                | None ->
+                | None, None ->
                     match callee with
                     | MemberExpression(owner, Some name, _) ->
                         match queries.Nominal owner with
@@ -985,6 +1011,7 @@ module internal ExpressionInference =
                 receiver |> Option.iter (fun typeId -> evidence[0] <- typeId)
                 let mutable inferred = List.replicate target.GenericParameters.Length None
                 let mutable progress = true
+                let mutable fixedConflict = false
 
                 while progress && problem.IsNone do
                     queries.CheckWork()
@@ -1002,7 +1029,27 @@ module internal ExpressionInference =
                              |> Seq.toList)
                             expected
                     with
-                    | Error error -> problem <- Some { error with Range = Some range }
+                    | Error(_, fixedArguments) when
+                        expected.IsNone
+                        && explicit |> List.forall Option.isNone
+                        && layout.Ordered.Length > 1
+                        && layout.Ordered
+                           |> List.forall (fun (index, syntax) ->
+                               let _, operand = ArgumentBinding.passing syntax
+
+                               evidence.ContainsKey index
+                               && not (NumericBinding.isIntegerSyntax operand)
+                               && match operand with
+                                  | ClosureExpression _ -> false
+                                  | _ -> true)
+                        ->
+                        // Fixed values cannot be retyped. Preserve their first exact
+                        // solution solely as argument context: ordinary source-order
+                        // binding reports SEM019 at the contradictory value. Literal,
+                        // callback, explicit and result conflicts retain SEM083 here.
+                        fixedConflict <- true
+                        inferred <- fixedArguments
+                    | Error(error, _) -> problem <- Some { error with Range = Some range }
                     | Ok result -> inferred <- result
 
                     let supplied =
@@ -1061,6 +1108,7 @@ module internal ExpressionInference =
 
                 if
                     problem.IsNone
+                    && not fixedConflict
                     && not target.GenericParameters.IsEmpty
                     && List.forall Option.isSome inferred
                 then

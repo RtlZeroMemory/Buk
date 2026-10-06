@@ -13,7 +13,7 @@
   "currentLane": "era1-lanes",
   "activeGoal": "ERA1-LANES",
   "rootProfile": "stdlib-core",
-  "nextGoal": "L1 TEXT-CONST-001; L2 PATTERN-ALTERNATIVE-001; S TEXT-DEBUG-001; M FILE-ERROR-KIND-001; C CALLABLE-THUNK-LINK-001; G INFER-MATCH-TUPLE-JOIN-001; H REVIEW-TIERS-001; F FLAGSHIP-001",
+  "nextGoal": "L1 TEXT-CONST-001; L2 PATTERN-ALTERNATIVE-001; S TEXT-DEBUG-001; M FILE-ERROR-KIND-001; C CALLABLE-THUNK-LINK-001; G INFER-CALL-ANCHOR-001; H REVIEW-TIERS-001; F FLAGSHIP-001",
   "blockers": [
     "Ordinary-program gaps (Era 1): no f32/f64 (FLOAT-001); no pattern alternatives (PATTERN-ALTERNATIVE-001); no number parsing or float formatting (PARSE-001); no HashMap/Arena (RAWSTORAGE-001, HASHMAP-001, ARENA-001); no Buk test framework (TEST-001). See roadmap/roadmap.md.",
     "Runtime (Era 3): RuntimeHost is single-worker; Scope/Child, Operation/ExternalCompleter, Select/DrainSet, BlockingExecutor, runtime synchronization waiter queues, Channel surface, Supervisor/ServiceHandle incomplete; Beacon dogfood absent.",

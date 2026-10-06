@@ -1,0 +1,21 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+func Pick[T](values: Span[T], seed: T): T requires T: Copy { return seed; }
+func PickFixed[T](values: [T; 3], seed: T): T requires T: Copy { return seed; }
+func Same[T](left: T, right: T): T requires T: Copy { return right; }
+
+export func Main(): i32
+{
+    let data: [i64; 3] = [1, 2, 3];
+    let items = data.AsSpan();
+    let big: i64 = 1;
+    let a = Same(big, 40);
+    let b = Pick(items, 40);
+    let c = Pick(data.AsSpan(), 40);
+    let d = Pick(seed: 40, values: data.AsSpan());
+    let e = PickFixed(data, 40);
+    if a + b + c + d + e == 200 { return 42; }
+    return 1;
+}

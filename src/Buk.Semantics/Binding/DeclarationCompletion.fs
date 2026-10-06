@@ -6385,6 +6385,8 @@ module internal DeclarationCompletion =
     // Inference can intern constructors before reporting a conflict. Always adopt
     // its context, including exceptions, before the body/declaration merge returns
     // control to ordinary binding. ExpressionInference owns the actual solver.
+    // A conflict retains its candidate arguments for discovery's fixed-value
+    // diagnostic context; ordinary binding consumes only the source problem.
     let inferFunctionArguments
         (state: State)
         rigidTypes
@@ -6484,6 +6486,7 @@ module internal DeclarationCompletion =
                 explicitArguments
                 prior
                 equations
+            |> Result.mapError fst
         finally
             state.Context <- context.Value
 

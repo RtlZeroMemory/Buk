@@ -78,6 +78,29 @@ takes an owner followed by another argument that borrows that retired owner.
 Failure or Panic while evaluating an earlier argument still prevents evaluation
 of later arguments and follows the existing partial-construction cleanup law.
 
+LA1 applies equally through structural positions and selected results:
+
+```buk
+func Pick[T](values: Span[T], seed: T): T requires T: Copy { return seed; }
+func PickFixed[T](values: [T; 3], seed: T): T requires T: Copy { return seed; }
+func Wrap[T](value: Option[T], fallback: T): T requires T: Copy { return fallback; }
+func Find(): Option[u64] { return .Some(42); }
+
+let data: [i64; 3] = [1, 2, 3];
+let selected = Pick(data.AsSpan(), 40);              // i64
+let reversed = Pick(seed: 40, values: data.AsSpan()); // i64
+let fixed = PickFixed(data, 40);                    // i64
+let nominal = Wrap(fallback: 0, value: Find());      // u64
+```
+
+The same structural matcher descends nested nominal applications. The anchor
+also makes `Fold(data.AsSpan(), 0, |acc, item| acc + item)` ready with i64
+callback inputs, including when the named callback precedes the span argument.
+With `bytes: [u8; 4]`, `Pick(bytes.AsSpan(), 300)` reports SEM006 at `300`.
+A separately typed `seed: i32` remains an exact SEM019 argument conflict beside
+an i64 span; its value is never retyped. Two independently typed incompatible
+arguments remain conflicts. Only `Same(1, 2)` without an anchor defaults to i32.
+
 ## Ready callbacks and output evidence
 
 A fresh callback can be typed when the selected slot provides its callable

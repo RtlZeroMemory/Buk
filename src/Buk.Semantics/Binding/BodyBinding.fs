@@ -660,7 +660,9 @@ module internal BodyBinding =
             let bodyHasDefaultNoop = fun a -> synchronize (fun () -> bodyHasDefaultNoop a)
 
             let bodyInferFunctionArguments =
-                fun a b c d e -> synchronize (fun () -> bodyInferFunctionArguments a b c d e)
+                fun a b c d e ->
+                    synchronize (fun () -> bodyInferFunctionArguments a b c d e)
+                    |> Result.mapError fst
 
             let bodyIsKnownType = fun a -> synchronize (fun () -> bodyIsKnownType a)
 
@@ -1075,6 +1077,35 @@ module internal BodyBinding =
 
                 substitute Set.empty
 
+            // Read the same unary contracts as value binding. Receiver authority,
+            // unsafe admission and arity remain value checks; discovery only interns
+            // the result shape and never constructs a value or changes a local.
+            let discoverUnaryResult receiver owner (name: Token) =
+                let definition = tryDefinition owner
+
+                let storage =
+                    match ungroupPlace receiver with
+                    | NameExpression _ ->
+                        StorageBinding.tryLocalUnary builtins bodyTree name.Range true definition name.Text
+                    | _ -> StorageBinding.tryGeneralUnary builtins bodyTree name.Range true definition name.Text
+
+                match storage with
+                | Some(Ok contract) ->
+                    match contract.Result with
+                    | StorageBinding.ReceiverResult -> Some owner
+                    | StorageBinding.ExactResult result -> Some result
+                    | StorageBinding.AppliedResult(template, payload) ->
+                        Some(bodyRequestBuiltinApplication template payload)
+                | _ ->
+                    bodyTryFixedArray owner
+                    |> Option.bind (fun array ->
+                        PlaceBinding.tryFixedArrayUnary bodyTree name.Range true false name.Text
+                        |> Option.bind (Result.toOption)
+                        |> Option.map (fun contract ->
+                            match contract.ResultTemplate with
+                            | Some template -> bodyRequestBuiltinApplication template array.ElementTypeId
+                            | None -> builtins.USize))
+
             let discoveryQueries () : ExpressionInference.Discovery =
                 let scope = BodyState.constantScope bodyState
 
@@ -1094,6 +1125,7 @@ module internal BodyBinding =
                   ContextualNominal = DeclarationCompletion.contextualNominal declarationState
                   ResolveAnnotation = Some >> bodyResolveType scope >> Result.toOption
                   SelectMember = fun owner name -> resolveOwned true owner name |> Result.toOption |> Option.flatten
+                  UnaryResult = discoverUnaryResult
                   SelectCall =
                     fun locals syntax ->
                         match syntax with
@@ -1145,7 +1177,17 @@ module internal BodyBinding =
                                 | None -> bodyResolvePartialFunctionExpression scope syntax |> Result.toOption)
                         | _ -> bodyResolvePartialFunctionExpression scope syntax |> Result.toOption
                   Substitute = substituteInferenceType
-                  Infer = bodyInferFunctionArguments
+                  Infer =
+                    fun target explicit prior actual expected ->
+                        synchronize (fun () ->
+                            DeclarationCompletion.inferFunctionArguments
+                                declarationState
+                                rigidInferenceTypes
+                                target
+                                explicit
+                                prior
+                                actual
+                                expected)
                   Contains = bodyContainsInferenceType
                   Tuple = bodyRequestTupleType
                   Callable = bodyRequestCallableType

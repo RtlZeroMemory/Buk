@@ -1,0 +1,39 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+union Option[T] { None, Some(T) }
+struct Nest[T] { Value: Option[T]; }
+struct ArrayHolder[T] { Values: [T; 3]; }
+func Find(): Option[u64] { return .Some(42); }
+func FindNested(): Nest[u64] { return Nest[u64] { Value: Find() }; }
+func FindArray(): ArrayHolder[i64] { return ArrayHolder[i64] { Values: [1, 2, 3] }; }
+func ArrayNested[T](value: ArrayHolder[T], fallback: T): T requires T: Copy { return fallback; }
+func Wrap[T](value: Option[T], fallback: T): T requires T: Copy
+{
+    return match value { .Some(item) => item, .None => fallback, };
+}
+func Nested[T](value: Nest[T], fallback: T): T requires T: Copy
+{
+    return Wrap(value.Value, fallback);
+}
+func SeedFirst[T](seed: T, values: Span[T]): T requires T: Copy { return seed; }
+func FixedFirst[T](seed: T, values: [T; 3]): T requires T: Copy { return seed; }
+func Same[T](left: T, right: T): T requires T: Copy { return right; }
+
+export func Main(): i32
+{
+    let data: [i64; 3] = [1, 2, 3];
+    let left = SeedFirst(40, data.AsSpan());
+    let fixed = FixedFirst(40, data);
+    let found = Wrap(Find(), 0);
+    let reversed = Wrap(fallback: 0, value: Find());
+    let nested = Nested(fallback: 0, value: FindNested());
+    let arrayNested = ArrayNested(fallback: 40, value: FindArray());
+    let bytes: [u8; 3] = [1, 2, 3];
+    let byte = FixedFirst(255, bytes);
+    let defaulted: i32 = Same(1, 2);
+    if left + fixed + arrayNested == 120 and found == 42 and reversed == 42 and nested == 42 and byte == 255 and defaulted == 2
+    { return 42; }
+    return 1;
+}

@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM019 @ 10:20
+module Main;
+func Pick[T](values: Span[T], seed: T): T requires T: Copy { return seed; }
+
+export func Main(): i32
+{
+    let data: [i64; 3] = [1, 2, 3];
+    let seed: i32 = 40;
+    let selected = Pick(data.AsSpan(), seed);
+    return 42;
+}

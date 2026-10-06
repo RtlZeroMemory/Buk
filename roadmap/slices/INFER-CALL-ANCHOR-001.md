@@ -3,18 +3,12 @@
 | Field | Value |
 | --- | --- |
 | Lane | G |
-| Minimum review tier | B (an implementation gap inside a settled inference contract; the harness floor applies if it is higher) |
-| Depends on | INFER-MATCH-TUPLE-JOIN-001; CALLABLE-RESULT-BACKING-001 landed at `3ea58608` |
+| Minimum review tier | C (three independent semantic, architecture and observable-evidence reviews) |
+| Depends on | none; preceding CALLABLE-RESULT-BACKING-001 landed as PR61 at `3ea58608` |
 | Unblocks | generic span and array algorithms called with a literal seed, floor or default (`Largest(values.AsSpan(), 0)` over `List[i64]`) without a typed `let` |
 | Decisions | LA1 (owner ruling, 2026-09-26), CORE-INFERENCE-001 with the delayed integer defaulting amendment ([local inference](../../language/inference.md)), P2, OG1 |
 | Profile | stdlib-core |
-| Status | held at `399688f2796e1f042dbbf43400b5e213800a162f` pending INFER-MATCH-TUPLE-JOIN-001; no PR or S3 receipt |
-
-The preserved candidate's W4 extraction leaves INFER-ARRAY-DISCOVERY-001 as a
-required successor before thunk linkage. Its unchanged specification remains in
-the held parent branch at the commit above; neither work is completed by the
-tuple-join prerequisite. Original discovery and acceptance below retain their
-existing scope.
+| Status | implemented; current delivery slice; strict reviewed publication pending |
 
 ## Goal
 
@@ -50,7 +44,7 @@ export func Main(): i32
 }
 ```
 
-Today `c` and `d` report SEM019 "argument 1 to 'Pick' has the wrong type:
+On dispatch base `3ea58608`, `c` and `d` report SEM019 "argument 1 to 'Pick' has the wrong type:
 expected 'Span[i32]', found 'Span[i64]'", and `e` reports the same with
 `[i32; 3]` and `[i64; 3]`. The literal defaulted to i32 before the anchor was
 applied, and the diagnostic blames the span, not the literal. Under LA1 every
@@ -100,3 +94,58 @@ the new corpus cases.
 
 `dogfood/bsum` may drop typed `let` bindings that exist only to anchor a
 literal seed, if it has any.
+
+## Implementation and executed scope (6 October 2026)
+
+The retained dispatch-base compiler confirms exactly the three reproduction
+failures above; the named span local and bare-T controls already worked.
+ExpressionInference now matches fixed arrays with the same normalized extent
+and descends their element type, including arrays inside nominal applications.
+BodyBinding's declaration-only discovery reads existing StorageBinding and
+PlaceBinding unary-result contracts. Declared function/member results and
+nominal applications continue through the same structural equation owner.
+No AsSpan spelling branch, new primitive, default retry or alternate binder
+was added. The canonical interner and ordinary source-order argument binder
+retain semantic identity, authority, cleanup and evaluation ownership.
+
+The equation result retains a conflicting candidate for fixed-value argument
+context. Ordinary binding reports SEM019 with the exact expected/found types;
+discovery records no successful inference fact for that candidate. Literal,
+callback, explicit-application and expected-result conflicts retain their
+existing inference rejection. Unknown callback cycles remain unsupported.
+
+Permanent native/diagnostic cases live under `tests/corpus/`:
+
+| Case | Executed outcome |
+| --- | --- |
+| `run/inference/call-anchor-reproduction.buk` | exact five-call reproduction exits 42 |
+| `run/inference/call-anchor-structural-results.buk` | literal-first Span/array signatures, Option[u64] selected results in both orders, nested nominal/array boundary, u8 255 boundary and unanchored i32 default exit 42 |
+| `run/inference/call-anchor-fold.buk` | forward and named callback-before-anchor folds both compute i64 sum 42; uses authenticated Std.Kernel Option for Span iteration |
+| `run/inference/call-anchor-evaluation-order.buk` | four argument effects run once in source order, producing 1234, and exits 42 |
+| `fail/inference/call-anchor-range.buk` | SEM006 at literal 300, line 9 column 41 |
+| `fail/inference/call-anchor-fixed-conflict.buk` | typed i32 seed remains SEM019, at the existing call diagnostic range |
+| `fail/inference/call-anchor-two-fixed-conflicts.buk` | conflicting typed values remain an exact SEM019 rejection |
+| `fail/inference/call-anchor-fixed-array-length.buk` | different fixed extents remain SEM019 |
+
+`NativeGenericTests.call anchors execute with producer sources unavailable`
+executes 42 with sources present and after both packages' sources are deleted,
+with a fresh u8 array application through imported generic headers.
+`CompilerCliTests.edited structural call anchors agree in fresh and retained sessions`
+checks successful i64 typing/codegen and identical located SEM006 after the u8
+anchor edit. Existing ExpressionInference and numeric-inference tests cover
+Take-before-borrow rejection, cancellation/work bounds, missing callback inputs,
+canonical equality classes and the simultaneous independent default conflict.
+
+Focused evidence: `focused-r3.log` has 126 passing tests and one Fold fixture
+setup failure (missing authenticated Option); `fold-check.log` passes the
+corrected native Fold case. Both are retained in ignored
+`.buk/reviews/infer-call-anchor-001/`, with the earlier failed probes preserved.
+These are focused Windows results with DOTNET_PROCESSOR_COUNT=1, not a full
+suite or new cleanup/platform qualification. The final three independent reports
+and authentic stdlib-core receipt govern publication; this slice is not landed.
+
+No bsum seed binding exists solely for this defect, so no flagship edit was
+needed. Linkage/LNK006 remains CALLABLE-THUNK-LINK-001, followed by
+REVIEW-TIERS-001 and the reconciled MEMORY-SAFETY-003 remainder. Mutable-view
+writes, associated-family inversion, callback-cycle solving, literal widening,
+new failure/execution inference and later borrow precision are excluded.

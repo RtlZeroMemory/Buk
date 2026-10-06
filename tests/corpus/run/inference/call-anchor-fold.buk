@@ -1,0 +1,22 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Option};
+
+func Fold[T](values: Span[T], seed: T, func step(acc: T, item: T): T): T requires T: Copy
+{
+    var result = seed;
+    var items = values;
+    for item in items { result = step(result, item); }
+    return result;
+}
+
+export func Main(): i32
+{
+    let data: [i64; 3] = [10, 20, 12];
+    let forward = Fold(data.AsSpan(), 0, |acc, item| acc + item);
+    let reversed = Fold(step: |acc, item| acc + item, seed: 0, values: data.AsSpan());
+    if forward == 42 and reversed == 42 { return 42; }
+    return 1;
+}

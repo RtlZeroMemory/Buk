@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+struct Anchor[T] { Value: T; }
+func Mark(change sequence: i32, digit: i32): Anchor[i64]
+{
+    sequence = sequence * 10 + digit;
+    return Anchor[i64] { Value: 42 };
+}
+func Pick[T](left: Anchor[T], seed: T, right: Anchor[T]): T requires T: Copy { return seed; }
+
+export func Main(): i32
+{
+    var sequence = 0;
+    let first = Pick(Mark(change sequence, 1), 40, Mark(change sequence, 2));
+    let second = Pick(right: Mark(change sequence, 3), seed: 40, left: Mark(change sequence, 4));
+    if sequence == 1234 and first + second == 80 { return 42; }
+    return 1;
+}
