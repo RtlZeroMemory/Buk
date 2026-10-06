@@ -98,7 +98,7 @@ type OwnershipDefinitionGateTests() =
              + @"ListAddReserved|RangeIterStepBy|SharedRetain|SharedDowngrade|WeakUpgrade)\b")
             walkers.Contains
             // Today's structural (non-effect) uses: place roots, transfers, claim results.
-            [ "src/Buk.Semantics/Binding/BodyBinding.fs", 13
+            [ "src/Buk.Semantics/Binding/BodyBinding.fs", 10
               "src/Buk.Semantics/Hir/HirOwnershipVerification.fs", 1
               "src/Buk.Mir/MirCleanupVerification.fs", 5
               "src/Buk.Mir/MirFacts.fs", 1 ]

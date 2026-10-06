@@ -364,7 +364,7 @@ module internal FactProducerGateAllowlist =
               "prepareDefinition/prepareOrdinary/bindExpressionCore/boundSubject", 2, fallsBack
               "prepareDefinition/prepareOrdinary/bindOrdinaryTransferInto/externalFieldAuthority", 1, absent
               "prepareDefinition/prepareOrdinary/bindStatements", 1, selects
-              "prepareDefinition/prepareOrdinary/bindStatement", 9, all [ fallsBack; absent; rejects; accepts ]
+              "prepareDefinition/prepareOrdinary/bindStatement", 8, all [ fallsBack; absent; rejects; accepts ]
               "prepareDefinition/prepareOrdinary/bindStatement/moved", 1, accepts
               "prepareDefinition/prepareOrdinary/bindStatement/elementLocals", 1, selects
               "prepareDefinition/prepareOrdinary/bindStatement/snapshotPlace", 2, fallsBack

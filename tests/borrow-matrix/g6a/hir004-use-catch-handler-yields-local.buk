@@ -1,5 +1,5 @@
 // deps: Std.Kernel, Std.Memory
-// expect-verdict: reject SEM171
+// expect-verdict: reject SEM120
 module Main;
 export func Main(in storage: Allocator): i32
 {
