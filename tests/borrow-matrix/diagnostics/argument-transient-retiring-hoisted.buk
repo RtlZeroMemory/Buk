@@ -1,0 +1,11 @@
+// expect-verdict: reject SEM117
+module Main;
+struct B { Value: i32; }
+func Put(change x: B, y: B): i32 { return 42; }
+func Own(take x: B): B { return x; }
+export func Main(): i32
+{
+    var b = B { Value: 42 };
+    let owned = Own(take b);
+    return Put(change b, owned);
+}

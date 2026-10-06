@@ -7541,7 +7541,14 @@ module internal DeclarationCompletion =
         let applications = DeclarationIndex.applications state.SourceApplications
         let applicationsById = DeclarationIndex.applicationsById state.SourceApplications
         let validateCleanupGroup = validateCleanupGroup state bindInitializer
-        let requestFunctionApplication = requestFunctionApplication state bindInitializer
+
+        let requestCleanupApplication (application: TypeApplicationDraft) cleanup =
+            let origin =
+                match state.TypeApplicationOrigins.TryGetValue application.TypeId with
+                | true, origin -> Some origin
+                | _ -> None
+
+            (requestFunctionApplicationAt state bindInitializer) origin [] cleanup application.Arguments
 
         let cleanupGroups =
             headers |> Seq.filter _.IsCleanup |> Seq.groupBy _.OwnerTypeId |> Seq.toList
@@ -7568,7 +7575,7 @@ module internal DeclarationCompletion =
                 with
                 | None -> None
                 | Some cleanup ->
-                    match requestFunctionApplication cleanup application.Arguments with
+                    match requestCleanupApplication application cleanup with
                     | Ok target -> Some(application.TypeId, target)
                     | Error problem ->
                         errors.Add problem
@@ -7593,7 +7600,7 @@ module internal DeclarationCompletion =
             |> Seq.choose (fun application ->
                 DeclarationContracts.tryImportedCleanupApplication importedCleanupByTemplate application
                 |> Option.bind (fun cleanup ->
-                    match requestFunctionApplication cleanup application.Arguments with
+                    match requestCleanupApplication application cleanup with
                     | Ok target -> Some(application.TypeId, target)
                     | Error problem ->
                         errors.Add problem

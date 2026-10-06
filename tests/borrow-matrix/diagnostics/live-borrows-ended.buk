@@ -1,0 +1,8 @@
+// expect-verdict: accept 42
+// BORROW-DIAGNOSTICS-001: live-borrows-ended.
+module Main;
+@move_only struct Cell { Value: i32; }
+view struct Borrowed { Value: i32; }
+func Borrow(cell: Cell): Borrowed [borrows(result, cell)] { return Borrowed { Value: cell.Value }; }
+func Drop(take cell: Cell) { return; }
+export func Main(): i32 { var cell = Cell { Value: 21 }; let first = Borrow(cell); let second = Borrow(cell); let sum = first.Value + second.Value; Drop(take cell); return sum; }

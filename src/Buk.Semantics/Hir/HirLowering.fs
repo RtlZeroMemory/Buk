@@ -608,6 +608,7 @@ module internal HirLowering =
                   Arguments = application.Arguments
                   GenerativeDomain = application.GenerativeDomain
                   LocalIds = application.LocalIds
+                  InstantiationOrigin = None
                   Concrete = application.Concrete
                   Relations = RelationDescriptor.unspecified })
           ImportedFunctions = program.Module.ImportedFunctions |> List.map lowerImportedFunction
@@ -650,6 +651,7 @@ module internal HirLowering =
                     interface'.Methods
                     |> List.map (fun method' ->
                         { FunctionId = method'.FunctionId
+                          Origin = method'.Origin
                           HasReceiver = method'.HasReceiver
                           Parameters =
                             method'.GenericParameters

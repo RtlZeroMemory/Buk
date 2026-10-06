@@ -1,0 +1,9 @@
+// corpus: fail
+// expect-error: SEM202
+// BORROW-DIAGNOSTICS-001: live-borrows-move.
+module Main;
+@move_only struct Cell { Value: i32; }
+view struct Borrowed { Value: i32; }
+func Borrow(cell: Cell): Borrowed [borrows(result, cell)] { return Borrowed { Value: cell.Value }; }
+func Drop(take cell: Cell) { return; }
+export func Main(): i32 { var cell = Cell { Value: 21 }; let first = Borrow(cell); let second = Borrow(cell); Drop(take cell); return first.Value + second.Value; }

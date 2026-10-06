@@ -1,0 +1,8 @@
+// expect-verdict: accept 42
+// BORROW-DIAGNOSTICS-001: cleanup-requirement-satisfied.
+module Main;
+interface Gate { func Check(self): i32; }
+struct Code { Value: i32; }
+conform Code to Gate { func Check(self): i32 { return self.Value; } }
+@must_drop struct Resource[T] { Value: T; @cleanup func Close(take self) requires T: Gate { return; } }
+export func Main(): i32 { use item = Resource[Code] { Value: Code { Value: 42 } }; return item.Value.Value; }

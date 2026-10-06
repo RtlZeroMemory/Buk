@@ -14,6 +14,7 @@ namespace Buk.Semantics
 
 open System.Collections.Generic
 open Buk.Base
+open Buk.SourceSyntax
 
 module internal FunctionApplications =
     open BindingModel
@@ -346,11 +347,27 @@ module internal FunctionApplications =
                     |> Option.map (fun name -> $"interface constraint '{name}'")
                     |> Option.defaultValue "an interface constraint"
 
-            diagnostic
-                "SEM095"
-                tree
-                (useRange |> Option.defaultValue template.Syntax.Range)
-                $"type argument does not satisfy {constraint'}"
+            let problem =
+                diagnostic
+                    "SEM095"
+                    tree
+                    (useRange |> Option.defaultValue template.Syntax.Range)
+                    (if template.IsCleanup then
+                         $"implicit cleanup '{template.Name}' cannot be instantiated: type argument does not satisfy {constraint'}"
+                     else
+                         $"type argument does not satisfy {constraint'}")
+
+            { problem with
+                Related =
+                    if
+                        template.IsCleanup
+                        && useRange.IsSome
+                        && not (SyntheticOrigin.isSynthetic template.Syntax.Range)
+                    then
+                        [ { Span = template.Syntax.Range
+                            Label = "the exact cleanup and its requirement are declared here" } ]
+                    else
+                        [] }
 
     // A type argument with a cleanup obligation for a parameter without the MustDrop
     // permission (decision BF-G3), reported at the call like an unsatisfied bound.
@@ -361,11 +378,22 @@ module internal FunctionApplications =
         (parameter: SemanticGenericParameter)
         (argumentName: string)
         =
-        diagnostic
-            "SEM095"
-            tree
-            (useRange |> Option.defaultValue template.Syntax.Range)
-            $"type argument '{argumentName}' for '{parameter.Name}' of '{template.Name}' carries a cleanup obligation; the parameter needs 'requires {parameter.Name}: MustDrop'"
+        let problem =
+            diagnostic
+                "SEM095"
+                tree
+                (useRange |> Option.defaultValue template.Syntax.Range)
+                $"type argument '{argumentName}' for '{parameter.Name}' of '{template.Name}' carries a cleanup obligation; the parameter needs 'requires {parameter.Name}: MustDrop'"
+
+        { problem with
+            Related =
+                if useRange.IsSome && not (SyntheticOrigin.isSynthetic template.Syntax.Range) then
+                    [ { Span = template.Syntax.Range
+                        Label = "the generic permission is declared here" } ]
+                else
+                    []
+            Notes =
+                [ "MustDrop permits obligation-bearing type arguments; it does not prove an exact @cleanup. The generic body must transfer or explicitly discharge each obligation on every exit." ] }
 
     // A type argument whose conformance to `interfaceName` binds a parameter without the
     // MustDrop permission to a type with a cleanup obligation (decision BF-G3): the

@@ -229,6 +229,7 @@ module ImportedDeclarations =
                                               Target = application.Target
                                               Source = application.Source })
                                       HasDefault = method'.DefaultImplementation.IsSome
+                                      Origin = SyntheticOrigin.range
                                       DefaultImplementation =
                                         method'.DefaultImplementation
                                         |> Option.map (fun key ->
@@ -983,6 +984,7 @@ module ImportedDeclarations =
                                                 | true, typeId -> Some typeId
                                                 | _ -> Map.tryFind key catalog.Types)
                                           LocalIds = []
+                                          InstantiationOrigin = None
                                           Concrete = application.Concrete
                                           Relations = RelationDescriptor.unspecified }
                                         : HirFunctionApplication

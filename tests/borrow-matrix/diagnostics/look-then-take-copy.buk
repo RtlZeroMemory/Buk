@@ -1,0 +1,5 @@
+// expect-verdict: accept 42
+// BORROW-DIAGNOSTICS-001: look-then-take-copy.
+module Main;
+func Pick(x: i32, take y: i32): i32 { return x + y; }
+export func Main(): i32 { var t = 21; return Pick(t, take t); }

@@ -1,0 +1,6 @@
+// corpus: run
+// BORROW-DIAGNOSTICS-001: argument-field-snapshot.
+module Main;
+@move_only struct Pair { Left: i32; Right: i32; }
+func F(change left: i32, f: scoped func(): i32): i32 { left = 7; return f(); }
+export func Main(): i32 { var pair = Pair { Left: 1, Right: 42 }; let right = pair.Right; return F(change pair.Left, || right); }

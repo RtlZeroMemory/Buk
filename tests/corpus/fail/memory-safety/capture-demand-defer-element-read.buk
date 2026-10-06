@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM168 @ 10:5
+// expect-error: SEM168 @ 10:17
 // Reading an element in a defer is a checked index as well.
 module Main;
 

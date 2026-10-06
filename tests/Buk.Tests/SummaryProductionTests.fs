@@ -70,6 +70,7 @@ type SummaryProductionTests() =
               Arguments = []
               GenerativeDomain = None
               LocalIds = []
+              InstantiationOrigin = None
               Concrete = concrete
               Relations = RelationDescriptor.independent }
 
@@ -428,6 +429,7 @@ type SummaryProductionTests() =
               Arguments = []
               GenerativeDomain = None
               LocalIds = []
+              InstantiationOrigin = None
               Concrete = concrete
               Relations = RelationDescriptor.independent }
 

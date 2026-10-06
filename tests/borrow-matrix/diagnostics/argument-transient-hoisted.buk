@@ -1,0 +1,7 @@
+// expect-verdict: accept 42
+// BORROW-DIAGNOSTICS-001: argument-transient-hoisted.
+module Main;
+@move_only struct Token { V: i32; }
+func Read(change t: Token): i32 { return t.V; }
+func F(change t: Token, n: i32): i32 { t.V = n; return n; }
+export func Main(): i32 { var t = Token { V: 42 }; let n = Read(change t); return F(change t, n); }

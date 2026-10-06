@@ -1,0 +1,13 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: fail
+// expect-error: SEM117
+// BORROW-DIAGNOSTICS-001: current source-order retirement control; original RR30b retained.
+module Main;
+import Std.Kernel.{Rejected};
+import Std.Memory.{BoundsError};
+func Pick(take x: OwnedArray[i32], y: OwnedArray[i32]): i32 { return 42; }
+export func Main(in storage: Allocator): i32
+{
+    var arr = OwnedArray[i32].Create(2, |i| 42) catch { _ => trap, };
+    return Pick(take arr, arr);
+}

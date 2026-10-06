@@ -1,0 +1,6 @@
+// corpus: run
+// BORROW-DIAGNOSTICS-001: change-block-restores.
+module Main;
+@move_only struct Token { V: i32; }
+func Drop[T](take value: T) { return; }
+export func Main(): i32 { var held = Token { V: 1 }; var action: scoped func change() = [change held] || { Drop(take held); held = Token { V: 42 }; }; action(); return held.V; }

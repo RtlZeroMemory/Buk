@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "buk.borrow-dispositions.v1",
+  "cases": [
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-astra-probes/c02-token-twice-source-free",
+      "beforeSha256": "1b01f917f0156063a86de7fd1ffedf569814aebc1128fd785fc172e82840c2d3",
+      "afterSha256": "964604c54cf3110601b7cd714b06eeaaaa923bc22373fe6985e33d5b97abe187",
+      "reason": "Exact input/oracle preserved. SEM125[1] authentic source location consumer/main.buk:1:1 -> consumer/main.buk:7:87; current explanation: conflicting call authority in the generic body instantiated by this call: the arguments of this call use an argument at the same time, and one of them changes, moves or exclusively borrows it; current contract/source/live-loan witnesses: this call instantiates the generic body at consumer/main.buk:7:87; removed notes: pass disjoint places; a value read from the place can be computed in an earlier statement, but a view or span of it stays live into the call; in a generic function, a `requires T: Copy` bound lets a Look argument of type T be a copy; current notes: pass disjoint places or end the conflicting borrow before this call Ordered diagnostic IDs/count, rejection and runtime outcome remain unchanged.",
+      "owner": "BORROW-DIAGNOSTICS-001; source diagnostic owner and semantic/outcome reviewers"
+    }
+  ]
+}

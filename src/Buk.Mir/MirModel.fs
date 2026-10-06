@@ -1384,22 +1384,27 @@ type MirFunctionTemplate =
       Constraints: SemanticConstraint list }
 
 type MirFunctionApplication =
-    { FunctionId: FunctionId
-      BodyId: BodyId
-      TemplateFunctionId: FunctionId
-      ConcurrencyPrimitive: ConcurrencyPrimitive option
-      Effects: Set<EffectDomain>
-      Blocking: BlockingPolicy
-      Arguments: TypeId list
-      GenerativeDomain: TypeId option
-      LocalIds: (LocalId * LocalId) list
-      Concrete: bool
-      // The application's one relation contract (HIR's applicationRelations): the call
-      // sites' passing, the materialized function's ABI and its callers' loans read it.
-      Relations: RelationDescriptor }
+    {
+        FunctionId: FunctionId
+        BodyId: BodyId
+        TemplateFunctionId: FunctionId
+        ConcurrencyPrimitive: ConcurrencyPrimitive option
+        Effects: Set<EffectDomain>
+        Blocking: BlockingPolicy
+        Arguments: TypeId list
+        GenerativeDomain: TypeId option
+        LocalIds: (LocalId * LocalId) list
+        /// Authentic consumer call identity carried from HIR application demand.
+        InstantiationOrigin: TextRange option
+        Concrete: bool
+        // The application's one relation contract (HIR's applicationRelations): the call
+        // sites' passing, the materialized function's ABI and its callers' loans read it.
+        Relations: RelationDescriptor
+    }
 
 type MirInterfaceMethod =
     { FunctionId: FunctionId
+      Origin: TextRange
       HasReceiver: bool
       Parameters: MirGenericParameter list
       Constraints: MirConstraint list
@@ -1538,6 +1543,7 @@ type BorrowConflict =
 type BorrowConflictOrigins =
     {
         FunctionOrigin: TextRange option
+        InstantiationOrigin: TextRange option
         SourceOrigin: TextRange option
         /// The loan's source is the hidden local of a statement temporary: no parameter,
         /// declaration or pattern binding, holding a value produced in place.
@@ -1580,6 +1586,24 @@ type RawReconstructionGap =
 
 /// A user-caused MIR rule that its producer reports without a borrow or suspension witness
 /// pair. compiler/diagnostics.md lists each family and its user diagnostic.
+type ContractMismatch =
+    | ResultRelationMismatch of BoundaryPlace list
+    | RetentionMismatch of BoundaryPlace list
+    | AccessMismatch of BoundaryAccess
+    | UninhabitableCallable of BoundaryPlace list
+    | UndeterminedAssociatedRelation
+
+type ContractMismatchWitness =
+    { Mismatch: ContractMismatch
+      TargetFunction: FunctionId
+      CaptureCount: int
+      ContractFunction: FunctionId option }
+
+type ArgumentConflictAdvice =
+    { HoistTransient: bool
+      CopyLookParameter: bool
+      WholeRootCapture: bool }
+
 type MirSourceRule =
     /// The relation solver found a conflicting loan, access or invalidated backing but no
     /// witness pair for it.
@@ -1603,7 +1627,7 @@ type MirSourceRule =
     | UninferredBoundaryEvent
     /// Conflicting call authority (SEM125): two facts of one call's arguments over
     /// overlapping places conflict under the one argument rule (ArgumentAuthority).
-    | ArgumentBorrowConflict
+    | ArgumentBorrowConflict of ArgumentConflictAdvice
     /// A use that needs write authority (a Look pass or capture, an exclusive split,
     /// subslice, GetMutChecked or iteration, a store through a MutView) of a write token
     /// the function reached through shared access: a shared downgrade, which cannot
@@ -1618,10 +1642,10 @@ type MirSourceRule =
     /// A conformance member, or an interface's default body, whose relation or access
     /// contract does not refine its interface method's (P6 of decision BA6, formerly HIR's
     /// check).
-    | ConformanceRelationNotRefined
+    | ConformanceRelationNotRefined of ContractMismatchWitness
     /// A function or closure coerced to a callable type whose relations or accesses its
     /// contract does not refine (P6 of decision BA6, formerly HIR's check).
-    | CallableRelationNotRefined
+    | CallableRelationNotRefined of ContractMismatchWitness
     /// An access of a body outside its stated access summary (P6 of decision BA6,
     /// formerly the binder's check).
     | AccessOutsideStatedSummary
@@ -1645,6 +1669,11 @@ type SourcedRuleViolation =
         /// The violation's source local is a statement temporary (see BorrowConflictOrigins).
         SourceIsStatementTemporary: bool
         EnclosingFunctionOrigin: TextRange option
+        InstantiationOrigin: TextRange option
+        TemplateName: string option
+        ContractOrigin: TextRange option
+        SuppliedContractOrigin: TextRange option
+        ContractInputs: (BoundaryRoot * TextRange option) list
     }
 
 /// A rejection the source program causes, with the producer's witnesses in MIR terms.

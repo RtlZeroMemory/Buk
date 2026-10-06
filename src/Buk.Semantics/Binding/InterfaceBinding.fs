@@ -838,6 +838,7 @@ module internal InterfaceBinding =
             draft
             { FunctionId = functionId
               Name = name.Text
+              Origin = syntax.Range
               HasReceiver = syntax.Receiver.IsSome
               GenericParameters = parameters
               Constraints = method'.Constraints

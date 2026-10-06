@@ -1,0 +1,5 @@
+// expect-verdict: reject SEM359
+module Main;
+func Apply[T](change l: List[Span[u8]], take s: Span[u8], take x: T, f: func(change l: List[Span[u8]], take s: Span[u8], take x: T): T): T { return f(change l, s, take x); }
+func Outer[T](change l: List[Span[u8]], take s: Span[u8], take x: T): T { return Apply(change l, s, take x, |sink, item, value| { sink.AddReserved(item); return take value; }); }
+export func Main(): i32 { return 42; }

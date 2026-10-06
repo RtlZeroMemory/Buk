@@ -1,0 +1,44 @@
+[
+  {
+    "path": "fail/memory-safety/capture-demand-defer-fallible-callable-call.buk",
+    "before": "16:5",
+    "after": "16:21",
+    "evidence": "System.Exception : fail/memory-safety/capture-demand-defer-fallible-callable-call.buk: diagnostics differ from the header\n  SEM168 @ src/main.buk:16:5: expected 1 diagnostic(s) there, found 0\nexpected:\n  SEM168 @ src/main.buk:16:5\nactual:\n  SEM168 @ src/main.buk:16:21: cleanup/defer ceiling disallows 'callable invocation': this operation may fail"
+  },
+  {
+    "path": "fail/memory-safety/capture-demand-defer-callable-call-partial-ceiling.buk",
+    "before": "11:5",
+    "after": "11:13",
+    "evidence": "System.Exception : fail/memory-safety/capture-demand-defer-callable-call-partial-ceiling.buk: diagnostics differ from the header\n  SEM168 @ src/main.buk:11:5: expected 1 diagnostic(s) there, found 0\nexpected:\n  SEM168 @ src/main.buk:11:5\nactual:\n  SEM168 @ src/main.buk:11:13: cleanup/defer ceiling disallows 'callable invocation': this operation may trap"
+  },
+  {
+    "path": "fail/memory-safety/capture-demand-defer-element-read.buk",
+    "before": "10:5",
+    "after": "10:17",
+    "evidence": "System.Exception : fail/memory-safety/capture-demand-defer-element-read.buk: diagnostics differ from the header\n  SEM168 @ src/main.buk:10:5: expected 1 diagnostic(s) there, found 0\nexpected:\n  SEM168 @ src/main.buk:10:5\nactual:\n  SEM168 @ src/main.buk:10:17: cleanup/defer ceiling disallows 'checked indexing or slicing': this operation may panic"
+  },
+  {
+    "path": "fail/memory-safety/capture-demand-defer-fallible-callable-propagate.buk",
+    "before": "14:5",
+    "after": "14:13",
+    "evidence": "System.Exception : fail/memory-safety/capture-demand-defer-fallible-callable-propagate.buk: diagnostics differ from the header\n  SEM168 @ src/main.buk:14:5: expected 1 diagnostic(s) there, found 0\nexpected:\n  SEM168 @ src/main.buk:14:5\nactual:\n  SEM168 @ src/main.buk:14:13: cleanup/defer ceiling disallows 'callable invocation': this operation may fail"
+  },
+  {
+    "path": "fail/memory-safety/capture-demand-defer-element-write.buk",
+    "before": "13:5",
+    "after": "13:13",
+    "evidence": "System.Exception : fail/memory-safety/capture-demand-defer-element-write.buk: diagnostics differ from the header\n  SEM168 @ src/main.buk:13:5: expected 1 diagnostic(s) there, found 0\nexpected:\n  SEM168 @ src/main.buk:13:5\nactual:\n  SEM168 @ src/main.buk:13:13: cleanup/defer ceiling disallows 'checked indexing or slicing': this operation may panic"
+  },
+  {
+    "path": "fail/memory-safety/capture-demand-defer-element-write-runtime-index.buk",
+    "before": "11:5",
+    "after": "11:13",
+    "evidence": "System.Exception : fail/memory-safety/capture-demand-defer-element-write-runtime-index.buk: diagnostics differ from the header\n  SEM168 @ src/main.buk:11:5: expected 1 diagnostic(s) there, found 0\nexpected:\n  SEM168 @ src/main.buk:11:5\nactual:\n  SEM168 @ src/main.buk:11:13: cleanup/defer ceiling disallows 'checked indexing or slicing': this operation may panic"
+  },
+  {
+    "path": "fail/memory-safety/capture-demand-defer-callable-call.buk",
+    "before": "14:5",
+    "after": "14:13",
+    "evidence": "System.Exception : fail/memory-safety/capture-demand-defer-callable-call.buk: diagnostics differ from the header\n  SEM168 @ src/main.buk:14:5: expected 1 diagnostic(s) there, found 0\nexpected:\n  SEM168 @ src/main.buk:14:5\nactual:\n  SEM168 @ src/main.buk:14:13: cleanup/defer ceiling disallows 'callable invocation': this operation may allocate, panic, trap"
+  }
+]

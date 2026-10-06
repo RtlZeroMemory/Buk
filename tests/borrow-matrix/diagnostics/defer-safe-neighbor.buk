@@ -1,0 +1,4 @@
+// expect-verdict: accept 42
+// BORROW-DIAGNOSTICS-001: defer-safe-neighbor.
+module Main;
+export func Main(): i32 { var value = 42; defer { value = 1; } return value; }

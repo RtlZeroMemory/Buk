@@ -1,0 +1,5 @@
+// expect-verdict: reject SEM125
+// BORROW-DIAGNOSTICS-001: argument-carried.
+module Main;
+func F(s: Span[i32], change a: [i32; 1]): i32 { a[0] = 7; return i32.Truncate(s.Count()); }
+export func Main(): i32 { var a: [i32; 1] = [42]; let r = a.AsSpan(); return F(r, change a); }

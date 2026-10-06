@@ -1695,6 +1695,120 @@ module internal MirSummaryScheduler =
                 | Some problem -> Error problem
                 | None -> Ok()
 
+    // Presentation reads the same canonical refinement predicate as admission.
+    // Removing retention atoms isolates the result contract; it does not change
+    // the admitted contract or replace any verifier policy.
+    let private contractMismatch signature holdsNoView expected actual =
+        let resultOnly descriptor =
+            if RelationDescriptor.isUnspecified descriptor then
+                descriptor
+            else
+                RelationDescriptor.relations descriptor
+                |> List.filter (RelationDescriptor.isRetention >> not)
+                |> RelationDescriptor.create
+                |> Result.defaultWith (fun problem -> invalidOp $"invalid result-only diagnostic relation: {problem}")
+
+        let places descriptor =
+            RelationDescriptor.relations descriptor
+            |> List.collect RelationDescriptor.places
+            |> List.distinct
+
+        if not (RelationDescriptor.satisfies signature holdsNoView (resultOnly expected) (resultOnly actual)) then
+            ResultRelationMismatch(List.distinct (places actual @ places expected))
+        else
+            RetentionMismatch(
+                RelationDescriptor.relations actual
+                |> List.filter RelationDescriptor.isRetention
+                |> List.collect RelationDescriptor.places
+                |> List.distinct
+            )
+
+
+    let private callableMismatch classifier (contract: CallableContract) captureCount relations access =
+        let expected = (CallableContract.completed classifier contract).Relations
+
+        let signature =
+            BoundarySignature.create false (Some contract.Invocation) contract.ParameterModes
+
+        let holdsNoView =
+            BorrowClassifier.holdsNoView classifier false contract.ParameterTypes
+
+        let mismatch =
+            if not (CallableContract.admits classifier contract relations) then
+                if RelationDescriptor.satisfies signature holdsNoView expected relations then
+                    UninhabitableCallable(
+                        RelationDescriptor.relations contract.Relations
+                        |> List.choose (function
+                            | SharedBorrow(target, _) -> Some target
+                            | _ -> None)
+                    )
+                else
+                    contractMismatch signature holdsNoView expected relations
+            else
+                let access = AccessSummary.closureParametersAsEnvironment captureCount access
+
+                AccessSummary.accesses access
+                |> List.find (fun access ->
+                    not (AccessSummary.refines contract.AccessSummary (AccessSummary.create [ access ])))
+                |> AccessMismatch
+
+        mismatch
+
+    let private memberMismatch classifier (member': MirFunction) expected =
+        contractMismatch
+            (MirFacts.functionSignature member')
+            (BorrowClassifier.holdsNoView classifier member'.HasReceiver (member'.Parameters |> List.map _.Type))
+            expected
+            member'.Relations
+
+    let private witness target captures contract mismatch =
+        { Mismatch = mismatch
+          TargetFunction = target
+          CaptureCount = captures
+          ContractFunction = contract }
+
+
+    let private coercionMismatch
+        builtins
+        typeDefinitions
+        fixedArrays
+        (body: UncheckedMir)
+        (functions: Map<FunctionId, MirFunction>)
+        =
+        let targetContract target =
+            Map.tryFind target functions
+            |> Option.map (fun function' -> function'.Relations, function'.AccessSummary)
+            |> Option.orElseWith (fun () ->
+                body.ImportedFunctions
+                |> List.tryFind (fun imported -> imported.FunctionId = target)
+                |> Option.map (fun imported -> imported.Relations, imported.AccessSummary))
+
+        // Use precisely the verifier's callable classifier and existing admission predicates.
+        let classifier =
+            MirParameterPassing.borrowClassifier builtins.StringView (fun _ -> false) typeDefinitions fixedArrays
+
+        let accessesRefined (contract: CallableContract) captureCount access =
+            (AccessSummary.accesses contract.AccessSummary).IsEmpty
+            || AccessSummary.refines
+                contract.AccessSummary
+                (AccessSummary.closureParametersAsEnvironment captureCount access)
+
+        fun target captureCount contract ->
+            targetContract target
+            |> Option.bind (fun (relations, access) ->
+                RelationDescriptor.closureParametersAsEnvironment captureCount relations
+                |> Result.toOption
+                |> Option.filter (fun relations ->
+                    not (CallableContract.admits classifier contract relations)
+                    || not (accessesRefined contract captureCount access))
+                |> Option.map (fun relations -> callableMismatch classifier contract captureCount relations access))
+
+    let private refinementViolation rule functionId location =
+        { Rule = rule
+          FunctionId = functionId
+          Location = location
+          SourceLocal = None }
+
     /// P6's located refinements at SemanticGeneric (decision BA6): a conformance member
     /// whose relations or accesses do not refine its interface method's (SEM356, at the
     /// member), an interface default body whose relations do not refine its method's
@@ -1746,18 +1860,6 @@ module internal MirSummaryScheduler =
                 |> List.map (fun method' -> method'.FunctionId, (interface'.InterfaceId, method')))
             |> Map.ofList
 
-        let violation rule functionId location =
-            { Rule = rule
-              FunctionId = functionId
-              Location = location
-              SourceLocal = None }
-
-        // A body's own relations refine a contract in its coordinates, where a transfer
-        // from an input that holds no view is allocation backing (a generic parameter's
-        // type is not known, so its transfer is compared).
-        let refinesAt (function': MirFunction) expected =
-            refinesContract program.Classifier function' expected
-
         let members =
             body.Conformances
             |> List.collect (fun conformance ->
@@ -1774,16 +1876,28 @@ module internal MirSummaryScheduler =
                                 RelationDescriptor.receiverAsFirstParameter expected |> Result.toOption
                             else
                                 Some expected)
-                        |> Option.filter (fun expected -> not (refinesAt member' expected))
+                        |> Option.filter (fun expected -> not (refinesContract program.Classifier member' expected))
+                        |> Option.map (memberMismatch program.Classifier member')
                         |> Option.orElseWith (fun () ->
                             if
                                 not (AccessSummary.accesses method'.AccessSummary).IsEmpty
                                 && not (AccessSummary.refines method'.AccessSummary member'.AccessSummary)
                             then
-                                Some method'.Relations
+                                AccessSummary.accesses member'.AccessSummary
+                                |> List.tryFind (fun access ->
+                                    not (
+                                        AccessSummary.refines
+                                            method'.AccessSummary
+                                            (AccessSummary.create [ access ])
+                                    ))
+                                |> Option.map AccessMismatch
                             else
                                 None)
-                        |> Option.map (fun _ -> violation ConformanceRelationNotRefined located None)
+                        |> Option.map (fun mismatch ->
+                            refinementViolation
+                                (ConformanceRelationNotRefined(witness located 0 (Some slot) mismatch))
+                                located
+                                None)
                     | _ -> None))
 
         // A forwarded associated relation that P3b could not derive from the members: the
@@ -1794,7 +1908,11 @@ module internal MirSummaryScheduler =
             |> List.choose (fun conformance ->
                 conformance.MethodBindings
                 |> List.tryPick (fun binding -> bindingMember binding.Target)
-                |> Option.map (fun (_, located) -> violation ConformanceRelationNotRefined located None))
+                |> Option.map (fun (_, located) ->
+                    refinementViolation
+                        (ConformanceRelationNotRefined(witness located 0 None UndeterminedAssociatedRelation))
+                        located
+                        None))
 
         let defaults =
             methods
@@ -1802,25 +1920,21 @@ module internal MirSummaryScheduler =
             |> List.choose (fun (_, (_, method')) ->
                 method'.DefaultImplementation
                 |> Option.bind (fun templateId -> Map.tryFind templateId functions)
-                |> Option.filter (fun template -> not (refinesAt template method'.Relations))
-                |> Option.map (fun template -> violation ConformanceRelationNotRefined template.FunctionId None))
+                |> Option.filter (fun template -> not (refinesContract program.Classifier template method'.Relations))
+                |> Option.map (fun template ->
+                    refinementViolation
+                        (ConformanceRelationNotRefined(
+                            witness
+                                template.FunctionId
+                                0
+                                (Some method'.FunctionId)
+                                (memberMismatch program.Classifier template method'.Relations)
+                        ))
+                        template.FunctionId
+                        None))
 
-        let targetContract target =
-            Map.tryFind target functions
-            |> Option.map (fun function' -> function'.Relations, function'.AccessSummary)
-            |> Option.orElseWith (fun () ->
-                body.ImportedFunctions
-                |> List.tryFind (fun imported -> imported.FunctionId = target)
-                |> Option.map (fun imported -> imported.Relations, imported.AccessSummary))
-
-        // The classifier the verifier's callable check uses, so this rule fires exactly
-        // where that invariant would.
-        let classifier =
-            MirParameterPassing.borrowClassifier
-                builtins.StringView
-                (fun _ -> false)
-                program.TypeDefinitions
-                program.FixedArrays
+        let coercionMismatch =
+            coercionMismatch builtins program.TypeDefinitions program.FixedArrays body functions
 
         // A coerced function or closure whose relations the callable type does not admit,
         // with the closure's own body when the coercion creates one.
@@ -1831,25 +1945,10 @@ module internal MirSummaryScheduler =
                 | MirClosedThunk(target, captures, _, _, _) -> Some(target, captures.Length, Some target)
                 | _ -> None
 
-            // The access ceiling of the callable type, when it states one, must cover the
-            // target's accesses (formerly HIR's check), as its relations must admit its
-            // result relations.
-            let accessesRefined (contract: CallableContract) captureCount access =
-                (AccessSummary.accesses contract.AccessSummary).IsEmpty
-                || AccessSummary.refines
-                    contract.AccessSummary
-                    (AccessSummary.closureParametersAsEnvironment captureCount access)
-
             match coerced, Map.tryFind value.Type program.TypeDefinitions with
             | Some(target, captureCount, closure), Some { Kind = MirCallable contract } ->
-                targetContract target
-                |> Option.filter (fun (relations, access) ->
-                    match RelationDescriptor.closureParametersAsEnvironment captureCount relations with
-                    | Ok relations ->
-                        not (CallableContract.admits classifier contract relations)
-                        || not (accessesRefined contract captureCount access)
-                    | Error _ -> false)
-                |> Option.map (fun _ -> closure)
+                coercionMismatch target captureCount contract
+                |> Option.map (fun mismatch -> closure, witness target captureCount None mismatch)
             | _ -> None
 
         let rec values (value: MirValue) =
@@ -1868,10 +1967,14 @@ module internal MirSummaryScheduler =
                         point
                         |> List.collect values
                         |> List.choose unrefinedCoercion
-                        |> List.map (function
-                            | Some closure -> violation CallableRelationNotRefined closure None
+                        |> List.map (fun (closure, witness) ->
+                            match closure with
+                            | Some closure -> refinementViolation (CallableRelationNotRefined witness) closure None
                             | None ->
-                                violation CallableRelationNotRefined function'.FunctionId (Some(block.Id, index))))))
+                                refinementViolation
+                                    (CallableRelationNotRefined witness)
+                                    function'.FunctionId
+                                    (Some(block.Id, index))))))
 
         // SEM201 at the first access of a body outside its stated ceiling (a capsule's
         // published contract is checked as an imported fact, in verifyVerified).
@@ -1888,6 +1991,6 @@ module internal MirSummaryScheduler =
                 |> List.tryFind (fun witnessed ->
                     not (AccessSummary.refines function'.AccessSummary (AccessSummary.create [ witnessed.Access ])))
                 |> Option.map (fun witnessed ->
-                    violation AccessOutsideStatedSummary function'.FunctionId witnessed.Point))
+                    refinementViolation AccessOutsideStatedSummary function'.FunctionId witnessed.Point))
 
         members @ underived @ defaults @ coercions @ ceilings

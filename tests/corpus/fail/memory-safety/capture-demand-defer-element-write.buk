@@ -1,6 +1,6 @@
 // corpus: fail
 // deps: Std.Kernel
-// expect-error: SEM168 @ 13:5
+// expect-error: SEM168 @ 13:13
 // H-16: a fixed-array index is a checked operation, so a defer that writes an
 // element is not proven panic-free (language/ownership.md, defer; arrays.md,
 // indexing). The audit's expected exit 42 was corrected to SEM168.

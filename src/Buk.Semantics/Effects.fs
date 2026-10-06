@@ -135,6 +135,17 @@ type PrimitiveEffect =
 
 [<RequireQualifiedAccess>]
 module PrimitiveEffect =
+    let operationName =
+        function
+        | PrimitiveEffect.Total -> "total operation"
+        | PrimitiveEffect.CheckedArithmetic -> "checked arithmetic"
+        | PrimitiveEffect.CheckedIndex -> "checked indexing or slicing"
+        | PrimitiveEffect.CheckedCapacity -> "reserved-capacity insertion"
+        | PrimitiveEffect.CheckedStep -> "range step"
+        | PrimitiveEffect.ClaimCount -> "shared ownership claim"
+        | PrimitiveEffect.ScratchExhaustion -> "scratch allocation"
+        | PrimitiveEffect.ProcessArgument -> "process argument access"
+
     let mayPanic =
         function
         | PrimitiveEffect.Total

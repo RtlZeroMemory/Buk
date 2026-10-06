@@ -1,0 +1,311 @@
+{
+  "schemaVersion": "buk.diagnostic-remaining-owners.v1",
+  "qualification": "Whole qualification refused; ownership does not approve historical oracles.",
+  "historicalSource": {
+    "path": "F:\\Buk-worktrees\\borrow-diagnostics-001\\roadmap\\assessments\\borrow-evidence-001\\historical-probe-owners.json",
+    "sha256": "5aa43d2e68255b815081669edfd3a7589e776ccd9ee1358ce6a11e02fa516a56"
+  },
+  "historicalCases": [
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/er01-nested-storage-let.buk",
+      "inputSha256": "26ca554f1990aa6bec927c1be20b9bd46834f11f8335abd0dca4631dd2056f66",
+      "class": "false-rejection",
+      "group": "nested cleanup",
+      "owner": "BORROW-QUALIFICATION-001 disposition; existing Box/nested-storage cleanup admission (SEM151)",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/f03-failure-payload-take.buk",
+      "inputSha256": "d094a5cb38359a72f61bcdc65fcd490996e61fbcc47d1ef796767227d72ece34",
+      "class": "false-rejection",
+      "group": "failure relations",
+      "owner": "Deferred failure-payload relations: BorrowExports.authenticateFailure; qualification retains current SEM351",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/f09-carried-loan-consumed-by-nested-call.buk",
+      "inputSha256": "081bb2af9b0597bedc9a8e6b8f9b5c84a26f5e52d2eb3970f0ef38c197c0e5a8",
+      "class": "false-rejection",
+      "group": "generic/call/argument/affine precision",
+      "owner": "BORROW-QUALIFICATION-001 contract disposition: CallableContract.admits, BorrowArguments/windows, generic item completion, BorrowAffine and SEM354 computed-argument owner",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/f18-take-range-slice-temporary.buk",
+      "inputSha256": "5bbba1dbe4f5d3b19bab44684b74777e85f9c15ebf9779a5a272d3f621984b91",
+      "class": "false-rejection",
+      "group": "probe modernization",
+      "owner": "BORROW-QUALIFICATION-001 historical probe-source modernization: Range import and numeric conversion/call initializer shape",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/fx03-generic-box-mustdrop.buk",
+      "inputSha256": "2c20d6e40a2e78aecb8097e0bc2fdf2595a82dc211bcaa79a5efcaf08be0bbf8",
+      "class": "wrong-diagnostic",
+      "group": "diagnostic/current contract reconciliation",
+      "owner": "BORROW-DIAGNOSTICS-001 / BORROW-QUALIFICATION-001 current-contract reconciliation: generic MustDrop, temporary observation, closure/frame retention, defer ceiling and retired binding",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/fx06-scope-child-body-view-body-write.buk",
+      "inputSha256": "18f2d95e0c8e6421a54466d8aff88c8b3926855ca69c775c5e637f12988713ce",
+      "class": "wrong-diagnostic",
+      "group": "diagnostic/current contract reconciliation",
+      "owner": "BORROW-DIAGNOSTICS-001 / BORROW-QUALIFICATION-001 current-contract reconciliation: generic MustDrop, temporary observation, closure/frame retention, defer ceiling and retired binding",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i13-field-of-elem-asspan.buk",
+      "inputSha256": "7e8c7db34520cdb6ae5a44f762efa9ea2586a302b299bd22ef3eb51760e6b22d",
+      "class": "false-rejection",
+      "group": "local place/store/token precision",
+      "owner": "BORROW-QUALIFICATION-001 precision disposition: BorrowIssue/BorrowPlaces/BorrowTokenReach and binder view aliases",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/md02-mustdrop-temp-field.buk",
+      "inputSha256": "7bc8003d029d2e86719293774dff3fbe37979b3356d29b11ff8569ab6bce29cd",
+      "class": "false-rejection",
+      "group": "diagnostic/current contract reconciliation",
+      "owner": "BORROW-DIAGNOSTICS-001 / BORROW-QUALIFICATION-001 current-contract reconciliation: generic MustDrop, temporary observation, closure/frame retention, defer ceiling and retired binding",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/ra02b-generic-shared-on-writable.buk",
+      "inputSha256": "2c46847a98d0008c1b019ea6425997c7e5ea4a69fc4a28d51ac8ee904fa7abbd",
+      "class": "wrong-diagnostic",
+      "group": "generic/call/argument/affine precision",
+      "owner": "BORROW-QUALIFICATION-001 contract disposition: CallableContract.admits, BorrowArguments/windows, generic item completion, BorrowAffine and SEM354 computed-argument owner",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vt03-mutview-field-of-view-match.buk",
+      "inputSha256": "554871f34eca704a41f7dd944e512247118248582150001c1b83d67ea35ddfb3",
+      "class": "false-rejection",
+      "group": "local place/store/token precision",
+      "owner": "BORROW-QUALIFICATION-001 precision disposition: BorrowIssue/BorrowPlaces/BorrowTokenReach and binder view aliases",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vt04-owned-array-field-asmutablespan.buk",
+      "inputSha256": "377d198eaca1ef9d6759505c9ea71ca540885b5b7b65b50a6d428901e07a6db4",
+      "class": "false-rejection",
+      "group": "probe modernization",
+      "owner": "BORROW-QUALIFICATION-001 historical probe-source modernization: Range import and numeric conversion/call initializer shape",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw01-slot-set.buk",
+      "inputSha256": "e25ce979de2878f50df6b5acc529ca5b99ffbdbf40b263af23874c031b8cd57f",
+      "class": "false-rejection",
+      "group": "view write API",
+      "owner": "VIEW-WRITE-001 public place/API surface; BORROW-QUALIFICATION-001 retains current behavior",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw02-span-index-write-look.buk",
+      "inputSha256": "29892cd394b5547402871b1294809e05f4282c63d0a6d62c90c9ef07357da79f",
+      "class": "false-rejection",
+      "group": "view write API",
+      "owner": "VIEW-WRITE-001 public place/API surface; BORROW-QUALIFICATION-001 retains current behavior",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw03-let-token-write.buk",
+      "inputSha256": "e03955563ace9ac8b082d0b841fbbe180aa0f0b1d8e00bb8b318926391d3d74c",
+      "class": "false-rejection",
+      "group": "view write API",
+      "owner": "VIEW-WRITE-001 public place/API surface; BORROW-QUALIFICATION-001 retains current behavior",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw04-span-read-index.buk",
+      "inputSha256": "5c16cd290bb7c077c9fa79e4f7bb6ae973b2e0756a89dd1427af43832436b879",
+      "class": "false-rejection",
+      "group": "view write API",
+      "owner": "VIEW-WRITE-001 public place/API surface; BORROW-QUALIFICATION-001 retains current behavior",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw05-slot-get.buk",
+      "inputSha256": "7bbcd31c522fd7eaeaec5213452a8a61cd504d81742d39c7b3079eb24328802e",
+      "class": "false-rejection",
+      "group": "view write API",
+      "owner": "VIEW-WRITE-001 public place/API surface; BORROW-QUALIFICATION-001 retains current behavior",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/w05-thread-scope-take-capture-callable.buk",
+      "inputSha256": "6b8169d531d5e28d501819ad5491ec3064cb2d7c4322516166f8321004bba4e2",
+      "class": "wrong-diagnostic",
+      "group": "diagnostic/current contract reconciliation",
+      "owner": "BORROW-DIAGNOSTICS-001 / BORROW-QUALIFICATION-001 current-contract reconciliation: generic MustDrop, temporary observation, closure/frame retention, defer ceiling and retired binding",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-astra-probes/c04-p51-stringmap-failure-payload.buk",
+      "inputSha256": "613790651d9a6412db9cd5504e637c4b2c0cea602ba17216ab45c01c65aae637",
+      "class": "false-rejection",
+      "group": "failure relations",
+      "owner": "Deferred failure-payload relations: BorrowExports.authenticateFailure; qualification retains current SEM351",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr11-scratch-escape-take-capture.buk",
+      "inputSha256": "e24b41fc43f170551097b934408196ef4b4115ee97ffa4863985be39cfa6db4c",
+      "class": "wrong-diagnostic",
+      "group": "diagnostic/current contract reconciliation",
+      "owner": "BORROW-DIAGNOSTICS-001 / BORROW-QUALIFICATION-001 current-contract reconciliation: generic MustDrop, temporary observation, closure/frame retention, defer ceiling and retired binding",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr12-look-closure-taken-into-child.buk",
+      "inputSha256": "384e40f8f5133257b9af3b70a49c0091edff1f0067be4b968c0411ab88f26a17",
+      "class": "wrong-diagnostic",
+      "group": "diagnostic/current contract reconciliation",
+      "owner": "BORROW-DIAGNOSTICS-001 / BORROW-QUALIFICATION-001 current-contract reconciliation: generic MustDrop, temporary observation, closure/frame retention, defer ceiling and retired binding",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr15b-generic-iterator-pull.buk",
+      "inputSha256": "f6f5cbf23e6407102065a56867022a8378328eb899af616d2d2852bd5c05c242",
+      "class": "false-rejection",
+      "group": "generic/call/argument/affine precision",
+      "owner": "BORROW-QUALIFICATION-001 contract disposition: CallableContract.admits, BorrowArguments/windows, generic item completion, BorrowAffine and SEM354 computed-argument owner",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr15d-generic-iterator-first-item.buk",
+      "inputSha256": "289dafe225375271e9115b6c4ab2a0c38453d3ddedbcb642e57403317bc87e45",
+      "class": "false-rejection",
+      "group": "generic/call/argument/affine precision",
+      "owner": "BORROW-QUALIFICATION-001 contract disposition: CallableContract.admits, BorrowArguments/windows, generic item completion, BorrowAffine and SEM354 computed-argument owner",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk",
+      "inputSha256": "9dea8abbf184cdcea478fe88f87a03f70198bf35e2fc3c19f8e179e30a921684",
+      "class": "false-rejection",
+      "group": "local place/store/token precision",
+      "owner": "BORROW-QUALIFICATION-001 precision disposition: BorrowIssue/BorrowPlaces/BorrowTokenReach and binder view aliases",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk",
+      "inputSha256": "46a9987666b0dd6d0c21f0e289ea55e856312fcd9a1bc5dbac0e300ddb85509e",
+      "class": "false-rejection",
+      "group": "local place/store/token precision",
+      "owner": "BORROW-QUALIFICATION-001 precision disposition: BorrowIssue/BorrowPlaces/BorrowTokenReach and binder view aliases",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk",
+      "inputSha256": "c82a7efd566224c560202055f755d07de8e9f781f0e6dbd8ac2a3ed3dec03ab9",
+      "class": "false-rejection",
+      "group": "local place/store/token precision",
+      "owner": "BORROW-QUALIFICATION-001 precision disposition: BorrowIssue/BorrowPlaces/BorrowTokenReach and binder view aliases",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk",
+      "inputSha256": "1f565637b4164b60be71b9831b97e56f63407403b5476afe9a76b64c6eedc20c",
+      "class": "false-rejection",
+      "group": "local place/store/token precision",
+      "owner": "BORROW-QUALIFICATION-001 precision disposition: BorrowIssue/BorrowPlaces/BorrowTokenReach and binder view aliases",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr26-affine-var-pair-change.buk",
+      "inputSha256": "ab3e4410b47c7196e4cbc07c02d07afa889e75f234d6ec06588f2f74dad7efe7",
+      "class": "false-rejection",
+      "group": "generic/call/argument/affine precision",
+      "owner": "BORROW-QUALIFICATION-001 contract disposition: CallableContract.admits, BorrowArguments/windows, generic item completion, BorrowAffine and SEM354 computed-argument owner",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr28-defer-constant-index.buk",
+      "inputSha256": "f923ece0c2bb559649c2caff410c612411ce364f8ccd80dece2faf30a2457430",
+      "class": "false-rejection",
+      "group": "diagnostic/current contract reconciliation",
+      "owner": "BORROW-DIAGNOSTICS-001 / BORROW-QUALIFICATION-001 current-contract reconciliation: generic MustDrop, temporary observation, closure/frame retention, defer ceiling and retired binding",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr29-template-look-before-change.buk",
+      "inputSha256": "03e342f666d93ffa886f8ab288fc51ba8236b291754e24b5dbdfea3eda982f78",
+      "class": "false-rejection",
+      "group": "generic/call/argument/affine precision",
+      "owner": "BORROW-QUALIFICATION-001 contract disposition: CallableContract.admits, BorrowArguments/windows, generic item completion, BorrowAffine and SEM354 computed-argument owner",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr30b-take-then-look-sem117.buk",
+      "inputSha256": "603c6844c05e1fb20d28be171816aa0c4a0e0ad8b32783f464dc19e08ae72782",
+      "class": "wrong-diagnostic",
+      "group": "diagnostic/current contract reconciliation",
+      "owner": "BORROW-DIAGNOSTICS-001 / BORROW-QUALIFICATION-001 current-contract reconciliation: generic MustDrop, temporary observation, closure/frame retention, defer ceiling and retired binding",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr31-view-item-token-field-alias.buk",
+      "inputSha256": "5696b2be5ea17b32a7ffe495b076d98ac3fe7e77642a561fa93614744b6d0800",
+      "class": "false-rejection",
+      "group": "local place/store/token precision",
+      "owner": "BORROW-QUALIFICATION-001 precision disposition: BorrowIssue/BorrowPlaces/BorrowTokenReach and binder view aliases",
+      "qualification": "blocked; outside clearance dispositions"
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr45-generic-callable-result-nested-argument.buk",
+      "inputSha256": "f67cf5bd8622c3aafe0962fc699269835e6364adbd1ac6328c23cee6ccfbc2e6",
+      "class": "false-rejection",
+      "group": "generic/call/argument/affine precision",
+      "owner": "BORROW-QUALIFICATION-001 contract disposition: CallableContract.admits, BorrowArguments/windows, generic item completion, BorrowAffine and SEM354 computed-argument owner",
+      "qualification": "blocked; outside clearance dispositions"
+    }
+  ],
+  "unchangedInternal": [
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i18-llvm-ownedarray-stringview-nostd.buk",
+      "inputSha256": "1ee9d473877b5f807c551ebd050de52854b4ff94771c23da474234451bea36bf",
+      "diagnosticIds": [
+        null
+      ],
+      "owner": "BORROW-QUALIFICATION-001",
+      "priority": "P1",
+      "disposition": "unchanged i18/no-Std CMP001; no clearance disposition"
+    }
+  ],
+  "precision": [
+    {
+      "id": "tests/borrow-matrix/diagnostics/cleanup-smalllist-operation.buk",
+      "inputSha256": "89fffffe9104340861baebeea499736cc18c11ecc2baf824f67dc7ea6304f58d",
+      "owner": "FunctionSummaries.effectSafeCore / BORROW-QUALIFICATION-001 precision disposition",
+      "priority": "P2",
+      "actual": "Existing SEM168 rejection; canonical arrays contract says SmallList allocates nothing, but this checker lacks a compiler noalloc proof. Message corrected; no effect admission expansion."
+    },
+    {
+      "id": "tests/borrow-matrix/g1c2/runtime-spawn-direct-change-parent-write.buk",
+      "inputSha256": "79d08b9ba249565f62a580cf169023d871bee2dc8864f5eeb6dda5bea81f587f",
+      "owner": "BorrowModel.boundaryLoanProgram source/pattern-local provenance and MirMaterialization; BORROW-STRUCTURE-FOLLOWUP-001 / qualification disposition",
+      "priority": "P2",
+      "rawEvidence": {
+        "path": "F:\\Buk-worktrees\\borrow-diagnostics-001\\.buk\\reviews\\borrow-diagnostics-001\\raw-argument-hoist.txt",
+        "sha256": "0a1461ea4489a48c8c74b574d867332026c1e4019d7f76674745db7958a18ee0"
+      },
+      "actual": "Function385 conflict17: named catalog contains only parameter135, missing source local136 and child141. ArgumentTemporary141 transfers CasePayload of Spawn result139 and replays Change136 as transient. Existing SEM125 rejection and admission facts preserved; optional hoist advice now requires actual selected call computation. No catalog repair or new wrong-code claim."
+    }
+  ],
+  "exclusions": [
+    "CS-15/18/19/26/28: BORROW-STRUCTURE-FOLLOWUP-001",
+    "LNK006: CALLABLE-THUNK-LINK-001",
+    "Deferred failure relations, nested storage, View-write API and affine/item precision retain original canonical owners."
+  ],
+  "optionalReviewSuggestions": [
+    {
+      "location": "src/Buk.Compiler/MirSourceDiagnostics.fs:404",
+      "owner": "MirSourceDiagnostics contract rendering",
+      "priority": "P3",
+      "suggestion": "Describe input-to-Change-target retention direction in the sentence. Present dimension and related evidence are accurate; optional wording improvement, no confirmed blocker."
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+// expect-verdict: reject SEM125
+// BORROW-DIAGNOSTICS-001: argument-generic-copy-hint.
+module Main;
+func F[T](take x: T, f: func(a: T, change b: T)): i32 { var y = x; f(y, change y); return 42; }
+func Use(a: i32, change b: i32) { b = a; }
+export func Main(): i32 { return F(42, Use); }

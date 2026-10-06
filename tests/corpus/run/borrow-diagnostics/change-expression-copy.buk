@@ -1,0 +1,5 @@
+// corpus: run
+// BORROW-DIAGNOSTICS-001: change-expression-copy.
+module Main;
+func Read(t: i32): i32 { return t; }
+export func Main(): i32 { var held = 42; var action: scoped func change(): i32 = [change held] || Read(held); return action(); }

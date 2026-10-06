@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "buk.borrow-comparison.v1",
+  "complete": true,
+  "qualification": true,
+  "passed": true,
+  "baselineSha256": "ae32c00bbc1e315a9bb25fb8bbae357f219a6fd741d6281a7e3ad5317639da3e",
+  "candidateSha256": "75127062110628745dc4a4c497ed39fdc57d5c6c31d3ac93f8e743984f255daf",
+  "scopeSha256": "8232a092319cac7d21d6b489c7c31043433cfb009b4fdb62c4d8ca0f281538cd",
+  "dispositionsSha256": "4a618ddfe104eed89aa3166fa0d623a794525c08cbd900ac2eee60295f286f2f",
+  "cases": 3025,
+  "problems": [],
+  "rawReport": {
+    "path": "F:\\Buk-worktrees\\borrow-diagnostics-001\\.buk\\reviews\\borrow-diagnostics-001\\store-candidate\\comparison.json",
+    "sha256": "62f8daad748e12deee1ce945eb4314c3a0d1e433013dfc71f99d3136ed926199"
+  },
+  "differenceCount": 498,
+  "detailedDifferences": "comparison-whole.json (same exact IDs and before/after hashes); complete raw report retained at rawReport.path"
+}

@@ -77,9 +77,10 @@ bound or takes the input with `take` (decision GC4). A Change place lends the
 caller's value: a value that is not proven Copy may be moved out of it only when
 the place is restored before every exit, and an exit that leaves it moved out
 (a return, a failure edge, the closing brace, or an operation that may panic)
-is SEM207 at that exit. The implementation does not yet check the end of an
-expression-bodied closure, which still stops with an internal verifier error
-(CLOSURE-EXPR-CHANGE-EXIT-001).
+is SEM207 at that exit. BORROW-DIAGNOSTICS-001 implements this source check for
+an expression closure's synthesized return in this PR, while preserving the
+independent HIR restoration invariant. A Take capture of a non-Copy Look
+parameter likewise reports SEM207 at the capture.
 
 MustDrop is a transitive semantic obligation, not destruction or memory
 reclamation. A value must be transferred, returned, stored in another

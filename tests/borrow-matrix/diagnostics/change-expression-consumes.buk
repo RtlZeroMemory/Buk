@@ -1,0 +1,6 @@
+// expect-verdict: reject SEM207
+// BORROW-DIAGNOSTICS-001: change-expression-consumes.
+module Main;
+@move_only struct Token { V: i32; }
+func Drop[T](take value: T) { return; }
+export func Main(): i32 { var held = Token { V: 42 }; var action: scoped func change() = [change held] || Drop(take held); action(); return 42; }
