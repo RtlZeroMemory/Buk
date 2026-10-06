@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "buk.borrow-inputs.v1",
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/use-construction/copy-field.buk",
+      "inputSha256": "218a413fd44e4e20b9af8d2ef0d066802e9a80322f752e23ba4fb3013416caeb",
+      "mode": "source-path"
+    }
+  ]
+}

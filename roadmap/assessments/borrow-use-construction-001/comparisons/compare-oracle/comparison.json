@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "buk.borrow-comparison.v1",
+  "complete": true,
+  "qualification": true,
+  "passed": true,
+  "baselineSha256": "2a9bd1d5644ce1ee9fd8e113634bfacec1341043abc99152a32d399d7d64d16c",
+  "candidateSha256": "c044a825ef93910301d2fdeb62992aa3ef9cba09a870ac428a28c8f799f8d96d",
+  "scopeSha256": "8ed92f8b30c091e611e5ca62a816f0708ece28f9777d39ead269be3d81039bcc",
+  "dispositionsSha256": "c979998aefda49c6d6377ec07c2ab66632e5807cfe49ecf5f08937d993290850",
+  "cases": 1,
+  "differences": [
+    {
+      "id": "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+      "before": {
+        "id": "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+        "inputSha256": "9a585b2a8ecff4d71227e642ca6397df5071139d6dd34d0329df1c2cb9c05a65",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM171",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 5
+            },
+            "message": "use initializer must create a fresh owner",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null,
+        "class": "wrong-diagnostic",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM120"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+        "inputSha256": "9a585b2a8ecff4d71227e642ca6397df5071139d6dd34d0329df1c2cb9c05a65",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM120",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 59
+            },
+            "message": "storage transfer of 'a' requires explicit 'take'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM120"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "f172e28be168c555b228ef57390f3ad4c41a884284f41c650fa11c8daebbca0f",
+      "afterSha256": "94a2abdac63f11107dde596d5c84b3f71b3a8e186728914cd04636b44652b999",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+        "beforeSha256": "f172e28be168c555b228ef57390f3ad4c41a884284f41c650fa11c8daebbca0f",
+        "afterSha256": "94a2abdac63f11107dde596d5c84b3f71b3a8e186728914cd04636b44652b999",
+        "reason": "Catch handlers are match arms (failure.md). Raw armed a needs explicit take at its ordinary transfer; located SEM120 is earlier than use freshness SEM171. Both verdicts reject; exact new-header supplement preserves the old oracle separately.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    }
+  ],
+  "problems": []
+}

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "buk.borrow-inputs.v1",
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/use-construction/guard-subject.buk",
+      "inputSha256": "fa3c019cb562f480ac0f6eaee2da58eaed50a4a1046b5f6a60eac55783907d7b",
+      "mode": "source-path"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/owner-subject.buk",
+      "inputSha256": "e8b54a3fd1ef4d885c49ccafbcf31f26bd03fa95bbb27a7ce5745b461ed5fd6b",
+      "mode": "source-path"
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/scalar-subject.buk",
+      "inputSha256": "0bf479afe71549c82cff2dc554eb3220c5eca02bed69ad8fecf8d2d08f6f752b",
+      "mode": "source-path"
+    }
+  ]
+}

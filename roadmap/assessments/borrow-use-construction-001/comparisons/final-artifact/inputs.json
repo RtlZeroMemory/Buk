@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "buk.borrow-inputs.v1",
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/use-construction/generic-library",
+      "inputSha256": "385565dab64cd072bb1876535df32238664e8259084e9d6f9cc3879b5159bfe5",
+      "mode": "published-artifact"
+    }
+  ]
+}

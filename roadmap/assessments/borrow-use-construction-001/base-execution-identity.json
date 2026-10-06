@@ -1,0 +1,30 @@
+{
+  "compiler": {
+    "engine": "in-process",
+    "compiler": "F:\\Buk-worktrees\\borrow-use-construction-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "db74002374bae31608ffc73ca13ab3305839b649ef6845ec62840465caf8404e",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll 723c2c28fe335016cbd4970767ea38e712922649e5d076b58ea0f1f872ec4ba3",
+      "Buk.Base.dll f94b46b21a9465ca0c2ce639f12fcd387e770539b245bebb30b144934294a693",
+      "Buk.Codegen.dll de516fd2e94354eafe94ea695e2b2dbee4098723470d989a1d4a9c9b3ab0dce8",
+      "bukc.dll eb84c5fd520588416356c4a4398b9df6f360e1762fe8c261c1ccb266d77d4c6c",
+      "Buk.Mir.dll 85c90dfb1d769701d164c68d25c9227b5fda5bf7b1bdd809075b23cfa04d7f86",
+      "Buk.Project.dll 7b961e8b802b3bfdab034018648882a84722fa7a1dac59d4b9ffd748723853e1",
+      "Buk.Semantics.dll fc11b45d56e3a83a6ab801906df43c835a3f5f5ff56e14fc828c44e61b3877dd",
+      "Buk.SourceSyntax.dll 332704114c4be65d70395b47d78cc517891cef6fd3f1807a8780de7b80773a0d"
+    ],
+    "commit": "50b2396920a1473db36e40fa15c11174cfd71b37",
+    "sourceChanges": false
+  },
+  "engineBinary": {
+    "path": "F:\\Buk-worktrees\\borrow-use-construction-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64\\Buk.Tests.dll",
+    "sha256": "812d5234add92fa38f253545add273a33cb6a9f6aeceea427a7d0e8bd385dfa2"
+  },
+  "libraryInputSha256": "5efbf472299413916c5f01544d97bccea5d3de7001e5ffdefbd5d2c4ee24a4c3",
+  "driverSources": {
+    "tests/Buk.Tests/BorrowMatrixArtifact.fs": "266adcdc795584d174556793fce86590f49fb35726baed2f923ed2677787c900",
+    "tests/Buk.Tests/BorrowMatrixToolTests.fs": "4ba748f7b8b3277383e799e1519d867dfff09372c238d674918eabbad495d219"
+  },
+  "runnerRevision": "61e1088725fdc4dc04ea506d08cb062e44cf7ec48a157d3d7b5036339d714aa4",
+  "generatorRevision": "b91d8505aa6dcec74d2bb4fad1ba10b452e4fbbaf867ac16c781cb6db886625b"
+}

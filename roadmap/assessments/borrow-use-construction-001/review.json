@@ -1,0 +1,155 @@
+{
+  "schemaVersion": "buk.review.v1",
+  "profile": "semantic-generics-interfaces",
+  "goal": "BORROW-USE-CONSTRUCTION-001",
+  "tier": "C",
+  "baseIdentity": "50b2396920a1473db36e40fa15c11174cfd71b37",
+  "treeIdentity": "12d41fac431248eeb347f3eb716b6505437bac03",
+  "trackedContentDigest": "581827fd25c08e41c923e7771127df6cb18dfe1bb5a2f21afb9b7fb02760debf",
+  "reviewedDocumentationTree": "816ef9b2bfd8bb8bf92033d8623a3bd4e883cae9",
+  "documentationTreeExcludes": [
+    "roadmap/assessments/borrow-use-construction-001/review.json"
+  ],
+  "paths": [
+    "roadmap/slices/BORROW-USE-CONSTRUCTION-001.md",
+    "src/Buk.Semantics/Binding/BodyBinding.fs",
+    "src/Buk.Semantics/Binding/BoundFlow.fs",
+    "src/Buk.Semantics/Hir/HirExpressionVerification.fs",
+    "tests/Buk.Tests/FactProducerGateAllowlist.fs",
+    "tests/Buk.Tests/FfiTests.fs",
+    "tests/Buk.Tests/OwnershipDefinitionGateTests.fs",
+    "tests/Buk.Tests/ResourceConstructionTests.fs",
+    "tests/borrow-matrix/g6a/hir004-use-catch-handler-yields-local.buk",
+    "tests/borrow-matrix/use-construction/copy-field.buk",
+    "tests/borrow-matrix/use-construction/direct-active-use.buk",
+    "tests/borrow-matrix/use-construction/explicit-arm-take.buk",
+    "tests/borrow-matrix/use-construction/generic-library/lib.buk",
+    "tests/borrow-matrix/use-construction/generic-library/main.buk",
+    "tests/borrow-matrix/use-construction/guard-subject.buk",
+    "tests/borrow-matrix/use-construction/initializer-failure.buk",
+    "tests/borrow-matrix/use-construction/match-false.buk",
+    "tests/borrow-matrix/use-construction/nested-active-use.buk",
+    "tests/borrow-matrix/use-construction/nested-use-construction.buk",
+    "tests/borrow-matrix/use-construction/owner-subject.buk",
+    "tests/borrow-matrix/use-construction/provenance.json",
+    "tests/borrow-matrix/use-construction/scalar-subject.buk",
+    "tests/borrow-matrix/use-construction/use-match-initializer.buk",
+    "tests/borrow-matrix/use-construction/whole-match-transfer.buk",
+    "tests/borrow-matrix/use-construction/wildcard-returns-use.buk",
+    "tests/corpus/fail/borrow-fix-g6a/hir004-use-catch-handler-yields-local.buk",
+    "tests/corpus/fail/use-construction/direct-active-use.buk",
+    "tests/corpus/fail/use-construction/nested-active-use.buk",
+    "tests/corpus/fail/use-construction/wildcard-returns-use.buk",
+    "tests/corpus/run/use-construction/copy-field.buk",
+    "tests/corpus/run/use-construction/explicit-arm-take.buk",
+    "tests/corpus/run/use-construction/generic-match.buk",
+    "tests/corpus/run/use-construction/guard-subject.buk",
+    "tests/corpus/run/use-construction/initializer-failure.buk",
+    "tests/corpus/run/use-construction/match-false.buk",
+    "tests/corpus/run/use-construction/nested-use-construction.buk",
+    "tests/corpus/run/use-construction/owner-subject.buk",
+    "tests/corpus/run/use-construction/scalar-subject.buk",
+    "tests/corpus/run/use-construction/use-match-initializer.buk",
+    "tests/corpus/run/use-construction/whole-match-transfer.buk"
+  ],
+  "unresolvedConfirmedFindings": [],
+  "reviews": [
+    {
+      "reviewer": "GPT-6.1 Sol XHIGH /root/use_semantics_review",
+      "report": "roadmap/assessments/borrow-use-construction-001/review-semantics.md",
+      "reportSha256": "32e153a6318240d1e80066602b1d91aaa88f38e7acc98684fcd838aaf10b2178",
+      "originalReportSha256": "1b50df4478047e3304b5229daf311956de2bdb3ba6e5d99d3c79892396d6b617",
+      "verdict": "clear",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy",
+        "correctness",
+        "buk-source-ergonomics"
+      ],
+      "standards": [
+        {
+          "path": "development/fsharp-code-standards.md",
+          "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+          "applied": true
+        },
+        {
+          "path": "development/buk-code-standards.md",
+          "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+          "applied": true
+        },
+        {
+          "path": "development/buk-stdlib-code-standards.md",
+          "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+          "applied": true
+        }
+      ],
+      "blockingFindings": []
+    },
+    {
+      "reviewer": "GPT-6.1 Sol XHIGH /root/use_architecture_review",
+      "report": "roadmap/assessments/borrow-use-construction-001/review-architecture.md",
+      "reportSha256": "bc9a3603f3f92190b1ac623d3991e3a3f94ecdcb12c1d965f84677ac35bee68c",
+      "originalReportSha256": "06b54385ff6fac3e54ead43d0a6dd5d002917ae2f70f442b62fef5b56e078f05",
+      "verdict": "clear",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy",
+        "architecture",
+        "buk-source-ergonomics"
+      ],
+      "standards": [
+        {
+          "path": "development/fsharp-code-standards.md",
+          "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+          "applied": true
+        },
+        {
+          "path": "development/buk-code-standards.md",
+          "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+          "applied": true
+        },
+        {
+          "path": "development/buk-stdlib-code-standards.md",
+          "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+          "applied": true
+        }
+      ],
+      "blockingFindings": []
+    },
+    {
+      "reviewer": "GPT-6.1 Sol XHIGH /root/use_outcomes_review",
+      "report": "roadmap/assessments/borrow-use-construction-001/review-testing.md",
+      "reportSha256": "28f6ff02c505af3d66d6f61ebee7a1920660a8179bc941e18510ab92319d7780",
+      "originalReportSha256": "28f6ff02c505af3d66d6f61ebee7a1920660a8179bc941e18510ab92319d7780",
+      "verdict": "clear",
+      "lenses": [
+        "spec-alignment",
+        "strategic-maintainability",
+        "test-adequacy",
+        "correctness",
+        "buk-source-ergonomics"
+      ],
+      "standards": [
+        {
+          "path": "development/fsharp-code-standards.md",
+          "sha256": "8a359aa0729ad6fe008be99343c5e3dcbcfce82f7286a3bc9271eff073ca722a",
+          "applied": true
+        },
+        {
+          "path": "development/buk-code-standards.md",
+          "sha256": "2749ea2ecd4177902f1bc3ca181cbb3628ee6260da23a1c8dee7354f1df8f205",
+          "applied": true
+        },
+        {
+          "path": "development/buk-stdlib-code-standards.md",
+          "sha256": "c9830aede3bc56750c8e1d2b73b373439a10c67981360050170f1fa765fcda30",
+          "applied": true
+        }
+      ],
+      "blockingFindings": []
+    }
+  ],
+  "publication": "Attests executed/reviewed implementation a935cbe85707ee76079a0a50e244b5eb0818e8b1, not later documentary HEAD. Source/test/tool/standard inputs unchanged. Documentary tree captured before adding this attestation to avoid self-reference. Owner-authorized completed slice-pr; no S3 receipt or whole-core qualification claimed."
+}

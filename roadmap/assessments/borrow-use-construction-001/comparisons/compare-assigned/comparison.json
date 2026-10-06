@@ -1,0 +1,459 @@
+{
+  "schemaVersion": "buk.borrow-comparison.v1",
+  "complete": true,
+  "qualification": true,
+  "passed": true,
+  "baselineSha256": "e8386f93608afd775023702b45b7795d85be1fa55161e991aadb7a5d19ed79ec",
+  "candidateSha256": "bd26e3c410b6d488874c67e6459505c50ff9d372f5ab5a09ca7b94a0d3ca9d03",
+  "scopeSha256": "891c034cb5f07d14c0f6d40697a4dd8d581a40cd2321aae4ea315f5cf75c4a52",
+  "dispositionsSha256": "f319efa52f419b0a65b7db650247be239ca608aad05bd3a11eee0abf3551b903",
+  "cases": 10,
+  "differences": [
+    {
+      "id": "tests/borrow-matrix/use-construction/generic-library",
+      "before": {
+        "id": "tests/borrow-matrix/use-construction/generic-library",
+        "inputSha256": "385565dab64cd072bb1876535df32238664e8259084e9d6f9cc3879b5159bfe5",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR004 malformed statement\"",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 149,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/use-construction/generic-library",
+        "inputSha256": "385565dab64cd072bb1876535df32238664e8259084e9d6f9cc3879b5159bfe5",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 149,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 149,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+      "afterSha256": "46b1a8f9260c732f841d671db485504289297dba3aac43dcec7a5400a388161e",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/use-construction/generic-library",
+        "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+        "afterSha256": "46b1a8f9260c732f841d671db485504289297dba3aac43dcec7a5400a388161e",
+        "reason": "Each selected result is a fresh acquired owner; use registers after success, return take disarms it, and caller cleanup runs once. Original142/false107 and generic149 execute; genuine artifact mode reaches consumer after producer-source removal. Independent transfer/cleanup checks remain.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/initializer-failure.buk",
+      "before": {
+        "id": "tests/borrow-matrix/use-construction/initializer-failure.buk",
+        "inputSha256": "3edc9052cb2fd7ab4daba0872b58c0c878c7bb8900c3c0c0802aa90dfcd47b90",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR004 malformed statement\"",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 107,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/use-construction/initializer-failure.buk",
+        "inputSha256": "3edc9052cb2fd7ab4daba0872b58c0c878c7bb8900c3c0c0802aa90dfcd47b90",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 107,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 107,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+      "afterSha256": "65ae32296300bd31e0769ed274d0b5de2cdcc96dd30876896100b3912dbbac10",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/use-construction/initializer-failure.buk",
+        "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+        "afterSha256": "65ae32296300bd31e0769ed274d0b5de2cdcc96dd30876896100b3912dbbac10",
+        "reason": "Only successful acquisition registers the new use. The failing selected arm never registers r; prior Handle cleans once and caller claims remain valid. Exit107, trace2/count1, liveness and one allocation/reclaim are observed.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/match-false.buk",
+      "before": {
+        "id": "tests/borrow-matrix/use-construction/match-false.buk",
+        "inputSha256": "42f430682eb9cb21d6160c339559231668a15d3ebe7576553cb24dcdfcbbbea1",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR004 malformed statement\"",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 107,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/use-construction/match-false.buk",
+        "inputSha256": "42f430682eb9cb21d6160c339559231668a15d3ebe7576553cb24dcdfcbbbea1",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 107,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 107,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+      "afterSha256": "65ae32296300bd31e0769ed274d0b5de2cdcc96dd30876896100b3912dbbac10",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/use-construction/match-false.buk",
+        "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+        "afterSha256": "65ae32296300bd31e0769ed274d0b5de2cdcc96dd30876896100b3912dbbac10",
+        "reason": "Each selected result is a fresh acquired owner; use registers after success, return take disarms it, and caller cleanup runs once. Original142/false107 and generic149 execute; genuine artifact mode reaches consumer after producer-source removal. Independent transfer/cleanup checks remain.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/nested-active-use.buk",
+      "before": {
+        "id": "tests/borrow-matrix/use-construction/nested-active-use.buk",
+        "inputSha256": "cdf8dc296c1070017dff9d9f9d29a2af2edb37f19bc7522f450fe81c49fa909d",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR047 active cleanup owner escapes return\"",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM120"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/use-construction/nested-active-use.buk",
+        "inputSha256": "cdf8dc296c1070017dff9d9f9d29a2af2edb37f19bc7522f450fe81c49fa909d",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM120",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 16,
+              "column": 100
+            },
+            "message": "storage transfer of 'h' requires explicit 'take'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM120"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "73ef7a9a11b2b3a3c681ff83ba962878bb8f6d943f49dc2bb28c492bb4802fb0",
+      "afterSha256": "30ca134652f27ac6e9d689b4a5a56c40c16ba510cf8e52cea02ea3015ae2a661",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/use-construction/nested-active-use.buk",
+        "beforeSha256": "73ef7a9a11b2b3a3c681ff83ba962878bb8f6d943f49dc2bb28c492bb4802fb0",
+        "afterSha256": "30ca134652f27ac6e9d689b4a5a56c40c16ba510cf8e52cea02ea3015ae2a661",
+        "reason": "An ordinary arm result naming an armed MustDrop use owner requires explicit take (ownership/control-patterns); source SEM120 replaces the internal escape, with HIR047 retained independently.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/nested-use-construction.buk",
+      "before": {
+        "id": "tests/borrow-matrix/use-construction/nested-use-construction.buk",
+        "inputSha256": "7663bd7e62eed7c4309cbe0cb7d5fd9b0bddf130338fceb5514a84b11c5ff8da",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR004 malformed statement\"",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/use-construction/nested-use-construction.buk",
+        "inputSha256": "7663bd7e62eed7c4309cbe0cb7d5fd9b0bddf130338fceb5514a84b11c5ff8da",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 42,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 42,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+      "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/use-construction/nested-use-construction.buk",
+        "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+        "afterSha256": "3b082aa7c91fe1b8790ebf81a0499a8bb9288c062a2fb953e5527ca2027201d0",
+        "reason": "Fresh aggregate components and non-retiring transfer wrappers compose acquisition without reusing an existing cleanup owner. Original exit42, cleanup trace1212/count4 and one Shared allocation/reclaim are observed; raw-owner HIR004 control still rejects.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/use-match-initializer.buk",
+      "before": {
+        "id": "tests/borrow-matrix/use-construction/use-match-initializer.buk",
+        "inputSha256": "a8b49c8acb7ec96e4c175a06fef76ddfb1edd0eb7ef6c8a3323c716169a654c6",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR004 malformed statement\"",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 142,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/use-construction/use-match-initializer.buk",
+        "inputSha256": "a8b49c8acb7ec96e4c175a06fef76ddfb1edd0eb7ef6c8a3323c716169a654c6",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "accepted",
+        "runExit": 142,
+        "failure": null,
+        "diagnostics": [],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": null,
+          "accept": 142,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+      "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/use-construction/use-match-initializer.buk",
+        "beforeSha256": "3fe0c5c08177a6661977bf3dbe29582802dc9d7ec05bbbd535c32b74a0d5aab8",
+        "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+        "reason": "Each selected result is a fresh acquired owner; use registers after success, return take disarms it, and caller cleanup runs once. Original142/false107 and generic149 execute; genuine artifact mode reaches consumer after producer-source removal. Independent transfer/cleanup checks remain.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    },
+    {
+      "id": "tests/borrow-matrix/use-construction/wildcard-returns-use.buk",
+      "before": {
+        "id": "tests/borrow-matrix/use-construction/wildcard-returns-use.buk",
+        "inputSha256": "c41f046fbedcadf010a4b2d448a97c3a690de6e4a214a59a21ef0f182e7b29fc",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "internal",
+        "runExit": null,
+        "failure": "bukc exit 2: infrastructure: ConsumerVerification \"HIR047 active cleanup owner escapes return\"",
+        "diagnostics": [],
+        "explain": null,
+        "class": "internal-error",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM120"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "after": {
+        "id": "tests/borrow-matrix/use-construction/wildcard-returns-use.buk",
+        "inputSha256": "c41f046fbedcadf010a4b2d448a97c3a690de6e4a214a59a21ef0f182e7b29fc",
+        "mode": "source-path",
+        "stage": "package",
+        "execution": null,
+        "outcome": "rejected",
+        "runExit": null,
+        "failure": null,
+        "diagnostics": [
+          {
+            "id": "SEM120",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 16,
+              "column": 79
+            },
+            "message": "storage transfer of 'h' requires explicit 'take'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "explain": null,
+        "class": "ok",
+        "knownFailure": null,
+        "expected": {
+          "kind": "verdict",
+          "reject": [
+            "SEM120"
+          ],
+          "accept": null,
+          "reason": null
+        },
+        "expectedStage": null,
+        "twinOf": null,
+        "rewrite": null
+      },
+      "beforeSha256": "73ef7a9a11b2b3a3c681ff83ba962878bb8f6d943f49dc2bb28c492bb4802fb0",
+      "afterSha256": "e7853af72ad7d59cc96c2e09b36cf4505104fa8b7732ad7cf187e9fe33f3eb45",
+      "reviewed": true,
+      "disposition": {
+        "id": "tests/borrow-matrix/use-construction/wildcard-returns-use.buk",
+        "beforeSha256": "73ef7a9a11b2b3a3c681ff83ba962878bb8f6d943f49dc2bb28c492bb4802fb0",
+        "afterSha256": "e7853af72ad7d59cc96c2e09b36cf4505104fa8b7732ad7cf187e9fe33f3eb45",
+        "reason": "An ordinary arm result naming an armed MustDrop use owner requires explicit take (ownership/control-patterns); source SEM120 replaces the internal escape, with HIR047 retained independently.",
+        "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+      }
+    }
+  ],
+  "problems": []
+}

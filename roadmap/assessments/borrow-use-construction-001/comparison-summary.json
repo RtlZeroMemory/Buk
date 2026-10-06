@@ -1,0 +1,58 @@
+[
+  {
+    "Scope": "compare-store/snapshot.json",
+    "Exit": 0,
+    "Cases": 3033,
+    "Differences": 0,
+    "Problems": 0,
+    "Passed": true
+  },
+  {
+    "Scope": "compare-assigned/snapshot.json",
+    "Exit": 0,
+    "Cases": 10,
+    "Differences": 7,
+    "Problems": 0,
+    "Passed": true
+  },
+  {
+    "Scope": "compare-subjects/snapshot.json",
+    "Exit": 0,
+    "Cases": 3,
+    "Differences": 3,
+    "Problems": 0,
+    "Passed": true
+  },
+  {
+    "Scope": "compare-copy/snapshot.json",
+    "Exit": 0,
+    "Cases": 1,
+    "Differences": 1,
+    "Problems": 0,
+    "Passed": true
+  },
+  {
+    "Scope": "compare-oracle/snapshot.json",
+    "Exit": 0,
+    "Cases": 1,
+    "Differences": 1,
+    "Problems": 0,
+    "Passed": true
+  },
+  {
+    "Scope": "compare-whole/snapshot.json",
+    "Exit": 1,
+    "Cases": 3221,
+    "Differences": 3,
+    "Problems": 35,
+    "Passed": false
+  },
+  {
+    "Scope": "final-artifact/snapshot.json",
+    "Exit": 0,
+    "Cases": 1,
+    "Differences": 1,
+    "Problems": 0,
+    "Passed": true
+  }
+]

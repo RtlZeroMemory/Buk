@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "buk.borrow-dispositions.v1",
+  "cases": [
+    {
+      "id": "tests/borrow-matrix/use-construction/copy-field.buk",
+      "beforeSha256": "8455a1f419da398a06ce0b5aab5fa7d102879249cae2de07091a9c1172ba0851",
+      "afterSha256": "f5e5a6a617fc81c156f46aa5144b4e5465972122c6854122058aee86bd24b393",
+      "reason": "Contextually proven Copy components and a fresh Retain claim do not reuse prior cleanup identity. Existing CopyBoundTypes and canonical ClaimCount facts establish acquisition; exit142/trace22/count2 and independent raw-alias checks preserve the contract.",
+      "owner": "BORROW-USE-CONSTRUCTION-001 independent GPT-6.1 Sol XHIGH semantic review (review-semantics.md)"
+    }
+  ]
+}
