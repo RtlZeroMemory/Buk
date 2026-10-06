@@ -1,0 +1,18 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 149
+module Main;
+import Lib.{Handle, Make};
+func Read(take value: Handle): i32 { use own = take value; return own.N; }
+func DropC(take c: Shared[i32]): i32 { c.Release(); return 1; }
+func Alive(w: Weak[i32]): i32 { return match w.Upgrade() { .None => 0, .Some(c) => DropC(take c), }; }
+export func Main(in storage: Allocator): i32
+{
+    use s = Shared[i32].Create(0) catch { _ => panic, };
+    use w = s.Downgrade();
+    let first = Read(Make(s, true, 0));
+    let second = Read(Make(s, false, 0));
+    let a = Alive(w);
+    s.Release();
+    let b = Alive(w);
+    return first + second + a * 100 + b * 10;
+}

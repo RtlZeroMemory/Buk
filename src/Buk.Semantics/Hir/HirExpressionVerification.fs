@@ -73,6 +73,41 @@ type internal HirBodyVerificationContext =
 module internal HirExpressionVerification =
     open HirFacts
 
+    // Reading a MustDrop local while acquiring a fresh value does not reuse its owner.
+    // Aggregate components and selected arm results compose this same acquisition rule;
+    // raw local aliases still fail it. Transfer/disarm and argument validity are checked
+    // independently by the ownership verifier, not certified by this shape check.
+    let rec private freshUseInitializer containsLocal (value: HirExpression) =
+        let fresh value =
+            not (containsLocal value) || freshUseInitializer containsLocal value
+
+        match value.Kind with
+        | HirUnary(HirListIntoIter, { Kind = HirTransfer(true, _, _) })
+        | HirUnary(HirSmallListIntoIter, { Kind = HirTransfer(true, _, _) })
+        | HirUnary(HirBoxIntoInner, { Kind = HirTransfer(true, _, _) })
+        | HirUnary(HirOwnedArrayFromList, { Kind = HirPass(_, Take, _, _, _) })
+        | HirUnary(HirSharedRetain, _)
+        | HirUnary(HirSharedDowngrade, _)
+        | HirUnary(HirWeakUpgrade, _)
+        | HirCall _
+        | HirCallableCall _
+        | HirInterfaceCall _
+        | HirBoxCreate _
+        | HirAwait _
+        | HirBinary({ Kind = HirTransfer(true, _, _) }, HirFixedArrayIntoIter, _) -> true
+        | HirProduct(_, fields) -> fields |> List.forall (snd >> fresh)
+        | HirTransfer(false, None, value) -> freshUseInitializer containsLocal value
+        | HirSumCase(_, _, values)
+        | HirFixedArray values -> values |> List.forall fresh
+        | HirFixedArrayRepeat(value, _) -> fresh value
+        | HirMatch(subject, _, arms, _) ->
+            not (containsLocal subject)
+            && (arms |> List.forall (fun arm -> fresh arm.Value))
+        | HirCatch(created, _, handler, _) ->
+            freshUseInitializer containsLocal created
+            && (expressionStops handler || fresh handler)
+        | _ -> false
+
     let rec private patternHasTake (pattern: HirPattern) =
         match pattern with
         | HirBinding(_, true) -> true
@@ -3753,31 +3788,6 @@ module internal HirExpressionVerification =
             | HirAwait(_, value) -> containsLocal value
             | _ -> false
 
-        // A `use` initializer that reads a MustDrop local must still produce a fresh owner:
-        // a creating call or a claim operation, possibly under a `catch` whose handler
-        // diverges or is itself fresh, never the reused local itself.
-        let rec freshUseInitializer (value: HirExpression) =
-            match value.Kind with
-            | HirUnary(HirListIntoIter, { Kind = HirTransfer(true, _, _) })
-            | HirUnary(HirSmallListIntoIter, { Kind = HirTransfer(true, _, _) })
-            | HirUnary(HirBoxIntoInner, { Kind = HirTransfer(true, _, _) })
-            | HirUnary(HirOwnedArrayFromList, { Kind = HirPass(_, Take, _, _, _) })
-            | HirUnary(HirSharedRetain, _)
-            | HirUnary(HirSharedDowngrade, _)
-            | HirUnary(HirWeakUpgrade, _)
-            | HirCall _
-            | HirCallableCall _
-            | HirInterfaceCall _
-            | HirBoxCreate _
-            | HirAwait _
-            | HirBinary({ Kind = HirTransfer(true, _, _) }, HirFixedArrayIntoIter, _) -> true
-            | HirCatch(created, _, handler, _) ->
-                freshUseInitializer created
-                && (expressionStops handler
-                    || not (containsLocal handler)
-                    || freshUseInitializer handler)
-            | _ -> false
-
         let rec fieldRoot (expression: HirExpression) =
             match expression.Kind with
             | HirLocal local -> Some local
@@ -4049,7 +4059,7 @@ module internal HirExpressionVerification =
                 | HirUse(_, local, target, value, origin) when
                     validOrigin origin
                     && not (Map.containsKey local locals)
-                    && (not (containsLocal value) || freshUseInitializer value)
+                    && (not (containsLocal value) || freshUseInitializer containsLocal value)
                     && (match target with
                         | StaticCleanupTarget target ->
                             isMustDrop value.Type

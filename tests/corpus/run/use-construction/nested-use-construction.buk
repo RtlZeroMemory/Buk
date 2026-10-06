@@ -1,0 +1,16 @@
+// deps: Std.Kernel, Std.Memory
+// corpus: run
+module Main;
+@must_drop struct Handle { N: i32; C: Shared[i32]; @cleanup func Close(take self) { self.C.Release(); } }
+@must_drop struct Outer { N: i32; Inner: Handle; @cleanup func Close(take self) { EatH(take self.Inner); } }
+func EatH(take h: Handle) { use u = take h; }
+func MakeH(n: i32, s: Weak[i32]): Handle { return Handle { N: n, C: Up(s) }; }
+func Up(s: Weak[i32]): Shared[i32] { return match s.Upgrade() { .None => panic, .Some(c) => c, }; }
+export func Main(in storage: Allocator): i32
+{
+    use s = Shared[i32].Create(0) catch { _ => panic, };
+    use w = s.Downgrade();
+    use r = Make(w);
+    return r.N;
+}
+func Make(s: Weak[i32]): Outer { use h = Outer { N: 42, Inner: MakeH(1, s) }; return Outer { N: 42, Inner: MakeH(1, s) }; }

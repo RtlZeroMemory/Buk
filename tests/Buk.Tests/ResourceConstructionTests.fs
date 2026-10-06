@@ -19,6 +19,116 @@ open Xunit
 [<Trait("Slice", "semantics")>]
 type ResourceConstructionTests() =
 
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "HIR")>]
+    member _.``use freshness rejects raw owners inside admitted initializer shapes``(branch: bool) =
+        let initializer =
+            if branch then
+                "match flag { true => Make(seed), false => Make(seed), }"
+            else
+                "Outer { Inner: Make(seed) }"
+
+        let read = if branch then "r.Value" else "r.Inner.Value"
+
+        let source =
+            $"module Main; @must_drop struct R {{ Value: i32; @cleanup func Close(take self) {{}} }} @must_drop struct Outer {{ Inner: R; @cleanup func Close(take self) {{ self.Inner.Close(); }} }} func Make(seed: R): R {{ return R {{ Value: seed.Value }}; }} func Run(flag: bool): i32 {{ use seed = R {{ Value: 42 }}; use r = {initializer}; return {read}; }} export func Main(): i32 {{ return Run(true); }}"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+        let hir = Helpers.bindKernelFixture context source |> Helpers.get |> Hir.lower
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = false
+
+        let bodies =
+            hir.Bodies
+            |> List.map (fun body ->
+                if body.Name <> "Run" then
+                    body
+                else
+                    let seed =
+                        body.Statements
+                        |> List.pick (function
+                            | HirUse(_, local, _, _, _) -> Some local
+                            | _ -> None)
+
+                    { body with
+                        Statements =
+                            body.Statements
+                            |> List.map (function
+                                | HirUse(cleanup, local, target, value, origin) when local <> seed ->
+                                    changed <- true
+                                    let raw = { value with Kind = HirLocal seed }
+
+                                    let value =
+                                        match value.Kind with
+                                        | HirProduct(typeId, fields) ->
+                                            { value with
+                                                Kind =
+                                                    HirProduct(
+                                                        typeId,
+                                                        fields
+                                                        |> List.map (fun (field, fieldValue) ->
+                                                            field, { fieldValue with Kind = HirLocal seed })
+                                                    ) }
+                                        | HirMatch(subject, temporary, arms, result) ->
+                                            { value with
+                                                Kind =
+                                                    HirMatch(
+                                                        subject,
+                                                        temporary,
+                                                        arms |> List.map (fun arm -> { arm with Value = raw }),
+                                                        result
+                                                    ) }
+                                        | _ -> raw
+
+                                    HirUse(cleanup, local, target, value, origin)
+                                | statement -> statement) })
+
+        Assert.True(changed)
+        Assert.Equal(Error "HIR004 malformed statement", Hir.verify builtins { hir with Bodies = bodies })
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``HIR independently rejects an active use returned through match without disarm``() =
+        let source =
+            "module Main; @must_drop struct R { Value: i32; @cleanup func Close(take self) {} } func Pass(take h: R): R { return take h; } func Make(flag: bool): R { use h = R { Value: 42 }; return match flag { true => Pass(take h), false => Pass(take h), }; } export func Main(): i32 { use r = Make(true); return r.Value; }"
+
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+        let hir = Helpers.bindKernelFixture context source |> Helpers.get |> Hir.lower
+        Hir.verify builtins hir |> Helpers.get |> ignore
+        let mutable changed = 0
+
+        let bodies =
+            hir.Bodies
+            |> List.map (fun body ->
+                { body with
+                    Statements =
+                        body.Statements
+                        |> List.map (function
+                            | HirReturn(local, ({ Kind = HirMatch(subject, temporary, arms, result) } as value), origin) ->
+                                let arms =
+                                    arms
+                                    |> List.map (fun arm ->
+                                        match arm.Value.Kind with
+                                        | HirCall(_, _, _, [ { Kind = HirPass(_, Take, true, Some _, operand) } ]) ->
+                                            changed <- changed + 1
+                                            { arm with Value = operand }
+                                        | _ -> arm)
+
+                                HirReturn(
+                                    local,
+                                    { value with
+                                        Kind = HirMatch(subject, temporary, arms, result) },
+                                    origin
+                                )
+                            | statement -> statement) })
+
+        Assert.Equal(2, changed)
+
+        Assert.Equal(
+            Error "HIR047 active cleanup owner escapes return",
+            Hir.verify builtins { hir with Bodies = bodies }
+        )
+
     [<Fact; Trait("Category", "HIR")>]
     member _.``SmallList Set retains consuming index availability``() =
         let source =

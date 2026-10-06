@@ -1,0 +1,30 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: reject SEM120
+module Main;
+@must_drop struct Handle { N: i32; C: Shared[i32]; @cleanup func Close(take self) { self.C.Release(); } }
+func MakeH(n: i32, s: Weak[i32]): Handle { return Handle { N: n, C: Up(s) }; }
+func Up(s: Weak[i32]): Shared[i32] { return match s.Upgrade() { .None => panic, .Some(c) => c, }; }
+func Alive(w: Weak[i32]): bool { return match w.Upgrade() { .None => false, .Some(c) => Rel(take c), }; }
+func Rel(take c: Shared[i32]): bool { c.Release(); return true; }
+func DropH(take h: Handle): bool { use u = take h; return true; }
+func Verdict(n: i32, a: bool, b: bool): i32
+{
+    if a { if b { return 11; } return n; }
+    if b { return 1; }
+    return 10;
+}
+func Make(s: Weak[i32]): Handle { use h = MakeH(42, s); return match true { true => match h { _ => h, }, false => MakeH(7, s), }; }
+export func Main(in storage: Allocator): i32
+{
+    use s = Shared[i32].Create(0) catch { _ => panic, };
+    use w = s.Downgrade();
+    use r = Make(w);
+    var n = 0;
+    n = r.N;
+    var t = Rel(take s);
+    var a = Alive(w);
+    t = DropH(take r);
+    var b = Alive(w);
+    return Verdict(n, a, b);
+}
+

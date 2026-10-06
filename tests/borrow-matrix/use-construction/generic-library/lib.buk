@@ -1,0 +1,13 @@
+module Lib;
+@must_drop export struct Handle
+{
+    N: i32;
+    S: Shared[i32];
+    @cleanup export func Close(take self) { self.S.Release(); }
+}
+func MakeH(n: i32, s: Shared[i32]): Handle { return Handle { N: n, S: s.Retain() }; }
+export func Make[T](s: Shared[i32], flag: bool, tag: T): Handle requires T: Copy
+{
+    use r = match flag { true => MakeH(42, s), false => MakeH(7, s), };
+    return take r;
+}
