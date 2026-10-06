@@ -274,7 +274,7 @@ module internal FactProducerGateAllowlist =
               "verifyFunction/containsAwait", 1, delegates
               "verifyFunction/suspendPoints", 1, selects
               "verifyFunction/provenanceTypes", 1, selects
-              "verifyFunction/containsLoad", 1, delegates
+              "verifyFunction/containsLoad", 1, leaves
               "verifyFunction/validOwnedLocal/stores", 1, selects
               "verifyFunction/validProvenanceInstruction", 6, all [ rejects; byOther; accepts ]
               "verifyFunction/validCleanupValue", 1, rejects

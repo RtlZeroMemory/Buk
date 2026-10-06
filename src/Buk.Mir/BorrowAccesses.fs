@@ -2224,6 +2224,18 @@ module internal BorrowAccesses =
 
         let originalAccesses = accesses |> Seq.toList
         let ownerCreationPayloads = accessPass.OwnerCreationPayloads
+
+        let retiredShells =
+            accessPass.Entries
+            |> List.choose (fun (point, _, instruction, _) ->
+                instruction
+                |> Option.bind MirInstruction.retiredLocal
+                |> Option.map (fun local -> point, { Root = local; Projections = [] }))
+            |> Set.ofList
+
+        let isRetiredShellAccess (access: Access) =
+            access.Kind = MoveAccess && retiredShells.Contains((access.Point, access.Place))
+
         let sharedBackingReleases = ResizeArray<PointId * Place * Place * BackingId>()
 
         for access in originalAccesses do
@@ -2237,7 +2249,10 @@ module internal BorrowAccesses =
                             []
                     elif
                         access.Kind = MoveAccess
-                        && ownerCreationPayloads.Contains((access.Point, access.Place))
+                        && (ownerCreationPayloads.Contains((access.Point, access.Place))
+                            // Retirement removes only the decomposed shell. Its authenticated
+                            // payload transfers already account for their backing accesses.
+                            || isRetiredShellAccess access)
                     then
                         []
                     else
@@ -2280,7 +2295,13 @@ module internal BorrowAccesses =
         if not backings.IsEmpty then
             let steps = iteratorSteps accessPass
             accesses.AddRange(movingStepAccesses backings steps)
-            accesses.AddRange(iteratorBackingAccesses backings steps (accesses |> Seq.toList))
+
+            accesses.AddRange(
+                iteratorBackingAccesses
+                    backings
+                    steps
+                    (accesses |> Seq.filter (isRetiredShellAccess >> not) |> Seq.toList)
+            )
 
         sharedBackingReleases
 

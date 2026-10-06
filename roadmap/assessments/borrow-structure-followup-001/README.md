@@ -6,7 +6,7 @@ No new public semantics, cached facts or qualification clearance are claimed.
 
 | Row | Current disposition and controlling owners | Evidence boundary |
 | --- | --- | --- |
-| CS-28 | Repaired independent shell retirement access in BorrowAccesses.addInstructionAccesses. MirLowering.retirePatternOwner still chooses the retirement point; MirCleanupVerification.aggregateRetirementShape and MirFlowVerification.validAggregateRetirement still authenticate complete decomposition and availability. Payload MirTransfer accesses remain separate. | The empty-case seed is fully admitted. Rebinding its existing scoped capture to the actual retiring shell, with no later use, also admits. Adding a later carrier use wrongly admitted on the base; the new marker access rejects MIR061. The product payload neighbor already rejected on the base. Existing malformed decomposition and PR55 Result-to-Option controls remain required. |
+| CS-28 | Repaired independent shell retirement access in BorrowAccesses.addInstructionAccesses. MirInstruction.retiredLocal classifies the marker and its authenticated CodegenReady form. addStableOwnerAccesses retains that direct shell access while excluding its stable-source and iterator-backing expansion: decomposed payloads own those accesses. Lowering timing, complete decomposition and availability authentication remain unchanged. | The empty-shell late capture wrongly admitted on the base and now rejects MIR061; its dead neighbor admits. A span rebound to an inline payload of the actual shell also wrongly admitted on the base and now rejects MIR061. The heap payload preserves acceptance while its extracted owner remains live. Both payloads' dead neighbors admit. CodegenReady fresh verification preserves those borrow decisions before its separate sealed-content guard. Existing malformed decomposition and PR55 Result-to-Option controls remain required. |
 | CS-18 | Retained distinct domains. MirFacts.typeParameters includes signatures, interface Self/method and conformance parameters for summary classification. genericParameterTypes describes executable function/type-template substitutions for Copy/ownership/flow. The executable conformance/default/method cases carry their parameters in those templates. | Four direct, conformance, interface Self/default and method-generic controls produce UnknownBorrow and no fabricated Take authority under the existing narrow context. Concrete conformance runtime and existing Copy-bound source/artifact rejection controls cover substitution. No union or MustDrop/cleanup inference change. |
 | CS-19 | Retained distinct phase adapters. MIR033 checks syntactically admitted argument storage independently before availability, using the same lent-authority rule. BorrowAffine.argumentPlace supplies checked-predecessor, affine, snapshot and descriptor facts to BorrowPlaces for MIR066. Computed descriptor origins are loan/referent places, not necessarily the argument's own storage. | Different fixed-array elements accept42; identical and unknown indices reject SEM125. Existing ArgumentAuthorityTests cover nested argument windows and erased packs. callAuthority already unwraps erased packs and view reads; nested passing outside a real call is independently invalid MIR032. Mutable-place helpers already delegated before this PR. |
 | CS-15 | Removed two equal-domain view-membership copies. BorrowPlaces.storedViewPaths receives BorrowRecovery.canCarryView; BorrowIssue.detachedScalar calls that owner directly. BorrowExports/Forwarding adapters already delegate. | View loan membership stays separate from canCarryLoan's allocation owners and carriesBacking's backing-only recovery. Scalar detachment keeps its Copy/expression boundary. Existing scalar, descriptor, aggregate, generic, storage-backed and source-free controls are in the finite final batch/store. |
@@ -17,9 +17,10 @@ No new public semantics, cached facts or qualification clearance are claimed.
 Provenance.validate keeps its raw-unary reconstruction stopping rule and the
 raw-span proof-first, then pointer/count ordering. Provenance.collect walks
 stored product/case pointer paths, which is a different domain from evaluating
-all operands. MirFlowVerification.containsLoad excludes authenticated transfer
-sources: they establish new ownership, whose cleanup/availability owners verify
-it. The existing with-update test caught that boundary during development.
+all operands. MirFlowVerification.containsLoad retains its existing narrower
+provenance domain: transfers and freshly owned callable captures establish new
+ownership, whose cleanup/availability owners verify it. The existing with-update
+test caught that boundary during development; no forced delegation remains there.
 Interface panic recognition remains phase-specific; ordinary children use the
 canonical walk. MirTransforms preserves short-circuit native-thread/await
 recognition, per-node work checks and the existing argument-before-callable
@@ -29,7 +30,7 @@ Checked binary/reference-count operands were already present in the current
 flow and provenance terminator walks; this PR removes their duplicate lists.
 MirTransforms' native-thread walk now also sees checked failure bounds/distinct
 operands. MirMaterialization.collectInvokes already delegates evaluated operands.
-MirBoxInitializerPlan contains a function ID and panic edge, not hidden MirValues;
+MirInitializationPlan contains a function ID and panic edge, not hidden MirValues;
 MirFacts.terminatorFunctionTargetsWithCarrierIdentities already publishes its
 initializer dependency. Neither owner needs a new implementation here.
 
@@ -48,9 +49,12 @@ and the three nested reconstruction forms. Earlier invalid fixture/header
 attempts are preserved and are not counted as clearance.
 
 The first focused candidate batch found one valid with-update rejection from
-crossing the transfer boundary in containsLoad. After restoring that stopping
-rule, the same finite batch passed **197/197**, including all 12 structure
-controls, MIR verifier, architecture and fact-producer gates. The allowlist
+crossing the transfer boundary in containsLoad. The recognizer was restored
+exactly to its base domain. Review then found stable-backing expansion of the
+new shell access; the heap/inline and CodegenReady controls pin its correction.
+The final focused batch passed **286/286**, including all 14 structure controls,
+MIR verifier, argument authority, collection/iterator, architecture and
+fact-producer gates. The allowlist
 removes four entries/five catch-all sites and recategorizes canonical delegation;
 no count, size allowance or scanner is widened.
 

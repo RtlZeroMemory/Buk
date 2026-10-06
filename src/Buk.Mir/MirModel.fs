@@ -619,6 +619,27 @@ module MirInstruction =
         | MirCancellationSnapshot _
         | MirSuspendPoint _ -> None
 
+    /// The decomposed aggregate shell whose ownership the instruction retires.
+    let retiredLocal =
+        function
+        | MirRetireLocal(local, _) -> Some local
+        // CodegenReady lowers the marker to this standalone transfer. Admission
+        // still authenticates its phase, placement and complete decomposition.
+        | MirEvaluate { Kind = MirTransfer(true, None, { Kind = MirLoadLocal local }) } -> Some local
+        | MirDeclareLocal _
+        | MirStoreLocal _
+        | MirSnapshotLocal _
+        | MirStoreField _
+        | MirEvaluate _
+        | MirRegisterCleanup _
+        | MirRunCleanups _
+        | MirStorageDead _
+        | MirReserveArgument _
+        | MirReleaseArgument _
+        | MirStorageReclaim _
+        | MirCancellationSnapshot _
+        | MirSuspendPoint _ -> None
+
     /// The local whose storage the instruction ends.
     let storageEnd =
         function

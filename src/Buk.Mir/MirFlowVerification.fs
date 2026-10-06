@@ -849,12 +849,23 @@ module internal MirFlowVerification =
             |> Map.ofList
 
         let rec containsLoad (value: MirValue) =
+            let any values = values |> List.exists containsLoad
+
             match value.Kind with
-            | MirLoadLocal local -> Map.tryFind local provenanceTypes |> Option.exists isMustDrop
-            // A transfer establishes new ownership; cleanup/availability verification
-            // authenticates it. Its old owner's load is not borrowed provenance.
-            | MirTransfer _ -> false
-            | _ -> MirValue.children value |> List.exists containsLoad
+            | MirLoadLocal local -> Map.tryFind local provenanceTypes |> Option.exists (isMustDrop)
+            | MirCall(_, values)
+            | MirInterfaceCall(_, _, _, values, _)
+            | MirSumCase(_, _, values) -> any values
+            | MirPass(_, _, _, _, value)
+            | MirUnary(_, value)
+            | MirField(value, _)
+            | MirCaseTest(value, _)
+            | MirCasePayload(value, _, _, _) -> containsLoad value
+            | MirBinary(left, _, right) -> containsLoad left || containsLoad right
+            | MirProduct(_, fields) -> fields |> List.exists (snd >> containsLoad)
+            | MirFixedArrayValue values -> values |> List.exists containsLoad
+            | MirFixedArrayRepeat(value, _) -> containsLoad value
+            | _ -> false
 
         let validOwnedLocal local typeId =
             let stores =
