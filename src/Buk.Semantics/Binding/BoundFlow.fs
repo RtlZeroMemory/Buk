@@ -589,14 +589,29 @@ module internal BoundFlow =
     let sequenceDiverges statements =
         sequenceDivergesWithFacts (fun _ -> false) statements
 
-    // Enumerate lazily so the driver stops at the first retained MustDrop local.
-    // Consuming transfers and selected call/storage operations do not retain one.
-    let rec retainedOwnerLocals (expression: BoundExpression) : seq<LocalId> =
+    // Enumerate result owners lazily so the driver stops at the first retained
+    // MustDrop local. Match subjects/guards are observations, not returned owners;
+    // Copy components, consuming transfers and creating operations do not retain one.
+    let rec retainedOwnerLocals isCopy (expression: BoundExpression) : seq<LocalId> =
+        let retained (value: BoundExpression) =
+            if isCopy value.Type then
+                Seq.empty
+            else
+                retainedOwnerLocals isCopy value
+
         seq {
             match expression.Kind with
             | BoundLocal localId -> yield localId
             | BoundTransfer(true, _, _)
-            | BoundPass(_, Take, true, _, _) -> ()
+            | BoundPass(_, Take, true, _, _)
+            | BoundUnary(BoundListIntoIter, { Kind = BoundTransfer(true, _, _) })
+            | BoundUnary(BoundSmallListIntoIter, { Kind = BoundTransfer(true, _, _) })
+            | BoundUnary(BoundBoxIntoInner, { Kind = BoundTransfer(true, _, _) })
+            | BoundUnary(BoundOwnedArrayFromList, { Kind = BoundPass(_, Take, true, _, _) })
+            | BoundUnary(BoundSharedRetain, _)
+            | BoundUnary(BoundSharedDowngrade, _)
+            | BoundUnary(BoundWeakUpgrade, _)
+            | BoundBinary({ Kind = BoundTransfer(true, _, _) }, BoundFixedArrayIntoIter, _) -> ()
             | BoundTransfer(_, _, value)
             | BoundPass(_, _, _, _, value)
             | BoundOpaquePack(_, value)
@@ -607,32 +622,27 @@ module internal BoundFlow =
             | BoundFail(_, value, _, _)
             | BoundAttempt(value, _, _, _, _)
             | BoundTryResult(value, _, _, _, _, _, _, _)
-            | BoundAwait(_, value) -> yield! retainedOwnerLocals value
+            | BoundAwait(_, value) -> yield! retained value
             | BoundCall _
             | BoundBoxCreate _
             | BoundSmallListSet _
             | BoundInterfaceCall _ -> ()
             | BoundSumCase(_, _, values)
-            | BoundFixedArray values -> yield! values |> Seq.collect retainedOwnerLocals
-            | BoundClosedThunk(_, captures, _, _) -> yield! captures |> Seq.collect (snd >> retainedOwnerLocals)
+            | BoundFixedArray values -> yield! values |> Seq.collect retained
+            | BoundClosedThunk(_, captures, _, _) -> yield! captures |> Seq.collect (snd >> retained)
             | BoundListReserve(left, right, _)
             | BoundBinary(left, _, right)
             | BoundCatch(left, _, right, _) ->
-                yield! retainedOwnerLocals left
-                yield! retainedOwnerLocals right
+                yield! retained left
+                yield! retained right
             | BoundListAdd(_, receiver, value, _, _, _, _) ->
-                yield! retainedOwnerLocals receiver
-                yield! retainedOwnerLocals value
-            | BoundProduct(_, fields) -> yield! fields |> Seq.collect (snd >> retainedOwnerLocals)
-            | BoundFixedArrayRepeat(value, _) -> yield! retainedOwnerLocals value
-            | BoundMatch(subject, _, arms, _) ->
-                yield! retainedOwnerLocals subject
-
+                yield! retained receiver
+                yield! retained value
+            | BoundProduct(_, fields) -> yield! fields |> Seq.collect (snd >> retained)
+            | BoundFixedArrayRepeat(value, _) -> yield! retained value
+            | BoundMatch(_, _, arms, _) ->
                 for arm in arms do
-                    for condition in arm.Condition |> Option.toList do
-                        yield! retainedOwnerLocals condition
-
-                    yield! retainedOwnerLocals arm.Value
+                    yield! retained arm.Value
             | _ -> ()
         }
 

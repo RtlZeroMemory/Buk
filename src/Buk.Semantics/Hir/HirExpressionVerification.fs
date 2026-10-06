@@ -1,5 +1,5 @@
 // What this file is:
-// The HirExpressionVerification typed body checker.
+// HirExpressionVerification owns typed HIR body admission.
 // What it does:
 // Checks patterns, expressions, conditions, statements and typed failure barriers.
 // Why and how:
@@ -75,11 +75,14 @@ module internal HirExpressionVerification =
 
     // Reading a MustDrop local while acquiring a fresh value does not reuse its owner.
     // Aggregate components and selected arm results compose this same acquisition rule;
-    // raw local aliases still fail it. Transfer/disarm and argument validity are checked
+    // raw local aliases still fail it. Match subjects and guards do not supply the
+    // result owner. Transfer/disarm and argument validity are checked
     // independently by the ownership verifier, not certified by this shape check.
-    let rec private freshUseInitializer containsLocal (value: HirExpression) =
-        let fresh value =
-            not (containsLocal value) || freshUseInitializer containsLocal value
+    let rec private freshUseInitializer isCopy containsLocal (value: HirExpression) =
+        let fresh (value: HirExpression) =
+            isCopy value.Type
+            || not (containsLocal value)
+            || freshUseInitializer isCopy containsLocal value
 
         match value.Kind with
         | HirUnary(HirListIntoIter, { Kind = HirTransfer(true, _, _) })
@@ -96,15 +99,13 @@ module internal HirExpressionVerification =
         | HirAwait _
         | HirBinary({ Kind = HirTransfer(true, _, _) }, HirFixedArrayIntoIter, _) -> true
         | HirProduct(_, fields) -> fields |> List.forall (snd >> fresh)
-        | HirTransfer(false, None, value) -> freshUseInitializer containsLocal value
+        | HirTransfer(false, None, value) -> freshUseInitializer isCopy containsLocal value
         | HirSumCase(_, _, values)
         | HirFixedArray values -> values |> List.forall fresh
         | HirFixedArrayRepeat(value, _) -> fresh value
-        | HirMatch(subject, _, arms, _) ->
-            not (containsLocal subject)
-            && (arms |> List.forall (fun arm -> fresh arm.Value))
+        | HirMatch(_, _, arms, _) -> arms |> List.forall (fun arm -> fresh arm.Value)
         | HirCatch(created, _, handler, _) ->
-            freshUseInitializer containsLocal created
+            freshUseInitializer isCopy containsLocal created
             && (expressionStops handler || fresh handler)
         | _ -> false
 
@@ -3730,11 +3731,11 @@ module internal HirExpressionVerification =
         let isMustDrop =
             HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
 
+        let isCopy =
+            HirTypes.dispositionCopyUnderWithFacts (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
+
         let canImplicitlyRetire =
-            HirTypes.canImplicitlyRetireWithFacts (builtins, fixedArrays, typeDefinitions) (fun typeId ->
-                HirTypes.dispositionCopyUnderWithFacts
-                    (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
-                    typeId)
+            HirTypes.canImplicitlyRetireWithFacts (builtins, fixedArrays, typeDefinitions) isCopy
 
         let retiresLocal = retiresLocalWithFacts (context)
         let validOrigin = HirCallContracts.validOrigin
@@ -4059,7 +4060,7 @@ module internal HirExpressionVerification =
                 | HirUse(_, local, target, value, origin) when
                     validOrigin origin
                     && not (Map.containsKey local locals)
-                    && (not (containsLocal value) || freshUseInitializer containsLocal value)
+                    && (not (containsLocal value) || freshUseInitializer isCopy containsLocal value)
                     && (match target with
                         | StaticCleanupTarget target ->
                             isMustDrop value.Type
