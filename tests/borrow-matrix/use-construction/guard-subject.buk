@@ -1,0 +1,22 @@
+// deps: Std.Kernel, Std.Memory
+// expect-verdict: accept 142
+module Main;
+@must_drop struct Handle { N: i32; S: Shared[i32]; @cleanup func Close(take self) { self.S.Release(); } }
+func MakeH(n: i32, s: Shared[i32]): Handle { return Handle { N: n, S: s.Retain() }; }
+func Wrap(take x: Handle): Handle { return take x; }
+func Alive(w: Weak[i32]): i32 { return match w.Upgrade() { .None => 0, .Some(c) => DropC(take c), }; }
+func DropC(take c: Shared[i32]): i32 { c.Release(); return 1; }
+func Finish(take s: Shared[i32]) { s.Release(); }
+export func Main(in storage: Allocator): i32
+{
+    use s = Shared[i32].Create(0) catch { _ => panic, };
+    use w = s.Downgrade();
+    let v = Run(s);
+    let a = Alive(w);
+    Finish(take s);
+    let b = Alive(w);
+    return v + a * 100 + b * 10;
+}
+func Run(s: Shared[i32]): i32 { use r = Make(s, true); return r.N; }
+func Make(s: Shared[i32], flag: bool): Handle { use prior = MakeH(1, s); use r = match prior { _ if prior.N == 1 => MakeH(42, s), _ => MakeH(7, s), }; return take r; }
+

@@ -42,15 +42,31 @@ type FfiTests() =
     [<InlineData("use-match-initializer", 142, 2, 1)>]
     [<InlineData("match-false", 107, 2, 1)>]
     [<InlineData("initializer-failure", 107, 2, 1)>]
+    [<InlineData("owner-subject", 142, 22, 2)>]
+    [<InlineData("scalar-subject", 142, 22, 2)>]
+    [<InlineData("guard-subject", 142, 22, 2)>]
+    [<InlineData("copy-field", 142, 22, 2)>]
+    [<InlineData("initializer-panic", 0, 2, 1)>]
+    [<InlineData("initializer-trap", 0, 0, 0)>]
     member _.``use construction preserves cleanup trace and backing balance``
         (caseName: string, expected: int, trace: int, count: int)
         =
         // Keep the original complete source/liveness behavior and add observations only
-        // at the exact cleanup roles and after its Main scope has returned.
+        // at the exact cleanup roles and at normal completion or the process boundary.
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let panic = caseName = "initializer-panic"
+        let trap = caseName = "initializer-trap"
+        let sourceName = if panic || trap then "initializer-failure" else caseName
 
         let original =
-            File.ReadAllText(Path.Combine(repository, "tests/corpus/run/use-construction", caseName + ".buk"))
+            File.ReadAllText(Path.Combine(repository, "tests/corpus/run/use-construction", sourceName + ".buk"))
+            |> fun text ->
+                if panic then
+                    text.Replace("false => fail 7", "false => panic")
+                elif trap then
+                    text.Replace("false => fail 7", "false => trap")
+                else
+                    text
 
         let declarations =
             "@link(test) module Std.Kernel; union Option[T] { None, Some(T) } export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap]; export extern unsafe func counts_match(trace: i32, count: i32): i32 [noalloc, no_panic, no_trap];"
@@ -106,8 +122,17 @@ type FfiTests() =
             let executable = Path.Combine(root, "counter.exe")
             File.WriteAllBytes(bukObject, artifact.ObjectBytes)
 
+            let termination =
+                if OperatingSystem.IsWindows() then
+                    "__declspec(dllimport) void ExitProcess(unsigned int); void terminate(int code) { ExitProcess(code); } "
+                else
+                    "void _Exit(int code); void terminate(int code) { _Exit(code); } "
+
             let counters =
-                "_Alignas(16) static unsigned char pool[4096]; static int allocations, frees, cleanups, trace, invalid; static int released; void mark_cleanup(int value) { cleanups++; trace = trace * 10 + value; } int counts_match(int expected_trace, int expected_count) { return !invalid && allocations == 1 && frees == 1 && trace == expected_trace && cleanups == expected_count; }"
+                termination
+                + "_Alignas(16) static unsigned char pool[4096]; static int allocations, frees, cleanups, trace, invalid; static int released; void mark_cleanup(int value) { cleanups++; trace = trace * 10 + value; "
+                + (if trap then "terminate(44); " else "")
+                + "} int counts_match(int expected_trace, int expected_count) { return !invalid && allocations == 1 && frees == 1 && trace == expected_trace && cleanups == expected_count; }"
             // One Shared control block is allocated in each original. Reject duplicate
             // reclamation and foreign pointers instead of letting a no-op free hide them.
             let allocation =
@@ -115,6 +140,15 @@ type FfiTests() =
                     "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; allocations++; if (allocations != 1 || bytes > sizeof(pool)) { invalid = 1; return (void*)0; } return pool; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; if (value != pool || released) invalid = 1; released = 1; frees++; return 1; }"
                 else
                     "typedef unsigned long size_t; void* malloc(size_t bytes) { allocations++; if (allocations != 1 || bytes > sizeof(pool)) { invalid = 1; return (void*)0; } return pool; } void free(void* value) { if (value != pool || released) invalid = 1; released = 1; frees++; }"
+
+            // Panic reaches final reclaim after static cleanup; observe the complete
+            // balance there before process termination. Any cleanup during Trap takes
+            // a distinct exit, since Trap deliberately has no cleanup/reclaim promise.
+            let allocation =
+                if panic then
+                    allocation.Replace("frees++;", "frees++; terminate(counts_match(2, 1) ? 42 : 43);")
+                else
+                    allocation
 
             File.WriteAllText(cSource, counters + allocation)
 
@@ -141,7 +175,13 @@ type FfiTests() =
                 |> LinkPlan.value
 
             run plan.LinkerPath plan.Arguments
-            Assert.Equal(42, Helpers.run executable))
+            let exit = Helpers.run executable
+
+            if trap then
+                Assert.NotEqual(0, exit)
+                Assert.NotEqual(44, exit)
+            else
+                Assert.Equal(42, exit))
 
     [<Fact; Trait("Category", "MIR")>]
     member _.``retained flow proof invalidates a removed imported result provenance contract``() =

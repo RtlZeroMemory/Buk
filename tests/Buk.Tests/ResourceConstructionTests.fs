@@ -23,7 +23,7 @@ type ResourceConstructionTests() =
     member _.``use freshness rejects raw owners inside admitted initializer shapes``(branch: bool) =
         let initializer =
             if branch then
-                "match flag { true => Make(seed), false => Make(seed), }"
+                "match seed { _ if seed.Value == 42 => Make(seed), _ => Make(seed), }"
             else
                 "Outer { Inner: Make(seed) }"
 

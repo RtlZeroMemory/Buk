@@ -9978,7 +9978,7 @@ module internal BodyBinding =
 
             and bindStatement (loopDepth: int) (statement: StatementSyntax) : BoundStatement option =
                 let retainsOwnerLocal expression =
-                    BoundFlow.retainedOwnerLocals expression
+                    BoundFlow.retainedOwnerLocals isCopy expression
                     |> Seq.exists (fun localId ->
                         bodyState.Locals.Values
                         |> Seq.exists (fun local -> local.Id = localId && isMustDrop local.Type))
@@ -10142,18 +10142,7 @@ module internal BodyBinding =
                             |> not)
                         ->
                         reject (diagnostic "SEM164" bodyTree range "use requires a MustDrop initializer")
-                    | Some _, Ok value when
-                        (match value.Kind with
-                         | BoundUnary(BoundListIntoIter, { Kind = BoundTransfer(true, _, _) })
-                         | BoundUnary(BoundSmallListIntoIter, { Kind = BoundTransfer(true, _, _) })
-                         | BoundUnary(BoundBoxIntoInner, { Kind = BoundTransfer(true, _, _) })
-                         | BoundUnary(BoundOwnedArrayFromList, { Kind = BoundPass(_, Take, true, _, _) })
-                         | BoundUnary(BoundSharedRetain, _)
-                         | BoundUnary(BoundSharedDowngrade, _)
-                         | BoundUnary(BoundWeakUpgrade, _)
-                         | BoundBinary({ Kind = BoundTransfer(true, _, _) }, BoundFixedArrayIntoIter, _) -> false
-                         | _ -> retainsOwnerLocal value)
-                        ->
+                    | Some _, Ok value when retainsOwnerLocal value ->
                         reject (diagnostic "SEM171" bodyTree range "use initializer must create a fresh owner")
                     | Some name, Ok value ->
                         let callable = owningClosureEnvironment value || takeCallable value.Type
