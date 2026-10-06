@@ -355,3 +355,134 @@ type BorrowStructureTests() =
         | Error(SourceViolation violation) ->
             Assert.Equal("MIR083 raw reconstruction is missing provenance", violation.VerifierProblem)
         | other -> Assert.Fail(sprintf "expected missing reconstruction proof, got %A" other)
+
+    // The late use occurs while the authenticated extracted payload is still owned.
+    [<Theory; InlineData("OwnedArray[i32]", true); InlineData("[i32; 2]", false); Trait("Category", "MIR")>]
+    member _.``structure shell retirement preserves transferred heap payload backing``
+        (payloadType: string, stableBacking: bool)
+        =
+        let _, generic, _ =
+            lower
+                $"module Main; @move_only struct Pair {{ Value: {payloadType}; }} func Read(take value: {payloadType}): usize {{ return value.Count(); }} func Consume(take pair: Pair): usize {{ var observer = pair.Value.AsSpan(); let count = observer.Count(); return match pair {{ Pair {{ Value: value }} => Read(take value), }}; }} export func Main(): i32 {{ return 42; }}"
+
+        let mutation useAfter (body: UncheckedMir) =
+            let mutable changed = 0
+
+            let functions =
+                body.Functions
+                |> List.map (fun function' ->
+                    let observer =
+                        function'.Blocks
+                        |> List.collect _.Instructions
+                        |> List.tryPick (function
+                            | MirStoreLocal(local, ({ Kind = MirUnary(_, { Kind = MirField _ }) } as value)) ->
+                                Some(local, value)
+                            | _ -> None)
+
+                    let blocks =
+                        function'.Blocks
+                        |> List.map (fun block ->
+                            let retirement =
+                                block.Instructions
+                                |> List.tryFindIndex (function
+                                    | MirRetireLocal _
+                                    | MirEvaluate { Kind = MirTransfer(true, None, { Kind = MirLoadLocal _ }) } ->
+                                        true
+                                    | _ -> false)
+
+                            match observer, retirement with
+                            | Some(observerLocal, span), Some index ->
+                                let retired, shellType =
+                                    match block.Instructions[index] with
+                                    | MirRetireLocal(local, typeId) -> local, typeId
+                                    | MirEvaluate { Kind = MirTransfer(true, None, { Kind = MirLoadLocal local })
+                                                    Type = typeId } -> local, typeId
+                                    | _ -> failwith "expected shell retirement"
+
+                                // This seed has exactly one field and its declaration/store
+                                // pair remains immediately adjacent to the retirement marker.
+                                match block.Instructions[index - 2], block.Instructions[index - 1] with
+                                | MirDeclareLocal(payload, _, _), MirStoreLocal(stored, _) ->
+                                    Assert.Equal(payload, stored)
+                                | _ -> failwith "expected one authenticated payload pair"
+
+                                let mutable roots = 0
+
+                                let rec rebindShell (value: MirValue) =
+                                    let kind =
+                                        match value.Kind with
+                                        | MirLoadLocal _ when value.Type = shellType ->
+                                            roots <- roots + 1
+                                            MirLoadLocal retired
+                                        | MirField(receiver, field) -> MirField(rebindShell receiver, field)
+                                        | MirUnary(operation, operand) -> MirUnary(operation, rebindShell operand)
+                                        | MirPass(projection, mode, retires, authority, nested) ->
+                                            MirPass(projection, mode, retires, authority, rebindShell nested)
+                                        | MirTransfer(retires, cleanup, nested) ->
+                                            MirTransfer(retires, cleanup, rebindShell nested)
+                                        | _ -> failwith "expected the span's single aggregate place"
+
+                                    { value with Kind = kind }
+
+                                let reborrowed = rebindShell span
+                                Assert.Equal(1, roots)
+                                changed <- changed + 1
+
+                                let lateUse =
+                                    if useAfter then
+                                        [ MirEvaluate
+                                              { Kind = MirLoadLocal observerLocal
+                                                Type = span.Type } ]
+                                    else
+                                        []
+
+                                { block with
+                                    Instructions =
+                                        (block.Instructions |> List.take (index - 2))
+                                        @ [ MirStoreLocal(observerLocal, reborrowed) ]
+                                        @ (block.Instructions |> List.skip (index - 2) |> List.take 3)
+                                        @ lateUse
+                                        @ (block.Instructions |> List.skip (index + 1)) }
+                            | _ -> block)
+
+                    { function' with Blocks = blocks })
+
+            Assert.Equal(1, changed)
+            { body with Functions = functions }
+
+        Pipeline.tryAdmitSemanticGenericUnchecked (mutation false) generic
+        |> Helpers.get
+        |> ignore
+
+        let actual = Pipeline.tryAdmitSemanticGenericUnchecked (mutation true) generic
+
+        if stableBacking then
+            actual |> Helpers.get |> ignore
+        else
+            match actual with
+            | Error problem -> Assert.Contains("MIR061", problem)
+            | other -> Assert.Fail(sprintf "expected inline payload relocation conflict, got %A" other)
+
+        let ready =
+            generic
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+
+        // Fresh verification must reach the sealed-content guard for valid mutations;
+        // the raw test API deliberately refuses publishing changed CodegenReady bodies.
+        let contentGuard =
+            Error "MIR064 CodegenReady body differs from authenticated content"
+
+        Assert.Equal(contentGuard, Pipeline.tryAdmitCodegenReadyUnchecked (mutation false) ready)
+
+        let finalActual = Pipeline.tryAdmitCodegenReadyUnchecked (mutation true) ready
+
+        if stableBacking then
+            Assert.Equal(contentGuard, finalActual)
+        else
+            match finalActual with
+            | Error problem -> Assert.Contains("MIR061", problem)
+            | other -> Assert.Fail(sprintf "expected CodegenReady inline relocation conflict, got %A" other)
