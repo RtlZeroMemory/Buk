@@ -8,7 +8,7 @@
 | Unblocks | generic span and array algorithms called with a literal seed, floor or default (`Largest(values.AsSpan(), 0)` over `List[i64]`) without a typed `let` |
 | Decisions | LA1 (owner ruling, 2026-09-26), CORE-INFERENCE-001 with the delayed integer defaulting amendment ([local inference](../../language/inference.md)), P2, OG1 |
 | Profile | stdlib-core |
-| Status | implemented; current delivery slice; strict reviewed publication pending |
+| Status | implementation candidate; current delivery slice; blocked at the two-round review cap; publication pending |
 
 ## Goal
 
@@ -169,6 +169,31 @@ the settled focused matrix has 201 non-corpus tests and all 14 corpus scenarios
 passing, zero skipped. Earlier failed/setup logs remain evidence, not clearance.
 The final three independent reports
 and authentic stdlib-core receipt govern publication; this slice is not landed.
+
+The final scoped reviews of candidate `d17b5aa7` (tree
+`bb6c62320cee8477d005c57112fb4d51c3e207fa`) close the original indexed/list-array,
+member-chain, nested/default-test and queue findings, but leave two exact blockers:
+
+- `Pick([big; 3], 40)` with `big: i64` still rejects SEM019 at `big`, expected
+  i32/found i64, while `Pick[i64]([big; 3], 40)` executes 42. Repeat-array syntax
+  is a remaining unsupported discovery boundary. LA1 still requires the i64
+  solution; the current diagnostic also lacks the required defaulted-literal
+  provenance. ExpressionInference and DeclarationCompletion's existing normalized
+  extent query own the repair.
+- Twenty nested singleton array literals around a typed i64 leaf, passed to
+  `Use[T](value: T): i32`, exhaust the unchanged 1,000,000 inference-work limit.
+  The equivalent value through typed locals is accepted. The new array-literal
+  discovery join repeats already-known children after its initial pass;
+  ExpressionInference owns reuse of their immutable evidence.
+
+The writer independently reproduced both final blockers through the harness.
+`semantics-r2.md`, `architecture-r2.md` and `observables-r2.md` preserve the final
+reports and exact controls; architecture A2 and observables OBS-04 are the same
+root cause. Their independent focused runs pass 102, 97 and 29 tests respectively,
+including all 14 corpus cases. Passing the enumerated matrix does not clear these
+counterexamples. The assignment and W4 two-round cap require a bounded follow-up
+or split before further review; no final S3, clear attestation or PR publication
+was attempted. The blocked handoff and all raw evidence remain in ignored storage.
 
 No bsum seed binding exists solely for this defect, so no flagship edit was
 needed. Linkage/LNK006 remains CALLABLE-THUNK-LINK-001, followed by
