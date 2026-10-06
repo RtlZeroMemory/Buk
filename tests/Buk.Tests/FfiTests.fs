@@ -4021,8 +4021,15 @@ name = "{sdkName}"
         childProcess.WaitForExit()
         Assert.Equal(42, childProcess.ExitCode)
 
-    [<Fact; Trait("Category", "MemorySafety"); Trait("Category", "Native")>]
-    member _.``owner replacement reclaims old storage once``() =
+    [<Theory;
+      InlineData("replacement");
+      InlineData("fresh-projection");
+      InlineData("nested-product");
+      InlineData("nested-sum");
+      Trait("Category", "MemorySafety");
+      Trait("Category", "Native");
+      Trait("Category", "AggregateEdges")>]
+    member _.``owner replacement and aggregate boundaries reclaim storage once``(scenario: string) =
         let program =
             """@link(test) module Main;
 import Std.IO.{Reader};
@@ -4112,6 +4119,21 @@ export func Main(in storage: Allocator): i32 {
     if reclaimed == 42 and failed == 42 and afterFailure - beforeFailure == 2 { return 42; }
     return 0;
 }"""
+
+        let program =
+            if scenario = "replacement" then
+                program
+            else
+                File.ReadAllText(
+                    Path.Combine(
+                        Helpers.repositoryRoot AppContext.BaseDirectory,
+                        "tests",
+                        "fixtures",
+                        "ffi",
+                        "aggregate-edges",
+                        scenario + ".buk"
+                    )
+                )
 
         let root =
             Path.Combine(Path.GetTempPath(), "buk-owner-replace-" + Guid.NewGuid().ToString("N"))

@@ -1,0 +1,19 @@
+// expect-verdict: accept 42
+// deps: Std.Kernel, Std.Memory
+module Main;
+import Lib.{Item, Envelope, Make, Project};
+func Read(take item: Item): i32 { return match item.Values.AsSpan().GetChecked(0) { .None => 0, .Some(first) => first, }; }
+func IntoValues(take envelope: Envelope): OwnedArray[Option[Item]] { return envelope.Values; }
+export func Main(in storage: Allocator): i32 {
+    var envelope = Make(in: storage);
+    var values = IntoValues(take envelope);
+    var total = 0;
+    for item in take values {
+        total += match item { .None => 0, .Some(value) => Read(take value), };
+    }
+    var bytes: [u8; 4] = [42; 4];
+    var span = Project(change bytes, in: storage);
+    unsafe "the span covers the four-byte array" { span.AsPointer().Offset(0).Write(7); }
+    if bytes[0] == 7 and bytes[1] == 42 { return total; }
+    return 0;
+}

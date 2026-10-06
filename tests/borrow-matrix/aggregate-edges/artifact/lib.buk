@@ -1,0 +1,9 @@
+// deps: Std.Kernel, Std.Memory
+module Lib;
+export struct Item { Values: List[i32]; }
+export struct Envelope { Values: OwnedArray[Option[Item]]; }
+func One(in storage: Allocator): List[i32] { var values = List[i32].Create(1) catch { _ => panic, }; values.AddReserved(21); return values; }
+export func Make(in storage: Allocator): Envelope { return Envelope { Values: OwnedArray[Option[Item]].Create(2, |index| Option[Item].Some(Item { Values: One(in: storage) })) catch { _ => panic, } }; }
+export struct Pair { Span: MutableSpan[u8]; Values: List[u32]; }
+func KeepP(take p: Pair): Pair { return p; }
+export func Project(change bytes: [u8; 4], in storage: Allocator): MutableSpan[u8] { let values = List[u32].Create(4) catch { _ => panic, }; return KeepP(Pair { Span: bytes.AsMutableSpan(), Values: values }).Span; }

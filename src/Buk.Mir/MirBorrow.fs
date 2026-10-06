@@ -444,7 +444,8 @@ module internal MirBorrow =
         let repeatedAllocations = Dictionary<PointId, bool>()
         let retentions = callRetentions originFacts recoveryFacts entries
 
-        collectLoans originFacts recoveryFacts collectedLoans entries retentions backingClaimByLocal
+        let movingStores = projectionStorePoints program function'.FunctionId pointIds
+        collectLoans originFacts recoveryFacts collectedLoans movingStores entries retentions backingClaimByLocal
 
         forwardLoans
             originFacts

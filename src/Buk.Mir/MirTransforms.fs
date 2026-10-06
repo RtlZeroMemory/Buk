@@ -1855,6 +1855,21 @@ module internal MirTransforms =
 
         reclaims
 
+    let private borrowedReclaimLocals builtins (definitions, fixedArrays) exactCleanupOwners copyBound function' =
+        let retirementFacts: MirRetirementFacts =
+            { Builtins = builtins
+              Definitions = definitions
+              FixedArrays = fixedArrays
+              ExactCleanupOwners = exactCleanupOwners
+              CopyBound = copyBound }
+
+        MirCleanupVerification.borrowedLocalsForRetirement
+            Primitive
+            Set.empty
+            (copyQueries builtins definitions fixedArrays copyBound).Bound
+            retirementFacts
+            function'
+
     let primitiveWithWork (checkWork: unit -> unit) builtins (body: UncheckedMir) =
         let definitions =
             body.Types
@@ -3047,11 +3062,11 @@ module internal MirTransforms =
             // Change retains restoration availability in the verifier, but neither
             // it nor a borrowed pattern alias owns final backing in this callee.
             let borrowed =
-                MirCleanupVerification.borrowedLocals
-                    Primitive
-                    Set.empty
-                    (copyQueries builtins definitions fixedArrays (copyBoundTypes body)).Bound
-                    definitions
+                borrowedReclaimLocals
+                    builtins
+                    (definitions, fixedArrays)
+                    (Set.ofSeq cleanupTargets.Keys)
+                    (copyBoundTypes body)
                     function'
 
             let changedParameters =

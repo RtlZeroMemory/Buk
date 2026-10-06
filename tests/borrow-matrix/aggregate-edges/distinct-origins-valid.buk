@@ -1,0 +1,17 @@
+// expect-verdict: accept 42
+// deps: Std.Kernel, Std.Memory
+module Main;
+struct Envelope { Values: OwnedArray[Option[List[i32]]]; }
+func One(in storage: Allocator): List[i32] { var values = List[i32].Create(1) catch { _ => panic, }; values.AddReserved(21); return values; }
+func Make(other: Allocator, in storage: Allocator): Envelope {
+    return Envelope { Values: OwnedArray[Option[List[i32]]].Create(2, |index| Option[List[i32]].Some(One(in: other)), in: storage) catch { _ => panic, } };
+}
+func IntoValues(take envelope: Envelope): OwnedArray[Option[List[i32]]] { return envelope.Values; }
+func DrainList(take values: List[i32]): i32 { return match values.AsSpan().GetChecked(0) { .Some(value) => value, .None => 0, }; }
+func Drain(take item: Option[List[i32]]): i32 { return match item { .Some(values) => DrainList(take values), .None => 0, }; }
+export func Main(in storage: Allocator): i32 {
+    var values = IntoValues(Make(storage, in: storage));
+    var total = 0;
+    for item in take values { total += Drain(take item); }
+    return total;
+}

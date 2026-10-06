@@ -15,6 +15,78 @@ open Xunit
 [<Trait("Slice", "mir")>]
 type MirVerifierTests() =
 
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "AggregateEdges")>]
+    member _.``collection boundary paths preserve public prefixes and reject fabricated members``() =
+        let bound =
+            Helpers.bind
+                "module Main; struct Collection { Value: i32; } struct Wrapper { Values: Collection; } union Choice { Some(Collection) } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+        let hir = Hir.lower bound
+
+        let collection =
+            hir.Types |> List.find (fun definition -> definition.Name = "Collection")
+
+        let wrapper = hir.Types |> List.find (fun definition -> definition.Name = "Wrapper")
+        let choice = hir.Types |> List.find (fun definition -> definition.Name = "Choice")
+
+        let hirDefinitions =
+            hir.Types
+            |> List.map (fun definition ->
+                let definition =
+                    if definition.TypeId = collection.TypeId then
+                        { definition with
+                            Kind = HirOwnedArray builtins.I32
+                            Fields = [] }
+                    else
+                        definition
+
+                definition.TypeId, definition)
+            |> Map.ofList
+
+        let assertPaths valid =
+            Assert.True(valid collection.TypeId [])
+            Assert.False(valid collection.TypeId [ "Value" ])
+            Assert.True(valid wrapper.TypeId [ "Values" ])
+            Assert.False(valid wrapper.TypeId [ "Values"; "Value" ])
+            Assert.True(valid choice.TypeId [ "Some" ])
+            Assert.False(valid choice.TypeId [ "Some"; "Value" ])
+
+        assertPaths (HirTypes.validBoundaryPathWithFacts (Map.empty, hirDefinitions))
+
+        hir
+        |> Hir.verify builtins
+        |> Helpers.get
+        |> Pipeline.lower builtins
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun body ->
+            let definitions =
+                body.Types
+                |> List.map (fun definition ->
+                    let definition =
+                        if definition.TypeId = collection.TypeId then
+                            { definition with
+                                Kind = MirOwnedArray builtins.I32
+                                Fields = [] }
+                        else
+                            definition
+
+                    definition.TypeId, definition)
+                |> Map.ofList
+
+            let facts: MirBoundaryTypeFacts =
+                { Definitions = definitions
+                  TypeApplications = Map.empty
+                  ApplicationTemplates = Map.empty
+                  ConstructorTemplates = Map.empty
+                  Templates = Map.empty
+                  FixedArrays = Map.empty }
+
+            assertPaths (MirContracts.validBoundaryPath facts)
+            body)
+        |> Helpers.get
+        |> ignore
+
     [<Theory;
       InlineData("struct Holder { Span: MutableSpan[u8]; }", "Holder", "Holder { Span: Mk(change b) }");
       InlineData("union Holder { Some(MutableSpan[u8]) }", "Holder", "Holder.Some(Mk(change b))");
@@ -1327,6 +1399,7 @@ type MirVerifierTests() =
                 Set.empty
                 (MirFacts.copyQueries builtins concreteDefinitions concreteArrays CopyBounds.concrete).Bound
                 concreteDefinitions
+                Set.empty
                 concreteFunction
 
         Assert.True(concreteBorrowed.Contains concreteRoot)
@@ -1377,6 +1450,7 @@ type MirVerifierTests() =
                                 genericParameterTypes
                                 (MirFacts.copyQueries builtins definitions arrays bound).Bound
                                 definitions
+                                Set.empty
                                 template.Function
 
                         // Unproven, a Look parameter of a type parameter is borrowed (GC4, D-4);

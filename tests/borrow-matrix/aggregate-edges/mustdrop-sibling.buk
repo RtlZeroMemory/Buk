@@ -1,0 +1,8 @@
+// expect-verdict: reject SEM166
+// deps: Std.Kernel, Std.Memory
+module Main;
+@must_drop struct Resource { Value: i32; @cleanup func Close(take self) { return; } }
+func ClosePair(take span: MutableSpan[u8], take other: Resource) { other.Close(); }
+@must_drop struct Pair { Span: MutableSpan[u8]; Other: Resource; @cleanup func Close(take self) { return match self { Pair { Span: span, Other: other } => ClosePair(take span, take other), }; } }
+func KeepP(take p: Pair): Pair { return take p; }
+export func Main(): i32 { var a: [u8; 4] = [42; 4]; use other = Resource { Value: 1 }; var s = KeepP(Pair { Span: a.AsMutableSpan(), Other: take other }).Span; return i32.Truncate(s.Count()) + 38; }

@@ -787,7 +787,8 @@ module internal BorrowExports =
         | false, (issue, carrier) :: _, false ->
             RecoveryProblem.setRule
                 recoveryProblem
-                (violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)))
+                { violation BorrowedResultEscape (Some(block.Id, block.Instructions.Length)) with
+                    SourceLocal = Some issue.Place.Root }
                 $"MIR061 borrowed result cannot escape without an authenticated relation in function#{FunctionId.value function'.FunctionId}: {issue.Kind} {issue.Place} via {carrier}; declared={RelationDescriptor.relations function'.Relations}"
         | false, [], false -> ()
 

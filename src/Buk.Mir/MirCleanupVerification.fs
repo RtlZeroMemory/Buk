@@ -36,16 +36,17 @@ module internal MirCleanupVerification =
         | MirTransfer(false, _, receiver) -> borrowedProjectionRoot receiver
         | _ -> None
 
-    let private borrowedStoredValue definitions borrowed value =
+    let private borrowedStoredValue definitions borrowed movesDescriptor value =
         (borrowedProjectionRoot value
          |> Option.exists (fun root -> Set.contains root borrowed))
-        || lendsHeldWriteToken definitions false value
+        || (not movesDescriptor && lendsHeldWriteToken definitions false value)
 
     let borrowedLocals
         expectedPhase
         (genericParameterTypes: Set<TypeId>)
         (isCopy: TypeId -> bool)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (movingStores: Set<BlockId * int>)
         (function': MirFunction)
         =
         let localTypes =
@@ -94,9 +95,11 @@ module internal MirCleanupVerification =
             function'.Blocks
             |> List.collect (fun block ->
                 block.Instructions
-                |> List.choose (function
+                |> List.indexed
+                |> List.choose (fun (index, instruction) ->
+                    match instruction with
                     | MirSnapshotLocal(local, value)
-                    | MirStoreLocal(local, value) -> Some(local, value)
+                    | MirStoreLocal(local, value) -> Some(local, value, movingStores.Contains(block.Id, index))
                     | _ -> None))
 
         let mutable borrowed = Set.union direct changeRoots
@@ -105,9 +108,9 @@ module internal MirCleanupVerification =
         while changed do
             changed <- false
 
-            for local, value in stores do
+            for local, value, movesDescriptor in stores do
                 if
-                    borrowedStoredValue typeDefinitions borrowed value
+                    borrowedStoredValue typeDefinitions borrowed movesDescriptor value
                     && Map.tryFind local localTypes |> Option.exists isBorrowedType
                 then
                     let next = Set.add local borrowed
@@ -117,27 +120,6 @@ module internal MirCleanupVerification =
                         changed <- true
 
         borrowed
-
-    let borrowedOwnershipLocals
-        expectedPhase
-        (genericParameterTypes: Set<TypeId>)
-        (isCopy: TypeId -> bool)
-        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (function': MirFunction)
-        =
-        let borrowed =
-            borrowedLocals expectedPhase genericParameterTypes isCopy typeDefinitions function'
-
-        let changeRoots =
-            function'.Parameters
-            |> List.choose (fun parameter ->
-                if parameter.Mode = Change then
-                    Some parameter.LocalId
-                else
-                    None)
-            |> Set.ofList
-
-        Set.difference borrowed changeRoots
 
     // Whole-body borrowing is not permission to discard a fresh storage owner.
     // Reject mixed stores at admission, before reclaim insertion uses that fact.
@@ -159,7 +141,7 @@ module internal MirCleanupVerification =
                 | MirSnapshotLocal(local, value) ->
                     aliases.Contains local
                     && Set.contains value.Type storageTypes
-                    && not (borrowedStoredValue definitions sources value)
+                    && not (borrowedStoredValue definitions sources false value)
                 | MirDeclareLocal _
                 | MirStoreField _
                 | MirEvaluate _
@@ -1210,6 +1192,32 @@ module internal MirCleanupVerification =
                 | _ -> None))
         |> Set.ofList
 
+    // All retirement consumers read the same current function locations and
+    // contextual Copy predicate; none independently infers descriptor moves.
+    let borrowedLocalsForRetirement expectedPhase genericParameterTypes isCopy context function' =
+        borrowedLocals
+            expectedPhase
+            genericParameterTypes
+            isCopy
+            context.Definitions
+            (aggregateProjectionStoreLocations expectedPhase context function')
+            function'
+
+    let borrowedOwnershipLocals expectedPhase genericParameterTypes isCopy context (function': MirFunction) =
+        let borrowed =
+            borrowedLocalsForRetirement expectedPhase genericParameterTypes isCopy context function'
+
+        let changeRoots =
+            function'.Parameters
+            |> List.choose (fun parameter ->
+                if parameter.Mode = Change then
+                    Some parameter.LocalId
+                else
+                    None)
+            |> Set.ofList
+
+        Set.difference borrowed changeRoots
+
     let invalidTransferPlacement
         expectedPhase
         (builtins: BuiltinTypes)
@@ -1235,11 +1243,11 @@ module internal MirCleanupVerification =
             |> List.exists (fun function' ->
                 let borrowedPatternLocals =
                     lazy
-                        (borrowedLocals
+                        (borrowedLocalsForRetirement
                             expectedPhase
                             genericParameterTypes
                             retirementCopy
-                            effectiveTypeDefinitions
+                            retirementFacts
                             function')
 
                 let invalidMixed =
@@ -1287,7 +1295,7 @@ module internal MirCleanupVerification =
                             | MirField _
                             | MirUnary(MirViewRead, _)
                             | MirCasePayload _ ->
-                                borrowedStoredValue effectiveTypeDefinitions borrowedPatternLocals value
+                                borrowedStoredValue effectiveTypeDefinitions borrowedPatternLocals false value
                             | _ -> false)
 
                     let validExplicitLocalTransfer (value: MirValue) =

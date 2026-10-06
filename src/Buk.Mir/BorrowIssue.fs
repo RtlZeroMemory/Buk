@@ -1786,6 +1786,7 @@ module internal BorrowIssue =
         (context: LoanIssueContext)
         pointId
         afterPoint
+        movesDescriptor
         (storedIn: LoanCarrier)
         (value: MirValue)
         =
@@ -1801,9 +1802,13 @@ module internal BorrowIssue =
 
         issueScratchBackingLoans context pointId afterPoint storedIn value
 
-        issueHeldTokenReborrow context afterPoint storedIn [] loanValue
-        issueAggregateHeldTokenReborrows context afterPoint storedIn [] loanValue
-        issueWholeHolderReborrows context afterPoint storedIn loanValue
+        // The retirement verifier authenticates complete decomposition at this
+        // exact store. Its descriptor moves; only held reads reborrow the shell.
+        // Recovery below still carries the token's real loans and backing.
+        if not movesDescriptor then
+            issueHeldTokenReborrow context afterPoint storedIn [] loanValue
+            issueAggregateHeldTokenReborrows context afterPoint storedIn [] loanValue
+            issueWholeHolderReborrows context afterPoint storedIn loanValue
 
         match loanValue.Kind with
         | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), index) ->
@@ -1927,10 +1932,21 @@ module internal BorrowIssue =
             |> Option.map (fun owner -> local, owner.Root))
         |> Map.ofSeq
 
+    let internal projectionStorePoints
+        (program: BoundaryLoanProgram)
+        functionId
+        (pointIds: IReadOnlyDictionary<BlockId * int, PointId>)
+        =
+        Map.tryFind functionId program.AggregateProjectionStores
+        |> Option.defaultValue Set.empty
+        |> Seq.map (fun location -> pointIds[location])
+        |> Set.ofSeq
+
     let internal collectLoans
         (origins: BorrowOriginFacts)
         (recovery: BorrowRecoveryFacts)
         (state: BorrowCollectedLoans)
+        (movingStores: Set<PointId>)
         entries
         (retentions: CallRetention list)
         (backingClaimByLocal: Dictionary<LocalId, SharedClaimId * BackingId * PointId>)
@@ -1950,7 +1966,13 @@ module internal BorrowIssue =
             match instruction with
             | Some(MirSnapshotLocal(local, value))
             | Some(MirStoreLocal(local, value)) ->
-                issueStoredLoans context pointId afterPoint (StoredInto(local, pointId)) value
+                issueStoredLoans
+                    context
+                    pointId
+                    afterPoint
+                    (movingStores.Contains pointId)
+                    (StoredInto(local, pointId))
+                    value
             // A held write token read in place into a field is a reborrow of its source as
             // a whole-local store's is (G4B2C): the stored-into local carries the exclusive
             // loan until its last use, and the store's next execution ends it, so the
@@ -1989,6 +2011,7 @@ module internal BorrowIssue =
                 context
                 retention.Point
                 (Some retention.IssuePoint)
+                false
                 (RetainedInto retention.Target)
                 retention.Value
 
