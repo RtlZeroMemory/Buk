@@ -76,7 +76,10 @@ tree `45b089fa8ecfc8e4f8dc79563e02d1827bf8fbfa`. The Release build, final
 combined **6,333/6,333** tests (zero skipped), formatting, architecture and
 46 architecture rejection self-controls passed. Ten tracked locks and generated
 scalars are current. Final documentation and base-to-head diff checks accompany
-publication; documentary changes preserve every executed source/test/filter hash.
+publication; every executed compiler/test source and explicit final-filter hash
+is preserved. The final truth check corrected the new test-affinity entry from
+a name filter to the existing Slice=mir trait rule. This changes future affected
+selection only; it does not change the already executed explicit filter.
 
 The final [3,218-input verdict record](final-verdicts.json) has **3,084 ok,
 60 unsupported, 41 known failures, 25 false rejections, seven wrong diagnostics
