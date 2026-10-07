@@ -1,7 +1,7 @@
 // corpus: run
 // expect-exit: 42
 // An irrefutable arm whose guard always diverges is the last arm control can
-// test: the arms after it are never entered and do not join live code.
+// reach; the arms after it are never entered and do not join live code.
 module Main;
 @must_drop struct Resource { Marker: i32; @cleanup func Close(take self) {} }
 func ConsumeMatched(take value: Resource): i32 { let marker = value.Marker; value.Close(); return marker; }
