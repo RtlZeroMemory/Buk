@@ -558,3 +558,22 @@ type ExpressionInferenceTests() =
     member _.``unanchored or conflicting match arms do not select a common result``(arms: string) =
         reject
             $"module Main; union Option[T] {{ None, Some(T) }} export func Main(): i32 {{ let selected = match true {{ {arms}, }}; return 42; }}"
+
+    // INTERP-001: a hole whose type has no DisplayFormat conformance is rejected at the
+    // hole and the diagnostic names that type; an unknown specifier is rejected statically.
+    [<Theory; Trait("Category", "Inference")>]
+    [<InlineData("struct Plain { Value: i32; } export func Main(): i32 { let pack = $\"{Plain { Value: 42 }}\"; return 42; }",
+                 "SEM342",
+                 "'Plain'")>]
+    [<InlineData("export func Main(): i32 { let pack = $\"{42:q}\"; return 42; }", "SEM344", "")>]
+    member _.``interpolation rejects unformattable holes by type and unknown specifiers``
+        (body: string, id: string, named: string)
+        =
+        let root = Helpers.tempKernelSourcePackage ("module Main; " + body)
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            let problem = diagnostics |> List.exactlyOne
+            Assert.Equal(id, problem.Id)
+            Assert.Contains(named, problem.Message)
+        | result -> failwithf "expected one user diagnostic, got %A" result
