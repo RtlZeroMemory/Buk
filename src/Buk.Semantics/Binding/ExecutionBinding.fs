@@ -312,6 +312,35 @@ module internal ExecutionBinding =
                  |> Seq.map (fun (identity, (execution, _)) -> identity, execution))
             |> Map.ofSeq
 
+        // A package boundary exposes only the published execution ceiling: a
+        // deliberate `suspends` on an imported function (or on the template of
+        // an imported generic application) pins the await requirement, so a
+        // later body edit within that ceiling cannot break a consumer. Calls
+        // inside the defining package elide by the selected actual execution.
+        let importedTemplates =
+            inputs.ImportedTemplates
+            |> List.map (fun template -> template.Function.FunctionId, template.Function)
+            |> Map.ofList
+
+        let importedCeilings =
+            Seq.append
+                (inputs.Imports
+                 |> Seq.filter (fun function' -> function'.Execution <> function'.ActualExecution)
+                 |> Seq.map (fun function' -> function'.FunctionId, function'.Execution))
+                (inputs.Applications
+                 |> Seq.choose (fun application ->
+                     Map.tryFind application.Template.FunctionId importedTemplates
+                     |> Option.filter (fun template -> template.Execution <> template.ActualExecution)
+                     |> Option.map (fun template -> application.FunctionId, template.Execution)))
+            |> Map.ofSeq
+
+        let awaitExecution target =
+            match Map.tryFind target importedCeilings with
+            | Some ceiling -> ceiling, $"its published {ceiling} execution ceiling"
+            | None ->
+                let execution = Map.tryFind target selectedExecutions |> Option.defaultValue Direct
+                execution, $"{execution} execution for the available arguments"
+
         let redundantAwait range =
             Execution.redundantAwaitFix range
             |> Option.iter inputs.CanonicalFixCandidates.Add
@@ -321,7 +350,7 @@ module internal ExecutionBinding =
                 values |> List.iter (validateAwaitExpression owner awaitFor None)
 
             let validateCall sourceTarget target =
-                let execution = Map.tryFind target selectedExecutions |> Option.defaultValue Direct
+                let execution, reason = awaitExecution target
 
                 let loopAwait =
                     match awaited with
@@ -336,7 +365,7 @@ module internal ExecutionBinding =
                             "SEM230"
                             inputs.Tree
                             expression.Origin
-                            $"call to {executionName target} may suspend ({execution} execution for the available arguments); add await"
+                            $"call to {executionName target} may suspend ({reason}); add await"
                     )
                 elif execution = Direct && selectedAwait then
                     if loopAwait then

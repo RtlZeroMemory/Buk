@@ -1,0 +1,30 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Runtime
+// expect-error: SEM230 @ 23:12
+// EXEC-ERGO-001: execution is inferred per strongly connected component. Even
+// suspends on one path, so the whole Even/Odd cycle is Suspending and the
+// recursive call from Odd still needs await.
+module Main;
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+func Even[C](runtime: Runtime[C], n: i32): i32
+{
+    if n == 0
+    {
+        await runtime.Yield();
+        return 42;
+    }
+    return await Odd(runtime, n - 1);
+}
+
+func Odd[C](runtime: Runtime[C], n: i32): i32
+{
+    if n == 0 { return 0; }
+    return Even(runtime, n - 1);
+}
+
+export func Main(in storage: Allocator): i32
+{
+    let config = RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, };
+    return RuntimeHost.Run(config, |runtime| await Even(runtime, 4), in: storage) catch { _ => 0, };
+}
