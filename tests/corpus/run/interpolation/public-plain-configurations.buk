@@ -1,0 +1,21 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// C7 neighbours: each carrier admits its own configurations through public construction.
+module Main;
+import Std.Kernel.Format.{StaticFormatValue};
+import Std.Kernel.FloatText.{FloatTextCapacity};
+import Std.Kernel.Text.{TextEquals};
+export func Main(): i32
+{
+    var buffer: [u8; FloatTextCapacity] = [0; FloatTextCapacity];
+    let signed: i32 = -42;
+    if not TextEquals(signed.Render(0, 0, 10, change buffer), "-42") { return 1; }
+    let unsigned: u32 = 42;
+    if not TextEquals(unsigned.Render(0, 0, 16, change buffer), "2a") { return 2; }
+    let number = 1.5;
+    if not TextEquals(number.Render(1, 3, 10, change buffer), "1.500") { return 3; }
+    let flag = true;
+    if not TextEquals(flag.Render(0, 0, 10, change buffer), "true") { return 4; }
+    return 42;
+}

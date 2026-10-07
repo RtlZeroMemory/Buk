@@ -9,7 +9,7 @@ import Std.Kernel.{From};
 const LimbCount: usize = 40;
 const LimbBits: u32 = 32;
 const LimbMask: u64 = 0xffffffff;
-const DecimalRadix: u64 = 10;
+internal const DecimalRadix: u64 = 10;
 const SignedDecimalRadix: i32 = 10;
 const DecimalDigitLimit: u8 = 10;
 const HalfDecimalRadix: u64 = 5;
@@ -21,6 +21,8 @@ const PlusByte: u8 = b'+';
 const ExponentByte: u8 = b'e';
 const ExponentCapacity: usize = 4;
 const PlainMinimumExponent: i32 = -4;
+// Shortest output switches to scientific notation from this decimal exponent on (FB5).
+const ShortestPlainExponentLimit: i32 = 16;
 const DigitCapacity: usize = 640;
 export const FloatTextCapacity: usize = 768;
 export const MaximumFloatPrecision: usize = 324;
@@ -321,11 +323,18 @@ func Render(bits: u64, single: bool, style: u8, precision: usize,
     {
         while digitCount > 1 and digits[digitCount - 1] == ZeroByte { digitCount = digitCount - 1; }
     }
+    // FB5: shortest output is plain for decimal exponents in [-4, 16) and scientific
+    // otherwise; g follows C %g, scientific when the exponent of the value rounded to
+    // P significant digits is below -4 or at least P.
     var scientific = style == ScientificStyle;
-    if style == GeneralStyle or style == ShortestStyle
+    if style == ShortestStyle
+    {
+        scientific = extent.Exponent < PlainMinimumExponent or extent.Exponent >= ShortestPlainExponentLimit;
+    }
+    if style == GeneralStyle
     {
         scientific = extent.Exponent < PlainMinimumExponent
-            or extent.Exponent >= (i32.TryFrom(digitCount) catch { _ => panic, });
+            or extent.Exponent >= (i32.TryFrom(selectedPrecision) catch { _ => panic, });
     }
     var count: usize = 0;
     if negative { Put(change output, change count, MinusByte); }

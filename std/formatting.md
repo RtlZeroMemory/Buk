@@ -86,19 +86,27 @@ digits in scientific notation, and `.Ng` for N significant digits. Bare `f`,
 `e` and `g` use precision six; `g` precision zero means one significant digit.
 Precision is at most 324. Rounding is nearest-even. `f` and `e` retain requested
 trailing zeroes; `g` removes them. Default float Display is the shortest decimal
-that round-trips to the same width. Its notation is plain when the exponent is
-at least -4 and less than its digit count, otherwise scientific with an explicit
-exponent sign and no exponent padding. Zero signs are preserved, including
+that round-trips to the same width. Its notation is plain when the decimal
+exponent is at least -4 and below 16 (so `100.0` writes `100` and `1e16` writes
+`1e+16`), otherwise scientific with an explicit exponent sign and no exponent
+padding. `g` follows C `%g` (decision FB5): with P significant digits (default
+6, zero meaning 1), the value is scientific when the exponent of the value
+rounded to P digits is below -4 or at least P, and plain otherwise; trailing
+zeros are removed in both forms. Zero signs are preserved, including
 `-0`; non-finite texts are `nan`, `inf` and `-inf`. These are ordinary Buk
 formatting routines with fixed caller-owned stack buffers, without a runtime
 format parser or host-library text conversion.
 
 Direct `StaticFormatValue.Render` and public `FormatSpecValue` construction use
-the same rendering owners. Unsigned radix is restricted to 2, 10 or 16 before
-building trusted UTF-8; other values panic. Float styles are 0 (shortest),
-1 (fixed), 2 (scientific) and 3 (general), with precision at most 324; invalid
-style or precision panics. General precision zero is normalized to one in the
-renderer, including direct calls.
+the same rendering owners and reject every configuration their carrier does
+not apply. Alignment is 0 (left), 1 (right) or 2 (center). Unsigned integers
+take radix 2, 10 or 16, checked before building trusted UTF-8, with style 0 and
+precision 0. Floats take radix 10, styles 0 (shortest), 1 (fixed),
+2 (scientific) and 3 (general), and precision at most 324. Signed integers,
+`bool`, `Rune` and `StringView` take only style 0, precision 0 and radix 10.
+Any other value panics. General precision zero is normalized to one in the
+renderer, including direct calls. The interpolation binder encodes static
+specifiers with exactly these field values.
 
 Synchronous logging may consume a borrowed format pack before return. Queued or
 async logging requires an owned record or explicit String.Format result:

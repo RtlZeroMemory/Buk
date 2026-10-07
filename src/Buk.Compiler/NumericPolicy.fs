@@ -1,5 +1,6 @@
 // What this file is:
-// NumericPolicy classifies integer tokens against parsed named-constant initializer ranges.
+// NumericPolicy classifies numeric tokens, including interpolation spec digits, against parsed
+// named-constant initializer ranges.
 // What it does:
 // Reports STD001 for integer literal tokens outside those candidate initializer intervals,
 // except tokens whose value is 0, 1 or 2, which are exempt everywhere (owner decision D5).
@@ -55,24 +56,37 @@ module NumericPolicy =
 
         let mutable index = 0
 
+        // Static interpolation spec widths and precisions are decimal integer literals too
+        // (grammar), so each digit run of a spec token classifies like an integer token.
+        let specDigits (token: Token) =
+            System.Text.RegularExpressions.Regex.Matches(token.Text, "[0-9](?:_?[0-9])*")
+            |> Seq.filter (fun digits -> not (isExemptIntegerSpelling digits.Value))
+            |> Seq.map (fun digits -> TextRange.create (token.Range.Start + digits.Index) digits.Length)
+            |> Seq.toList
+
         [ for lexeme in tree.Lexemes do
               cancellation.ThrowIfCancellationRequested()
 
-              match lexeme with
-              | Token token when
-                  token.Kind = Floating
-                  || (token.Kind = Integer && not (isExemptIntegerSpelling token.Text))
-                  ->
+              let candidates =
+                  match lexeme with
+                  | Token token when
+                      token.Kind = Floating
+                      || (token.Kind = Integer && not (isExemptIntegerSpelling token.Text))
+                      ->
+                      [ token.Range ]
+                  | Token token when token.Kind = InterpolationSpec -> specDigits token
+                  | _ -> []
+
+              for range in candidates do
                   while index < ranges.Length
-                        && ranges[index].Start + ranges[index].Length <= token.Range.Start do
+                        && ranges[index].Start + ranges[index].Length <= range.Start do
                       cancellation.ThrowIfCancellationRequested()
                       index <- index + 1
 
                   let contained =
                       index < ranges.Length
-                      && ranges[index].Start <= token.Range.Start
-                      && token.Range.Start + token.Range.Length
-                         <= ranges[index].Start + ranges[index].Length
+                      && ranges[index].Start <= range.Start
+                      && range.Start + range.Length <= ranges[index].Start + ranges[index].Length
 
                   if not contained then
                       yield
@@ -80,8 +94,7 @@ module NumericPolicy =
                             Category = Semantic
                             Stage = "numeric-policy"
                             FileId = Some tree.FileId
-                            Range = Some token.Range
+                            Range = Some range
                             Message = "numeric literal requires a meaningful named constant initializer"
                             Related = []
-                            Notes = [] }
-              | _ -> () ]
+                            Notes = [] } ]

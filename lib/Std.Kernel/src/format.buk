@@ -3,7 +3,7 @@
 module Std.Kernel.Format;
 
 import Std.Kernel.{From};
-import Std.Kernel.FloatText.{FloatTextCapacity, ShortestStyle, Render32, Render64};
+import Std.Kernel.FloatText.{DecimalRadix, FloatTextCapacity, ShortestStyle, Render32, Render64};
 
 // Text sinks receive valid UTF-8 and report failure through their own error.
 // Formatting writes directly to the sink; it never allocates or buffers.
@@ -77,6 +77,7 @@ struct PaddingPlan { Before: usize; After: usize; }
 
 func PlanPadding(text: StringView, width: usize, alignment: u8): PaddingPlan
 {
+    if alignment > CenterAlignment { panic; }
     let length = ScalarCount(text);
     var padding: usize = 0;
     if width > length { padding = width - length; }
@@ -99,34 +100,61 @@ conform[T] FormatSpecValue[T] to DisplayFormat requires T: Copy, T: StaticFormat
     }
 }
 
+// Public static presentations reject configuration a carrier does not apply:
+// floats take only decimal radix; unsigned integers no style or precision; every
+// other carrier only the plain configuration (style 0, precision 0, radix 10).
+func RequirePlainSpec(style: u8, precision: usize, radix: u64)
+{
+    if style != ShortestStyle or precision != 0 or radix != DecimalRadix { panic; }
+}
+
+func RequireUnsignedSpec(style: u8, precision: usize)
+{
+    if style != ShortestStyle or precision != 0 { panic; }
+}
+
 conform f32 to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
-    { return Render32(self, style, precision, change buffer); }
+    {
+        if radix != DecimalRadix { panic; }
+        return Render32(self, style, precision, change buffer);
+    }
 }
 
 conform f64 to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
-    { return Render64(self, style, precision, change buffer); }
+    {
+        if radix != DecimalRadix { panic; }
+        return Render64(self, style, precision, change buffer);
+    }
 }
 
 conform bool to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
-    { if self { return "true"; } return "false"; }
+    {
+        RequirePlainSpec(style, precision, radix);
+        if self { return "true"; }
+        return "false";
+    }
 }
 
 conform StringView to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
-    { return self; }
+    {
+        RequirePlainSpec(style, precision, radix);
+        return self;
+    }
 }
 
 conform Rune to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
     {
+        RequirePlainSpec(style, precision, radix);
         var bytes: [u8; Utf8MaximumSequenceBytes] = [0; Utf8MaximumSequenceBytes];
         return CopyText(RuneText(self, change bytes), change buffer);
     }
@@ -136,6 +164,7 @@ conform i8 to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
     {
+        RequirePlainSpec(style, precision, radix);
         var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
         return CopyText(SignedText(i64.From(self), change digits), change buffer);
     }
@@ -145,6 +174,7 @@ conform i16 to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
     {
+        RequirePlainSpec(style, precision, radix);
         var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
         return CopyText(SignedText(i64.From(self), change digits), change buffer);
     }
@@ -154,6 +184,7 @@ conform i32 to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
     {
+        RequirePlainSpec(style, precision, radix);
         var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
         return CopyText(SignedText(i64.From(self), change digits), change buffer);
     }
@@ -163,6 +194,7 @@ conform i64 to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
     {
+        RequirePlainSpec(style, precision, radix);
         var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
         return CopyText(SignedText(self, change digits), change buffer);
     }
@@ -172,6 +204,7 @@ conform isize to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
     {
+        RequirePlainSpec(style, precision, radix);
         var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
         return CopyText(SignedText(i64.From(self), change digits), change buffer);
     }
@@ -181,6 +214,7 @@ conform u8 to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
     {
+        RequireUnsignedSpec(style, precision);
         var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
         return CopyText(UnsignedText(u64.From(self), radix, change digits), change buffer);
     }
@@ -190,6 +224,7 @@ conform u16 to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
     {
+        RequireUnsignedSpec(style, precision);
         var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
         return CopyText(UnsignedText(u64.From(self), radix, change digits), change buffer);
     }
@@ -199,6 +234,7 @@ conform u32 to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
     {
+        RequireUnsignedSpec(style, precision);
         var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
         return CopyText(UnsignedText(u64.From(self), radix, change digits), change buffer);
     }
@@ -208,6 +244,7 @@ conform u64 to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
     {
+        RequireUnsignedSpec(style, precision);
         var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
         return CopyText(UnsignedText(self, radix, change digits), change buffer);
     }
@@ -217,6 +254,7 @@ conform usize to StaticFormatValue
 {
     func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
     {
+        RequireUnsignedSpec(style, precision);
         var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
         return CopyText(UnsignedText(u64.From(self), radix, change digits), change buffer);
     }
@@ -269,7 +307,6 @@ const IntegerTextCapacity: usize = 64;
 // Base ten at the three widths its arithmetic uses. The constant evaluator
 // admits no From conversion, so each width names its own literal.
 const DecimalDigitCount: u8 = 10;
-const DecimalRadix: u64 = 10;
 const SignedDecimalRadix: i64 = 10;
 const HexadecimalRadix: u64 = 16;
 const BinaryRadix: u64 = 2;

@@ -73,6 +73,7 @@ type NumericPolicyTests() =
     [<InlineData("func Read(): i32 { return 3 + 0003 + 12 + 0010; }", "3,0003,12,0010")>]
     [<InlineData("func Read() { let value = 0.0 + 1.0 + 2.0 + 1e-45 + 3_4.5; }", "0.0,1.0,2.0,1e-45,3_4.5")>]
     [<InlineData("func Read() { let text = $\"1.25 {2.0:.2} {42}\"; }", "2.0,42")>]
+    [<InlineData("func Read() { let text = $\"{2.0:>12.3} {7:<1_0} {1.5:.2g} {3:x}\"; }", "2.0,12,3,7,1_0,1.5,3")>]
     member _.``numeric policy reports original token ranges outside initializer values``
         (declarations: string, expected: string)
         =

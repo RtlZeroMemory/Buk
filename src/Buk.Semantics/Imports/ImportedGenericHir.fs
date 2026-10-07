@@ -224,34 +224,48 @@ module ImportedGenericHir =
         |> Option.iter (TypeNormalization.registerNeverType normalization)
 
         // A conformance prerequisite `requires T: Copy` holds by the shape of the completed
-        // representation, including the types this completion generates.
+        // representation, including the types this completion generates. The prepared type
+        // facts depend only on the append-only generated collections, so they are rebuilt
+        // only when one of them has grown since the previous proof, not once per query.
+        let mutable preparedCopyFacts = None
+
+        let copyFacts () =
+            let frontier =
+                generatedTypes.Count, generatedTypeApplications.Count, fixedArrays.Count
+
+            match preparedCopyFacts with
+            | Some(known, facts) when known = frontier -> facts
+            | _ ->
+                let snapshot =
+                    { hir with
+                        Context = applicationContext
+                        Types = hir.Types @ Seq.toList generatedTypes
+                        FunctionTemplates = hir.FunctionTemplates @ importedHirTemplates
+                        TypeApplications = hir.TypeApplications @ Seq.toList generatedTypeApplications
+                        FixedArrays = fixedArrays.Values |> Seq.toList }
+
+                let builtins = SemanticContext.builtins applicationContext
+                let authority = HirAuthority.checkAuthority (builtins, snapshot)
+
+                let types, _ =
+                    HirTypes.prepareTypes (
+                        authority.AllBodies,
+                        builtins,
+                        authority.CExports,
+                        authority.PrimitiveTemplateIds,
+                        snapshot
+                    )
+
+                let facts = builtins, types.FixedArrays, types.TypeDefinitions
+                preparedCopyFacts <- Some(frontier, facts)
+                facts
+
         TypeNormalization.registerCopyProof normalization (fun available typeId ->
-            let snapshot =
-                { hir with
-                    Context = applicationContext
-                    Types = hir.Types @ Seq.toList generatedTypes
-                    FunctionTemplates = hir.FunctionTemplates @ importedHirTemplates
-                    TypeApplications = hir.TypeApplications @ Seq.toList generatedTypeApplications
-                    FixedArrays = fixedArrays.Values |> Seq.toList }
+            let builtins, fixedArrayFacts, definitions = copyFacts ()
 
-            let builtins = SemanticContext.builtins applicationContext
-            let authority = HirAuthority.checkAuthority (builtins, snapshot)
-
-            let types, _ =
-                HirTypes.prepareTypes (
-                    authority.AllBodies,
-                    builtins,
-                    authority.CExports,
-                    authority.PrimitiveTemplateIds,
-                    snapshot
-                )
-
-            let result =
-                HirTypes.dispositionCopyUnderWithFacts
-                    (builtins, types.FixedArrays, types.TypeDefinitions, GenericBounds.copyBounds available)
-                    typeId
-
-            result)
+            HirTypes.dispositionCopyUnderWithFacts
+                (builtins, fixedArrayFacts, definitions, GenericBounds.copyBounds available)
+                typeId)
 
         // Directory inherits Iterator.Map. Reconstruction substitutes Self.Item
         // on that imported slot; without the producer interface here, selection

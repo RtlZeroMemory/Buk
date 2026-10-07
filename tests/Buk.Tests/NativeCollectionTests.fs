@@ -153,8 +153,8 @@ typedef unsigned long SIZE_T;
 #define ALIGN16 __attribute__((aligned(16)))
 #endif
 ALIGN16 static unsigned char backing[3][128];
-static int allocations, frees, invalid_frees, released[3];
-static int evaluations, displays, writes, written, invalid_order, presentations;
+static int attempts, allocations, frees, invalid_frees, released[3];
+static int evaluations, displays, writes, written, invalid_order, presentations, presentation_attempts;
 void mark_eval(int value) { evaluations = evaluations * 10 + value; }
 void mark_display(int value) { displays = displays * 10 + value; }
 void mark_write(SIZE_T length, int first) {
@@ -163,15 +163,16 @@ void mark_write(SIZE_T length, int first) {
     if (length) written = first;
 }
 int counts_match(void) {
-    return allocations == 3 && frees == 3 && invalid_frees == 0 &&
+    return attempts == 3 && allocations == 3 && frees == 3 && invalid_frees == 0 &&
            evaluations == 1234 && displays == 1 && writes == 2 &&
            written == '1' && invalid_order == 0;
 }
-void begin_presentations(void) { presentations = 1; writes = 0; }
+void begin_presentations(void) { presentations = 1; writes = 0; presentation_attempts = attempts; }
 int presentation_counts_match(void) {
-    return allocations == 3 && frees == 3 && invalid_frees == 0 && writes > 0;
+    return attempts == presentation_attempts && allocations == 3 && frees == 3 && invalid_frees == 0 && writes > 0;
 }
 static void* allocate(SIZE_T bytes) {
+    attempts++;
     if (allocations >= 3 || bytes > sizeof(backing[0])) return (void*)0;
     return backing[allocations++];
 }

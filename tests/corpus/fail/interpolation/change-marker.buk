@@ -1,0 +1,6 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM121
+// A change marker is not interpolation capture syntax.
+module Main;
+export func Main(): i32 { var value = 42; let pack = $"{change value}"; return 42; }

@@ -1,10 +1,10 @@
 # FLOAT-001 / INTERP-001 acceptance manifest
 
-Worker B owns this finite bundle in `slice/float-001`, initially based on
-`4972dbcc5f7c74685849201647009906e4d4f860`. Final integrated evidence awaits the
-orchestrator's second feature publication slot. The matrix below states the
-acceptance obligations; focused execution is recorded separately from final
-review and S3 clearance.
+This finite bundle is on `slice/float-001`, initially based on
+`4972dbcc5f7c74685849201647009906e4d4f860` and integrated with PR66 at
+`a2d95a5f`. The table below states the acceptance obligations; the
+[completion matrix](completion-matrix.md) records executed evidence per item,
+separately from final review and S3 clearance.
 
 | Member / contract | Canonical semantic owner | Production mechanism | Required evidence |
 | --- | --- | --- | --- |
@@ -43,7 +43,8 @@ round trips, all holes evaluated before the first sink write, once-only captures
 owner cleanup after sink and later-hole failure, and no formatting allocations
 in that exercised direct route. The owned-materialization test observes only
 the explicitly named storage and its release after initial allocation failure
-and later builder-growth failure (TRX `28f930acc57641ccbacf6c2abe970c87`).
+and later builder-growth failure (rewritten portable fixture, TRX
+`ba0c4e3dcb5b4dae8dc837f4e1899a8c`).
 
 `GenericCopyBoundTests` executes floats/constants/closures from source and after
 deleting their sources. Its generic interpolation case also deletes Kernel
@@ -89,10 +90,9 @@ and user formatters. bsum and Weave migrate output within their existing
 contracts. Std.Testing currently has only Expect/ExpectEqual and no assembled
 output messages to migrate.
 
-MEMORY-SAFETY PR66 at `5b05b3e56f74cf82538adcd1763d7945bb3edd65` is an
-integration prerequisite. Its tracked initialization, storage activations and
-computed-Copy backing owners must be reused for captures. This branch has not
-yet integrated that predecessor or executed its final S3 profile.
+MEMORY-SAFETY PR66 at `5b05b3e56f74cf82538adcd1763d7945bb3edd65` is merged
+(`a2d95a5f`). Captures reuse its tracked initialization and statement-scope
+materialization owners. The final S3 profile has not run yet.
 
 D-2026-10-07-23 chooses `dogfood/bsum/examples/statistics.buk`, composed in the
 existing native dogfood test with current `src/aggregate.buk`. It exercises

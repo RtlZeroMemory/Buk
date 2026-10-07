@@ -921,3 +921,24 @@ type GenericCopyBoundTests() =
             [ "Buk.Std.Kernel" ]
             [ "format-capture", true; "Buk.Std.Kernel", true ]
         |> ignore
+
+    // A generic function returning a capture of its Look parameter carries the ordinary
+    // result relation from source and after its library and Kernel sources are deleted.
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``returned generic interpolation capture borrows its parameter with sources deleted``() =
+        let library =
+            CapsuleChains.library
+                "format-return"
+                [ "Std.Kernel" ]
+                "module Returns; import Std.Kernel.Format.{DisplayFormat, FormatPair, FormatValue}; export func Capture[T](value: T): FormatPair[FormatValue[StringView], FormatValue[View[T]]] requires T: DisplayFormat { return $\"{value}\"; }"
+
+        let consumer =
+            "module Main; import Returns.{Capture}; import Std.Kernel.{Never}; import Std.Kernel.Format.{TextWriter, DisplayFormat}; struct Sink { Bytes: [u8; 4]; Count: usize; } conform Sink to TextWriter { type Error = Never; func Write(change self, text: StringView) fails Never { for value in text.AsBytes() { self.Bytes[self.Count] = value; self.Count = self.Count + 1; } } } @move_only struct Token { Value: i32; } conform Token to DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { self.Value.Display(change writer); } } export func Main(): i32 { var sink = Sink { Bytes: [0; 4], Count: 0 }; let token = Token { Value: 42 }; let pack = Capture(token); pack.Display(change sink); if sink.Count != 2 or sink.Bytes[0] != 52 or sink.Bytes[1] != 50 { return 1; } return 42; }"
+
+        CapsuleChains.assertBothPathsWith
+            [ library ]
+            consumer
+            [ "format-return"; "Std.Kernel" ]
+            [ "Buk.Std.Kernel" ]
+            [ "format-return", true; "Buk.Std.Kernel", true ]
+        |> ignore

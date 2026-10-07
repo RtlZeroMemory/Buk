@@ -143,21 +143,23 @@ Add-Line
 Add-Line '// Float policy stays ordinary Buk; the compiler supplies only IEEE machine operations.'
 foreach ($float in $floats) {
     $f = $float.Name
+    # Std constants are PascalCase: F32SignMask, F32I8Minimum.
+    $floatConstant = $f.Substring(0, 1).ToUpperInvariant() + $f.Substring(1)
     $bits = $float.Bits
-    Add-Line "const ${f}SignMask: $bits = $($float.Sign);"
-    Add-Line "const ${f}InfinityBits: $bits = $($float.Infinity);"
-    Add-Line "const ${f}PositiveZero: $f = 0.0;"
+    Add-Line "const ${floatConstant}SignMask: $bits = $($float.Sign);"
+    Add-Line "const ${floatConstant}InfinityBits: $bits = $($float.Infinity);"
+    Add-Line "const ${floatConstant}PositiveZero: $f = 0.0;"
     Add-Line
     Add-Line "conform $f to FloatValue"
     Add-Line '{'
     Add-Line "    func IsNaN(self): bool { return self != self; }"
-    Add-Line "    func IsInfinite(self): bool { return (self.ToBits() & ~${f}SignMask) == ${f}InfinityBits; }"
-    Add-Line "    func IsFinite(self): bool { return (self.ToBits() & ~${f}SignMask) < ${f}InfinityBits; }"
+    Add-Line "    func IsInfinite(self): bool { return (self.ToBits() & ~${floatConstant}SignMask) == ${floatConstant}InfinityBits; }"
+    Add-Line "    func IsFinite(self): bool { return (self.ToBits() & ~${floatConstant}SignMask) < ${floatConstant}InfinityBits; }"
     Add-Line "    func Min(self, other: ${f}): $f"
     Add-Line '    {'
     Add-Line '        if self != self { return other; }'
     Add-Line '        if other != other { return self; }'
-    Add-Line "        if self == ${f}PositiveZero and other == ${f}PositiveZero"
+    Add-Line "        if self == ${floatConstant}PositiveZero and other == ${floatConstant}PositiveZero"
     Add-Line "        { return $f.FromBits(self.ToBits() | other.ToBits()); }"
     Add-Line '        if self < other { return self; }'
     Add-Line '        return other;'
@@ -166,7 +168,7 @@ foreach ($float in $floats) {
     Add-Line '    {'
     Add-Line '        if self != self { return other; }'
     Add-Line '        if other != other { return self; }'
-    Add-Line "        if self == ${f}PositiveZero and other == ${f}PositiveZero"
+    Add-Line "        if self == ${floatConstant}PositiveZero and other == ${floatConstant}PositiveZero"
     Add-Line "        { return $f.FromBits(self.ToBits() & other.ToBits()); }"
     Add-Line '        if self > other { return self; }'
     Add-Line '        return other;'
@@ -175,10 +177,10 @@ foreach ($float in $floats) {
     Add-Line '    {'
     Add-Line '        var left = self.ToBits();'
     Add-Line '        var right = other.ToBits();'
-    Add-Line "        if (left & ${f}SignMask) != 0 { left = ~left; }"
-    Add-Line "        else { left ^= ${f}SignMask; }"
-    Add-Line "        if (right & ${f}SignMask) != 0 { right = ~right; }"
-    Add-Line "        else { right ^= ${f}SignMask; }"
+    Add-Line "        if (left & ${floatConstant}SignMask) != 0 { left = ~left; }"
+    Add-Line "        else { left ^= ${floatConstant}SignMask; }"
+    Add-Line "        if (right & ${floatConstant}SignMask) != 0 { right = ~right; }"
+    Add-Line "        else { right ^= ${floatConstant}SignMask; }"
     Add-Line '        if left < right { return .Less; }'
     Add-Line '        if left > right { return .Greater; }'
     Add-Line '        return .Equal;'
@@ -194,16 +196,17 @@ foreach ($float in $floats) {
     }
     foreach ($target in $integers) {
         $t = $target.Name
+        $targetConstant = $t.Substring(0, 1).ToUpperInvariant() + $t.Substring(1)
         $magnitude = [System.Numerics.BigInteger]::Pow(2, $(if ($target.Signed) { $target.Max - 1 } else { $target.Max }))
         $lower = if ($target.Signed) { "-$magnitude.0" } else { '0.0' }
         Add-Line
-        Add-Line "const ${f}${t}Minimum: $f = $lower;"
-        Add-Line "const ${f}${t}ExclusiveMaximum: $f = $magnitude.0;"
+        Add-Line "const ${floatConstant}${targetConstant}Minimum: $f = $lower;"
+        Add-Line "const ${floatConstant}${targetConstant}ExclusiveMaximum: $f = $magnitude.0;"
         Add-Line "conform $t to TryFrom[$f]"
         Add-Line '{'
         Add-Line "    func TryFrom(value: ${f}): $t fails NumericConversionError"
         Add-Line '    {'
-        Add-Line "        if not (value >= ${f}${t}Minimum and value < ${f}${t}ExclusiveMaximum)"
+        Add-Line "        if not (value >= ${floatConstant}${targetConstant}Minimum and value < ${floatConstant}${targetConstant}ExclusiveMaximum)"
         Add-Line '        { fail NumericConversionError.OutOfRange; }'
         Add-Line '        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }'
         Add-Line '        unsafe "finite integral input lies within the exact destination range"'

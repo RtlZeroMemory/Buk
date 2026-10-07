@@ -199,8 +199,14 @@ module internal NumericBinding =
 
         let text = token.Text.Replace("_", "")
 
+        // FB6: a finite decimal literal whose correctly rounded value is infinite at its
+        // type is rejected; rounding down to a subnormal or zero is ordinary IEEE rounding.
+        let overflows width =
+            Error(diagnostic "SEM006" tree token.Range $"{width} literal overflows to infinity")
+
         if typeId = builtins.F32 then
             match Single.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture) with
+            | true, value when Single.IsInfinity value -> overflows "f32"
             | true, value ->
                 Ok
                     { Kind = BoundFloatConstant(uint64 (BitConverter.SingleToUInt32Bits value))
@@ -209,6 +215,7 @@ module internal NumericBinding =
             | _ -> Error(diagnostic "SEM006" tree token.Range "invalid f32 literal")
         else
             match Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture) with
+            | true, value when Double.IsInfinity value -> overflows "f64"
             | true, value ->
                 Ok
                     { Kind = BoundFloatConstant(BitConverter.DoubleToUInt64Bits value)

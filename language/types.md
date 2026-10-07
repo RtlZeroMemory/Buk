@@ -89,7 +89,10 @@ block.
 fraction or exponent and may contain digit separators. They round directly at
 their contextually selected width using nearest-even; an unconstrained float
 literal defaults to f64 after available concrete context propagates. Typed
-values do not change width implicitly.
+values do not change width implicitly. A finite literal whose correctly rounded
+value at its width is infinite is rejected at the literal (SEM006); a literal
+below the smallest subnormal rounds to the nearest subnormal or to zero as
+ordinary IEEE rounding (decision FB6).
 
 Arithmetic `+ - * / %` is IEEE arithmetic with nearest-even rounding and no
 overflow Panic. `%` is fmod-style remainder (truncated quotient), with the sign

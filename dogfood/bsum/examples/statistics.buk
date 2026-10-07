@@ -37,6 +37,8 @@ func Run(): i32 fails ConsoleError
     Report("combined", Combine(first, second));
     Report("empty", Summarize(""));
     Report("blank", Summarize("\n\r\n"));
+    // Blank-line bytes count toward the bytes per data line: 7 bytes over 2 data lines.
+    Report("mixed", Summarize("ab\n\ncd\n"));
     return 0;
 }
 

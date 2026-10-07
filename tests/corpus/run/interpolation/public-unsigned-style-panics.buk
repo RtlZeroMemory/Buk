@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 101
+// C7: a public static presentation panics on configuration its carrier does not apply.
+module Main;
+import Std.Kernel.Format.{StaticFormatValue, FormatSpecValue, DisplayFormat, TextWriter};
+import Std.Kernel.FloatText.{FloatTextCapacity};
+import Std.Kernel.{Never};
+struct Sink { Count: usize; }
+conform Sink to TextWriter
+{
+    type Error = Never;
+    func Write(change self, text: StringView) fails Never { self.Count = self.Count + text.ByteLength(); }
+}
+export func Main(): i32
+{
+    var buffer: [u8; FloatTextCapacity] = [0; FloatTextCapacity];
+    var sink = Sink { Count: 0 };
+    let number: u32 = 42;
+    let text = number.Render(1, 0, 10, change buffer);
+    if text.ByteLength() > 0 { return 1; }
+    return 42;
+}

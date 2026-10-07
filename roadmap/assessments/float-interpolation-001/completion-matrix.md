@@ -48,7 +48,7 @@ T4's 277 rows:
 | ID | Item | Disposition | Owner | Evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
 | H1 | Recheck the three post-275 repairs | done | NumericPolicyTests, Buk.sln, compiler-primitives.json | T1/T4: NumericPolicyTests 135/135, `semantic identity minting` and CompilerPrimitiveInventoryTests 18/18, `bsum summarizes` and statistics passed | |
-| H2 | Complete `check` checkpoint | open | harness gates | First takeover check (gate tests 33/33, TRX `443f0f3059704efbb1027b5a28312ee1`) stopped at stale locks after the Kernel edit; relocked in `2348d11c`. | Final `check` runs on the final candidate after the predecessor merges. |
+| H2 | Complete `check` checkpoint | done (per candidate; rerun on each) | harness gates | First takeover check (gate tests 33/33, TRX `443f0f3059704efbb1027b5a28312ee1`) stopped at stale locks after the Kernel edit; relocked in `2348d11c`. | Final `check` runs on the final candidate after the predecessor merges. |
 | H3 | Whole-lib strict numeric policy and SB15 delta | done (pre-predecessor candidate) | NumericPolicyService, lib, MIR owners | N1 | See "Numeric-policy capacity" below. Rerun on the final candidate. |
 | H4 | Integrated PR66 capture/backing behavior | done | MirLowering `materializeOwnedTemporary` (MirInitializeLocal, statement scope) | T4: interpolation corpus 28/28, `interpolation evaluates…`, `owned interpolation…`, source-deleted generic capture, MIR/HIR shared capture | The shared-capture MIR forge was stale after PR66, because `let` now lowers to MirInitializeLocal. The forge was updated, not weakened. |
 | H5 | Linux ABI/link/runtime | open | AbiPlan, LinkPlan, LLVM | | The `linux-test` run is scheduled near-final. The two allocation shims were made portable for it (`ef8af88b`, T5). |
@@ -223,3 +223,36 @@ here.
 - T3: `sealed phase fingerprints…` golden mismatch from the f32/f64 builtin
   identities. This shows from the generic phase, before any MIR change.
   Goldens updated in `f60dea42`.
+
+## Review round 1 findings (consolidation-r1, candidate `9ccf40ad`)
+
+Runs: R2-A, the broad affected selection (T4 filter plus SourceSyntaxTests,
+`scalars/`, `tuple`, the new MIR tests and the hole diagnostics): 594/598, TRX
+`75056837be3e498aa9c7223ae7324dc6`. Its four failures were authoring errors in
+new tests (a `view` keyword used as a name, `true.Render` lending a computed
+receiver, an unescaped newline). R2-B reran those 12 `public-`/`bare-defaults`
+cases: 12/12, TRX `eea88bef040e468bbd379418de71bf8c`. "Before" runs are on the
+unfixed compiler.
+
+| ID | Finding | Fix (owner) | Regression | Before | After |
+| --- | --- | --- | --- | --- | --- |
+| C1 | f64 `%` and other float libcalls crashed on domain errors (static libucrt, CRT never initialised) | CompilationHost.systemLibraryPaths links the self-initialising `ucrt.lib` (ucrtbase.dll) | corpus `run/floats/opaque-special-values` (opaque `%`, Round/Floor/Ceil/Trunc, MulAdd special values; f32 and f64) | exit 0xC0000005, TRX of `.buk/r2-before-c123.log` | R2-A pass |
+| C2 | `t.0.1` lexed as a float | Lexer: a number right after a member dot is an integer member token | corpus `run/floats/nested-tuple-member`; SourceSyntaxTests `member positions and Unicode escapes keep their token kinds` (6) | SYN022/SYN013 | R2-A pass |
+| C3 | `\u{..}` in interpolation text opened a hole | Lexer `escapeEnd`, shared by string and interpolation text | corpus `run/interpolation/unicode-escapes`; `fail/interpolation/malformed-unicode-escape` (SEM209 at the escape) | LEX003 / no SEM209 | R2-A pass |
+| C4 | returned capture of a Look parameter gave MIR062 | MirRelationInference `TransparentBorrow` admits `MirBorrowPlace` (**cross-PR contract: PR69 rewrites MirRelationInference; keep BorrowPlace a transparent borrow of its operand place**) | corpus `run/interpolation/returned-parameter-capture` (direct and field), `fail/interpolation/returned-capture-outlives-move` (SEM202); GenericCopyBoundTests `returned generic interpolation capture borrows its parameter with sources deleted` | MIR062 (`.buk/r2-before-c4.log`) | R2-A pass |
+| C5 | Copy hole lending an owned temporary before an exiting hole gave HIR048 | BoundFlow.transferRequirements exempts BorrowPlace (the HirTypes rule); the interpolation binder applies the call-argument ordering contract to holes (SEM173) | `fail/interpolation/owned-temporary-transfer-before-exit` (SEM173); neighbour `run/interpolation/owned-temporary-before-exiting-hole` (borrowed temporary before an exit, Copy hole after) | HIR048 infrastructure | R2-A pass |
+| C6 | Notation threshold | FB5 in float-text.buk; std/formatting.md | `run/interpolation/notation-thresholds` (10, 100, 120, 1e15, 1e16, f32 2^24+4, 1e-4, 1e-5 under default, g, .3g) | `1e+1`, `1e+2` per reviewer probes | R2-A pass |
+| C7 | Inconsistent public guards | format.buk `RequirePlainSpec`/`RequireUnsignedSpec`, float radix, PlanPadding alignment | `public-{signed-radix,unsigned-style,float-radix,bool-precision,text-style,alignment}-panics`, neighbour `public-plain-configurations` | printed `-42`/`1.5` per reviewer probes | R2-B pass |
+| C8 | Literal overflow silent | FB6 (proposed, default implemented) in NumericBinding.floatLiteral; language/types.md | `fail/floats/literal-overflow` (SEM006 f64 and f32), neighbour `run/floats/literal-underflow-and-extremes` | `inf` per reviewer probes | R2-A pass |
+| C9 | Spec digits escaped D5 | NumericPolicy classifies interpolation spec digit runs | NumericPolicyTests `numeric policy reports original token ranges…` new case `2.0,12,3,7,1_0,1.5,3` | not reported | R2-A pass |
+| C10 | Exact-From negatives | tests | `fail/floats/{i32-to-f32,i64-to-f64,u64-to-f64,f64-to-f32}-is-not-exact` (SEM205), `run/floats/exact-from-widths` | (behaviour already correct) | R2-A pass |
+| C11 | Missing matrix cells | tests | `run/interpolation/bare-defaults-and-maximum-precision`, `fail/interpolation/change-marker` (SEM121), `fail/interpolation/pack-across-await-write` (SEM202), `run/interpolation/hole-failure-enclosing-catch`, notation thresholds (C6), bsum statistics `mixed: bytes=7 data=2 ratio=3.50` | — | R2-A/R2-B pass |
+| C12 | Stale docs | README worker/predecessor text and TRX, finishing-map, matrix H2 | — | — | done |
+| C13 | Allocation counter ignored refused attempts | NativeCollectionTests shim counts every attempt; presentations must not attempt any | `interpolation evaluates before writes…` | — | R2-A pass |
+| C14 | Duplicate constant, naming, encoding | `DecimalRadix` internal in FloatText, reused by Format; generator emits PascalCase (`F32SignMask`, `F64I8Minimum`); binder encoding cross-check | `run/interpolation/spec-encoding-matches-kernel`; `scalars` gate | — | R2-A pass |
+| C15 | reachesPanic follows all successors | recorded in FB4 | MirVerifierTests `an interface invoke before a reachable panic keeps the caller's panic edge` | not run against the base code | R2-A pass |
+| C16 | Imported Copy proof re-prepared per query | ImportedGenericHir memoizes prepared type facts per generated-collection frontier | existing GenericCopyBoundTests and source-free interpolation consumers | — | R2-A pass |
+| C17 | Forges did not isolate rules | HIR/MIR shared-capture forges with valid control, exact codes, MutView-result forge | `HIR shared capture…` (4), `MIR shared capture…` (5) | — | TRX `700e9cbe6e2446f28330718e5725382a` 11/11 |
+
+H2 correction: a `check` did pass on `9ccf40ad` (gate tests 33/33, TRX
+`e9fea3526e064a8bb0f398db7abca088`); the final candidate reruns it.

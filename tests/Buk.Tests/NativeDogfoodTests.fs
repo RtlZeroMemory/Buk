@@ -573,7 +573,7 @@ path = "vendor/short{extension}"
         Assert.Equal(0, child.ExitCode)
 
         Assert.Equal(
-            "first: bytes=5 data=2 ratio=2.50\nsecond: bytes=8 data=1 ratio=8.00\ncombined: bytes=13 data=3 ratio=4.33\nempty: bytes=0 data=0 ratio=n/a\nblank: bytes=3 data=0 ratio=n/a\n",
+            "first: bytes=5 data=2 ratio=2.50\nsecond: bytes=8 data=1 ratio=8.00\ncombined: bytes=13 data=3 ratio=4.33\nempty: bytes=0 data=0 ratio=n/a\nblank: bytes=3 data=0 ratio=n/a\nmixed: bytes=7 data=2 ratio=3.50\n",
             output
         )
 
