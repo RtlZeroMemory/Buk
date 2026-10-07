@@ -1119,8 +1119,9 @@ module internal ProjectionClosure =
                                         owners
 
                                     // Applications of a builtin head (`Box[T]`, `List[T]`) have no package
-                                    // owner; like a builtin scalar head, the legal declaring package (the
-                                    // interface owner) publishes them.
+                                    // owner; like a builtin scalar head, only the package of the interface
+                                    // or of a nominal interface argument may declare (SEM414) and
+                                    // therefore publish them.
                                     let builtinHeadApplications =
                                         typeApplications
                                         |> List.filter (fun application ->
@@ -1153,11 +1154,18 @@ module internal ProjectionClosure =
                                                  && ProjectionIdentity.ownedByPackage
                                                      package
                                                      conformance.InterfaceKey)
-                                             || (BuiltinTypeIdentity.tryParseStableKey (
-                                                     StableKey.value conformance.TargetTypeKey
-                                                 )
-                                                 |> Option.isSome)
-                                             || builtinHeadApplications.Contains conformance.TargetTypeKey)
+                                             || ((BuiltinTypeIdentity.tryParseStableKey (
+                                                      StableKey.value conformance.TargetTypeKey
+                                                  )
+                                                  |> Option.isSome
+                                                  || builtinHeadApplications.Contains conformance.TargetTypeKey)
+                                                 && (ProjectionIdentity.ownedByPackage
+                                                         package
+                                                         conformance.InterfaceKey
+                                                     || conformance.InterfaceArguments
+                                                        |> List.exists (
+                                                            ProjectionIdentity.ownedByPackage package
+                                                        ))))
                                             && (exportedKeys.Contains conformance.InterfaceKey
                                                 || externalDeclarations
                                                    |> List.exists (fun declaration ->

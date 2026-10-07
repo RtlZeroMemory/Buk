@@ -5051,6 +5051,45 @@ module internal DeclarationCompletion =
         | Error problem, _
         | _, Error problem -> ConformanceDeclarations.addProblem draft problem
         | Ok targetTypeId, Ok(interface', interfaceArguments) ->
+            // Package ownership (generics-interfaces "Package ownership and coherence"):
+            // a builtin head (scalar, builtin template application, tuple, callable or
+            // fixed array) has no package owner, so only the package of the interface
+            // or of a nominal interface argument may declare its conformance.
+            // Projection publishes by the same predicate.
+            let builtinHead =
+                (BuiltinTypeIdentity.all
+                 |> List.exists (fun (identity, _) -> BuiltinTypes.id state.Builtins identity = targetTypeId))
+                || (match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue targetTypeId with
+                    | true, { Template = BuiltinTemplate _ } -> true
+                    | _ -> false)
+                || (SemanticTypeCatalog.tryTuple state.TypeCatalog targetTypeId).IsSome
+                || (SemanticTypeCatalog.tryCallable state.TypeCatalog targetTypeId).IsSome
+                || (SemanticTypeCatalog.tryFixedArray state.TypeCatalog targetTypeId).IsSome
+
+            let localInterface =
+                Map.containsKey interface'.InterfaceId (InterfaceBinding.headers state.InterfaceCompletions)
+
+            // A generic interface's identity includes its arguments (`From[Meters]`):
+            // a nominal argument this package declares makes the row this package's.
+            let localNominal typeId =
+                state.Names.LocalTypeIds.Contains typeId
+                || (match (DeclarationIndex.applicationsById state.SourceApplications).TryGetValue typeId with
+                    | true, { Template = DeclaredTemplate header } -> state.Names.LocalTypeIds.Contains header
+                    | _ -> false)
+
+            if
+                builtinHead
+                && not localInterface
+                && not (List.exists localNominal interfaceArguments)
+            then
+                ConformanceDeclarations.addProblem
+                    draft
+                    (diagnostic
+                        "SEM414"
+                        state.Tree
+                        syntax.Target.Range
+                        $"a builtin head has no package owner: only the package declaring '{interface'.Name}' or one of its interface arguments may declare this conformance")
+
             match (findDefinition state bindInitializer) targetTypeId, interface'.Name, interfaceArguments with
             | Ok(Some definition), _, [] when
                 TypeDefinitions.isTagOnly definition
