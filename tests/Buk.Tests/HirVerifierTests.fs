@@ -61,11 +61,20 @@ type HirVerifierTests() =
         let forged = { hir with Bodies = bodies }
         Assert.True(Hir.verify builtins forged |> Result.isError)
 
-    [<Theory; InlineData("payload"); InlineData("change"); Trait("Category", "HIR"); Trait("Category", "BorrowCore")>]
-    member _.``HIR shared capture requires exact payload and Look authority``(mutation: string) =
+    // Each mutation breaks exactly one shared-capture rule: the valid control admits,
+    // a mismatched payload or a MutView result is HIR054, and a Change pass is not a
+    // well-formed capture operand (HIR003).
+    [<Theory;
+      InlineData("valid", "");
+      InlineData("payload", "HIR054");
+      InlineData("mutview", "HIR054");
+      InlineData("change", "HIR003");
+      Trait("Category", "HIR");
+      Trait("Category", "BorrowCore")>]
+    member _.``HIR shared capture requires exact payload and Look authority``(mutation: string, code: string) =
         let bound =
             Helpers.bind
-                "module Main; func Observe(value: i32, borrowed: View[i32]) { let alias = borrowed; } export func Main(): i32 { return 42; }"
+                "module Main; func Observe(value: i32, borrowed: View[i32], writable: MutView[i32]) { let alias = borrowed; } export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -79,7 +88,9 @@ type HirVerifierTests() =
                 if body.Name <> "Observe" then
                     body
                 else
-                    let parameter = body.Parameters.Head
+                    let parameter = body.Parameters[0]
+                    let borrowed = body.Parameters[1]
+                    let writable = body.Parameters[2]
 
                     let statements =
                         body.Statements
@@ -92,20 +103,26 @@ type HirVerifierTests() =
                                         Kind = HirLocal parameter.LocalId
                                         Type = parameter.Type }
 
-                                let operand =
-                                    if mutation = "payload" then
+                                let operand, resultType =
+                                    match mutation with
+                                    | "payload" ->
                                         { operand with
-                                            Kind = HirFloatConstant 0UL
-                                            Type = builtins.F64 }
-                                    else
+                                            Kind = HirLocal borrowed.LocalId
+                                            Type = borrowed.Type },
+                                        value.Type
+                                    | "mutview" -> operand, writable.Type
+                                    | "change" ->
                                         { operand with
-                                            Kind = HirPass(0, Change, false, None, operand) }
+                                            Kind = HirPass(0, Change, false, None, operand) },
+                                        value.Type
+                                    | _ -> operand, value.Type
 
                                 HirLocalDeclaration(
                                     local,
                                     mutable',
                                     { value with
-                                        Kind = HirUnary(HirBorrowPlace, operand) },
+                                        Kind = HirUnary(HirBorrowPlace, operand)
+                                        Type = resultType },
                                     range
                                 )
                             | statement -> statement)
@@ -114,7 +131,11 @@ type HirVerifierTests() =
 
         let forged = { hir with Bodies = bodies }
         Assert.Equal(1, changed)
-        Assert.True(Hir.verify builtins forged |> Result.isError)
+
+        match Hir.verify builtins forged, code with
+        | Ok _, "" -> ()
+        | Error problem, expected when expected <> "" -> Assert.Contains(expected, sprintf "%A" problem)
+        | result, _ -> failwithf "%s: unexpected verification result %A" mutation result
 
     [<Theory;
       InlineData("holder");

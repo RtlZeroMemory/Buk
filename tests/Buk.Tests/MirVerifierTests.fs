@@ -67,6 +67,59 @@ type MirVerifierTests() =
         Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forge generic |> Result.isError)
         Assert.Equal(1, changed)
 
+    // Panic classification follows every successor of an interface invoke (FB4): a
+    // function whose interface call precedes a reachable panic stays in the Panic
+    // set, so its caller keeps the panic edge instead of a no-panic call.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``an interface invoke before a reachable panic keeps the caller's panic edge``() =
+        let bound =
+            Helpers.bind
+                "module Main; interface Show { func Show(self): i32; } struct A { V: i32; } conform A to Show { func Show(self): i32 { return self.V; } } func Fails[T](value: T): i32 requires T: Show { let shown = value.Show(); if shown == 7 { panic; } return shown; } export func Main(): i32 { let a = A { V: 42 }; return Fails(a); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let ready =
+            Hir.lower bound
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Result.bind Pipeline.specialize
+            |> Result.bind Pipeline.primitive
+            |> Result.bind Pipeline.codegenReady
+            |> Helpers.get
+
+        let body = Pipeline.value ready
+
+        let terminators =
+            body.Functions
+            |> List.collect (fun function' -> function'.Blocks |> List.choose _.Terminator)
+
+        let failsId =
+            terminators
+            |> List.tryPick (function
+                | MirInvokePanic(target, _, _, _)
+                | MirInvokeNoPanic(target, _, _) -> Some target
+                | _ -> None)
+            |> Option.get
+
+        Assert.Contains(
+            terminators,
+            fun terminator ->
+                match terminator with
+                | MirInvokePanic(target, _, _, _) -> target = failsId
+                | _ -> false
+        )
+
+        Assert.DoesNotContain(
+            terminators,
+            fun terminator ->
+                match terminator with
+                | MirInvokeNoPanic(target, _, _) -> target = failsId
+                | _ -> false
+        )
+
     // Semantic-generic verification materializes only the applications a root or a
     // materialized body targets (FB4). The reachable selection is exactly the needed
     // subset of materializing every application, in the same order, and it leaves out
@@ -145,17 +198,24 @@ type MirVerifierTests() =
         // The candidate requests for A.Put and B.Put at Use's own W are not targeted.
         Assert.True(every.Length > reachable.Length)
 
+    // Each mutation breaks exactly one shared-capture rule: the valid control admits; an
+    // untracked constant operand is not a compiler-known view source (MIR061); a
+    // mismatched payload of a tracked place, a MutView result (in a MutView local) and a
+    // Change operand are MIR070.
     [<Theory;
-      InlineData("valid");
-      InlineData("constant");
-      InlineData("payload");
-      InlineData("change");
+      InlineData("valid", "");
+      InlineData("constant", "MIR061");
+      InlineData("payload", "MIR070");
+      InlineData("mutview", "MIR070");
+      InlineData("change", "MIR070");
       Trait("Category", "MIR");
       Trait("Category", "BorrowCore")>]
-    member _.``MIR shared capture requires tracked place exact payload and Look authority``(mutation: string) =
+    member _.``MIR shared capture requires tracked place exact payload and Look authority``
+        (mutation: string, code: string)
+        =
         let bound =
             Helpers.bind
-                "module Main; func Observe(value: i32, borrowed: View[i32]) { let observed = value; let alias = borrowed; let other = borrowed; } export func Main(): i32 { return 42; }"
+                "module Main; func Observe(value: i32, borrowed: View[i32], writable: MutView[i32]) { let observed = value; let alias = borrowed; let other = borrowed; } export func Main(): i32 { return 42; }"
             |> Helpers.get
 
         let builtins = Helpers.builtins bound.Module.Context
@@ -169,10 +229,12 @@ type MirVerifierTests() =
             let functions =
                 body.Functions
                 |> List.map (fun function' ->
-                    if function'.Parameters.Length <> 2 then
+                    if function'.Parameters.Length <> 3 then
                         function'
                     else
-                        let parameter = function'.Parameters.Head
+                        let parameter = function'.Parameters[0]
+                        let borrowed = function'.Parameters[1]
+                        let writable = function'.Parameters[2]
 
                         let rewrite (value: MirValue) =
                             changed <- changed + 1
@@ -182,22 +244,27 @@ type MirVerifierTests() =
                                     Kind = MirLoadLocal parameter.LocalId
                                     Type = parameter.Type }
 
-                            let operand =
+                            let operand, resultType =
                                 match mutation with
                                 | "constant" ->
                                     { operand with
-                                        Kind = MirInt32Constant 42 }
+                                        Kind = MirInt32Constant 42 },
+                                    value.Type
                                 | "payload" ->
                                     { operand with
-                                        Kind = MirFloatConstant 0UL
-                                        Type = builtins.F64 }
+                                        Kind = MirLoadLocal borrowed.LocalId
+                                        Type = borrowed.Type },
+                                    value.Type
+                                | "mutview" -> operand, writable.Type
                                 | "change" ->
                                     { operand with
-                                        Kind = MirPass(0, Change, false, None, operand) }
-                                | _ -> operand
+                                        Kind = MirPass(0, Change, false, None, operand) },
+                                    value.Type
+                                | _ -> operand, value.Type
 
                             { value with
-                                Kind = MirUnary(MirBorrowPlace, operand) }
+                                Kind = MirUnary(MirBorrowPlace, operand)
+                                Type = resultType }
 
                         let blocks =
                             function'.Blocks
@@ -205,16 +272,18 @@ type MirVerifierTests() =
                                 let instructions =
                                     block.Instructions
                                     |> List.map (function
+                                        | MirDeclareLocal(local, mutable', declared) when
+                                            mutation = "mutview" && changed = 0 && declared = borrowed.Type
+                                            ->
+                                            MirDeclareLocal(local, mutable', writable.Type)
                                         | MirInitializeLocal(local, value) when
-                                            changed = 0 && value.Type = function'.Parameters[1].Type
+                                            changed = 0 && value.Type = borrowed.Type
                                             ->
                                             MirInitializeLocal(local, rewrite value)
-                                        | MirStoreLocal(local, value) when
-                                            changed = 0 && value.Type = function'.Parameters[1].Type
-                                            ->
+                                        | MirStoreLocal(local, value) when changed = 0 && value.Type = borrowed.Type ->
                                             MirStoreLocal(local, rewrite value)
                                         | MirSnapshotLocal(local, value) when
-                                            changed = 0 && value.Type = function'.Parameters[1].Type
+                                            changed = 0 && value.Type = borrowed.Type
                                             ->
                                             MirSnapshotLocal(local, rewrite value)
                                         | instruction -> instruction)
@@ -229,10 +298,10 @@ type MirVerifierTests() =
         let result = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
         Assert.Equal(1, changed)
 
-        if mutation = "valid" then
-            result |> Helpers.get |> ignore
-        else
-            Assert.True(Result.isError result)
+        match result, code with
+        | Ok _, "" -> ()
+        | Error problem, expected when expected <> "" -> Assert.Contains(expected, sprintf "%A" problem)
+        | result, _ -> failwithf "%s: unexpected admission result %A" mutation result
 
     [<Fact; Trait("Category", "MIR"); Trait("Category", "AggregateEdges")>]
     member _.``collection boundary paths preserve public prefixes and reject fabricated members``() =

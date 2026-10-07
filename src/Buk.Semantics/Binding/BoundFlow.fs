@@ -658,6 +658,9 @@ module internal BoundFlow =
     let rec transferRequirements (expression: BoundExpression) : seq<TransferRequirement> =
         seq {
             match expression.Kind with
+            // Borrowing an owned temporary keeps its owner in the current statement; the
+            // view passed onward transfers nothing (the rule HirTypes.containsTransfer shares).
+            | BoundUnary(BoundBorrowPlace, _) -> ()
             | BoundTransfer _
             | BoundPass(_, Take, true, _, _) -> yield AlwaysTransfers
             | _ ->

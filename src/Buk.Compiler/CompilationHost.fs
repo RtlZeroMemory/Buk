@@ -455,7 +455,12 @@ module internal CompilationHost =
 
         [ "kernel32.lib"; "shell32.lib" ]
         |> List.map (fun library -> Path.Combine(versionRoot, "um", "x64", library))
-        |> fun libraries -> libraries @ [ Path.Combine(versionRoot, "ucrt", "x64", "libucrt.lib") ]
+        // Float remainder, rounding and fused multiply-add may become C library calls.
+        // They come from the self-initialising ucrtbase.dll (import library): Buk's own
+        // entry point never runs the static CRT's initialisation, so a static libucrt
+        // routine that reports a domain error (for example fmod(x, 0)) would touch
+        // uninitialised per-thread CRT state.
+        |> fun libraries -> libraries @ [ Path.Combine(versionRoot, "ucrt", "x64", "ucrt.lib") ]
 
     let private sdkLibraryPath name =
         let root =

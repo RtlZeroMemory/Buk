@@ -1,0 +1,22 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// The returned pack borrows its Look argument, so moving the owner while the pack is
+// still used is rejected.
+module Main;
+import Std.Kernel.Format.{DisplayFormat, TextWriter, FormatPair, FormatValue};
+@move_only struct Token { Value: i32; }
+conform Token to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { self.Value.Display(change writer); }
+}
+func Direct(token: Token): FormatPair[FormatValue[StringView], FormatValue[View[Token]]] { return $"{token}"; }
+func Consume(take token: Token): i32 { return token.Value; }
+export func Main(): i32
+{
+    let token = Token { Value: 5 };
+    let pack = Direct(token);
+    let value = Consume(take token);
+    let again = pack;
+    return 42;
+}

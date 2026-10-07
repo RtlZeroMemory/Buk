@@ -5925,14 +5925,33 @@ module internal BodyBinding =
                                 Origin = range } ]
                             range
 
+                    // Holes are evaluated left to right like call arguments, so the one
+                    // ordering contract applies: an owned temporary lent inside a hole
+                    // must follow every hole that can exit (SEM173).
                     parts
                     |> List.fold
                         (fun state part ->
                             state
-                            |> Result.bind (fun prefix ->
-                                bindPart part
-                                |> Result.bind (fun next -> product FormatPairType [ prefix; next ] range)))
-                        initial
+                            |> Result.bind (fun bound -> bindPart part |> Result.map (fun next -> next :: bound)))
+                        (Ok [])
+                    |> Result.bind (fun reversed ->
+                        let holes = List.rev reversed
+
+                        if transferPrecedesExit holes then
+                            Error(
+                                diagnostic
+                                    "SEM173"
+                                    bodyTree
+                                    range
+                                    "an owned temporary lent in an interpolation hole must follow every hole that can exit"
+                            )
+                        else
+                            holes
+                            |> List.fold
+                                (fun state next ->
+                                    state
+                                    |> Result.bind (fun prefix -> product FormatPairType [ prefix; next ] range))
+                                initial)
                 | BooleanExpression(token, value) -> NumericBinding.booleanLiteral builtins token value
                 | RangeExpression(startSyntax, finishSyntax, inclusive, range) ->
                     let expectedPayload =

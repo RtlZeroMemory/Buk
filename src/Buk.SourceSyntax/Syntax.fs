@@ -754,6 +754,38 @@ module Lexer =
 
         let addSingle kind start = addToken kind start (start + 1)
 
+        // One escape rule for string and interpolation text: a backslash takes the next
+        // character, and `\u{` runs through its hex digits and closing brace, so the brace
+        // of a Unicode escape never opens an interpolation hole. The binder decodes (and
+        // rejects) the escape's spelling.
+        let escapeEnd position =
+            if
+                position + 2 < text.Length
+                && text[position + 1] = 'u'
+                && text[position + 2] = '{'
+            then
+                let mutable finish = position + 3
+
+                while finish < text.Length && Char.IsAsciiHexDigit text[finish] do
+                    finish <- finish + 1
+
+                if finish < text.Length && text[finish] = '}' then
+                    finish + 1
+                else
+                    finish
+            else
+                position + 2
+
+        // A number directly after a member dot is a positional member (`t.0.1`), never a
+        // float literal; its digits end at the next dot.
+        let afterMemberDot () =
+            items
+            |> Seq.rev
+            |> Seq.tryPick (function
+                | Token token -> Some token.Kind
+                | Trivia _ -> None)
+            |> (=) (Some Dot)
+
         // A character literal runs from `'` to the next unescaped `'` on the same line;
         // the binder decodes its escapes, as it does for string literals. An unterminated
         // literal recovers up to the next delimiter, so the parser sees one literal.
@@ -847,7 +879,7 @@ module Lexer =
                         match text[index] with
                         | '\r'
                         | '\n' -> scanning <- false
-                        | '\\' when index + 1 < text.Length -> index <- index + 2
+                        | '\\' when index + 1 < text.Length -> index <- escapeEnd index
                         | '{' when index + 1 < text.Length && text[index + 1] = '{' -> index <- index + 2
                         | '}' when index + 1 < text.Length && text[index + 1] = '}' -> index <- index + 2
                         | '"'
@@ -936,6 +968,14 @@ module Lexer =
                     index <- index + 1
 
                 addToken (keyword (text.Substring(start, index - start))) start index
+            elif Char.IsDigit current && afterMemberDot () then
+                index <- index + 1
+
+                while index < text.Length && Char.IsAsciiDigit text[index] do
+                    cancellation.ThrowIfCancellationRequested()
+                    index <- index + 1
+
+                addToken Integer start index
             elif Char.IsDigit current then
                 index <- index + 1
 
@@ -1005,7 +1045,7 @@ module Lexer =
                         terminated <- true
                     | '\r'
                     | '\n' -> index <- text.Length
-                    | '\\' when index + 1 < text.Length -> index <- index + 2
+                    | '\\' when index + 1 < text.Length -> index <- escapeEnd index
                     | _ -> index <- index + 1
 
                 addToken (if terminated then String else Invalid) start index
