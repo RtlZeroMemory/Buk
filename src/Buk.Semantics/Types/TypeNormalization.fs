@@ -339,6 +339,33 @@ module TypeNormalization =
         && left.Relations = right.Relations
         && left.AccessSummary = right.AccessSummary
 
+    // A failure set is unordered, so its members are never zipped. Members written
+    // identically on both sides match by identity; the one remaining type parameter
+    // of the expected set takes the remaining found members (their canonical set,
+    // which must already exist). Anything else, including a parameter that nothing
+    // remains for, is no unique shape and leaves inference to explicit arguments.
+    let private failureSetShape catalog (expectedMembers: TypeId list) found =
+        let foundMembers =
+            SemanticTypeCatalog.tryFailureSet catalog found |> Option.defaultValue [ found ]
+
+        let shared = Set.intersect (Set.ofList expectedMembers) (Set.ofList foundMembers)
+        let remainingExpected = expectedMembers |> List.filter (shared.Contains >> not)
+        let remainingFound = foundMembers |> List.filter (shared.Contains >> not)
+
+        match remainingExpected, remainingFound with
+        | [], [] -> Some(Members [])
+        | [ parameter ], _ :: _ when
+            (match SemanticTypeCatalog.tryParameter catalog parameter with
+             | Some { Kind = ConcreteTypeKind } -> true
+             | _ -> false)
+            ->
+            match remainingFound with
+            | [ single ] -> Some(Members [ parameter, single ])
+            | several ->
+                SemanticTypeCatalog.tryFailureSetByShape catalog several
+                |> Option.map (fun set -> Members [ parameter, set ])
+        | _ -> None
+
     let matchShape catalog expected found =
         // A const-argument recipe consisting solely of a parameter is that
         // parameter's matching edge. Keep its published catalog identity intact.
@@ -421,7 +448,10 @@ module TypeNormalization =
                             with
                             | Some left, Some right when left.Length = right.Length ->
                                 Some(Members [ left.ElementTypeId, right.ElementTypeId ])
-                            | _ -> None
+                            | _ ->
+                                match SemanticTypeCatalog.tryFailureSet catalog expected with
+                                | Some expectedMembers -> failureSetShape catalog expectedMembers found
+                                | None -> None
 
     type Failure =
         | AllocatorTypeArgument

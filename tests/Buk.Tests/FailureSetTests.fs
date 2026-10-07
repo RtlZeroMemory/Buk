@@ -430,6 +430,36 @@ type FailureSetTests() =
         Assert.Equal(never.TypeId, failure "Empty" program)
 
     [<Fact>]
+    member _.``set shape inference agrees with explicit normalization in any member order``() =
+        let program =
+            bind
+                "enum Third { Three } func Wide[E](func read(): i32 fails E | A): i32 { return read() catch { _ => 1, }; } func Forward(): i32 fails A | B | Third { fail A.One; } func Reversed(): i32 fails Third | (B | A) { fail A.One; } export func Main(): i32 { return Wide(Forward) + Wide(Reversed) + Wide[Third | B](Forward) + 39; }"
+
+        let third =
+            program.Module.Types |> List.find (fun definition -> definition.Name = "Third")
+
+        let b = program.Module.Types |> List.find (fun definition -> definition.Name = "B")
+
+        // All three calls are one application whose argument is the canonical set B | Third.
+        let application = Assert.Single program.Module.FunctionApplications
+        let argument = Assert.Single application.Arguments
+
+        let definition =
+            program.Module.Types
+            |> List.find (fun definition -> definition.TypeId = argument)
+
+        match definition.Kind with
+        | FailureSetType members ->
+            Assert.Equal<Buk.Base.TypeId Set>(set [ b.TypeId; third.TypeId ], Set.ofList members)
+        | _ -> failwith "the inferred set argument is not a failure set"
+
+        program
+        |> Hir.lower
+        |> Hir.verify (Helpers.builtins (Helpers.semanticContext ()))
+        |> Helpers.get
+        |> ignore
+
+    [<Fact>]
     member _.``generic set collapses when its argument is already a member``() =
         let program =
             bind

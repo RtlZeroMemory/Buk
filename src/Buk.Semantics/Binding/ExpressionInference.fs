@@ -105,6 +105,33 @@ module internal ExpressionInference =
                       | Some nestedExpected, None when genericIds.Contains nestedExpected ->
                           absentFailures.Add nestedExpected |> ignore
                       | _ -> () ]
+                | _ when (SemanticTypeCatalog.tryFailureSet catalog expected).IsSome ->
+                    // A set is unordered: identical members match by identity and the one
+                    // remaining generic member takes the remaining actual members. An empty
+                    // remainder is evidence only like an infallible callable (Never).
+                    let expectedMembers = (SemanticTypeCatalog.tryFailureSet catalog expected).Value
+
+                    let actualMembers =
+                        SemanticTypeCatalog.tryFailureSet catalog actual
+                        |> Option.defaultValue [ actual ]
+
+                    let shared = Set.intersect (Set.ofList expectedMembers) (Set.ofList actualMembers)
+
+                    match
+                        expectedMembers |> List.filter (shared.Contains >> not),
+                        actualMembers |> List.filter (shared.Contains >> not)
+                    with
+                    | [ parameter ], [] when genericIds.Contains parameter ->
+                        absentFailures.Add parameter |> ignore
+                        []
+                    | [ parameter ], [ single ] when genericIds.Contains parameter -> [ parameter, single ]
+                    | [ parameter ], several when genericIds.Contains parameter ->
+                        let set, next =
+                            SemanticTypeCatalog.requestFailureSet catalog context.Value neverType several
+
+                        context.Value <- next
+                        [ parameter, set ]
+                    | _ -> []
                 | _ ->
                     match applications.TryGetValue expected, applications.TryGetValue actual with
                     | (true, ({ Template = ParameterTemplate parameter } as expectedApplication)),
@@ -342,11 +369,16 @@ module internal ExpressionInference =
                            match SemanticTypeCatalog.tryFixedArray catalog current with
                            | Some array -> contains (Set.add current visiting) array.ElementTypeId
                            | None ->
-                               match applications.TryGetValue current with
-                               | true, application ->
-                                   genericIds.Contains((SemanticTypeCatalog.templateId builtins) application.Template)
-                                   || (application.Arguments |> List.exists (contains (Set.add current visiting)))
-                               | _ -> false)
+                               match SemanticTypeCatalog.tryFailureSet catalog current with
+                               | Some members -> members |> List.exists (contains (Set.add current visiting))
+                               | None ->
+                                   match applications.TryGetValue current with
+                                   | true, application ->
+                                       genericIds.Contains(
+                                           (SemanticTypeCatalog.templateId builtins) application.Template
+                                       )
+                                       || (application.Arguments |> List.exists (contains (Set.add current visiting)))
+                                   | _ -> false)
 
         contains Set.empty typeId
 

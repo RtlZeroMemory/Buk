@@ -5868,7 +5868,13 @@ module internal BodyBinding =
                             && (match target.FailureType, contract.FailureType with
                                 | None, None -> true
                                 | Some actual, Some expected ->
-                                    actual = expected || bodyState.InferenceTypes.Contains expected
+                                    actual = expected
+                                    || bodyState.InferenceTypes.Contains expected
+                                    // A set with an open member is solved by the set shape.
+                                    || (match tryDefinition expected with
+                                        | Some { Kind = FailureSetType members } ->
+                                            members |> List.exists bodyState.InferenceTypes.Contains
+                                        | _ -> false)
                                 | _ -> false)
                             && contract.UnsafeCallerObligation = (target.Syntax.Attributes
                                                                   |> List.exists (fun attribute ->
