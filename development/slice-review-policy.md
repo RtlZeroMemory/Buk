@@ -36,7 +36,9 @@ semantic type machinery. Mixed ownership-bearing binder owners (body/state,
 argument/closure/construction/place/storage and function contracts/applications/
 summaries, foreign/failure/pattern/type/interface/conformance completion) remain C.
 Project authority, package/native compilation, host trust, scoped runtime domains
-and numeric-policy evidence owners also stay C. Ordinary feature owners such as
+and numeric-policy evidence owners also stay C. `ExpressionInference` remains C
+as the shared engine for structural type equations, callable contracts and
+inferred constructor identities. Ordinary feature owners such as
 `NumericBinding` and
 `Diagnostics` are B. Query/session/source-free/compilation driver/memo owners
 remain C because they carry admitted facts/identities. Exact finite patterns
