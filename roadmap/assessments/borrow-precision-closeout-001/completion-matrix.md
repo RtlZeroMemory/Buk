@@ -17,6 +17,10 @@ All runs used this worktree's harness with the process-local heavy-run variables
 | `fd2087fa` (temporary worktree) | afbba24a with MIR, codegen, LLVM and driver reverted to PR66 | `Category=Corpus` | 3690/3887: 83 HEAD failures are MIR-owned and 59 binder-owned; a wholesale revert is not viable |
 | `ae84ab52` | 32cd65ff | corpus and the 291 F# rows | 4092/4181 |
 | `87f0caf0` | 998f25e2 | corpus and the 291 F# rows | 4101/4181 (79 corpus, 1 F#) |
+| `fb6b7521` | 35802c3d (generation 2) | corpus and the 291 F# rows | 4129/4188 (59 corpus, 0 F#) |
+| `e4cc8f48` | 379fbef0 | corpus and the 291 F# rows | 4152/4188 (36) |
+| `2eecb8b8`, `6cf9642e`, `df85afa2`, `ec7cf79c` | uncommitted hypotheses (see "Failed hypotheses") | corpus and the 291 F# rows | 4008/4188, 4131/4188, 4141/4188, 4161/4190 |
+| `0f310742` | 9f675487 | corpus and the 291 F# rows | 4172/4190 (18 corpus, 0 F#) |
 
 The 291-row filter is the exact `FullyQualifiedName=` list of the 137 methods in
 `d16f4d14`'s TRX. The original display-name filter is not recoverable, and it
@@ -37,6 +41,28 @@ Each repair fixed the listed rows and added no failure in the next corpus run.
 | 32cd65ff | BodylessReading.stated (Buk.Base) | a backed_by naming part of a Take input did not state its path, so P3c added a whole reading | memory-safety/aggregate-edges-copybound-sibling (MIR062) |
 | 998f25e2 | MirLowering argument sequencing | snapshotted a closure literal into a temporary, so callee results borrowed the temporary | callable-result-backing live-look and finite-sources-live (unsafe acceptances), write-token-forward-closure-* duplicates, g2c-flow-closure-return-stored |
 
+Generation 2 repairs (each with its regressions; all evidenced in run `0f310742`):
+
+| Commit | Owner | Defect | Fixed rows |
+| --- | --- | --- | --- |
+| 35802c3d | BorrowArguments.createdFacts | a component the lowering sequenced into its own temporary (`MkO(change b).In`) lost the call's created borrows: unsafe acceptance | g4b2b5-arg-result-nested-field-change |
+| 35802c3d | BorrowIssue.viewedAliases (payload writes) | a Replace/Set payload went only to the view's root origin, and the checkpoint's point-sensitive StoreAt no longer forwarded it to the aliases: unsafe acceptance | replace-carrier-new-live; new borrow-precision replace-alias-named-payload-live, set-alias-payload-live, replace-alias-payload-dead-valid |
+| 35802c3d | MirRelationInference.placeLoan | a view of a Change parameter's place lost its place loan after a store replaced the content: unsafe acceptance (new probe) and a false SEM351 | g10b2b-fill-span-scratch-inner-valid, -outer-escapes (SEM329 @12:5); new overwritten-param-view-reassigned, overwritten-param-mutable-view-read, overwritten-param-view-valid |
+| 35802c3d | BorrowRecovery.recoverValues | the allocation backing read a Take argument after the producing terminator moved it: unsafe acceptance | g10b2-raw-pointer-claim-retain-escapes; new g10b2-shared-scratch-owner-escapes, g10b2-claim-retain-scratch-payload-escapes |
+| 35802c3d | BorrowIssue.issuePartitionAliases | the guard test had its `carries` arguments reversed (checkpoint) | split-cursor-reassign, split-cursor-loop |
+| 35802c3d | BorrowAccesses.indexedConsumer | the two-phase indexed reservation ignored a BA13 inline index | g11c carrier-final-order, -propagates-ok, -propagates-failure |
+| 35802c3d | MirLowering `computed` | a compiler-known view of a place was snapshotted as a computed argument (a duplicate SEM202) | take-inline-view-under-exclusive-loan, owned-array-move-live-mutspan-read |
+| 35802c3d | BorrowRelationTests | the shared catalog states StringView as a relation type (MirRelationCatalog) | `shared boundary-loan catalogs ...` |
+| 379fbef0 | BorrowRecovery (producers-only arm) | a shared span partition was named as a caller view, not as its operand's origin | g2c2-capture-look-param/scope-body/self-reslice-valid, g2c3-capture-helper-store-param-valid, g2c2/g2c3 *-conflict |
+| 9f675487 | BorrowAccesses.addEntryAccesses | a BA13 inline element read, or a span formed only for its Count, formed an exclusive view | capture-demand-closure-compound-element-write, argument-literal-loan-disjoint-created |
+| 9f675487 | MirLowering.materializeTemporary | the checkpoint stored every produced owned temporary; PR66's cleanup condition is restored, and a fresh token projection still stores its product | (precision; no row lost) |
+
+Failed hypotheses, reverted:
+- removing the local field-store rule in BorrowForwarding: 3 unsafe acceptances (run `6cf9642e`);
+- disabling the `computed` final-argument sequencing: 19 g11c and box-take regressions (run `df85afa2`);
+- carried loans of nested passes in transient argument facts: 12 regressions, including scalar-nested-argument;
+- locating every ConflictingLoans at the issuing instruction: 29 oracles changed. The conflict dedup key collapsed distinct conflicts; these were not only BA13 columns moving back.
+
 ## Obsolete oracles, with evidence
 
 | Rows | Disposition | Evidence |
@@ -48,101 +74,33 @@ Each repair fixed the listed rows and added no failure in the next corpus run.
 | g10b-{box-in-box,add-outer-loop,nested-scratch-add,ownedarray-set,smalllist-add}-outer; g10-rr11b-scratch-list-retained-outer | SEM202 becomes SEM329 at the same point (the scratch region end) | run 87f0caf0 |
 | g10-rr11-scratch-escape-take-capture | SEM351 becomes SEM329 @25:9 (binder region rule; historical-reconciliation rr11 admits this earlier rejection) | run 87f0caf0 |
 | g10b-capture-store-outer | SEM329 becomes SEM351 @10:58 (a returned capturing closure; PR66 also rejects Capture with SEM351) | probe with the PR66 bukc |
+| fail/box-take/temporary-receiver (SEM207) | deleted. IntoInner on a temporary Box is owned. The run twin run/borrow-precision/box-take-temporary-receiver (42) and RuntimeCancellationTests `temporary-receiver` count exactly one Box reclaim | run 0f310742 |
+| borrow-cleanup z8, z9, n06 (SEM151) | the SEM151 was a cascade of the SEM207 transfer of a borrowed pattern binding, and SEM207 remains. Owned and Look holders without a transfer are accepted on PR66 and HEAD alike | run 0f310742 |
+| 17 BA13 column rows: g2b1 default-result-call-argument, g7 d06, argument-carried-view-let-bound/match-join, argument-literal-loan x2, call-access-element-of-field-pass, call-access-nested-pass-only, capture-loan-struct-change-capture-read, g11c carrier-final-change-pass, relation-infer-counted-var, shared-pointer-carriers-owner-read, snapshot-read-under-exclusive-loan, split-source-read, split-source-alias-loop-read, el1-composite-consume-conflict, access-ceiling-element-pass | same ID, line and count. The column moves to the evaluating statement because BA13 (rr28) lowers the panic-free call or index inline (coordinator ruling B). DIAG-INLINE-ORIGIN-001 restores the columns | run 0f310742 |
+| g2c-carrier-overwrite-{assigned,captured,copy,payload}-kept, split-source-overwrite-overlap, split-source-defer-read | PR66's extra reports were false conflicts through copies taken before the overwrite; point-sensitive reaching stores remove them. The controls g2c-carrier-overwrite-assigned-kept-read-control and split-source-overwrite-overlap-cur-reused keep the real conflicts | run 0f310742 |
+| g11-rr07 change-argument-last-alias-write(-after-sequenced), lent-look-last-alias-write; g11-rr06 kept-look x2; split-source-split-twice (21:12 to 21:21) | the final computed Copy argument now has its own point, which g11c and scalar-nested-argument need. The alias write therefore meets the Change reservation, exactly as PR66 reports rr07a (2 SEM202), and the use is reported at the inner call | run 0f310742 |
+| take-copy-place-under-exclusive-loan (13:13 to 13:17), access-callable-coercion-exceeds (11:39 to 11:55) | the argument has its own point, so the diagnostic names the argument | run 0f310742 |
 
-## Remaining corpus failures at 998f25e2 (run 87f0caf0)
+## Remaining corpus failures at 9f675487 (run 0f310742)
 
-All rows are `open`.
+The 79 rows of run 87f0caf0 are dispositioned above, and 18 remain. All are sound: rejected
+programs, or false rejections.
 
-| Case | Cluster |
+| Case | Disposition |
 | --- | --- |
-| `run/borrow-fix-g10b2b/g10b2b-fill-span-scratch-inner-valid.buk` | false rejection |
-| `run/borrow-fix-g1c2/field-change-nested.buk` | false rejection |
-| `run/borrow-precision/box-take-assign-field-valid.buk` | false rejection |
-| `run/borrow-precision/carrier-change-rearranges-field.buk` | false rejection |
-| `run/borrow-precision/g4b2b4-field-store-product-valid.buk` | false rejection |
-| `run/borrow-precision/g4b2b4-field-store-token-valid.buk` | false rejection |
-| `run/memory-safety-003/api-replace-rebound.buk` | false rejection |
-| `run/memory-safety-003/vt02b-match-select-look-field-token.buk` | false rejection |
-| `run/memory-safety/argument-literal-loan-disjoint-created.buk` | false rejection |
-| `run/memory-safety/capture-demand-closure-compound-element-write.buk` | false rejection |
-| `run/memory-safety/g11c/carrier-final-order.buk` | false rejection |
-| `run/memory-safety/g11c/carrier-final-propagates-failure.buk` | false rejection |
-| `run/memory-safety/g11c/carrier-final-propagates-ok.buk` | false rejection |
-| `run/memory-safety/g2c2-capture-look-param-valid.buk` | false rejection |
-| `run/memory-safety/g2c2-capture-scope-body-valid.buk` | false rejection |
-| `run/memory-safety/g2c2-capture-self-reslice-valid.buk` | false rejection |
-| `run/memory-safety/g2c3-capture-helper-store-param-valid.buk` | false rejection |
-| `run/memory-safety/g3b3-a10-await-in-statement.buk` | false rejection |
-| `run/memory-safety/split-cursor-loop.buk` | false rejection |
-| `run/memory-safety/split-cursor-reassign.buk` | false rejection |
-| `run/relations/el1-composite-paths.buk` | false rejection |
-| `fail/borrow-cleanup/n06-look-holder-assign-var.buk` | location/count diff: expected [SEM207 SEM151] actual [SEM207 @ src/main.buk] |
-| `fail/borrow-cleanup/z8-look-holder-is-owner-take-out.buk` | location/count diff: expected [SEM207 SEM151] actual [SEM207 @ src/main.buk] |
-| `fail/borrow-cleanup/z9-look-holder-is-owner-return.buk` | location/count diff: expected [SEM207 SEM151] actual [SEM207 @ src/main.buk] |
-| `fail/borrow-fix-g10b2b/g10b2b-fill-span-scratch-outer-escapes.buk` | location/count diff: expected [SEM329 @ src/main.buk:12:5] actual [SEM351 @ src/main.buk] |
-| `fail/borrow-fix-g2b1/default-result-call-argument.buk` | location/count diff: expected [SEM125 @ src/main.buk:15:57] actual [SEM125 @ src/main.buk] |
-| `fail/borrow-fix-g4b2b4/g4b2b4-addreserved-view-temporary-source-dropped.buk` | location/count diff: expected [SEM351] actual [SEM202 @ src/main.buk] |
-| `fail/borrow-fix-g7/d06-read-under-exclusive-view.buk` | location/count diff: expected [SEM202 @ src/main.buk:10:13] actual [SEM202 @ src/main.buk] |
-| `fail/borrow-precision/carrier-change-rearranges-field-live.buk` | location/count diff: expected [SEM202 @ src/main.buk:15:5] actual [SEM351 @ src/main.buk] |
-| `fail/borrow-precision/field-carrier-source-still-live.buk` | location/count diff: expected [SEM202] actual [SEM351 @ src/main.buk] |
-| `fail/box-take/argument-keep-write.buk` | location/count diff: expected [SEM354 @ src/main.buk:13:5] actual [SEM202 @ src/main.buk] |
-| `fail/callable-result-backing/copy-environment.buk` | location/count diff: expected [SEM354 @ src/main.buk:9:5] actual [SEM354 @ src/main.buk] |
-| `fail/callable-result-backing/owned-environment.buk` | location/count diff: expected [SEM354 @ src/main.buk:10:5] actual [SEM351 @ src/main.buk] |
-| `fail/memory-safety/argument-carried-view-let-bound-change.buk` | location/count diff: expected [SEM125 @ src/main.buk:13:13] actual [SEM125 @ src/main.buk] |
-| `fail/memory-safety/argument-carried-view-match-join-change.buk` | location/count diff: expected [SEM125 @ src/main.buk:14:13] actual [SEM125 @ src/main.buk] |
-| `fail/memory-safety/argument-literal-loan-change-and-view.buk` | location/count diff: expected [SEM125 @ src/main.buk:13:17] actual [SEM125 @ src/main.buk] |
-| `fail/memory-safety/argument-literal-loan-view-and-change.buk` | location/count diff: expected [SEM125 @ src/main.buk:13:17] actual [SEM125 @ src/main.buk] |
-| `fail/memory-safety/await-call-result-loan-write.buk` | location/count diff: expected [SEM202 @ src/main.buk:23:5] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/call-access-element-of-field-pass.buk` | location/count diff: expected [SEM202 @ src/main.buk:20:13] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/call-access-nested-pass-only.buk` | location/count diff: expected [SEM202 @ src/main.buk:17:13] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/capture-loan-struct-change-capture-read.buk` | location/count diff: expected [SEM202 @ src/main.buk:13:18] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/for-field-forward-conflict.buk` | location/count diff: expected [SEM202 @ src/main.buk:22:9] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/g11-rr06-kept-look-last-alias-write.buk` | location/count diff: expected [SEM202] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/g11-rr06-kept-look-nested-call-write.buk` | location/count diff: expected [SEM202 @ src/main.buk:13:5 SEM202 @ src/main.buk:14:17] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/g11-rr07-change-argument-last-alias-write-after-sequenced.buk` | location/count diff: expected [SEM125] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/g11-rr07-change-argument-last-alias-write.buk` | location/count diff: expected [SEM125] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/g11-rr07-lent-look-last-alias-write.buk` | location/count diff: expected [SEM125] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/g11c/carrier-final-change-pass.buk` | location/count diff: expected [SEM202 @ src/main.buk:36:12] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/g11c/carrier-final-copy-view.buk` | location/count diff: expected [SEM202 @ src/main.buk:37:12 SEM202 @ src/main.buk:37:38] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/g11c/carrier-final-look-place.buk` | location/count diff: expected [SEM202 @ src/main.buk:36:12] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/g1b-rv-carrier-reassigned-body-capture.buk` | location/count diff: expected [SEM351 @ src/main.buk:27:9] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/g2c-carrier-overwrite-assigned-kept.buk` | location/count diff: expected [SEM202 @ src/main.buk:19:5 SEM202 @ src/main.buk:20:5 SEM202 @ src/main.buk:20:5 SEM202 @ src/main.buk:21:5 SEM202 @ src/main.buk:21:5] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/g2c-carrier-overwrite-captured-kept.buk` | location/count diff: expected [SEM202 @ src/main.buk:19:5 SEM202 @ src/main.buk:20:5 SEM202 @ src/main.buk:20:5 SEM202 @ src/main.buk:21:5 SEM202 @ src/main.buk:21:5] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/g2c-carrier-overwrite-copy-kept.buk` | location/count diff: expected [SEM202 @ src/main.buk:18:5 SEM202 @ src/main.buk:19:5 SEM202 @ src/main.buk:19:5 SEM202 @ src/main.buk:20:5 SEM202 @ src/main.buk:20:5] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/g2c-carrier-overwrite-payload-kept.buk` | location/count diff: expected [SEM202 @ src/main.buk:18:5 SEM202 @ src/main.buk:19:5 SEM202 @ src/main.buk:19:5 SEM202 @ src/main.buk:20:5 SEM202 @ src/main.buk:20:5] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/g2c2-capture-look-param-conflict.buk` | location/count diff: expected [SEM202] actual [SEM351 @ src/main.buk] |
-| `fail/memory-safety/g2c3-capture-helper-store-param-conflict.buk` | location/count diff: expected [SEM202 @ src/main.buk:22:5] actual [SEM351 @ src/main.buk] |
-| `fail/memory-safety/lent-temporary-move-receiver.buk` | location/count diff: expected [SEM354] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/owned-array-move-live-mutspan-read.buk` | location/count diff: expected [SEM202 @ src/main.buk:17:5] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/relation-infer-counted-var.buk` | location/count diff: expected [SEM202 @ src/main.buk:19:13] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/shared-pointer-carriers-distinct-borrows.buk` | location/count diff: expected [SEM202 @ src/main.buk:39:5 SEM202 @ src/main.buk:40:5 SEM202 @ src/main.buk:40:33] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/shared-pointer-carriers-owner-read.buk` | location/count diff: expected [SEM202 @ src/main.buk:39:16] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/snapshot-read-under-exclusive-loan.buk` | location/count diff: expected [SEM202 @ src/main.buk:13:13] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/split-source-alias-loop-read.buk` | location/count diff: expected [SEM202 @ src/main.buk:26:33] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/split-source-defer-read.buk` | location/count diff: expected [SEM202 @ src/main.buk:15:5] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/split-source-overwrite-overlap.buk` | location/count diff: expected [SEM202 @ src/main.buk:17:5 SEM202 @ src/main.buk:17:5 SEM202 @ src/main.buk:18:5] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/split-source-read.buk` | location/count diff: expected [SEM202 @ src/main.buk:24:18] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/split-source-split-twice.buk` | location/count diff: expected [SEM202 @ src/main.buk:20:5 SEM202 @ src/main.buk:20:5 SEM202 @ src/main.buk:20:10 SEM202 @ src/main.buk:20:10 SEM202 @ src/main.buk:20:14 SEM202 @ src/main.buk:20:14 SEM202 @ src/main.buk:20:20 SEM202 @ src/main.buk:21:12 SEM202 @ src/main.buk:21:12] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk SEM202 @ src/main.buk SEM202 @ src/main.buk SEM202 @ src/main.buk SEM202 @ src/main.buk SEM202 @ src/main.buk SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/memory-safety/take-copy-place-under-exclusive-loan.buk` | location/count diff: expected [SEM202 @ src/main.buk:13:13] actual [SEM202 @ src/main.buk] |
-| `fail/memory-safety/take-inline-view-under-exclusive-loan.buk` | location/count diff: expected [SEM202 @ src/main.buk:13:5] actual [SEM202 @ src/main.buk SEM202 @ src/main.buk] |
-| `fail/ownership-ice/span-of-nested-array-element.buk` | location/count diff: expected [SEM124 @ src/main.buk:8:13] actual [SEM354 @ src/main.buk] |
-| `fail/relations/access-callable-coercion-exceeds.buk` | location/count diff: expected [SEM359 @ src/main.buk:11:39] actual [SEM359 @ src/main.buk] |
-| `fail/relations/access-ceiling-element-pass.buk` | location/count diff: expected [SEM201 @ src/main.buk:12:70] actual [SEM201 @ src/main.buk] |
-| `fail/relations/el1-composite-consume-conflict.buk` | location/count diff: expected [SEM202 @ src/main.buk:33:20] actual [SEM202 @ src/main.buk] |
-| `fail/relations/g2a-wc15-result-field-after-change-pass.buk` | location/count diff: expected [SEM202 @ src/main.buk:18:5] actual [SEM351 @ src/main.buk] |
-| `fail/borrow-fix-g10b2/g10b2-raw-pointer-claim-retain-escapes.buk` | unsafe acceptance (or oracle change) |
-| `fail/borrow-fix-g4b2b5/g4b2b5-arg-result-nested-field-change.buk` | unsafe acceptance (or oracle change) |
-| `fail/box-take/temporary-receiver.buk` | unsafe acceptance (or oracle change) |
-| `fail/memory-safety-003/replace-carrier-new-live.buk` | unsafe acceptance (or oracle change) |
-
-One F# test is also open: `BorrowRelationTests.shared boundary-loan catalogs verify every
-function as freshly built catalogs do` (expected `[TypeId 54]`, actual `[TypeId 14; TypeId 54]`).
+| run/borrow-precision g4b2b4-field-store-product-valid, -token-valid, carrier-change-rearranges-field, box-take-assign-field-valid | open (group 4). PR66's local field-store rule (BorrowForwarding.rejectEscapingStores) rejects them. Dropping the rule accepts box-take/assign-field-write and the g4b2b3/g4b2b4 holder-live negatives, so the borrow solve must first carry loans through local field stores |
+| fail/borrow-precision field-carrier-source-still-live, carrier-change-rearranges-field-live | open: SEM202 expected; the same field-store rule gives SEM351 |
+| run/memory-safety-003/api-replace-rebound | open: the computed final argument of Replace is now sequenced after the receiver's reservation |
+| run/memory-safety/g3b3-a10-await-in-statement | open: SEM349 across an await |
+| fail/memory-safety for-field-forward-conflict, await-call-result-loan-write, shared-pointer-carriers-distinct-borrows | open: one extra duplicate each. A loan that a BA13 inline instruction issues is located at the next instruction's origin |
+| fail g1b-rv-carrier-reassigned-body-capture (SEM351 to SEM202 @27:9), ownership-ice span-of-nested-array-element (SEM124 to SEM354 @8:13) | open: ID change at the same point; decide a relabel under ruling 4 |
+| fail callable-result-backing owned-environment, copy-environment; box-take argument-keep-write; g4b2b4-addreserved-view-temporary-source-dropped; relations g2a-wc15-result-field-after-change-pass | open: ID or point change |
 
 ## Handoff items and umbrella requirements
 
 | Item | Disposition |
 | --- | --- |
-| Combined PR66 semantic merge (291 rows) | implemented-unverified: 290/291 pass in run 87f0caf0; the catalog row is open |
+| Combined PR66 semantic merge (291 rows) | implemented-unverified: 291/291 pass in run 0f310742 |
 | Literal versus copied closure classification | implemented-unverified; the closure corpus rows pass in run 87f0caf0 |
 | New corpus and older controls | done for closure-write-token-one-capture (7) and exchange-old-payload-backing (42) in run 87f0caf0 |
 | Old-payload inference source-free counterpart | open |
