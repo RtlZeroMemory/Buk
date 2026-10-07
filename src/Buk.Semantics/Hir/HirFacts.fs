@@ -469,10 +469,9 @@ module internal HirFacts =
             values
             |> List.choose (fun value ->
                 match value.Kind with
-                | HirClosedThunk(target, _, _, _)
-                | HirFail(_, _, _, HirPropagate(HirFailureFrom target))
-                | HirTryResult(_, _, _, _, _, _, _, HirPropagate(HirFailureFrom target)) ->
-                    Some(ExecutionCall.Ordinary target)
+                // Failure conversions (direct From and set member plans) reach
+                // Demands through bodyCallTargets' single conversion walker.
+                | HirClosedThunk(target, _, _, _) -> Some(ExecutionCall.Ordinary target)
                 | HirInterfaceMethodAddress(subject, interfaceId, slot, arguments) ->
                     Some(ExecutionCall.Interface(subject, interfaceId, arguments, slot))
                 | _ -> None)

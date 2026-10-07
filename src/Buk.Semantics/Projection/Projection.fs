@@ -355,4 +355,5 @@ module Projection =
     let semanticDiff = ProjectionApiDiff.semanticDiff
     let semanticPackageDiff = ProjectionApiDiff.semanticPackageDiff
     let synthesizeDeclaration = ProjectionPresentation.synthesizeDeclaration
+    let failureSets = ProjectionPresentation.failureSets
     let describeRelation = ProjectionPresentation.describeRelation

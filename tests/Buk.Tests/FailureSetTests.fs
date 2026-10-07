@@ -468,6 +468,60 @@ type FailureSetTests() =
         Assert.Contains(report.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM137")
         Assert.DoesNotContain(report.Fixes, fun fix -> fix.Id = "CAN022")
 
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``the API diff reports an added or removed set member and presents the members``() =
+        let package members =
+            let root =
+                Helpers.tempSourcePackage (
+                    "module Main; export enum A { One } export enum B { Two } export enum Third { Three } export func Read(): i32 fails "
+                    + members
+                    + " { fail A.One; } export func Forward[E](): i32 fails E | "
+                    + members
+                    + " { fail A.One; } export func Main(): i32 { return 42; }"
+                )
+
+            Path.Combine(root, "buk.toml")
+
+        let two = package "A | B"
+        let reordered = package "B | (A | B)"
+        let three = package "A | B | Third"
+
+        let property kind name (explanation: SemanticExplanationV1) =
+            explanation.Truth
+            |> List.find (_.Kind >> (=) kind)
+            |> _.Properties
+            |> List.find (fst >> (=) name)
+            |> snd
+
+        // Member order and nesting are not source-visible: the canonical sets
+        // are unchanged, so the public contract is unchanged.
+        let same = Service.semanticApiDifference two reordered |> Helpers.get
+        Assert.Empty(same.Explanations)
+
+        for before, after, beforeCount, afterCount in [ two, three, 2, 3; three, two, 3, 2 ] do
+            let difference = Service.semanticApiDifference before after |> Helpers.get
+
+            // Only the two signatures change; the anonymous structural set
+            // contracts are not reported as separately added or removed.
+            Assert.Equal<string list>([ "Forward"; "Read" ], difference.Explanations |> List.map _.Name |> List.sort)
+
+            for changed in difference.Explanations do
+                Assert.Equal("Public contract changed: failure", changed.Consequence)
+                let generic = if changed.Name = "Forward" then 1 else 0
+                let previous = property "previous.failure" "failure-members" changed
+                let current = property "failure" "failure-members" changed
+                Assert.Equal(beforeCount + generic, previous.Split(" | ").Length)
+                Assert.Equal(afterCount + generic, current.Split(" | ").Length)
+
+        let api = Service.semanticExplanation "api" two |> Helpers.get
+
+        for name in [ "Read"; "Forward" ] do
+            let explanation = api.Explanations |> List.find (_.Name >> (=) name)
+            let sourceForm = property "api" "source-form" explanation
+            Assert.Contains(" fails ", sourceForm)
+            Assert.DoesNotContain("failure-set", sourceForm)
+            Assert.Contains(" fails " + property "failure" "failure-members" explanation, sourceForm)
+
     [<Fact>]
     member _.``scalar failures inject into a containing set``() =
         let program =

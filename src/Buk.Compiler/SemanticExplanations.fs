@@ -137,6 +137,7 @@ module internal SemanticExplanations =
             relations |> List.map (fun value -> value.Hash, value.Descriptor) |> Map.ofList
 
         let selected kind = subject = "api" || subject = kind
+        let failureSets = Projection.failureSets declarations
 
         let explain (declaration: DeclarationContract) =
             let key = StableKey.value declaration.DeclarationKey
@@ -171,10 +172,21 @@ module internal SemanticExplanations =
                           yield
                               fact
                                   "failure"
-                                  ([ "failure",
-                                     value.FailureType |> Option.map StableKey.value |> Option.defaultValue "none"
-                                     "controlled-panic", string value.MayPanic
-                                     "fatal-trap", string value.MayTrap ]
+                                  ([ yield
+                                         "failure",
+                                         value.FailureType |> Option.map StableKey.value |> Option.defaultValue "none"
+                                     // A failure set also names its canonical members.
+                                     match
+                                         value.FailureType
+                                         |> Option.bind (fun failure -> Map.tryFind failure failureSets)
+                                     with
+                                     | Some members ->
+                                         yield
+                                             "failure-members",
+                                             members |> List.map StableKey.value |> String.concat " | "
+                                     | None -> ()
+                                     yield "controlled-panic", string value.MayPanic
+                                     yield "fatal-trap", string value.MayTrap ]
                                    @ (value.TakeFailureDispositions
                                       |> List.map (fun (index, values) ->
                                           $"parameter[{index}]", values |> List.map disposition |> String.concat "; ")))
@@ -231,7 +243,7 @@ module internal SemanticExplanations =
                               "api"
                               [ "declaration", key
                                 "module", StableKey.value declaration.ModuleKey
-                                "source-form", Projection.synthesizeDeclaration fixedArrays declaration ] ]
+                                "source-form", Projection.synthesizeDeclaration fixedArrays declarations declaration ] ]
 
             let missingRelation =
                 declaration.Relations

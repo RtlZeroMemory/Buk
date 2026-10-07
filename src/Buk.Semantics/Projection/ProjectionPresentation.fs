@@ -21,11 +21,27 @@ module internal ProjectionPresentation =
     open ProjectionIdentity
     open ProjectionCodec
 
-    let synthesizeDeclaration fixedArrays (declaration: DeclarationContract) =
+    /// Canonical member keys of each projected failure-set contract.
+    let failureSets (declarations: DeclarationContract list) =
+        declarations
+        |> List.choose (fun declaration ->
+            match declaration.Shape with
+            | TypeDeclaration { Kind = FailureSetContract members } -> Some(declaration.DeclarationKey, members)
+            | _ -> None)
+        |> Map.ofList
+
+    let synthesizeDeclaration fixedArrays declarations (declaration: DeclarationContract) =
         let arrays =
             fixedArrays |> List.map (fun array -> array.TypeKey, array) |> Map.ofList
 
-        let renderType key =
+        let sets = failureSets declarations
+
+        let rec renderType key =
+            match Map.tryFind key sets with
+            | Some members -> members |> List.map renderType |> String.concat " | "
+            | None -> renderNominal key
+
+        and renderNominal key =
             let dimensions = ResizeArray<ConstantExtentContract>()
             let visited = HashSet<StableKey>()
             let mutable current = key
