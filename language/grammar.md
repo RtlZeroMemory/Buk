@@ -301,13 +301,13 @@ format_spec     = format_alignment, [ ".", decimal_integer ], [ identifier ] |
 format_alignment = ( "<" | ">" | "^" ), decimal_integer ;
 ```
 
-## Meta grammar completion
-
 A leading `if` in a block is an `if` statement, except in an `arm_block` (or
 another block that may end with a value): there an `if … else …` whose branches
 yield a value and that closes the block is the block's `conditional_expression`
 tail. In statement position an `if` is always a statement, so its branch blocks
 have no tail.
+
+## Meta grammar completion
 
 The Meta productions describe accepted design; they do not assert parser
 implementation. `C` above is a grammar-category parameter, not Buk syntax.

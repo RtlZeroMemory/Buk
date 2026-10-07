@@ -2711,10 +2711,14 @@ module Parser =
         // value and that closes the block is the block's value `if` tail. It is parsed
         // speculatively; anything else (no else, no branch value, more statements after
         // it, a syntax error) is the ordinary `if` statement.
+        // A speculative parse: a failed attempt leaves no trace (position, diagnostics,
+        // missing tokens, constant initializer candidates and the nesting report).
         and valueIfTail () =
             let start = position
             let diagnosticCount = diagnostics.Count
             let missingCount = missing.Count
+            let initializerCount = constantInitializers.Count
+            let reported = nestingReported
 
             let rec yieldsValue expression =
                 match expression with
@@ -2731,6 +2735,10 @@ module Parser =
                 position <- start
                 diagnostics.RemoveRange(diagnosticCount, diagnostics.Count - diagnosticCount)
                 missing.RemoveRange(missingCount, missing.Count - missingCount)
+
+                constantInitializers.RemoveRange(initializerCount, constantInitializers.Count - initializerCount)
+
+                nestingReported <- reported
                 false
 
         and parseArmBlock () =

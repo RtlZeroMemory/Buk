@@ -90,6 +90,17 @@ type NumericPolicyTests() =
         Assert.Contains(problems, fun problem -> problem.Range.Value.Start = following)
 
     [<Fact>]
+    member _.``a failed value if tail speculation records each initializer once``() =
+        // The arm block's leading `if` is first tried as a value tail; that attempt fails
+        // (a statement follows) and must leave no candidate behind for the reparse.
+        let tree, _ =
+            diagnose
+                "module Policy; func F(flag: bool): i32 { return match flag { true => { if flag { const Width: i32 = 40; return Width + 2; } 1 }, false => 0, }; }"
+
+        Assert.Empty tree.Diagnostics
+        Assert.Equal(1, tree.ConstantInitializers.Length)
+
+    [<Fact>]
     member _.``numeric policy merges nested initializer spans and observes cancellation``() =
         let tree, problems =
             diagnose "module Policy; const Outer = || { const Inner = 42; return 43; };"
