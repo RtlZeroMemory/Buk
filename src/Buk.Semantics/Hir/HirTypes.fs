@@ -36,7 +36,7 @@ type internal HirTypeFacts =
       ValidApplicationMetadata: bool
       ApplicationMetadataFailure: string
       CallableTypesById: Map<TypeId, CallableContract>
-      CallableTypesByShape: Map<CallableContract, TypeId>
+      CallableTypesByShape: HirCallableIdentities
       TupleTypesById: Map<TypeId, TypeId list>
       TupleTypesByShape: Map<TypeId list, TypeId>
       DeclaredTypeDefinitions: Map<TypeId, HirTypeDefinition>
@@ -678,7 +678,7 @@ module internal HirTypes =
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
             associatedSlots: Map<TypeId, HirInterface * int>,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,
@@ -806,7 +806,8 @@ module internal HirTypes =
                         if replacement = original then
                             typeId
                         else
-                            Map.tryFind replacement callableTypesByShape |> Option.defaultValue typeId
+                            HirCallableIdentities.tryFind callableTypesByShape replacement
+                            |> Option.defaultValue typeId
                 | _ ->
                     match Map.tryFind typeId applications, Map.tryFind typeId fixedArrays with
                     | None, None -> resolved[typeId] <- typeId
@@ -2337,10 +2338,34 @@ module internal HirTypes =
             |> Map.ofList
 
         let callableTypesByShape =
-            callableTypesById
-            |> Map.toList
-            |> List.map (fun (typeId, contract) -> contract, typeId)
-            |> Map.ofList
+            { ByShape =
+                callableTypesById
+                |> Map.toList
+                |> List.map (fun (typeId, contract) -> contract, typeId)
+                |> Map.ofList
+              Classifier =
+                let typeParameters = HirFacts.typeParameters program
+
+                let views =
+                    program.Types @ (program.TypeTemplates |> List.map _.Definition)
+                    |> List.map (fun definition -> definition.TypeId, HirTypeDefinition.borrowView definition)
+                    |> Map.ofList
+
+                SemanticBorrowTypes.virtualCatalog
+                    builtins
+                    typeParameters.Contains
+                    (fun typeId -> Map.tryFind typeId views)
+                    (fun typeId ->
+                        Map.tryFind typeId fixedArrays
+                        |> Option.map (fun array -> array.ElementTypeId, ConstantExtent.isZero array.Length))
+                    (fun typeId ->
+                        Map.tryFind typeId applications
+                        |> Option.map (fun application -> application.TemplateTypeId, application.Arguments))
+                    (fun typeId ->
+                        Map.tryFind typeId templates
+                        |> Option.map (fun template ->
+                            template.Parameters |> List.map _.TypeId, HirTypeDefinition.borrowView template.Definition))
+                |> BorrowClassifier.createVirtual }
 
         let tupleTypesById =
             program.Types

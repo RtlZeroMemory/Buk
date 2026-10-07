@@ -890,13 +890,17 @@ module internal DeclarationIndex =
         | true, header -> Some header
         | _ -> None
 
+    let private registerTemplate catalog (header: TypeHeader) =
+        SemanticTypeCatalog.registerDeclaredTemplate catalog header.TypeId
+
+        SemanticTypeCatalog.registerTemplateParameters catalog header.TypeId (header.Parameters |> List.map _.TypeId)
+
     let registerTemplateIds (state: TemplateIndex) catalog =
-        state.ById.Keys
-        |> Seq.iter (SemanticTypeCatalog.registerDeclaredTemplate catalog)
+        state.ById.Values |> Seq.iter (registerTemplate catalog)
 
     let registerGeneratedTemplate (state: TemplateIndex) catalog (header: TypeHeader) =
         state.ById[header.TypeId] <- header
-        SemanticTypeCatalog.registerDeclaredTemplate catalog header.TypeId
+        registerTemplate catalog header
 
     // Preserve the first identity in this ordered source/import parameter inventory.
     // Registration uses the existing catalog; no semantic identity is allocated here.

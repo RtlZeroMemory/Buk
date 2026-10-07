@@ -137,6 +137,7 @@ module SemanticTypeCatalog =
               GeneratedApplications: ResizeArray<Application>
               ParametersById: Dictionary<TypeId, SemanticGenericParameter>
               DeclaredTemplates: HashSet<TypeId>
+              TemplateParameters: Dictionary<TypeId, TypeId list>
               Foreign: ResizeArray<SemanticTypeDefinition>
               Callables: ResizeArray<SemanticTypeDefinition>
               Tuples: ResizeArray<SemanticTypeDefinition>
@@ -217,6 +218,7 @@ module SemanticTypeCatalog =
           GeneratedApplications = ResizeArray()
           ParametersById = Dictionary()
           DeclaredTemplates = HashSet()
+          TemplateParameters = Dictionary()
           Foreign = ResizeArray()
           Callables = ResizeArray()
           Tuples = ResizeArray()
@@ -281,6 +283,11 @@ module SemanticTypeCatalog =
     let registerDeclaredTemplate catalog typeId =
         catalog.DeclaredTemplates.Add typeId |> ignore
 
+    // A declared template's parameters, in order: the virtual-substitution adapter binds
+    // them to an unmaterialized application's arguments (CALLABLE-IDENTITY-EL1-001).
+    let registerTemplateParameters catalog typeId (parameters: TypeId list) =
+        catalog.TemplateParameters[typeId] <- parameters
+
     let tryTemplate catalog builtins typeId =
         if catalog.DeclaredTemplates.Contains typeId then
             Some(DeclaredTemplate typeId)
@@ -318,28 +325,30 @@ module SemanticTypeCatalog =
     // it must not be mistaken for a field-less scalar during callable interning.
     let registerBorrowType catalog typeId view = catalog.BorrowTypes[typeId] <- view
 
+    // The one virtual-substitution classifier behind callable identity: registered views
+    // (a builtin application reads its builtin view), an application without a view
+    // through its declared template's view and parameters, and a type with none of these
+    // that is no builtin is not known yet (a generic parameter, or a nominal still being
+    // completed), never a field-less scalar.
+    // The one virtual-substitution classifier behind callable identity over this
+    // catalog's registered views, applications and declared template parameters.
     let private callableClassifier catalog (builtins: BuiltinTypes) borrowType fixedArray application =
-        let borrowType typeId =
-            borrowType typeId
-            |> Option.orElseWith (fun () ->
-                match application typeId with
-                | Some application ->
-                    BuiltinTypes.tryIdentity builtins application.TemplateTypeId
-                    |> Option.bind (fun identity -> SemanticBorrowTypes.tryBuiltinView identity application.Arguments)
-                | _ -> None)
-
-        BorrowClassifier.create
-            builtins.StringView
-            (fun typeId ->
-                catalog.ParametersById.ContainsKey typeId
-                || (borrowType typeId |> Option.isNone
-                    && fixedArray typeId |> Option.isNone
-                    && BuiltinTypes.tryIdentity builtins typeId |> Option.isNone))
+        SemanticBorrowTypes.virtualCatalog
+            builtins
+            catalog.ParametersById.ContainsKey
+            borrowType
             (fun typeId ->
                 fixedArray typeId
                 |> Option.map (fun (array: SemanticFixedArray) ->
                     array.ElementTypeId, ConstantExtent.isZero array.Length))
-            borrowType
+            (fun typeId ->
+                application typeId
+                |> Option.map (fun (application: Application) -> application.TemplateTypeId, application.Arguments))
+            (fun typeId ->
+                match catalog.TemplateParameters.TryGetValue typeId with
+                | true, parameters -> borrowType typeId |> Option.map (fun view -> parameters, view)
+                | _ -> None)
+        |> BorrowClassifier.createVirtual
 
     let completedCallable catalog builtins contract =
         let borrowType typeId =
@@ -347,12 +356,15 @@ module SemanticTypeCatalog =
             | true, view -> Some view
             | _ -> None
 
-        CallableContract.completed
+        CallableContract.identity
             (callableClassifier catalog builtins borrowType (tryFixedArray catalog) (tryApplicationById catalog))
             contract
 
-    let tryCallableByShape catalog contract =
-        match catalog.CallablesByShape.TryGetValue contract with
+    // Callable identity is keyed by the completed contract: an unannotated callable and its
+    // equivalent annotated spelling are one type (EL1, RE3). A reading that is missing or
+    // still undetermined keeps the spelling (EL1 rule 3).
+    let tryCallableByShape catalog builtins contract =
+        match catalog.CallablesByShape.TryGetValue(completedCallable catalog builtins contract) with
         | true, identity -> Some identity
         | _ -> None
 
@@ -472,10 +484,13 @@ module SemanticTypeCatalog =
 
             catalog.Foreign.Add created
             catalog.DefinitionsById.Add(typeId, created)
+            registerBorrowType catalog typeId (SemanticBorrowTypes.describe created)
             catalog.ForeignByShape.Add((convention, parameters, result), created)
             typeId, context
 
     let requestCallable catalog context contract =
+        let contract = completedCallable catalog (SemanticContext.builtins context) contract
+
         match catalog.CallablesByShape.TryGetValue contract with
         | true, existing -> existing, context
         | _ ->
@@ -486,6 +501,7 @@ module SemanticTypeCatalog =
 
             catalog.Callables.Add created
             catalog.DefinitionsById.Add(typeId, created)
+            registerBorrowType catalog typeId (SemanticBorrowTypes.describe created)
             registerCallableIdentity catalog typeId contract
             typeId, context
 
@@ -512,6 +528,7 @@ module SemanticTypeCatalog =
             let created = definition typeId "<tuple>" (TupleType elements) false fields
             catalog.Tuples.Add created
             catalog.DefinitionsById.Add(typeId, created)
+            registerBorrowType catalog typeId (SemanticBorrowTypes.describe created)
             registerTupleIdentity catalog typeId elements
             typeId, context
 
@@ -811,7 +828,7 @@ module SemanticTypeCatalog =
 
                      id,
                      SemanticIdentity.callable current contract
-                     |> CallableContract.completed classifier,
+                     |> CallableContract.identity classifier,
                      true))
 
             group
@@ -930,7 +947,7 @@ module SemanticTypeCatalog =
 
         let complete contract =
             SemanticIdentity.callable current contract
-            |> CallableContract.completed classifier
+            |> CallableContract.identity classifier
 
         let current =
             { current with

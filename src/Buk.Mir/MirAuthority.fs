@@ -301,6 +301,41 @@ module internal MirAuthority =
                 |> List.map (fun (typeId, contract) -> contract, typeId)
                 |> Map.ofList
 
+            // Callable identities are keyed by the completed EL1 reading (CALLABLE-IDENTITY-
+            // EL1-001), so a substituted contract is completed before its lookup.
+            let callableClassifier =
+                let typeParameters = MirFacts.typeParameters body
+
+                let views =
+                    body.Types @ (body.TypeTemplates |> List.map _.Definition)
+                    |> List.map (fun definition -> definition.TypeId, MirParameterPassing.borrowView definition)
+                    |> Map.ofList
+
+                let fixedArrays =
+                    body.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
+
+                let templates =
+                    body.TypeTemplates
+                    |> List.map (fun template -> template.Definition.TypeId, template)
+                    |> Map.ofList
+
+                SemanticBorrowTypes.virtualCatalog
+                    builtins
+                    typeParameters.Contains
+                    (fun typeId -> Map.tryFind typeId views)
+                    (fun typeId ->
+                        Map.tryFind typeId fixedArrays
+                        |> Option.map (fun array -> array.ElementTypeId, ConstantExtent.isZero array.Length))
+                    (fun typeId ->
+                        Map.tryFind typeId typeApplications
+                        |> Option.map (fun application -> application.TemplateTypeId, application.Arguments))
+                    (fun typeId ->
+                        Map.tryFind typeId templates
+                        |> Option.map (fun template ->
+                            template.Parameters |> List.map _.TypeId,
+                            MirParameterPassing.borrowView template.Definition))
+                |> BorrowClassifier.createVirtual
+
             let rec substituteType substitution visiting typeId =
                 match Map.tryFind typeId substitution with
                 | Some replacement -> replacement
@@ -323,7 +358,8 @@ module internal MirAuthority =
                                     | Some source, Some neverId when source = neverId -> None
                                     | _ -> failureType }
 
-                        Map.tryFind substituted callableTypesByShape |> Option.defaultValue typeId
+                        Map.tryFind (CallableContract.identity callableClassifier substituted) callableTypesByShape
+                        |> Option.defaultValue typeId
                     | None, Some application ->
                         let visiting = Set.add typeId visiting
                         let template = substituteType substitution visiting application.TemplateTypeId

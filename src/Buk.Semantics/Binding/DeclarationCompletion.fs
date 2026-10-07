@@ -797,9 +797,15 @@ module internal DeclarationCompletion =
                         TypeSyntaxBinding.finishGenericArgument state.Tree state.TypeCatalog name parameter
                     ))
             |> TypeSyntaxBinding.collectResults
-            |> Result.bind ((instantiateAlias state) name alias)
+            |> Result.bind ((instantiateAlias state bindInitializer) name alias)
 
-    and instantiateAlias (state: State) (name: Token) (alias: SemanticTypeAlias) (slots: TypeId option list) =
+    and instantiateAlias
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        (name: Token)
+        (alias: SemanticTypeAlias)
+        (slots: TypeId option list)
+        =
         let prepared =
             TypeSyntaxBinding.prepareAliasSubstitution state.Tree name alias slots
 
@@ -826,7 +832,7 @@ module internal DeclarationCompletion =
                 |> List.map (substitute visiting)
                 |> TypeSyntaxBinding.collectResults
                 |> Result.bind (TypeSyntaxBinding.aliasCallableContract prepared contract)
-                |> Result.map ((requestCallableType state) >> Some)
+                |> Result.map ((completedCallableType state bindInitializer) >> Some)
             | TypeSyntaxBinding.AliasConstructor(template, arguments) ->
                 arguments
                 |> List.map (function
@@ -1049,7 +1055,7 @@ module internal DeclarationCompletion =
                     (isWriteToken state)
                     (mayLendWrite state)
                     (BuiltinTypes.isCopyScalar state.Builtins)
-                |> Result.map (requestCallableType state)
+                |> Result.map (completedCallableType state bindInitializer)
             | TypeSyntaxBinding.AssociatedNameRequest(syntax, qualified) ->
                 TypeSyntaxBinding.resolveAssociatedName state.Tree state.Builtins substitution syntax qualified
             | TypeSyntaxBinding.AssociatedConstructorRequest(syntax, qualified) ->
@@ -1087,8 +1093,21 @@ module internal DeclarationCompletion =
         | Some result -> result
         | None ->
             try
-                (definitionFor state bindInitializer) header
-                |> TypeDefinitions.finishNominal state.TypeDefinitions header
+                let result =
+                    (definitionFor state bindInitializer) header
+                    |> TypeDefinitions.finishNominal state.TypeDefinitions header
+
+                // A completed nominal publishes its borrow view, which callable interning
+                // reads to complete a contract over it (EL1, CALLABLE-IDENTITY-EL1-001).
+                match result with
+                | Ok definition ->
+                    SemanticTypeCatalog.registerBorrowType
+                        state.TypeCatalog
+                        definition.TypeId
+                        (SemanticBorrowTypes.describe definition)
+                | Error _ -> ()
+
+                result
             finally
                 TypeDefinitions.leaveNominal state.TypeDefinitions header.TypeId
 
@@ -1982,6 +2001,36 @@ module internal DeclarationCompletion =
                 resolveInterfaces completed scope constraint'.Interfaces
 
         resolve substitution [] constraints
+
+    // A callable contract is interned under its completed EL1 reading, which reads the
+    // borrow views of the nominals it names: complete them first (their completion
+    // registers the view). A nominal still being completed is not demanded (that would
+    // be a false SEM325 cycle); its contract interns by spelling until it completes.
+    and completedCallableType
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        (contract: CallableContract)
+        =
+        let visited = HashSet<TypeId>()
+
+        let rec demand typeId =
+            if
+                visited.Add typeId
+                && state.Names.LocalTypeIds.Contains typeId
+                && not (TypeDefinitions.isActive state.TypeDefinitions typeId)
+            then
+                match findNominalDefinition state bindInitializer typeId with
+                | Ok(Some(definition: SemanticTypeDefinition)) ->
+                    definition.Fields |> List.iter (fun (field: SemanticField) -> demand field.Type)
+
+                    definition.Cases
+                    |> List.iter (fun (case: SemanticCase) ->
+                        case.Fields |> List.iter (fun (field: SemanticField) -> demand field.Type))
+                | Ok None
+                | Error _ -> ()
+
+        contract.ParameterTypes @ [ contract.ResultType ] |> List.iter demand
+        requestCallableType state contract
 
     and findNominalDefinition (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
         if state.Names.LocalTypeIds.Contains typeId then
@@ -2985,23 +3034,28 @@ module internal DeclarationCompletion =
 
                 TypeDefinitions.publishMaterializedMappings draft
 
-                TypeDefinitions.addApplication
-                    state.ApplicationDefinitions
-                    (application.TypeId,
-                     { template with
-                         TypeId = application.TypeId
-                         Kind =
-                             match template.Kind with
-                             | OpaqueType representation ->
-                                 OpaqueType(
-                                     (substituteType state)
-                                         substitution
-                                         (Set.singleton applicationTemplate)
-                                         representation
-                                 )
-                             | kind -> kind
-                         Fields = fields
-                         Cases = cases })
+                let materialized =
+                    { template with
+                        TypeId = application.TypeId
+                        Kind =
+                            match template.Kind with
+                            | OpaqueType representation ->
+                                OpaqueType(
+                                    (substituteType state)
+                                        substitution
+                                        (Set.singleton applicationTemplate)
+                                        representation
+                                )
+                            | kind -> kind
+                        Fields = fields
+                        Cases = cases }
+
+                TypeDefinitions.addApplication state.ApplicationDefinitions (application.TypeId, materialized)
+
+                SemanticTypeCatalog.registerBorrowType
+                    state.TypeCatalog
+                    application.TypeId
+                    (SemanticBorrowTypes.describe materialized)
 
     and findDefinition (state: State) (bindInitializer: InitializerRequest -> InitializerBindingResult) typeId =
         (if (DeclarationIndex.applicationsById state.SourceApplications).ContainsKey typeId then

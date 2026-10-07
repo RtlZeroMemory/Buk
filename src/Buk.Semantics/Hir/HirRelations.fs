@@ -23,7 +23,7 @@ module internal HirRelations =
             applicationsByKey: Map<TypeId * TypeId list, HirTypeApplication>,
             associatedSlots: Map<TypeId, HirInterface * int>,
             callableTypesById: Map<TypeId, CallableContract>,
-            callableTypesByShape: Map<CallableContract, TypeId>,
+            callableTypesByShape: HirCallableIdentities,
             constructors: Map<TypeId, SemanticTypeConstructor>,
             declaredTypeDefinitions: Map<TypeId, HirTypeDefinition>,
             fixedArrays: Map<TypeId, HirFixedArray>,

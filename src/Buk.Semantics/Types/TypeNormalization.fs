@@ -675,7 +675,11 @@ module TypeNormalization =
                             | Some source, Some neverId when source = neverId -> None
                             | _ -> substituted }
 
-                let existing = SemanticTypeCatalog.tryCallableByShape catalog contract
+                let contract =
+                    SemanticTypeCatalog.completedCallable catalog (SemanticContext.builtins run.Context) contract
+
+                let existing =
+                    SemanticTypeCatalog.tryCallableByShape catalog (SemanticContext.builtins run.Context) contract
 
                 let result, context =
                     SemanticTypeCatalog.requestCallable catalog run.Context contract

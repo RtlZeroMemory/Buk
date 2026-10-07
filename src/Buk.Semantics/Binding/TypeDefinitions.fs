@@ -50,6 +50,8 @@ module internal TypeDefinitions =
             state.Active.Add header.TypeId |> ignore
             None
 
+    let isActive state typeId = state.Active.Contains typeId
+
     let finishNominal state (header: TypeHeader) result =
         state.Results.Add(header.TypeId, result)
 

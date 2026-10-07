@@ -35,7 +35,7 @@ type internal HirBodyVerificationContext =
       CallSignatures: Map<FunctionId, PassingMode list * TypeId list * TypeId * TypeId option>
       CallUnsafeObligations: Map<FunctionId, bool>
       CallableTypesById: Map<TypeId, CallableContract>
-      CallableTypesByShape: Map<CallableContract, TypeId>
+      CallableTypesByShape: HirCallableIdentities
       Cases: Map<CaseId, TypeId * HirCaseDefinition>
       InfallibleBodyCache: IReadOnlyDictionary<FunctionId, bool>
       ConcurrencyPrimitiveRows: Map<FunctionId, ConcurrencyPrimitive>
