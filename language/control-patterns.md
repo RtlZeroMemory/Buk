@@ -58,6 +58,10 @@ The rules:
    break/continue target the enclosing loop and retain ordinary cleanup. Catch
    still joins the successful operand with its handlers: a Unit handler cannot
    discard a non-Unit success or any MustDrop/error obligation.
+10. A `break` or `continue` inside a `while` condition (for example in a value
+   `if` block there) is rejected (SEM398, decision SE-W1): the condition is
+   neither inside nor outside the loop body. Loops and closures nested in the
+   condition keep their own exits.
 
 Acceptance covers selected-branch traces, Never, expected types, direct From,
 Take/partial cleanup, escaping loans, await, else-if postfix/catch scope,
