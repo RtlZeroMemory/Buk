@@ -56,6 +56,7 @@ The binder owns these codes; each names one distinct error.
 | `SEM394` | An interface-qualified call whose receiver type has no conformance to the interface, at the receiver |
 | `SEM395` | An interface-qualified call without a receiver: the member is receiverless, or no receiver argument is written or typed |
 | `SEM396` | An interface-qualified call naming a member the interface does not declare |
+| `SEM398` | A `break` or `continue` written in a `while` condition (inside a value block there) that would leave an enclosing loop; nested loops and closures in the condition keep their own exits (decision SE-W1) |
 
 ### MIR rejection classification
 

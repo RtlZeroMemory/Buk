@@ -80,25 +80,32 @@ module internal HirFacts =
              |> Seq.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
         |> GenericBounds.copyBoundsOf
 
+    // Exits of the current loop; a nested loop owns its body's exits, while a while
+    // condition belongs to the enclosing iteration (SE-W1).
     let rec containsBreakForCurrentLoop statement =
         match statement with
         | HirBreak _ -> true
-        | HirIf(condition, whenTrue, whenFalse, _) ->
-            expressionContainsBreak condition
-            || List.exists containsBreakForCurrentLoop whenTrue
-            || List.exists containsBreakForCurrentLoop whenFalse
-        | HirBlock(statements, _) -> List.exists containsBreakForCurrentLoop statements
-        | HirWhile _
+        | HirContinue _
+        | HirDefer _ -> false
+        | HirWhile(condition, _, _) -> expressionContainsBreak condition
         | HirLoop _
         | HirAwaitFor _ -> false
-        | _ -> HirExpression.statementRoots statement |> List.exists expressionContainsBreak
+        | HirIf _
+        | HirBlock _
+        | HirLocalDeclaration _
+        | HirAssignment _
+        | HirExpressionStatement _
+        | HirReturn _
+        | HirUse _
+        | HirFieldAssignment _ -> HirExpression.statementParts statement |> List.exists partContainsBreak
 
     and private expressionContainsBreak expression =
-        match expression.Kind with
-        | HirBlockValue(statements, tail) ->
-            List.exists containsBreakForCurrentLoop statements
-            || expressionContainsBreak tail
-        | _ -> HirExpression.children expression |> List.exists expressionContainsBreak
+        HirExpression.parts expression |> List.exists partContainsBreak
+
+    and private partContainsBreak part =
+        match part with
+        | HirPart.Statement statement -> containsBreakForCurrentLoop statement
+        | HirPart.Expression operand -> expressionContainsBreak operand
 
     let rec expressionStopsWithFacts isNever (expression: HirExpression) =
         if isNever expression.Type then

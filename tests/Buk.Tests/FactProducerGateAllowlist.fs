@@ -340,8 +340,6 @@ module internal FactProducerGateAllowlist =
               "applicationExpressionLocals", 1, delegates
               "applicationStatementLocals", 1, leaves
               "expandNoopEvidence/expand", 1, fallsBack
-              "containsBreakForCurrentLoop", 1, leaves
-              "staysInCurrentLoop", 1, leaves
               "statementDivergesWithFacts", 1, leaves
               "retainedOwnerLocals", 1, leaves
               "transferRequirements", 3, all [ fallsBack; leaves ]
@@ -399,7 +397,6 @@ module internal FactProducerGateAllowlist =
               "verifyCleanupExpressionCoreWithFacts", 1, accepts
               "verifyCleanupStatementsWithFacts/next", 1, accepts
               "verifyCleanupStatementsWithFacts", 1, accepts
-              "verifyOwnershipStatementsWithFacts/leavesLoop/continues", 1, absent
               "verifyOwnershipStatementsWithFacts/next/directNegated", 1, absent
               "verifyOwnershipStatementsWithFacts/next/edgeAvailable", 1, selects
               "verifyOwnershipStatementsWithFacts/introduced", 1, absent

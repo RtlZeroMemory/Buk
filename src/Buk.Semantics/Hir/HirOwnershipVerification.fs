@@ -1479,16 +1479,24 @@ module internal HirOwnershipVerification =
         // backedge or its exit, so what it retires does not bind the next iteration. A
         // `continue` or `break` of this loop does reach them; nested loops keep their own.
         let leavesLoop body =
-            // An exit of this loop anywhere, including inside value blocks; nested
-            // loops own their exits.
+            // An exit of this loop anywhere, including inside value blocks and while
+            // conditions (SE-W1); nested loop bodies own their exits.
             let rec continues statement =
                 match statement with
                 | HirContinue _
                 | HirBreak _ -> true
-                | HirWhile _
+                | HirDefer _ -> false
+                | HirWhile(condition, _, _) -> continuesIn (HirPart.Expression condition)
                 | HirLoop _
                 | HirAwaitFor _ -> false
-                | _ -> HirExpression.statementParts statement |> List.exists continuesIn
+                | HirIf _
+                | HirBlock _
+                | HirLocalDeclaration _
+                | HirAssignment _
+                | HirExpressionStatement _
+                | HirReturn _
+                | HirUse _
+                | HirFieldAssignment _ -> HirExpression.statementParts statement |> List.exists continuesIn
 
             and continuesIn part =
                 match part with

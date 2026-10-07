@@ -1,0 +1,24 @@
+// corpus: fail
+// expect-error: SEM398 @ 13:27
+// expect-error: SEM398 @ 17:27
+// expect-error: SEM398 @ 21:27
+// A break or continue in a while condition would leave the enclosing loop from
+// neither inside nor outside the while body (SE-W1).
+module Main;
+export func Main(): i32
+{
+    var n = 0;
+    while n < 50 {
+        n = n + 1;
+        while (if n > 3 { break; } else { false }) { }
+    }
+    while n < 60 {
+        n = n + 1;
+        while (if n > 9 { continue; } else { false }) { }
+    }
+    loop {
+        n = n + 1;
+        while (if n > 3 { break; } else { false }) { }
+    }
+    return n + 38;
+}

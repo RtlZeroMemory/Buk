@@ -1753,6 +1753,12 @@ module internal BodyBinding =
 
             let borrowedResultLocals = HashSet<LocalId>()
 
+            // The loop depth whose `while` condition is being bound (SE-W1): a break or
+            // continue written there would leave that loop from neither inside nor outside
+            // its body, so it is rejected. A closure body or a loop nested in the condition
+            // binds at another depth or resets it.
+            let whileConditionDepth = ref -1
+
             let borrowedBound =
                 PatternBinding.borrowedValue
                     bodyState
@@ -2946,7 +2952,14 @@ module internal BodyBinding =
                                     if expectedResultType.IsNone then
                                         bodyState.InferredReturnTypes <- Some witnesses
 
-                                    let statements = bindStatements 0 statements
+                                    let outerConditionDepth = whileConditionDepth.Value
+                                    whileConditionDepth.Value <- -1
+
+                                    let statements =
+                                        try
+                                            bindStatements 0 statements
+                                        finally
+                                            whileConditionDepth.Value <- outerConditionDepth
 
                                     let resultType =
                                         ClosureBinding.blockResult
@@ -11691,7 +11704,16 @@ module internal BodyBinding =
                     let beforeRetirements = retirements before
                     let beforeUses = bodyState.ArmedUses
 
-                    match bindCondition condition with
+                    let outerConditionDepth = whileConditionDepth.Value
+                    whileConditionDepth.Value <- loopDepth
+
+                    let boundCondition =
+                        try
+                            bindCondition condition
+                        finally
+                            whileConditionDepth.Value <- outerConditionDepth
+
+                    match boundCondition with
                     | Ok condition when condition.Type = builtins.Bool ->
                         if not (negatedPatternLocals condition |> List.distinct).IsEmpty then
                             restoreLocals before
@@ -11794,6 +11816,17 @@ module internal BodyBinding =
                         afterBody
 
                     Some(BoundLoop(bound, range))
+                | BreakStatement range
+                | ContinueStatement range when loopDepth > 0 && loopDepth = whileConditionDepth.Value ->
+                    bodyState.Errors.Add(
+                        diagnostic
+                            "SEM398"
+                            bodyTree
+                            range
+                            "break and continue cannot leave a loop from a while condition; move the exit into the loop body"
+                    )
+
+                    None
                 | BreakStatement range when loopDepth > 0 ->
                     let outer =
                         bodyState.LoopOuterLocals |> List.tryHead |> Option.defaultValue Set.empty

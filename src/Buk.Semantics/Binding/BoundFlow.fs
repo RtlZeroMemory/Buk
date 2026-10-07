@@ -312,50 +312,62 @@ module internal BoundFlow =
         | _ -> false
 
 
-    // Breaks in nested loops do not make the current loop escapable. Sequence
-    // divergence retains syntactic traversal, including unreachable suffixes.
+    // Exits of the current loop. A nested loop owns the exits of its body, but a while
+    // condition runs as part of the enclosing iteration, so exits there belong to the
+    // current loop (SE-W1 rejects them in source; forged or relaxed input stays sound).
     let rec private containsBreakForCurrentLoop statement =
         match statement with
         | BoundBreak _ -> true
-        | BoundIf(condition, whenTrue, whenFalse, _) ->
-            expressionContainsBreak condition
-            || List.exists containsBreakForCurrentLoop whenTrue
-            || List.exists containsBreakForCurrentLoop whenFalse
-        | BoundBlock(statements, _) -> List.exists containsBreakForCurrentLoop statements
-        | BoundWhile _
+        | BoundContinue _
+        | BoundDefer _ -> false
+        | BoundWhile(condition, _, _) -> expressionContainsBreak condition
         | BoundLoop _
         | BoundAwaitFor _ -> false
-        | _ -> statementExpressions statement |> List.exists expressionContainsBreak
+        | BoundIf _
+        | BoundBlock _
+        | BoundLocalDeclaration _
+        | BoundAssignment _
+        | BoundExpressionStatement _
+        | BoundReturn _
+        | BoundUse _
+        | BoundFieldAssignment _ -> BoundParts.statementParts statement |> List.exists partContainsBreak
 
     and private expressionContainsBreak expression =
-        BoundParts.expressionParts expression
-        |> List.exists (function
-            | BoundPart.Statement statement -> containsBreakForCurrentLoop statement
-            | BoundPart.Expression operand -> expressionContainsBreak operand)
+        BoundParts.expressionParts expression |> List.exists partContainsBreak
+
+    and private partContainsBreak part =
+        match part with
+        | BoundPart.Statement statement -> containsBreakForCurrentLoop statement
+        | BoundPart.Expression operand -> expressionContainsBreak operand
 
     // A branch that leaves through `continue` reaches the current loop's backedge, and one
     // that leaves through `break` continues the function after the loop; only a branch
     // without either leaves the function (return, failure, panic). Continues and breaks of
-    // nested loops stay inside those loops.
+    // nested loop bodies stay inside those loops; a while condition belongs to this loop.
     let rec staysInCurrentLoop statement =
         match statement with
         | BoundContinue _
         | BoundBreak _ -> true
-        | BoundIf(condition, whenTrue, whenFalse, _) ->
-            expressionStaysInCurrentLoop condition
-            || List.exists staysInCurrentLoop whenTrue
-            || List.exists staysInCurrentLoop whenFalse
-        | BoundBlock(statements, _) -> List.exists staysInCurrentLoop statements
-        | BoundWhile _
+        | BoundDefer _ -> false
+        | BoundWhile(condition, _, _) -> expressionStaysInCurrentLoop condition
         | BoundLoop _
         | BoundAwaitFor _ -> false
-        | _ -> statementExpressions statement |> List.exists expressionStaysInCurrentLoop
+        | BoundIf _
+        | BoundBlock _
+        | BoundLocalDeclaration _
+        | BoundAssignment _
+        | BoundExpressionStatement _
+        | BoundReturn _
+        | BoundUse _
+        | BoundFieldAssignment _ -> BoundParts.statementParts statement |> List.exists partStaysInCurrentLoop
 
     and private expressionStaysInCurrentLoop expression =
-        BoundParts.expressionParts expression
-        |> List.exists (function
-            | BoundPart.Statement statement -> staysInCurrentLoop statement
-            | BoundPart.Expression operand -> expressionStaysInCurrentLoop operand)
+        BoundParts.expressionParts expression |> List.exists partStaysInCurrentLoop
+
+    and private partStaysInCurrentLoop part =
+        match part with
+        | BoundPart.Statement statement -> staysInCurrentLoop statement
+        | BoundPart.Expression operand -> expressionStaysInCurrentLoop operand
 
     // Certain divergence preserves short-circuit booleans and selective handling
     // of match/catch/attempt. Conditions ask whether the requested Boolean can return.
