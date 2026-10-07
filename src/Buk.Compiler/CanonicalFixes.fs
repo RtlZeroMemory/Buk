@@ -166,6 +166,33 @@ module internal CanonicalFixes =
         |> List.collect _.Body
         |> List.iter statement
 
+        // A failure-set member without a direct From into a local deriving union carries
+        // the exact insertion its binder proved (a related span); CAN022 applies it.
+        for problem in diagnostics do
+            for related in problem.Related do
+                let prefix = "add the derived From case `"
+
+                if
+                    related.Label.StartsWith(prefix, System.StringComparison.Ordinal)
+                    && related.Label.EndsWith("` here", System.StringComparison.Ordinal)
+                    && related.Span.Length = 0
+                then
+                    let case' =
+                        related.Label.Substring(prefix.Length, related.Label.Length - prefix.Length - "` here".Length)
+
+                    let start =
+                        problem.FileId
+                        |> Option.bind (fun fileId -> PackageSources.tryMemberByFileId fileId sources)
+                        |> Option.map (fun member' -> member'.Base + related.Span.Start)
+                        |> Option.defaultValue related.Span.Start
+
+                    fixes.Add
+                        { Id = "CAN022"
+                          Range = TextRange.create start 0
+                          Replacement = ", " + case'
+                          Message = "add a derived From case for the missing failure-set member"
+                          Facts = [ "proof", "missing-failure-set-member-conversion"; "case", case' ] }
+
         (Binding.derivationFixCandidates tree @ List.ofSeq fixes)
         |> List.distinct
         |> List.map (semanticFix fingerprint)

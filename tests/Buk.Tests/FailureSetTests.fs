@@ -395,6 +395,80 @@ type FailureSetTests() =
         Assert.Equal(42, Helpers.run executable)
 
     [<Fact>]
+    member _.``a missing set member offers the derived From case that repairs it``() =
+        let check derive =
+            let source =
+                $"module Main; import Std.Kernel.{{From}}; enum A {{ One }} enum B {{ Two }} {derive}union AppError {{ First(A) }} func Read(): i32 fails A | B {{ fail B.Two; }} func Run(): i32 fails AppError {{ return try Read(); }} export func Main(): i32 {{ return Run() catch {{ _ => 42, }}; }}"
+
+            let root = Helpers.tempKernelSourcePackage source
+
+            let report: SemanticReportV1 =
+                Service.semanticReport "check" (Path.Combine(root, "buk.toml")) |> Helpers.get
+
+            File.ReadAllText(Path.Combine(root, "src", "main.buk")), report
+
+        let written, report = check "@derive(From) "
+
+        let problem =
+            report.Diagnostics
+            |> List.filter (fun diagnostic -> diagnostic.Id = "SEM137")
+            |> Assert.Single
+
+        Assert.Contains("'B'", problem.Message)
+        Assert.Contains("'AppError'", problem.Message)
+
+        let fix =
+            report.Fixes |> List.filter (fun fix -> fix.Id = "CAN022") |> Assert.Single
+
+        Assert.Equal(", B(B)", fix.Replacement)
+
+        let repaired =
+            Service.applySemanticFix (Encoding.UTF8.GetBytes written) fix
+            |> Helpers.get
+            |> Encoding.UTF8.GetString
+
+        Assert.Contains("union AppError { First(A), B(B) }", repaired)
+        let root = Helpers.tempKernelSourcePackage repaired
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        // Explain names each member of the conversion plan by its declaration.
+        let explained =
+            Helpers.tempNamedSourcePackage
+                "Buk.Std.Kernel"
+                "module Std.Kernel; export interface From[S] { func From(take value: S): Self [pure, noalloc]; } enum A { One } enum B { Two } union AppError { First(A), Second(B) } conform AppError to From[A] { func From(take value: A): AppError { return AppError.First(value); } } conform AppError to From[B] { func From(take value: B): AppError { return AppError.Second(value); } } func Read(): i32 fails A | B { fail B.Two; } export func Run(): i32 fails AppError { return try Read(); }"
+
+        let manifest = Path.Combine(explained, "buk.toml")
+
+        File.WriteAllText(manifest, "[package]\nname = \"Buk.Std.Kernel\"\nkind = \"library\"\nroot = \"src\"\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel" ]
+        |> Helpers.get
+        |> ignore
+
+        let explanation = Service.semanticExplanation "failure" manifest |> Helpers.get
+        Assert.True(explanation.Diagnostics.IsEmpty, Service.renderSemanticExplanation false explanation)
+
+        let plans =
+            explanation.Explanations
+            |> List.collect _.Truth
+            |> List.collect (fun truth -> truth.Properties |> List.filter (fun (name, _) -> name = "conversion"))
+            |> List.map snd
+            |> List.filter (fun value -> value.StartsWith "members: ")
+
+        Assert.Contains("members: A:From, B:From", plans)
+        Assert.All(plans, fun plan -> Assert.DoesNotContain("TypeId", plan))
+
+        // Without a From derive there is no single proven edit; the member is still named.
+        let _, report = check ""
+        Assert.Contains(report.Diagnostics, fun diagnostic -> diagnostic.Id = "SEM137")
+        Assert.DoesNotContain(report.Fixes, fun fix -> fix.Id = "CAN022")
+
+    [<Fact>]
     member _.``scalar failures inject into a containing set``() =
         let program =
             bind

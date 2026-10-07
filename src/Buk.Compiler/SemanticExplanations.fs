@@ -331,6 +331,18 @@ module internal SemanticExplanations =
             |> Option.map fst
             |> Option.defaultValue "selected callable"
 
+        // A failure-set member is named by its declaration or its stable key, never by TypeId.
+        let memberName typeId =
+            BuiltinTypes.tryIdentity (SemanticContext.builtins program.Context) typeId
+            |> Option.map BuiltinTypeIdentity.name
+            |> Option.orElseWith (fun () ->
+                program.Types
+                |> List.tryFind (fun definition -> definition.TypeId = typeId)
+                |> Option.map _.Name
+                |> Option.filter (String.IsNullOrEmpty >> not))
+            |> Option.orElseWith (fun () -> Map.tryFind typeId program.StableTypeKeys)
+            |> Option.defaultValue "unnamed type"
+
         let results = ResizeArray<SemanticExplanationV1>()
 
         if subject = "api" then
@@ -477,7 +489,7 @@ module internal SemanticExplanations =
                                 let conversion =
                                     conversion |> Option.map targetName |> Option.defaultValue "identity"
 
-                                $"{member'}:{conversion}"
+                                $"{memberName member'}:{conversion}"
 
                             "propagated", "members: " + (members |> List.map describeMember |> String.concat ", ")
 
