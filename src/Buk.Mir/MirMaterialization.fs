@@ -2719,6 +2719,21 @@ module internal MirMaterialization =
 
                         { Kind = kind; Type = replacementType }
 
+                    // A failure set that this application normalizes to one member has no
+                    // aggregate left: its member payload projection became the whole owner
+                    // (copied or transferred), so the owner's retirement marker is dropped.
+                    let collapsedSetRetirement item =
+                        match item with
+                        | MirRetireLocal(_, typeId) ->
+                            match Map.tryFind typeId concreteTypes |> Option.map _.Kind with
+                            | Some(MirFailureSet members) ->
+                                let replacement = substituteType substitution typeId
+
+                                members
+                                |> List.exists (fun member' -> substituteType substitution member' = replacement)
+                            | _ -> false
+                        | _ -> false
+
                     let instruction =
                         let cleanupAction =
                             function
@@ -3317,6 +3332,7 @@ module internal MirMaterialization =
                                 { block with
                                     Instructions =
                                         block.Instructions
+                                        |> List.filter (collapsedSetRetirement >> not)
                                         |> List.map (fun item ->
                                             checkWork ()
                                             instruction item)

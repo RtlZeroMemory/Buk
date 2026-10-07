@@ -9543,6 +9543,12 @@ module internal BodyBinding =
                                     boundArms.Add(
                                         index,
                                         { Pattern = pattern
+                                          Selection =
+                                            match arm.Pattern with
+                                            | TypeAscribedPattern(_, _, annotation, _) ->
+                                                bodyResolveType (BodyState.constantScope bodyState) (Some annotation)
+                                                |> Result.toOption
+                                            | _ -> None
                                           Condition =
                                             condition
                                             |> Option.bind (function

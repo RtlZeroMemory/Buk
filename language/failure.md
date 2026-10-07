@@ -11,9 +11,13 @@ try, Result data, Option absence, Fault, and separation from other exits.
 The success type is Config and the failure type is LoadError. A function
 returning Result[Config,LoadError] has no failure edge; it succeeds with data.
 
-Public, bodyless, interface, foreign, trusted, and unsafe boundaries spell E.
-A private body-bearing helper may write bare fails only when identity alone
-infers one stable concrete type.
+Public, bodyless, interface, foreign, trusted, and unsafe boundaries spell E,
+which may be a spelled failure set. A private body-bearing function, closure or
+private generator may write bare `fails`; it infers the normalized failure set
+of its escaping failures (IT4,
+[ERROR-COMPOSE-001](../roadmap/slices/ERROR-COMPOSE-001.md)). Bare `fails`
+on a public (including public but not exported), exported, bodyless, interface,
+trusted, foreign or unsafe boundary is SEM412.
 
 The accepted consuming conversion protocol is:
 
@@ -75,7 +79,7 @@ exact nominal implementation, including generic substitution and authenticated
 source-free use. Pure/noalloc and absence of typed failure alone do not prove
 no_panic/no_trap. An otherwise valid explicitly called From can lack implicit
 eligibility and retains its ordinary callable contract.
-There is no chaining, Into search, logging, IO, allocation, or anonymous union.
+There is no chaining, Into search, logging, IO or allocation.
 Adding a public From is a semantic API addition; removal or weakened eligibility
 is breaking, including loss of proved no_panic/no_trap while its declared
 pure/noalloc interface ceiling remains unchanged. An exported nongeneric body
@@ -83,6 +87,34 @@ does not project an internal selected edge, while a downstream-instantiated
 generic capsule closes over every private
 edge it consumed. Same-contract conversion-body edits change implementation
 identity, and query invalidation follows the exact selected edge.
+
+**Failure sets** (IT1–IT3). The failure type `A | B` is a set of member
+types, n-ary by flattening. Normalization flattens nested sets, drops `Never`,
+removes duplicates by type identity and orders members canonically by stable
+type identity; a singleton is its member and an all-`Never` set is `Never`.
+Generic members normalize at instantiation, in source templates, capsules and
+source-free consumers alike. There is no source constructor for a set value;
+`attempt` materializes a set into `Result[T, A | B]`. `.bki` projects the
+canonical member order, and adding or removing a member of a public signature
+is an API break.
+
+A failure `E` propagates into any set containing `E`. A set converts into a
+nominal `E` only when every member converts by identity, `Never` or exactly one
+eligible direct `From` as above; a missing member is diagnosed by name with a
+fix that adds a derived `From` case. A set converts into another set only when
+it is a subset. No chain or `Into` search is followed.
+
+`catch` and `match` arms select members by type with a type-ascribed arm
+(`error: ParseError => ...`), and exhaustiveness is checked over the members.
+A partial `catch` narrows the set: the unhandled members keep propagating and
+need `try`. A type-ascribed arm for a non-member is SEM386; an arm that an
+earlier arm already covers is SEM062. When an instantiation normalizes two
+explicit type-ascribed arms to one member, the later arm is SEM415, reported at
+the arm for a source template and at the consumer call for a source-free
+capsule. The compiler's generated forwarding arms for the residual members of
+a partial `catch` select nothing; they may become unreachable after
+normalization without a diagnostic. The originating stage is not tracked: use
+`MapError` or a wrapper error.
 
 Fail originates failure and has Never type. Catch handles one expression's
 native failure before ambient conversion:
@@ -125,10 +157,9 @@ handling. Option is presence/absence and never joins failure propagation.
 Postfix call/member/index operators bind first, then unary operators, product,
 sum, comparison, equality, logical `and`, logical `or`, `catch`, and assignment.
 `catch` handles exactly its left expression; parentheses select a wider one.
-Iterator exhaustion is `Option.None`, never failure. Adapter errors obey the
-strict merge rules in [iteration](iteration.md). The separately gated explicit
-Map/Collect error-target experiment changes no default merging or Result data
-semantics.
+Iterator exhaustion is `Option.None`, never failure. Adapter errors compose
+as failure sets under [iteration](iteration.md); `MapError` is the only
+adapter-level error mapping.
 
 Reusable packages expose small typed failures. Applications may use an
 explicit bounded FaultContext with one Wrap operation. It owns storage and an

@@ -810,20 +810,24 @@ module internal ProjectionGenericBody =
                     |> List.map (fun arm ->
                         pattern arm.Pattern
                         |> Result.bind (fun pattern ->
-                            (match arm.Condition with
-                             | Some condition -> expression condition |> Result.map List.singleton
+                            (match arm.Selection with
+                             | Some selection -> resolveType selection |> Result.map List.singleton
                              | None -> Ok [])
-                            |> Result.bind (fun condition ->
-                                expression arm.Value
-                                |> Result.map (fun value ->
-                                    node
-                                        "match-arm"
-                                        unitKey
-                                        []
-                                        []
-                                        [ arm.Condition.IsSome ]
-                                        []
-                                        (pattern :: condition @ [ value ])))))
+                            |> Result.bind (fun selection ->
+                                (match arm.Condition with
+                                 | Some condition -> expression condition |> Result.map List.singleton
+                                 | None -> Ok [])
+                                |> Result.bind (fun condition ->
+                                    expression arm.Value
+                                    |> Result.map (fun value ->
+                                        node
+                                            "match-arm"
+                                            unitKey
+                                            selection
+                                            []
+                                            [ arm.Condition.IsSome ]
+                                            []
+                                            (pattern :: condition @ [ value ]))))))
                     |> collect
                     |> Result.bind (fun arms ->
                         typed' "match" [] [ local subjectLocal; local resultLocal ] [] [] (subject :: arms)))

@@ -107,6 +107,140 @@ type FailureSetTests() =
 
         Assert.Equal(42, Helpers.run executable)
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``source-deleted capsules keep explicit arm selections for duplicate checks``() =
+        let source =
+            "module Main; import Failures.{A, Handle, Partial}; enum B { Two } export func Main(): i32 { let distinct = Handle[B](); let collapsed = Partial[A]() catch { _ => 7, }; let open = Partial[B]() catch { _ => 7, }; return distinct + collapsed + open; }"
+
+        let root = Helpers.tempSourcePackage source
+        let library = Path.Combine(root, "failures")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        let librarySource = Path.Combine(library, "src", "failures.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "module Failures; export enum A { One } func Read[E](): i32 fails E | A { fail A.One; } export func Handle[E](): i32 { return Read[E]() catch { error: E => 1, error: A => 2, }; } export func Partial[E](): i32 fails E { return try (Read[E]() catch { error: A => 20, }); }"
+        )
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            "[package]\nname = \"failure-sets\"\nkind = \"library\"\nroot = \"src\"\n"
+        )
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nfailures = { path = \"failures\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+        File.Delete librarySource
+        File.Delete(Path.Combine(root, "src", "main.buk"))
+
+        let published =
+            [ StableKey.create "failure-sets" |> Helpers.get, Path.Combine(output, "failure-sets.bki"), true ]
+
+        let host = Target.admittedHost () |> Helpers.get
+
+        let compiled =
+            Service.compilePublishedSourceFree host (SourceFileId.create 1) (Encoding.UTF8.GetBytes source) published
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                []
+                (Path.Combine(output, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)
+
+        // With E = A the capsule's explicit `error: E` and `error: A` arms select one member.
+        let duplicate =
+            "module Main; import Failures.{A, Handle}; export func Main(): i32 { return Handle[A](); }"
+
+        match
+            Service.compilePublishedSourceFree host (SourceFileId.create 2) (Encoding.UTF8.GetBytes duplicate) published
+        with
+        | Error(ConsumerDiagnostics diagnostics) ->
+            let problem =
+                Assert.Single(diagnostics |> List.filter (fun diagnostic -> diagnostic.Id = "SEM415"))
+
+            Assert.Contains("'Failures.Handle' is instantiated with [", problem.Message)
+            Assert.True(problem.Range.IsSome)
+        | Error failure -> failwithf "unexpected source-free duplicate-arm failure: %A" failure
+        | Ok _ -> failwith "a source-free instantiation lost its now-duplicate explicit arm"
+
+    [<Fact>]
+    member _.``HIR re-proves each typed arm selection from its pattern``() =
+        let program =
+            bind
+                "func Read(): i32 fails A | B { fail A.One; } export func Main(): i32 { return Read() catch { error: A => 40, error: B => 2, }; }"
+
+        let lowered = Hir.lower program
+        let builtins = Helpers.builtins (Helpers.semanticContext ())
+
+        let selections (body: HirBody) =
+            body.Statements
+            |> List.collect (function
+                | HirReturn(_, { Kind = HirCatch(_, _, { Kind = HirMatch(_, _, arms, _) }, _) }, _) ->
+                    arms |> List.map _.Selection
+                | _ -> [])
+
+        let main =
+            lowered.Bodies
+            |> List.find (fun body -> body.FunctionId = lowered.MainFunctionId.Value)
+
+        let written = selections main
+        Assert.Equal(2, written.Length)
+        Assert.True(written |> List.forall Option.isSome)
+        Assert.NotEqual(written[0], written[1])
+        lowered |> Hir.verify builtins |> Helpers.get |> ignore
+
+        // Swapping the two written selections keeps every pattern but forges the facts.
+        let swapped =
+            let rewrite (value: HirExpression) =
+                match value.Kind with
+                | HirCatch(nested,
+                           local,
+                           ({ Kind = HirMatch(subject, subjectLocal, [ first; second ], resultLocal) } as handler),
+                           result) ->
+                    { value with
+                        Kind =
+                            HirCatch(
+                                nested,
+                                local,
+                                { handler with
+                                    Kind =
+                                        HirMatch(
+                                            subject,
+                                            subjectLocal,
+                                            [ { first with
+                                                  Selection = second.Selection }
+                                              { second with
+                                                  Selection = first.Selection } ],
+                                            resultLocal
+                                        ) },
+                                result
+                            ) }
+                | _ -> value
+
+            { lowered with
+                Bodies =
+                    lowered.Bodies
+                    |> List.map (fun body ->
+                        if body.FunctionId = main.FunctionId then
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirReturn(local, value, origin) -> HirReturn(local, rewrite value, origin)
+                                        | statement -> statement) }
+                        else
+                            body) }
+
+        match Hir.verify builtins swapped with
+        | Error message -> Assert.Equal("HIR087 type-ascribed arm selection does not match its pattern", message)
+        | Ok _ -> failwith "a forged typed-arm selection reached MIR"
+
     [<Fact>]
     member _.``scalar failures inject into a containing set``() =
         let program =

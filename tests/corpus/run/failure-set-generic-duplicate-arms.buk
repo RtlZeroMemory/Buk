@@ -1,0 +1,25 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// ERROR-COMPOSE-001: explicit arms `error: E` and `error: A` stay distinct for
+// E = B. A partial `error: A` arm leaves a generated forwarding arm for the
+// residual E; with E = A that generated arm becomes unreachable without error.
+module Main;
+enum A { One }
+enum B { Two }
+func Read[E](): i32 fails E | A { fail A.One; }
+func Handle[E](): i32 {
+    return Read[E]() catch {
+        error: E => 1,
+        error: A => 2,
+    };
+}
+func Partial[E](): i32 fails E {
+    return try (Read[E]() catch { error: A => 20, });
+}
+export func Main(): i32 {
+    let distinct = Handle[B]();
+    let collapsed = Partial[A]() catch { _ => 7, };
+    let open = Partial[B]() catch { _ => 7, };
+    return distinct + collapsed + open;
+}

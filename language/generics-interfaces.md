@@ -373,10 +373,9 @@ pin behavior; matching callable contracts do not justify removing that choice.
 `From[Source]` consumes its source under [failure](failure.md). It is the sole
 implicit typed-failure conversion edge: one visible selected safe Direct,
 pure/noalloc/infallible/no_panic/no_trap edge. Ordinary assignments, arguments
-and constructor applications gain no implicit conversion. Unannotated iterator
-merging and Collect retain their strict contracts; the explicit per-operation
-error-target experiment in [iteration](iteration.md) requires its separate
-admission gate and never authorizes common-error search.
+and constructor applications gain no implicit conversion. Iterator adapters and
+Collect compose errors as failure sets ([iteration](iteration.md)); there is no
+common-error search.
 Adding a public From conformance is a semantic API addition that can make
 previously invalid source valid; removal or weakened eligibility is breaking.
 An exported nongeneric body need not project an internally selected From edge,

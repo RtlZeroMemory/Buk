@@ -348,6 +348,7 @@ module internal HirFacts =
                 | HirSmallListSet(_, _, _, typeId, _, _, _)
                 | HirFail(_, _, typeId, _)
                 | HirTryResult(_, _, _, _, _, _, typeId, _) -> [ typeId ]
+                | HirMatch(_, _, arms, _) -> arms |> List.choose _.Selection
                 | _ -> []
 
             let conversions =

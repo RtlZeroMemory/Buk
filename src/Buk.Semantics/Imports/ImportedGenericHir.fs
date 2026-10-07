@@ -875,6 +875,50 @@ module ImportedGenericHir =
 
                 None
 
+        // A capsule keeps each explicit type-ascribed arm's selection; an application that
+        // normalizes two of them to one member is rejected at the consumer call that
+        // started the chain (ERROR-COMPOSE-001). Generated arms carry no selection.
+        let duplicateSelectionsReported = HashSet<FunctionId>()
+
+        let checkDuplicateSelections (outer: HirFunctionApplication) (template: HirFunctionTemplate) substitution =
+            let duplicate =
+                HirFacts.bodyExpressions template.Body
+                |> List.tryPick (fun value ->
+                    match value.Kind with
+                    | HirMatch(_, _, arms, _) ->
+                        arms
+                        |> List.fold
+                            (fun (selected: Set<TypeId>, found) arm ->
+                                match found, arm.Selection with
+                                | Some _, _
+                                | None, None -> selected, found
+                                | None, Some written ->
+                                    let member' = substituteType substitution written
+
+                                    if selected.Contains member' then selected, Some member'
+                                    elif arm.Condition.IsNone then selected.Add member', None
+                                    else selected, None)
+                            (Set.empty, None)
+                        |> snd
+                    | _ -> None)
+
+            match duplicate with
+            | Some member' when duplicateSelectionsReported.Add outer.FunctionId ->
+                growthDiagnostics.Add
+                    { Id = "SEM415"
+                      Category = Semantic
+                      Stage = "binding"
+                      FileId = Some program.Module.FileId
+                      Range =
+                        match origins.TryGetValue outer.FunctionId with
+                        | true, origin -> Some origin
+                        | _ -> None
+                      Message =
+                        $"type-ascribed arm selects '{renderType member'}', which an earlier arm already selects when '{template.Body.ModuleName}.{template.Body.Name}' is instantiated with [{renderArguments outer.Arguments}]"
+                      Related = []
+                      Notes = [] }
+            | _ -> ()
+
         let recordGrowth (outer: HirFunctionApplication) site (application: HirFunctionApplication) size =
             InstantiationGrowth.record
                 growth
@@ -909,6 +953,7 @@ module ImportedGenericHir =
                     |> Map.ofList
 
                 Hir.bodyTypes template.Body |> List.iter (substituteType substitution >> ignore)
+                checkDuplicateSelections outer template substitution
 
                 Hir.bodyClosureFields template.Body
                 |> List.choose (fun field -> Map.tryFind field closureFieldOwners)

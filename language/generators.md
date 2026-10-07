@@ -160,12 +160,13 @@ errors cannot borrow movable/resumable frame storage without an independently
 designed and projected failure-backing contract. This restriction covers both
 terminal and forwarded failures. It does not erase legal external backing.
 
-ITER-ERROR-001 remains unchanged. For the standard adapters, omitted local
-Error is strict MergeFailure of contributors; explicit `Error = E` permits
-Never, identity or one eligible direct consuming From. Neither enclosing fails,
-expected adapter type nor a later adapter selects E. Generator syntax does not
-introduce universal error unions or inference for unconstrained Error parameters
-on arbitrary functions. Conversion runs only on the corresponding failure.
+The standard adapters compose their errors as the normalized
+[failure set](failure.md) of their contributors (`Self.Error | CallbackError`,
+`Self.Error | AllocError`); `MapError` is the only adapter-level mapping.
+Neither enclosing fails nor a later adapter selects an error type. Generator
+syntax does not introduce inference for unconstrained Error parameters on
+arbitrary functions; a private generator may write bare `fails` (IT4).
+Conversion runs only on the corresponding failure.
 
 ## Cleanup and abandonment
 

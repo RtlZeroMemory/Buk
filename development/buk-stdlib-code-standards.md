@@ -122,6 +122,12 @@ is stored outcome data, Option is absence, and Panic/Trap/cancellation remain
 separate. Ordinary suspension returns its semantic result through explicit
 await; retain Operation only for genuine split-phase completion.
 
+Failure sets follow IT4 ([failure](../language/failure.md)): an exported
+non-generic Std API spells one small nominal error; an exported generic
+signature may spell a set computed from its type parameters (for example
+`Self.Error | AllocError`). Bare `fails` stays on private helpers. Do not add a
+hand-written wrapper error where a generic set already says the same thing.
+
 Use `use` only for a semantic resource obligation. Keep meaningful Finish/Stop,
 cleanup, rejected-owner recovery, Discharge and StorageReclaim distinct. Never
 hide resource destruction in storage reclamation or discard a failure payload

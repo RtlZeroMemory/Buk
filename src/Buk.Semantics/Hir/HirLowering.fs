@@ -266,6 +266,7 @@ module internal HirLowering =
                     arms
                     |> List.map (fun arm ->
                         { Pattern = lowerPattern arm.Pattern
+                          Selection = arm.Selection
                           Condition = arm.Condition |> Option.map lowerExpression
                           Value = lowerExpression arm.Value
                           Origin = arm.Origin }),

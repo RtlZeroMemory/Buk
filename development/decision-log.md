@@ -69,6 +69,15 @@ Opened by the PR70 writer at the coordinator's request.
 | --- | --- | --- | --- |
 | BH1 | A builtin head (scalar, builtin template application such as `Box[T]` or `List[T]`, tuple, callable, fixed array) has no package owner. Besides the interface's package, the package that owns the **outermost nominal head of an interface argument** may conform a builtin head to that interface instantiation: `conform u64 to From[Meters]` from the package of `Meters`. A local type nested inside a foreign head (`From[List[Meters]]`, `From[Option[Meters]]`) is not ownership. Uniqueness holds through the conformance identity (type, interface, arguments): only the argument's owner can declare that row, and the existing overlap check rejects a duplicate row (SEM293). Declaration (SEM414) and projection publication use this one predicate. Landed corpus already relies on it: `tests/corpus/run/text/hex-user-conversion.buk` and `tests/corpus/run/interfaces/scalar-conversion-through-bound.buk`. A cross-package overlap pair is not constructible today: user packages cannot declare generic interfaces (SEM108), and Kernel declares no blanket builtin-head row over an argument parameter. | proposed — owner ratification requested (public coherence semantics) | none (the implemented predicate preserves landed behavior) |
 
+## 2026-10-07: generic now-duplicate typed arms (PR70 writer, routine)
+
+Routine choices within the settled ERROR-COMPOSE-001 contract (IT3), made by the
+PR70 writer.
+
+| ID | Choice | Status | Blocked members |
+| --- | --- | --- | --- |
+| EC3 | A source type-ascribed `catch`/`match` arm keeps its selected member as an arm-level fact (`Selection` on Bound and HIR arms, projected as the generic-IR `match-arm` key; HIR re-proves it from the pattern, HIR087). An application that normalizes two explicit selections to one member reports SEM415 at the later arm for a source template and at the consumer call for a source-free capsule; an earlier conditioned arm does not count. Generated forwarding arms have no selection. MIR materialization drops the owner retirement marker of a failure set that the application collapses to one member, because the member projection already became the whole owner. Generic IR stays in this PR's `generic-ir-9` cohort (not yet on main). | decided (routine, reversible) | ERROR-COMPOSE-001 |
+
 ## 2026-10-07: ordinary Box parameter borrowing (D-2026-10-07-19)
 
 Accepted by the coordinator under the human's delegated design authority.

@@ -381,6 +381,7 @@ module internal ConstructionBinding =
 
             let arm =
                 { Pattern = pattern
+                  Selection = None
                   Condition = None
                   Value = value
                   Origin = subject.Origin }

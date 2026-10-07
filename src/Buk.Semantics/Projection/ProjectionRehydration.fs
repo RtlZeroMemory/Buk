@@ -917,27 +917,40 @@ module internal ProjectionRehydration =
                             |> Result.bind (fun subject ->
                                 arms
                                 |> List.map (fun arm ->
-                                    match arm.Kind, arm.Keys, arm.Numbers, arm.Flags, arm.Texts, arm.Children with
-                                    | "match-arm", [], [], [ false ], [], [ patternNode; value ] ->
-                                        pattern patternNode
-                                        |> Result.bind (fun pattern ->
-                                            expression value
-                                            |> Result.map (fun value ->
-                                                { Pattern = pattern
-                                                  Condition = None
-                                                  Value = value
-                                                  Origin = origin }))
-                                    | "match-arm", [], [], [ true ], [], [ patternNode; condition; value ] ->
-                                        pattern patternNode
-                                        |> Result.bind (fun pattern ->
-                                            expression condition
-                                            |> Result.bind (fun condition ->
+                                    let selection =
+                                        match arm.Keys with
+                                        | [] -> Ok None
+                                        | [ selection ] ->
+                                            required resolveType "arm selection" selection |> Result.map Some
+                                        | _ -> Error(VerificationFailed "BKI229 malformed generic HIR match arm")
+
+                                    match arm.Kind, arm.Numbers, arm.Flags, arm.Texts, arm.Children with
+                                    | "match-arm", [], [ false ], [], [ patternNode; value ] ->
+                                        selection
+                                        |> Result.bind (fun selection ->
+                                            pattern patternNode
+                                            |> Result.bind (fun pattern ->
                                                 expression value
                                                 |> Result.map (fun value ->
                                                     { Pattern = pattern
-                                                      Condition = Some condition
+                                                      Selection = selection
+                                                      Condition = None
                                                       Value = value
                                                       Origin = origin })))
+                                    | "match-arm", [], [ true ], [], [ patternNode; condition; value ] ->
+                                        selection
+                                        |> Result.bind (fun selection ->
+                                            pattern patternNode
+                                            |> Result.bind (fun pattern ->
+                                                expression condition
+                                                |> Result.bind (fun condition ->
+                                                    expression value
+                                                    |> Result.map (fun value ->
+                                                        { Pattern = pattern
+                                                          Selection = selection
+                                                          Condition = Some condition
+                                                          Value = value
+                                                          Origin = origin }))))
                                     | _ -> Error(VerificationFailed "BKI229 malformed generic HIR match arm"))
                                 |> collect
                                 |> Result.bind (fun arms ->

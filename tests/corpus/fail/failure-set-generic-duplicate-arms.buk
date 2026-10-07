@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM415 @ 12:9
+// ERROR-COMPOSE-001: `E | A` with E = A normalizes to A, so the explicit
+// `error: A` arm becomes a now-duplicate of the explicit `error: E` arm.
+module Main;
+enum A { One }
+func Read[E](): i32 fails E | A { fail A.One; }
+func Handle[E](): i32 {
+    return Read[E]() catch {
+        error: E => 1,
+        error: A => 2,
+    };
+}
+export func Main(): i32 { return Handle[A](); }

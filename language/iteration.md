@@ -130,10 +130,11 @@ backing, the outer item has an independently stable address, or explicit stable
 storage is supplied. The diagnostic directs callers to stable materialization
 or an explicit loop; Buk does not add Pin to rescue self-referential adapters.
 
-Failure composition is the strict `MergeFailure[A,B]` relation:
-`Never/E -> E`, `E/Never -> E`, and `E/E -> E`. Other pairs diagnose.
-`MapError` is the sole iterator-error mapping adapter; ordinary `catch` maps a
-callback error.
+Failure composition is [failure-set](failure.md) normalization (IT1, IT5):
+`Map` and `Filter` fail `Self.Error | CallbackError` and `Collect` fails
+`Self.Error | AllocError`. `Never/E -> E` and `E/E -> E` are unchanged; distinct
+errors form a set, handled with type-ascribed arms. `MapError` is the sole
+iterator-error mapping adapter; ordinary `catch` maps a callback error.
 
 ```buk
 let records = lines.Iter().Map(|line| ParseRecord(line));
@@ -173,10 +174,9 @@ let inferred: List[UserId] = users.Iter()
 free `Collect(source, ...)` normal form. After principal generic inference lands,
 expected target type removes redundant explicit target arguments where unique.
 
-S11 admits Copy-item List Collect. Omitted Collect failure is MergeFailure of
+S11 admits Copy-item List Collect. Collect failure is the failure set of
 iterator Error and List construction/growth AllocError, with Never/E reductions.
-The design name CollectError refers to that merge; this slice does not introduce
-a distinct public `CollectError` type. The partial target and the residual
+There is no distinct public `CollectError` type. The partial target and the residual
 source are disposed as the next paragraph states; every mechanism it admits is
 Direct, infallible, panic-free and trap-free. No anonymous union, implicit
 conversion, or hidden recursive element destruction is introduced.
@@ -203,45 +203,10 @@ Adapters are ordinary structs and statically specialized. MIR may fuse them
 only after proving identical item order, invocation count, failure precedence,
 ownership/discharge, backing, execution, and allocation behavior.
 
-### Gated explicit output-error selection
-
-S11 admits local labeled `Error = E` selection for Map and Collect. The spelling
-below is the production Copy-item surface. Resource/lending materialization
-remains S13. Independent combined review remains deferred; the author
-ergonomics check and [S11 acceptance](../roadmap/history/s11-iterator-collect-acceptance.md)
-record the executable gate.
-
-```buk
-let records = lines
-    .Map[Error = ImportError](ParseRecord)
-    .Collect[List[_], Error = ImportError](in: storage);
-```
-
-Error must be a real labeled generic parameter on the selected operation. With
-explicit E, each contributing failure is Never, identity E, or exactly one
-eligible direct consuming From into E under [failure](failure.md). Never needs
-no conversion and does not erase the explicitly selected published E. Map
-adapts upstream Next and callback failures; Collect adapts iterator and its
-actual target-construction failure. The latter is not necessarily AllocError:
-incoming rejected owners require valid disposition or intact payload transport.
-
-Omission preserves the strict MergeFailure rules above. Neither
-the enclosing function's fails, expected result nor an earlier adapter chooses
-E implicitly. A later incompatible adapter needs its own explicit choice.
-Named callable types remain unchanged; adaptation is local to their failure
-continuation. Result items, including attempt outcomes, remain data.
-
-Laziness, evaluation order, partial target/residual cleanup and backing are
-unchanged. Argument/source construction failures occur immediately; the selected
-lazy conversion runs only on a corresponding failed advance. MapError/catch
-remain the policy road for enrichment, recovery and role-specific translation.
-There is no common-error search, conversion chain, anonymous error tree or new
-Iterator family. MustDrop item Collect and residual lending stay in S13.
-
 StringView.Runes/RuneIndices/Graphemes/GraphemeIndices use this Iterator with
 `Error = Never` and Direct execution. Offsets/ranges are bytes; Grapheme items
 borrow the source. Valid UTF-8 is established before iteration, so Utf8Error
-never enters adapter failure merging.
+never enters adapter failure composition.
 
 Parallel iteration is an explicit capability-consuming semantic plan over this
 same Iterator, not a second protocol or implicit execution mode. It names a

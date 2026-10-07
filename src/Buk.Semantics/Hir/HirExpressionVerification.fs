@@ -3106,6 +3106,29 @@ module internal HirExpressionVerification =
                         Error "HIR085 scalar match does not cover its subject domain"
                     | _ -> Ok()
 
+                // A type-ascribed arm's selection is re-proved from its pattern: the whole
+                // (viewed) subject bound by name, or the failure-set member case carrying it.
+                let selectionAdmitted (arm: HirMatchArm) =
+                    let patternSubjectType =
+                        match Map.tryFind subject.Type typeDefinitions |> Option.map _.Kind with
+                        | Some(HirView payload)
+                        | Some(HirMutView payload) -> payload
+                        | _ -> subject.Type
+
+                    match arm.Selection, arm.Pattern with
+                    | None, _ -> true
+                    | Some selected, HirBinding _ -> selected = patternSubjectType
+                    | Some selected, HirCasePattern(owner, caseId, [ HirBinding _ ]) ->
+                        owner = patternSubjectType
+                        && (match Map.tryFind owner typeDefinitions |> Option.map _.Kind with
+                            | Some(HirFailureSet members) -> List.contains selected members
+                            | _ -> false)
+                        && (match Map.tryFind caseId cases with
+                            | Some(caseOwner, case) ->
+                                caseOwner = owner && (case.Fields |> List.map _.Type) = [ selected ]
+                            | None -> false)
+                    | Some _, _ -> false
+
                 verifyExpression locals subject
                 |> Result.bind scalarCoverage
                 |> Result.bind (fun () ->
@@ -3117,6 +3140,8 @@ module internal HirExpressionVerification =
                                 && Map.tryFind NeverType program.AuthenticatedTypes <> Some arm.Value.Type)
                         then
                             Error "HIR017 invalid match arm"
+                        elif not (selectionAdmitted arm) then
+                            Error "HIR087 type-ascribed arm selection does not match its pattern"
                         else
                             verifyPattern subject.Type locals arm.Pattern
                             |> Result.bind (fun armLocals ->

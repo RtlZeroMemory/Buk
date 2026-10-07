@@ -7063,6 +7063,54 @@ module internal DeclarationCompletion =
             dependencies.Types
             |> List.iter (fun typeId -> substituteType substitution Set.empty typeId |> ignore))
 
+        // Two explicit type-ascribed arms that this instantiation normalizes to one
+        // member make the later one a now-duplicate (ERROR-COMPOSE-001). Generated
+        // forwarding arms select nothing and may become unreachable silently.
+        sourceBody
+        |> Option.iter (fun template ->
+            let describe = typeDisplay state
+
+            let rendered () =
+                caller.Arguments |> List.map describe |> String.concat ", "
+
+            let rec expression (value: BoundExpression) =
+                match value.Kind with
+                | BoundMatch(_, _, arms, _) ->
+                    arms
+                    |> List.fold
+                        (fun (selected: Set<TypeId>) arm ->
+                            match arm.Selection with
+                            | Some written ->
+                                let member' =
+                                    atNormalizationSite state (Some arm.Origin) (fun () ->
+                                        substituteType substitution Set.empty written)
+
+                                if selected.Contains member' then
+                                    let problem =
+                                        diagnostic
+                                            "SEM415"
+                                            state.Tree
+                                            arm.Origin
+                                            $"type-ascribed arm selects '{describe member'}', which an earlier arm already selects when '{caller.Template.Name}' is instantiated with [{rendered ()}]"
+
+                                    if not (errors.Exists(fun existing -> existing = problem)) then
+                                        errors.Add problem
+
+                                if arm.Condition.IsNone then
+                                    selected.Add member'
+                                else
+                                    selected
+                            | None -> selected)
+                        Set.empty
+                    |> ignore
+                | _ -> ()
+
+                BoundFlow.expressionChildren value |> List.iter expression
+
+            template.Body.Statements
+            |> List.collect BoundFlow.statementExpressions
+            |> List.iter expression)
+
         let availableConstraints =
             caller.Template.Constraints
             |> List.map (fun constraint' ->
