@@ -14,7 +14,7 @@ func TrustedUtf8View(bytes: Span[u8]): StringView
 
 func AppendText(change bytes: List[u8], text: StringView) fails AllocError
 {
-    bytes.Reserve(text.ByteLength());
+    try bytes.Reserve(text.ByteLength());
     for value in text.AsBytes()
     {
         bytes.AddReserved(value);
@@ -23,7 +23,7 @@ func AppendText(change bytes: List[u8], text: StringView) fails AllocError
 
 func AppendBytes(change destination: List[u8], source: Span[u8]) fails AllocError
 {
-    destination.Reserve(source.Count());
+    try destination.Reserve(source.Count());
     for value in source
     {
         destination.AddReserved(value);
@@ -34,8 +34,8 @@ func AppendBytes(change destination: List[u8], source: Span[u8]) fails AllocErro
 {
     export func ToOwned(value: StringView, in storage: Allocator): String fails AllocError
     {
-        var bytes = List[u8].Create(value.ByteLength());
-        AppendText(change bytes, value);
+        var bytes = try List[u8].Create(value.ByteLength());
+        try AppendText(change bytes, value);
         return String { Value: take bytes };
     }
 
@@ -56,7 +56,7 @@ func AppendBytes(change destination: List[u8], source: Span[u8]) fails AllocErro
 
     export func Clone(self, in storage: Allocator): String fails AllocError
     {
-        return String.ToOwned(self.AsView());
+        return try String.ToOwned(self.AsView());
     }
 
     export func StartsWith(self, prefix: StringView): bool
@@ -74,7 +74,7 @@ func AppendBytes(change destination: List[u8], source: Span[u8]) fails AllocErro
 {
     export func Create(capacity: usize, in storage: Allocator): StringBuilder fails AllocError
     {
-        return StringBuilder { Value: List[u8].Create(capacity) };
+        return StringBuilder { Value: try List[u8].Create(capacity) };
     }
 
     export func ByteLength(self): usize
@@ -89,7 +89,7 @@ func AppendBytes(change destination: List[u8], source: Span[u8]) fails AllocErro
 
     export func Append(change self, text: StringView) fails AllocError
     {
-        AppendText(change self.Value, text);
+        try AppendText(change self.Value, text);
     }
 
     export func Build(take self): String
@@ -104,7 +104,7 @@ conform StringBuilder to TextWriter
     type Error = AllocError;
     func Write(change self, text: StringView) fails AllocError
     {
-        self.Append(text);
+        try self.Append(text);
     }
 }
 
@@ -113,7 +113,7 @@ conform String to DisplayFormat
 {
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
     {
-        W.Write(change writer, self.AsView());
+        try W.Write(change writer, self.AsView());
     }
 }
 
@@ -134,7 +134,7 @@ conform String to DisplayFormat
 {
     export func Create(capacity: usize, in storage: Allocator): ByteBuilder fails AllocError
     {
-        return ByteBuilder { Value: List[u8].Create(capacity) };
+        return ByteBuilder { Value: try List[u8].Create(capacity) };
     }
 
     export func AsSpan(self): Span[u8]
@@ -144,18 +144,18 @@ conform String to DisplayFormat
 
     export func AppendByte(change self, byte: u8) fails AllocError
     {
-        self.Value.Reserve(1);
+        try self.Value.Reserve(1);
         self.Value.AddReserved(byte);
     }
 
     export func AppendText(change self, text: StringView) fails AllocError
     {
-        AppendText(change self.Value, text);
+        try AppendText(change self.Value, text);
     }
 
     export func Append(change self, bytes: Span[u8]) fails AllocError
     {
-        AppendBytes(change self.Value, bytes);
+        try AppendBytes(change self.Value, bytes);
     }
 
     export func Build(take self): OwnedBytes

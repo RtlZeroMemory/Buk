@@ -123,7 +123,7 @@ func PrepareSpace(change state: LineState, in storage: Allocator) fails AllocErr
     // An allocation never exceeds half the address space, so doubling its
     // count cannot overflow.
     let count = state.Bytes.Count() + state.Bytes.Count();
-    var bytes = List[u8].Create(count);
+    var bytes = try List[u8].Create(count);
     while bytes.Count() < count { bytes.AddReserved(ClearedByte); }
     var grown = OwnedArray[u8].FromList(take bytes);
     CopyPrefix(grown.AsMutableSpan(), state.Bytes.AsSpan(), state.Filled);
@@ -135,7 +135,7 @@ func ReadSpace[R](change input: R, bytes: MutableSpan[u8], filled: usize): usize
     requires R: Reader + MustDrop
 {
     let (prefix, spare) = bytes.SplitAtMut(filled);
-    let count = input.Read(change spare);
+    let count = try input.Read(change spare);
     if count > spare.Count() { panic; }
     return count;
 }
@@ -152,7 +152,7 @@ func ReadSpace[R](change input: R, bytes: MutableSpan[u8], filled: usize): usize
     {
         // A capacity at the top of usize saturates, and its allocation fails.
         let count = capacity.SaturatingAdd(EndProbeBytes);
-        var bytes = List[u8].Create(count);
+        var bytes = try List[u8].Create(count);
         while bytes.Count() < count { bytes.AddReserved(ClearedByte); }
         return LineReader
         {
