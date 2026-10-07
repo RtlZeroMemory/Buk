@@ -381,6 +381,7 @@ module internal ExpressionInference =
     type private JoinEvidence =
         | Missing
         | Integer
+        | Value
         | Unresolved
         | Fixed of TypeId
         | Components of JoinEvidence list
@@ -417,6 +418,7 @@ module internal ExpressionInference =
             match evidence with
             | Missing
             | Integer
+            | Value
             | Unresolved -> None
             | Fixed typeId -> Some typeId
             | Components elements ->
@@ -433,11 +435,12 @@ module internal ExpressionInference =
             match first, next with
             | Missing, _ -> next
             | _, Missing -> first
-            | (Integer | Unresolved), Fixed _ -> next
+            | (Integer | Value | Unresolved), Fixed _ -> next
             | Integer, Unresolved -> Unresolved
-            | (Integer | Unresolved), Components elements -> Components(List.map (mergeEvidence first) elements)
-            | Components elements, Unresolved ->
-                Components(List.map (fun element -> mergeEvidence element Unresolved) elements)
+            | (Integer | Unresolved), Value -> Value
+            | (Integer | Value | Unresolved), Components elements -> Components(List.map (mergeEvidence first) elements)
+            | Components elements, (Value | Unresolved) ->
+                Components(List.map (fun element -> mergeEvidence element next) elements)
             | Components first, Components next when first.Length = next.Length ->
                 Components(List.map2 mergeEvidence first next)
             // Keep the first fixed evidence. Ordinary binding reports a later
@@ -472,20 +475,24 @@ module internal ExpressionInference =
                         elements
                 )
             | _, Fixed _ ->
-                let types =
+                let producers =
                     producing
                     |> List.filter ((<>) Missing)
                     |> List.map (function
-                        | Fixed typeId -> Some typeId
-                        | _ -> None)
+                        | Fixed typeId -> PatternBinding.KnownProducer typeId
+                        | Integer
+                        | Value -> PatternBinding.ValueProducer
+                        | _ -> PatternBinding.UndiscoveredProducer)
 
                 let adapt =
-                    PatternBinding.copyViewJoinAdapter queries.CheckWork queries.Definition queries.IsCopy types
+                    PatternBinding.copyViewJoinAdapter queries.CheckWork queries.Definition queries.IsCopy producers
 
-                types
-                |> List.choose id
+                producing
+                |> List.choose (function
+                    | Fixed typeId -> Some typeId
+                    | _ -> None)
                 |> List.tryHead
-                |> Option.map (adapt >> Fixed)
+                |> Option.map (fun typeId -> adapt typeId |> Option.map Fixed |> Option.defaultValue Unresolved)
                 |> Option.defaultValue evidence
             | _ -> evidence
 
@@ -817,7 +824,13 @@ module internal ExpressionInference =
                 |> joinEvidence allow expected
                 |> fst
             | _ ->
-                match expression (allow && expected <> Unresolved) locals (evidenceType expected) syntax with
+                match
+                    expression
+                        (allow && expected <> Unresolved && expected <> Value)
+                        locals
+                        (evidenceType expected)
+                        syntax
+                with
                 | Some typeId when isNever typeId -> Missing
                 | Some typeId -> typeEvidence typeId
                 | None ->
@@ -826,7 +839,10 @@ module internal ExpressionInference =
                     | PanicExpression _
                     | TrapExpression _ -> Missing
                     | _ when NumericBinding.isIntegerSyntax syntax -> Integer
-                    | _ -> Unresolved
+                    | _ ->
+                        match PatternBinding.joinProducer queries.CheckWork syntax None with
+                        | PatternBinding.ValueProducer -> Value
+                        | _ -> Unresolved
 
         and joinEvidence allow expected arms =
             queries.CheckWork()
@@ -844,7 +860,13 @@ module internal ExpressionInference =
                     arms
                     |> List.map (fun (locals, value) -> structuralEvidence true locals anchor value)
 
-                List.fold mergeEvidence anchor completed, initial
+                // Completion must not turn a still-undecided view/value edge
+                // into an anchor just because the known view was rediscovered.
+                let result =
+                    List.fold mergeEvidence anchor completed
+                    |> fun evidence -> adaptEvidence expected evidence initial
+
+                result, initial
             else
                 anchor, initial
 
@@ -1111,6 +1133,7 @@ module internal ExpressionInference =
             | Components elements -> List.exists hasFixed elements
             | Missing
             | Integer
+            | Value
             | Unresolved -> false
 
         let result =

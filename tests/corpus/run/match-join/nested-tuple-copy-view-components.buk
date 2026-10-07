@@ -32,6 +32,61 @@ func AllViews(left: View[i32], right: View[i32], first: bool): i32
     };
     return Observe(value);
 }
+func IndexedViews(left: View[i32], views: [View[i32]; 1], first: bool): i32
+{
+    let (status, value) = match first
+    {
+        true => (0, left),
+        false => (1, views[0]),
+    };
+    return Observe(value);
+}
+func IndexedViewsReversed(left: View[i32], views: [View[i32]; 1], first: bool): i32
+{
+    let (status, value) = match first
+    {
+        false => (1, views[0]),
+        true => (0, left),
+    };
+    return Observe(value);
+}
+func CallableViews(left: View[i32], func right(): View[i32], first: bool): i32
+{
+    let (status, value) = match first
+    {
+        true => (0, left),
+        false => (1, right()),
+    };
+    return Observe(value);
+}
+func CallableViewsReversed(left: View[i32], func right(): View[i32], first: bool): i32
+{
+    let (status, value) = match first
+    {
+        false => (1, right()),
+        true => (0, left),
+    };
+    return Observe(value);
+}
+func CallableValue(left: View[i32], func right(): i32, first: bool): i32
+{
+    let (status, value) = match first
+    {
+        true => (0, left),
+        false => (1, right()),
+    };
+    return value;
+}
+func ConstructorValue(choice: View[Choice], borrowed: bool): i32
+{
+    let selected = match borrowed { true => choice, false => .Empty, };
+    return match selected { .Value(actual) => actual, .Empty => 0, };
+}
+func TupleConstructorValue(choice: View[Choice], borrowed: bool): i32
+{
+    let (status, selected) = match borrowed { true => (0, choice), false => (1, .Empty), };
+    return match selected { .Value(actual) => actual, .Empty => 0, };
+}
 export func Main(): i32
 {
     let choices: [Choice; 2] = [Choice.Value(3), Choice.Empty];
@@ -42,7 +97,15 @@ export func Main(): i32
     let numberSpan = numbers.AsSpan();
     let left = match numberSpan.GetChecked(0) { .Some(item) => item, .None => trap, };
     let right = match numberSpan.GetChecked(1) { .Some(item) => item, .None => trap, };
+    let views: [View[i32]; 1] = [right];
     if Mixed(borrowedChoice) == 3 and Mixed(empty) == 0 and Reversed(borrowedChoice) == 3 and Reversed(empty) == 0
-        and AllViews(left, right, true) + AllViews(left, right, false) == 42 { return 42; }
+        and AllViews(left, right, true) == 20 and AllViews(left, right, false) == 22
+        and IndexedViews(left, views, true) == 20 and IndexedViews(left, views, false) == 22
+        and IndexedViewsReversed(left, views, true) == 20 and IndexedViewsReversed(left, views, false) == 22
+        and CallableViews(left, || right, true) == 20 and CallableViews(left, || right, false) == 22
+        and CallableViewsReversed(left, || right, true) == 20 and CallableViewsReversed(left, || right, false) == 22
+        and ConstructorValue(borrowedChoice, true) == 3 and ConstructorValue(borrowedChoice, false) == 0
+        and TupleConstructorValue(borrowedChoice, true) == 3 and TupleConstructorValue(borrowedChoice, false) == 0
+        and CallableValue(left, || Observe(right), true) == 20 and CallableValue(left, || Observe(right), false) == 22 { return 42; }
     return 1;
 }

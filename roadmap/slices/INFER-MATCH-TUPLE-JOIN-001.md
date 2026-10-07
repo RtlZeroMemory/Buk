@@ -113,6 +113,33 @@ tests. The failed setup runs are retained as `r1-repair-focused.log` and
 The repair check passed truth, format, architecture and all 33 gate tests, ten
 locks, scalars and diff-check (`r1-repair-check.log`).
 
+Round two remained uncleared at the all-view/bind-only interaction: the adapter
+collapsed Integer and Unresolved to the same optional fact and treated an unknown
+producer as proof of a mixed value edge. The preserved indexed witness failed
+SEM019 at its View consumer. The slice stopped at the normal two-round cap.
+On 7 October, the orchestrator exercised the human's explicit delegated decision
+authority and authorized one bounded correction and one targeted recheck by the
+same three reviewers. That exception is retained verbatim beside all original
+reports as `authorized-continuation-2026-10-07.md`; no review identity, slice,
+branch or counter is reset, and the exception grants no publication clearance.
+
+The adapter now consumes known-type, proven-value and undiscovered producer facts.
+An undecided view/value component remains unresolved through completion and is
+finished by ordinary binding. Case/product construction retains its proven value
+disposition while its nominal type still needs context; it does not discover a
+new type or change the default batch. A focused adjacent consumer probe retained
+the earlier contextual-constructor failures in `probes/constructor-value/before.log`.
+The final correction passed 257/257, zero skipped (`authorized-value-focused.log`),
+including the extended real native fixture: indexed and local-callable views in
+both arm orders and both selected branches, distinct referents 20 and 22, a
+bind-only Copy value, and scalar/tuple contextual constructors. Existing mixed
+literal/view, discoverable all-view, non-Copy, fixed/range, Count, IO, ownership,
+default-class, Never and request-lifetime controls remain in that focused matrix.
+Both preserved indexed-view and constructor-value witnesses subsequently passed
+their session compilation checks (`probes/*/after.log`); these compile-only
+checks make no runtime claim. `authorized-check.log` passes the checkpoint,
+including 33 architecture tests, all ten locks, scalars and diff-check.
+
 The three independent review reports, attestation and authentic final
 stdlib-core receipt are required publication evidence under `.buk/` in the slice worktree. The final
 full suite belongs only to validate. No base full suite, broad census, pending

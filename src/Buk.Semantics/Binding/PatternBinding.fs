@@ -187,8 +187,35 @@ module internal PatternBinding =
     let armEvidence checkWork definition view locals subjectType pattern =
         evidenceScope checkWork definition view (maskEvidence checkWork locals pattern) subjectType pattern
 
-    // Producing edges only: a Copy view reads as its payload beside a value or
-    // unresolved literal. When every edge supplies a view, the join stays a view.
+    type JoinProducer =
+        | KnownProducer of TypeId
+        | ValueProducer
+        | UndiscoveredProducer
+
+    // Classify only the already discovered type or a proven value shape. Case
+    // and product construction produces a value even while its nominal type
+    // needs context; other unknown producers may still return a view.
+    let rec joinProducer checkWork syntax discovered =
+        checkWork ()
+
+        match discovered with
+        | Some typeId -> KnownProducer typeId
+        | None ->
+            match syntax with
+            | GroupedExpression(value, _)
+            | PassingExpression(_, value, _)
+            | LabeledExpression(_, value, _)
+            | UnsafeExpression(_, value, _)
+            | AwaitExpression(value, _) -> joinProducer checkWork value None
+            | CaseExpression _
+            | CallExpression(CaseExpression _, _, _)
+            | ProductExpression _ -> ValueProducer
+            | _ when NumericBinding.isIntegerSyntax syntax -> ValueProducer
+            | _ -> UndiscoveredProducer
+
+    // Producing edges only: a known value or defaultable integer proves a mixed
+    // join. An undiscovered producer may still be a view, so a Copy-view anchor
+    // stays undecided until ordinary binding resolves that edge. All-view joins,
     // MutView and non-Copy payloads retain their existing authority.
     let copyViewJoinAdapter checkWork (definition: TypeId -> SemanticTypeDefinition option) isCopy evidence =
         let copyPayload typeId =
@@ -200,12 +227,18 @@ module internal PatternBinding =
 
         let mixed =
             evidence
-            |> List.exists (fun result -> result |> Option.forall (fun typeId -> (copyPayload typeId).IsNone))
+            |> List.exists (function
+                | KnownProducer typeId -> (copyPayload typeId).IsNone
+                | ValueProducer -> true
+                | UndiscoveredProducer -> false)
 
-        if mixed then
-            fun typeId -> copyPayload typeId |> Option.defaultValue typeId
-        else
-            id
+        let undiscovered = List.contains UndiscoveredProducer evidence
+
+        fun typeId ->
+            match copyPayload typeId with
+            | Some payload when mixed -> Some payload
+            | Some _ when undiscovered -> None
+            | _ -> Some typeId
 
     // A nominal result type. After the default batch, a nominal arm (such as
     // `Option.Some(42)`, solved to Option[i32]) anchors contextual sibling arms; a bare

@@ -9026,7 +9026,8 @@ module internal BodyBinding =
                                     | PanicExpression _
                                     | TrapExpression _ -> false
                                     | _ -> true)
-                                |> List.map snd
+                                |> List.map (fun (arm, result) ->
+                                    PatternBinding.joinProducer declarationState.CheckInferenceWork arm.Value result)
 
                             let adapt =
                                 PatternBinding.copyViewJoinAdapter
@@ -9035,7 +9036,7 @@ module internal BodyBinding =
                                     isCopy
                                     producing
 
-                            evidence |> List.map (Option.map adapt)
+                            evidence |> List.map (Option.bind adapt)
 
                         // Delayed integer defaulting: arm results are one join, like array
                         // elements. The expected type, else the first arm with a concrete type
