@@ -1225,27 +1225,14 @@ module internal ClosureBinding =
                 None
 
 
-    // Keep the first captured failure even when reporting multiple inferred
-    // failures; the ordinary body driver continues collecting diagnostics.
-    let failureType
-        tree
-        closureRange
-        owner
-        inferFailureType
-        expectedFailureType
-        (failures: TypeId list)
-        (errors: ResizeArray<Diagnostic>)
-        =
-        let closureFailureType =
-            if inferFailureType then
-                failures |> List.tryHead
-            else
-                failures |> List.tryHead |> Option.orElse expectedFailureType
-
-        if inferFailureType && failures.Length > 1 then
-            errors.Add(diagnostic "SEM128" tree closureRange $"{owner} callback has multiple unhandled failure types")
-
-        closureFailureType
+    // An inferring callback's contract is the normalized set of its captured
+    // failures (IT1/IT4, already requested by the caller); a contextual callback
+    // without captures keeps its expected contract.
+    let failureType inferFailureType expectedFailureType (captured: TypeId option) =
+        if inferFailureType then
+            captured
+        else
+            captured |> Option.orElse expectedFailureType
 
     let rec repeatableGeneration loopDepth (expression: BoundExpression) =
         match expression.Kind with

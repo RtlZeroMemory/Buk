@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM412 @ 10:43
+// IT4: a conformance method implements an interface boundary.
+module Main;
+import Std.Kernel.{Eq};
+struct Unit1 { Value: i32; }
+conform Unit1 to Eq
+{
+    func Equals(self, other: Unit1): bool fails { return true; }
+}
+export func Main(): i32 { return 0; }

@@ -1,0 +1,48 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// IT4: a private generic body infers a set over its parameter (E | ReadError);
+// instantiating E = ReadError collapses it to the singleton, E = ParseError keeps two members.
+module Main;
+
+enum ReadError { Missing }
+enum ParseError { Bad }
+
+func ReadA(code: i32): i32 fails ReadError
+{
+    if code < 0 { fail ReadError.Missing; }
+    return code;
+}
+
+func Forward[E](take callback: (func (i32): i32 fails E), code: i32): i32 fails
+{
+    let read = try ReadA(code);
+    return try callback(read);
+}
+
+func ParseB(code: i32): i32 fails ParseError
+{
+    if code > 100 { fail ParseError.Bad; }
+    return code;
+}
+
+func Same(code: i32): i32
+{
+    return Forward(|value| try ReadA(value - 50), code) catch { ReadError.Missing => 11, };
+}
+
+func Mixed(code: i32): i32
+{
+    return Forward(|value| try ParseB(value), code) catch
+    {
+        error: ReadError => 5,
+        error: ParseError => 9,
+    };
+}
+
+export func Main(): i32
+{
+    // Same(10): 10 - 50 < 0 -> 11; Mixed(-1): read fails -> 5; Mixed(500): parse fails -> 9;
+    // Mixed(17): 17.
+    return Same(10) + Mixed(-1) + Mixed(500) + Mixed(17);
+}

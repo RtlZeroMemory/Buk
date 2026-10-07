@@ -116,6 +116,7 @@ module internal BodyBinding =
     let private prepareDefinition
         (moduleState: ModuleState)
         (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        (inferFailure: bool)
         (header: FunctionHeader)
         initializer
         =
@@ -257,6 +258,13 @@ module internal BodyBinding =
                     (initializer
                      |> Option.map (fun (_, _, scope) -> scope)
                      |> Option.defaultValue Map.empty)
+
+            // Bare `fails` inference (IT4) binds the body like an inferring closure:
+            // every marked escaping failure is captured, never converted, and the
+            // caller normalizes the captured set into the header contract.
+            if inferFailure then
+                bodyState.AmbientFailureType <- None
+                bodyState.CaptureFailure <- true
 
             // Builtin type spellings and their qualifiers (`C` of `C.Size`) are reserved
             // declaration names, so an unshadowed qualifier with a builtin spelling resolves
@@ -2982,17 +2990,15 @@ module internal BodyBinding =
 
                                 let closureFailureType =
                                     ClosureBinding.failureType
-                                        bodyTree
-                                        closureRange
-                                        owner
                                         inferFailureType
                                         expectedFailureType
                                         (match failures with
-                                         | [] -> []
+                                         | [] -> None
                                          | members ->
-                                             [ synchronize (fun () ->
-                                                   DeclarationCompletion.requestFailureSet declarationState members) ])
-                                        bodyState.Errors
+                                             Some(
+                                                 synchronize (fun () ->
+                                                     DeclarationCompletion.requestFailureSet declarationState members)
+                                             ))
 
                                 let failureConversions =
                                     failures
@@ -11740,11 +11746,44 @@ module internal BodyBinding =
 
 
     let prepareFunction state bindInitializer header =
-        prepareDefinition state bindInitializer header None
+        prepareDefinition state bindInitializer false header None
+
+    /// One inference round of a private bare-`fails` body: the escaping failures
+    /// its marked edges capture under the current provisional callee contracts.
+    /// The round publishes no facts: the final ordinary binding of the same body
+    /// records its fixes, pattern checks, inference facts and unsafe operations.
+    let inferFailureMembers (state: ModuleState) bindInitializer (header: FunctionHeader) =
+        let truncate (values: ResizeArray<'T>) count =
+            values.RemoveRange(count, values.Count - count)
+
+        let fixes = state.CanonicalFixCandidates.Count
+        let authority = state.ClosureAuthorityFacts.Count
+        let inference = state.ExpressionInferenceFacts.Count
+        let unsafeOperations = state.UnsafeOperations.Count
+        let patternChecks = state.PatternCallChecks.Count
+        let templates = state.SyntheticTypeTemplates.Count
+
+        let result =
+            match (prepareDefinition state bindInitializer true header None) () with
+            | Ok(FunctionBodyBinding function', _, next) ->
+                let builtins = SemanticContext.builtins next
+
+                Ok(ClosureBinding.capturedFailureTypes builtins.AllocError function'.Body.Statements, next)
+            | Ok(ConstantInitializerBinding _, _, _) -> invalidOp "function inference returned a constant initializer"
+            | Error problems -> Error problems
+
+        truncate state.CanonicalFixCandidates fixes
+        truncate state.ClosureAuthorityFacts authority
+        truncate state.ExpressionInferenceFacts inference
+        truncate state.UnsafeOperations unsafeOperations
+        truncate state.PatternCallChecks patternChecks
+        truncate state.SyntheticTypeTemplates templates
+        result
 
     let prepareInitializer state bindInitializer (request: InitializerRequest) =
         prepareDefinition
             state
             bindInitializer
+            false
             request.Header
             (Some(request.Value, request.Expected, request.TypeNames, request.Constants))

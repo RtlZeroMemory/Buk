@@ -235,6 +235,8 @@ module internal DeclarationCompletion =
         =
         match FunctionSignatures.headerName tree syntax with
         | Error problem -> Error problem
+        | Ok _ when (FunctionSignatures.inferredFailureProblem tree conformanceId syntax).IsSome ->
+            Error((FunctionSignatures.inferredFailureProblem tree conformanceId syntax).Value)
         | Ok name ->
             let parameterTypes =
                 syntax.Parameters
@@ -2249,9 +2251,21 @@ module internal DeclarationCompletion =
                     (resolveType state bindInitializer) Map.empty substitution syntax.ReturnType
 
                 let failureType =
-                    syntax.FailureType
-                    |> Option.map (fun syntax ->
-                        (resolveType state bindInitializer) Map.empty substitution (Some syntax))
+                    match syntax.InferredFailure with
+                    | Some range ->
+                        Some(
+                            Error(
+                                diagnostic
+                                    "SEM412"
+                                    state.Tree
+                                    range
+                                    "bare 'fails' is only admitted on private body-bearing functions; an interface method spells its failure type"
+                            )
+                        )
+                    | None ->
+                        syntax.FailureType
+                        |> Option.map (fun syntax ->
+                            (resolveType state bindInitializer) Map.empty substitution (Some syntax))
 
                 let prepared, next =
                     InterfaceBinding.prepareResolvedMethod

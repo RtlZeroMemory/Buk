@@ -27,6 +27,11 @@ module Binding =
     /// Syntax-owned rejection fixes survive even when a declaration cannot bind.
     let derivationFixCandidates tree = (CompilerDerivation.expand tree).Fixes
 
+    // Each IT4 inference round adds at least one member to some inferred set;
+    // a group that still grows after this many rounds is rejected (SEM413).
+    [<Literal>]
+    let private InferredFailureRoundLimit = 64
+
     let private runPreparedDefinition prepare header =
         let run = prepare header
         run ()
@@ -1310,6 +1315,78 @@ module Binding =
                                 finiteScalarFunctions
                                 |> Seq.map (fun function' -> function'.FunctionId)
                                 |> Set.ofSeq
+
+                            // IT4: private bare-`fails` bodies infer their normalized failure
+                            // sets before any body binds against those contracts. Each round
+                            // rebinds every inferred body under the current provisional
+                            // contracts; members only accumulate, so the rounds reach a fixed
+                            // point for recursive and mutually recursive groups.
+                            let inferredFailures =
+                                headers
+                                |> Seq.filter (fun header -> header.Syntax.InferredFailure.IsSome)
+                                |> Seq.map _.FunctionId
+                                |> Seq.toList
+
+                            if not inferredFailures.IsEmpty then
+                                let catalog = declarationState.TypeCatalog
+                                let rejected = HashSet<FunctionId>()
+                                let mutable changed = true
+                                let mutable rounds = 0
+
+                                while changed && rounds < InferredFailureRoundLimit do
+                                    changed <- false
+                                    rounds <- rounds + 1
+
+                                    for functionId in inferredFailures do
+                                        if not (rejected.Contains functionId) then
+                                            let index = headers.FindIndex(fun header -> header.FunctionId = functionId)
+                                            let header = headers[index]
+
+                                            match BodyBinding.inferFailureMembers bodyModule bindInitializer header with
+                                            | Error _ -> rejected.Add functionId |> ignore
+                                            | Ok(members, next) ->
+                                                declarationState.Context <-
+                                                    SemanticContext.merge declarationState.Context next
+
+                                                let previous =
+                                                    header.FailureType
+                                                    |> Option.map (fun failure ->
+                                                        SemanticTypeCatalog.tryFailureSet catalog failure
+                                                        |> Option.defaultValue [ failure ])
+                                                    |> Option.defaultValue []
+
+                                                let failure =
+                                                    match List.distinct (previous @ members) with
+                                                    | [] -> None
+                                                    | values ->
+                                                        Some(
+                                                            DeclarationCompletion.requestFailureSet
+                                                                declarationState
+                                                                values
+                                                        )
+
+                                                if failure <> header.FailureType then
+                                                    changed <- true
+                                                    let updated = { header with FailureType = failure }
+                                                    headers[index] <- updated
+
+                                                    FunctionSignatures.replaceInferredFailure
+                                                        declarationState.FunctionSignatures
+                                                        updated
+
+                                if changed then
+                                    for functionId in inferredFailures do
+                                        let header = headers.Find(fun header -> header.FunctionId = functionId)
+
+                                        header.Syntax.InferredFailure
+                                        |> Option.iter (fun range ->
+                                            errors.Add(
+                                                diagnostic
+                                                    "SEM413"
+                                                    tree
+                                                    range
+                                                    $"bare 'fails' inference of '{header.Name}' does not reach a fixed point within {InferredFailureRoundLimit} rounds"
+                                            ))
 
                             for header in
                                 headers

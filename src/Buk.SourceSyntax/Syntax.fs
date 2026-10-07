@@ -360,20 +360,26 @@ type ParameterSyntax =
       Range: TextRange }
 
 type FunctionSyntax =
-    { Attributes: Token list
-      Visibility: Token option
-      Name: Token option
-      GenericParameters: GenericParameterSyntax list
-      Receiver: PassingMode option
-      Parameters: ParameterSyntax list
-      ReturnType: TypeSyntax option
-      FailureType: TypeSyntax option
-      Execution: ExecutionSyntax option
-      Effects: BracketItemSyntax list
-      Constraints: ConstraintSyntax list
-      DeclarationOnly: bool
-      Body: StatementSyntax list
-      Range: TextRange }
+    {
+        Attributes: Token list
+        Visibility: Token option
+        Name: Token option
+        GenericParameters: GenericParameterSyntax list
+        Receiver: PassingMode option
+        Parameters: ParameterSyntax list
+        ReturnType: TypeSyntax option
+        FailureType: TypeSyntax option
+        /// The bare `fails` keyword (IT4): the body infers its normalized failure
+        /// set. Mutually exclusive with a spelled FailureType; the binder admits it
+        /// only on private body-bearing boundaries.
+        InferredFailure: TextRange option
+        Execution: ExecutionSyntax option
+        Effects: BracketItemSyntax list
+        Constraints: ConstraintSyntax list
+        DeclarationOnly: bool
+        Body: StatementSyntax list
+        Range: TextRange
+    }
 
 and ConstraintSyntax =
     { Subject: TypeSyntax
@@ -3140,12 +3146,18 @@ module Parser =
 
             let returnType, inlineEffects = splitEffects parsedReturnType
 
-            let parsedFailureType =
+            // A bare `fails` ends at the body, the declaration end, the execution
+            // marker or the constraints; anything else starts a spelled type.
+            let parsedFailureType, inferredFailure =
                 if at FailsKeyword then
-                    advance () |> ignore
-                    Some(parseType ())
+                    let keyword = advance ()
+
+                    if at LeftBrace || at Semicolon || at SuspendsKeyword || at RequiresKeyword then
+                        None, Some keyword.Range
+                    else
+                        Some(parseType ()), None
                 else
-                    None
+                    None, None
 
             let execution =
                 if at SuspendsKeyword then
@@ -3185,6 +3197,7 @@ module Parser =
               Parameters = parameters |> Seq.toList
               ReturnType = returnType
               FailureType = failureType
+              InferredFailure = inferredFailure
               Execution = execution
               Effects = effects
               Constraints = constraints

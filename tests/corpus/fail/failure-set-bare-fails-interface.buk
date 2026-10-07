@@ -1,0 +1,10 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM412 @ 8:26
+// IT4: an interface method is a boundary every conformance must agree on.
+module Main;
+interface Reader
+{
+    func Read(self): i32 fails;
+}
+export func Main(): i32 { return 0; }
