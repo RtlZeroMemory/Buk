@@ -930,7 +930,7 @@ module internal MirLowering =
                 if source <> failed.Type || target <> targetType then
                     invalidOp "failure-set conversion has inconsistent endpoint types"
 
-                let inject (block: BlockDraft) member' failed conversion =
+                let injectRetiring retiring (block: BlockDraft) member' failed conversion =
                     let targetSet =
                         Map.tryFind targetType typeDefinitions
                         |> Option.filter (fun definition ->
@@ -946,7 +946,7 @@ module internal MirLowering =
                         |> Option.defaultValue HirFailureIdentity
 
                     let block, payload =
-                        lowerFailureConversionWithRetirement retires block payloadType failed conversion
+                        lowerFailureConversionWithRetirement retiring block payloadType failed conversion
 
                     match targetSet with
                     | None -> block, payload
@@ -958,6 +958,8 @@ module internal MirLowering =
                         block,
                         { Kind = MirSumCase(targetType, case.CaseId, [ payload ])
                           Type = targetType }
+
+                let inject = injectRetiring retires
 
                 let identityOnly = members |> List.forall (snd >> Option.isNone)
 
@@ -979,6 +981,25 @@ module internal MirLowering =
                          Cases = cases } ->
                     let resultLocal = allocateLocal ()
                     addSourceInstruction body.Origin block (MirDeclareLocal(resultLocal, false, targetType))
+
+                    // An owned set is held in a local so each selected member moves out of
+                    // it as an ordinary pattern projection and retires the set owner.
+                    let owner =
+                        if isCopy source then
+                            None
+                        else
+                            let ownerLocal = allocateLocal ()
+                            addSourceInstruction body.Origin block (MirDeclareLocal(ownerLocal, false, source))
+                            addSourceInstruction body.Origin block (MirInitializeLocal(ownerLocal, failed))
+                            Some ownerLocal
+
+                    let subject =
+                        match owner with
+                        | Some ownerLocal ->
+                            { Kind = MirLoadLocal ownerLocal
+                              Type = source }
+                        | None -> failed
+
                     let joined = createBlock ()
                     let mutable next = block
 
@@ -991,7 +1012,7 @@ module internal MirLowering =
                         next.Terminator <-
                             Some(
                                 MirBranch(
-                                    { Kind = MirCaseTest(failed, case.CaseId)
+                                    { Kind = MirCaseTest(subject, case.CaseId)
                                       Type = builtins.Bool },
                                     selected.Id,
                                     remaining.Id
@@ -1000,11 +1021,47 @@ module internal MirLowering =
 
                         next <- remaining
 
-                        let payload =
-                            { Kind = MirCasePayload(failed, case.CaseId, case.Fields.Head.FieldId, not (isCopy source))
+                        let projection =
+                            { Kind = MirCasePayload(subject, case.CaseId, case.Fields.Head.FieldId, false)
                               Type = member' }
 
-                        let selected, result = inject selected member' payload conversion
+                        let payload =
+                            match owner with
+                            | None -> projection
+                            | Some ownerLocal ->
+                                let payloadLocal = allocateLocal ()
+
+                                addSourceInstruction
+                                    body.Origin
+                                    selected
+                                    (MirDeclareLocal(payloadLocal, false, member'))
+
+                                addSourceInstruction
+                                    body.Origin
+                                    selected
+                                    (MirInitializeLocal(
+                                        payloadLocal,
+                                        { Kind = MirTransfer(true, None, projection)
+                                          Type = member' }
+                                    ))
+
+                                addSourceInstruction body.Origin selected (MirRetireLocal(ownerLocal, source))
+
+                                let moved =
+                                    { Kind = MirLoadLocal payloadLocal
+                                      Type = member' }
+
+                                // An identity member moves on; a From argument retires its pass.
+                                match conversion with
+                                | None ->
+                                    { Kind = MirTransfer(true, None, moved)
+                                      Type = member' }
+                                | Some _ -> moved
+
+                        // The moved member is a retiring owner of its own.
+                        let selected, result =
+                            injectRetiring owner.IsSome selected member' payload conversion
+
                         addSourceInstruction body.Origin selected (MirInitializeLocal(resultLocal, result))
                         selected.Terminator <- Some(MirGoto joined.Id)
 
