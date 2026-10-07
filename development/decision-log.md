@@ -54,6 +54,12 @@ conformance whose head is an application of a builtin template (`Box[T]`,
 `List[T]`) from its legal declaring package, as it already did for builtin
 scalar heads; the MIR element-index check admits a shared View result for a
 generic Look element read specialized to a Copy element (HIR already did).
+Declaration and publication share one predicate (SEM414): a builtin head
+(scalar, builtin template application, tuple, callable, fixed array) may be
+conformed only by the package that declares the interface or a nominal
+interface argument (`conform u64 to From[Meters]` stays the package of
+`Meters`, as existing first-party programs already relied on); routine reading of
+the ownership rule for generic interfaces, whose identity includes their arguments.
 DECL-CONTAINERS-001 moves the conformances to Std.Memory once it is the
 nominal head owner; HASH-001 keeps their Hash adoption. Strict numeric policy
 over lib: mir work 4,516,524 before and 4,740,732 after (+224,208, +4.96%);
