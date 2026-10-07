@@ -89,11 +89,16 @@ type BindingHirTests() =
     [<Fact; Trait("Category", "HIR")>]
     member _.``fallible Main rejects missing or forged reporting metadata``() =
         let program =
-            Helpers.bind "module Main; enum Problem { Bad } export func Main(): i32 fails Problem { fail .Bad; }"
+            Helpers.bind
+                "module Main; enum Problem { Bad } func Swallow(take e: Problem) {} export func Main(): i32 fails Problem { fail .Bad; }"
             |> Helpers.get
 
         let builtins = SemanticContext.builtins program.Module.Context
         let hir = Hir.lower program
+
+        // A user function with the reporter's exact signature is not the generated one.
+        let swallow =
+            hir.Bodies |> List.find (fun body -> body.Name = "Swallow") |> _.FunctionId
 
         let reject candidate =
             match Hir.verify builtins candidate with
@@ -113,7 +118,8 @@ type BindingHirTests() =
               (fun plan ->
                   { plan with
                       Formatted = true
-                      Reporter = None }) ] do
+                      Reporter = None })
+              (fun plan -> { plan with Reporter = Some swallow }) ] do
             reject
                 { hir with
                     EntryFailureReports = Map.map (fun _ plan -> rewrite plan) hir.EntryFailureReports }
@@ -128,6 +134,12 @@ type BindingHirTests() =
                   { body with
                       EntryFailureReports =
                           Map.map (fun _ plan -> { plan with Formatted = true }) body.EntryFailureReports } ]
+
+        // The phase authority seals the HIR-authenticated reporter identity.
+        let redirected (body: UncheckedMir) =
+            { body with
+                EntryFailureReports =
+                    Map.map (fun _ plan -> { plan with Reporter = Some swallow }) body.EntryFailureReports }
 
         // The contract re-derives the nominal selection at SemanticGeneric.
         let mutable captured = None
@@ -153,7 +165,7 @@ type BindingHirTests() =
         // The phase authority seals the derived report for every later phase.
         let instantiated = generic |> Pipeline.instantiate |> Helpers.get
 
-        for forge in forgeries do
+        for forge in redirected :: forgeries do
             match Pipeline.tryAdmitSemanticGenericUnchecked forge generic with
             | Error problem -> Assert.Contains("MIR063", problem)
             | Ok _ -> failwith "forged SemanticGeneric startup metadata admitted"

@@ -478,10 +478,11 @@ module HirVerification =
                                 allBodies
                                 |> List.tryFind (fun body -> body.FunctionId = reporter)
                                 |> Option.exists (fun body ->
-                                    body.Parameters
-                                    |> List.map (fun parameter -> parameter.Role, parameter.Mode, parameter.Type) = [ Ordinary,
-                                                                                                                      Take,
-                                                                                                                      failure ]
+                                    body.Name = EntryFailureReport.reporterName plan
+                                    && body.Parameters
+                                       |> List.map (fun parameter -> parameter.Role, parameter.Mode, parameter.Type) = [ Ordinary,
+                                                                                                                         Take,
+                                                                                                                         failure ]
                                     && body.ResultType = builtins.Unit
                                     && body.FailureType.IsNone
                                     && body.ActualExecution = Direct)

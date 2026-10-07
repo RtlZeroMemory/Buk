@@ -2431,6 +2431,19 @@ type EntryFailureReport =
       MissingFormattingSink: bool
       Formatted: bool }
 
+[<RequireQualifiedAccess>]
+module EntryFailureReport =
+    // The generated reporting bodies. Source cannot spell a `$` name, so a reporter
+    // body with the expected name is the generated one (HIR006).
+    let formattedReporterName = "$MainReportTake"
+    let dischargeReporterName = "$MainFailureDischarge"
+
+    let reporterName (plan: EntryFailureReport) =
+        if plan.Formatted then
+            formattedReporterName
+        else
+            dischargeReporterName
+
 type BoundModule =
     { ModuleId: ModuleId
       Context: SemanticContext

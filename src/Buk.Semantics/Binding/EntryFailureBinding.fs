@@ -181,7 +181,7 @@ module internal EntryFailureBinding =
 
                 let disposer =
                     function'
-                        "$MainFailureDischarge"
+                        EntryFailureReport.dischargeReporterName
                         [ owned ]
                         None
                         [ registration; BoundReturn(local (), unitValue, origin) ]
@@ -335,7 +335,7 @@ module internal EntryFailureBinding =
 
                                         let reportTake =
                                             function'
-                                                "$MainReportTake"
+                                                EntryFailureReport.formattedReporterName
                                                 [ owned ]
                                                 None
                                                 [ registration
