@@ -3,6 +3,8 @@
 // What it does:
 // Builds environments, cleanup functions, callable adapters and erased dispatch thunks.
 // Why and how:
+// Helpers are module-private: descriptors carry their addresses across package boundaries,
+// while published target functions retain the projection owner's external symbols.
 // Cleanup helpers have fresh function state; native adapters own their builders. Capture fields preserve their planned order, and environment cleanup runs semantic actions before reclaiming backing storage.
 namespace Buk.Backend.Llvm
 
@@ -205,8 +207,10 @@ module internal LlvmCallables =
             let cleanupType =
                 LLVMTypeRef.CreateFunction(context.VoidType, [| pointerType |], false)
 
-            let cleanupFunction =
+            let mutable cleanupFunction =
                 llvmModule.AddFunction($"buk_callable_cleanup_{caches.NativeThreadThunkIndex}", cleanupType)
+
+            cleanupFunction.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
             let callerBuilder = builder
             use builder = context.CreateBuilder()
@@ -471,11 +475,13 @@ module internal LlvmCallables =
                                 false
                             )
 
-                        let adapter =
+                        let mutable adapter =
                             llvmModule.AddFunction(
                                 $"buk_callable_adapter_{FunctionId.value target}_{TypeId.value value.Type}",
                                 adapterType
                             )
+
+                        adapter.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
                         use builder = context.CreateBuilder()
 
@@ -593,8 +599,10 @@ module internal LlvmCallables =
 
                 let initializerType = asyncInitializerType callablePassing contract.ParameterTypes
 
-                let initializer =
+                let mutable initializer =
                     llvmModule.AddFunction($"buk_async_callable_{caches.NativeThreadThunkIndex}", initializerType)
+
+                initializer.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
                 let callerBuilder = builder
                 use builder = context.CreateBuilder()
@@ -701,8 +709,10 @@ module internal LlvmCallables =
                         false
                     )
 
-                let adapter =
+                let mutable adapter =
                     llvmModule.AddFunction($"buk_callable_{caches.NativeThreadThunkIndex}", adapterType)
+
+                adapter.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
                 let callerBuilder = builder
                 use builder = context.CreateBuilder()
@@ -1007,11 +1017,13 @@ module internal LlvmCallables =
                         | Buk.Semantics.Selectable ->
                             invalidOp "unresolved Selectable erased interface reached LLVM emission"
 
-                    let thunk =
+                    let mutable thunk =
                         llvmModule.AddFunction(
                             $"buk_erased_{InterfaceId.value erased.InterfaceId}_{TypeId.value conformance.TargetTypeId}",
                             thunkType
                         )
+
+                    thunk.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
                     let entry = context.AppendBasicBlock(thunk, "entry")
                     builder.PositionAtEnd entry

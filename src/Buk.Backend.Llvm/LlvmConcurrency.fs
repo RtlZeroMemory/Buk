@@ -4,6 +4,8 @@
 // Emits scope, child, work and outcome operations using Codegen's structured mappings and physical slot layouts.
 // Why and how:
 // Exact invocation identities select the plans. Acceptance, rejection and discharge branches preserve work ownership; native type checks verify the supplied layout rather than rediscovering captures.
+// Native callback wrappers are module-private; the thread-start boundary receives
+// their addresses, never their package-local helper names.
 namespace Buk.Backend.Llvm
 
 open System
@@ -886,8 +888,10 @@ module internal LlvmConcurrency =
                     false
                 )
 
-            let callback =
+            let mutable callback =
                 llvmModule.AddFunction("buk_thread_" + string caches.NativeThreadThunkIndex, callbackType)
+
+            callback.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
             let callerBuilder = builder
             use builder = context.CreateBuilder()
@@ -1262,8 +1266,10 @@ module internal LlvmConcurrency =
                     false
                 )
 
-            let callback =
+            let mutable callback =
                 llvmModule.AddFunction($"buk_structured_child_{caches.NativeThreadThunkIndex}", callbackType)
+
+            callback.Linkage <- LLVMLinkage.LLVMPrivateLinkage
 
             let callerBuilder = builder
             use builder = context.CreateBuilder()

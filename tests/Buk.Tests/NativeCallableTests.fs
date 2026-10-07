@@ -40,6 +40,140 @@ func Count(kind: i32, id: i32): i32 [noalloc, no_panic, no_trap] { unsafe "test 
 [<Trait("Slice", "native")>]
 type NativeCallableTests() =
 
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "Callable");
+      Trait("Category", "Native");
+      Trait("Category", "Projection")>]
+    member _.``independent packages keep callable bodies adapters and cleanup local``(sourceFree: bool) =
+        // Identical declaration order deliberately overlaps package-local IDs and helper
+        // ordinals. Different body values and cleanup markers expose wrong dispatch.
+        let owner moduleName answer =
+            $"""module {moduleName};
+enum E {{ Bad }}
+@must_drop struct Resource {{
+    Count: MutPtr[i32];
+    Trace: MutPtr[i32];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{
+        unsafe "the caller keeps two initialized counter cells live until Run returns" {{
+            if self.Count.Read() == 0 {{ self.Count.Write(1); }} else {{ self.Count.Write(2); }}
+            self.Trace.Write({answer});
+        }}
+    }}
+}}
+func Plain(): i32 [noalloc, no_panic, no_trap] {{ return {answer + 100}; }}
+export func Function{moduleName}(): noalloc no_panic no_trap func(): i32 {{ return Plain; }}
+func Consume(take value: Resource): i32 [noalloc, no_panic, no_trap] {{ value.Close(); return {answer}; }}
+func RunOwner(count: MutPtr[i32], trace: MutPtr[i32], mode: i32): i32 fails E {{
+    use resource = Resource {{ Count: count, Trace: trace }};
+    let actionValue: scoped noalloc no_panic no_trap func take(): i32 = || Consume(take resource);
+    use action = take actionValue;
+    if mode == 0 {{ return action(); }}
+    if mode == 2 {{ fail .Bad; }}
+    return {answer};
+}}
+export unsafe func Run{moduleName}(count: MutPtr[i32], trace: MutPtr[i32], mode: i32): i32 {{
+    let adapted: noalloc no_panic no_trap func(): i32 = Plain;
+    let literal: scoped func(): i32 = || {answer};
+    let result = RunOwner(count, trace, mode) catch {{ .Bad => {answer}, }};
+    if adapted() != {answer + 100} or literal() != {answer} {{ return 0; }}
+    return result;
+}}
+"""
+
+        let consumer =
+            (owner "Main" 14)
+                .Replace(
+                    "module Main;",
+                    "module Main;\nimport Left.{RunLeft,FunctionLeft};\nimport Right.{RunRight,FunctionRight};"
+                )
+            + """
+func Exercise(mode: i32): i32 {
+    let leftFunction = FunctionLeft();
+    let rightFunction = FunctionRight();
+    let localFunction = FunctionMain();
+    if leftFunction() != 111 or rightFunction() != 117 or localFunction() != 114 { return 7; }
+    var left = [0,0];
+    var right = [0,0];
+    var local = [0,0];
+    unsafe "each owner receives its own two live initialized counter cells" {
+        let lp = left.AsMutableSpan().AsPointer();
+        let rp = right.AsMutableSpan().AsPointer();
+        let cp = local.AsMutableSpan().AsPointer();
+        let a = RunLeft(lp, lp.Offset(1), mode);
+        let b = RunRight(rp, rp.Offset(1), mode);
+        let c = RunMain(cp, cp.Offset(1), mode);
+        if a != 11 or b != 17 or c != 14 { return 1; }
+        if left[0] != 1 or left[1] != 11 { return 2; }
+        if right[0] != 1 or right[1] != 17 { return 3; }
+        if local[0] != 1 or local[1] != 14 { return 4; }
+        return a + b + c;
+    }
+}
+export func Main(): i32 {
+    // Invoke, abandon on return, and abandon on typed failure all discharge once.
+    if Exercise(0) != 42 { return 5; }
+    if Exercise(1) != 42 { return 6; }
+    return Exercise(2);
+}
+"""
+
+        let root = Helpers.tempSourcePackage consumer
+
+        let libraries =
+            [ for name, answer in [ "Left", 11; "Right", 17 ] do
+                  let directory = Path.Combine(root, name)
+                  Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+                  let source = Path.Combine(directory, "src", "owner.buk")
+                  File.WriteAllText(source, owner name answer)
+
+                  File.WriteAllText(
+                      Path.Combine(directory, "buk.toml"),
+                      $"[package]\nname = \"{name}\"\nkind = \"library\"\nroot = \"src\"\n"
+                  )
+
+                  yield name, source ]
+
+        let manifest = Path.Combine(root, "buk.toml")
+        File.AppendAllText(manifest, "\n[dependencies]\nleft = { path = \"Left\" }\nright = { path = \"Right\" }\n")
+        let output = Path.Combine(root, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        if sourceFree then
+            for _, source in libraries do
+                File.Delete source
+                Assert.False(File.Exists source)
+
+            File.Delete(Path.Combine(root, "src", "main.buk"))
+
+            let bundles =
+                libraries
+                |> List.map (fun (name, _) ->
+                    StableKey.create name |> Helpers.get, Path.Combine(output, name + ".bki"), true)
+
+            let compiled =
+                Service.compilePublishedSourceFree
+                    (Target.admittedHost () |> Helpers.get)
+                    (SourceFileId.create 1)
+                    (Encoding.UTF8.GetBytes consumer)
+                    bundles
+                |> Helpers.get
+
+            let imported = (Pipeline.value compiled.Mir).ImportedFunctions
+            Assert.Equal(4, imported.Length)
+            Assert.Equal(4, imported |> List.map _.LinkName |> List.distinct |> List.length)
+
+            let executable =
+                NativeSupport.linkPublishedConsumer
+                    artifact
+                    compiled.Artifact.ObjectBytes
+                    []
+                    (Path.Combine(root, "source-free"))
+
+            Assert.Equal(42, Helpers.run executable)
+
     [<Fact; Trait("Category", "Callable"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free generic callable results keep borrowed capture backing``() =
         let consumer =

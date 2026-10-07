@@ -17,8 +17,9 @@ sample of it (part 2, [below](#the-s3-sample)). In the test suite:
   - `sf1/` and `sf2/`: the 18 source-free (two-package) probes;
   - `mall/`: the 287 programs of the audit's matrix prototype.
 - `t1/`: programs this slice found outside the audit (today one: a closure
-  literal in both a library and its consumer fails to link, LNK006; it carries
-  a `known-failure` mark).
+  literal in both a library and its consumer). CALLABLE-THUNK-LINK-001 executed
+  native42 on the candidate and removed its original LNK006 `known-failure`
+  mark. Landed OOS-01 disposition still requires the same case on main.
 - `m6/`: the 34 programs of [CALL-ACCESS-002](../../roadmap/slices/CALL-ACCESS-002.md)
   (slice M6), found by M2's review outside the audit: a Change pass of a field
   of an array element (`i1-`), a write through a write token held by Look

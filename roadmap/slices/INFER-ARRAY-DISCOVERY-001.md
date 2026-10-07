@@ -8,7 +8,7 @@
 | Unblocks | completion of LA1 for inline list/repeat arrays and their default provenance |
 | Decisions | LA1, CORE-INFERENCE-001 delayed integer defaulting, W4; no new public semantics |
 | Profile | stdlib-core |
-| Status | absorbed into INFER-CALL-ANCHOR-001 by direct owner authorization on 7 October 2026; same PR and strict publication gates |
+| Status | landed within INFER-CALL-ANCHOR-001 as PR63 at `0cbfa430` on 7 October 2026, after direct owner authorization; no separate delivery |
 
 ## Goal and partition
 

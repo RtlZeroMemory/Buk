@@ -1,0 +1,20 @@
+// corpus: run
+// expect-exit: 42
+// Distinct local closure bodies and named-function adapters keep their targets.
+module Main;
+
+func Eleven(): i32 { return 11; }
+func ThirtyOne(): i32 { return 31; }
+
+export func Main(): i32
+{
+    let left: func(): i32 = Eleven;
+    let right: func(): i32 = ThirtyOne;
+    let first = 11;
+    let second = 31;
+    let a: scoped func(): i32 = || first;
+    let b: scoped func(): i32 = || second;
+    if left() != 11 or right() != 31 { return 1; }
+    if a() != 11 or b() != 31 { return 2; }
+    return a() + b();
+}
