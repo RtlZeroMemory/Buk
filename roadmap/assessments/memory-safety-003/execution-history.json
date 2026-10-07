@@ -3,7 +3,7 @@
   "date": "2026-10-07",
   "originalBase": "0cbfa430f99d99785c2aa35963a9ba7008d99e4f",
   "integratedBase": "4972dbcc5f7c74685849201647009906e4d4f860",
-  "profileStatus": "focused S0 history only; no S3 clearance claimed",
+  "profileStatus": "First authentic stdlib-core S3 failed with 2/7779 tests; bounded corrected candidate awaits current-tree review and S3; no S3 clearance claimed",
   "runtime": "Windows net10.0; process-local processor count 1, default stack 2000000",
   "commands": [
     "pwsh ./tools/buk.ps1 test -Filter <member-focused selector> -Output .buk/member-*.json",
@@ -15,7 +15,12 @@
     "pwsh ./tools/buk.ps1 check",
     "pwsh ./tools/buk.ps1 test -Filter 'Category=ArchitectureGate|(Category=Corpus&(DisplayName~memory-safety-003/api-|DisplayName~copy-loop-|DisplayName~copy-condition-|DisplayName~copy-block-))|DisplayName~MIR initializer rejects storage initialized|DisplayName~MIR scope ends authenticate|DisplayName~condition pattern bindings have|DisplayName~source-free write token|DisplayName~HIR view updates authenticate' -Output .buk/reviews/memory-safety-003/after-repair-focused7.json",
     "pwsh ./tools/buk.ps1 test -Filter '(Category=Corpus&DisplayName~scope-exit-guard-negated-is)|(FullyQualifiedName~MirVerifierTests&(DisplayName~source|DisplayName~pattern bindings))' -Output .buk/reviews/memory-safety-003/source-retraction.json",
-    "pwsh ./tools/buk.ps1 test -Filter <same complete member-final-focused selector above> -Output .buk/reviews/memory-safety-003/broad-r2-final.json"
+    "pwsh ./tools/buk.ps1 test -Filter <same complete member-final-focused selector above> -Output .buk/reviews/memory-safety-003/broad-r2-final.json",
+    "pwsh ./tools/buk.ps1 build -Full",
+    "pwsh ./tools/buk.ps1 grants",
+    "pwsh ./tools/buk.ps1 validate -Profile stdlib-core -ReviewReport .buk/reviews/memory-safety-003/review.json",
+    "pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~BindingHirTests|FullyQualifiedName~CompilerPrimitiveInventoryTests|FullyQualifiedName~OwnershipAgreementTests|FullyQualifiedName~MirVerifierTests|FullyQualifiedName~BorrowRelationNativeTests|(FullyQualifiedName~FfiTests&(DisplayName~owner replacement and aggregate|DisplayName~generic Replace))|(Category=Corpus&(DisplayName~with-update|DisplayName~take-with|DisplayName~try-result|DisplayName~borrow-cleanup|DisplayName~failure/|DisplayName~scope-exit|DisplayName~copy-loop-|DisplayName~memory-safety-003/api-))' -Output .buk/reviews/memory-safety-003/bounded-d20-d21-focused.json",
+    "pwsh ./tools/buk.ps1 check"
   ],
   "dispositions": [
     "Baseline vw01-vw05: 0/5 because the APIs were absent; implemented at canonical owners.",
@@ -43,7 +48,13 @@
     "Final consolidated focused repair run: 72/72 passed, zero skipped, including all 33 ArchitectureGate checks, source-free Take verdicts and independent malformed HIR/MIR neighbors. Broader interaction verification and independent r2 remain pending.",
     "First broad repair matrix: 2848/2849 passed; existing scope-exit-guard-negated-is exposed a duplicate shifted source point after marker retraction. The canonical retractInstruction owner now coalesces identical shifted observations, preserving distinct origins at the same point. MirContracts source metadata and snapshot gates remain byte-identical to the original r1 candidate.",
     "Affected source correspondence and pattern checks passed 10/10, zero skipped. Final broad repair matrix passed 2849/2849, zero skipped. These are focused S0 results, not S3 clearance.",
-    "Consolidated pre-r2 check passed truth, format, build, architecture, 33/33 architecture-gate tests, all 10 locks, generated scalars and diff-check. Tracked history records 42 actual raw TRXs; final review and authentic S3 remain pending."
+    "Consolidated pre-r2 check passed truth, format, build, architecture, 33/33 architecture-gate tests, all 10 locks, generated scalars and diff-check. Tracked history records 42 actual raw TRXs; final review and authentic S3 remain pending.",
+    "Three genuine r2 reports cleared frozen 51bf5881; independent focused rechecks passed 34/34, 27/27 and 27/27, all zero skipped. Original r1/r2 reports are retained. Final Full build passed with zero warnings/errors; grants passed over 37 Std sources with zero numeric violations.",
+    "First authentic stdlib-core S3 on 51bf5881 acquired the slot and executed 7779 tests: 7777 passed, two failed, zero skipped. Raw 6071d600 is retained unchanged; no S3 receipt or clearance was produced. Failures were exactly the existing HIR field-projection fixture and synthetic-origin inventory audit.",
+    "Delegated bounded dispositions D-2026-10-07-20/21 authorize one corrected candidate after S3 completion. MutableSpan direct-field admission made the old forged target.Type=value.Type an identity; the fixture now asserts the valid equal types and an actually different forged I32 type, retains HIR010, and keeps the independent wrong-slot-value HIR004 assertion.",
+    "The origin audit exposed five source-present generated bindings given synthetic origins and a duplicated imported synthetic-origin reference. Producers now use their real enclosing origin/range, while rehydration reuses its existing canonical imported origin. The audit admissions/counts and every verifier remain unchanged. Same reviewers must genuinely recheck this bounded delta and the new tree; final Full build/grants/authentic S3 remain required.",
+    "Bounded D20/D21 focused recheck passed 420/420 with zero skips, including both exact prior failures, unchanged synthetic-origin audit and HIR004/HIR010 gates, generated cleanup/with-update/try cases, source-free generic imports, pattern ranges and lifetime siblings. Check, current-tree independent rechecks and final Full build/grants/S3 remain pending.",
+    "First bounded checkpoint passed truth, format, build, architecture and all33 ArchitectureGate tests, ten locks and generated scalars; the committed-tree diff gate then rejected extra blank EOF lines in three r2 corpus fixtures. The failed checkpoint is not clearance. Those lines were normalized without changing any source body, oracle or diagnostic line. A committed corrected-candidate check remains required."
   ],
   "runs": [
     {
@@ -1434,6 +1445,183 @@
         "queuing": "2026-10-07T15:41:35.7070865+04:00",
         "start": "2026-10-07T15:41:32.5351172+04:00",
         "finish": "2026-10-07T15:41:51.7034985+04:00"
+      },
+      "counts": {
+        "total": 33,
+        "executed": 33,
+        "passed": 33,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/ec4b06e231ab476bb2708d0e591b5398/k3nig_NULLPTRXDE_2026-10-07_15_46_19_net10.0.trx",
+      "sha256": "c4d9bf606080f62e996d048aecd81190c82fa65199fe144bb01509fe37892fb9",
+      "times": {
+        "creation": "2026-10-07T15:46:19.4035398+04:00",
+        "queuing": "2026-10-07T15:46:19.4035399+04:00",
+        "start": "2026-10-07T15:46:15.3368956+04:00",
+        "finish": "2026-10-07T15:46:33.4756871+04:00"
+      },
+      "counts": {
+        "total": 34,
+        "executed": 34,
+        "passed": 34,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/08b656fe449c4d819b6056c5dac769c2/k3nig_NULLPTRXDE_2026-10-07_15_50_08_net10.0.trx",
+      "sha256": "8ec0540eb8ccffef93e8531d685923183084add7be1dff7bc8a34427fdccb038",
+      "times": {
+        "creation": "2026-10-07T15:50:08.8145233+04:00",
+        "queuing": "2026-10-07T15:50:08.8145234+04:00",
+        "start": "2026-10-07T15:50:05.1745659+04:00",
+        "finish": "2026-10-07T15:50:12.2653046+04:00"
+      },
+      "counts": {
+        "total": 27,
+        "executed": 27,
+        "passed": 27,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/f0da28cd4e9f4ea9802c404451ee35a4/k3nig_NULLPTRXDE_2026-10-07_15_51_19_net10.0.trx",
+      "sha256": "f7cd68ac87bd3e774a42b77635170fb352fbc28af03039997540949c98a7e7a5",
+      "times": {
+        "creation": "2026-10-07T15:51:19.9255995+04:00",
+        "queuing": "2026-10-07T15:51:19.9255996+04:00",
+        "start": "2026-10-07T15:51:14.5070800+04:00",
+        "finish": "2026-10-07T15:51:45.3152486+04:00"
+      },
+      "counts": {
+        "total": 27,
+        "executed": 27,
+        "passed": 27,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/6071d600752240bf9d6dcd87126dd27d/k3nig_NULLPTRXDE_2026-10-07_16_06_37_net10.0.trx",
+      "sha256": "89e8cd0ecfd46db44727928b98e5b65ffa22d8c0f9ad9289e27dacbc90a56ec1",
+      "times": {
+        "creation": "2026-10-07T16:06:37.9604962+04:00",
+        "queuing": "2026-10-07T16:06:37.9604963+04:00",
+        "start": "2026-10-07T16:06:32.5385507+04:00",
+        "finish": "2026-10-07T16:34:31.9909428+04:00"
+      },
+      "counts": {
+        "total": 7779,
+        "executed": 7779,
+        "passed": 7777,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CompilerPrimitiveInventoryTests.the synthetic origin is never a diagnostic location",
+        "Buk.Tests.BindingHirTests.HIR keeps MutView field reads projected and authenticates their storage slot"
+      ]
+    },
+    {
+      "rawTrx": ".buk/test-results/bae79de72ae44f2bab21769a5412ba7e/k3nig_NULLPTRXDE_2026-10-07_16_41_06_net10.0.trx",
+      "sha256": "80dde85ae3490acc9869386e9cd18c166fd5bd8915837d4c50a948f260f3b569",
+      "times": {
+        "creation": "2026-10-07T16:41:06.5711092+04:00",
+        "queuing": "2026-10-07T16:41:06.5711093+04:00",
+        "start": "2026-10-07T16:41:02.6632432+04:00",
+        "finish": "2026-10-07T16:42:26.7051094+04:00"
+      },
+      "counts": {
+        "total": 420,
+        "executed": 420,
+        "passed": 420,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/e593c7e0baee465da56b85eec9816235/k3nig_NULLPTRXDE_2026-10-07_16_44_47_net10.0.trx",
+      "sha256": "9965cb7d57db33655c73320d95446c556c6e4efe0c414dfa3c06ed540bc7a45b",
+      "times": {
+        "creation": "2026-10-07T16:44:47.5759996+04:00",
+        "queuing": "2026-10-07T16:44:47.5759997+04:00",
+        "start": "2026-10-07T16:44:44.5445681+04:00",
+        "finish": "2026-10-07T16:45:02.6444921+04:00"
       },
       "counts": {
         "total": 33,

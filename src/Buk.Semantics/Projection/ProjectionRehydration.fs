@@ -278,8 +278,7 @@ module internal ProjectionRehydration =
             match node.Kind, node.Keys, node.Numbers, node.Flags, node.Texts, node.Children with
             | "pattern.wildcard", [], [], [], [], [] -> Ok HirWildcard
             | "pattern.binding", [], [ index ], [ take ], [], [] ->
-                local index
-                |> Result.map (fun local -> HirBinding(local, take, Buk.SourceSyntax.SyntheticOrigin.range))
+                local index |> Result.map (fun local -> HirBinding(local, take, origin))
             | "pattern.scalar-signed", [ typeKey ], [ lower; upper ], [], [], [] ->
                 required resolveType "type" typeKey
                 |> Result.map (fun typeId ->

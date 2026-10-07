@@ -16,4 +16,3 @@ export func Main(): i32 {
     if b[0] != 0 { return 1; }
     return i32.From(a[0]);
 }
-

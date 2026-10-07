@@ -755,8 +755,7 @@ module internal MirLowering =
                         HirProductPattern(
                             subject.Type,
                             bindings
-                            |> List.map (fun (field, local) ->
-                                field, HirBinding(local, false, Buk.SourceSyntax.SyntheticOrigin.range))
+                            |> List.map (fun (field, local) -> field, HirBinding(local, false, origin))
                         )
 
                     bindPattern true true block subject pattern
@@ -1446,7 +1445,7 @@ module internal MirLowering =
                                 if isCopy fieldType then
                                     HirWildcard
                                 else
-                                    HirBinding(allocateLocal (), false, Buk.SourceSyntax.SyntheticOrigin.range))
+                                    HirBinding(allocateLocal (), false, subjectExpression.Origin))
                         )
 
                     let addCaseCleanup (block: BlockDraft) (cleanupPattern: HirPattern) =
@@ -3350,11 +3349,7 @@ module internal MirLowering =
                         let local = allocateLocal ()
 
                         let pattern =
-                            HirCasePattern(
-                                value.Type,
-                                caseId,
-                                [ HirBinding(local, false, Buk.SourceSyntax.SyntheticOrigin.range) ]
-                            )
+                            HirCasePattern(value.Type, caseId, [ HirBinding(local, false, expression.Origin) ])
 
                         bindPattern true true block value pattern
                         retirePatternOwner block value pattern

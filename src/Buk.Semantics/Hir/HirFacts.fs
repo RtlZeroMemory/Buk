@@ -311,7 +311,8 @@ module internal HirFacts =
             | _ -> [])
         |> List.distinct
 
-    /// Source pattern names and their exact ranges; generated bindings keep synthetic ranges.
+    /// Source bindings keep token ranges; generated bindings keep enclosing source ranges.
+    /// Imported bindings retain the canonical origin for nodes without source.
     let bodyPatternOrigins (body: HirBody) =
         let rec bindings pattern =
             match pattern with
