@@ -1,0 +1,46 @@
+// A separately exercised FLOAT-001 example composed with the current scanner.
+// Bytes includes every input byte; DataLines excludes blank lines.
+module Main;
+
+import Bsum.Aggregate.{Combine, Complete, DataLines, Feed, FieldMode, StartScan, Summary};
+import Std.Platform.{ConsoleError, Output};
+
+func Summarize(text: StringView): Summary
+{
+    var scanner = StartScan(FieldMode.Lines);
+    Feed(change scanner, text.AsBytes());
+    return Complete(change scanner);
+}
+
+func Report(name: StringView, summary: Summary) fails ConsoleError
+{
+    var output = Output.Standard;
+    let dataLines = DataLines(summary);
+    output.WriteFormat($"{name}: bytes={summary.Bytes} data={dataLines} ratio=");
+    if dataLines == 0
+    {
+        output.WriteFormat($"n/a\n");
+        return;
+    }
+    // Explicit rounded conversions retain the exact integer totals above.
+    let ratio = f64.RoundFrom(summary.Bytes) / f64.RoundFrom(dataLines);
+    output.WriteFormat($"{ratio:.2}\n");
+}
+
+func Run(): i32 fails ConsoleError
+{
+    let first = Summarize("a\nbb\n");
+    let second = Summarize("longer!\n");
+    Report("first", first);
+    Report("second", second);
+    // Combine counts before dividing; averaging file ratios gives 5.25.
+    Report("combined", Combine(first, second));
+    Report("empty", Summarize(""));
+    Report("blank", Summarize("\n\r\n"));
+    return 0;
+}
+
+export func Main(): i32
+{
+    return Run() catch { _ => 2, };
+}

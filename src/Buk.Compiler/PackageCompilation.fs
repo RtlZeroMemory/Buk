@@ -748,6 +748,16 @@ module internal PackageCompilation =
                              (FfiBindgen.capturedCanonical authorities library)
                              library
                              identity)
+                     @ (DependencyImports.interpolationTypes tree
+                        |> List.choose (fun identity ->
+                            let key = AuthenticatedTypeIdentity.stableKey identity
+
+                            FfiBindgen.capturedCanonical authorities library
+                            |> Option.filter (Ffi.authorizeCanonicalStd library.Manifest.Name key)
+                            |> Option.bind (fun _ ->
+                                contracts
+                                |> List.tryFind (fun contract -> StableKey.value contract.DeclarationKey = key))
+                            |> Option.map _.DeclarationKey))
                    Unexported = unexportedMember library libraryTree }
                 : DependencyImports.Dependency))
 

@@ -533,6 +533,52 @@ path = "vendor/short{extension}"
         Assert.Empty report.Diagnostics
         Assert.Contains(report.Facts, fun fact -> fact.Kind = "check")
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Dogfood")>]
+    member _.``bsum statistics example combines exact totals before rounded division``() =
+        let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+        let manifest = copyTrackedPackage repository "dogfood/bsum"
+        let packageRoot = Path.GetDirectoryName manifest
+        let sourceRoot = Path.Combine(packageRoot, "example-src")
+        Directory.CreateDirectory sourceRoot |> ignore
+        File.Copy(Path.Combine(packageRoot, "src", "aggregate.buk"), Path.Combine(sourceRoot, "aggregate.buk"))
+        File.Copy(Path.Combine(packageRoot, "examples", "statistics.buk"), Path.Combine(sourceRoot, "main.buk"))
+
+        let configuration =
+            File
+                .ReadAllText(manifest)
+                .Replace("root = \"src\"", "root = \"example-src\"")
+                .Replace("entry = \"src/main.buk\"", "entry = \"example-src/main.buk\"")
+
+        File.WriteAllText(manifest, configuration)
+
+        Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+        |> Helpers.get
+        |> ignore
+
+        let artifact =
+            Service.build manifest (Path.Combine(packageRoot, "out")) |> Helpers.get
+
+        let start =
+            ProcessStartInfo(
+                artifact.ExecutablePath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            )
+
+        use child = Process.Start start
+        let output = child.StandardOutput.ReadToEnd()
+        let error = child.StandardError.ReadToEnd()
+        child.WaitForExit()
+        Assert.Equal(0, child.ExitCode)
+
+        Assert.Equal(
+            "first: bytes=5 data=2 ratio=2.50\nsecond: bytes=8 data=1 ratio=8.00\ncombined: bytes=13 data=3 ratio=4.33\nempty: bytes=0 data=0 ratio=n/a\nblank: bytes=3 data=0 ratio=n/a\n",
+            output
+        )
+
+        Assert.Equal("", error)
+
     // bsum is the flagship (FLAGSHIP-001). Fixtures are written byte-exact here, so
     // CRLF input and a CR/LF pair split across the 4096-byte read buffer survive
     // checkout line-ending policy. Golden tables follow dogfood/bsum/README.md.

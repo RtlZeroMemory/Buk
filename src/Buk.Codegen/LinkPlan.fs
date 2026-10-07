@@ -31,6 +31,12 @@ type VerifiedLinkPlan = private VerifiedLinkPlan of LinkPlan
 
 [<RequireQualifiedAccess>]
 module LinkPlan =
+    let private mathArguments (target: TargetIdentity) =
+        if target.Triple = "x86_64-unknown-linux-gnu" then
+            [ "-lm" ]
+        else
+            []
+
     let canonicalRuntimePlan (runtime: RuntimePackagePlan) =
         runtime.Payloads
         |> List.fold
@@ -191,6 +197,7 @@ module LinkPlan =
                            yield! objectPaths |> List.map Path.GetFullPath ])
                     @ nativeArguments
                     @ systemLibraries
+                    @ mathArguments target
 
                 let fullLinkerPath = Path.GetFullPath linkerPath
 
@@ -276,7 +283,8 @@ module LinkPlan =
                        Path.GetFullPath plan.OutputPath
                        yield! plan.ObjectPaths |> List.map Path.GetFullPath ])
                 @ nativeArguments
-                @ plan.SystemLibraryPaths)
+                @ plan.SystemLibraryPaths
+                @ mathArguments plan.Target)
 
         if not (Target.isAdmitted plan.Target) then
             Error "LNK001 unsupported target"

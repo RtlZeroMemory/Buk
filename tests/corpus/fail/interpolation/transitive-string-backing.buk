@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel, Std.Memory, Std.Platform
+// expect-error: SEM202
+module Main;
+import Std.Memory.Text.{String};
+import Std.Platform.{Output};
+struct Envelope { Text: StringView; }
+func Consume(take text: String) {}
+export func Main(in storage: Allocator): i32
+{
+    var owned = String.ToOwned("before") catch { _ => panic, };
+    let envelope = Envelope { Text: owned.AsView() };
+    let pack = $"{envelope.Text}";
+    Consume(take owned);
+    var output = Output.Standard;
+    output.WriteFormat(pack) catch { _ => panic, };
+    return 42;
+}

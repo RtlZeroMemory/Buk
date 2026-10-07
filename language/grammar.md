@@ -277,6 +277,11 @@ fact            = name, [ "(", [ expression, { ",", expression } ], ")" ] ;
 identifier      = identifier_start, { identifier_continue } ;
 integer         = decimal_integer | hexadecimal_integer | binary_integer ;
 float           = decimal_float ;
+decimal_float   = decimal_digits, ".", decimal_digits, [ decimal_exponent ] |
+                  decimal_digits, decimal_exponent ;
+decimal_exponent = ( "e" | "E" ), [ "+" | "-" ], decimal_digits ;
+decimal_digits  = decimal_digit, { [ "_" ], decimal_digit } ;
+decimal_digit   = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
 rune            = rune_literal ;
 byte            = byte_literal ;
 string          = string_literal ;

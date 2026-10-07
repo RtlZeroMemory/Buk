@@ -53,13 +53,20 @@ module ValueLayout =
                 ->
                 Some(1, 1)
             | None when typeId = builtins.CShort || typeId = builtins.CUShort -> Some(2, 2)
-            | None when typeId = builtins.CInt || typeId = builtins.CUInt || typeId = builtins.CFloat -> Some(4, 4)
+            | None when
+                typeId = builtins.CInt
+                || typeId = builtins.CUInt
+                || typeId = builtins.CFloat
+                || typeId = builtins.F32
+                ->
+                Some(4, 4)
             | None when
                 typeId = builtins.CLongLong
                 || typeId = builtins.CULongLong
                 || typeId = builtins.CSize
                 || typeId = builtins.CSSize
                 || typeId = builtins.CDouble
+                || typeId = builtins.F64
                 ->
                 Some(8, 8)
             | None -> None

@@ -2,7 +2,7 @@ module Std.Platform;
 
 import Std.IO.{Reader, Writer};
 import Std.Kernel.{From, Iterator, Option};
-import Std.Kernel.Format.{TextWriter};
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
 import Std.Sys.Arguments.{CurrentProcessArgumentCount, NativeCodeUnit, NativeCodeUnitEqualsByte, NativeTextPointer, NativeTextView, ProcessArgument};
 import Std.Sys.Console.{ReadStandardInput, WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
 import Std.Sys.Environment.{EnvironmentVariableExists};
@@ -654,6 +654,9 @@ export enum Output
 {
     Standard,
 
+    export func WriteFormat[T](change self, value: T) fails ConsoleError requires T: DisplayFormat
+    { value.Display(change self); }
+
     export func WriteLine(self, text: StringView) fails ConsoleError
     {
         self.Write(text);
@@ -689,6 +692,9 @@ export enum Input
 export enum ErrorOutput
 {
     Standard,
+
+    export func WriteFormat[T](change self, value: T) fails ConsoleError requires T: DisplayFormat
+    { value.Display(change self); }
 
     export func WriteLine(self, text: StringView) fails ConsoleError
     {

@@ -59,7 +59,10 @@ module NumericPolicy =
               cancellation.ThrowIfCancellationRequested()
 
               match lexeme with
-              | Token token when token.Kind = Integer && not (isExemptIntegerSpelling token.Text) ->
+              | Token token when
+                  token.Kind = Floating
+                  || (token.Kind = Integer && not (isExemptIntegerSpelling token.Text))
+                  ->
                   while index < ranges.Length
                         && ranges[index].Start + ranges[index].Length <= token.Range.Start do
                       cancellation.ThrowIfCancellationRequested()

@@ -165,6 +165,7 @@ module internal ProjectionSourceIndex =
                 ScalarValueContract(
                     match value with
                     | ScalarInt32 value -> Int32ConstantContract value
+                    | ScalarFloatBits value -> FloatBitsConstantContract value
                     | ScalarInt64 value -> Int64ConstantContract value
                     | ScalarUnsigned value -> UnsignedConstantContract value
                     | ScalarBoolean value -> BooleanConstantContract value

@@ -1,0 +1,378 @@
+// Exact decimal rendering of IEEE binary values into caller-owned stack storage.
+// The interval algorithm stops at the first decimal that rounds back to the
+// original value. Precision rendering rounds that same exact rational to even.
+module Std.Kernel.FloatText;
+
+import Std.Kernel.{From};
+
+// 1280 bits exceed the largest scaled binary64 value, denominator and margins.
+const LimbCount: usize = 40;
+const LimbBits: u32 = 32;
+const LimbMask: u64 = 0xffffffff;
+const DecimalRadix: u64 = 10;
+const SignedDecimalRadix: i32 = 10;
+const DecimalDigitLimit: u8 = 10;
+const HalfDecimalRadix: u64 = 5;
+const ZeroByte: u8 = b'0';
+const NineByte: u8 = b'9';
+const DecimalPoint: u8 = b'.';
+const MinusByte: u8 = b'-';
+const PlusByte: u8 = b'+';
+const ExponentByte: u8 = b'e';
+const ExponentCapacity: usize = 4;
+const PlainMinimumExponent: i32 = -4;
+const DigitCapacity: usize = 640;
+export const FloatTextCapacity: usize = 768;
+export const MaximumFloatPrecision: usize = 324;
+export const ShortestStyle: u8 = 0;
+export const FixedStyle: u8 = 1;
+export const ScientificStyle: u8 = 2;
+export const GeneralStyle: u8 = 3;
+const SingleFractionBits: u32 = 23;
+const SingleExponentMask: u64 = 0xff;
+const SingleFractionMask: u64 = 0x7fffff;
+const SingleImplicitBit: u64 = 0x800000;
+const SingleExponentBias: i32 = 127;
+const SingleSignMask: u64 = 0x80000000;
+const DoubleFractionBits: u32 = 52;
+const DoubleExponentMask: u64 = 0x7ff;
+const DoubleFractionMask: u64 = 0xfffffffffffff;
+const DoubleImplicitBit: u64 = 0x10000000000000;
+const DoubleExponentBias: i32 = 1023;
+const DoubleSignMask: u64 = 0x8000000000000000;
+const MarginScale: u64 = 4;
+
+func Integer(value: u64): [u32; LimbCount]
+{
+    var result: [u32; LimbCount] = [0; LimbCount];
+    result[0] = u32.Truncate(value);
+    result[1] = u32.Truncate(value >> LimbBits);
+    return result;
+}
+
+func Compare(left: [u32; LimbCount], right: [u32; LimbCount]): i32
+{
+    var index = LimbCount;
+    while index > 0
+    {
+        index = index - 1;
+        if left[index] < right[index] { return -1; }
+        if left[index] > right[index] { return 1; }
+    }
+    return 0;
+}
+
+func Multiply(change value: [u32; LimbCount], multiplier: u64)
+{
+    var carry: u64 = 0;
+    for index in 0..LimbCount
+    {
+        let product = u64.From(value[index]) * multiplier + carry;
+        value[index] = u32.Truncate(product);
+        carry = product >> LimbBits;
+    }
+    if carry != 0 { panic; }
+}
+
+func PowerOfTwo(change value: [u32; LimbCount], exponent: i32)
+{
+    var remaining = exponent;
+    while remaining > 0
+    {
+        Multiply(change value, 2);
+        remaining = remaining - 1;
+    }
+}
+
+func Subtract(change value: [u32; LimbCount], subtrahend: [u32; LimbCount])
+{
+    var borrow: u64 = 0;
+    for index in 0..LimbCount
+    {
+        let left = u64.From(value[index]);
+        let right = u64.From(subtrahend[index]) + borrow;
+        if left < right
+        {
+            value[index] = u32.Truncate((LimbMask + 1 + left) - right);
+            borrow = 1;
+        }
+        else
+        {
+            value[index] = u32.Truncate(left - right);
+            borrow = 0;
+        }
+    }
+    if borrow != 0 { panic; }
+}
+
+func Add(left: [u32; LimbCount], right: [u32; LimbCount]): [u32; LimbCount]
+{
+    var result: [u32; LimbCount] = [0; LimbCount];
+    var carry: u64 = 0;
+    for index in 0..LimbCount
+    {
+        let sum = u64.From(left[index]) + u64.From(right[index]) + carry;
+        result[index] = u32.Truncate(sum);
+        carry = sum >> LimbBits;
+    }
+    if carry != 0 { panic; }
+    return result;
+}
+
+struct DigitExtent { Count: usize; Exponent: i32; }
+
+func RoundedUp(change digits: [u8; DigitCapacity], count: usize, exponent: i32): DigitExtent
+{
+    var index = count;
+    while index > 0
+    {
+        index = index - 1;
+        if digits[index] != NineByte
+        {
+            digits[index] = digits[index] + 1;
+            return DigitExtent { Count: count, Exponent: exponent };
+        }
+        digits[index] = ZeroByte;
+    }
+    digits[0] = ZeroByte + 1;
+    return DigitExtent { Count: count, Exponent: exponent + 1 };
+}
+
+func Generate(significand: u64, power: i32, narrowerLowerMargin: bool,
+    style: u8, precision: usize, change digits: [u8; DigitCapacity]): DigitExtent
+{
+    var remainder = Integer(significand * MarginScale);
+    var denominator = Integer(MarginScale);
+    var lower = Integer(2);
+    var upper = Integer(2);
+    if narrowerLowerMargin { lower = Integer(1); }
+    if power >= 0
+    {
+        PowerOfTwo(change remainder, power);
+        PowerOfTwo(change lower, power);
+        PowerOfTwo(change upper, power);
+    }
+    else { PowerOfTwo(change denominator, -power); }
+
+    var exponent: i32 = 0;
+    loop
+    {
+        var scaled = denominator;
+        Multiply(change scaled, DecimalRadix);
+        if Compare(remainder, scaled) < 0 { break; }
+        denominator = scaled;
+        exponent = exponent + 1;
+    }
+    while Compare(remainder, denominator) < 0
+    {
+        Multiply(change remainder, DecimalRadix);
+        Multiply(change lower, DecimalRadix);
+        Multiply(change upper, DecimalRadix);
+        exponent = exponent - 1;
+    }
+
+    var limit = i32.TryFrom(precision) catch { _ => panic, };
+    if style == FixedStyle { limit = exponent + 1 + limit; }
+    if style == ScientificStyle { limit = limit + 1; }
+    if style != ShortestStyle and limit <= 0
+    {
+        digits[0] = ZeroByte;
+        if limit == 0
+        {
+            var threshold = denominator;
+            Multiply(change threshold, HalfDecimalRadix);
+            if Compare(remainder, threshold) > 0
+            {
+                digits[0] = ZeroByte + 1;
+                return DigitExtent { Count: 1, Exponent: -(i32.TryFrom(precision) catch { _ => panic, }) };
+            }
+        }
+        return DigitExtent { Count: 1, Exponent: 0 };
+    }
+
+    let inclusive = (significand & 1) == 0;
+    var count: usize = 0;
+    loop
+    {
+        var digit: u8 = 0;
+        while Compare(remainder, denominator) >= 0
+        {
+            Subtract(change remainder, denominator);
+            digit = digit + 1;
+        }
+        if digit >= DecimalDigitLimit { panic; }
+        digits[count] = ZeroByte + digit;
+        count = count + 1;
+        var low = false;
+        var high = false;
+        if style == ShortestStyle
+        {
+            let lowerComparison = Compare(remainder, lower);
+            let upperComparison = Compare(Add(remainder, upper), denominator);
+            low = lowerComparison < 0 or (inclusive and lowerComparison == 0);
+            high = upperComparison > 0 or (inclusive and upperComparison == 0);
+        }
+        else
+        {
+            low = count == usize.TryFrom(limit) catch { _ => panic, };
+            high = low;
+        }
+        if low or high
+        {
+            var twice = remainder;
+            Multiply(change twice, 2);
+            let midpoint = Compare(twice, denominator);
+            if high and (not low or midpoint > 0 or (midpoint == 0 and (digit & 1) != 0))
+            { return RoundedUp(change digits, count, exponent); }
+            return DigitExtent { Count: count, Exponent: exponent };
+        }
+        Multiply(change remainder, DecimalRadix);
+        if style == ShortestStyle
+        {
+            Multiply(change lower, DecimalRadix);
+            Multiply(change upper, DecimalRadix);
+        }
+    }
+}
+
+func Text(bytes: Span[u8]): StringView
+{
+    unsafe "decimal rendering writes only complete ASCII text"
+    { return StringView.FromTrustedUtf8(bytes); }
+}
+
+func Put(change output: [u8; FloatTextCapacity], change count: usize, byte: u8)
+{
+    output[count] = byte;
+    count = count + 1;
+}
+
+func DecimalExponent(exponent: i32, change output: [u8; FloatTextCapacity], change count: usize)
+{
+    Put(change output, change count, ExponentByte);
+    var magnitude = exponent;
+    if magnitude < 0
+    {
+        Put(change output, change count, MinusByte);
+        magnitude = -magnitude;
+    }
+    else { Put(change output, change count, PlusByte); }
+    var buffer: [u8; ExponentCapacity] = [0; ExponentCapacity];
+    var start = ExponentCapacity;
+    loop
+    {
+        start = start - 1;
+        buffer[start] = ZeroByte + u8.Truncate(magnitude % SignedDecimalRadix);
+        magnitude = magnitude / SignedDecimalRadix;
+        if magnitude == 0 { break; }
+    }
+    for byte in buffer.AsSpan()[start..] { Put(change output, change count, byte); }
+}
+
+// Styles are statically selected by interpolation; explicit callers share its
+// finite precision domain. Special values ignore precision and retain a sign
+// only for infinity. The sign bit of finite zero is always preserved.
+func Render(bits: u64, single: bool, style: u8, precision: usize,
+    change output: [u8; FloatTextCapacity]): StringView
+{
+    if precision > MaximumFloatPrecision or style > GeneralStyle { panic; }
+    var selectedPrecision = precision;
+    if style == GeneralStyle and selectedPrecision == 0 { selectedPrecision = 1; }
+    var fractionBits = DoubleFractionBits;
+    var exponentMask = DoubleExponentMask;
+    var fractionMask = DoubleFractionMask;
+    var implicitBit = DoubleImplicitBit;
+    var bias = DoubleExponentBias;
+    var signMask = DoubleSignMask;
+    if single
+    {
+        fractionBits = SingleFractionBits;
+        exponentMask = SingleExponentMask;
+        fractionMask = SingleFractionMask;
+        implicitBit = SingleImplicitBit;
+        bias = SingleExponentBias;
+        signMask = SingleSignMask;
+    }
+    let exponentBits = (bits >> fractionBits) & exponentMask;
+    let fraction = bits & fractionMask;
+    let negative = (bits & signMask) != 0;
+    if exponentBits == exponentMask
+    {
+        if fraction != 0 { return "nan"; }
+        if negative { return "-inf"; }
+        return "inf";
+    }
+    var significand = fraction;
+    var power = 1 - bias - (i32.TryFrom(fractionBits) catch { _ => panic, });
+    if exponentBits != 0
+    {
+        significand = significand | implicitBit;
+        power = (i32.TryFrom(exponentBits) catch { _ => panic, }) - bias - (i32.TryFrom(fractionBits) catch { _ => panic, });
+    }
+    var digits: [u8; DigitCapacity] = [ZeroByte; DigitCapacity];
+    var extent = DigitExtent { Count: 1, Exponent: 0 };
+    if significand != 0
+    {
+        extent = Generate(significand, power, fraction == 0 and exponentBits > 1,
+            style, selectedPrecision, change digits);
+    }
+    var digitCount = extent.Count;
+    if style == GeneralStyle or style == ShortestStyle
+    {
+        while digitCount > 1 and digits[digitCount - 1] == ZeroByte { digitCount = digitCount - 1; }
+    }
+    var scientific = style == ScientificStyle;
+    if style == GeneralStyle or style == ShortestStyle
+    {
+        scientific = extent.Exponent < PlainMinimumExponent
+            or extent.Exponent >= (i32.TryFrom(digitCount) catch { _ => panic, });
+    }
+    var count: usize = 0;
+    if negative { Put(change output, change count, MinusByte); }
+    if scientific
+    {
+        Put(change output, change count, digits[0]);
+        var fractionCount = digitCount - 1;
+        if style == ScientificStyle { fractionCount = precision; }
+        if fractionCount > 0 { Put(change output, change count, DecimalPoint); }
+        for index in 0..fractionCount
+        {
+            var byte = ZeroByte;
+            if index + 1 < digitCount { byte = digits[index + 1]; }
+            Put(change output, change count, byte);
+        }
+        DecimalExponent(extent.Exponent, change output, change count);
+    }
+    else
+    {
+        var integerCount: usize = 1;
+        if extent.Exponent >= 0 { integerCount = usize.TryFrom(extent.Exponent + 1) catch { _ => panic, }; }
+        for index in 0..integerCount
+        {
+            var byte = ZeroByte;
+            if extent.Exponent >= 0 and index < digitCount { byte = digits[index]; }
+            Put(change output, change count, byte);
+        }
+        var fractionCount: usize = 0;
+        if extent.Exponent < 0
+        { fractionCount = (usize.TryFrom(-extent.Exponent - 1) catch { _ => panic, }) + digitCount; }
+        else if digitCount > integerCount { fractionCount = digitCount - integerCount; }
+        if style == FixedStyle { fractionCount = precision; }
+        if fractionCount > 0 { Put(change output, change count, DecimalPoint); }
+        for index in 0..fractionCount
+        {
+            let position = extent.Exponent + 1 + (i32.TryFrom(index) catch { _ => panic, });
+            var byte = ZeroByte;
+            if position >= 0 and position < (i32.TryFrom(digitCount) catch { _ => panic, })
+            { byte = digits[usize.TryFrom(position) catch { _ => panic, }]; }
+            Put(change output, change count, byte);
+        }
+    }
+    return Text(output.AsSpan()[..count]);
+}
+
+export func Render32(value: f32, style: u8, precision: usize, change output: [u8; FloatTextCapacity]): StringView
+{ return Render(u64.From(value.ToBits()), true, style, precision, change output); }
+
+export func Render64(value: f64, style: u8, precision: usize, change output: [u8; FloatTextCapacity]): StringView
+{ return Render(value.ToBits(), false, style, precision, change output); }

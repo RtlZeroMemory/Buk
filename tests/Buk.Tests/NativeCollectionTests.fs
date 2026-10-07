@@ -24,6 +24,258 @@ open Xunit
 [<Trait("Slice", "native")>]
 type NativeCollectionTests() =
 
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Ffi")>]
+    member _.``float C bridges retain width signed zero and NaN bits through host ABI``() =
+        let source =
+            """@link(test) module Main;
+export extern unsafe func round_single(value: C.Float): C.Float [noalloc, no_panic, no_trap];
+export extern unsafe func round_double(value: C.Double): C.Double [noalloc, no_panic, no_trap];
+export extern unsafe func add_single(left: C.Float, right: C.Float): C.Float [noalloc, no_panic, no_trap];
+export extern unsafe func add_double(left: C.Double, right: C.Double): C.Double [noalloc, no_panic, no_trap];
+export func Main(): i32
+{
+    let singleZero: f32 = -0.0;
+    let doubleZero: f64 = -0.0;
+    let singleNan = f32.FromBits(0xffc12345);
+    let doubleNan = f64.FromBits(0xfff8123456789abc);
+    unsafe "the C fixture uses matching IEEE scalar declarations and returns arguments unchanged" {
+        if f32.From(round_single(C.Float.From(singleZero))).ToBits() != singleZero.ToBits() { return 1; }
+        if f64.From(round_double(C.Double.From(doubleZero))).ToBits() != doubleZero.ToBits() { return 2; }
+        if f32.From(round_single(C.Float.From(singleNan))).ToBits() != singleNan.ToBits() { return 3; }
+        if f64.From(round_double(C.Double.From(doubleNan))).ToBits() != doubleNan.ToBits() { return 4; }
+        let single: f32 = 1.25;
+        if f32.From(add_single(C.Float.From(single), C.Float.From(single))) != 2.5 { return 5; }
+        if f64.From(add_double(C.Double.From(1.25), C.Double.From(2.75))) != 4.0 { return 6; }
+    }
+    return 42;
+}"""
+
+        let native =
+            """float round_single(float value) { return value; }
+double round_double(double value) { return value; }
+float add_single(float left, float right) { return left + right; }
+double add_double(double left, double right) { return left + right; }
+"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative "float-native-bridges" source native (RuntimeSupport.expectExit 42)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    member _.``interpolation evaluates before writes and cleans owners on sink and hole failure without formatting allocation``
+        ()
+        =
+        let source =
+            """@link(test) module Main;
+import Std.Kernel.{Option};
+import Std.Kernel.Text.{TextEquals};
+import Std.Kernel.Format.{TextWriter,DisplayFormat};
+export extern unsafe func mark_eval(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_display(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func mark_write(length: C.Size, first: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func counts_match(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func begin_presentations(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func presentation_counts_match(): i32 [noalloc, no_panic, no_trap];
+union E { Alloc(AllocError), Stop }
+@move_only struct Item { Data: OwnedArray[u8]; Id: i32; }
+conform Item to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        unsafe "observe display separately from hole evaluation" { mark_display(self.Id); }
+        self.Id.Display(change writer);
+    }
+}
+struct Sink { Writes: usize; }
+conform Sink to TextWriter
+{
+    type Error = E;
+    func Write(change self, text: StringView) fails E
+    {
+        if TextEquals(text, "!") { fail .Stop; }
+        let first = match text.GetByteChecked(0) { .None => -1, .Some(value) => i32.From(value), };
+        unsafe "observe output and reject writes before every hole was evaluated" { mark_write(C.Size.From(text.ByteLength()), first); }
+        self.Writes = self.Writes + 1;
+    }
+}
+func Make(id: i32, in storage: Allocator): Item fails E
+{
+    let bytes = OwnedArray[u8].Create(1, |index| 0) catch { error => fail E.Alloc(error), };
+    unsafe "observe a hole after its backing was allocated" { mark_eval(id); }
+    return Item { Data: bytes, Id: id };
+}
+func FailHole(): i32 fails E
+{
+    unsafe "observe the later failing hole" { mark_eval(4); }
+    fail .Stop;
+}
+func SinkFailure(in storage: Allocator): i32 fails E
+{
+    var sink = Sink { Writes: 0 };
+    $"{Make(1)}!{Make(2)}".Display(change sink);
+    return 0;
+}
+func HoleFailure(in storage: Allocator): i32 fails E
+{
+    var sink = Sink { Writes: 0 };
+    $"{Make(3)}{FailHole()}".Display(change sink);
+    return 0;
+}
+func Presentations(): i32 fails E
+{
+    var sink = Sink { Writes: 0 };
+    let single: f32 = 1.23456789;
+    let unsigned: u64 = 42;
+    $"{1.25}|{single}|{-0.0:.2}|{1234.0:.3g}|{unsigned:x}|{unsigned:b}|{true:>6}|{'é':<3}|{42:^7}".Display(change sink);
+    return 0;
+}
+export func Main(in storage: Allocator): i32
+{
+    let first = SinkFailure() catch { .Stop => 1, .Alloc(_) => 0, };
+    let second = HoleFailure() catch { .Stop => 1, .Alloc(_) => 0, };
+    if first != 1 or second != 1 { return 1; }
+    unsafe "all temporary owners have left both failure scopes" {
+        if counts_match() != 1 { return 2; }
+        begin_presentations();
+    }
+    let result = Presentations() catch { _ => 3, };
+    if result != 0 { return 3; }
+    unsafe "numeric and padded presentations allocate no backing" {
+        if presentation_counts_match() != 1 { return 4; }
+    }
+    return 42;
+}"""
+
+        let native =
+            """typedef unsigned long DWORD;
+typedef unsigned long long SIZE_T;
+__declspec(align(16)) static unsigned char backing[3][128];
+static int allocations, frees, invalid_frees, released[3];
+static int evaluations, displays, writes, written, invalid_order, presentations;
+void mark_eval(int value) { evaluations = evaluations * 10 + value; }
+void mark_display(int value) { displays = displays * 10 + value; }
+void mark_write(SIZE_T length, int first) {
+    if (!presentations && evaluations != 12) invalid_order++;
+    writes++;
+    if (length) written = first;
+}
+int counts_match(void) {
+    return allocations == 3 && frees == 3 && invalid_frees == 0 &&
+           evaluations == 1234 && displays == 1 && writes == 2 &&
+           written == '1' && invalid_order == 0;
+}
+void begin_presentations(void) { presentations = 1; writes = 0; }
+int presentation_counts_match(void) {
+    return allocations == 3 && frees == 3 && invalid_frees == 0 && writes > 0;
+}
+void* GetProcessHeap(void) { return (void*)1; }
+void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) {
+    (void)heap; (void)flags;
+    if (allocations >= 3 || bytes > sizeof(backing[0])) return (void*)0;
+    return backing[allocations++];
+}
+void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) {
+    (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0;
+}
+int HeapFree(void* heap, DWORD flags, void* value) {
+    (void)heap; (void)flags;
+    for (int i = 0; i < allocations; i++) {
+        if (value == backing[i] && !released[i]) { released[i] = 1; frees++; return 1; }
+    }
+    invalid_frees++; return 1;
+}"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            "interpolation-failure-order"
+            source
+            native
+            (RuntimeSupport.expectExit 42)
+
+    [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
+    member _.``owned interpolation allocates only named storage and releases it on allocation failure``() =
+        let source =
+            """@link(test) module Main;
+import Std.Memory.Text.{String};
+import Std.Kernel.Text.{TextEquals};
+export extern unsafe func begin_epoch(failAt: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func check_epoch(attempts: i32, allocated: i32, released: i32): i32 [noalloc, no_panic, no_trap];
+func Success(in storage: Allocator): i32 fails AllocError
+{
+    let text = String.Format($"{42}");
+    if not TextEquals(text.AsView(), "42") { return 1; }
+    unsafe "the owned result retains exactly one allocation in its named storage" {
+        if check_epoch(2, 1, 0) != 1 { return 2; }
+    }
+    return 0;
+}
+func Failure(in storage: Allocator): i32 fails AllocError
+{
+    let text = String.Format($"a{42}xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx");
+    return i32.Truncate(text.ByteLength());
+}
+export func Main(in storage: Allocator): i32
+{
+    unsafe "start a fresh native allocation observation" { begin_epoch(0); }
+    let success = Success() catch { _ => 3, };
+    if success != 0 { return success; }
+    unsafe "the owned result is released after its scope ends" {
+        if check_epoch(2, 1, 1) != 1 { return 4; }
+        begin_epoch(1);
+    }
+    let initialFailure = Failure() catch { _ => -1, };
+    if initialFailure != -1 { return 5; }
+    unsafe "initial allocation failure owns no backing" {
+        if check_epoch(1, 0, 0) != 1 { return 6; }
+        begin_epoch(3);
+    }
+    let growthFailure = Failure() catch { _ => -1, };
+    if growthFailure != -1 { return 7; }
+    unsafe "a later failing write releases the builder's earlier allocation" {
+        if check_epoch(3, 1, 1) != 1 { return 8; }
+    }
+    return 42;
+}"""
+
+        let native =
+            """typedef unsigned long DWORD;
+typedef unsigned long long SIZE_T;
+__declspec(align(16)) static unsigned char backing[4][1024];
+static int attempts, allocated, released, fail_at, invalid, next, active[4];
+void begin_epoch(int failAt) {
+    for (int i = 0; i < 4; i++) if (active[i]) invalid++;
+    attempts = allocated = released = 0; fail_at = failAt;
+}
+int check_epoch(int expectedAttempts, int expectedAllocated, int expectedReleased) {
+    return !invalid && attempts == expectedAttempts && allocated == expectedAllocated && released == expectedReleased;
+}
+void* GetProcessHeap(void) { return (void*)1; }
+void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) {
+    (void)heap; (void)flags;
+    if (++attempts == fail_at) return (void*)0;
+    if (next == 4 || bytes > sizeof(backing[0])) { invalid++; return (void*)0; }
+    active[next] = 1; allocated++; return backing[next++];
+}
+void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) {
+    (void)heap; (void)flags;
+    if (++attempts == fail_at) return (void*)0;
+    for (int i = 0; i < next; i++) {
+        if (value == backing[i] && active[i] && bytes <= sizeof(backing[0])) return value;
+    }
+    invalid++; return (void*)0;
+}
+int HeapFree(void* heap, DWORD flags, void* value) {
+    (void)heap; (void)flags;
+    for (int i = 0; i < next; i++) {
+        if (value == backing[i] && active[i]) { active[i] = 0; released++; return 1; }
+    }
+    invalid++; return 1;
+}"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNativeDependencies
+            "interpolation-owned-allocation"
+            [ "memory", "Std.Memory" ]
+            source
+            native
+            (RuntimeSupport.expectExit 42)
+
     [<Fact; Trait("Category", "Native"); Trait("Category", "BorrowCore")>]
     member _.``owner field reconstruction preserves payload and releases each allocation once``() =
         let source =

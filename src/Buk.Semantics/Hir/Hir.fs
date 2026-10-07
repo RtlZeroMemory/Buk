@@ -43,6 +43,7 @@ module Hir =
             | HirAssociatedConstant selection -> $"const.associated#{TypeId.value selection.Subject}.{selection.Name}"
             | HirConstantParameter parameter -> $"const.parameter#{TypeId.value parameter}"
             | HirInt32Constant number -> $"const.i32 {number}"
+            | HirFloatConstant bits -> $"const.float-bits {bits}"
             | HirInt64Constant number -> $"const.i64 {number}"
             | HirUnsignedConstant number -> $"const.u {number}"
             | HirStringConstant bytes -> $"const.string {System.Convert.ToHexString(bytes.AsSpan())}"
@@ -73,6 +74,9 @@ module Hir =
             | HirAtomicOperation(operation, _, operands) ->
                 let rendered = operands |> List.map expression |> String.concat ", "
                 $"atomic.{operation} ({rendered})"
+            | HirFloatOperation(operation, operands) ->
+                let rendered = operands |> List.map expression |> String.concat ", "
+                $"float.{FloatOperation.name operation} ({rendered})"
             | HirIntegerNamed(operation, operands) ->
                 let rendered = operands |> List.map expression |> String.concat ", "
                 $"integer-named.{IntegerNamedOperation.encode operation} ({rendered})"

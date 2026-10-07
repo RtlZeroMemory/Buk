@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Platform
+// expect-exit: 42
+// expect-stdout: [owned é]=42/1.25
+// expect-stdout:
+module Main;
+import Std.Memory.Text.{String, StringBuilder};
+import Std.Kernel.{Range};
+import Std.Platform.{Output};
+func Run(in storage: Allocator): i32 fails AllocError
+{
+    let owned = String.ToOwned("owned é");
+    let text = String.Format($"[{owned}]={42}/{1.25:.2}");
+    var output = Output.Standard;
+    output.WriteFormat($"{text}\n") catch { _ => panic, };
+    var builder = StringBuilder.Create(0);
+    builder.AppendFormat($"{owned}:{true}");
+    let built = builder.Build();
+    let observed = built.AsView();
+    if observed.ByteLength() == 0 { return 1; }
+    return 42;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 1, }; }

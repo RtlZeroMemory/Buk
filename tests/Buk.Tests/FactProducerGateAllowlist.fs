@@ -490,7 +490,6 @@ module internal FactProducerGateAllowlist =
               "resolveInterfaceCalls/terminator", 1, leaves
               "resolveInterfaceCalls/blocks/terminator", 1, leaves
               "resolveInterfaceCalls/reachesPanic", 2, absent
-              "resolveInterfaceCalls", 1, absent
               "instantiateWithWork/instantiated/concreteValue", 1, accepts
               "instantiateWithWork/instantiated/concreteInstruction", 1, accepts
               "instantiateWithWork/instantiated/concreteTerminator", 1, accepts
@@ -711,7 +710,6 @@ module internal FactProducerGateAllowlist =
             [ "resolveInterfaceCalls"
               "resolveInterfaceCalls/value"
               "resolveInterfaceCalls/terminator"
-              "resolveInterfaceCalls/reachesPanic"
               "instantiateWithWork"
               "instantiateWithWork/instantiated"
               "primitiveWithWork"

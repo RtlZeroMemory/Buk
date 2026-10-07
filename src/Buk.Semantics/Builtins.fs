@@ -21,6 +21,8 @@ type BuiltinTypeIdentity =
     | U32
     | U64
     | USize
+    | F32
+    | F64
     | Bool
     | Rune
     | Unit
@@ -80,6 +82,8 @@ module BuiltinTypeIdentity =
           U32, "u32"
           U64, "u64"
           USize, "usize"
+          F32, "f32"
+          F64, "f64"
           Bool, "bool"
           Rune, "Rune"
           Unit, "Unit"
@@ -225,6 +229,8 @@ module BuiltinTypeIdentity =
 
     let primitiveLayout pointerBits =
         function
+        | F32 -> Some(4UL, 4)
+        | F64 -> Some(8UL, 8)
         | I32
         | U32
         | Rune
@@ -371,6 +377,9 @@ type AuthenticatedTypeIdentity =
     | RangeType
     | RangeInclusiveType
     | RangeIterType
+    | FormatValueType
+    | FormatPairType
+    | FormatSpecValueType
 
 type AuthenticatedTypeKind =
     | AuthenticatedStruct
@@ -411,7 +420,10 @@ module AuthenticatedTypeIdentity =
           HashStateType, "Buk.Std.Kernel", "Std.Kernel", "HashState"
           RangeType, "Buk.Std.Kernel", "Std.Kernel", "Range"
           RangeInclusiveType, "Buk.Std.Kernel", "Std.Kernel", "RangeInclusive"
-          RangeIterType, "Buk.Std.Kernel", "Std.Kernel", "RangeIter" ]
+          RangeIterType, "Buk.Std.Kernel", "Std.Kernel", "RangeIter"
+          FormatValueType, "Buk.Std.Kernel", "Std.Kernel.Format", "FormatValue"
+          FormatPairType, "Buk.Std.Kernel", "Std.Kernel.Format", "FormatPair"
+          FormatSpecValueType, "Buk.Std.Kernel", "Std.Kernel.Format", "FormatSpecValue" ]
 
     let tryLocal package moduleName name =
         owners
@@ -446,6 +458,27 @@ module AuthenticatedTypeIdentity =
 
     let shape =
         function
+        | FormatValueType ->
+            { GenericParameters = [ "T" ]
+              Kind = AuthenticatedStruct
+              Fields = [ "Value", GenericArgument 0 ]
+              Cases = [] }
+        | FormatSpecValueType ->
+            { GenericParameters = [ "T" ]
+              Kind = AuthenticatedStruct
+              Fields =
+                [ "Value", GenericArgument 0
+                  "Width", BuiltinField USize
+                  "Alignment", BuiltinField U8
+                  "Style", BuiltinField U8
+                  "Precision", BuiltinField USize
+                  "Radix", BuiltinField U64 ]
+              Cases = [] }
+        | FormatPairType ->
+            { GenericParameters = [ "A"; "B" ]
+              Kind = AuthenticatedStruct
+              Fields = [ "First", GenericArgument 0; "Second", GenericArgument 1 ]
+              Cases = [] }
         | OptionType ->
             { GenericParameters = [ "T" ]
               Kind = AuthenticatedUnion
@@ -555,6 +588,7 @@ type AuthenticatedProtocolIdentity =
     | EqProtocol
     | HashProtocol
     | OrdProtocol
+    | DisplayFormatProtocol
 
 type OptionSemanticRoles =
     { TypeId: TypeId
@@ -672,6 +706,13 @@ module RuntimeHostSemanticRoles =
 // share identity rules; package authentication and signature validation remain upstream.
 [<RequireQualifiedAccess>]
 module AuthenticatedProtocolIdentity =
+    // IEEE equality is not reflexive for NaNs; order operators are partial.
+    let admitsFloatTarget =
+        function
+        | EqProtocol
+        | OrdProtocol -> false
+        | _ -> true
+
     let private owners =
         [ FromProtocol, "Buk.Std.Kernel", "Std.Kernel", "From"
           TryFromProtocol, "Buk.Std.Kernel", "Std.Kernel", "TryFrom"
@@ -679,7 +720,8 @@ module AuthenticatedProtocolIdentity =
           DischargeProtocol, "Buk.Std.Kernel", "Std.Kernel", "Discharge"
           EqProtocol, "Buk.Std.Kernel", "Std.Kernel", "Eq"
           HashProtocol, "Buk.Std.Kernel", "Std.Kernel", "Hash"
-          OrdProtocol, "Buk.Std.Kernel", "Std.Kernel", "Ord" ]
+          OrdProtocol, "Buk.Std.Kernel", "Std.Kernel", "Ord"
+          DisplayFormatProtocol, "Buk.Std.Kernel", "Std.Kernel.Format", "DisplayFormat" ]
 
     let tryLocal package moduleName name =
         owners

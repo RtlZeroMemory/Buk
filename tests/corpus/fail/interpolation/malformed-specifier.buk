@@ -1,0 +1,5 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SYN202
+module Main;
+export func Main(): i32 { let pack = $"{42:.}"; return 42; }

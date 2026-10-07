@@ -247,6 +247,9 @@ module internal MirTransforms =
             | MirAtomicOperation(operation, plan, operands) ->
                 mapResults value operands
                 |> Result.bind (fun operands -> result (MirAtomicOperation(operation, plan, operands)))
+            | MirFloatOperation(operation, operands) ->
+                mapResults value operands
+                |> Result.bind (fun operands -> result (MirFloatOperation(operation, operands)))
             | MirIntegerNamed(operation, operands) ->
                 mapResults value operands
                 |> Result.bind (fun operands -> result (MirIntegerNamed(operation, operands)))
@@ -644,38 +647,6 @@ module internal MirTransforms =
                     else
                         match block.Terminator with
                         | Some MirPanic -> panics <- true
-                        | Some(MirInvoke(_, _, success, failure)) ->
-                            enqueue success
-                            enqueue failure
-                        | Some(MirBoxCreate(_, _, _, success, failure, initialization))
-                        | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
-                            enqueue success
-                            enqueue failure
-
-                            initialization
-                            |> Option.filter (fun plan -> panicFunctions.Contains plan.Initializer)
-                            |> Option.bind _.Panic
-                            |> Option.iter enqueue
-                        | Some(MirListReserve(_, _, success, failure))
-                        | Some(MirSystemListReserve(_, _, success, failure))
-                        | Some(MirSmallListAdd(_, _, success, failure)) ->
-                            enqueue success
-                            enqueue failure
-                        | Some(MirSmallListSet(_, _, _, success, failure)) ->
-                            enqueue success
-                            enqueue failure
-                        | Some(MirCheckedBinary(_, _, _, _, success, panic)) ->
-                            enqueue success
-                            enqueue panic
-                        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure, _, _)) ->
-                            enqueue success
-                            enqueue failure
-                        | Some(MirCheckedRefCount(_, _, _, success, panic)) ->
-                            enqueue success
-                            enqueue panic
-                            panics <- true
-                        | Some(MirInvokeNoPanic(_, _, success))
-                        | Some(MirInterfaceInvokeNoPanic(_, _, _, _, success, _)) -> enqueue success
                         | Some(MirInvokePanic(target, _, success, panic)) ->
                             enqueue success
 
@@ -687,20 +658,18 @@ module internal MirTransforms =
 
                             if panicFunctions.Contains target then
                                 enqueue panic
-                        | Some(MirCallableInvoke(_, _, success, failure, panic)) ->
-                            enqueue success
-                            failure |> Option.iter enqueue
-
-                            panic
-                            |> Option.iter (fun target ->
-                                enqueue target
-                                panics <- true)
-                        | Some(MirTryResult(_, _, success, _, failure))
-                        | Some(MirBranch(_, success, failure)) ->
+                        | Some(MirBoxCreate(_, _, _, success, failure, initialization))
+                        | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
                             enqueue success
                             enqueue failure
-                        | Some(MirGoto target) -> enqueue target
-                        | _ -> ()
+
+                            initialization
+                            |> Option.filter (fun plan -> panicFunctions.Contains plan.Initializer)
+                            |> Option.bind _.Panic
+                            |> Option.iter enqueue
+                        | Some(MirCheckedRefCount _) -> panics <- true
+                        | Some(MirCallableInvoke(_, _, _, _, Some _)) -> panics <- true
+                        | _ -> MirTerminator.blockSuccessors block.Terminator |> List.iter enqueue
 
                 panics
 
@@ -792,38 +761,8 @@ module internal MirTransforms =
                     let target = pending.Dequeue()
 
                     if reached.Add target then
-                        match byId[target].Terminator with
-                        | Some(MirInvoke(_, _, success, failure)) -> [ success; failure ] |> List.iter pending.Enqueue
-                        | Some(MirBoxCreate(_, _, _, success, failure, initialization))
-                        | Some(MirSystemBoxAllocate(_, _, _, success, failure, initialization)) ->
-                            MirInitializationPlan.successors success failure initialization
-                            |> List.iter pending.Enqueue
-                        | Some(MirListReserve(_, _, success, failure))
-                        | Some(MirSystemListReserve(_, _, success, failure))
-                        | Some(MirSmallListAdd(_, _, success, failure))
-                        | Some(MirSmallListSet(_, _, _, success, failure))
-                        | Some(MirCheckedBinary(_, _, _, _, success, failure))
-                        | Some(MirCheckedBinaryFailure(_, _, _, _, _, _, _, success, failure, _, _))
-                        | Some(MirCheckedRefCount(_, _, _, success, failure))
-                        | Some(MirTryResult(_, _, success, _, failure))
-                        | Some(MirBranch(_, success, failure)) ->
-                            pending.Enqueue success
-                            pending.Enqueue failure
-                        | Some(MirInvokeNoPanic(_, _, success))
-                        | Some(MirInterfaceInvokeNoPanic(_, _, _, _, success, _)) -> pending.Enqueue success
-                        | Some(MirInvokePanic(_, _, success, panic)) ->
-                            pending.Enqueue success
-                            pending.Enqueue panic
-                        | Some(MirInvokeFailurePanic(_, _, success, failure, panic)) ->
-                            pending.Enqueue success
-                            pending.Enqueue failure
-                            pending.Enqueue panic
-                        | Some(MirCallableInvoke(_, _, success, failure, panic)) ->
-                            pending.Enqueue success
-                            failure |> Option.iter pending.Enqueue
-                            panic |> Option.iter pending.Enqueue
-                        | Some(MirGoto successor) -> pending.Enqueue successor
-                        | _ -> ()
+                        MirTerminator.blockSuccessors byId[target].Terminator
+                        |> List.iter pending.Enqueue
 
                 { function' with
                     Blocks =
@@ -915,15 +854,8 @@ module internal MirTransforms =
         let generic = withoutArgumentWindows checkWork builtins generic
         let constantFailures = ResizeArray<Diagnostic>()
 
-        let internedApplications, internedConformanceIds =
-            internConcreteConformanceMethods checkWork generic
-
-        let generic =
-            match internedApplications with
-            | [] -> generic
-            | extras ->
-                { generic with
-                    FunctionApplications = generic.FunctionApplications @ extras }
+        let generic, internedConformanceIds =
+            internConcreteConformanceMethods checkWork builtins constantFailures generic
 
         let materializedTypes, internedApps, appContext =
             materializeApplicationsWithWork checkWork builtins constantFailures true generic
@@ -1153,6 +1085,7 @@ module internal MirTransforms =
                         | MirAwait nested -> concreteValue nested
                         | MirBinary(left, _, right) -> many [ left; right ]
                         | MirAtomicOperation(_, _, values)
+                        | MirFloatOperation(_, values)
                         | MirIntegerNamed(_, values) -> many values
                         | MirProduct(owner, fields) -> concreteId owner && many (fields |> List.map snd)
                         | MirFixedArrayRepeat(nested, _) -> concreteValue nested

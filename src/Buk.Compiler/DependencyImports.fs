@@ -54,6 +54,24 @@ module internal DependencyImports =
     let compilerKnownKeys (authenticate: BuiltinProtocolIdentity -> StableKey option) =
         compilerKnown |> List.choose authenticate
 
+    /// Interpolation constructs source-owned products without adding names to
+    /// the module's import scope. Both source and published consumers request
+    /// these same exact keys, authenticated through their existing route.
+    let interpolationTypes (tree: SyntaxTree) =
+        let has kind =
+            tree.Lexemes
+            |> Array.exists (function
+                | Token token -> token.Kind = kind
+                | Trivia _ -> false)
+
+        if has InterpolationStart then
+            [ FormatValueType
+              FormatPairType
+              if has InterpolationSpec then
+                  FormatSpecValueType ]
+        else
+            []
+
     /// The module paths of a dependency's projected module list (`<package>/<module>` keys).
     let projectedModules (package: string) (modules: StableKey list) =
         let prefix = package + "/"
@@ -120,6 +138,9 @@ module internal DependencyImports =
         if tokens |> Array.exists (fun token -> token.Kind = ForKeyword) then
             for name in ForLoopMembers.all do
                 names.Add name |> ignore
+
+        if tokens |> Array.exists (fun token -> token.Kind = InterpolationStart) then
+            names.Add "Display" |> ignore
 
         { Names = Set.ofSeq names
           BuiltinStatic = Set.ofSeq builtinStatic }

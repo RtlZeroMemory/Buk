@@ -45,6 +45,30 @@ decision, its rationale and its implementation slice.
   decisions indefinitely. Dogfood evidence informs a decision; it does not
   replace one.
 
+## 2026-10-07 float and interpolation closeout decisions
+
+| ID | Recommended decision | Status | Implementation slices |
+| --- | --- | --- | --- |
+| FB1 | IEEE binary32/binary64 use round-to-nearest, ties-to-even. `Round` rounds halfway away from zero; `Floor`, `Ceil`, and `Trunc` use their named directions. `Min`/`Max` return the numeric operand when exactly one operand is NaN, NaN when both are NaN, and choose negative/positive zero respectively. `MulAdd` is fused with one rounding. `Float.TotalCompare` follows IEEE totalOrder on representation bits, distinguishing signed zero and NaN sign/payload; `ToBits`/`FromBits` are exact representation operations. Exact int-to-float From exists only when the source range fits the destination significand; other integer-to-float and f64-to-f32 conversion uses `RoundFrom`, nearest-even (overflow to signed infinity). Float-to-int TryFrom accepts only finite integral in-range values and reports the existing OutOfRange otherwise. | decided under owner delegation (2026-10-07), Astra D-2026-10-07-14; owner notified | [FLOAT-001](../roadmap/slices/FLOAT-001.md) |
+| FB2 | Float literal constants and sign negation preserve exact representation bits. Reject float arithmetic/math constant folding until each admitted operation has native bit-parity evidence; integer constants and non-float folding remain unchanged. This allows named float literal constants without silently claiming host/runtime NaN or fused-operation parity. | decided under owner delegation (2026-10-07), Astra D-2026-10-07-14; owner notified | [FLOAT-001](../roadmap/slices/FLOAT-001.md) |
+| IB1 | Preserve TextWriter's single `Write(StringView)` slot and nominal DisplayFormat. Adopt distinct `writer.WriteFormat(pack)` and `builder.AppendFormat(pack)` sinks for compiler-checked interpolation packs; String.Format remains the one explicit allocator materializer. Packs retain typed captures and ordinary backing/cleanup and write through the ordinary formatting protocol without runtime parsing or eager String allocation. Default scalar display, integer x/b, float f/e/g with static precision, and grammar-owned width/alignment are the bounded machine presentations; unsupported presentations reject at the placeholder. | decided under owner delegation (2026-10-07), Astra D-2026-10-07-14; owner notified | [INTERP-001](../roadmap/slices/INTERP-001.md) |
+| IB2 | Compiler-internal readonly address capture retains the exact operand type and tracked place. A computed value is materialized only through the existing tracked-local and statement-scope owner; local backing cannot escape or be promoted. The operation produces a shared View, preserves transitive backing and cannot restore write authority through a mutable descriptor. Capture evaluates once in hole order, retains named-place loans through pack aliases, and requires explicit MustDrop disposition. Take/Change markers do not become Look. Packs use ordinary field backing and cleanup, and preserve generic source-free transport. | decided under owner delegation (2026-10-07), Astra D-2026-10-07-16; owner notified | [INTERP-001](../roadmap/slices/INTERP-001.md) |
+| IB3 | Keep Rift's direct Output.Write report route and its three noalloc/sink-failure tests unchanged. Move that interpolation adoption to GENERIC-EFFECT-001, which owns concrete effect facts; INTERP's allocation-counting evidence covers the exercised formatting core and cleanup. Literal-only output needs no uniform-spelling migration. | decided under owner delegation (2026-10-07), Astra D-2026-10-07-22 | [INTERP-001](../roadmap/slices/INTERP-001.md), [GENERIC-EFFECT-001](../roadmap/slices/GENERIC-EFFECT-001.md) |
+| FB3 | Exercise bsum statistics in a separate example composed with the current internal scanner/Summary/Combine source by the existing native dogfood helper. Combine exact byte and nonblank-data-line totals before explicit f64.RoundFrom and division; display two fractional digits and n/a before dividing when data lines are zero. Bytes include terminators and blank-line bytes. Preserve the production CLI/table and internal API visibility; test unequal inputs, the fractional combined ratio, empty input and all-blank input with exact native output and exit status. | decided under owner delegation (2026-10-07), Astra D-2026-10-07-23 | [FLOAT-001](../roadmap/slices/FLOAT-001.md) |
+
+Astra's clarification makes `%` fmod-style remainder, excludes implicit
+multiply/add contraction and NaN payload guarantees for arithmetic, and requires
+same-width totalOrder including signaling/quiet state. FB2 covers direct f32
+literal rounding, subnormals, boundary values, references and negative zero;
+unproved arithmetic/math/conversion const folding rejects. IB1 retains user
+nominal DisplayFormat conformers. Generic TextWriter sinks use the pack's
+ordinary Display conformance, not a second writer slot or name-based dispatch.
+Default finite float display is shortest round-tripping decimal, preserving
+negative zero; nonfinite text is `nan`, `inf` and `-inf`. `.2` is fixed two
+fractional digits; f/e precision counts fractional digits, g significant digits.
+x/b remain unsigned presentations; signed bit patterns require explicit unsigned
+conversion. These decisions are delegated decisions, not direct human ratification.
+
 ## 2026-09-24 product and language reconciliation
 
 Source: the critical analysis in

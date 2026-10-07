@@ -47,6 +47,7 @@ module internal ClosureBinding =
             | BoundTransfer(retires, cleanup, nested) -> refined (BoundTransfer(retires, cleanup, refine nested))
             | BoundConstantParameter _
             | BoundAssociatedConstant _
+            | BoundFloatConstant _
             | BoundInt32Constant _
             | BoundInt64Constant _
             | BoundUnsignedConstant _
@@ -75,6 +76,7 @@ module internal ClosureBinding =
             | BoundProduct _
             | BoundFixedArray _
             | BoundFixedArrayRepeat _
+            | BoundFloatOperation _
             | BoundIntegerNamed _
             | BoundField _
             | BoundSumCase _
@@ -676,6 +678,7 @@ module internal ClosureBinding =
                         errorCase,
                         failure
                     )
+                | BoundFloatOperation(operation, values) -> BoundFloatOperation(operation, many values)
                 | BoundIntegerNamed(operation, values) -> BoundIntegerNamed(operation, many values)
                 | BoundProduct(typeId, fields) ->
                     BoundProduct(typeId, fields |> List.map (fun (field, value) -> field, rewrite value))
@@ -718,6 +721,7 @@ module internal ClosureBinding =
                 | BoundScratchAllocator _
                 | BoundConstantParameter _
                 | BoundAssociatedConstant _
+                | BoundFloatConstant _
                 | BoundInt32Constant _
                 | BoundInt64Constant _
                 | BoundUnsignedConstant _
@@ -890,6 +894,7 @@ module internal ClosureBinding =
                     BoundBinary(propagateReturnedFailure left, operation, propagateReturnedFailure right)
                 | BoundAtomicOperation(operation, plan, arguments) ->
                     BoundAtomicOperation(operation, plan, many arguments)
+                | BoundFloatOperation(operation, arguments) -> BoundFloatOperation(operation, many arguments)
                 | BoundIntegerNamed(operation, arguments) -> BoundIntegerNamed(operation, many arguments)
                 | BoundProduct(typeId, fields) ->
                     BoundProduct(

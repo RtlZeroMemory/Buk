@@ -340,6 +340,17 @@ module internal LlvmValues =
                         "scratch_allocator_context"
                     )
             | MirInt32Constant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, uint64 (int64 number), true)
+            | MirFloatConstant bits ->
+                let integerType =
+                    if value.Type = unit.Builtins.F32 then
+                        context.Int32Type
+                    else
+                        context.Int64Type
+
+                LLVMValueRef.CreateConstBitCast(
+                    LLVMValueRef.CreateConstInt(integerType, bits, false),
+                    llvmType value.Type
+                )
             | MirInt64Constant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, uint64 number, true)
             | MirUnsignedConstant number -> LLVMValueRef.CreateConstInt(llvmType value.Type, number, false)
             | MirStringConstant bytes -> stringLiteral bytes
@@ -444,6 +455,7 @@ module internal LlvmValues =
                     value
             | MirUnary _
             | MirBinary _
+            | MirFloatOperation _
             | MirIntegerNamed _ ->
                 LlvmPrimitives.emit
                     context

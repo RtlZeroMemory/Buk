@@ -81,7 +81,14 @@ type TokenKind =
     | At
     | Identifier
     | Integer
+    | Floating
     | String
+    | InterpolationStart
+    | InterpolationText
+    | InterpolationHoleStart
+    | InterpolationHoleEnd
+    | InterpolationSpec
+    | InterpolationEnd
     | Character
     | ByteCharacter
     | Semicolon
@@ -276,9 +283,11 @@ and ClosureParameterSyntax =
 
 and ExpressionSyntax =
     | IntegerExpression of Token
+    | FloatExpression of Token
     /// A Rune literal (`'A'`, token kind Character) or a u8 byte literal (`b'A'`, ByteCharacter).
     | CharacterExpression of Token
     | StringExpression of Token
+    | InterpolationExpression of FormatPartSyntax list * TextRange
     | BooleanExpression of Token * bool
     | NameExpression of Token
     | CaseExpression of Token option * TextRange
@@ -312,6 +321,10 @@ and ExpressionSyntax =
         ClosureBodySyntax *
         TextRange
     | InvalidExpression of TextRange
+
+and FormatPartSyntax =
+    | FormatText of Token
+    | FormatHole of ExpressionSyntax * Token option * TextRange
 
 and ClosureBodySyntax =
     | ClosureExpressionBody of ExpressionSyntax
@@ -572,6 +585,44 @@ module IntegerLiteral =
                             Some(value * radix64 + digit)))
                 (Some 0UL)
 
+/// Decimal float spelling shares integer digit separators, but requires a fraction
+/// or an exponent. Parsing the value at its selected width belongs to binding.
+[<RequireQualifiedAccess>]
+module FloatLiteral =
+    let isWellFormed (text: string) =
+        let mutable index = 0
+
+        let digits () =
+            let start = index
+
+            while index < text.Length && (Char.IsAsciiDigit text[index] || text[index] = '_') do
+                index <- index + 1
+
+            index > start
+            && IntegerLiteral.isWellFormed (text.Substring(start, index - start))
+
+        let whole = digits ()
+        let mutable fractional = false
+        let mutable valid = whole
+
+        if index < text.Length && text[index] = '.' then
+            fractional <- true
+            index <- index + 1
+            valid <- digits () && valid
+
+        let mutable exponent = false
+
+        if index < text.Length && (text[index] = 'e' || text[index] = 'E') then
+            exponent <- true
+            index <- index + 1
+
+            if index < text.Length && (text[index] = '+' || text[index] = '-') then
+                index <- index + 1
+
+            valid <- digits () && valid
+
+        valid && (fractional || exponent) && index = text.Length
+
 /// The origin of a declaration or node that has no source in this package: compiler-synthesized
 /// declarations, imported declarations and evaluator plumbing. It is never a diagnostic
 /// location; no source node starts at offset 0 with zero width, because every member begins
@@ -677,6 +728,21 @@ module Lexer =
         let items = ResizeArray<Lexeme>()
         let diagnostics = ResizeArray<SyntaxDiagnostic>()
         let mutable index = 0
+        // Each frame is text (-1) or the delimiter depth of an expression hole.
+        // Nested interpolation keeps its own frame; ordinary strings/comments
+        // in a hole continue through the same lexer below.
+        let interpolation = ResizeArray<int>()
+
+        let inText () =
+            interpolation.Count > 0 && interpolation[interpolation.Count - 1] = -1
+
+        let inHole () =
+            interpolation.Count > 0 && interpolation[interpolation.Count - 1] >= 0
+
+        let depth () = interpolation[interpolation.Count - 1]
+
+        let setDepth value =
+            interpolation[interpolation.Count - 1] <- value
 
         let addToken kind start finish =
             items.Add(
@@ -755,7 +821,70 @@ module Lexer =
             let start = index
             let current = text[index]
 
-            if Char.IsWhiteSpace current then
+            if inText () then
+                if current = '"' then
+                    index <- index + 1
+                    addToken InterpolationEnd start index
+                    interpolation.RemoveAt(interpolation.Count - 1)
+                elif current = '{' && (index + 1 = text.Length || text[index + 1] <> '{') then
+                    index <- index + 1
+                    addToken InterpolationHoleStart start index
+                    setDepth 0
+                elif current = '}' && (index + 1 = text.Length || text[index + 1] <> '}') then
+                    index <- index + 1
+                    addToken InterpolationText start index
+
+                    diagnostics.Add
+                        { Id = "LEX006"
+                          Range = TextRange.create start 1
+                          Message = "unmatched '}' in interpolation; use '}}' for text" }
+                else
+                    let mutable scanning = true
+
+                    while index < text.Length && scanning do
+                        cancellation.ThrowIfCancellationRequested()
+
+                        match text[index] with
+                        | '\r'
+                        | '\n' -> scanning <- false
+                        | '\\' when index + 1 < text.Length -> index <- index + 2
+                        | '{' when index + 1 < text.Length && text[index + 1] = '{' -> index <- index + 2
+                        | '}' when index + 1 < text.Length && text[index + 1] = '}' -> index <- index + 2
+                        | '"'
+                        | '{'
+                        | '}' -> scanning <- false
+                        | _ -> index <- index + 1
+
+                    if index = start then
+                        index <- index + 1
+
+                        diagnostics.Add
+                            { Id = "LEX004"
+                              Range = TextRange.create start 1
+                              Message = "newline in interpolated string literal" }
+
+                    addToken InterpolationText start index
+            elif inHole () && depth () = 0 && current = '}' then
+                index <- index + 1
+                addToken InterpolationHoleEnd start index
+                setDepth -1
+            elif inHole () && depth () = 0 && current = ':' then
+                index <- index + 1
+
+                while index < text.Length
+                      && text[index] <> '}'
+                      && text[index] <> '"'
+                      && text[index] <> '\r'
+                      && text[index] <> '\n' do
+                    cancellation.ThrowIfCancellationRequested()
+                    index <- index + 1
+
+                addToken InterpolationSpec start index
+            elif current = '$' && index + 1 < text.Length && text[index + 1] = '"' then
+                index <- index + 2
+                addToken InterpolationStart start index
+                interpolation.Add -1
+            elif Char.IsWhiteSpace current then
                 while index < text.Length && Char.IsWhiteSpace text[index] do
                     cancellation.ThrowIfCancellationRequested()
                     index <- index + 1
@@ -810,19 +939,58 @@ module Lexer =
             elif Char.IsDigit current then
                 index <- index + 1
 
-                while index < text.Length && (Char.IsLetterOrDigit text[index] || text[index] = '_') do
+                let prefixed =
+                    current = '0' && index < text.Length && (text[index] = 'x' || text[index] = 'b')
+
+                let mutable floating = false
+                let mutable scanning = true
+
+                while index < text.Length && scanning do
                     cancellation.ThrowIfCancellationRequested()
-                    index <- index + 1
+                    let character = text[index]
 
-                // A malformed spelling still lexes as one integer token, so the parser
+                    if not prefixed && (character = 'e' || character = 'E') then
+                        floating <- true
+                        index <- index + 1
+
+                        if index < text.Length && (text[index] = '+' || text[index] = '-') then
+                            index <- index + 1
+                    elif Char.IsLetterOrDigit character || character = '_' then
+                        index <- index + 1
+                    elif
+                        not prefixed
+                        && not floating
+                        && character = '.'
+                        && index + 1 < text.Length
+                        && Char.IsAsciiDigit text[index + 1]
+                    then
+                        floating <- true
+                        index <- index + 1
+                    else
+                        scanning <- false
+
+                // A malformed spelling still lexes as one numeric token, so the parser
                 // continues without a cascade; LEX003 already rejects the source.
-                addToken Integer start index
+                addToken (if floating then Floating else Integer) start index
 
-                if not (IntegerLiteral.isWellFormed (text.Substring(start, index - start))) then
+                let spelling = text.Substring(start, index - start)
+
+                if
+                    not (
+                        if floating then
+                            FloatLiteral.isWellFormed spelling
+                        else
+                            IntegerLiteral.isWellFormed spelling
+                    )
+                then
                     diagnostics.Add(
                         { Id = "LEX003"
                           Range = TextRange.create start (index - start)
-                          Message = "malformed integer literal" }
+                          Message =
+                            (if floating then
+                                 "malformed float literal"
+                             else
+                                 "malformed integer literal") }
                     )
             elif current = '"' then
                 index <- index + 1
@@ -850,6 +1018,16 @@ module Lexer =
                     )
             else
                 index <- index + 1
+
+                if inHole () then
+                    match current with
+                    | '('
+                    | '['
+                    | '{' -> setDepth (depth () + 1)
+                    | ')'
+                    | ']'
+                    | '}' -> setDepth (depth () - 1)
+                    | _ -> ()
 
                 let pair combined single =
                     if index < text.Length && text[index] = '=' then
@@ -947,6 +1125,12 @@ module Lexer =
 
         cancellation.ThrowIfCancellationRequested()
 
+        if interpolation.Count > 0 then
+            diagnostics.Add
+                { Id = "LEX004"
+                  Range = TextRange.create text.Length 0
+                  Message = "unterminated interpolated string literal" }
+
         items.Add(
             Token
                 { Kind = EndOfFile
@@ -980,11 +1164,13 @@ module Parser =
     let private expressionStart expression =
         match expression with
         | IntegerExpression token
+        | FloatExpression token
         | CharacterExpression token
         | StringExpression token
         | BooleanExpression(token, _)
         | NameExpression token -> token.Range.Start
         | CaseExpression(_, range)
+        | InterpolationExpression(_, range)
         | PassingExpression(_, _, range)
         | WithUpdateExpression(_, _, _, range)
         | FailExpression(_, range)
@@ -2357,6 +2543,9 @@ module Parser =
             | Integer ->
                 advance () |> ignore
                 IntegerExpression token
+            | Floating ->
+                advance () |> ignore
+                FloatExpression token
             | Character
             | ByteCharacter ->
                 advance () |> ignore
@@ -2364,6 +2553,72 @@ module Parser =
             | String ->
                 advance () |> ignore
                 StringExpression token
+            | InterpolationStart ->
+                let start = (advance ()).Range.Start
+                let parts = ResizeArray<FormatPartSyntax>()
+
+                while not (at InterpolationEnd) && not (at EndOfFile) do
+                    let before = position
+
+                    if at InterpolationText then
+                        let text = advance ()
+                        parts.Add(FormatText text)
+                    elif at InterpolationHoleStart then
+                        let holeStart = (advance ()).Range.Start
+
+                        let value =
+                            if at InterpolationHoleEnd || at InterpolationSpec then
+                                let range = (current ()).Range
+
+                                diagnostics.Add
+                                    { Id = "SYN019"
+                                      Range = range
+                                      Message = "expected expression" }
+
+                                InvalidExpression range
+                            else
+                                parseExpression ()
+
+                        let spec = if at InterpolationSpec then Some(advance ()) else None
+
+                        spec
+                        |> Option.iter (fun spec ->
+                            let spelling = spec.Text.Substring 1
+                            let decimal = "[0-9](?:_?[0-9])*"
+                            let pattern = $"^(?:[<>^]{decimal})?(?:\\.{decimal})?(?:[A-Za-z_][A-Za-z0-9_]*)?$"
+
+                            if
+                                spelling.Length = 0
+                                || not (
+                                    System.Text.RegularExpressions.Regex.IsMatch(
+                                        spelling,
+                                        pattern,
+                                        System.Text.RegularExpressions.RegexOptions.NonBacktracking
+                                    )
+                                )
+                            then
+                                diagnostics.Add
+                                    { Id = "SYN202"
+                                      Range = spec.Range
+                                      Message = "malformed static format specifier" })
+
+                        expect "SYN203" InterpolationHoleEnd "expected '}' after interpolation hole"
+                        |> ignore
+
+                        parts.Add(FormatHole(value, spec, rangeFrom holeStart))
+                    else
+                        diagnostics.Add
+                            { Id = "SYN204"
+                              Range = (current ()).Range
+                              Message = "expected interpolation text or hole" }
+
+                    if position = before then
+                        advance () |> ignore
+
+                expect "SYN205" InterpolationEnd "expected closing quote after interpolation"
+                |> ignore
+
+                InterpolationExpression(parts |> Seq.toList, rangeFrom start)
             | TrueKeyword
             | FalseKeyword ->
                 advance () |> ignore

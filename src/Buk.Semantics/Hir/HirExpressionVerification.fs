@@ -492,6 +492,7 @@ module internal HirExpressionVerification =
                 crossingState
                 (fun typeId ->
                     IntegerConversion.isPrimitiveScalar builtins typeId
+                    || FloatOperation.isFloat builtins typeId
                     || typeId = builtins.Bool
                     || typeId = builtins.Unit
                     || typeId = builtins.AllocError
@@ -1211,6 +1212,11 @@ module internal HirExpressionVerification =
                 ->
                 Ok()
             | HirInt32Constant _ when expression.Type = builtins.I32 -> Ok()
+            | HirFloatConstant bits when
+                expression.Type = builtins.F64
+                || (expression.Type = builtins.F32 && bits <= uint64 System.UInt32.MaxValue)
+                ->
+                Ok()
             | HirInt64Constant number when IntegerConversion.signedConstantFits builtins expression.Type number -> Ok()
             | HirUnsignedConstant number when IntegerConversion.unsignedConstantFits builtins expression.Type number ->
                 Ok()
@@ -1879,6 +1885,10 @@ module internal HirExpressionVerification =
                 | Some { Kind = HirRawPointer((NullableReadPointer | NullableMutablePointer), _) } ->
                     verifyExpression locals operand
                 | _ -> Error "HIR062 invalid nullable pointer test"
+            | HirUnary(HirBorrowPlace, operand) ->
+                match Map.tryFind expression.Type typeDefinitions with
+                | Some { Kind = HirView payload } when payload = operand.Type -> verifyPassed Look operand.Type operand
+                | _ -> Error "HIR054 invalid shared place capture"
             | HirUnary(HirViewRead, operand) ->
                 match Map.tryFind operand.Type typeDefinitions with
                 | Some { Kind = HirView payload }
@@ -2843,6 +2853,7 @@ module internal HirExpressionVerification =
                     || (not arithmetic
                         && (expression.Type <> builtins.Bool
                             || (not (integer left.Type)
+                                && not (FloatOperation.isFloat builtins left.Type)
                                 && left.Type <> builtins.Bool
                                 && left.Type <> builtins.Rune)))
                 then
@@ -3306,6 +3317,20 @@ module internal HirExpressionVerification =
                     verifyOperands ()
                 else
                     Error "HIR056 invalid atomic operation"
+            | HirFloatOperation(operation, operands) ->
+                if
+                    FloatOperation.valid
+                        builtins
+                        operation
+                        expression.Type
+                        (List.map (fun (operand: HirExpression) -> operand.Type) operands)
+                then
+                    operands
+                    |> List.map (verifyExpression locals)
+                    |> List.tryFind Result.isError
+                    |> Option.defaultValue (Ok())
+                else
+                    Error "HIR007 invalid float operation"
             | HirIntegerNamed(operation, operands) ->
                 let integer typeId =
                     (IntegerConversion.admitted builtins typeId).IsSome

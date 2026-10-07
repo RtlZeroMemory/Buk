@@ -85,12 +85,44 @@ fails with `NumericConversionError.OutOfRange` outside the scalar values.
 that check; its caller vouches for the scalar value inside a reasoned unsafe
 block.
 
-Future floating conversion remains design-only. A float-to-integer conversion
-must reject NaN, infinity, fractional input, out-of-range input, and values not
-exactly representable by the selected destination; rounding is a separate named
-operation with an explicit direction. Float-to-float conversion must define
-range and exactness and preserve signed zero. None of these rules admits float
-execution or adds float cases to `From`, `TryFrom`, or `Truncate` today.
+`f32` and `f64` are IEEE-754 binary32 and binary64. Decimal literals require a
+fraction or exponent and may contain digit separators. They round directly at
+their contextually selected width using nearest-even; an unconstrained float
+literal defaults to f64 after available concrete context propagates. Typed
+values do not change width implicitly.
+
+Arithmetic `+ - * / %` is IEEE arithmetic with nearest-even rounding and no
+overflow Panic. `%` is fmod-style remainder (truncated quotient), with the sign
+of its finite dividend. Overflow yields signed infinity; invalid operations
+yield NaN. Ordinary multiply followed by add retains two roundings. `MulAdd`
+is fused with one rounding. Arithmetic promises no NaN sign or payload stability.
+Comparisons are ordered IEEE predicates, except `!=`, which is true when either
+operand is NaN. Both zero signs compare equal. Floats implement neither Eq nor
+Ord. `Float.TotalCompare` compares same-width representations by IEEE totalOrder,
+distinguishing zero signs, NaN signs, signaling/quiet state and payloads.
+
+`ToBits` and `FromBits` preserve every representation bit, with u32 for f32 and
+u64 for f64. `Abs` clears the sign bit, including on zero, infinity and NaN.
+`Sqrt` preserves negative zero, yields positive infinity for positive infinity,
+and NaN for negative nonzero inputs or NaN. `Round` rounds halfway away from
+zero. `Floor`, `Ceil` and `Trunc` round toward negative infinity, positive
+infinity and zero respectively; they preserve zero signs and pass through
+infinities and NaNs. No operation specifies a resulting NaN payload.
+`Min`/`Max` return the number when exactly one operand is NaN, NaN when both are
+NaN, and negative/positive zero respectively when both operands compare zero.
+
+Integer-to-float `From` exists only when every source value is exactly
+representable by the destination significand. Otherwise `RoundFrom` explicitly
+rounds nearest-even. f32-to-f64 `From` is exact; f64-to-f32 `RoundFrom` rounds
+nearest-even and overflow yields signed infinity. Widening and narrowing
+preserve signed zero. Integer `TryFrom` accepts only finite, integral,
+in-range float values and otherwise fails with NumericConversionError.OutOfRange.
+No integer conversion implicitly rounds a fractional value.
+
+Float constants admit literals, references to admitted float constants and sign
+negation through the same exact typed representation path as runtime literals.
+Arithmetic, math and conversion folding outside this subset are rejected at
+their source expression; host arithmetic does not establish runtime bit parity.
 
 Unconstrained integer literals default to i32. The accepted
 [expression-local defaulting amendment](inference.md#delayed-integer-defaulting--separate-semantic-amendment)

@@ -349,9 +349,7 @@ module internal MirVerification =
                     tuplesByKey
                     body.Interfaces
                     body.Conformances
-                    (body.Types
-                     |> List.map (fun definition -> definition.TypeId, definition)
-                     |> Map.ofList)
+                    effectiveTypeDefinitions
 
             // A symbolic copy owns only the free parameters of its exact template
             // substitution. The witness set contains materializer outputs, not raw bodies.

@@ -37,6 +37,7 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "bsum", "bsum", "{A1000012-0000-4000-8000-000000000012}"
 	ProjectSection(SolutionItems) = preProject
 		dogfood\bsum\buk.toml = dogfood\bsum\buk.toml
+		dogfood\bsum\examples\statistics.buk = dogfood\bsum\examples\statistics.buk
 		dogfood\bsum\src\aggregate.buk = dogfood\bsum\src\aggregate.buk
 		dogfood\bsum\src\cli.buk = dogfood\bsum\src\cli.buk
 		dogfood\bsum\src\input.buk = dogfood\bsum\src\input.buk

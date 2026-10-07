@@ -123,6 +123,7 @@ module internal HirTypes =
 
                 match value.Kind with
                 | HirInt32Constant number -> Some(term (ScalarValue(ScalarInt32 number)))
+                | HirFloatConstant number -> Some(term (ScalarValue(ScalarFloatBits number)))
                 | HirInt64Constant number -> Some(term (ScalarValue(ScalarInt64 number)))
                 | HirUnsignedConstant number -> Some(term (ScalarValue(ScalarUnsigned number)))
                 | HirBooleanConstant boolean -> Some(term (ScalarValue(ScalarBoolean boolean)))
@@ -1245,6 +1246,7 @@ module internal HirTypes =
 
     let validTypeWithFacts (builtins: BuiltinTypes, userTypes: Set<TypeId>) type' =
         IntegerConversion.isPrimitiveScalar builtins type'
+        || FloatOperation.isFloat builtins type'
         || type' = builtins.Bool
         || type' = builtins.Unit
         || type' = builtins.StringView
@@ -1637,6 +1639,9 @@ module internal HirTypes =
             let many values = values |> List.exists containsTransfer
 
             match value.Kind with
+            // Borrowing an owned temporary retains its owner in the current scope;
+            // the descriptor passed onward does not transfer that ownership.
+            | HirUnary(HirBorrowPlace, _) -> false
             | HirTransfer _
             | HirPass(_, Take, true, _, _) -> true
             | HirPass(_, Take, false, _, passed) when isMustDrop passed.Type -> true
@@ -3389,6 +3394,7 @@ module internal HirTypes =
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, _, _, values, _)
             | HirAtomicOperation(_, _, values)
+            | HirFloatOperation(_, values)
             | HirIntegerNamed(_, values)
             | HirSumCase(_, _, values) -> many values
             | HirTransfer(_, _, nested)

@@ -226,17 +226,32 @@ module ImportedGenericHir =
         // A conformance prerequisite `requires T: Copy` holds by the shape of the completed
         // representation, including the types this completion generates.
         TypeNormalization.registerCopyProof normalization (fun available typeId ->
-            let definitions =
-                Seq.append hir.Types generatedTypes
-                |> Seq.map (fun definition -> definition.TypeId, definition)
-                |> Map.ofSeq
+            let snapshot =
+                { hir with
+                    Context = applicationContext
+                    Types = hir.Types @ Seq.toList generatedTypes
+                    FunctionTemplates = hir.FunctionTemplates @ importedHirTemplates
+                    TypeApplications = hir.TypeApplications @ Seq.toList generatedTypeApplications
+                    FixedArrays = fixedArrays.Values |> Seq.toList }
 
-            HirTypes.dispositionCopyUnderWithFacts
-                (SemanticContext.builtins program.Module.Context,
-                 fixedArrays |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq,
-                 definitions,
-                 GenericBounds.copyBounds available)
-                typeId)
+            let builtins = SemanticContext.builtins applicationContext
+            let authority = HirAuthority.checkAuthority (builtins, snapshot)
+
+            let types, _ =
+                HirTypes.prepareTypes (
+                    authority.AllBodies,
+                    builtins,
+                    authority.CExports,
+                    authority.PrimitiveTemplateIds,
+                    snapshot
+                )
+
+            let result =
+                HirTypes.dispositionCopyUnderWithFacts
+                    (builtins, types.FixedArrays, types.TypeDefinitions, GenericBounds.copyBounds available)
+                    typeId
+
+            result)
 
         // Directory inherits Iterator.Map. Reconstruction substitutes Self.Item
         // on that imported slot; without the producer interface here, selection
@@ -773,14 +788,18 @@ module ImportedGenericHir =
                 pending.Enqueue application
                 application
 
-        let matchConformance (conformance: SemanticConformance) actual arguments =
-            TypeNormalization.matchConformance
-                normalization
-                applicationContext
-                conformance.ConformanceId
-                actual
-                arguments
-            |> finishNormalization
+        let matchConformance available (conformance: SemanticConformance) actual arguments =
+            let result =
+                TypeNormalization.matchConformanceWithConstraints
+                    normalization
+                    applicationContext
+                    available
+                    conformance.ConformanceId
+                    actual
+                    arguments
+                |> finishNormalization
+
+            result
 
         TypeNormalization.enableAssociatedSelection normalization
 
@@ -881,6 +900,14 @@ module ImportedGenericHir =
                 Hir.bodyClosureFields template.Body
                 |> List.choose (fun field -> Map.tryFind field closureFieldOwners)
                 |> List.iter (substituteType substitution >> ignore)
+
+                let available =
+                    template.Constraints
+                    |> List.map (fun constraint' ->
+                        ({ Subject = substituteType substitution constraint'.Subject
+                           InterfaceId = constraint'.InterfaceId
+                           Arguments = constraint'.Arguments |> List.map (substituteType substitution) }
+                        : SemanticConstraint))
 
                 for target in Hir.bodyCallTargets template.Body do
                     match byId.TryGetValue target with
@@ -993,7 +1020,7 @@ module ImportedGenericHir =
                     program.Module.Conformances
                     |> List.choose (fun conformance ->
                         if conformance.InterfaceId = interfaceId then
-                            matchConformance conformance actualSubject actualInterfaceArguments
+                            matchConformance available conformance actualSubject actualInterfaceArguments
                             |> Option.map (fun bindings -> conformance, bindings)
                         else
                             None)

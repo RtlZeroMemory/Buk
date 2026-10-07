@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+export func Main(): i32
+{
+    let nan = 0.0 / 0.0;
+    let positiveInfinity = 1.0 / 0.0;
+    let negativeInfinity = 1.0 / -0.0;
+    let small: f32 = 16_777_216.0;
+    let wide: f64 = 16_777_216.0;
+    if nan == nan { return 1; }
+    if not (nan != nan) { return 2; }
+    if nan < 0.0 or nan <= 0.0 or nan > 0.0 or nan >= 0.0 { return 3; }
+    if not (positiveInfinity > 1.0 and negativeInfinity < -1.0) { return 4; }
+    if small + 1.0 != small { return 5; }
+    if wide + 1.0 == wide { return 6; }
+    if 1e308 * 1e308 != positiveInfinity { return 7; }
+    if 5.5 % 2.0 != 1.5 { return 8; }
+    if -5.5 % 2.0 != -1.5 { return 9; }
+    return 42;
+}

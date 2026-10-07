@@ -123,6 +123,7 @@ module internal MirRelationInference =
         | MirBinary _
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -141,6 +142,7 @@ module internal MirRelationInference =
         | MirOpaquePack _
         | MirErasedPack _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -309,6 +311,7 @@ module internal MirRelationInference =
             | None -> captureFlows canHold (fun _ _ -> true) modes
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -328,6 +331,7 @@ module internal MirRelationInference =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -373,6 +377,7 @@ module internal MirRelationInference =
             | MirClosedThunk _ -> [ value ]
             | MirConstantParameter _
             | MirScalarConstantRecipe _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -391,6 +396,7 @@ module internal MirRelationInference =
             | MirUnary _
             | MirBinary _
             | MirAtomicOperation _
+            | MirFloatOperation _
             | MirIntegerNamed _
             | MirStructuredCallbackScope _
             | MirProduct _
@@ -1092,6 +1098,7 @@ module internal MirRelationInference =
             match value.Kind with
             | MirScalarConstantRecipe _
             | MirConstantParameter _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -1517,6 +1524,7 @@ module internal MirRelationInference =
             | MirBinary _
             | MirConstantParameter _
             | MirScalarConstantRecipe _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -1535,6 +1543,7 @@ module internal MirRelationInference =
             | MirOpaquePack _
             | MirErasedPack _
             | MirAtomicOperation _
+            | MirFloatOperation _
             | MirIntegerNamed _
             | MirStructuredCallbackScope _
             | MirProduct _

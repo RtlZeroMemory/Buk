@@ -256,7 +256,7 @@ path = "vendor/{objectName}"
     let emitRuntimeLlvm name source =
         Helpers.withArtifactRoot name (fun root -> emitRuntimeLlvmIn root name source)
 
-    let private buildAndRunRuntimeWithNativeIn root name (source: string) (nativeSource: string) =
+    let private buildAndRunRuntimeWithNativeIn root name extraDependencies (source: string) (nativeSource: string) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
         let sourceRoot = Path.Combine(root, "src")
@@ -325,6 +325,15 @@ __attribute__((visibility("hidden"))) void free(void* value) {
         let kernel =
             Path.GetRelativePath(root, Path.Combine(repository, "lib", "Std.Kernel")).Replace('\\', '/')
 
+        let extraDependencies =
+            extraDependencies
+            |> List.map (fun (alias, package) ->
+                let relative =
+                    Path.GetRelativePath(root, Path.Combine(repository, "lib", package)).Replace('\\', '/')
+
+                $"{alias} = {{ path = \"{relative}\" }}")
+            |> String.concat "\n"
+
         File.WriteAllText(Path.Combine(sourceRoot, "main.buk"), source)
 
         File.WriteAllText(
@@ -338,6 +347,7 @@ entry = "src/main.buk"
 [dependencies]
 kernel = {{ path = "{kernel}" }}
 runtime = {{ path = "{runtime}" }}
+{extraDependencies}
 
 [unsafe]
 reasons = "strict"
@@ -369,4 +379,9 @@ path = "vendor/{objectName}"
 
     let buildAndRunRuntimeWithNative name source nativeSource (check: int -> unit) =
         Helpers.withArtifactRoot name (fun root ->
-            buildAndRunRuntimeWithNativeIn root name source nativeSource |> check)
+            buildAndRunRuntimeWithNativeIn root name [] source nativeSource |> check)
+
+    let buildAndRunRuntimeWithNativeDependencies name dependencies source nativeSource (check: int -> unit) =
+        Helpers.withArtifactRoot name (fun root ->
+            buildAndRunRuntimeWithNativeIn root name dependencies source nativeSource
+            |> check)

@@ -113,6 +113,9 @@ module internal ProjectionIdentity =
                 match node.Kind with
                 | ScalarValueContract value ->
                     match value with
+                    | FloatBitsConstantContract bits ->
+                        tokens.Add "f"
+                        tokens.Add(bits.ToString(CultureInfo.InvariantCulture))
                     | Int32ConstantContract value ->
                         tokens.Add "i"
                         tokens.Add(value.ToString(CultureInfo.InvariantCulture))
@@ -203,6 +206,8 @@ module internal ProjectionIdentity =
                 | ScalarValueContract value ->
                     let valid =
                         match primitive term.ValueTypeKey, value with
+                        | Some BuiltinTypeIdentity.F64, FloatBitsConstantContract _ -> true
+                        | Some BuiltinTypeIdentity.F32, FloatBitsConstantContract bits -> bits <= uint64 UInt32.MaxValue
                         | Some BuiltinTypeIdentity.I32, Int32ConstantContract _
                         | Some BuiltinTypeIdentity.Bool, BooleanConstantContract _ -> true
                         | Some identity, Int64ConstantContract value ->

@@ -29,7 +29,9 @@ module Meta =
             true
 
     let isScalarConstantType (builtins: BuiltinTypes) typeId =
-        IntegerConversion.isPrimitiveScalar builtins typeId || typeId = builtins.Bool
+        IntegerConversion.isPrimitiveScalar builtins typeId
+        || FloatOperation.isFloat builtins typeId
+        || typeId = builtins.Bool
 
     let private evaluateConstantCore
         (budget: ConstantEvaluationBudget)
@@ -135,6 +137,7 @@ module Meta =
                     problem "SEM322" source.Origin "constant parameter requires exact substitution"
                 | BoundUnsignedConstant number when source.Type = builtins.Rune && IntegerConversion.isRuneScalar number ->
                     Ok source
+                | BoundFloatConstant bits when FloatOperation.constantFits builtins source.Type bits -> Ok source
                 | BoundInt32Constant _
                 | BoundInt64Constant _
                 | BoundUnsignedConstant _ ->
@@ -242,6 +245,25 @@ module Meta =
                                         normalized source (a / b) |> Result.bind (fun _ -> normalized source (a % b))
                                     | _ -> unsupported source.Origin
                                 | _ -> unsupported source.Origin))
+                | BoundFloatOperation(FloatNegate, [ operand ]) ->
+                    nested operand
+                    |> Result.bind (fun value ->
+                        match value.Kind with
+                        | BoundFloatConstant bits when
+                            value.Type = source.Type
+                            && FloatOperation.constantFits builtins source.Type bits
+                            ->
+                            let sign =
+                                if source.Type = builtins.F32 then
+                                    0x80000000UL
+                                else
+                                    0x8000000000000000UL
+
+                            Ok
+                                { source with
+                                    Kind = BoundFloatConstant(bits ^^^ sign) }
+                        | _ -> unsupported source.Origin)
+                | BoundFloatOperation _ -> unsupported source.Origin
                 | BoundIntegerNamed(operation, operands) ->
                     operands
                     |> List.fold
@@ -388,6 +410,7 @@ module Meta =
             let kind =
                 match literal with
                 | ScalarInt32 number -> BoundInt32Constant number
+                | ScalarFloatBits number -> BoundFloatConstant number
                 | ScalarInt64 number -> BoundInt64Constant number
                 | ScalarUnsigned number -> BoundUnsignedConstant number
                 | ScalarBoolean value -> BoundBooleanConstant value
@@ -456,6 +479,7 @@ module Meta =
               Kind =
                 match value with
                 | ScalarInt32 number -> BoundInt32Constant number
+                | ScalarFloatBits number -> BoundFloatConstant number
                 | ScalarInt64 number -> BoundInt64Constant number
                 | ScalarUnsigned number -> BoundUnsignedConstant number
                 | ScalarBoolean value -> BoundBooleanConstant value }
@@ -463,6 +487,7 @@ module Meta =
         let scalar (value: BoundExpression) =
             let literal =
                 match value.Kind with
+                | BoundFloatConstant bits -> ScalarFloatBits bits
                 | BoundInt32Constant number -> ScalarInt32 number
                 | BoundInt64Constant number -> ScalarInt64 number
                 | BoundUnsignedConstant number -> ScalarUnsigned number
@@ -476,7 +501,7 @@ module Meta =
             charge depth
             |> Result.bind (fun () ->
                 let integer typeId =
-                    isScalarConstantType builtins typeId && typeId <> builtins.Bool
+                    IntegerConversion.isPrimitiveScalar builtins typeId
 
                 let nested = validate (depth + 1)
 
@@ -707,6 +732,7 @@ module Meta =
 
                 match value.Kind with
                 | BoundInt32Constant number -> Ok(term (ScalarValue(ScalarInt32 number)))
+                | BoundFloatConstant number -> Ok(term (ScalarValue(ScalarFloatBits number)))
                 | BoundInt64Constant number -> Ok(term (ScalarValue(ScalarInt64 number)))
                 | BoundUnsignedConstant number -> Ok(term (ScalarValue(ScalarUnsigned number)))
                 | BoundBooleanConstant flag -> Ok(term (ScalarValue(ScalarBoolean flag)))

@@ -361,6 +361,7 @@ module internal ExpressionInference =
           RigidTypes: Set<TypeId>
           ExpectedOrigin: TextRange option
           View: bool -> TypeId -> TypeId
+          FormatProduct: AuthenticatedTypeIdentity -> TypeId list -> TypeId option
           IsCopy: TypeId -> bool
           Definition: TypeId -> SemanticTypeDefinition option
           AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
@@ -413,6 +414,7 @@ module internal ExpressionInference =
     type private JoinEvidence =
         | Missing
         | Integer
+        | Floating
         | Value
         | Unresolved
         | Fixed of TypeId
@@ -436,12 +438,14 @@ module internal ExpressionInference =
     let private discovery queries entryRange =
         let mutable problem = None
         let mutable inferenceTypes = Set.empty
-        let integerDefaults = HashSet<TextRange>()
+        let numericDefaults = Dictionary<TextRange, string>()
 
         let defaultsIn range =
-            integerDefaults
-            |> Seq.filter (fun span -> span.Start >= range.Start && TextRange.finish span <= TextRange.finish range)
-            |> Seq.sortBy _.Start
+            numericDefaults
+            |> Seq.filter (fun item ->
+                item.Key.Start >= range.Start
+                && TextRange.finish item.Key <= TextRange.finish range)
+            |> Seq.sortBy (fun item -> item.Key.Start)
 
         // Facts live only in this discovery region. Independent slots never
         // rewalk solved children; completed arrays are reusable only for the
@@ -544,6 +548,7 @@ module internal ExpressionInference =
             match evidence with
             | Missing
             | Integer
+            | Floating
             | Value
             | Unresolved -> None
             | Fixed typeId -> Some typeId
@@ -561,10 +566,11 @@ module internal ExpressionInference =
             match first, next with
             | Missing, _ -> next
             | _, Missing -> first
-            | (Integer | Value | Unresolved), Fixed _ -> next
-            | Integer, Unresolved -> Unresolved
-            | (Integer | Unresolved), Value -> Value
-            | (Integer | Value | Unresolved), Components elements -> Components(List.map (mergeEvidence first) elements)
+            | (Integer | Floating | Value | Unresolved), Fixed _ -> next
+            | (Integer | Floating), Unresolved -> Unresolved
+            | (Integer | Floating | Unresolved), Value -> Value
+            | (Integer | Floating | Value | Unresolved), Components elements ->
+                Components(List.map (mergeEvidence first) elements)
             | Components elements, (Value | Unresolved) ->
                 Components(List.map (fun element -> mergeEvidence element next) elements)
             | Components first, Components next when first.Length = next.Length ->
@@ -607,6 +613,7 @@ module internal ExpressionInference =
                     |> List.map (function
                         | Fixed typeId -> PatternBinding.KnownProducer typeId
                         | Integer
+                        | Floating
                         | Value -> PatternBinding.ValueProducer
                         | _ -> PatternBinding.UndiscoveredProducer)
 
@@ -632,14 +639,49 @@ module internal ExpressionInference =
                 |> Option.filter (NumericBinding.isInteger queries.Builtins)
                 |> Option.orElseWith (fun () ->
                     if allowIntegerDefault then
-                        integerDefaults.Add token.Range |> ignore
+                        numericDefaults[token.Range] <- "integer literal defaulted to i32 before this conflict"
                         Some queries.Builtins.I32
+                    else
+                        None)
+            | FloatExpression token ->
+                expected
+                |> Option.filter (NumericBinding.isFloat queries.Builtins)
+                |> Option.orElseWith (fun () ->
+                    if allowIntegerDefault then
+                        numericDefaults[token.Range] <- "float literal defaulted to f64 before this conflict"
+                        Some queries.Builtins.F64
                     else
                         None)
             | BooleanExpression _ -> Some queries.Builtins.Bool
             | CharacterExpression token when token.Kind = ByteCharacter -> Some queries.Builtins.U8
             | CharacterExpression _ -> Some queries.Builtins.Rune
             | StringExpression _ -> Some queries.Builtins.StringView
+            | InterpolationExpression(parts, _) ->
+                let first = queries.FormatProduct FormatValueType [ queries.Builtins.StringView ]
+
+                parts
+                |> List.fold
+                    (fun prefix part ->
+                        prefix
+                        |> Option.bind (fun prefix ->
+                            let value, presentation =
+                                match part with
+                                | FormatText _ -> Some queries.Builtins.StringView, FormatValueType
+                                | FormatHole(value, spec, _) ->
+                                    expression allowIntegerDefault locals None value,
+                                    (if spec.IsSome then FormatSpecValueType else FormatValueType)
+
+                            value
+                            |> Option.bind (fun typeId ->
+                                let captured =
+                                    if queries.IsCopy typeId then
+                                        typeId
+                                    else
+                                        queries.View false typeId
+
+                                queries.FormatProduct presentation [ captured ]
+                                |> Option.bind (fun next -> queries.FormatProduct FormatPairType [ prefix; next ]))))
+                    first
             | PassingExpression(_, value, _)
             | LabeledExpression(_, value, _)
             | UnsafeExpression(_, value, _)
@@ -658,7 +700,7 @@ module internal ExpressionInference =
                 | GreaterThan
                 | GreaterThanOrEqual -> Some queries.Builtins.Bool
                 | _ ->
-                    match expected |> Option.filter (NumericBinding.isInteger queries.Builtins) with
+                    match expected |> Option.filter (NumericBinding.isNumeric queries.Builtins) with
                     | Some expected ->
                         match
                             expression allowIntegerDefault locals (Some expected) left,
@@ -673,13 +715,13 @@ module internal ExpressionInference =
                         match leftType, rightType with
                         | Some leftType, Some rightType when leftType = rightType -> Some leftType
                         | Some leftType, None when
-                            NumericBinding.isInteger queries.Builtins leftType
-                            && NumericBinding.isIntegerSyntax right
+                            NumericBinding.isNumeric queries.Builtins leftType
+                            && NumericBinding.isNumericSyntax right
                             ->
                             expression allowIntegerDefault locals (Some leftType) right
                         | None, Some rightType when
-                            NumericBinding.isInteger queries.Builtins rightType
-                            && NumericBinding.isIntegerSyntax left
+                            NumericBinding.isNumeric queries.Builtins rightType
+                            && NumericBinding.isNumericSyntax left
                             ->
                             expression allowIntegerDefault locals (Some rightType) left
                         | _ -> None
@@ -1050,6 +1092,7 @@ module internal ExpressionInference =
                     | PanicExpression _
                     | TrapExpression _ -> Missing
                     | _ when NumericBinding.isIntegerSyntax syntax -> Integer
+                    | _ when NumericBinding.isFloatSyntax syntax -> Floating
                     | _ ->
                         match PatternBinding.joinProducer queries.CheckWork syntax None with
                         | PatternBinding.ValueProducer -> Value
@@ -1223,7 +1266,7 @@ module internal ExpressionInference =
                                let _, operand = ArgumentBinding.passing syntax
 
                                evidence.ContainsKey index
-                               && not (NumericBinding.isIntegerSyntax operand)
+                               && not (NumericBinding.isNumericSyntax operand)
                                && match operand with
                                   | ClosureExpression _ -> false
                                   | _ -> true)
@@ -1238,9 +1281,7 @@ module internal ExpressionInference =
                         let defaults =
                             if error.Id = "SEM083" then
                                 defaultsIn range
-                                |> Seq.map (fun span ->
-                                    { Span = span
-                                      Label = "integer literal defaulted to i32 before this conflict" })
+                                |> Seq.map (fun item -> { Span = item.Key; Label = item.Value })
                                 |> Seq.toList
                             else
                                 []
@@ -1331,8 +1372,8 @@ module internal ExpressionInference =
                                           | _ -> "argument"
 
                                       yield $"{role}: {target.ParameterNames[index]}", expressionRange syntax
-                              for span in defaultsIn range do
-                                  yield "integer default: i32", span ] }
+                              for item in defaultsIn range do
+                                  yield item.Value, item.Key ] }
 
                 // MapIterator[Self, Item, ...] stays open until the callback
                 // result fills Item. Keep Self/associated substitutions so the
@@ -1400,6 +1441,7 @@ module internal ExpressionInference =
             | Components elements -> List.exists hasFixed elements
             | Missing
             | Integer
+            | Floating
             | Value
             | Unresolved -> false
 

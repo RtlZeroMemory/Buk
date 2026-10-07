@@ -44,6 +44,7 @@ module internal BorrowForms =
         // Constants and code addresses call nothing.
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -72,6 +73,7 @@ module internal BorrowForms =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirScratchAllocator _ -> ValueCall.NotACall
         | MirInvokeSuccess predecessor -> ValueCall.InvokedCall predecessor
@@ -90,6 +92,7 @@ module internal BorrowForms =
         // operands) pass bare values.
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -109,6 +112,7 @@ module internal BorrowForms =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _

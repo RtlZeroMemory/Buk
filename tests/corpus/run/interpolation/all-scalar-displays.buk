@@ -1,0 +1,27 @@
+// corpus: run
+// deps: Std.Kernel, Std.Platform
+// expect-exit: 42
+// expect-stdout: -8|-16|-32|-64|-1|8|16|32|64|1|1.25|2.5|false|λ|text|2a|101010
+// expect-stdout:
+module Main;
+import Std.Kernel.Format.{Hex, Binary};
+import Std.Platform.{Output};
+export func Main(): i32
+{
+    let a: i8 = -8;
+    let b: i16 = -16;
+    let c: i32 = -32;
+    let d: i64 = -64;
+    let e: isize = -1;
+    let f: u8 = 8;
+    let g: u16 = 16;
+    let h: u32 = 32;
+    let i: u64 = 64;
+    let j: usize = 1;
+    let k: f32 = 1.25;
+    let l: f64 = 2.5;
+    let number: u32 = 42;
+    var output = Output.Standard;
+    output.WriteFormat($"{a}|{b}|{c}|{d}|{e}|{f}|{g}|{h}|{i}|{j}|{k}|{l}|{false}|{'λ'}|{"text"}|{Hex(number)}|{Binary(number)}\n") catch { _ => panic, };
+    return 42;
+}

@@ -530,6 +530,11 @@ module internal ProjectionCodec =
                             | true, value when value.ToString(CultureInfo.InvariantCulture) = text ->
                                 Ok(ScalarValueContract(Int64ConstantContract value))
                             | _ -> invalid ())
+                    | "f" ->
+                        atom (fun text ->
+                            match tryParseFixedArrayLength text with
+                            | Some bits -> Ok(ScalarValueContract(FloatBitsConstantContract bits))
+                            | _ -> invalid ())
                     | "u" ->
                         atom (fun text ->
                             match tryParseFixedArrayLength text with
@@ -642,6 +647,7 @@ module internal ProjectionCodec =
 
         let constant =
             function
+            | FloatBitsConstantContract bits -> "f:" + bits.ToString(CultureInfo.InvariantCulture)
             | Int32ConstantContract value -> "i:" + string value
             | Int64ConstantContract value -> "l:" + string value
             | UnsignedConstantContract value -> "u:" + string value
@@ -1016,6 +1022,10 @@ module internal ProjectionCodec =
             | [| "l"; value |] ->
                 match Int64.TryParse value with
                 | true, value -> Ok(Int64ConstantContract value)
+                | _ -> invalid ()
+            | [| "f"; value |] ->
+                match UInt64.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture) with
+                | true, bits -> Ok(FloatBitsConstantContract bits)
                 | _ -> invalid ()
             | [| "i"; value |] ->
                 match Int32.TryParse value with
@@ -1914,6 +1924,7 @@ module internal ProjectionCodec =
         let constant =
             function
             | Int64ConstantContract value -> "l:" + string value
+            | FloatBitsConstantContract bits -> "f:" + bits.ToString(CultureInfo.InvariantCulture)
             | Int32ConstantContract value -> "i:" + string value
             | UnsignedConstantContract value -> "u:" + string value
             | BooleanConstantContract value -> "b:" + if value then "1" else "0"
@@ -2035,6 +2046,10 @@ module internal ProjectionCodec =
                 match Int64.TryParse value with
                 | true, value -> Ok(Int64ConstantContract value)
                 | _ -> Error(Malformed "BKI137 invalid associated const")
+            | [| "f"; value |] ->
+                match UInt64.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture) with
+                | true, bits -> Ok(FloatBitsConstantContract bits)
+                | _ -> Error(Malformed "BKI137 invalid associated float constant")
             | [| "i"; value |] ->
                 match Int32.TryParse value with
                 | true, value -> Ok(Int32ConstantContract value)

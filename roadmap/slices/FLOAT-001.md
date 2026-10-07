@@ -8,7 +8,7 @@
 | Unblocks | PARSE-001 (float parse/format), JSON numbers, temporal durations, the data-processing product focus |
 | Decisions | P2 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | implementation active; focused Windows evidence recorded; integration/review/S3 pending |
 
 ## Goal
 
@@ -45,7 +45,8 @@ currently "design-only".
 
 ## Out of scope
 
-Formatting and parsing (PARSE-001), SIMD, fast-math flags.
+Parsing (PARSE-001), SIMD, fast-math flags. Static float formatting is delivered
+with the paired INTERP-001 implementation, under decision IB1.
 
 ## Design notes and known code sites
 
@@ -79,3 +80,11 @@ FFI test.
 ## Flagship use
 
 Aggregation and statistics in the flagship.
+
+D-2026-10-07-23 selects the separately exercised
+[bsum statistics example](../../dogfood/bsum/examples/statistics.buk), composed
+with the current internal aggregation source. Exact counts are combined before
+explicit `f64.RoundFrom` conversion and division; two-place output reports total
+input bytes per nonblank data line, including terminators and blank-line bytes.
+Zero data lines print `n/a` before dividing. This finite adoption adds no
+production CLI switch, table column, public package or exported internal API.

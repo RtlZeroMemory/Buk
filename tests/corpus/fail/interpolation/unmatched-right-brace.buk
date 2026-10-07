@@ -1,0 +1,5 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: LEX006
+module Main;
+export func Main(): i32 { let pack = $"one }"; return 42; }

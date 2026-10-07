@@ -1115,6 +1115,7 @@ module internal BorrowRecovery =
         | MirScratchAllocator _ -> false
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -1134,6 +1135,7 @@ module internal BorrowRecovery =
         | MirUnary _
         | MirBinary _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirProduct _
@@ -1184,6 +1186,7 @@ module internal BorrowRecovery =
             | MirField _
             | MirConstantParameter _
             | MirScalarConstantRecipe _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -1202,6 +1205,7 @@ module internal BorrowRecovery =
             | MirOpaquePack _
             | MirErasedPack _
             | MirAtomicOperation _
+            | MirFloatOperation _
             | MirIntegerNamed _
             | MirStructuredCallbackScope _
             | MirProduct _

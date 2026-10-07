@@ -5,7 +5,7 @@ owned materialization, allocation/failure, and the locale boundary.
 
 `$"user {user.Id} connected"` is a compiler-checked formatting expression,
 not String and not stable ABI. It carries literal segments, typed placeholders,
-format specs, and ordinary Look/Change/Take capture facts. It cannot escape borrowed
+format specs, and ordinary shared capture facts. It cannot escape borrowed
 captures or cross await merely because it resembles text.
 
 Static interpolation is parsed/type-checked at compile time. Every placeholder
@@ -13,17 +13,17 @@ resolves one typed formatter; invalid specifier, unsupported type,
 width/precision mismatch, and missing formatter point to the placeholder.
 There is no runtime parser, reflection, or stringly formatter dispatch.
 
-Writer.Write and StringBuilder.Append stream a format expression directly
-(the exact sink spelling for a format expression is still to be decided,
-because `TextWriter` has a single `Write(StringView)` member and names never
-overload). No
+`Output.WriteFormat`, `ErrorOutput.WriteFormat` and `StringBuilder.AppendFormat`
+stream a format expression directly. `TextWriter` retains exactly one
+`Write(StringView)` member; generic sinks consume a format expression through
+`value.Display(change writer)`. No
 temporary String or formatting-owned allocation occurs. Sink failure remains
 the writer error; builder growth uses captured storage. A formatter writes to
 the supplied sink and cannot return an unrelated error.
 
 ```buk
-writer.Write($"user {user.Id} connected");
-builder.Append($"count = {count}");
+output.WriteFormat($"user {user.Id} connected");
+builder.AppendFormat($"count = {count}");
 
 let message = String.Format(
     $"user {user.Id} connected",
@@ -55,10 +55,50 @@ tables, so each scalar has exactly one written form on every toolchain:
    U+2066–U+206F, U+FEFF and U+FFF9–U+FFFB.
 5. Every other scalar is written literally.
 
-DisplayFormat and Debug are typed presentations to TextWriter. Formatter selection,
-format pack, sink, allocation, capture backing, and sink error remain semantic
-HIR/MIR facts until direct-sink lowering; interpolation is never lowered to
-eager concatenation or String.Format unless materialization is requested.
+DisplayFormat and Debug are typed presentations to TextWriter. Interpolation
+uses the ordinary authenticated `FormatValue`, `FormatPair` and
+`FormatSpecValue` generic products. Their fields preserve source types and
+ordinary transitive backing. Default presentation uses the hole type's nominal
+DisplayFormat conformance, including user conformances. Copy values are captured
+by value; other values are captured as a readonly `View[T]` of their exact
+source type. Computed values use ordinary tracked local materialization; a fresh
+MustDrop value must first receive an explicit disposition such as `use`.
+`take` and `change` markers are not interpolation capture syntax.
+
+Every hole is evaluated exactly once, from left to right, before the first
+writer call. A named source's shared loan starts when its hole is evaluated,
+so a later hole cannot mutate or move it. Copies and stored aliases of the
+format product retain its backing. A later hole failure writes nothing and
+cleans earlier temporary owners. A sink failure may leave a written prefix,
+stops subsequent displays and still cleans all temporary owners. Neither
+interpolation nor passing it to a writer promotes the backing lifetime.
+
+Static presentation uses `<`, `>` or `^` followed by a decimal minimum width.
+Width counts Unicode scalar values, including the sign, rather than UTF-8
+bytes or terminal cells. Padding consists of spaces; odd center padding puts
+the extra space after the text. Bool, Rune, StringView, every integer width and
+both float widths admit width. Unsigned integers admit `x` and `b` for lowercase
+hexadecimal and binary digits without prefixes. Signed integers require an
+explicit unsigned conversion for those presentations.
+
+Floats admit `.N` or `.Nf` for N fractional digits, `.Ne` for N fractional
+digits in scientific notation, and `.Ng` for N significant digits. Bare `f`,
+`e` and `g` use precision six; `g` precision zero means one significant digit.
+Precision is at most 324. Rounding is nearest-even. `f` and `e` retain requested
+trailing zeroes; `g` removes them. Default float Display is the shortest decimal
+that round-trips to the same width. Its notation is plain when the exponent is
+at least -4 and less than its digit count, otherwise scientific with an explicit
+exponent sign and no exponent padding. Zero signs are preserved, including
+`-0`; non-finite texts are `nan`, `inf` and `-inf`. These are ordinary Buk
+formatting routines with fixed caller-owned stack buffers, without a runtime
+format parser or host-library text conversion.
+
+Direct `StaticFormatValue.Render` and public `FormatSpecValue` construction use
+the same rendering owners. Unsigned radix is restricted to 2, 10 or 16 before
+building trusted UTF-8; other values panic. Float styles are 0 (shortest),
+1 (fixed), 2 (scientific) and 3 (general), with precision at most 324; invalid
+style or precision panics. General precision zero is normalized to one in the
+renderer, including direct calls.
 
 Synchronous logging may consume a borrowed format pack before return. Queued or
 async logging requires an owned record or explicit String.Format result:
@@ -80,7 +120,7 @@ temporal patterns and runtime pattern parsing are absent from Foundation.
 
 ## Implemented subset
 
-The direct-sink core exists without interpolation:
+The direct-sink core and static interpolation use the same sink protocol:
 
 - `TextWriter` (Std.Kernel) has exactly one member,
   `Write(change self, text: StringView) fails Self.Error`. `Output`,
@@ -91,7 +131,7 @@ The direct-sink core exists without interpolation:
 - `DisplayFormat.Display[W](self, change writer: W)` is implemented for bool,
   StringView, Rune, owned `String` (Std.Memory: a thin shell that writes
   `self.AsView()`) and every integer width (i8, i16, i32, i64, isize, u8,
-  u16, u32, u64, usize). Integers are decimal, with a leading `-` only for
+  u16, u32, u64, usize), f32 and f64. Integers are decimal, with a leading `-` only for
   negative values and no padding. The text is built by non-generic code in a
   fixed stack buffer owned by the thin generic `Display` member and written
   once.
@@ -101,9 +141,15 @@ The direct-sink core exists without interpolation:
   `Hex(u32.Truncate(value))` for its bit pattern.
 - `Output.WriteLine` and `ErrorOutput.WriteLine` append one line feed.
 
-Formatting never allocates; only the sink's own error escapes. The console
-routes (`Write`, `WriteLine`) are usable inside a declared `noalloc` body, but
-a generic writer call (`value.Display(change output)`, `WriteRune`) is not
-yet: the concrete writer's `noalloc` fact does not reach the caller, and such a
-body currently fails the build with an internal verifier error instead of a
-diagnostic. Format expressions, format specs and `Debug` are not implemented.
+Formatting itself allocates no backing; a sink may allocate, and only its own
+error escapes. `String.Format[T]` creates an owned String with the named or
+captured allocator and fails with AllocError. The console routes (`Write`,
+`WriteLine`) are usable inside a declared `noalloc` body. Generic writer calls
+currently use the interface slot's effect contract: TextWriter permits an
+allocating sink, so the concrete writer's `noalloc` fact does not propagate
+through `Display` or `WriteFormat` to a caller ceiling; SEM309 diagnoses such a
+ceiling. Concrete generic effect inference and Rift's retained direct noalloc
+report adoption belong to GENERIC-EFFECT-001. Allocation-counting execution
+establishes the exercised built-in formatting and cleanup routes; arbitrary
+sinks and user formatters retain their own allocation contracts. `Debug`
+remains design.

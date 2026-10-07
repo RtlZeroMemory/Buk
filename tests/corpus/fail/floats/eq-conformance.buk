@@ -1,0 +1,15 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM381
+// expect-error: SEM381
+module Main;
+import Std.Kernel.{Eq};
+conform f32 to Eq
+{
+    func Equals(self, other: f32): bool [pure, noalloc] { return self == other; }
+}
+conform f64 to Eq
+{
+    func Equals(self, other: f64): bool [pure, noalloc] { return self == other; }
+}
+export func Main(): i32 { return 42; }

@@ -57,6 +57,7 @@ module internal ProjectionGenericBody =
         | BoundAttempt(value, _, _, _, _) -> nested value
         | BoundAwait(_, value) -> nested value
         | BoundAtomicOperation(_, _, values)
+        | BoundFloatOperation(_, values)
         | BoundIntegerNamed(_, values) -> values |> List.iter nested
         | BoundStructuredCallbackScope(functionId, values) ->
             functions.Add functionId |> ignore
@@ -126,6 +127,7 @@ module internal ProjectionGenericBody =
         | BoundTryResult(value, _, _, _, _, _, typeId, _) ->
             types.Add typeId |> ignore
             nested value
+        | BoundFloatConstant _
         | BoundInt32Constant _
         | BoundInt64Constant _
         | BoundUnsignedConstant _
@@ -269,6 +271,7 @@ module internal ProjectionGenericBody =
             | HirPointerNullable -> "pointer-nullable"
             | HirPointerIsNotNull -> "pointer-is-not-null"
             | HirViewRead -> "view-read"
+            | HirBorrowPlace -> "borrow-place"
             | HirPointerRead -> "pointer-read"
             | HirPointerTake -> "pointer-take"
             | HirOwnedArrayAsPointer -> "owned-array-pointer"
@@ -445,6 +448,8 @@ module internal ProjectionGenericBody =
                 resolveType parameter
                 |> Result.bind (fun parameter -> typed' "const-parameter" [ parameter ] [] [] [] [])
             | HirInt32Constant number -> typed' "i32" [] [ int64 number ] [] [] []
+            | HirFloatConstant bits ->
+                typed' "float-bits" [] [] [] [ bits.ToString(System.Globalization.CultureInfo.InvariantCulture) ] []
             | HirInt64Constant number -> typed' "i64" [] [ number ] [] [] []
             | HirUnsignedConstant number -> typed' "unsigned" [] [] [] [ string number ] []
             | HirStringConstant bytes ->
@@ -502,6 +507,9 @@ module internal ProjectionGenericBody =
             | HirIntegerNamed(operation, operands) ->
                 expressions operands
                 |> Result.bind (typed' "integer-named" [] [] [] [ IntegerNamedOperation.encode operation ])
+            | HirFloatOperation(operation, operands) ->
+                expressions operands
+                |> Result.bind (typed' "float-operation" [] [] [] [ FloatOperation.name operation ])
             | HirStructuredCallbackScope(target, operands) ->
                 functionKey target
                 |> Result.bind (fun targetKey ->

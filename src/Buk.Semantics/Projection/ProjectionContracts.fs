@@ -176,6 +176,7 @@ type ParameterContract =
 
 type ConstantContract =
     | Int32ConstantContract of int32
+    | FloatBitsConstantContract of uint64
     | Int64ConstantContract of int64
     | UnsignedConstantContract of uint64
     | BooleanConstantContract of bool

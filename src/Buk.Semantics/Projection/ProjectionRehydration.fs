@@ -159,6 +159,7 @@ module internal ProjectionRehydration =
             | "pointer-nullable" -> Some HirPointerNullable
             | "pointer-is-not-null" -> Some HirPointerIsNotNull
             | "view-read" -> Some HirViewRead
+            | "borrow-place" -> Some HirBorrowPlace
             | "pointer-read" -> Some HirPointerRead
             | "pointer-take" -> Some HirPointerTake
             | "owned-array-pointer" -> Some HirOwnedArrayAsPointer
@@ -370,6 +371,16 @@ module internal ProjectionRehydration =
                 | "i32", [], [ value ], [], [], [] when value >= int64 Int32.MinValue && value <= int64 Int32.MaxValue ->
                     finish (HirInt32Constant(int32 value))
                 | "i64", [], [ value ], [], [], [] -> finish (HirInt64Constant value)
+                | "float-bits", [], [], [], [ bits ], [] ->
+                    match
+                        UInt64.TryParse(
+                            bits,
+                            System.Globalization.NumberStyles.None,
+                            System.Globalization.CultureInfo.InvariantCulture
+                        )
+                    with
+                    | true, bits -> finish (HirFloatConstant bits)
+                    | _ -> Error(VerificationFailed "BKI229 malformed generic float bits")
                 | "unsigned", [], [], [], [ value ], [] ->
                     match UInt64.TryParse value with
                     | true, value -> finish (HirUnsignedConstant value)
@@ -691,6 +702,14 @@ module internal ProjectionRehydration =
                         |> collect
                         |> Result.bind (fun operands -> finish (HirIntegerNamed(operation, operands)))
                     | None -> Error(VerificationFailed "BKI229 malformed generic HIR named integer operation")
+                | "float-operation", [], [], [], [ operation ], operands ->
+                    match FloatOperation.tryParse operation with
+                    | Some operation ->
+                        operands
+                        |> List.map expression
+                        |> collect
+                        |> Result.bind (fun operands -> finish (HirFloatOperation(operation, operands)))
+                    | None -> Error(VerificationFailed "BKI229 malformed generic HIR float operation")
                 | "structured-callback-scope", [ targetKey ], [], [], [], operands ->
                     required resolveFunction "structured callback scope primitive" targetKey
                     |> Result.bind (fun target ->

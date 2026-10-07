@@ -109,6 +109,8 @@ module internal ProjectionConformanceVerify =
             | U32
             | U64
             | USize
+            | F32
+            | F64
             | Bool
             | Rune
             | Unit

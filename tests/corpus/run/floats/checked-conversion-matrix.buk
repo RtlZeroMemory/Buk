@@ -1,0 +1,144 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{NumericConversionError,Result};
+func RejectI8F32(value: f32): bool { return (attempt i8.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectI8F64(value: f64): bool { return (attempt i8.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectI16F32(value: f32): bool { return (attempt i16.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectI16F64(value: f64): bool { return (attempt i16.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectI32F32(value: f32): bool { return (attempt i32.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectI32F64(value: f64): bool { return (attempt i32.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectI64F32(value: f32): bool { return (attempt i64.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectI64F64(value: f64): bool { return (attempt i64.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectISIZEF32(value: f32): bool { return (attempt isize.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectISIZEF64(value: f64): bool { return (attempt isize.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectU8F32(value: f32): bool { return (attempt u8.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectU8F64(value: f64): bool { return (attempt u8.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectU16F32(value: f32): bool { return (attempt u16.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectU16F64(value: f64): bool { return (attempt u16.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectU32F32(value: f32): bool { return (attempt u32.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectU32F64(value: f64): bool { return (attempt u32.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectU64F32(value: f32): bool { return (attempt u64.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectU64F64(value: f64): bool { return (attempt u64.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectUSIZEF32(value: f32): bool { return (attempt usize.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+func RejectUSIZEF64(value: f64): bool { return (attempt usize.TryFrom(value)) is .Err(NumericConversionError.OutOfRange); }
+export func Main(): i32 {
+    if not RejectI8F32(1.25) or not RejectI8F32(f32.FromBits(0x7f800000)) or not RejectI8F32(-f32.FromBits(0x7f800000)) or not RejectI8F32(f32.FromBits(0x7fc00001)) or not RejectI8F32(128.0) { return 1; }
+    if (i8.TryFrom(f32.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (i8.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    let lowerI8F32: f32 = -128.0;
+    if (i8.TryFrom(lowerI8F32) catch { _ => panic, }) != -128 { return 4; }
+    if not RejectI8F32(lowerI8F32 * 2.0) { return 5; }
+    if not RejectI8F64(1.25) or not RejectI8F64(f64.FromBits(0x7ff0000000000000)) or not RejectI8F64(-f64.FromBits(0x7ff0000000000000)) or not RejectI8F64(f64.FromBits(0x7ff8000000000001)) or not RejectI8F64(128.0) { return 1; }
+    if (i8.TryFrom(f64.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (i8.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    let lowerI8F64: f64 = -128.0;
+    if (i8.TryFrom(lowerI8F64) catch { _ => panic, }) != -128 { return 4; }
+    if not RejectI8F64(lowerI8F64 * 2.0) { return 5; }
+    if not RejectI16F32(1.25) or not RejectI16F32(f32.FromBits(0x7f800000)) or not RejectI16F32(-f32.FromBits(0x7f800000)) or not RejectI16F32(f32.FromBits(0x7fc00001)) or not RejectI16F32(32768.0) { return 1; }
+    if (i16.TryFrom(f32.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (i16.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    let lowerI16F32: f32 = -32768.0;
+    if (i16.TryFrom(lowerI16F32) catch { _ => panic, }) != -32_768 { return 4; }
+    if not RejectI16F32(lowerI16F32 * 2.0) { return 5; }
+    if not RejectI16F64(1.25) or not RejectI16F64(f64.FromBits(0x7ff0000000000000)) or not RejectI16F64(-f64.FromBits(0x7ff0000000000000)) or not RejectI16F64(f64.FromBits(0x7ff8000000000001)) or not RejectI16F64(32768.0) { return 1; }
+    if (i16.TryFrom(f64.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (i16.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    let lowerI16F64: f64 = -32768.0;
+    if (i16.TryFrom(lowerI16F64) catch { _ => panic, }) != -32_768 { return 4; }
+    if not RejectI16F64(lowerI16F64 * 2.0) { return 5; }
+    if not RejectI32F32(1.25) or not RejectI32F32(f32.FromBits(0x7f800000)) or not RejectI32F32(-f32.FromBits(0x7f800000)) or not RejectI32F32(f32.FromBits(0x7fc00001)) or not RejectI32F32(2147483648.0) { return 1; }
+    if (i32.TryFrom(f32.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (i32.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    let lowerI32F32: f32 = -2147483648.0;
+    if (i32.TryFrom(lowerI32F32) catch { _ => panic, }) != -2_147_483_648 { return 4; }
+    if not RejectI32F32(lowerI32F32 * 2.0) { return 5; }
+    if not RejectI32F64(1.25) or not RejectI32F64(f64.FromBits(0x7ff0000000000000)) or not RejectI32F64(-f64.FromBits(0x7ff0000000000000)) or not RejectI32F64(f64.FromBits(0x7ff8000000000001)) or not RejectI32F64(2147483648.0) { return 1; }
+    if (i32.TryFrom(f64.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (i32.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    let lowerI32F64: f64 = -2147483648.0;
+    if (i32.TryFrom(lowerI32F64) catch { _ => panic, }) != -2_147_483_648 { return 4; }
+    if not RejectI32F64(lowerI32F64 * 2.0) { return 5; }
+    if not RejectI64F32(1.25) or not RejectI64F32(f32.FromBits(0x7f800000)) or not RejectI64F32(-f32.FromBits(0x7f800000)) or not RejectI64F32(f32.FromBits(0x7fc00001)) or not RejectI64F32(9223372036854775808.0) { return 1; }
+    if (i64.TryFrom(f32.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (i64.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    let lowerI64F32: f32 = -9223372036854775808.0;
+    if (i64.TryFrom(lowerI64F32) catch { _ => panic, }) != -9_223_372_036_854_775_808 { return 4; }
+    if not RejectI64F32(lowerI64F32 * 2.0) { return 5; }
+    if not RejectI64F64(1.25) or not RejectI64F64(f64.FromBits(0x7ff0000000000000)) or not RejectI64F64(-f64.FromBits(0x7ff0000000000000)) or not RejectI64F64(f64.FromBits(0x7ff8000000000001)) or not RejectI64F64(9223372036854775808.0) { return 1; }
+    if (i64.TryFrom(f64.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (i64.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    let lowerI64F64: f64 = -9223372036854775808.0;
+    if (i64.TryFrom(lowerI64F64) catch { _ => panic, }) != -9_223_372_036_854_775_808 { return 4; }
+    if not RejectI64F64(lowerI64F64 * 2.0) { return 5; }
+    if not RejectISIZEF32(1.25) or not RejectISIZEF32(f32.FromBits(0x7f800000)) or not RejectISIZEF32(-f32.FromBits(0x7f800000)) or not RejectISIZEF32(f32.FromBits(0x7fc00001)) or not RejectISIZEF32(9223372036854775808.0) { return 1; }
+    if (isize.TryFrom(f32.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (isize.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    let lowerISIZEF32: f32 = -9223372036854775808.0;
+    if (isize.TryFrom(lowerISIZEF32) catch { _ => panic, }) != -9_223_372_036_854_775_808 { return 4; }
+    if not RejectISIZEF32(lowerISIZEF32 * 2.0) { return 5; }
+    if not RejectISIZEF64(1.25) or not RejectISIZEF64(f64.FromBits(0x7ff0000000000000)) or not RejectISIZEF64(-f64.FromBits(0x7ff0000000000000)) or not RejectISIZEF64(f64.FromBits(0x7ff8000000000001)) or not RejectISIZEF64(9223372036854775808.0) { return 1; }
+    if (isize.TryFrom(f64.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (isize.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    let lowerISIZEF64: f64 = -9223372036854775808.0;
+    if (isize.TryFrom(lowerISIZEF64) catch { _ => panic, }) != -9_223_372_036_854_775_808 { return 4; }
+    if not RejectISIZEF64(lowerISIZEF64 * 2.0) { return 5; }
+    if not RejectU8F32(1.25) or not RejectU8F32(f32.FromBits(0x7f800000)) or not RejectU8F32(-f32.FromBits(0x7f800000)) or not RejectU8F32(f32.FromBits(0x7fc00001)) or not RejectU8F32(256.0) { return 1; }
+    if (u8.TryFrom(f32.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (u8.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    if not RejectU8F32(-1.0) { return 6; }
+    if not RejectU8F64(1.25) or not RejectU8F64(f64.FromBits(0x7ff0000000000000)) or not RejectU8F64(-f64.FromBits(0x7ff0000000000000)) or not RejectU8F64(f64.FromBits(0x7ff8000000000001)) or not RejectU8F64(256.0) { return 1; }
+    if (u8.TryFrom(f64.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (u8.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    if not RejectU8F64(-1.0) { return 6; }
+    if not RejectU16F32(1.25) or not RejectU16F32(f32.FromBits(0x7f800000)) or not RejectU16F32(-f32.FromBits(0x7f800000)) or not RejectU16F32(f32.FromBits(0x7fc00001)) or not RejectU16F32(65536.0) { return 1; }
+    if (u16.TryFrom(f32.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (u16.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    if not RejectU16F32(-1.0) { return 6; }
+    if not RejectU16F64(1.25) or not RejectU16F64(f64.FromBits(0x7ff0000000000000)) or not RejectU16F64(-f64.FromBits(0x7ff0000000000000)) or not RejectU16F64(f64.FromBits(0x7ff8000000000001)) or not RejectU16F64(65536.0) { return 1; }
+    if (u16.TryFrom(f64.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (u16.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    if not RejectU16F64(-1.0) { return 6; }
+    if not RejectU32F32(1.25) or not RejectU32F32(f32.FromBits(0x7f800000)) or not RejectU32F32(-f32.FromBits(0x7f800000)) or not RejectU32F32(f32.FromBits(0x7fc00001)) or not RejectU32F32(4294967296.0) { return 1; }
+    if (u32.TryFrom(f32.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (u32.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    if not RejectU32F32(-1.0) { return 6; }
+    if not RejectU32F64(1.25) or not RejectU32F64(f64.FromBits(0x7ff0000000000000)) or not RejectU32F64(-f64.FromBits(0x7ff0000000000000)) or not RejectU32F64(f64.FromBits(0x7ff8000000000001)) or not RejectU32F64(4294967296.0) { return 1; }
+    if (u32.TryFrom(f64.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (u32.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    if not RejectU32F64(-1.0) { return 6; }
+    if not RejectU64F32(1.25) or not RejectU64F32(f32.FromBits(0x7f800000)) or not RejectU64F32(-f32.FromBits(0x7f800000)) or not RejectU64F32(f32.FromBits(0x7fc00001)) or not RejectU64F32(18446744073709551616.0) { return 1; }
+    if (u64.TryFrom(f32.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (u64.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    if not RejectU64F32(-1.0) { return 6; }
+    if not RejectU64F64(1.25) or not RejectU64F64(f64.FromBits(0x7ff0000000000000)) or not RejectU64F64(-f64.FromBits(0x7ff0000000000000)) or not RejectU64F64(f64.FromBits(0x7ff8000000000001)) or not RejectU64F64(18446744073709551616.0) { return 1; }
+    if (u64.TryFrom(f64.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (u64.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    if not RejectU64F64(-1.0) { return 6; }
+    if not RejectUSIZEF32(1.25) or not RejectUSIZEF32(f32.FromBits(0x7f800000)) or not RejectUSIZEF32(-f32.FromBits(0x7f800000)) or not RejectUSIZEF32(f32.FromBits(0x7fc00001)) or not RejectUSIZEF32(18446744073709551616.0) { return 1; }
+    if (usize.TryFrom(f32.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (usize.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    if not RejectUSIZEF32(-1.0) { return 6; }
+    if not RejectUSIZEF64(1.25) or not RejectUSIZEF64(f64.FromBits(0x7ff0000000000000)) or not RejectUSIZEF64(-f64.FromBits(0x7ff0000000000000)) or not RejectUSIZEF64(f64.FromBits(0x7ff8000000000001)) or not RejectUSIZEF64(18446744073709551616.0) { return 1; }
+    if (usize.TryFrom(f64.RoundFrom(42)) catch { _ => panic, }) != 42 { return 2; }
+    if (usize.TryFrom(-0.0) catch { _ => panic, }) != 0 { return 3; }
+    if not RejectUSIZEF64(-1.0) { return 6; }
+    if (i64.TryFrom(f64.FromBits(0x43dfffffffffffff)) catch { _ => panic, }) != 9_223_372_036_854_774_784 { return 7; }
+    if (u64.TryFrom(f64.FromBits(0x43efffffffffffff)) catch { _ => panic, }) != 18_446_744_073_709_549_568 { return 8; }
+    if (i32.TryFrom(f32.FromBits(0x4effffff)) catch { _ => panic, }) != 2_147_483_520 { return 9; }
+    if (u32.TryFrom(f32.FromBits(0x4f7fffff)) catch { _ => panic, }) != 4_294_967_040 { return 10; }
+    let narrowSigned32: f32 = 127.0;
+    let narrowSigned64: f64 = 32767.0;
+    let narrowUnsigned32: f32 = 255.0;
+    let narrowUnsigned64: f64 = 65535.0;
+    if (i8.TryFrom(narrowSigned32) catch { _ => panic, }) != 127 or (i8.TryFrom(127.0) catch { _ => panic, }) != 127 { return 13; }
+    if (i16.TryFrom(narrowSigned64) catch { _ => panic, }) != 32767 or (i16.TryFrom(f32.RoundFrom(32767)) catch { _ => panic, }) != 32767 { return 14; }
+    if (u8.TryFrom(narrowUnsigned32) catch { _ => panic, }) != 255 or (u8.TryFrom(255.0) catch { _ => panic, }) != 255 { return 15; }
+    if (u16.TryFrom(narrowUnsigned64) catch { _ => panic, }) != 65535 or (u16.TryFrom(f32.RoundFrom(65535)) catch { _ => panic, }) != 65535 { return 16; }
+    if not RejectI8F32(-129.0) or not RejectI8F64(-129.0) or not RejectI16F32(-32769.0) or not RejectI16F64(-32769.0) { return 17; }
+    if not RejectI32F32(f32.FromBits(0xcf000001)) or not RejectI32F64(-2147483649.0) { return 18; }
+    if not RejectI64F32(f32.FromBits(0xdf000001)) or not RejectI64F64(f64.FromBits(0xc3e0000000000001)) { return 19; }
+    if not RejectISIZEF32(f32.FromBits(0xdf000001)) or not RejectISIZEF64(f64.FromBits(0xc3e0000000000001)) { return 20; }
+    return 42;
+}

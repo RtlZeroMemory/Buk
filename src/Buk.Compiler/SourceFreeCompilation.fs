@@ -543,6 +543,15 @@ module internal SourceFreeCompilationHost =
                              contract.Name = BuiltinProtocolIdentity.name identity
                              && dependency.AuthenticatedTypeKeys.Contains contract.DeclarationKey)
                          |> Option.map _.DeclarationKey)
+                     @ (DependencyImports.interpolationTypes tree
+                        |> List.choose (fun identity ->
+                            let key = AuthenticatedTypeIdentity.stableKey identity
+
+                            contracts
+                            |> List.tryFind (fun contract ->
+                                StableKey.value contract.DeclarationKey = key
+                                && dependency.AuthenticatedTypeKeys.Contains contract.DeclarationKey)
+                            |> Option.map _.DeclarationKey))
                    Unexported =
                      fun path member' -> $"module {path} of package '{package}' does not export '{member'.Text}'" }
                 : DependencyImports.Dependency))

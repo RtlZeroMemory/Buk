@@ -116,6 +116,7 @@ module internal ProjectionPresentation =
 
         let constant =
             function
+            | FloatBitsConstantContract bits -> $"float bits {bits}"
             | Int32ConstantContract value -> string value
             | Int64ConstantContract value -> string value
             | UnsignedConstantContract value -> string value

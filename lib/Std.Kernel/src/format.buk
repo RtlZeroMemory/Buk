@@ -3,6 +3,7 @@
 module Std.Kernel.Format;
 
 import Std.Kernel.{From};
+import Std.Kernel.FloatText.{FloatTextCapacity, ShortestStyle, Render32, Render64};
 
 // Text sinks receive valid UTF-8 and report failure through their own error.
 // Formatting writes directly to the sink; it never allocates or buffers.
@@ -17,6 +18,222 @@ export interface TextWriter
 export interface DisplayFormat
 {
     func Display[W](self, change writer: W) fails W.Error requires W: TextWriter;
+}
+
+// Interpolation composition uses ordinary Copy products. A non-Copy hole is
+// represented by View[T]; its shared loan and transitive backing remain live
+// through the product. Display always follows the value's nominal conformance.
+export struct FormatValue[T] requires T: Copy, T: DisplayFormat { Value: T; }
+export interface StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView;
+}
+
+// Static presentations carry configuration as typed fields. No runtime string is parsed.
+export struct FormatSpecValue[T] requires T: Copy, T: StaticFormatValue
+{ Value: T; Width: usize; Alignment: u8; Style: u8; Precision: usize; Radix: u64; }
+
+const RightAlignment: u8 = 1;
+const CenterAlignment: u8 = 2;
+const AsciiLimit: u8 = 0x80;
+const Utf8LeadMinimum: u8 = 0xc0;
+
+func ScalarCount(text: StringView): usize
+{
+    var count: usize = 0;
+    var index: usize = 0;
+    while index < text.ByteLength()
+    {
+        let byte = match text.GetByteChecked(index) { .None => panic, .Some(value) => value, };
+        if byte < AsciiLimit or byte >= Utf8LeadMinimum { count = count + 1; }
+        index = index + 1;
+    }
+    return count;
+}
+
+func CopyText(text: StringView, change buffer: [u8; FloatTextCapacity]): StringView
+{
+    var index: usize = 0;
+    while index < text.ByteLength()
+    {
+        buffer[index] = match text.GetByteChecked(index) { .None => panic, .Some(value) => value, };
+        index = index + 1;
+    }
+    return TrustedText(buffer.AsSpan()[..index]);
+}
+
+func Padding[W](change writer: W, count: usize) fails W.Error requires W: TextWriter
+{
+    var remaining = count;
+    while remaining > 0
+    {
+        W.Write(change writer, " ");
+        remaining = remaining - 1;
+    }
+}
+
+conform[T] FormatSpecValue[T] to DisplayFormat requires T: Copy, T: StaticFormatValue
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; FloatTextCapacity] = [0; FloatTextCapacity];
+        let text = self.Value.Render(self.Style, self.Precision, self.Radix, change buffer);
+        let length = ScalarCount(text);
+        var padding: usize = 0;
+        if self.Width > length { padding = self.Width - length; }
+        var before: usize = 0;
+        if self.Alignment == RightAlignment { before = padding; }
+        else if self.Alignment == CenterAlignment { before = padding / 2; }
+        Padding(change writer, before);
+        W.Write(change writer, text);
+        Padding(change writer, padding - before);
+    }
+}
+
+conform f32 to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    { return Render32(self, style, precision, change buffer); }
+}
+
+conform f64 to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    { return Render64(self, style, precision, change buffer); }
+}
+
+conform bool to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    { if self { return "true"; } return "false"; }
+}
+
+conform StringView to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    { return self; }
+}
+
+conform Rune to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    {
+        var bytes: [u8; Utf8MaximumSequenceBytes] = [0; Utf8MaximumSequenceBytes];
+        return CopyText(RuneText(self, change bytes), change buffer);
+    }
+}
+
+conform i8 to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    {
+        var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        return CopyText(SignedText(i64.From(self), change digits), change buffer);
+    }
+}
+
+conform i16 to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    {
+        var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        return CopyText(SignedText(i64.From(self), change digits), change buffer);
+    }
+}
+
+conform i32 to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    {
+        var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        return CopyText(SignedText(i64.From(self), change digits), change buffer);
+    }
+}
+
+conform i64 to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    {
+        var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        return CopyText(SignedText(self, change digits), change buffer);
+    }
+}
+
+conform isize to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    {
+        var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        return CopyText(SignedText(i64.From(self), change digits), change buffer);
+    }
+}
+
+conform u8 to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    {
+        var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        return CopyText(UnsignedText(u64.From(self), radix, change digits), change buffer);
+    }
+}
+
+conform u16 to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    {
+        var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        return CopyText(UnsignedText(u64.From(self), radix, change digits), change buffer);
+    }
+}
+
+conform u32 to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    {
+        var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        return CopyText(UnsignedText(u64.From(self), radix, change digits), change buffer);
+    }
+}
+
+conform u64 to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    {
+        var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        return CopyText(UnsignedText(self, radix, change digits), change buffer);
+    }
+}
+
+conform usize to StaticFormatValue
+{
+    func Render(self, style: u8, precision: usize, radix: u64, change buffer: [u8; FloatTextCapacity]): StringView
+    {
+        var digits: [u8; IntegerTextCapacity] = [0; IntegerTextCapacity];
+        return CopyText(UnsignedText(u64.From(self), radix, change digits), change buffer);
+    }
+}
+export struct FormatPair[A,B] requires A: Copy, B: Copy, A: DisplayFormat, B: DisplayFormat
+{ First: A; Second: B; }
+
+conform[T] View[T] to DisplayFormat requires T: DisplayFormat + MustDrop
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    { T.Display(self, change writer); }
+}
+
+conform[T] FormatValue[T] to DisplayFormat requires T: Copy, T: DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    { self.Value.Display(change writer); }
+}
+
+conform[A,B] FormatPair[A,B] to DisplayFormat requires A: Copy, B: Copy, A: DisplayFormat, B: DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        self.First.Display(change writer);
+        self.Second.Display(change writer);
+    }
 }
 
 // UTF-8 encodes one scalar value in 1 to 4 bytes: a lead byte marks the
@@ -108,6 +325,9 @@ func DigitByte(digit: u8): u8
 
 func UnsignedText(value: u64, radix: u64, change buffer: [u8; IntegerTextCapacity]): StringView
 {
+    // Public StaticFormatValue callers can supply the configuration directly.
+    // Admit only the supported digit alphabets before constructing trusted UTF-8.
+    if radix != BinaryRadix and radix != DecimalRadix and radix != HexadecimalRadix { panic; }
     var start = IntegerTextCapacity;
     var remaining = value;
     loop
@@ -172,6 +392,24 @@ conform Rune to DisplayFormat
     {
         var buffer: [u8; Utf8MaximumSequenceBytes] = [0; Utf8MaximumSequenceBytes];
         W.Write(change writer, RuneText(self, change buffer));
+    }
+}
+
+conform f32 to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; FloatTextCapacity] = [0; FloatTextCapacity];
+        W.Write(change writer, Render32(self, ShortestStyle, 0, change buffer));
+    }
+}
+
+conform f64 to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter
+    {
+        var buffer: [u8; FloatTextCapacity] = [0; FloatTextCapacity];
+        W.Write(change writer, Render64(self, ShortestStyle, 0, change buffer));
     }
 }
 

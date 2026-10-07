@@ -1332,6 +1332,7 @@ module internal TypeDefinitions =
     // definition demand, including empty arrays and unknown nominal definitions.
     let crossingBuiltin (builtins: BuiltinTypes) typeId =
         IntegerConversion.isPrimitiveScalar builtins typeId
+        || FloatOperation.isFloat builtins typeId
         || typeId = builtins.Bool
         || typeId = builtins.Unit
         || typeId = builtins.AllocError

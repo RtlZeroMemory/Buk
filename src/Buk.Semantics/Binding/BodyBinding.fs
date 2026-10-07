@@ -73,6 +73,7 @@ module internal BodyBinding =
                 rootProblem ()
         | BoundConstantParameter _
         | BoundAssociatedConstant _
+        | BoundFloatConstant _
         | BoundInt32Constant _
         | BoundInt64Constant _
         | BoundUnsignedConstant _
@@ -100,6 +101,7 @@ module internal BodyBinding =
         | BoundProduct _
         | BoundFixedArray _
         | BoundFixedArrayRepeat _
+        | BoundFloatOperation _
         | BoundIntegerNamed _
         | BoundSumCase _
         | BoundMatch _
@@ -286,6 +288,8 @@ module internal BodyBinding =
                 |> Option.orElseWith (fun () ->
                     match tryBuiltinQualifier name with
                     | Some BuiltinTypeIdentity.Rune -> Some builtins.Rune
+                    | Some BuiltinTypeIdentity.F32 -> Some builtins.F32
+                    | Some BuiltinTypeIdentity.F64 -> Some builtins.F64
                     | _ -> None)
 
             // Shape, ownership and inference queries can allocate on failure.
@@ -552,6 +556,9 @@ module internal BodyBinding =
             let bodyRequestAuthenticatedApplication =
                 DeclarationCompletion.requestAuthenticatedApplication declarationState
 
+            let bodyRequestAuthenticatedGenericApplication =
+                DeclarationCompletion.requestAuthenticatedGenericApplication declarationState
+
             let bodyRequestNamedGenericApplication =
                 DeclarationCompletion.requestNamedGenericApplication declarationState
 
@@ -686,6 +693,9 @@ module internal BodyBinding =
 
             let bodyRequestNamedGenericApplication =
                 fun a b c -> synchronize (fun () -> bodyRequestNamedGenericApplication a b c)
+
+            let bodyRequestAuthenticatedGenericApplication =
+                fun a b -> synchronize (fun () -> bodyRequestAuthenticatedGenericApplication a b)
 
             let bodyRequestRejectedApplication =
                 fun a b -> synchronize (fun () -> bodyRequestRejectedApplication a b)
@@ -1089,8 +1099,10 @@ module internal BodyBinding =
                         StorageBinding.tryLocalUnary builtins bodyTree name.Range true definition name.Text
                     | _ -> StorageBinding.tryGeneralUnary builtins bodyTree name.Range true definition name.Text
 
-                match storage with
-                | Some(Ok contract) ->
+                match FloatOperation.isFloat builtins owner, FloatOperation.receiverOperation name.Text, storage with
+                | true, Some(FloatToBits, 0), _ -> Some(FloatOperation.bitsType builtins owner)
+                | true, Some(_, 0), _ -> Some owner
+                | _, _, Some(Ok contract) ->
                     match contract.Result with
                     | StorageBinding.ReceiverResult -> Some owner
                     | StorageBinding.ExactResult result -> Some result
@@ -1124,6 +1136,7 @@ module internal BodyBinding =
                   View =
                     fun mutableView typeId ->
                         bodyRequestBuiltinApplication (if mutableView then BuiltinMutView else BuiltinView) typeId
+                  FormatProduct = bodyRequestAuthenticatedGenericApplication
                   Definition = tryDefinition
                   AuthenticatedTypes = bodyAuthenticatedTypes
                   Applications = bodyApplications
@@ -3489,24 +3502,24 @@ module internal BodyBinding =
                             ))
                 | _ ->
                     let integerValueType typeId =
-                        if NumericBinding.isInteger builtins typeId then
+                        if NumericBinding.isNumeric builtins typeId then
                             Some typeId
                         else
                             match tryDefinition typeId with
                             | Some { Kind = ViewType payload } when
-                                isCopy payload && NumericBinding.isInteger builtins payload
+                                isCopy payload && NumericBinding.isNumeric builtins payload
                                 ->
                                 Some payload
                             | _ -> None
 
                     let left, right =
                         match bodyState.ExpectedType with
-                        | Some expected when NumericBinding.isInteger builtins expected ->
+                        | Some expected when NumericBinding.isNumeric builtins expected ->
                             bindExpected expected bindExpression leftSyntax,
                             bindExpected expected bindExpression rightSyntax
                         | _ ->
                             match
-                                NumericBinding.isIntegerSyntax leftSyntax, NumericBinding.isIntegerSyntax rightSyntax
+                                NumericBinding.isNumericSyntax leftSyntax, NumericBinding.isNumericSyntax rightSyntax
                             with
                             | true, false ->
                                 let right = bindWithoutExpected bindExpression rightSyntax
@@ -5261,6 +5274,49 @@ module internal BodyBinding =
                     (arguments: ExpressionSyntax list)
                     (receiver: BoundExpression)
                     =
+                    let floatNamed () =
+                        match FloatOperation.receiverOperation methodName.Text with
+                        | Some(operation, arity) when NumericBinding.isFloat builtins receiver.Type ->
+                            if arguments.Length <> arity then
+                                Some(
+                                    Error(
+                                        diagnostic
+                                            "SEM018"
+                                            bodyTree
+                                            range
+                                            $"function '{methodName.Text}' expects {arity} arguments"
+                                    )
+                                )
+                            else
+                                arguments
+                                |> List.fold
+                                    (fun state syntax ->
+                                        state
+                                        |> Result.bind (fun values ->
+                                            bindExpected receiver.Type bindExpression syntax
+                                            |> Result.bind (fun argument ->
+                                                if argument.Type = receiver.Type then
+                                                    Ok(argument :: values)
+                                                else
+                                                    Error(
+                                                        diagnostic
+                                                            "SEM019"
+                                                            bodyTree
+                                                            argument.Origin
+                                                            "float operation argument has the wrong type"
+                                                    ))))
+                                    (Ok [])
+                                |> Result.map (fun arguments ->
+                                    { Kind = BoundFloatOperation(operation, receiver :: List.rev arguments)
+                                      Type =
+                                        (if operation = FloatToBits then
+                                             FloatOperation.bitsType builtins receiver.Type
+                                         else
+                                             receiver.Type)
+                                      Origin = range })
+                                |> Some
+                        | _ -> None
+
                     let integerNamed () =
                         match FiniteScalarBinding.integerNamed methodName.Text with
                         | Some operation when NumericBinding.isInteger builtins receiver.Type ->
@@ -5427,7 +5483,10 @@ module internal BodyBinding =
                             Some(Error(diagnostic "SEM018" bodyTree range "function 'Mix' expects one argument"))
                         | _ -> None
 
-                    integerNamed () |> Option.orElseWith flagsMember |> Option.orElseWith hashMix
+                    floatNamed ()
+                    |> Option.orElseWith integerNamed
+                    |> Option.orElseWith flagsMember
+                    |> Option.orElseWith hashMix
 
                 // Compiler-known static members of an already resolved nominal type.
                 // The caller consults declared owned functions first, so a user type
@@ -5693,8 +5752,128 @@ module internal BodyBinding =
                 | IntegerExpression token ->
                     let typeId = bodyState.ExpectedType |> Option.defaultValue builtins.I32
                     NumericBinding.integerLiteral builtins bodyTree typeId token
+                | FloatExpression token -> NumericBinding.floatLiteral builtins bodyTree bodyState.ExpectedType token
                 | CharacterExpression token -> NumericBinding.characterLiteral builtins bodyTree token
                 | StringExpression token -> NumericBinding.stringLiteral builtins bodyTree bodyState.ExpectedType token
+                | InterpolationExpression(parts, _) ->
+                    let product identity (values: BoundExpression list) origin =
+                        let arity = (AuthenticatedTypeIdentity.shape identity).GenericParameters.Length
+
+                        bodyRequestAuthenticatedGenericApplication
+                            identity
+                            (values |> List.take arity |> List.map _.Type)
+                        |> Option.bind (fun typeId ->
+                            tryDefinition typeId |> Option.map (fun definition -> typeId, definition))
+                        |> function
+                            | Some(typeId, definition) when definition.Fields.Length = values.Length ->
+                                Ok
+                                    { Kind =
+                                        BoundProduct(typeId, List.zip (definition.Fields |> List.map _.FieldId) values)
+                                      Type = typeId
+                                      Origin = origin }
+                            | Some(_, definition) ->
+                                Error(
+                                    diagnostic
+                                        "SEM343"
+                                        bodyTree
+                                        origin
+                                        $"canonical formatting type '{definition.Name}' has an invalid field shape"
+                                )
+                            | None ->
+                                Error(
+                                    diagnostic
+                                        "SEM343"
+                                        bodyTree
+                                        origin
+                                        $"interpolation requires canonical formatting type '{AuthenticatedTypeIdentity.stableKey identity}'"
+                                )
+
+                    let capture (value: BoundExpression) =
+                        match authenticatedProtocols |> Map.tryFind DisplayFormatProtocol with
+                        | Some protocol when bodyDirectlyConforms value.Type protocol [] ->
+                            mustDropTemporaryProblem value
+                            |> Option.map Error
+                            |> Option.defaultWith (fun () ->
+                                let captured =
+                                    if isCopy value.Type then
+                                        value
+                                    else
+                                        { Kind = BoundUnary(BoundBorrowPlace, value)
+                                          Type = bodyRequestBuiltinApplication BuiltinView value.Type
+                                          Origin = value.Origin }
+
+                                product FormatValueType [ captured ] value.Origin)
+                        | _ ->
+                            Error(
+                                diagnostic
+                                    "SEM342"
+                                    bodyTree
+                                    value.Origin
+                                    $"interpolation hole type '{describeType value.Type}' does not conform to DisplayFormat"
+                            )
+
+                    let rec passingMarker =
+                        function
+                        | PassingExpression _ -> true
+                        | GroupedExpression(value, _) -> passingMarker value
+                        | _ -> false
+
+                    let bindPart =
+                        function
+                        | FormatText token ->
+                            NumericBinding.stringLiteral
+                                builtins
+                                bodyTree
+                                None
+                                { token with
+                                    Kind = String
+                                    Text = "\"" + token.Text.Replace("{{", "{").Replace("}}", "}") + "\"" }
+                            |> Result.bind capture
+                        | FormatHole(value, _, origin) when passingMarker value ->
+                            Error(
+                                diagnostic
+                                    "SEM121"
+                                    bodyTree
+                                    origin
+                                    "interpolation holes observe values; a passing marker is not allowed"
+                            )
+                        | FormatHole(value, Some spec, _) ->
+                            bindWithoutExpected bindExpression value
+                            |> Result.bind (fun value ->
+                                NumericBinding.formatSpecifier builtins value.Type bodyTree spec
+                                |> Result.bind (fun (width, alignment, style, precision, radix) ->
+                                    let constant typeId (bits: uint64) =
+                                        { Kind = BoundUnsignedConstant bits
+                                          Type = typeId
+                                          Origin = spec.Range }
+
+                                    product
+                                        FormatSpecValueType
+                                        [ value
+                                          constant builtins.USize width
+                                          constant builtins.U8 alignment
+                                          constant builtins.U8 style
+                                          constant builtins.USize precision
+                                          constant builtins.U64 radix ]
+                                        value.Origin))
+                        | FormatHole(value, None, _) -> bindWithoutExpected bindExpression value |> Result.bind capture
+
+                    let initial =
+                        product
+                            FormatValueType
+                            [ { Kind = BoundStringConstant(ImmutableBytes.ofArray [||])
+                                Type = builtins.StringView
+                                Origin = range } ]
+                            range
+
+                    parts
+                    |> List.fold
+                        (fun state part ->
+                            state
+                            |> Result.bind (fun prefix ->
+                                bindPart part
+                                |> Result.bind (fun next -> product FormatPairType [ prefix; next ] range)))
+                        initial
                 | BooleanExpression(token, value) -> NumericBinding.booleanLiteral builtins token value
                 | RangeExpression(startSyntax, finishSyntax, inclusive, range) ->
                     let expectedPayload =
@@ -6635,7 +6814,7 @@ module internal BodyBinding =
                 | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
                     tryOrdinaryInteger typeName |> Option.isSome && methodName.Text = "Truncate"
                     ->
-                    bindExpression argument
+                    bindWithoutExpected bindExpression argument
                     |> Result.bind (fun value ->
                         let target = tryOrdinaryInteger typeName |> Option.get
 
@@ -6646,6 +6825,52 @@ module internal BodyBinding =
                             | _ -> value
 
                         NumericBinding.convert builtins bodyTree range TruncatingIntegerConversion target value)
+                | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
+                    (tryBuiltinQualifier typeName
+                     |> Option.map (BuiltinTypes.id builtins)
+                     |> Option.exists (NumericBinding.isFloat builtins))
+                    && (methodName.Text = "FromBits" || methodName.Text = "RoundFrom")
+                    ->
+                    let target = tryBuiltinQualifier typeName |> Option.get |> BuiltinTypes.id builtins
+
+                    let bound =
+                        if methodName.Text = "FromBits" then
+                            bindExpected (FloatOperation.bitsType builtins target) bindExpression argument
+                        else
+                            bindWithoutExpected bindExpression argument
+
+                    bound
+                    |> Result.bind (fun value ->
+                        let operation =
+                            if methodName.Text = "FromBits" then
+                                FloatFromBits
+                            else
+                                FloatConvert
+
+                        if FloatOperation.valid builtins operation target [ value.Type ] then
+                            Ok
+                                { Kind = BoundFloatOperation(operation, [ value ])
+                                  Type = target
+                                  Origin = range }
+                        else
+                            Error(
+                                diagnostic "SEM205" bodyTree range "float conversion has an incompatible source type"
+                            ))
+                | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
+                    tryOrdinaryInteger typeName |> Option.isSome
+                    && methodName.Text = "FromTrustedIntegral"
+                    ->
+                    let target = tryOrdinaryInteger typeName |> Option.get
+
+                    bindWithoutExpected bindExpression argument
+                    |> Result.bind (fun value ->
+                        if NumericBinding.isFloat builtins value.Type then
+                            bindUnsafeOperation range TrustedIntrinsic (fun () ->
+                                { Kind = BoundFloatOperation(FloatIntegralConvert, [ value ])
+                                  Type = target
+                                  Origin = range })
+                        else
+                            Error(diagnostic "SEM205" bodyTree range "FromTrustedIntegral requires a float"))
                 | CallExpression(MemberExpression(NameExpression typeName, Some methodName, _), [ argument ], _) when
                     tryOrdinaryInteger typeName |> Option.isSome
                     && (methodName.Text = "FromLittleEndianBytes"
@@ -6743,7 +6968,7 @@ module internal BodyBinding =
                             // conformance without a second evaluation.
                             bindExpression argument
                             |> Result.bind (fun value ->
-                                if NumericBinding.isInteger builtins value.Type then
+                                if NumericBinding.isNumeric builtins value.Type then
                                     if not (authenticatedProtocols.ContainsKey FromProtocol) then
                                         NumericBinding.convert
                                             builtins
@@ -6785,6 +7010,8 @@ module internal BodyBinding =
                             Option.orElseWith (fun () ->
                                 if NumericBinding.isIntegerSyntax argument then
                                     Some builtins.I32
+                                elif NumericBinding.isFloatSyntax argument then
+                                    Some builtins.F64
                                 else
                                     None)
                         )
@@ -6803,7 +7030,12 @@ module internal BodyBinding =
                                  [ argument ],
                                  _) when
                     (tryBuiltinQualifiedName namespaceName typeName
-                     |> Option.bind (BuiltinTypes.id builtins >> IntegerConversion.cBridgeSource builtins)
+                     |> Option.bind (
+                         BuiltinTypes.id builtins
+                         >> (fun target ->
+                             IntegerConversion.cBridgeSource builtins target
+                             |> Option.orElseWith (fun () -> FloatOperation.cBridgeSource builtins target))
+                     )
                      |> Option.isSome)
                     && methodName.Text = BuiltinProtocolIdentity.name BuiltinProtocolIdentity.From
                     ->
@@ -6814,7 +7046,10 @@ module internal BodyBinding =
                         |> Option.get
                         |> BuiltinTypes.id builtins
 
-                    let source = IntegerConversion.cBridgeSource builtins target |> Option.get
+                    let source =
+                        IntegerConversion.cBridgeSource builtins target
+                        |> Option.orElseWith (fun () -> FloatOperation.cBridgeSource builtins target)
+                        |> Option.get
 
                     if not (authenticatedProtocols.ContainsKey FromProtocol) then
                         bindExpected source bindExpression argument
@@ -7061,8 +7296,10 @@ module internal BodyBinding =
                         bindWithoutExpected bindExpression receiverSyntax
                         |> Result.bind (bindRangeMember range methodName [] receiverSyntax)
                     | _ when
-                        (FiniteScalarBinding.integerNamed methodName.Text |> Option.isSome
-                         && NumericBinding.isInteger builtins local.Type)
+                        (FloatOperation.receiverOperation methodName.Text |> Option.isSome
+                         && NumericBinding.isFloat builtins local.Type)
+                        || (FiniteScalarBinding.integerNamed methodName.Text |> Option.isSome
+                            && NumericBinding.isInteger builtins local.Type)
                         || (match definition, methodName.Text with
                             | Some { Kind = FlagsEnumType }, ("IsEmpty" | "Bits") -> true
                             | _ -> false)
@@ -7494,8 +7731,10 @@ module internal BodyBinding =
                                                 ConcurrencyBinding.runtimeSpawn bodyTree range receiver work
                                             )))))
                     | _ when
-                        (FiniteScalarBinding.integerNamed methodName.Text |> Option.isSome
-                         && NumericBinding.isInteger builtins receiverType)
+                        (FloatOperation.receiverOperation methodName.Text |> Option.isSome
+                         && NumericBinding.isFloat builtins receiverType)
+                        || (FiniteScalarBinding.integerNamed methodName.Text |> Option.isSome
+                            && NumericBinding.isInteger builtins receiverType)
                         || (match definition, methodName.Text with
                             | Some _, "Mix" when isHashState receiverType -> true
                             | Some { Kind = FlagsEnumType }, ("Has" | "IsEmpty" | "Bits") -> true
@@ -7929,7 +8168,10 @@ module internal BodyBinding =
                                 )
                 | CallExpression(MemberExpression((NameExpression typeName as subjectSyntax), Some methodName, _),
                                  arguments,
-                                 _) when BodyState.unshadowedName bodyState typeName ->
+                                 _) when
+                    BodyState.unshadowedName bodyState typeName
+                    && (tryBindConstant bodyState subjectSyntax).IsNone
+                    ->
                     let subjectType =
                         match subjectSyntax with
                         | NameExpression name ->
@@ -10761,6 +11003,7 @@ module internal BodyBinding =
                             match index.Kind with
                             | BoundLocal _
                             | BoundUnsignedConstant _
+                            | BoundFloatConstant _
                             | BoundInt32Constant _
                             | BoundInt64Constant _ -> place
                             | _ ->

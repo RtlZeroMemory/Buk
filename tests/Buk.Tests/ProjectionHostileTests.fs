@@ -52,6 +52,194 @@ type ProjectionHostileTests() =
         |> Result.bind Projection.verify
 
 
+    [<Theory;
+      InlineData("bits");
+      InlineData("arity");
+      InlineData("operation");
+      InlineData("domain");
+      Trait("Category", "Projection")>]
+    member _.``source-free float bodies reject altered bit width arity and operation domains``(mutation: string) =
+        let context = Helpers.semanticContext ()
+
+        let bound =
+            Helpers.parse "module Model; export func Probe[T](marker: T): f32 { return 1.25 + 2.0; }"
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (Helpers.builtins context)
+                bound
+                []
+                None
+                None
+            |> Helpers.get
+
+        let owner =
+            projected.Declarations
+            |> List.find (fun declaration -> declaration.Name = "Probe")
+
+        let capsule =
+            projected.Generics
+            |> List.find (fun capsule -> Some capsule.Hash = owner.GenericCapsule)
+
+        let host = Buk.Project.Target.admittedHost () |> Helpers.get
+
+        let target =
+            Projection.publicAbiTypeKeys projected.Declarations projected.TypeApplications projected.FixedArrays
+            |> Set.toList
+            |> List.map (fun key ->
+                key,
+                if StableKey.value key = "buk.builtin/f32" then
+                    { Size = 4; Alignment = 4 }
+                else
+                    { Size = 0; Alignment = 1 })
+            |> Projection.targetOverlay host.Triple 64
+
+        let projected = { projected with Targets = [ target ] }
+        let root = Helpers.testArtifactRoot "float-capsule-admission"
+
+        let load name input =
+            let path = Path.Combine(root, name + ".bki")
+
+            Projection.emit ProjectionFixture.trust path input
+            |> Result.mapError (sprintf "%A")
+            |> Result.bind (fun _ ->
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path
+                |> Result.mapError (sprintf "%A"))
+            |> Result.bind (fun dependency ->
+                Service.compileSourceFreeConsumer
+                    host
+                    (SourceFileId.create 2)
+                    (Encoding.UTF8.GetBytes
+                        "module Main; import Model.{Probe}; export func Main(): i32 { let value = Probe(0); if value != 3.25 { return 1; } return 42; }")
+                    dependency
+                |> Result.mapError (sprintf "%A"))
+
+        load "valid" projected |> Helpers.get |> ignore
+        let mutable changed = 0
+
+        let rec rewrite (node: GenericHirNode) =
+            let node =
+                { node with
+                    Children = node.Children |> List.map rewrite }
+
+            if mutation = "bits" && node.Kind = "float-bits" then
+                changed <- changed + 1
+                { node with Texts = [ "4294967296" ] }
+            elif node.Kind = "float-operation" then
+                changed <- changed + 1
+
+                match mutation with
+                | "arity" ->
+                    { node with
+                        Children = node.Children |> List.take 1 }
+                | "operation" ->
+                    { node with
+                        Texts = [ "unknown-float-operation" ] }
+                | "domain" ->
+                    { node with
+                        NodeTypeKey = ProjectionFixture.key "buk.builtin/i32" }
+                | _ -> node
+            else
+                node
+
+        let forged =
+            { capsule with
+                Definitions =
+                    capsule.Definitions
+                    |> List.map (fun definition ->
+                        { definition with
+                            Body = definition.Body |> List.map rewrite }) }
+            |> Projection.rehashGenericCapsule
+
+        Assert.True(changed > 0)
+
+        let input =
+            { projected with
+                Generics =
+                    projected.Generics
+                    |> List.map (fun value -> if value.Hash = capsule.Hash then forged else value)
+                Declarations =
+                    projected.Declarations
+                    |> List.map (fun value ->
+                        if value.GenericCapsule = Some capsule.Hash then
+                            { value with
+                                GenericCapsule = Some forged.Hash }
+                        else
+                            value) }
+
+        Assert.True(load "forged" input |> Result.isError)
+
+    [<Theory; InlineData("bits"); InlineData("integer-payload"); Trait("Category", "Projection")>]
+    member _.``projected f32 constants require exact float representation bits``(mutation: string) =
+        let context = Helpers.semanticContext ()
+
+        let bound =
+            Helpers.parse "module Model; export const Value: f32 = 1.25;"
+            |> Binding.bindModule context
+            |> Helpers.get
+
+        let projected =
+            Service.projectPackageInterface
+                ProjectionFixture.package
+                ProjectionFixture.cohort
+                (Helpers.builtins context)
+                bound
+                []
+                None
+                None
+            |> Helpers.get
+
+        let root = Helpers.testArtifactRoot "float-constant-admission"
+
+        let load name input =
+            let path = Path.Combine(root, name + ".bki")
+
+            Projection.emit ProjectionFixture.trust path input
+            |> Result.bind (fun _ ->
+                Service.loadSourceFreeDependency
+                    ProjectionFixture.verifier
+                    ProjectionFixture.package
+                    ProjectionFixture.cohort
+                    path)
+
+        load "valid" projected |> Helpers.get |> ignore
+        let mutable changed = 0
+
+        let declarations =
+            projected.Declarations
+            |> List.map (fun declaration ->
+                match declaration.Shape with
+                | ConstantDeclaration(typeKey, _) ->
+                    changed <- changed + 1
+
+                    let value =
+                        if mutation = "bits" then
+                            FloatBitsConstantContract 0x100000000UL
+                        else
+                            UnsignedConstantContract 0UL
+
+                    { declaration with
+                        Shape = ConstantDeclaration(typeKey, value) }
+                | _ -> declaration)
+
+        Assert.Equal(1, changed)
+
+        Assert.True(
+            load
+                "forged"
+                { projected with
+                    Declarations = declarations }
+            |> Result.isError
+        )
+
     [<Fact; Trait("Category", "Projection")>]
     member _.``callable result relations cannot be weakened or dropped in a projected type``() =
         let context = SemanticContext.create ()

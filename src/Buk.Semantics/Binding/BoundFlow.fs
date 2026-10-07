@@ -82,6 +82,7 @@ module internal BoundFlow =
         | BoundBoxCreate(_, _, values)
         | BoundInterfaceCall(_, _, _, _, _, values, _)
         | BoundAtomicOperation(_, _, values)
+        | BoundFloatOperation(_, values)
         | BoundIntegerNamed(_, values)
         | BoundFixedArray values
         | BoundSumCase(_, _, values) -> values
@@ -99,6 +100,7 @@ module internal BoundFlow =
         | BoundCatch(value, _, handler, _) -> [ value; handler ]
         | BoundConstantParameter _
         | BoundAssociatedConstant _
+        | BoundFloatConstant _
         | BoundInt32Constant _
         | BoundInt64Constant _
         | BoundUnsignedConstant _

@@ -29,11 +29,16 @@ $integers = @(
 # Totally ordered scalars that are not integers.
 $orderedScalars = @('bool', 'Rune')
 
+$floats = @(
+    @{ Name = 'f32'; Precision = 24; Bits = 'u32'; Sign = '0x80000000'; Infinity = '0x7f800000' }
+    @{ Name = 'f64'; Precision = 53; Bits = 'u64'; Sign = '0x8000000000000000'; Infinity = '0x7ff0000000000000' }
+)
+
 # Exact C bridges (SC5): the same width and signedness on every admitted target.
 $cBridges = @(
     @('C.SChar', 'i8'), @('C.UChar', 'u8'), @('C.Short', 'i16'), @('C.UShort', 'u16'),
     @('C.Int', 'i32'), @('C.UInt', 'u32'), @('C.LongLong', 'i64'), @('C.ULongLong', 'u64'),
-    @('C.SSize', 'isize'), @('C.Size', 'usize')
+    @('C.SSize', 'isize'), @('C.Size', 'usize'), @('C.Float', 'f32'), @('C.Double', 'f64')
 )
 
 # Every value of $source fits $target on every target.
@@ -51,6 +56,7 @@ Add-Line '// `pwsh ./tools/buk.ps1 scalars -Apply` (decision SB5).'
 Add-Line 'module Std.Kernel.Scalars;'
 Add-Line
 Add-Line 'import Std.Kernel.{Eq, From, NumericConversionError, Ord, Ordering, TryFrom};'
+Add-Line 'import Std.Kernel.Float.{FloatValue};'
 Add-Line
 Add-Line '// Eq and Ord follow the builtin comparison operators.'
 foreach ($name in @($integers | ForEach-Object { $_.Name }) + $orderedScalars) {
@@ -132,5 +138,84 @@ foreach ($bridge in $cBridges) {
         Add-Line '}'
     }
 }
+
+Add-Line
+Add-Line '// Float policy stays ordinary Buk; the compiler supplies only IEEE machine operations.'
+foreach ($float in $floats) {
+    $f = $float.Name
+    $bits = $float.Bits
+    Add-Line "const ${f}SignMask: $bits = $($float.Sign);"
+    Add-Line "const ${f}InfinityBits: $bits = $($float.Infinity);"
+    Add-Line "const ${f}PositiveZero: $f = 0.0;"
+    Add-Line
+    Add-Line "conform $f to FloatValue"
+    Add-Line '{'
+    Add-Line "    func IsNaN(self): bool { return self != self; }"
+    Add-Line "    func IsInfinite(self): bool { return (self.ToBits() & ~${f}SignMask) == ${f}InfinityBits; }"
+    Add-Line "    func IsFinite(self): bool { return (self.ToBits() & ~${f}SignMask) < ${f}InfinityBits; }"
+    Add-Line "    func Min(self, other: ${f}): $f"
+    Add-Line '    {'
+    Add-Line '        if self != self { return other; }'
+    Add-Line '        if other != other { return self; }'
+    Add-Line "        if self == ${f}PositiveZero and other == ${f}PositiveZero"
+    Add-Line "        { return $f.FromBits(self.ToBits() | other.ToBits()); }"
+    Add-Line '        if self < other { return self; }'
+    Add-Line '        return other;'
+    Add-Line '    }'
+    Add-Line "    func Max(self, other: ${f}): $f"
+    Add-Line '    {'
+    Add-Line '        if self != self { return other; }'
+    Add-Line '        if other != other { return self; }'
+    Add-Line "        if self == ${f}PositiveZero and other == ${f}PositiveZero"
+    Add-Line "        { return $f.FromBits(self.ToBits() & other.ToBits()); }"
+    Add-Line '        if self > other { return self; }'
+    Add-Line '        return other;'
+    Add-Line '    }'
+    Add-Line "    func TotalCompare(self, other: ${f}): Ordering"
+    Add-Line '    {'
+    Add-Line '        var left = self.ToBits();'
+    Add-Line '        var right = other.ToBits();'
+    Add-Line "        if (left & ${f}SignMask) != 0 { left = ~left; }"
+    Add-Line "        else { left ^= ${f}SignMask; }"
+    Add-Line "        if (right & ${f}SignMask) != 0 { right = ~right; }"
+    Add-Line "        else { right ^= ${f}SignMask; }"
+    Add-Line '        if left < right { return .Less; }'
+    Add-Line '        if left > right { return .Greater; }'
+    Add-Line '        return .Equal;'
+    Add-Line '    }'
+    Add-Line '}'
+    foreach ($source in $integers) {
+        if (($source.Max - [int]$source.Signed) -gt $float.Precision) { continue }
+        Add-Line
+        Add-Line "conform $f to From[$($source.Name)]"
+        Add-Line '{'
+        Add-Line "    func From(take value: $($source.Name)): $f { return $f.From(value); }"
+        Add-Line '}'
+    }
+    foreach ($target in $integers) {
+        $t = $target.Name
+        $magnitude = [System.Numerics.BigInteger]::Pow(2, $(if ($target.Signed) { $target.Max - 1 } else { $target.Max }))
+        $lower = if ($target.Signed) { "-$magnitude.0" } else { '0.0' }
+        Add-Line
+        Add-Line "const ${f}${t}Minimum: $f = $lower;"
+        Add-Line "const ${f}${t}ExclusiveMaximum: $f = $magnitude.0;"
+        Add-Line "conform $t to TryFrom[$f]"
+        Add-Line '{'
+        Add-Line "    func TryFrom(value: ${f}): $t fails NumericConversionError"
+        Add-Line '    {'
+        Add-Line "        if not (value >= ${f}${t}Minimum and value < ${f}${t}ExclusiveMaximum)"
+        Add-Line '        { fail NumericConversionError.OutOfRange; }'
+        Add-Line '        if value != value.Trunc() { fail NumericConversionError.OutOfRange; }'
+        Add-Line '        unsafe "finite integral input lies within the exact destination range"'
+        Add-Line "        { return $t.FromTrustedIntegral(value); }"
+        Add-Line '    }'
+        Add-Line '}'
+    }
+}
+Add-Line
+Add-Line 'conform f64 to From[f32]'
+Add-Line '{'
+Add-Line '    func From(take value: f32): f64 { return f64.From(value); }'
+Add-Line '}'
 
 [Console]::Out.Write(($lines -join "`n") + "`n")

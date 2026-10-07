@@ -1,7 +1,7 @@
 module Bsum.Output;
 
 import Std.Kernel.{Ord, Ordering, TryFrom};
-import Std.Kernel.Format.{DisplayFormat, TextWriter, WriteRune};
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
 import Std.Platform.{Args, ConsoleError, ErrorOutput, FileError, InputError, OsStringView, Output};
 import Bsum.Aggregate.{Combine, EmptySummary, FieldMode, Summary};
 import Bsum.Cli.{UsageProblem};
@@ -111,7 +111,7 @@ func WriteSpaces(change output: Output, count: usize) fails ConsoleError
     var written: usize = 0;
     while written < count
     {
-        output.Write(" ");
+        output.WriteFormat($" ");
         written += 1;
     }
 }
@@ -120,15 +120,13 @@ func WriteSpaces(change output: Output, count: usize) fails ConsoleError
 func WriteNumber(change output: Output, value: usize, width: usize) fails ConsoleError
 {
     WriteSpaces(change output, width - DecimalWidth(value));
-    value.Display(change output);
-    output.Write("  ");
+    output.WriteFormat($"{value}  ");
 }
 
 func WriteHeading(change output: Output, column: Column, width: usize) fails ConsoleError
 {
     WriteSpaces(change output, width - HeadingWidth(column));
-    output.Write(Heading(column));
-    output.Write("  ");
+    output.WriteFormat($"{Heading(column)}  ");
 }
 
 func Nothing() {}
@@ -156,11 +154,12 @@ func WriteName[W](change writer: W, name: OsStringView) fails W.Error requires W
         let unit = name.CodeUnit(index);
         if unit >= FirstPrintable and unit < AsciiDelete
         {
-            WriteRune(change writer, Rune.TryFrom(u32.From(unit)) catch { _ => panic, });
+            let rune = Rune.TryFrom(u32.From(unit)) catch { _ => panic, };
+            $"{rune}".Display(change writer);
         }
         else
         {
-            W.Write(change writer, "?");
+            $"?".Display(change writer);
         }
         index += 1;
     }
@@ -180,7 +179,7 @@ func WriteRowName(change output: Output, arguments: Args, name: RowName) fails C
     match name
     {
         .Argument(index) => WriteArgumentName(change output, arguments, index),
-        .StandardInput => output.Write("-"),
+        .StandardInput => output.WriteFormat($"-"),
     };
 }
 
@@ -205,44 +204,43 @@ internal func WriteTable(rows: Span[FileRow], arguments: Args, mode: FieldMode) 
         WriteHeading(change output, .MinFields, widths.MinFields);
         WriteHeading(change output, .MaxFields, widths.MaxFields);
     }
-    output.WriteLine("file");
+    output.WriteFormat($"file\n");
 
     for row in rows
     {
         WriteCounts(change output, row.Counts, widths, mode);
         WriteRowName(change output, arguments, row.Name);
-        output.Write("\n");
+        output.WriteFormat($"\n");
     }
     if rows.Count() > 1
     {
         WriteCounts(change output, total, widths, mode);
-        output.WriteLine("total");
+        output.WriteFormat($"total\n");
     }
 }
 
 internal func WriteUsage[W](change writer: W) fails W.Error requires W: TextWriter
 {
-    W.Write(change writer, "usage: bsum [--csv | --tsv | --lines] [<file> | -]...\n");
+    $"usage: bsum [--csv | --tsv | --lines] [<file> | -]...\n".Display(change writer);
 }
 
 func ReportArgument(change error: ErrorOutput, message: StringView, arguments: Args, index: usize) fails ConsoleError
 {
-    error.Write(message);
-    error.Write(" '");
+    error.WriteFormat($"{message} '");
     WriteArgumentName(change error, arguments, index);
-    error.Write("'");
+    error.WriteFormat($"'");
 }
 
 internal func ReportUsageProblem(problem: UsageProblem, arguments: Args) fails ConsoleError
 {
     var error = ErrorOutput.Standard;
-    error.Write("bsum: ");
+    error.WriteFormat($"bsum: ");
     match problem
     {
         .UnknownOption(index) => ReportArgument(change error, "unknown option", arguments, index),
         .ConflictingModes(index) => ReportArgument(change error, "conflicting mode", arguments, index),
     };
-    error.Write("\n");
+    error.WriteFormat($"\n");
     WriteUsage(change error);
 }
 
@@ -251,32 +249,31 @@ internal func ReportUsageProblem(problem: UsageProblem, arguments: Args) fails C
 internal func ReportInputFailure(arguments: Args, index: usize, failure: FileError) fails ConsoleError
 {
     var error = ErrorOutput.Standard;
-    error.Write("bsum: cannot read '");
+    error.WriteFormat($"bsum: cannot read '");
     WriteArgumentName(change error, arguments, index);
-    error.Write("': ");
+    error.WriteFormat($"': ");
     match failure
     {
         .Native(code) => WriteNativeCode(change error, code),
-        .Allocation(_) => error.Write("out of memory"),
-        .UnsupportedReparsePoint => error.Write("unsupported reparse point"),
+        .Allocation(_) => error.WriteFormat($"out of memory"),
+        .UnsupportedReparsePoint => error.WriteFormat($"unsupported reparse point"),
     };
-    error.Write("\n");
+    error.WriteFormat($"\n");
 }
 
 func WriteNativeCode(change error: ErrorOutput, code: i32) fails ConsoleError
 {
-    error.Write("native error ");
-    code.Display(change error);
+    error.WriteFormat($"native error {code}");
 }
 
 internal func ReportStandardInputFailure(failure: InputError) fails ConsoleError
 {
     var error = ErrorOutput.Standard;
-    error.Write("bsum: cannot read standard input: ");
+    error.WriteFormat($"bsum: cannot read standard input: ");
     match failure
     {
         .Native(code) => WriteNativeCode(change error, code),
-        .Unavailable => error.Write("standard input is unavailable"),
+        .Unavailable => error.WriteFormat($"standard input is unavailable"),
     };
-    error.Write("\n");
+    error.WriteFormat($"\n");
 }

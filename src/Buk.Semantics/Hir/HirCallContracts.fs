@@ -284,6 +284,7 @@ module internal HirCallContracts =
                     | HirCallableCall(callable, failureType, _, arguments) ->
                         failureType.IsNone && expressionSafe callable && many arguments
                     | HirAtomicOperation(_, _, arguments)
+                    | HirFloatOperation(_, arguments)
                     | HirIntegerNamed(_, arguments)
                     | HirBoxCreate(_, _, arguments) -> many arguments
                     | HirTransfer(_, _, nested)
@@ -500,6 +501,7 @@ module internal HirCallContracts =
                     | HirCall(target, _, _, arguments) ->
                         many arguments && bodyExitSafe requireNoPanic requireNoTrap visiting target
                     | HirAtomicOperation(_, _, arguments)
+                    | HirFloatOperation(_, arguments)
                     | HirIntegerNamed(_, arguments) -> many arguments
                     | HirInterfaceCall(_, _, slot, _, _, arguments, _) ->
                         many arguments
@@ -787,6 +789,7 @@ module internal HirCallContracts =
                     match expression.Kind with
                     | HirCall(target, _, _, arguments) -> many arguments && bodyNonBlocking visiting target
                     | HirAtomicOperation _ -> false
+                    | HirFloatOperation(_, arguments)
                     | HirIntegerNamed(_, arguments) -> many arguments
                     | HirInterfaceCall(_, _, slot, _, _, arguments, _) ->
                         many arguments
@@ -1101,6 +1104,7 @@ module internal HirCallContracts =
                     EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
                 | HirAtomicOperation(_, _, arguments) ->
                     EffectFacts.join (nested arguments) (thread BlockingPolicy.Blocking)
+                | HirFloatOperation(_, arguments)
                 | HirIntegerNamed(_, arguments) -> nested arguments
                 | HirUnary((HirListDischargeRemaining | HirSmallListDischargeRemaining | HirSharedRelease | HirWeakRelease),
                            value) ->
@@ -1265,6 +1269,7 @@ module internal HirCallContracts =
                     | HirBoxCreate _ -> false
                     | HirCall(target, _, _, arguments) -> many arguments && effectBodySafe requirePure visiting target
                     | HirAtomicOperation(_, _, arguments) -> many arguments && not requirePure
+                    | HirFloatOperation(_, arguments)
                     | HirIntegerNamed(_, arguments) -> many arguments
                     | HirCallableCall(callable, _, _, arguments) ->
                         many (callable :: arguments)
@@ -1585,6 +1590,7 @@ module internal HirCallContracts =
                     | HirInterfaceCall(_, _, _, _, _, arguments, _)
                     | HirBoxCreate(_, _, arguments)
                     | HirAtomicOperation(_, _, arguments)
+                    | HirFloatOperation(_, arguments)
                     | HirIntegerNamed(_, arguments)
                     | HirSumCase(_, _, arguments)
                     | HirFixedArray arguments -> pushExpressions arguments
@@ -3687,6 +3693,7 @@ module internal HirCallContracts =
             | HirCall(_, _, _, arguments)
             | HirBoxCreate(_, _, arguments)
             | HirAtomicOperation(_, _, arguments)
+            | HirFloatOperation(_, arguments)
             | HirIntegerNamed(_, arguments) -> arguments |> List.collect expressionDefinitions
             | HirInterfaceCall(_, _, _, _, _, arguments, _) -> arguments |> List.collect expressionDefinitions
             | HirTransfer(_, _, operand)
@@ -4000,6 +4007,7 @@ module internal HirCallContracts =
                         | HirInterfaceCall(_, _, _, _, _, values, _)
                         | HirBoxCreate(_, _, values)
                         | HirAtomicOperation(_, _, values)
+                        | HirFloatOperation(_, values)
                         | HirIntegerNamed(_, values)
                         | HirFixedArray values
                         | HirSumCase(_, _, values) -> many values
@@ -4549,6 +4557,7 @@ module internal HirCallContracts =
             | HirClosedThunk(_, captures, _, _) -> captures |> List.collect (snd >> executionCallsExpression)
             | HirInterfaceCall(_, _, target, _, _, arguments, _) -> target :: many arguments
             | HirAtomicOperation(_, _, arguments)
+            | HirFloatOperation(_, arguments)
             | HirIntegerNamed(_, arguments)
             | HirBoxCreate(_, _, arguments)
             | HirSumCase(_, _, arguments)
@@ -4597,6 +4606,7 @@ module internal HirCallContracts =
             | HirCall(_, _, _, arguments)
             | HirInterfaceCall(_, _, _, _, _, arguments, _)
             | HirAtomicOperation(_, _, arguments)
+            | HirFloatOperation(_, arguments)
             | HirIntegerNamed(_, arguments)
             | HirBoxCreate(_, _, arguments)
             | HirSumCase(_, _, arguments)
@@ -4820,6 +4830,7 @@ module internal HirCallContracts =
                 | HirSumCase(_, _, arguments)
                 | HirFixedArray arguments
                 | HirAtomicOperation(_, _, arguments) -> many arguments
+                | HirFloatOperation(_, arguments)
                 | HirIntegerNamed(_, arguments) -> many arguments
                 | HirListReserve(left, right, _)
                 | HirBinary(left, _, right)

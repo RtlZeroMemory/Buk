@@ -112,7 +112,7 @@ export struct String
     export func AsView(self): StringView;
     export func AsBytes(self): Span[u8];
     export func Clone(self, in storage: Allocator): String fails AllocError;
-    export func Format(value: FormatExpr, in storage: Allocator): String fails AllocError;
+    export func Format[T](value: T, in storage: Allocator): String fails AllocError requires T: DisplayFormat;
     export func StartsWith(self, prefix: StringView): bool [pure, noalloc];
     export func Contains(self, needle: StringView): bool [pure, noalloc];
 }
@@ -132,7 +132,7 @@ export struct StringBuilder
     export func ByteLength(self): usize;
     export func AsView(self): StringView;
     export func Append(change self, text: StringView) fails AllocError;
-    export func AppendFormat(change self, value: FormatExpr) fails AllocError;
+    export func AppendFormat[T](change self, value: T) fails AllocError requires T: DisplayFormat;
     export func AppendRune(change self, rune: Rune) fails AllocError;
     export func Build(take self): String [noalloc];
     export func Abandon(take self);
@@ -182,14 +182,14 @@ export interface TextWriter
     func Write(change self, text: StringView) fails Self.Error;
 }
 export func WriteRune[W](change writer: W, rune: Rune) fails W.Error requires W: TextWriter;
-export opaque FormatExpr;
-export opaque FormatSpec;
-export interface Formatter[T]
-{
-    func Write[W](value: T, spec: FormatSpec, change into: W) fails W.Error
-        requires W: TextWriter;
-}
 export interface DisplayFormat { func Display[W](self, change writer: W) fails W.Error requires W: TextWriter; }
+// Interpolation retains ordinary typed fields and their backing. Static
+// presentations are selected by the compiler, with no runtime format parsing.
+export struct FormatValue[T] requires T: Copy, T: DisplayFormat { Value: T; }
+export struct FormatPair[A,B] requires A: Copy, B: Copy, A: DisplayFormat, B: DisplayFormat
+{ First: A; Second: B; }
+// FormatSpecValue and its ordinary scalar Render implementations use the finite
+// style/precision/radix domain specified by std/formatting.md.
 export interface Debug { func Debug[W](self, change writer: W) fails W.Error requires W: TextWriter; }
 
 // Radix presentations of every type that converts losslessly to u64:

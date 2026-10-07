@@ -502,6 +502,7 @@ module internal ProjectionIndexVerify =
                   Expression =
                     match term.Kind with
                     | ScalarValueContract(Int32ConstantContract value) -> ScalarValue(ScalarInt32 value)
+                    | ScalarValueContract(FloatBitsConstantContract value) -> ScalarValue(ScalarFloatBits value)
                     | ScalarValueContract(Int64ConstantContract value) -> ScalarValue(ScalarInt64 value)
                     | ScalarValueContract(UnsignedConstantContract value) -> ScalarValue(ScalarUnsigned value)
                     | ScalarValueContract(BooleanConstantContract value) -> ScalarValue(ScalarBoolean value)
@@ -827,6 +828,7 @@ module internal ProjectionIndexVerify =
                       Kind =
                         match term.Expression with
                         | ScalarValue(ScalarInt32 value) -> ScalarValueContract(Int32ConstantContract value)
+                        | ScalarValue(ScalarFloatBits value) -> ScalarValueContract(FloatBitsConstantContract value)
                         | ScalarValue(ScalarInt64 value) -> ScalarValueContract(Int64ConstantContract value)
                         | ScalarValue(ScalarUnsigned value) -> ScalarValueContract(UnsignedConstantContract value)
                         | ScalarValue(ScalarBoolean value) -> ScalarValueContract(BooleanConstantContract value)
@@ -1840,6 +1842,8 @@ module internal ProjectionIndexVerify =
                         (fun parameter -> Map.tryFind parameter constantParameterTypes)
                         term
                 | _ -> false
+            | Some BuiltinTypeIdentity.F64, FloatBitsConstantContract _ -> true
+            | Some BuiltinTypeIdentity.F32, FloatBitsConstantContract bits -> bits <= uint64 UInt32.MaxValue
             | Some BuiltinTypeIdentity.I32, Int32ConstantContract _
             | Some BuiltinTypeIdentity.Bool, BooleanConstantContract _ -> true
             | Some identity, Int64ConstantContract value -> BuiltinTypeIdentity.signedConstantFits identity value
@@ -3031,7 +3035,18 @@ module internal ProjectionIndexVerify =
                                       Kind = ScalarParameterContract key }
                             )))
 
-                if invalidConstantMetadata then
+                let invalidFloatProtocol =
+                    match
+                        BuiltinTypeIdentity.tryParseStableKey (StableKey.value conformance.TargetTypeKey),
+                        AuthenticatedProtocolIdentity.tryStableKey (StableKey.value conformance.InterfaceKey)
+                    with
+                    | Some(BuiltinTypeIdentity.F32 | BuiltinTypeIdentity.F64), Some protocol ->
+                        not (AuthenticatedProtocolIdentity.admitsFloatTarget protocol)
+                    | _ -> false
+
+                if invalidFloatProtocol then
+                    Some "IEEE float cannot conform to Eq or Ord"
+                elif invalidConstantMetadata then
                     Some "invalid conformance scalar parameter contract"
                 elif
                     not (

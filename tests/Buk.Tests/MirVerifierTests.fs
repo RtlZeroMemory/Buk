@@ -15,6 +15,143 @@ open Xunit
 [<Trait("Slice", "mir")>]
 type MirVerifierTests() =
 
+    [<Theory;
+      InlineData("high-bits");
+      InlineData("arity");
+      InlineData("mixed-width");
+      InlineData("integer-domain");
+      Trait("Category", "MIR")>]
+    member _.``MIR float admission rejects malformed bits operations and domains``(mutation: string) =
+        let bound =
+            Helpers.bind "module Main; func Value(): f32 { return 1.25; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let mutable changed = 0
+
+        let forge (body: UncheckedMir) =
+            let functions =
+                body.Functions
+                |> List.map (fun function' ->
+                    let blocks =
+                        function'.Blocks
+                        |> List.map (fun block ->
+                            match block.Terminator with
+                            | Some(MirReturn value) when value.Type = builtins.F32 ->
+                                changed <- changed + 1
+
+                                let operand =
+                                    { value with
+                                        Kind = MirFloatConstant 0x3f800000UL }
+
+                                let kind =
+                                    match mutation with
+                                    | "high-bits" -> MirFloatConstant 0x100000000UL
+                                    | "arity" -> MirFloatOperation(FloatAdd, [ operand ])
+                                    | "mixed-width" ->
+                                        MirFloatOperation(FloatAdd, [ operand; { operand with Type = builtins.F64 } ])
+                                    | _ -> MirFloatOperation(FloatIntegralConvert, [ operand ])
+
+                                { block with
+                                    Terminator = Some(MirReturn { value with Kind = kind }) }
+                            | _ -> block)
+
+                    { function' with Blocks = blocks })
+
+            { body with Functions = functions }
+
+        Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forge generic |> Result.isError)
+        Assert.Equal(1, changed)
+
+    [<Theory;
+      InlineData("valid");
+      InlineData("constant");
+      InlineData("payload");
+      InlineData("change");
+      Trait("Category", "MIR");
+      Trait("Category", "BorrowCore")>]
+    member _.``MIR shared capture requires tracked place exact payload and Look authority``(mutation: string) =
+        let bound =
+            Helpers.bind
+                "module Main; func Observe(value: i32, borrowed: View[i32]) { let observed = value; let alias = borrowed; let other = borrowed; } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let mutable changed = 0
+
+        let forge (body: UncheckedMir) =
+            let functions =
+                body.Functions
+                |> List.map (fun function' ->
+                    if function'.Parameters.Length <> 2 then
+                        function'
+                    else
+                        let parameter = function'.Parameters.Head
+
+                        let rewrite (value: MirValue) =
+                            changed <- changed + 1
+
+                            let operand =
+                                { value with
+                                    Kind = MirLoadLocal parameter.LocalId
+                                    Type = parameter.Type }
+
+                            let operand =
+                                match mutation with
+                                | "constant" ->
+                                    { operand with
+                                        Kind = MirInt32Constant 42 }
+                                | "payload" ->
+                                    { operand with
+                                        Kind = MirFloatConstant 0UL
+                                        Type = builtins.F64 }
+                                | "change" ->
+                                    { operand with
+                                        Kind = MirPass(0, Change, false, None, operand) }
+                                | _ -> operand
+
+                            { value with
+                                Kind = MirUnary(MirBorrowPlace, operand) }
+
+                        let blocks =
+                            function'.Blocks
+                            |> List.map (fun block ->
+                                let instructions =
+                                    block.Instructions
+                                    |> List.map (function
+                                        | MirStoreLocal(local, value) when
+                                            changed = 0 && value.Type = function'.Parameters[1].Type
+                                            ->
+                                            MirStoreLocal(local, rewrite value)
+                                        | MirSnapshotLocal(local, value) when
+                                            changed = 0 && value.Type = function'.Parameters[1].Type
+                                            ->
+                                            MirSnapshotLocal(local, rewrite value)
+                                        | instruction -> instruction)
+
+                                { block with
+                                    Instructions = instructions })
+
+                        { function' with Blocks = blocks })
+
+            { body with Functions = functions }
+
+        let result = Pipeline.tryAdmitSemanticGenericUnchecked forge generic
+        Assert.Equal(1, changed)
+
+        if mutation = "valid" then
+            result |> Helpers.get |> ignore
+        else
+            Assert.True(Result.isError result)
+
     [<Fact; Trait("Category", "MIR"); Trait("Category", "AggregateEdges")>]
     member _.``collection boundary paths preserve public prefixes and reject fabricated members``() =
         let bound =

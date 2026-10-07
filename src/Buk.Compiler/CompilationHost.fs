@@ -455,6 +455,7 @@ module internal CompilationHost =
 
         [ "kernel32.lib"; "shell32.lib" ]
         |> List.map (fun library -> Path.Combine(versionRoot, "um", "x64", library))
+        |> fun libraries -> libraries @ [ Path.Combine(versionRoot, "ucrt", "x64", "libucrt.lib") ]
 
     let private sdkLibraryPath name =
         let root =

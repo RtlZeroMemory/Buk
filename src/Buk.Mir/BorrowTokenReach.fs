@@ -132,6 +132,7 @@ module internal BorrowTokenReach =
             |> ReachStep.Join
         | MirConstantParameter _
         | MirScalarConstantRecipe _
+        | MirFloatConstant _
         | MirInt32Constant _
         | MirInt64Constant _
         | MirUnsignedConstant _
@@ -145,6 +146,7 @@ module internal BorrowTokenReach =
         | MirClosedThunk _
         | MirInterfaceCall _
         | MirAtomicOperation _
+        | MirFloatOperation _
         | MirIntegerNamed _
         | MirStructuredCallbackScope _
         | MirCaseTest _

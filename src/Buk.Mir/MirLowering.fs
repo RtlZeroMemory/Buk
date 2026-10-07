@@ -96,6 +96,7 @@ module internal MirLowering =
     // rather than only read a constant or a place.
     let rec private runsCode (expression: HirExpression) =
         match expression.Kind with
+        | HirFloatConstant _
         | HirInt32Constant _
         | HirInt64Constant _
         | HirUnsignedConstant _
@@ -643,13 +644,18 @@ module internal MirLowering =
         // that scope end, reported as SEM354 (the source binds it first to keep a view); no
         // temporary is extended. The binder rejects observing a MustDrop temporary (SEM166),
         // whose obligation no scope end discharges. Returns the load of the hidden local, or
-        // None when the value is no owned temporary (left unchanged).
-        let materializeOwnedTemporary origin (block: BlockDraft) (value: MirValue) =
+        // None when no materialization is needed. Readonly address capture also
+        // requests a tracked place for a computed Copy or non-owning value; it
+        // uses this same local and statement scope, never a backend-only alloca.
+        let materializeOwnedTemporary requirePlace origin (block: BlockDraft) (value: MirValue) =
             if
-                MirValue.isProducedInPlace value
-                && block.Terminator.IsNone
-                && not (isCopy value.Type)
-                && requiresCleanupWith true value.Type
+                block.Terminator.IsNone
+                && ((requirePlace
+                     && not (MirFacts.heldPlace value)
+                     && not (MirValue.isViewRead value))
+                    || (MirValue.isProducedInPlace value
+                        && not (isCopy value.Type)
+                        && requiresCleanupWith true value.Type))
             then
                 let local = allocateLocal ()
                 addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
@@ -665,14 +671,14 @@ module internal MirLowering =
         // An observed field of an owned temporary (`View(Box2 { V: Mk() }.V)`) is read from
         // the temporary stored in its statement's hidden local, so the observation is a
         // place the borrow solve sees end with the statement.
-        let rec materializeObservedTemporary origin (block: BlockDraft) (value: MirValue) =
+        let rec materializeObservedTemporary requirePlace origin (block: BlockDraft) (value: MirValue) =
             match value.Kind with
             | MirField(receiver, field) ->
-                materializeObservedTemporary origin block receiver
+                materializeObservedTemporary requirePlace origin block receiver
                 |> Option.map (fun stored ->
                     { value with
                         Kind = MirField(stored, field) })
-            | _ -> materializeOwnedTemporary origin block value
+            | _ -> materializeOwnedTemporary requirePlace origin block value
 
         // A fresh product has no held descriptor to reborrow. Decompose it through
         // the ordinary exact-cover pattern owner: the selected token moves, while
@@ -729,7 +735,7 @@ module internal MirLowering =
                 && MirValue.isProducedInPlace root
                 && not (semanticObligation root.Type)
                 ->
-                materializeOwnedTemporary origin block root
+                materializeOwnedTemporary false origin block root
                 |> Option.map (fun stored -> project stored fields)
             | _ -> None
 
@@ -898,6 +904,7 @@ module internal MirLowering =
                     Kind = MirTransfer(false, cleanup, snapshotValue sequenceOrdinary origin block nested) }
             | MirPass _
             | MirTransfer _
+            | MirFloatConstant _
             | MirInt32Constant _
             | MirInt64Constant _
             | MirUnsignedConstant _
@@ -1163,7 +1170,7 @@ module internal MirLowering =
                         | MirPass(index, Look, false, None, passed) when stores ->
                             // An unchanged operand keeps its identity: its source point and the
                             // argument facts are keyed by the value itself.
-                            match materializeObservedTemporary expression.Origin block passed with
+                            match materializeObservedTemporary false expression.Origin block passed with
                             | Some stored ->
                                 { value with
                                     Kind = MirPass(index, Look, false, None, stored) }
@@ -1596,6 +1603,7 @@ module internal MirLowering =
 
             match expression.Kind with
             | HirInt32Constant value -> result (MirInt32Constant value)
+            | HirFloatConstant bits -> result (MirFloatConstant bits)
             | HirInt64Constant value -> result (MirInt64Constant value)
             | HirUnsignedConstant value -> result (MirUnsignedConstant value)
             | HirConstantParameter parameter -> result (MirConstantParameter parameter)
@@ -1696,7 +1704,7 @@ module internal MirLowering =
                     |> List.map (fun argument ->
                         match argument.Kind with
                         | MirPass(index, Take, false, None, passed) ->
-                            match materializeOwnedTemporary expression.Origin block passed with
+                            match materializeOwnedTemporary false expression.Origin block passed with
                             | Some stored ->
                                 { argument with
                                     Kind = MirPass(index, Take, true, None, stored) }
@@ -2588,13 +2596,23 @@ module internal MirLowering =
                 block,
                 { Kind = MirUnary(MirStringByteCount, operand)
                   Type = expression.Type }
+            | HirUnary(HirBorrowPlace, operand) ->
+                let block, operand = lowerExpression block operand
+
+                let operand =
+                    materializeObservedTemporary true expression.Origin block operand
+                    |> Option.defaultValue operand
+
+                block,
+                { Kind = MirUnary(MirBorrowPlace, operand)
+                  Type = expression.Type }
             | HirUnary((HirBoxGet | HirBoxGetMut as operation), operand) ->
                 let block, operand = lowerExpression block operand
                 let operation = if operation = HirBoxGet then MirBoxGet else MirBoxGetMut
                 // Observing a fresh owner uses the ordinary statement-local disposition;
                 // a borrowed element/field stays its original place, never a second owner.
                 let operand =
-                    materializeObservedTemporary expression.Origin block operand
+                    materializeObservedTemporary false expression.Origin block operand
                     |> Option.defaultValue operand
 
                 block,
@@ -2629,7 +2647,7 @@ module internal MirLowering =
                     | MirWeakRelease -> operand
                     | _ when carriesView expression.Type -> operand
                     | _ ->
-                        materializeOwnedTemporary expression.Origin block operand
+                        materializeOwnedTemporary false expression.Origin block operand
                         |> Option.defaultValue operand
 
                 if
@@ -2765,7 +2783,7 @@ module internal MirLowering =
                     | MirSmallListCount
                     | MirSmallListCapacity
                     | MirSmallListAsSpan ->
-                        materializeOwnedTemporary expression.Origin block operand
+                        materializeOwnedTemporary false expression.Origin block operand
                         |> Option.defaultValue operand
                     | _ -> operand
 
@@ -2800,6 +2818,12 @@ module internal MirLowering =
 
                 block,
                 { Kind = MirIntegerNamed(operation, operands)
+                  Type = expression.Type }
+            | HirFloatOperation(operation, operands) ->
+                let block, operands = lowerExpressions block operands
+
+                block,
+                { Kind = MirFloatOperation(operation, operands)
                   Type = expression.Type }
             | HirStructuredCallbackScope(target, operands) ->
                 let block, operands = lowerExpressions block operands
@@ -3060,7 +3084,7 @@ module internal MirLowering =
                 // read that can carry a loan of it keeps the statement's temporary (SEM354).
                 let receiver =
                     if isCopy expression.Type && not (carriesView expression.Type) then
-                        materializeOwnedTemporary expression.Origin block receiver
+                        materializeOwnedTemporary false expression.Origin block receiver
                         |> Option.defaultValue receiver
                     else
                         receiver
@@ -3436,6 +3460,7 @@ module internal MirLowering =
             | HirBoxCreate(_, _, values)
             | HirInterfaceCall(_, _, _, _, _, values, _)
             | HirAtomicOperation(_, _, values)
+            | HirFloatOperation(_, values)
             | HirIntegerNamed(_, values)
             | HirFixedArray values
             | HirSumCase(_, _, values) -> many values
@@ -3627,7 +3652,7 @@ module internal MirLowering =
                                 // instance (decision BF-G3: an unbounded T carries no cleanup
                                 // obligation, so its discard is an implicit drop). The binder
                                 // rejects every discard whose obligation no scope end discharges.
-                                match materializeOwnedTemporary origin block value with
+                                match materializeOwnedTemporary false origin block value with
                                 | Some _ -> ()
                                 | None -> addSourceInstruction origin block (MirEvaluate value)
 
@@ -4259,6 +4284,7 @@ module internal MirLowering =
 
         let viewSafeLeaf typeId =
             IntegerConversion.isPrimitiveScalar builtins typeId
+            || FloatOperation.isFloat builtins typeId
             || typeId = builtins.Bool
             || typeId = builtins.Unit
             || typeId = builtins.Allocator
@@ -4325,6 +4351,9 @@ module internal MirLowering =
 
         let lowerConstant (value: HirExpression) =
             match value.Kind with
+            | HirFloatConstant bits ->
+                { Kind = MirFloatConstant bits
+                  Type = value.Type }
             | HirInt32Constant number ->
                 { Kind = MirInt32Constant number
                   Type = value.Type }
@@ -5254,7 +5283,9 @@ module internal MirLowering =
               LocalOrigins = sourceLocalOrigins
               Functions = loweredBodies |> List.map (fun (_, (function', _)) -> function') }
 
-        lowered,
+        // Application snapshot locals are allocated while constructing the
+        // record. Publish the completed frontier, not the earlier field value.
+        { lowered with Context = localContext },
         (environment
          |> Option.map (fun environment -> LoweredBodies(environment, candidates))),
         (if retain then

@@ -782,6 +782,13 @@ module internal HirAuthority =
             <> HirPrimitiveAuthority.authenticatedTypes program.PrimitiveAuthority
             || program.AuthenticatedProtocols
                <> HirPrimitiveAuthority.authenticatedProtocols program.PrimitiveAuthority
+            || (program.Conformances
+                |> List.exists (fun conformance ->
+                    FloatOperation.isFloat (SemanticContext.builtins program.Context) conformance.TargetTypeId
+                    && (program.AuthenticatedProtocols
+                        |> Map.exists (fun identity interfaceId ->
+                            interfaceId = conformance.InterfaceId
+                            && not (AuthenticatedProtocolIdentity.admitsFloatTarget identity)))))
             || (program.ImportedFunctions
                 |> List.map (fun imported -> imported.FunctionId, imported)
                 |> Map.ofList)
