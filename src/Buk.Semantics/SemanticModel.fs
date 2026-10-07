@@ -730,6 +730,10 @@ type BoundPattern =
 
 type BoundMatchArm =
     { Pattern: BoundPattern
+      /// The member a source type-ascribed arm selects (`error: ParseError =>`), kept as
+      /// written so an instantiation that normalizes two selections to one member is
+      /// diagnosed (ERROR-COMPOSE-001). Generated and ordinary arms have None.
+      Selection: TypeId option
       Condition: BoundExpression option
       Value: BoundExpression
       Origin: TextRange }

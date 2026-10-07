@@ -1,85 +1,64 @@
 # ERROR-COMPOSE-001 bundle completion matrix (PR70)
 
-Writer: Claude Opus 5.5 (medium), persistent PR70 writer under the
-2026-10-07 Claude takeover. Base: PR65 `4972dbcc`; frozen Sol handoff
-`7b3d6a77`. Every row below has an explicit disposition; historical failures
-and failed hypotheses stay in the [handoff](consolidation-handoff-2026-10-07.md),
-the [manifest](README.md) and the [execution inventory](execution-evidence-2026-10-07.md).
+Writer generation 1: Claude Opus 5.5 (medium) under the 2026-10-07 Claude
+takeover; rotated at ~640k tokens (handoff in the ignored
+`.buk/rotation/handoff-g2.md`). Base PR65 `4972dbcc`; Sol handoff `7b3d6a77`;
+PR66 merged at `1137cd92`. Historical failures and failed hypotheses stay in
+the [handoff](consolidation-handoff-2026-10-07.md), the [manifest](README.md)
+and the [execution inventory](execution-evidence-2026-10-07.md).
 
 Dispositions: `open`, `implemented-unverified`, `done` (executed evidence),
 `invalid-input`, `obsolete-oracle`, `dependency(<PR/owner>)`,
-`out-of-scope(<reason>, <spec>)`.
+`out-of-scope(<reason>, <spec>)`. TRX paths are under `.buk/test-results/`.
 
 ## Handoff items
 
-| ID | Subject | Disposition | Owner | Evidence | Notes |
-| --- | --- | --- | --- | --- | --- |
-| C01 | Direct Map/Filter/Collect SEM095 | open | DeclarationCompletion / TypeNormalization associated-item substitution | — | No speculative Copy/MustDrop; IT10 untouched |
-| C02 | Bare private `fails` inference + rejection matrix | open | Syntax, declaration signatures, BodyState, failure summaries | — | Absent functionality |
-| C03 | Generic duplicate typed arms / residual collapse | open | PatternBinding, Bound/Hir pattern models, capsules, MirMaterialization | — | |
-| C04 | Set shape inference/unification | open | TypeNormalization matchShape/tryUnify | — | |
-| C05 | Nested Result member arms, attempt, closure capture matrix | open | PatternBinding, BodyBinding, ClosureBinding | — | |
-| C06 | Owned failure cleanup, canonical ABI/authority | open | OwnershipObligations, HIR/MIR cleanup, projection | — | |
-| C07 | Stable identity/projection/layout completeness | open | StableIdentity, SemanticTypeCatalog, Projection* | — | Reconcile to PR69 catalog at its merge |
-| C08 | Missing-member fix, explain, conversion dependency audit | open | CanonicalFixes, SemanticExplanations, CompilerDerivation | — | |
-| C09 | Failure API diff and presentation | open | ProjectionPresentation, API diff | — | |
-| C10 | Adapter error algebra (Kernel) + LineReader/flagship adoption | open | lib/Std.Kernel, iterator binding; LineReader part dependency(PR67) | — | |
-| C11 | Recursive/mutual derive, GR1 | dependency(PR69 nested SEM150) | CompilerDerivation | — | Non-recursive parts and GR1 can proceed |
-| C12 | Six Std.Memory Box/List Eq/Hash/Ord | open | lib/Std.Memory | — | D17 |
-| C13 | Empty/zero-case derive matrix | open (zero-case); dependency(PR67 empty products) for fieldless native | CompilerDerivation, CanonicalFixes | — | D15/D17 |
-| C14 | Box authority matrix and old ban negatives | open | binder/HIR/MIR Box owners | — | D19; keep unrelated SEM149/SEM153 |
-| C15 | Execution final contract matrix | open | ExecutionBinding/FunctionSummaries | — | |
-| C16 | PR66 memory integration | implemented-unverified | MirLowering captureFailure (MirInitializeLocal), HirExpressionVerification | merge commit pending | Conflicts: 10 MirLowering hunks (kept unified `captureFailure`, now `MirInitializeLocal`), HIR duplicate `patternHasTake` removed in favor of module-level one |
-| C17 | PR67/PR68/PR69 shared ownership integration | dependency(PR69, PR67, PR68) | coordinator order | — | |
-| C18 | Std.Sync markers | open | lib/Std.Sync | — | |
-| C19 | Whole-repository try/await migration | dependency(PR69, PR67, PR68 landed) | canonical fixes, each source owner | — | Once, after predecessors |
-| C20 | Docs/ledgers/status closeout | dependency(all predecessors landed) | slice canonical owners | — | |
+| ID | Subject | Disposition | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| C01 | Direct Map/Filter/Collect SEM095 | done | corpus `iterator-direct-pipeline` in run 60/65 (c10-focused) and IteratorTests | Root causes: substituted concrete `i32: MustDrop` available rows became MustDrop roots (DeclarationCompletion.unpermittedObligationArgument now filters concrete subjects); HIR/MIR prerequisite proofs rejected MustDrop rows unlike TypeNormalization (HirTypes, MirFacts now admit them). Failed hypothesis (Sol): speculative Copy/MustDrop bounds. |
+| C02 | Bare private `fails` + rejection matrix | done | `failure-set-bare-fails*.buk` (2 run, 9 fail) in 72/79 run (c02-focused; 7 failures = BlockClosure SEM410 migration debt) | Parser `InferredFailure`; fixed-point pre-pass in Binding.fs (`InferredFailureRoundLimit`, SEM413); SEM412 matrix; closures publish sets (dead SEM128 removed, oracle replaced). Trusted-boundary negative not in corpus (needs authority). |
+| C03 | Generic duplicate typed arms / residual collapse | open (WIP) | — | WIP commit adds `Selection: TypeId option` to BoundMatchArm/HirMatchArm; does not build yet (see handoff). |
+| C04 | Set shape inference/unification | open | — | Only infallible-callable → Never inference added (ExpressionInference `absentFailures`). |
+| C05 | Nested Result member arms, attempt, closure matrix | open | — | |
+| C06 | Owned failure cleanup, ABI/authority | open | — | |
+| C07 | Stable identity/projection/layout completeness | partial | MemberResolutionTests + ProjectionFormatTests 94/94 | Fixed: emit runs scalar budget first (BKI160 instead of exception); conformance parameter keys symbolic (`StableKey.isConformanceParameter`) for BKI504. Remaining matrix (associated/const/witness params, malformed) open. |
+| C08 | Missing-member fix, explain, dependency audit | open | — | |
+| C09 | Failure API diff and presentation | open | — | |
+| C10 | Adapter error algebra + adoption | done (Kernel), dependency(PR67) for LineReader/flagship | IteratorTests (file pipeline FileError\|ParseError\|AllocError with member arms == wrapper, native and source-deleted) in 60/65 run | MergeFailure fill deleted; explicit selections no longer bind (3 negatives). Docs (iteration.md, failure.md, generics) not yet updated. |
+| C11 | Recursive/mutual derive, GR1 | dependency(PR69 nested SEM150) | `derive-recursive-box` fails SEM150 (expected until PR69) | Test-local Box conformances removed; uses published Kernel ones. GR1 open. |
+| C12 | Six Box/List Eq/Hash/Ord | done (Kernel placement, coordinator ruling) | `derive-container-comparison` run, 2 fail negatives, ComparisonTests source-deleted consumer; 175/180 run (c12-focused) | Projection publishes builtin-template-head conformances under SEM414 predicate; MIR element index admits View of Copy. Hash output not observed (no HashState Eq); numeric mir work 4,516,524 → 4,740,732. |
+| C13 | Empty/zero-case derive matrix | implemented-unverified (zero-case); dependency(PR67) fieldless | probe: SEM382 per selector, CAN014 removes whole attribute | Corpus/F# cases for zero-case not yet written. |
+| C14 | Box authority matrix + old ban negatives | done | 9 `fail/box-parameter/*`, `box-parameter-generic-interface`, BoxParameterTests exact IDs, rr16 negatives migrated to runs (175/180 run) | |
+| C15 | Execution final contract matrix | partial | `suspending-call-without-await` rewritten (old oracle obsolete under EXEC-ERGO) | Default/SCC/published-ceiling matrix open. |
+| C16 | PR66 memory integration | done | 72/72 focused (failure-set + memory-safety-003), g3c 40/40 | MirInitializeLocal in captureFailure and set dispatch. |
+| C17 | PR69/PR67/PR68 integration | dependency(PR69, PR67, PR68) | — | |
+| C18 | Std.Sync / lib markers | done | strict numeric policy over lib compliant (grants PASS) | CAN019 via `bukc facts check`; Linux sources via numeric-policy diagnostics. |
+| C19 | Whole-repository try/await migration | dependency(after 69/67/68) | corpus survey 3631/3889: 251 marker failures, 7 non-marker (fixed) | Tools in `.buk/rotation/tools`. |
+| C20 | Docs/ledgers/status closeout | dependency(all landed) | — | Decision log: D17 placement amendment, BH1 (proposed). |
 
 ## Member acceptance obligations
 
-| Spec | Obligation | Disposition | Evidence |
-| --- | --- | --- | --- |
-| DERIVE-001 | From per eligible case + propagation | done (pre-merge) | derive-from corpus 4/4 (TRX 7fc2bac9…); recheck after merge |
-| DERIVE-001 | Duplicate payload rejection | done (pre-merge) | derive-from corpus |
-| DERIVE-001 | Non-unary skipped (D13) | implemented-unverified | |
-| DERIVE-001 | Generic Eq/Hash/Ord requires synthesis | implemented-unverified | |
-| DERIVE-001 | Missing field conformance with path | done (pre-merge) | phase regression TRX 008471f3… |
-| DERIVE-001 | Hash/Ord without Eq rejected | implemented-unverified | |
-| DERIVE-001 | Empty types (fieldless struct) | dependency(PR67 D15) | |
-| DERIVE-001 | Vacuous derive rejection (From, zero-case union) | open (zero-case part) | |
-| DERIVE-001 | Recursive Box/List + mutual | dependency(PR69) / C11, C12 | |
-| DERIVE-001 | Source-free derived conformance | done (pre-merge) | TRX fb95c97d… |
-| DERIVE-001 | Explain lists generated conformances | open (C08) | |
-| DERIVE-001 | Flagship error unions use @derive(From) | open | |
-| ERROR-COMPOSE-001 | Existing-program identity | open | |
-| ERROR-COMPOSE-001 | Normalization incl. generic | done (pre-merge, non-generic duplicate arm part open C03) | failure-set 18/18 TRX 9342bed0… |
-| ERROR-COMPOSE-001 | Injection | done (pre-merge) | failure-set 18/18 |
-| ERROR-COMPOSE-001 | Source-free sets + API diff | partial: source-free done; API diff open (C09) | |
-| ERROR-COMPOSE-001 | Boundary conversion + missing member fix | partial: conversion done; derived-From fix open (C08) | |
-| ERROR-COMPOSE-001 | Partial-catch narrowing + match over Result | partial (C05) | |
-| ERROR-COMPOSE-001 | Bare `fails` inference | open (C02) | |
-| ERROR-COMPOSE-001 | Pipeline example IO/Parse/Alloc native | open (C01, C10) | |
-| ERROR-COMPOSE-001 | Adapter signatures; Map[Error=E] removed | open (C10) | |
-| TRY-MARKER-001 | Missing try rejected + fix | done (pre-merge) | marker 10/10 TRX 0c62d733… |
-| TRY-MARKER-001 | One try covers nested | done (pre-merge) | same |
-| TRY-MARKER-001 | Result re-entry two-step | done (pre-merge) | same |
-| TRY-MARKER-001 | Redundant warning/fix; generic no warning | done (pre-merge) | same |
-| TRY-MARKER-001 | Closure boundary | done (pre-merge) | same |
-| TRY-MARKER-001 | try in catch arm / try await / value if | partial; value-if dependency(PR67) | |
-| TRY-MARKER-001 | Imported failing functions require try | open | |
-| TRY-MARKER-001 | Whole migration + embedded parse check | dependency (C19) | |
-| EXEC-ERGO-001 | Direct pipeline without await | open (C01) | |
-| EXEC-ERGO-001 | Suspending still requires await | partial (C15) | |
-| EXEC-ERGO-001 | Generic I: Iterator still requires await | partial (C15) | |
-| EXEC-ERGO-001 | Redundant await warning/fix | done (pre-merge) | TRX e585287b… |
-| EXEC-ERGO-001 | Source-free parity | done (pre-merge) | TRX e585287b… |
+| Spec | Obligation | Disposition |
+| --- | --- | --- |
+| DERIVE-001 | From per eligible case + propagation; duplicate rejection | done (pre-merge Sol evidence; derive corpus passed in c12 run) |
+| DERIVE-001 | Generic requires synthesis; missing field; Hash/Ord without Eq | implemented-unverified (corpus present, passed in c12 run) |
+| DERIVE-001 | Empty types | dependency(PR67 D15) |
+| DERIVE-001 | Vacuous derive (From, zero-case union) | From done; zero-case implemented-unverified |
+| DERIVE-001 | Recursive Box/List + mutual | dependency(PR69) |
+| DERIVE-001 | Source-free; explain | source-free done; explain open (C08) |
+| ERROR-COMPOSE-001 | Normalization, injection, boundary conversion | done except generic duplicate arm (C03) |
+| ERROR-COMPOSE-001 | Source-free sets + API diff | source-free done; API diff open (C09) |
+| ERROR-COMPOSE-001 | Partial catch + match over Result | partial (C05) |
+| ERROR-COMPOSE-001 | Bare `fails` | done (C02) |
+| ERROR-COMPOSE-001 | Pipeline example | done (IteratorTests file pipeline) |
+| ERROR-COMPOSE-001 | Adapter signatures; selections removed | done (C10) |
+| TRY-MARKER-001 | Marker, nesting, Result re-entry, redundancy, closure | done (Sol TryMarkerTests) |
+| TRY-MARKER-001 | Imported failing functions require try; value if | open / dependency(PR67) |
+| TRY-MARKER-001 | Whole migration | dependency (C19) |
+| EXEC-ERGO-001 | Direct pipeline without await | done (C01) |
+| EXEC-ERGO-001 | Suspending / unresolved generic still awaits; warning/fix; source-free | done (ExecutionErgonomicsTests, rewritten negative); matrix rest C15 |
 
 ## Integration log
 
-- 2026-10-07 K1: merge `origin/main` PR66 `5b05b3e5` into `7b3d6a77`.
-  Conflicts resolved at owners: MirLowering failure capture keeps the unified
-  `captureFailure` (subset/set conversion) and now emits `MirInitializeLocal`
-  for the fresh error local, matching PR66's initialize-versus-overwrite rule;
-  the generated set-dispatch result local also initializes once per branch.
-  HirExpressionVerification keeps one module-level `patternHasTake` with PR66's
-  three-field `HirBinding`.
+- K1: PR66 `5b05b3e5` merged at `1137cd92` (MirLowering captureFailure → MirInitializeLocal; HIR single patternHasTake; typed member arm binding origin).
+- Coordinator rulings: D17 conformances in Std.Kernel; SEM414 single ownership predicate for declaration and publication; BH1 recorded as a proposed decision with outermost-nominal-head argument ownership.

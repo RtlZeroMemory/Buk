@@ -158,6 +158,8 @@ type HirPattern =
 
 type HirMatchArm =
     { Pattern: HirPattern
+      /// A source type-ascribed arm's selected member; verified against the pattern.
+      Selection: TypeId option
       Condition: HirExpression option
       Value: HirExpression
       Origin: TextRange }
