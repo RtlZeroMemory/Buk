@@ -8,7 +8,9 @@
 | Unblocks | in-place narrowing of view variables (`tail = tail[1..]`) in functions that return them |
 | Decisions | DG1, P1, OG1 |
 | Profile | stdlib-core |
-| Status | queued (partly fixed; remainder in its last section) |
+| Status | implemented candidate on PR65; tier-C reviews and authentic stdlib-core S3 publication pending |
+
+Current reconciliation: [7 October 2026 member manifest](../assessments/memory-safety-003/manifest.md). Historical tables below retain their dated results; the manifest records the executed candidate outcomes and exact scope.
 
 ## Goal
 

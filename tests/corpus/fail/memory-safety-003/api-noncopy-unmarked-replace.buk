@@ -1,0 +1,6 @@
+// corpus: fail
+// expect-error: SEM120
+module Main;
+@move_only struct Cell { Value: i32; }
+func Bad(slot: MutView[Cell], take value: Cell) { slot.Replace(value); }
+export func Main(): i32 { return 42; }

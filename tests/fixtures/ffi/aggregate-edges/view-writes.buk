@@ -1,0 +1,35 @@
+@link(test) module Main;
+
+export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func mark_receiver(): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func receiver_count(): i32 [noalloc, no_panic, no_trap];
+func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError {
+    var values = List[u8].Create(count);
+    while values.Count() < count { values.AddReserved(7); }
+    return OwnedArray[u8].FromList(take values);
+}
+func Slot(change owners: [OwnedArray[u8]; 1]): MutView[OwnedArray[u8]] {
+    unsafe "count receiver evaluations at the native boundary" { mark_receiver(); }
+    return match owners.GetMutChecked(0) { .Some(slot) => slot, .None => panic, };
+}
+func ReplaceOne(slot: MutView[OwnedArray[u8]], in storage: Allocator): usize fails AllocError {
+    let fresh = Make(3);
+    let old = slot.Replace(take fresh);
+    return old.Count();
+}
+func Run(in storage: Allocator): i32 fails AllocError {
+    var owners: [OwnedArray[u8]; 1] = [Make(1)];
+    let fresh = Make(2);
+    let before = unsafe "observe old storage reclamation" { free_count() };
+    Slot(change owners).Set(take fresh);
+    let afterSet = unsafe "observe old storage reclamation" { free_count() };
+    if afterSet - before != 1 { return 1; }
+    let slot = Slot(change owners);
+    let oldCount = ReplaceOne(slot);
+    let afterReplace = unsafe "observe returned storage reclamation" { free_count() };
+    if oldCount == 2 and owners[0].Count() == 3 and afterReplace - afterSet == 1 {
+        unsafe "each receiver was evaluated once" { if receiver_count() == 2 { return 42; } }
+    }
+    return 0;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }

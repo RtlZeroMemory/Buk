@@ -3690,7 +3690,7 @@ module internal HirCallContracts =
         ) : HirContractChecks =
         let rec patternDefinitions (pattern: HirPattern) =
             match pattern with
-            | HirBinding(local, _) -> [ local ]
+            | HirBinding(local, _, _) -> [ local ]
             | HirCasePattern(_, _, payload) -> payload |> List.collect patternDefinitions
             | HirProductPattern(_, fields) -> fields |> List.collect (snd >> patternDefinitions)
             | HirAlternativePattern members -> List.collect patternDefinitions members |> List.distinct

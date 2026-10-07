@@ -937,10 +937,10 @@ type OwnershipAgreementTests() =
         for KeyValue(name, operation) in boundBinary do
             let expected = BoundOperation.binaryEffect operation
             Assert.Equal(expected, HirOperation.binaryEffect hirBinary[name])
-            // MIR lowers `or` to control flow and has no MirOr.
+            // MIR lowers `or` to control flow and `Set` to an authenticated payload store.
             match Map.tryFind name mirBinary with
             | Some mirOperation -> Assert.Equal(expected, MirOperation.binaryEffect mirOperation)
-            | None -> Assert.Equal("Or", name)
+            | None -> Assert.Contains(name, [ "Or"; "ViewSet" ])
 
         let boundUnary = operators<BoundUnaryOperator> "Bound"
         let hirUnary = operators<HirUnaryOperator> "Hir"

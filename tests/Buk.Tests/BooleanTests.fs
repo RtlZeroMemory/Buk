@@ -826,7 +826,7 @@ export func Main(): i32 {
                                         match condition.Kind with
                                         | HirIs(subject,
                                                 subjectLocal,
-                                                HirCasePattern(typeId, caseId, [ HirBinding(local, _) ]),
+                                                HirCasePattern(typeId, caseId, [ HirBinding(local, _, _) ]),
                                                 resultLocal,
                                                 true) ->
                                             changed <- true
@@ -844,7 +844,15 @@ export func Main(): i32 {
                                                     HirIs(
                                                         read,
                                                         subjectLocal,
-                                                        HirCasePattern(typeId, caseId, [ HirBinding(local, true) ]),
+                                                        HirCasePattern(
+                                                            typeId,
+                                                            caseId,
+                                                            [ HirBinding(
+                                                                  local,
+                                                                  true,
+                                                                  Buk.SourceSyntax.SyntheticOrigin.range
+                                                              ) ]
+                                                        ),
                                                         resultLocal,
                                                         true
                                                     )

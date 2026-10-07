@@ -2361,6 +2361,38 @@ type BorrowRelationTests() =
 
         Assert.Empty(Relations.solve sameAuthority |> _.Errors)
 
+        let unrelated = loan 3
+
+        let thirdLoan =
+            { sameAuthority with
+                Loans =
+                    sameAuthority.Loans
+                    @ [ { Loan = unrelated
+                          Origin = origin 3
+                          Place = root
+                          Kind = ExclusiveLoan
+                          Point = point 1 } ]
+                LoanUses = sameAuthority.LoanUses @ [ unrelated, point 2 ] }
+
+        let conflicts = Relations.solve thirdLoan |> _.Errors
+
+        Assert.Contains(
+            conflicts,
+            fun error ->
+                match error with
+                | ConflictingLoans(_, left, right) -> left = unrelated || right = unrelated
+                | _ -> false
+        )
+
+        Assert.DoesNotContain(
+            conflicts,
+            fun error ->
+                match error with
+                | ConflictingLoans(_, left, right) ->
+                    (left = source && right = reissued) || (left = reissued && right = source)
+                | _ -> false
+        )
+
         Assert.Contains(
             Relations.solve
                 { sameAuthority with
@@ -4805,7 +4837,7 @@ export func Main(): i32 {{
             function'.Blocks
             |> List.collect _.Instructions
             |> List.pick (function
-                | MirStoreLocal(local, value) -> Some(local, value)
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) -> Some(local, value)
                 | _ -> None)
 
         let loaded =
@@ -4825,7 +4857,7 @@ export func Main(): i32 {{
                             Instructions =
                                 block.Instructions
                                 |> List.collect (function
-                                    | MirStoreLocal(target, _) when target = local ->
+                                    | (MirInitializeLocal(target, _) | MirStoreLocal(target, _)) when target = local ->
                                         [ MirStoreLocal(local, source)
                                           MirEvaluate
                                               { loaded with

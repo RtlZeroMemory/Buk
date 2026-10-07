@@ -1,0 +1,12 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+func Shift(change index: usize): u8 { index = 1; return 2; }
+export func Main(): i32 {
+    var bytes: [u8; 2] = [40, 7];
+    let span = bytes.AsMutableSpan();
+    var index: usize = 0;
+    span[index] += Shift(change index);
+    if bytes[1] != 7 { return 1; }
+    return i32.From(bytes[0]);
+}

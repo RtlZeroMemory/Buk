@@ -1,11 +1,12 @@
 // deps: Std.Kernel
 // corpus: fail
-// expect-error: SEM202 @ 18:1
-// expect-error: SEM202 @ 18:1
-// expect-error: SEM202 @ 22:47
+// expect-error: SEM202 @ 19:1
+// expect-error: SEM202 @ 19:1
+// expect-error: SEM202 @ 19:1
+// expect-error: SEM202 @ 23:47
 // Nested `is` bindings of the same field must not create two live write tokens.
 module Main;
-import Std.Kernel.{Option};
+
 func W(s: MutableSpan[u8]) { unsafe "index 0 is within the span" { s.AsPointer().Offset(0).Write(7); } }
 func ReadS(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 struct Holder { Span: MutableSpan[u8]; }

@@ -25,7 +25,7 @@ module internal HirLowering =
     let rec private lowerPattern pattern =
         match pattern with
         | BoundWildcard -> HirWildcard
-        | BoundBinding(local, take) -> HirBinding(local, take)
+        | BoundBinding(local, take, origin) -> HirBinding(local, take, origin)
         | BoundScalarPattern(typeId, lower, upper) -> HirScalarPattern(typeId, lower, upper)
         | BoundBooleanPattern value -> HirBooleanPattern value
         | BoundAlternativePattern members -> HirAlternativePattern(List.map lowerPattern members)
@@ -237,6 +237,8 @@ module internal HirLowering =
                     | BoundFixedArrayGetChecked -> HirFixedArrayGetChecked
                     | BoundFixedArrayGetMutChecked -> HirFixedArrayGetMutChecked
                     | BoundFixedArrayIndex -> HirFixedArrayIndex
+                    | BoundViewSet -> HirViewSet
+                    | BoundViewReplace -> HirViewReplace
                     | BoundFixedArrayIntoIter -> HirFixedArrayIntoIter
                     | BoundListGetChecked -> HirListGetChecked
                     | BoundListAddReserved -> HirListAddReserved

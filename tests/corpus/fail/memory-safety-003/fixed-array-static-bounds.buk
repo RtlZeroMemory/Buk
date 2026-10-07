@@ -1,0 +1,4 @@
+// corpus: fail
+// expect-error: SEM219
+module Main;
+func Bad(change values: [u8; 1]) { values[1] = 1; } export func Main(): i32 { return 42; }

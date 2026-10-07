@@ -194,7 +194,7 @@ module internal HirFacts =
 
     let rec patternLocals =
         function
-        | HirBinding(local, _) -> [ local ]
+        | HirBinding(local, _, _) -> [ local ]
         | HirCasePattern(_, _, payload) -> payload |> List.collect patternLocals
         | HirProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
         | HirAlternativePattern members -> members |> List.tryHead |> Option.map patternLocals |> Option.defaultValue []
@@ -240,7 +240,7 @@ module internal HirFacts =
     let bodyLocals (body: HirBody) =
         let rec pattern =
             function
-            | HirBinding(local, _) -> [ local ]
+            | HirBinding(local, _, _) -> [ local ]
             | HirCasePattern(_, _, values) -> values |> List.collect pattern
             | HirProductPattern(_, fields) -> fields |> List.collect (snd >> pattern)
             | HirAlternativePattern members -> members |> List.tryHead |> Option.map pattern |> Option.defaultValue []
@@ -323,6 +323,24 @@ module internal HirFacts =
             match expression.Kind with
             | HirIs(_, _, pattern, _, _) -> patternLocals pattern
             | HirMatch(_, _, arms, _) -> arms |> List.collect (fun arm -> patternLocals arm.Pattern)
+            | _ -> [])
+        |> List.distinct
+
+    /// Source bindings keep token ranges; generated bindings keep enclosing source ranges.
+    /// Imported bindings retain the canonical origin for nodes without source.
+    let bodyPatternOrigins (body: HirBody) =
+        let rec bindings pattern =
+            match pattern with
+            | HirBinding(local, _, origin) -> [ local, origin ]
+            | HirCasePattern(_, _, payload) -> payload |> List.collect bindings
+            | HirProductPattern(_, fields) -> fields |> List.collect (snd >> bindings)
+            | _ -> []
+
+        bodyExpressions body
+        |> List.collect (fun expression ->
+            match expression.Kind with
+            | HirIs(_, _, pattern, _, _) -> bindings pattern
+            | HirMatch(_, _, arms, _) -> arms |> List.collect (fun arm -> bindings arm.Pattern)
             | _ -> [])
         |> List.distinct
 

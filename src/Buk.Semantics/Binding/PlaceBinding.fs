@@ -281,17 +281,27 @@ module internal PlaceBinding =
         | problem :: _ -> Error problem
         | [] -> Ok expression
 
-    let indexReceiver tree range (array: SemanticFixedArray option) =
-        match array with
-        | Some array -> Ok array
-        | None -> Error(diagnostic "SEM079" tree range "bracket suffix is neither a generic application nor an index")
+    // The checked element projection has one route. Only a fixed array supplies
+    // a static extent; a span always checks its descriptor count at runtime.
+    let indexReceiver tree range (array: SemanticFixedArray option) kind =
+        match array, kind with
+        | Some array, _ -> Ok(array.ElementTypeId, Some array)
+        | None, Some(SpanType payload | MutableSpanType payload) -> Ok(payload, None)
+        | _ -> Error(diagnostic "SEM079" tree range "bracket suffix is neither a generic application nor an index")
 
-    let validateIndex tree (builtins: BuiltinTypes) indexRange (array: SemanticFixedArray) (index: BoundExpression) =
+    let validateIndex
+        tree
+        (builtins: BuiltinTypes)
+        indexRange
+        (array: SemanticFixedArray option)
+        (index: BoundExpression)
+        =
         match index.Kind with
         | _ when index.Type <> builtins.USize ->
-            Error(diagnostic "SEM218" tree indexRange "fixed-array index must have type usize")
+            Error(diagnostic "SEM218" tree indexRange "element index must have type usize")
         | BoundUnsignedConstant value when
-            ConstantExtent.tryValue array.Length
+            array
+            |> Option.bind (fun array -> ConstantExtent.tryValue array.Length)
             |> Option.exists (fun length -> value >= length)
             ->
             Error(diagnostic "SEM219" tree indexRange "fixed-array index is out of bounds")

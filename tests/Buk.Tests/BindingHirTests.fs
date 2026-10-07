@@ -74,13 +74,13 @@ type BindingHirTests() =
 
         let changeSecond rewrite =
             function
-            | HirAlternativePattern [ first; HirCasePattern(owner, case, [ HirBinding(local, mode) ]) ] ->
-                HirAlternativePattern [ first; HirCasePattern(owner, case, [ rewrite local mode ]) ]
+            | HirAlternativePattern [ first; HirCasePattern(owner, case, [ HirBinding(local, mode, origin) ]) ] ->
+                HirAlternativePattern [ first; HirCasePattern(owner, case, [ rewrite local mode origin ]) ]
             | pattern -> pattern
 
-        reject (changeSecond (fun local mode -> HirBinding(LocalId.create (LocalId.value local + 100000), mode)))
-        reject (changeSecond (fun local mode -> HirBinding(local, not mode)))
-        reject (changeSecond (fun _ _ -> HirBooleanPattern true))
+        reject (changeSecond (fun local mode origin -> HirBinding(LocalId.create (LocalId.value local + 100000), mode, origin)))
+        reject (changeSecond (fun local mode origin -> HirBinding(local, not mode, origin)))
+        reject (changeSecond (fun _ _ _ -> HirBooleanPattern true))
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``fallible Main rejects missing or forged reporting metadata``() =
@@ -1216,7 +1216,7 @@ type BindingHirTests() =
         Assert.True(Hir.verify builtins forged |> Result.isError)
 
     [<Fact; Trait("Category", "HIR")>]
-    member _.``HIR keeps MutView field reads projected and authenticates their storage slot``() =
+    member _.``HIR preserves MutableSpan field types and authenticates their storage slot``() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
@@ -1267,7 +1267,9 @@ type BindingHirTests() =
 
         let forgedProjection =
             rewriteStore (fun target value origin ->
-                HirFieldAssignment({ target with Type = value.Type }, value, origin))
+                Assert.Equal(value.Type, target.Type)
+                Assert.NotEqual(target.Type, builtins.I32)
+                HirFieldAssignment({ target with Type = builtins.I32 }, value, origin))
 
         Assert.Equal(Error "HIR010 invalid field projection", Hir.verify builtins forgedProjection)
 

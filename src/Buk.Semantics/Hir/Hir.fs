@@ -20,6 +20,7 @@ module Hir =
     let expressionStops = HirFacts.expressionStops
     let bodyLocals = HirFacts.bodyLocals
     let bodyPatternLocals = HirFacts.bodyPatternLocals
+    let bodyPatternOrigins = HirFacts.bodyPatternOrigins
     let bodyTypes = HirFacts.bodyTypes
     let bodyClosureFields = HirFacts.bodyClosureFields
     let bodyCallTargets = HirFacts.bodyCallTargets

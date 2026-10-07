@@ -1,0 +1,34 @@
+// corpus: run
+// deps: Std.Kernel, Std.Runtime
+// expect-exit: 42
+// A view reached through a Look-lent write token stays writable across await.
+module Main;
+
+
+import Std.Runtime.{Runtime, RuntimeConfig, RuntimeHost};
+
+func Config(): RuntimeConfig { return RuntimeConfig.Create(1, 8, 8, 4096) catch { _ => trap, }; }
+
+func WriteLater[C](runtime: Runtime[C], change bytes: List[u8]): i32
+{
+    let span = bytes.AsMutableSpan();
+    let slot = match span.GetMutChecked(0) { .None => panic, .Some(value) => value, };
+    await runtime.Yield();
+    slot.Set(42);
+    return i32.From(slot.Get());
+}
+
+func Serve[C](runtime: Runtime[C], in storage: Allocator): i32 fails AllocError
+{
+    var bytes = List[u8].Create(1);
+    bytes.AddReserved(0);
+    let observed = await WriteLater(runtime, change bytes);
+    let first: u8 = match bytes.GetChecked(0) { .None => 0, .Some(value) => value, };
+    if observed == 42 { return i32.From(first); }
+    return 0;
+}
+
+export func Main(in storage: Allocator): i32
+{
+    return RuntimeHost.Run(Config(), |runtime| await Serve(runtime), in: storage) catch { _ => 0, };
+}

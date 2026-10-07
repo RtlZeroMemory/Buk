@@ -176,7 +176,7 @@ module internal BorrowAffine =
                planChangedRoots plan
                @ (resumePlan |> Option.toList |> List.collect planChangedRoots)
            | MirDeclareLocal _
-           | MirStoreLocal _
+           | (MirInitializeLocal _ | MirStoreLocal _)
            | MirSnapshotLocal _
            | MirStoreField _
            | MirEvaluate _
@@ -229,7 +229,7 @@ module internal BorrowAffine =
                 addLoads point (MirInstruction.values instruction)
 
                 match instruction with
-                | MirStoreLocal(local, value)
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value))
                 | MirSnapshotLocal(local, value) -> add stores local (point, Some value)
                 | MirStoreField(local, _, _) -> add stores local (point, None)
                 | MirDeclareLocal _
@@ -378,7 +378,7 @@ module internal BorrowAffine =
         let factsAfterInstruction facts instruction =
             match instruction with
             | MirSnapshotLocal(local, _)
-            | MirStoreLocal(local, _)
+            | (MirInitializeLocal(local, _) | MirStoreLocal(local, _))
             | MirStoreField(local, _, _) -> facts |> Set.filter (affineFactMentions local >> not)
             | _ -> facts
 

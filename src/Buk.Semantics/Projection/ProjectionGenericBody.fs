@@ -368,6 +368,8 @@ module internal ProjectionGenericBody =
             | HirFixedArrayGetChecked -> "fixed-array-get-checked"
             | HirFixedArrayGetMutChecked -> "fixed-array-get-mut-checked"
             | HirFixedArrayIndex -> "fixed-array-index"
+            | HirViewSet -> "view-set"
+            | HirViewReplace -> "view-replace"
             | HirFixedArrayIntoIter -> "fixed-array-into-iter"
             | HirListGetChecked -> "list-get-checked"
             | HirListAddReserved -> "list-add-reserved"
@@ -392,7 +394,7 @@ module internal ProjectionGenericBody =
         let rec pattern value =
             match value with
             | HirWildcard -> Ok(node "pattern.wildcard" unitKey [] [] [] [] [])
-            | HirBinding(localId, take) -> Ok(node "pattern.binding" unitKey [] [ local localId ] [ take ] [] [])
+            | HirBinding(localId, take, _) -> Ok(node "pattern.binding" unitKey [] [ local localId ] [ take ] [] [])
             // Signed bounds travel as numbers and unsigned (integer and Rune) bounds as
             // decimal texts; rehydration keeps the carrier and the HIR verifier rechecks
             // the type, signedness, fit and order.

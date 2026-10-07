@@ -1,0 +1,13 @@
+// corpus: run
+// expect-exit: 42
+// deps: Std.Kernel
+module Main;
+
+export func Main(): i32 {
+    var first: [u8; 1] = [20]; var second: [u8; 1] = [22];
+    var holders: [MutableSpan[u8]; 1] = [first.AsMutableSpan()];
+    let slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    let next = second.AsMutableSpan(); let old = slot.Replace(take next);
+    old[0] = 20;
+    return i32.From(old[0]) + i32.From(slot[0]);
+}

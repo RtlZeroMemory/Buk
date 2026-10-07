@@ -8,7 +8,7 @@
 | Unblocks | span algorithms that write (copy, fill, reverse, sort) over concrete element types (generic ones wait for GENERIC-PANIC-EDGE-001, MS-VW1); byte buffers and cursors (BYTES-001); compaction in `Std.IO.Buffered` |
 | Decisions | OD2 (owner ruling, 2026-09-25, amendment 2: the write spelling and its ownership and bounds rules), OD2a ratified as (B) with OD2b (exclusive referent authority of directly held write tokens; span element writes need no Change; mutable-subview methods reconciled), MS-VW1 (generic write narrowing, 2026-09-26), SX1 (owner ruling, 2026-09-26: read indexing of `Span[T]`), OG1, P1 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | implemented candidate on PR65; tier-C reviews and authentic stdlib-core S3 publication pending |
 
 Umbrella: [MEMORY-SAFETY-003](MEMORY-SAFETY-003.md) (member 1); lands only as part of it.
 
@@ -50,6 +50,8 @@ write tokens with Look receivers for `GetMutChecked` and `SplitAtMut` (items 7
 and 11), the shared-downgrade rule, the `ExclusiveBorrow` Look-token
 validation, and the backend's declared-type rule for token-typed fields
 (`LlvmValues.lendsField`).
+
+Current reconciliation: [7 October 2026 member manifest](../assessments/memory-safety-003/manifest.md). Historical tables below retain their dated results; the manifest records the executed candidate outcomes and exact scope.
 
 ## Goal
 

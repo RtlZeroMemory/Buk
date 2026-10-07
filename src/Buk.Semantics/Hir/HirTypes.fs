@@ -1818,6 +1818,10 @@ module internal HirTypes =
         | HirBinary(left, HirFixedArrayIntoIter, right) ->
             validTransferExpression cleanupOwner true left
             && validTransferExpression cleanupOwner false right
+        | HirBinary(left, (HirViewSet | HirViewReplace), right) ->
+            ordered [ left; right ]
+            && validTransferExpression cleanupOwner false left
+            && validTransferExpression cleanupOwner true right
         | HirBinary(left, (HirMutableSpanSplitAt | HirMutableSpanGetDisjointMut), right) ->
             validTransferExpression cleanupOwner false left
             && validTransferExpression cleanupOwner false right

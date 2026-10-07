@@ -120,7 +120,10 @@ type HirBinaryOperator =
     | HirMutableSpanGetMutChecked
     | HirFixedArrayGetChecked
     | HirFixedArrayGetMutChecked
+    /// The checked element place of a fixed array or of a MutableSpan.
     | HirFixedArrayIndex
+    | HirViewSet
+    | HirViewReplace
     | HirFixedArrayIntoIter
     | HirListGetChecked
     | HirListAddReserved
@@ -136,7 +139,7 @@ type HirBinaryOperator =
 
 type HirPattern =
     | HirWildcard
-    | HirBinding of LocalId * bool
+    | HirBinding of LocalId * bool * TextRange
     /// An inclusive scalar interval over the named integer or Rune type; a literal has
     /// lower = upper. The verifier checks the type, carrier signedness, fit and order.
     | HirScalarPattern of TypeId * ScalarPatternValue * ScalarPatternValue
@@ -329,6 +332,8 @@ module HirOperation =
         | HirLessEqual
         | HirGreater
         | HirGreaterEqual
+        | HirViewReplace
+        | HirViewSet
         | HirPointerWrite
         | HirPointerOffset
         | HirStringGetByteChecked

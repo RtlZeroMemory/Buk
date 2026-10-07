@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+// A span write through a field of a Take parameter writes the referent.
+module Main;
+
+view struct Holder { Span: MutableSpan[u8]; }
+
+func Write(take holder: Holder) { holder.Span[1] = 42; }
+
+export func Main(): i32
+{
+    var bytes: [u8; 2] = [0; 2];
+    let holder = Holder { Span: bytes.AsMutableSpan() };
+    Write(take holder);
+    return i32.From(bytes[1]);
+}

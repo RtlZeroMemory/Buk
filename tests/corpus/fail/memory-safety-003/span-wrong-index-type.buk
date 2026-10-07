@@ -1,0 +1,4 @@
+// corpus: fail
+// expect-error: SEM218
+module Main;
+func Bad(values: Span[u8], index: i32): u8 { return values[index]; } export func Main(): i32 { return 42; }

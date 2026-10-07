@@ -1,0 +1,4 @@
+// corpus: fail
+// expect-error: SEM202
+module Main;
+func Write(change value: u8) { value = 1; } func Bad(values: Span[u8]) { Write(change values[0]); } export func Main(): i32 { return 42; }

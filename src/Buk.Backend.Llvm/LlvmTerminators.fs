@@ -1801,39 +1801,61 @@ module internal LlvmTerminators =
                     | true, { Kind = MirMutView payload } -> payload, leftValue
                     | _ -> left.Type, addressOf functionState left
 
-                let payload, length =
-                    match layoutsByType[arrayType].Representation with
-                    | PlannedFixedArray(payload, length) -> payload, length
-                    | _ -> invalidOp "verified fixed-array index lacks fixed-array layout"
+                let payload, count, elementAddress =
+                    match mirTypes.TryGetValue arrayType with
+                    | true, { Kind = MirSpan payload }
+                    | true, { Kind = MirMutableSpan payload } ->
+                        let descriptor =
+                            if arrayType = left.Type then
+                                leftValue
+                            else
+                                builder.BuildLoad2(llvmType arrayType, backing, "indexed_span_descriptor")
 
-                let valid = context.AppendBasicBlock(functionValue, "array_index_in_bounds")
+                        let address = builder.BuildExtractValue(descriptor, 0u, "span_index_address")
+                        let count = builder.BuildExtractValue(descriptor, 1u, "span_index_count")
+
+                        payload,
+                        count,
+                        (fun () ->
+                            builder.BuildGEP2(llvmType payload, address, [| rightValue |], "span_element_address"))
+                    | _ ->
+                        match layoutsByType[arrayType].Representation with
+                        | PlannedFixedArray(payload, length) ->
+                            let count = LLVMValueRef.CreateConstInt(context.Int64Type, length, false)
+
+                            payload,
+                            count,
+                            (fun () ->
+                                let innerType = LLVMTypeRef.CreateArray2(llvmType payload, length)
+
+                                let storage =
+                                    builder.BuildStructGEP2(llvmType arrayType, backing, 0u, "array_storage")
+
+                                builder.BuildGEP2(
+                                    innerType,
+                                    storage,
+                                    [| zero64; rightValue |],
+                                    "array_element_address"
+                                ))
+                        | _ -> invalidOp "verified element index lacks contiguous storage"
+
+                let valid = context.AppendBasicBlock(functionValue, "element_index_in_bounds")
 
                 builder.BuildCondBr(
-                    builder.BuildICmp(
-                        LLVMIntPredicate.LLVMIntULT,
-                        rightValue,
-                        LLVMValueRef.CreateConstInt(context.Int64Type, length, false),
-                        "array_index_valid"
-                    ),
+                    builder.BuildICmp(LLVMIntPredicate.LLVMIntULT, rightValue, count, "element_index_valid"),
                     valid,
                     blocks[panic]
                 )
                 |> ignore
 
                 builder.PositionAtEnd valid
-                let innerType = LLVMTypeRef.CreateArray2(llvmType payload, length)
-
-                let storage =
-                    builder.BuildStructGEP2(llvmType arrayType, backing, 0u, "array_storage")
-
-                let address =
-                    builder.BuildGEP2(innerType, storage, [| zero64; rightValue |], "array_element_address")
+                let address = elementAddress ()
 
                 let indexed =
                     match mirTypes.TryGetValue resultType with
                     | true, { Kind = MirView viewed }
                     | true, { Kind = MirMutView viewed } when viewed = payload -> address
-                    | _ -> builder.BuildLoad2(llvmType payload, address, "array_element")
+                    | _ -> builder.BuildLoad2(llvmType payload, address, "indexed_element")
 
                 builder.BuildStore(indexed, successSlot) |> ignore
                 builder.BuildBr(blocks[success]) |> ignore

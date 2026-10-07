@@ -2964,7 +2964,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free write token lends exclusive subviews and keeps shared downgrade``() =
         let consumer =
-            "module Main;  import Write.Model.{Rest,SlotAt}; export func Main(): i32 { var bytes: [u8; 4] = [0; 4]; let span = bytes.AsMutableSpan(); let rest = Rest(span); if rest.Count() != 3 { return 1; } let slot = SlotAt(span, 1); return 42; }"
+            "module Main; import Write.Model.{Holder,Rest,SlotAt,FillSpan,ReadSpan,ReadSlot,WriteCopy,WriteHolder,SwapSlot}; func Carrier(): i32 { var a: [u8; 1] = [20]; var b: [u8; 1] = [22]; var holders: [Span[u8]; 1] = [a.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = SwapSlot[Span[u8]](change slot, b.AsSpan()); return i32.From(old[0]) + i32.From(slot[0]); } export func Main(): i32 { if Carrier() != 42 { return 3; } var bytes: [u8; 4] = [0; 4]; let span = bytes.AsMutableSpan(); FillSpan[u8](span, 7); let rest = Rest(span); rest[1] = 22; if rest.Count() != 3 { return 1; } let slot = SlotAt(span, 1); WriteCopy[u8](slot, 19); if ReadSlot[u8](slot) != 19 { return 2; } var holder = Holder { Slot: slot }; WriteHolder(change holder, 20); if bytes[0] != 7 { return 4; } return i32.From(ReadSpan[u8](bytes.AsSpan(), 1)) + i32.From(bytes[2]); }"
 
         let root = Helpers.tempKernelSourcePackage consumer
         let library = Path.Combine(root, "write")
@@ -2973,7 +2973,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
 
         File.WriteAllText(
             librarySource,
-            "module Write.Model;  export view struct Holder { Slot: MutView[u8]; } export func WriteSlot(slot: MutView[u8]) { } export func Rest(bytes: MutableSpan[u8]): MutableSpan[u8] { let (head, rest) = bytes.SplitAtMut(1); return rest; } export func SlotAt(bytes: MutableSpan[u8], index: usize): MutView[u8] { return match bytes.GetMutChecked(index) { .None => panic, .Some(slot) => slot, }; }"
+            "module Write.Model; export view struct Holder { Slot: MutView[u8]; } export func WriteSlot(slot: MutView[u8]) { slot.Set(42); } export func SwapSlot[T](change slot: MutView[T], take incoming: T): T { return slot.Replace(take incoming); } export func ReadSpan[T](bytes: Span[T], index: usize): T requires T: Copy { return bytes[index]; } export func FillSpan[T](bytes: MutableSpan[T], value: T) requires T: Copy { bytes[0] = value; } export func ReadSlot[T](slot: MutView[T]): T requires T: Copy { return slot.Get(); } export func WriteCopy[T](slot: MutView[T], value: T) requires T: Copy { slot.Set(take value); } export func WriteHolder(change holder: Holder, value: u8) { holder.Slot.Set(value); } export func Rest(bytes: MutableSpan[u8]): MutableSpan[u8] { let (head, rest) = bytes.SplitAtMut(1); return rest; } export func SlotAt(bytes: MutableSpan[u8], index: usize): MutView[u8] { return match bytes.GetMutChecked(index) { .None => panic, .Some(slot) => slot, }; }"
         )
 
         File.WriteAllText(
@@ -3024,6 +3024,42 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
         | Error failure -> failwithf "unexpected source-free shared downgrade failure: %A" failure
         | Ok _ -> failwith "source-free shared access restored write authority"
+
+        let takeFailures =
+            [ "SEM117", "func Bad(slot: MutView[u8]): u8 { let value: u8 = 42; slot.Set(take value); return value; }"
+              "SEM117",
+              "func Bad(slot: MutView[u8]): u8 { let value: u8 = 42; slot.Replace(take value); return value; }"
+              "SEM120",
+              "@move_only struct Cell { Value: i32; } func Bad(slot: MutView[Cell], take value: Cell) { slot.Set(value); }"
+              "SEM120", "func Bad[T](slot: MutView[T], take value: T): T { return slot.Replace(value); }" ]
+
+        for index, (expected, body) in takeFailures |> List.indexed do
+            let source = "module Main; " + body + " export func Main(): i32 { return 42; }"
+
+            match
+                Service.compilePublishedSourceFree
+                    host
+                    (SourceFileId.create (index + 4))
+                    (Encoding.UTF8.GetBytes source)
+                    bundle
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.NotEmpty diagnostics
+                Assert.All(diagnostics, fun diagnostic -> Assert.Equal(expected, diagnostic.Id))
+            | result -> failwithf "source-free view update lost its Take verdict: %A" result
+
+        for afterExchange in [ "a[0] = 0; return i32.From(old[0]);"; "b[0] = 0; return i32.From(slot[0]);" ] do
+            let source =
+                "module Main; import Write.Model.{SwapSlot}; export func Main(): i32 { var a: [u8; 1] = [20]; var b: [u8; 1] = [22]; var holders: [Span[u8]; 1] = [a.AsSpan()]; var slot = match holders.GetMutChecked(0) { .Some(item) => item, .None => panic, }; let old = SwapSlot[Span[u8]](change slot, b.AsSpan()); "
+                + afterExchange
+                + " }"
+
+            match
+                Service.compilePublishedSourceFree host (SourceFileId.create 3) (Encoding.UTF8.GetBytes source) bundle
+            with
+            | Error(ConsumerDiagnostics diagnostics) ->
+                Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = "SEM202")
+            | result -> failwithf "source-free exchange lost a carried payload loan: %A" result
 
     [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``source-free interface and split result facts preserve backing``() =
@@ -3452,3 +3488,23 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
                 Assert.Contains(diagnostics, fun diagnostic -> diagnostic.Id = expected)
             | Error failure -> failwithf "unexpected artifact-only descriptor failure: %A" failure
             | Ok _ -> failwithf "artifact-only descriptor lost %s" expected
+
+    [<Fact; Trait("Category", "BorrowCore"); Trait("Category", "MemorySafety")>]
+    member _.``borrow diagnostics retain exact pattern binding names and ranges``() =
+        let source =
+            "module Main; union Holder { Empty, Full(MutableSpan[u8]) } export func Main(): i32 { var bytes: [u8; 1] = [42]; var holder = Holder.Full(bytes.AsMutableSpan()); if holder is .Full(token) { let observed = token.AsSpan(); token[0] = 7; return i32.From(observed[0]); } return 0; }"
+
+        let root = Helpers.tempSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            let conflict = diagnostics |> List.find (fun diagnostic -> diagnostic.Id = "SEM202")
+            Assert.Contains("'token'", conflict.Message)
+
+            let declared =
+                conflict.Related
+                |> List.find (fun related -> related.Label = "'token' is declared here")
+
+            Assert.Equal(source.IndexOf(".Full(token)", StringComparison.Ordinal) + 6, declared.Span.Start)
+            Assert.Equal(5, declared.Span.Length)
+        | result -> failwithf "pattern conflict did not produce a source diagnostic: %A" result

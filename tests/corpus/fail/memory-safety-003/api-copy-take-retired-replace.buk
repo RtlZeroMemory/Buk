@@ -1,0 +1,5 @@
+// corpus: fail
+// expect-error: SEM117
+module Main;
+func Bad(slot: MutView[u8]): u8 { let value: u8 = 42; slot.Replace(take value); return value; }
+export func Main(): i32 { return 42; }

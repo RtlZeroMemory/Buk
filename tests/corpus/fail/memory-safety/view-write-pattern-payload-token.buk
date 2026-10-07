@@ -1,0 +1,13 @@
+// corpus: fail
+// expect-error: SEM202
+// A write token bound out of a Look union payload is a shared downgrade (OD2b).
+module Main;
+
+union Holder { Held(MutableSpan[u8]), Empty }
+
+func Write(holder: Holder)
+{
+    if holder is .Held(span) { span[0] = 1; }
+}
+
+export func Main(): i32 { return 42; }

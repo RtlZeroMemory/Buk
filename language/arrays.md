@@ -167,16 +167,31 @@ unproven type parameter is not known to be obligation-free, so a direct
 assignment over it is rejected with a located diagnostic.
 
 `span[index]` on a `MutableSpan[T]` is the same checked element place, with
-the span's runtime count as its extent. Through Change authority over the
-span, `span[index] = value` and every compound assignment write the element
-under the same obligation rule as fixed-array elements. A compound assignment
+the span's runtime count as its extent. A directly held token lends exclusive
+referent authority, including a `let` binding or Look parameter (OD2b), so
+`span[index] = value` and every compound assignment write the element under
+the same obligation rule as fixed-array elements. Shared access to a containing
+holder downgrades its token and cannot write. Replacing or consuming the span
+descriptor still requires Change or Take. A compound assignment
 evaluates its destination once: the span place and the index are each
 evaluated exactly once, left to right, before the element is read, combined
 and written. A constant out-of-range index is a compile-time diagnostic only
 where the relevant extent is fixed by the type (a fixed array's N); a span's
 count is a runtime value, so an out-of-range index into a span Panics.
-Acceptance never depends on what an optimizer proves. `Span[T]` elements are
-read-only.
+Acceptance never depends on what an optimizer proves. Indices have type `usize`.
+
+`span[index]` on `Span[T]` uses this same checked place with read-only authority
+(SX1). Copy elements are copied, including under `requires T: Copy`; non-Copy
+elements remain places for member reads and Look passing and cannot be taken
+out. Reads through `MutableSpan[T]` follow the same rule. A write through
+`Span[T]` is a located error naming `MutableSpan[T]`.
+
+`MutView[T].Get()` copies a proven Copy payload. `Set(take value)` retires an
+obligation-free old payload and reclaims its storage. An unproven generic payload
+cannot be retired by `Set` or span assignment. `Replace(take value)` accepts any
+admitted payload and returns the old owner for its caller to dispose; it does
+not reclaim that returned owner's storage. These operations borrow the token
+by Look and preserve its descriptor.
 
 Native `[T; N]` has the following compiler-known minimum member surface; it is
 not implemented by inventing a nominal `Array` declaration:

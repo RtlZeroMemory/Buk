@@ -82,11 +82,11 @@
       "classification": "irreducible",
       "canonicalOwner": "Buk.Semantics.Builtins",
       "reason": "The current bootstrap compiler owns exact storage, backing, cleanup, crossing, or atomic semantics that ordinary Buk cannot yet fully define.",
-      "irreducibilityRationale": "These identities define language storage, address, ownership, and atomic contracts that must exist before ordinary Buk bodies can be verified.",
+      "irreducibilityRationale": "These identities define language storage, address, ownership, and atomic contracts that must exist before ordinary Buk bodies can be verified. MirViewReplace is the MutView payload ownership exchange: a non-Copy or obligation-bearing payload cannot be copied by Get or retired by Set before returning its owner. One admitted exchange transfers the incoming owner and produces the old owner, with no old-value reclaim. MirVerifierTests independently rejects mismatched receiver/payload identities and an obligation-bearing empty-path store; FfiTests observes exact old/new ownership disposal from source and source-free generic consumers.",
       "admittedPhases": ["binding", "HIR", "MIR", "ABI", "LLVM", "projection"],
       "verifierOwner": "Buk.Semantics.Hir and Buk.Mir.Pipeline",
       "backendOwner": "Buk.Codegen.Abi and Buk.Backend.Llvm",
-      "verifierRules": ["identity comes only from SemanticContext builtins", "semantic operations retain exact owner and payload identities", "hostile HIR, MIR, and projection cannot mint a builtin"],
+      "verifierRules": ["identity comes only from SemanticContext builtins", "semantic operations retain exact owner and payload identities", "hostile HIR, MIR, and projection cannot mint a builtin", "MirViewReplace requires an authenticated MutView place and exact incoming/result payload identity; TokenReach preserves shared downgrades", "Set's empty-path store independently requires obligation-free old payload; Replace returns its old owner without reclaim"],
       "hostileEvidence": [{
         "dimensions": {
           "ordinary-lookalike-denial": {"testId": "SEM-BUILTIN-LOOKALIKE", "representativeIdentities": ["buk.builtin/SmallList"]},

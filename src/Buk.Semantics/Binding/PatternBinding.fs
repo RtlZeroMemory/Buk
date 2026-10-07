@@ -444,7 +444,7 @@ module internal PatternBinding =
         | WildcardPattern _ -> Ok(ReadyPattern BoundWildcard)
         | BindingPattern(token, take) when allowBindings ->
             match BodyState.addLocal bodyState tree token.Text subjectType false token.Range with
-            | Some local -> Ok(ReadyPattern(BoundBinding(local, take)))
+            | Some local -> Ok(ReadyPattern(BoundBinding(local, take, token.Range)))
             | None -> Error(diagnostic "SEM047" tree token.Range $"duplicate pattern binding '{token.Text}'")
         | BindingPattern(token, _) ->
             Error(diagnostic "SEM048" tree token.Range "'is' patterns cannot introduce bindings")

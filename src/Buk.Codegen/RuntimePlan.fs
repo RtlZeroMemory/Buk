@@ -367,7 +367,7 @@ module RuntimePlan =
                     let instruction =
                         function
                         | MirSnapshotLocal(_, value)
-                        | MirStoreLocal(_, value)
+                        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                         | MirStoreField(_, _, value)
                         | MirEvaluate value -> uses [ value ]
                         | _ -> []
@@ -592,9 +592,11 @@ module RuntimePlan =
                         | MirSnapshotLocal(local,
                                            { Type = addressType
                                              Kind = MirFunctionAddress target })
-                        | MirStoreLocal(local,
-                                        { Type = addressType
-                                          Kind = MirFunctionAddress target }) when
+                        | (MirInitializeLocal(local,
+                                              { Type = addressType
+                                                Kind = MirFunctionAddress target }) | MirStoreLocal(local,
+                                                                                                    { Type = addressType
+                                                                                                      Kind = MirFunctionAddress target })) when
                             addressType = builtins.USize
                             && Map.tryFind local localTypes = Some builtins.USize
                             ->
@@ -775,7 +777,7 @@ module RuntimePlan =
                     |> List.collect _.Instructions
                     |> List.choose (function
                         | MirSnapshotLocal(local, value)
-                        | MirStoreLocal(local, value) -> Some(local, value)
+                        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) -> Some(local, value)
                         | _ -> None)
                     |> List.groupBy fst
                     |> List.map (fun (local, values) -> local, values |> List.map snd)
@@ -1124,7 +1126,12 @@ module RuntimePlan =
                 |> List.choose (fun (block, index, instruction) ->
                     match instruction with
                     | MirSnapshotLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) })
-                    | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) when
+                    | (MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) | MirStoreLocal(_,
+                                                                                                              { Kind = MirClosedThunk(_,
+                                                                                                                                      captures,
+                                                                                                                                      _,
+                                                                                                                                      _,
+                                                                                                                                      _) })) when
                         Set.contains (block, index) frameClosureStores
                         ->
                         let physicalType =

@@ -314,7 +314,9 @@ module internal LlvmFunctions =
                     |> List.exists (fun block ->
                         block.Instructions
                         |> List.exists (function
-                            | MirStoreLocal(_, { Kind = MirScratchAllocator _ }) -> true
+                            | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
+                                                                                                       { Kind = MirScratchAllocator _ })) ->
+                                true
                             | _ -> false))
                 then
                     let scratchPanicFlag = builder.BuildAlloca(context.Int1Type, "scratch_panic_flag")
@@ -330,7 +332,9 @@ module internal LlvmFunctions =
             for block in function'.Blocks do
                 for instruction in block.Instructions do
                     match instruction with
-                    | MirStoreLocal(_, { Kind = MirScratchAllocator(local, KnownExtent capacity) }) when
+                    | (MirInitializeLocal(_, { Kind = MirScratchAllocator(local, KnownExtent capacity) }) | MirStoreLocal(_,
+                                                                                                                          { Kind = MirScratchAllocator(local,
+                                                                                                                                                       KnownExtent capacity) })) when
                         not (functionState.ScratchSlots.ContainsKey local)
                         ->
                         let backingType = LLVMTypeRef.CreateArray2(context.Int8Type, max 1UL capacity)
@@ -342,7 +346,9 @@ module internal LlvmFunctions =
                             builder.BuildAlloca(scratchContextType, $"scratch_{LocalId.value local}_context")
 
                         functionState.ScratchSlots.Add(local, (scratchContext, backing, capacity))
-                    | MirStoreLocal(_, { Kind = MirScratchAllocator(_, DependentExtent _) }) ->
+                    | (MirInitializeLocal(_, { Kind = MirScratchAllocator(_, DependentExtent _) }) | MirStoreLocal(_,
+                                                                                                                   { Kind = MirScratchAllocator(_,
+                                                                                                                                                DependentExtent _) })) ->
                         invalidOp "materialized scratch capacity remained dependent"
                     | _ -> ()
 
@@ -471,7 +477,7 @@ module internal LlvmFunctions =
                     match instruction with
                     | MirDeclareLocal _ -> ()
                     | MirSnapshotLocal(local, value)
-                    | MirStoreLocal(local, value) ->
+                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                         let environment =
                             match
                                 Set.contains (block.Id, index) frameClosureStores,
