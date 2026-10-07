@@ -4,11 +4,11 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C (three independent semantic, architecture and observable-evidence reviews) |
-| Depends on | none; preceding CALLABLE-RESULT-BACKING-001 landed as PR61 at `3ea58608` |
+| Depends on | INFER-MATCH-TUPLE-JOIN-001 landed as PR62 at `50b43756`; preceding CALLABLE-RESULT-BACKING-001 landed as PR61 at `3ea58608` |
 | Unblocks | generic span and array algorithms called with a literal seed, floor or default (`Largest(values.AsSpan(), 0)` over `List[i64]`) without a typed `let` |
 | Decisions | LA1 (owner ruling, 2026-09-26), CORE-INFERENCE-001 with the delayed integer defaulting amendment ([local inference](../../language/inference.md)), P2, OG1 |
 | Profile | stdlib-core |
-| Status | partial W4 split: retained call-anchor part implemented; partition confirmation and strict publication pending; inline arrays required next |
+| Status | partial W4 split: retained call-anchor part integrated onto landed PR62; targeted integration recheck and strict publication pending; inline arrays required next |
 
 ## Goal
 
@@ -181,10 +181,10 @@ to INFER-ARRAY-DISCOVERY-001. This first part does not claim those forms accepte
 The original S1 index examples and A1 member repetition are repaired and retained.
 S1's list/repeat discovery, and A2/OBS-04's one repeated-child root cause, map to
 the follow-up. OBS-01/02/03's real nested equations, separate i32 consumer and
-queue correction stay in the first part. The same three reviewers confirm only
-the exact W4 partition and surviving analysis, on the split tree with current
-standards; no third broad repair/review loop is authorized. A genuinely clear
-partition report and authentic stdlib-core receipt are still needed to publish.
+queue correction stay in the first part. On 6 October, the same three reviewers
+confirmed only the exact W4 partition and surviving analysis on the split tree
+with current standards. The subsequent S3 attempt exposed the nested tuple/match
+dependency below; those partition reports alone grant no publication clearance.
 
 No bsum seed binding exists solely for this defect. Delivery is this partial
 call-anchor part -> INFER-ARRAY-DISCOVERY-001 -> CALLABLE-THUNK-LINK-001 ->
@@ -192,3 +192,39 @@ REVIEW-TIERS-001 -> reconciled MEMORY-SAFETY-003 and the existing precision queu
 Linkage, mutable-view writes, associated-family inversion, callback-cycle solving,
 literal widening and new failure/execution inference remain outside both the
 retained part and the bounded array repair.
+
+## Landed prerequisite integration (7 October 2026)
+
+The pre-integration checkpoint `399688f2796e1f042dbbf43400b5e213800a162f`
+is preserved at `codex/infer-call-anchor-001-pre-pr62`, with every original
+report and failed S3 artifact retained. The attempted S3 on that checkpoint
+failed all eight unchanged NativeIoReadExactTests with nested tuple/match
+SEM019 conflicts between i32 defaults and independently fixed usize results;
+it produced no authentic receipt. This was recorded as S3-MATCH-TUPLE-001,
+not relabeled as an accepted negative or repaired by an IO special case.
+
+[INFER-MATCH-TUPLE-JOIN-001](INFER-MATCH-TUPLE-JOIN-001.md) then landed as
+PR62 at `50b4375647f18ff64430af253fa19b8e911b78fa`, retaining partial component
+facts before defaults and one shared Copy-view adapter at the existing owners.
+Decision D-2026-10-07-03 authorizes the bounded rebase and one targeted integration
+recheck by the same three reviewers. It supersedes the dependency hold without
+resetting any review counter or authorizing a broad restart.
+
+The rebase retains PR62's structural tuple evidence, producer classification and
+shared adapter, alongside this slice's selected-result discovery and existing
+typed-array equations. It introduces no inline list/repeat discovery or repeated
+child-reuse repair. Combined focused checks, exact-tree targeted reports and one
+authentic final stdlib-core receipt are still required. Their new evidence belongs
+under `.buk/reviews/infer-call-anchor-001/pr62-integration/`; all older evidence
+keeps its original identity.
+
+The combined focused check passed238/238 with zero skips (`focused.log`, actual
+TRX `6a0a3b6615d54e2181f671651653d41b`): all twelve retained call-anchor cases,
+all nine new PR62 tuple/match cases and existing match corpus controls, eight
+unchanged ReadExact and eight unchanged ReadUpTo native tests, 53 closure-context
+controls, original inference/fact/default controls, source-free and edited-anchor
+parity, six cumulative inference work/cancellation controls, and selected native
+branch/MustDrop and memoized capacity neighbors. No integration source repair or
+new regression was necessary. This clears the original eight failures in the
+combined focused execution; reviewers and terminal S3 must still clear the final
+candidate before publication.

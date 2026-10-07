@@ -6,7 +6,7 @@ order; each spec owns its slice's scope and acceptance. Decisions referenced as
 D*/P*/W*/SB* and the other decision IDs are in the [decision log](../../development/decision-log.md).
 
 Current delivery:
-[CALLABLE-RESULT-BACKING-001](CALLABLE-RESULT-BACKING-001.md) landed as PR61 at `3ea58608`. [INFER-CALL-ANCHOR-001](INFER-CALL-ANCHOR-001.md) is current as a partial W4 first part, followed immediately by required [INFER-ARRAY-DISCOVERY-001](INFER-ARRAY-DISCOVERY-001.md), then thunk linkage, review tiers and the existing MEMORY-SAFETY-003 remainder under the restored strict harness.
+[CALLABLE-RESULT-BACKING-001](CALLABLE-RESULT-BACKING-001.md) landed as PR61 at `3ea58608`. [INFER-MATCH-TUPLE-JOIN-001](INFER-MATCH-TUPLE-JOIN-001.md) landed as PR62 at `50b43756`. [INFER-CALL-ANCHOR-001](INFER-CALL-ANCHOR-001.md) is current on that base as a partial W4 first part, followed immediately by required [INFER-ARRAY-DISCOVERY-001](INFER-ARRAY-DISCOVERY-001.md), then thunk linkage, review tiers and the existing MEMORY-SAFETY-003 remainder under the restored strict harness.
 
 ## Lanes
 

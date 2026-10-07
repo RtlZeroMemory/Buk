@@ -4,7 +4,7 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (LLVM callable lowering and package linkage) |
-| Depends on | CALLABLE-RESULT-BACKING-001, INFER-CALL-ANCHOR-001, INFER-ARRAY-DISCOVERY-001; BORROW-FIX-ROUND-001 and BOX-TAKE-PAYLOAD-001 landed; strict harness restored |
+| Depends on | CALLABLE-RESULT-BACKING-001 and INFER-MATCH-TUPLE-JOIN-001 landed as PR61/PR62; INFER-CALL-ANCHOR-001, INFER-ARRAY-DISCOVERY-001; BORROW-FIX-ROUND-001 and BOX-TAKE-PAYLOAD-001 landed; strict harness restored |
 | Unblocks | closure literals in a library and its consumer |
 | Decisions | BA18 requires the existing OOS-01 exception to be explicitly scheduled before closeout |
 | Profile | stdlib-core |

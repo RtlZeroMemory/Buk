@@ -7,7 +7,9 @@
 > The strict harness is active: `check`, tiered reviews, authentic `validate`
 > S3 receipts and `land -Rebase`. PR61 landed
 > [CALLABLE-RESULT-BACKING-001](roadmap/slices/CALLABLE-RESULT-BACKING-001.md)
-> at `3ea58608`. Current delivery starts with
+> at `3ea58608`. PR62 landed
+> [INFER-MATCH-TUPLE-JOIN-001](roadmap/slices/INFER-MATCH-TUPLE-JOIN-001.md)
+> at `50b43756`. Current delivery starts with
 > [INFER-CALL-ANCHOR-001](roadmap/slices/INFER-CALL-ANCHOR-001.md),
 > its required W4 [inline-array remainder](roadmap/slices/INFER-ARRAY-DISCOVERY-001.md),
 > then thunk linkage, review tiers and the reconciled memory-safety
@@ -75,7 +77,7 @@ Missing today:
 Delivery mode: the Delivery order in the [roadmap](roadmap/roadmap.md) is the
 priority order, with the [finishing map](roadmap/finishing-map.md) as the big
 picture (decision SQ1). The owner re-enabled parallel work (decision SQ2);
-wave 3 and the borrow stories/fix round through PR60 have landed. PR61 landed the RR45 and loaded timeout closeout at `3ea58608`; the first W4 part of INFER-CALL-ANCHOR-001 is current, with INFER-ARRAY-DISCOVERY-001 required next. Subsequent slices use the restored strict gates. The table above names each lane's first
+wave 3 and the borrow stories/fix round through PR60 have landed. PR61 landed the RR45 and loaded timeout closeout at `3ea58608`; PR62 landed the nested tuple/match prerequisite at `50b43756`. The first W4 part of INFER-CALL-ANCHOR-001 is current on that base, with INFER-ARRAY-DISCOVERY-001 required next. Subsequent slices use the restored strict gates. The table above names each lane's first
 queued slice; the roadmap's Delivery order sets cross-lane priority.
 The owner's rulings of 25 September 2026 (OG1,
 OD1–OD10, OC1–OC14, OD2b, SQ1, SQ2) and of 26 September 2026 (SX1, LA1,

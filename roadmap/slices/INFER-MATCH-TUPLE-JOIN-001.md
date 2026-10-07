@@ -5,9 +5,9 @@
 | Lane | G |
 | Minimum review tier | C (three independent reviews requested by the owner) |
 | Depends on | CALLABLE-RESULT-BACKING-001 (landed at `3ea58608fae54343eb41f259939e59c63df6aa82`) |
-| Unblocks | INFER-CALL-ANCHOR-001, held at `399688f2796e1f042dbbf43400b5e213800a162f` pending this prerequisite |
+| Unblocks | INFER-CALL-ANCHOR-001, resumed from preserved checkpoint `399688f2796e1f042dbbf43400b5e213800a162f` onto landed PR62 |
 | Profile | stdlib-core |
-| Status | implemented; origin integration pending the strict review/S3 gates |
+| Status | landed as PR62 through `land -Rebase` at `50b4375647f18ff64430af253fa19b8e911b78fa` |
 
 ## Contract and owners
 
@@ -172,3 +172,20 @@ The three independent review reports, attestation and authentic final
 stdlib-core receipt are required publication evidence under `.buk/` in the slice worktree. The final
 full suite belongs only to validate. No base full suite, broad census, pending
 candidate integration or array-discovery completion is claimed here.
+
+## Strict publication outcome (7 October 2026)
+
+The same three reviewers cleared the final exact tree after the authorized closure
+classifier completion, preserving every earlier report and failed witness. The
+single authentic final `validate -Profile stdlib-core` passed all ten profile
+steps, including 7595/7595 tests with zero skips, native exit42, strict numeric
+policy, architecture, locks, truth, format and diff checks. Its receipt is
+`.buk/receipts/stdlib-core/3ea58608fae54343eb41f259939e59c63df6aa82-73d556231f7cc3033a4471473ec7d829899fa78c8e84b54179b85a6f8128d0fe.json`
+in the prerequisite worktree, SHA256
+`327c65ba0bdaee02b3612d04e11fa31b0e2d5a2e91d5c6e9f8ab9ffb19be8c91`.
+
+PR62 landed through `land -Rebase` at
+`50b4375647f18ff64430af253fa19b8e911b78fa`, retaining receipt tree
+`c73c1bb565354fb811683a65549985a632278467` without another full suite. That
+receipt proves the prerequisite tree; the retained call-anchor integration needs
+its own combined focused checks, targeted reports and authentic receipt.

@@ -32,7 +32,8 @@ below; the next wave is planned from the rows that follow.
 | done | [BORROW-RE-REVIEW-001](slices/BORROW-RE-REVIEW-001.md) | the Claude and GPT Astra re-reviews of the whole borrow checker on `4a212765`, merged in the [consolidated findings](assessments/borrow-re-review-2026-09-consolidated.md): not ready yet, 12 new wrong-code classes; owner decisions proposed as BA10 to BA18 |
 | landed (PR48–60) | the finite [BORROW-FIX-ROUND-001](slices/BORROW-FIX-ROUND-001.md) repairs, including [BOX-TAKE-PAYLOAD-001](slices/BOX-TAKE-PAYLOAD-001.md), and [BORROW-QUALIFICATION-001](slices/BORROW-QUALIFICATION-001.md) | PR60 (`6ba26cab`) closes the exception; the dated qualification preserves its supported scope and deferred findings. Strict checks, tiered reviews, genuine S3 receipts and `land -Rebase` apply now |
 | landed (PR61) | [CALLABLE-RESULT-BACKING-001](slices/CALLABLE-RESULT-BACKING-001.md) | RR45 and loaded fake-compiler timeout closeout landed at `3ea58608` through the strict harness |
-| now (1) | [INFER-CALL-ANCHOR-001](slices/INFER-CALL-ANCHOR-001.md) | partial W4 first part: selected results, existing typed shapes and indexed anchors; scoped partition confirmation/publication pending |
+| landed (PR62) | [INFER-MATCH-TUPLE-JOIN-001](slices/INFER-MATCH-TUPLE-JOIN-001.md) | nested tuple/match prerequisite landed at `50b43756` with authentic stdlib-core evidence |
+| now (1) | [INFER-CALL-ANCHOR-001](slices/INFER-CALL-ANCHOR-001.md) | partial W4 first part: selected results, existing typed shapes and indexed anchors; bounded PR62 integration recheck/publication pending |
 | next (2) | [INFER-ARRAY-DISCOVERY-001](slices/INFER-ARRAY-DISCOVERY-001.md) | required W4 remainder: inline list/repeat anchors, known-child reuse and default provenance under unchanged LA1 |
 | next (3) | [CALLABLE-THUNK-LINK-001](slices/CALLABLE-THUNK-LINK-001.md) | the explicit OOS-01/LNK006 two-package thunk collision |
 | next (4) | [REVIEW-TIERS-001](slices/REVIEW-TIERS-001.md) | decision RT1: risk-tiered review implementation before subsequent feature work |
@@ -254,9 +255,10 @@ the affected specs together.
 | Slice | Waits for |
 | --- | --- |
 | CALLABLE-RESULT-BACKING-001 | BORROW-QUALIFICATION-001 (landed PR60; strict harness active) |
-| INFER-CALL-ANCHOR-001 | none; preceding CALLABLE-RESULT-BACKING-001 landed as PR61 at `3ea58608` |
+| INFER-MATCH-TUPLE-JOIN-001 | landed as PR62 at `50b43756`; preceding CALLABLE-RESULT-BACKING-001 landed as PR61 at `3ea58608` |
+| INFER-CALL-ANCHOR-001 | INFER-MATCH-TUPLE-JOIN-001 landed as PR62 at `50b43756` |
 | INFER-ARRAY-DISCOVERY-001 | INFER-CALL-ANCHOR-001 first W4 part |
-| CALLABLE-THUNK-LINK-001 | CALLABLE-RESULT-BACKING-001, INFER-CALL-ANCHOR-001, INFER-ARRAY-DISCOVERY-001; BORROW-FIX-ROUND-001 and BOX-TAKE-PAYLOAD-001 landed |
+| CALLABLE-THUNK-LINK-001 | CALLABLE-RESULT-BACKING-001 and INFER-MATCH-TUPLE-JOIN-001 landed; INFER-CALL-ANCHOR-001, INFER-ARRAY-DISCOVERY-001; BORROW-FIX-ROUND-001 and BOX-TAKE-PAYLOAD-001 landed |
 | MEMORY-SAFETY-003 | MEMORY-SAFETY-002 (landed), REVIEW-TIERS-001 in the owner delivery order; reconcile PR48–60 first |
 | FLOAT-001 | SCALAR-001 (landed) |
 | INTERP-001 | TEXT-001 (landed); CAPSULE-PRIVATE-DISPATCH-001 (landed; `String.Format` is a Std.Memory generic that formats through a private StringBuilder) |
@@ -757,7 +759,7 @@ Phase-8 `BORROW-FINISH-001` gate described below; that gate extends the same
 solver and does not invalidate Phase-3 evidence.
 
 Current precision closeout: [CALLABLE-RESULT-BACKING-001](slices/CALLABLE-RESULT-BACKING-001.md)
-landed as PR61 at `3ea58608`, repairing RR45 and both generated `C=gcall,K=idfn` disagreements. The partial first part of INFER-CALL-ANCHOR-001 is current; INFER-ARRAY-DISCOVERY-001 is its required immediate W4 remainder. The unchanged read-before-write inputs execute 42;
+landed as PR61 at `3ea58608`, repairing RR45 and both generated `C=gcall,K=idfn` disagreements. PR62 landed the INFER-MATCH-TUPLE-JOIN-001 prerequisite at `50b43756`. The partial first part of INFER-CALL-ANCHOR-001 is current on that base; INFER-ARRAY-DISCOVERY-001 is its required immediate W4 remainder. The unchanged read-before-write inputs execute 42;
 the live mutation rejects with SEM202. Its sole generator exclusion is removed
 after bounded execution of twelve cells and their available twins. The owner
 delivery order above governs the subsequent work and preserves parked/frozen
