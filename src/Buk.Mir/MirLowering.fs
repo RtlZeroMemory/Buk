@@ -1264,8 +1264,19 @@ module internal MirLowering =
                         | HirPass(_, _, _, _, inner) -> placeOperation inner
                         | _ -> false
 
+                    // An aggregate constructor computes nothing of its own: it is a
+                    // computation only when one of its parts runs code, so a constant
+                    // literal stays inline and gets no sequenced point of its own.
+                    let rec computesValue (expression: HirExpression) =
+                        match expression.Kind with
+                        | HirProduct _
+                        | HirFixedArray _
+                        | HirFixedArrayRepeat _
+                        | HirSumCase _ -> HirExpression.children expression |> List.exists computesValue
+                        | _ -> runsCode expression
+
                     let computed expression =
-                        runsCode expression
+                        computesValue expression
                         && not (closureLiteral expression)
                         && not (placeOperation expression)
 

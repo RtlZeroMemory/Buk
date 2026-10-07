@@ -36,8 +36,13 @@ module internal BodyBinding =
 
     /// Where an ordinary transfer's value goes.
     type private TransferDestination =
-        /// A value position: a result, an initializer or a literal component.
+        /// A value position: an argument, an initializer of an owner or a literal component.
         | ValueDestination
+        /// The value of a `return`.
+        | ResultDestination
+        /// A `let` or `var` initializer: a write-token field projection stays a reborrow of
+        /// its holder (BF-G4A, owner ruling of 30 September 2026).
+        | BindingInitializer
         /// The whole local an assignment statement names: its name and the statement's range.
         | LocalPlace of name: string * range: TextRange
         /// The field or element place of an assignment statement.
@@ -9859,6 +9864,9 @@ module internal BodyBinding =
                 | InvalidExpression _ -> Error(diagnostic "SEM020" bodyTree range "invalid expression")
 
             and bindTransfer expectedTransferType syntax : Result<BoundExpression, Diagnostic> =
+                bindTransferInto ValueDestination expectedTransferType syntax
+
+            and bindTransferInto destination expectedTransferType syntax : Result<BoundExpression, Diagnostic> =
                 if bodyIsOpaqueReturn expectedTransferType then
                     match syntax with
                     | PassingExpression(_, _, range) ->
@@ -9873,7 +9881,7 @@ module internal BodyBinding =
                         bindWithoutExpected bindExpression syntax
                         |> Result.bind (bodyBindOpaqueReturn expectedTransferType)
                 else
-                    bindOrdinaryTransfer expectedTransferType None syntax
+                    bindOrdinaryTransferInto destination expectedTransferType None syntax
 
             and bindOrdinaryTransfer expectedTransferType boundOperand syntax : Result<BoundExpression, Diagnostic> =
                 bindOrdinaryTransferInto ValueDestination expectedTransferType boundOperand syntax
@@ -9930,7 +9938,9 @@ module internal BodyBinding =
                 // they keep a write-token projection of a borrowed holder on the authority path.
                 let placeStore =
                     match destination with
-                    | ValueDestination -> false
+                    | ValueDestination
+                    | ResultDestination
+                    | BindingInitializer -> false
                     | LocalPlace _
                     | ProjectedPlace -> true
 
@@ -9941,7 +9951,9 @@ module internal BodyBinding =
                     match syntax with
                     | PassingExpression _ ->
                         match destination with
-                        | ValueDestination -> true
+                        | ValueDestination
+                        | ResultDestination
+                        | BindingInitializer -> true
                         | LocalPlace _ -> false
                         | ProjectedPlace -> not (isCopy expectedTransferType)
                     // `take … with` and an unmarked operand are not this marker.
@@ -10010,18 +10022,30 @@ module internal BodyBinding =
                             PlaceBinding.lookParameterRoot bodyState operand
                             || PlaceBinding.borrowedRoot bodyState operand
 
-                        // A write-token projection is a reborrow: it keeps its holder's
-                        // authority and does not retire the holder. A field or element
-                        // store takes no loan on its source, so out of an owned holder (a
-                        // Take parameter or a local) it is a move, as for any other non-Copy
-                        // field (BF-G4A). Out of a borrowed holder it is the shared downgrade
-                        // TokenReach follows, and a Change parameter's token stays lent.
+                        // A write-token projection in a value position or a whole-local store
+                        // is a reborrow: it keeps its holder's authority and does not retire the
+                        // holder. A field or element store takes no loan on its source, nor does
+                        // a returned token of a holder the exit reclaims, so out of an owned
+                        // holder (a Take parameter or a local) it is a move, as for any other
+                        // non-Copy field (BF-G4A): it retires a complete owner or is SEM124. Out of a borrowed holder it is the shared downgrade TokenReach
+                        // follows, and a Change parameter's token stays lent.
                         let writeTokenFieldProjection =
                             isWriteTokenFieldProjection expectedTransferType operand value
                             && (match destination with
                                 | ProjectedPlace ->
                                     borrowedSource || PlaceBinding.changeParameterRoot bodyState operand
+                                // A returned token of a holder whose storage the exit reclaims
+                                // (its other fields own storage or cleanup) is a move.
+                                | ResultDestination ->
+                                    borrowedSource
+                                    || PlaceBinding.changeParameterRoot bodyState operand
+                                    || not (
+                                        PlaceBinding.wholeOwnerCandidate bodyState operand
+                                        |> Option.exists (fun (_, local, _) ->
+                                            requiresOwnedDisposition true local.Type)
+                                    )
                                 | ValueDestination
+                                | BindingInitializer
                                 | LocalPlace _ -> true)
 
                         let wholeOwnerTransfer =
@@ -10077,6 +10101,8 @@ module internal BodyBinding =
                                     assignmentRange,
                                     $"assignment to '{name}' has the wrong type: {TypeDisplay.mismatch describeType expectedTransferType value.Type}"
                                 | ValueDestination
+                                | ResultDestination
+                                | BindingInitializer
                                 | ProjectedPlace ->
                                     "SEM019",
                                     expressionRange syntax,
@@ -10635,7 +10661,7 @@ module internal BodyBinding =
                                 && not (borrowedBound boundValue)
                                 && not (Seq.isEmpty (PlaceBinding.fieldReceivers boundValue))
                             then
-                                bindOrdinaryTransfer boundValue.Type (Some boundValue) value
+                                bindOrdinaryTransferInto BindingInitializer boundValue.Type (Some boundValue) value
                             else
                                 match movedInitializerLocal boundValue value with
                                 // HIR keeps the plain load (HIR048 admits no whole-local
@@ -11152,7 +11178,7 @@ module internal BodyBinding =
                         match bodyState.InferredReturnTypes with
                         | None ->
                             withExpectedOrigin bodyState.ResultOrigin (fun () ->
-                                bindTransfer bodyState.BodyResultType value)
+                                bindTransferInto ResultDestination bodyState.BodyResultType value)
                         | Some _ ->
                             let operand =
                                 match value with
@@ -11160,7 +11186,8 @@ module internal BodyBinding =
                                 | _ -> value
 
                             bindWithoutExpected bindExpression operand
-                            |> Result.bind (fun bound -> bindOrdinaryTransfer bound.Type (Some bound) value)
+                            |> Result.bind (fun bound ->
+                                bindOrdinaryTransferInto ResultDestination bound.Type (Some bound) value)
 
                     match bound with
                     | Ok value when

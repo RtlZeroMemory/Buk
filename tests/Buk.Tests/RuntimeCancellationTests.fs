@@ -364,6 +364,234 @@ export func Main(in storage: Allocator): i32 {{
             (allocationOracle.Replace("tag <= 4", "tag <= 2"))
             (RuntimeSupport.expectExit 42)
 
+    // Nested extraction in a loop: the first iteration returns and continues, the second
+    // fails with a typed failure that the caller catches. Each iteration reads its payload
+    // before the exit, discharges its payload exactly once and frees its own carrier
+    // exactly once, while the referent stays live; no duplicate or unknown release.
+    [<Theory; InlineData(false); InlineData(true)>]
+    member _.``consumed storage extraction in a loop discharges each iteration once``(fromList: bool) =
+        let owner, initializer, make =
+            if fromList then
+                "List[Resource]",
+                "OwnedArray[Resource].FromList(take incoming)",
+                "use items = List[Resource].Create(1) catch { _ => trap, }; items.AddReserved(Resource { View: span }); return take items;"
+            else
+                "Box[Resource]",
+                "incoming.IntoInner()",
+                "return Box[Resource].Create(Resource { View: span }) catch { _ => trap, };"
+
+        let read =
+            if fromList then
+                "match payload.AsSpan().GetChecked(0) { .Some(item) => Head(item.View), .None => 0, }"
+            else
+                "Head(payload.View)"
+
+        let source =
+            $"""@link(test) module Main;
+import Std.Kernel.{{Discharge}};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+union E {{ Bad }}
+@must_drop struct Resource {{
+    View: Span[u8];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{
+        unsafe "count semantic cleanup separately from backing release" {{ mark_cleanup(7); }}
+    }}
+}}
+enum ResourceDischarge {{ Value }}
+conform ResourceDischarge to Discharge[Resource] {{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] {{ value.Close(); }}
+}}
+func Head(s: Span[u8]): u8 {{ return match s.GetChecked(0) {{ .Some(value) => value, .None => 0, }}; }}
+func Make(span: Span[u8], tag: i32, using policy: ResourceDischarge, in storage: Allocator): {owner} {{
+    unsafe "tag this iteration's carrier" {{ tag_next(tag); }}
+    {make}
+}}
+func Go(take incoming: {owner}, failHere: bool): i32 fails E {{
+    use payload = {initializer};
+    let seen = {read};
+    if failHere {{ fail E.Bad; }}
+    return i32.From(seen);
+}}
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 {{
+    unsafe "tag the independently live referent" {{ tag_next(1); }}
+    let values = OwnedArray[u8].Create(1, |i| 42) catch {{ _ => trap, }};
+    var total: i32 = 0;
+    var round: i32 = 0;
+    while round < 2 {{
+        let actual = Go(Make(values.AsSpan(), round + 2), round == 1) catch {{ _ => 0, }};
+        total = total + actual;
+        round = round + 1;
+        unsafe "each finished iteration discharged and freed its own carrier once" {{
+            if cleanup_count() != round or frees(round + 1) != 1 or frees(1) != 0 {{ return 1; }}
+        }}
+        if round == 1 {{ continue; }}
+        total = total + 0;
+    }}
+    if total != 42 {{ return 4; }}
+    return i32.From(Head(values.AsSpan()));
+}}
+export func Main(in storage: Allocator): i32 {{
+    let policy = ResourceDischarge.Value;
+    let actual = Run(policy: policy);
+    unsafe "every owner has one final release on both iterations" {{
+        if actual != 42 or cleanup_count() != 2 or frees(1) != 1 or frees(2) != 1 or frees(3) != 1 {{ return 2; }}
+        if duplicate_frees() != 0 or allocation_errors() != 0 {{ return 3; }}
+    }}
+    return actual;
+}}"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"use-consumed-storage-loop-{fromList}"
+            source
+            (allocationOracle.Replace("tag <= 4", "tag <= 3"))
+            (RuntimeSupport.expectExit 42)
+
+    // A controlled Panic after the extraction: the runtime recovers it, the payload is
+    // discharged exactly once, and the carrier and the referent are freed once each.
+    [<Theory; InlineData(false); InlineData(true)>]
+    member _.``consumed storage extraction discharges once on a controlled Panic``(fromList: bool) =
+        let owner, initializer, make =
+            if fromList then
+                "List[Resource]",
+                "OwnedArray[Resource].FromList(take incoming)",
+                "use items = List[Resource].Create(1) catch { _ => trap, }; items.AddReserved(Resource { View: span }); return take items;"
+            else
+                "Box[Resource]",
+                "incoming.IntoInner()",
+                "return Box[Resource].Create(Resource { View: span }) catch { _ => trap, };"
+
+        let source =
+            $"""@link(test) module Main;
+import Std.Kernel.{{Discharge}};
+import Std.Runtime.{{Runtime, RuntimeConfig, RuntimeHost, RuntimeHostBody, RuntimeRunError}};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Resource {{
+    View: Span[u8];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{
+        unsafe "count semantic cleanup separately from backing release" {{ mark_cleanup(7); }}
+    }}
+}}
+enum ResourceDischarge {{ Value }}
+conform ResourceDischarge to Discharge[Resource] {{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] {{ value.Close(); }}
+}}
+enum RejectedBodyDischarge {{ Value }}
+conform[C] RejectedBodyDischarge to Discharge[RuntimeHostBody[C,i32,i32]] {{
+    func Discharge(take rejected: RuntimeHostBody[C,i32,i32]) [noalloc, no_panic, no_trap] {{
+        use owned = take rejected;
+        return;
+    }}
+}}
+func Config(): RuntimeConfig {{ return RuntimeConfig.Create(1, 4, 4, 4096) catch {{ _ => trap, }}; }}
+func Make(span: Span[u8], using policy: ResourceDischarge, in storage: Allocator): {owner} {{
+    unsafe "tag the transferred carrier" {{ tag_next(2); }}
+    {make}
+}}
+func Go(take incoming: {owner}, index: usize): i32 {{
+    use payload = {initializer};
+    let values: [i32; 1] = [42];
+    return values[index];
+}}
+func Body[C](index: usize, runtime: Runtime[C], using policy: ResourceDischarge, in storage: Allocator): i32 {{
+    await runtime.Yield();
+    unsafe "tag the referent that outlives the extraction" {{ tag_next(1); }}
+    let values = OwnedArray[u8].Create(1, |i| 42) catch {{ _ => trap, }};
+    return Go(Make(values.AsSpan()), index);
+}}
+func Recover(take error: RuntimeRunError[i32]): i32 {{
+    return match error {{ .Panicked(_) => 1, _ => 0, }};
+}}
+export func Main(in storage: Allocator): i32 {{
+    let policy = ResourceDischarge.Value;
+    let index: usize = 2;
+    let result = RuntimeHost.Run[_,i32,i32](
+        Config(),
+        [index, policy, storage] |runtime| await Body(index, runtime, policy: policy, in: storage),
+        in: storage,
+    ) catch {{ error => Recover(take error), }};
+    unsafe "the Panic discharged the payload once and freed the carrier and the referent once" {{
+        if result != 1 {{ return 1; }}
+        if cleanup_count() != 1 or frees(2) != 1 or frees(1) != 1 {{ return 2; }}
+        if duplicate_frees() != 0 {{ return 3; }}
+    }}
+    return 42;
+}}"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"use-consumed-storage-panic-{fromList}"
+            source
+            (allocationOracle.Replace("tag <= 4", "tag <= 2"))
+            (RuntimeSupport.expectExit 42)
+
+    // FromList extraction boundaries: an empty and a two-element list discharge exactly
+    // their elements once and free the carrier once.
+    [<Theory; InlineData(0); InlineData(2)>]
+    member _.``consumed storage FromList boundaries discharge every element once``(elements: int) =
+        let adds = String.replicate elements "items.AddReserved(Resource { View: span }); "
+
+        let source =
+            $"""@link(test) module Main;
+import Std.Kernel.{{Discharge}};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+@must_drop struct Resource {{
+    View: Span[u8];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{
+        unsafe "count semantic cleanup separately from backing release" {{ mark_cleanup(7); }}
+    }}
+}}
+enum ResourceDischarge {{ Value }}
+conform ResourceDischarge to Discharge[Resource] {{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] {{ value.Close(); }}
+}}
+func Head(s: Span[u8]): u8 {{ return match s.GetChecked(0) {{ .Some(value) => value, .None => 0, }}; }}
+func Make(span: Span[u8], using policy: ResourceDischarge, in storage: Allocator): List[Resource] {{
+    unsafe "tag the carrier" {{ tag_next(2); }}
+    use items = List[Resource].Create(2) catch {{ _ => trap, }};
+    {adds}return take items;
+}}
+func Go(take incoming: List[Resource]): i32 {{
+    use payload = OwnedArray[Resource].FromList(take incoming);
+    return i32.Truncate(payload.Count());
+}}
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 {{
+    unsafe "tag the independently live referent" {{ tag_next(1); }}
+    let values = OwnedArray[u8].Create(1, |i| 42) catch {{ _ => trap, }};
+    let count = Go(Make(values.AsSpan()));
+    unsafe "the carrier and its elements are discharged while the referent stays live" {{
+        if count != {elements} or cleanup_count() != {elements} or frees(2) != 1 or frees(1) != 0 {{ return 1; }}
+    }}
+    return i32.From(Head(values.AsSpan()));
+}}
+export func Main(in storage: Allocator): i32 {{
+    let policy = ResourceDischarge.Value;
+    let actual = Run(policy: policy);
+    unsafe "every owner has one final release" {{
+        if actual != 42 or cleanup_count() != {elements} or frees(1) != 1 or frees(2) != 1 {{ return 2; }}
+        if duplicate_frees() != 0 or allocation_errors() != 0 {{ return 3; }}
+    }}
+    return actual;
+}}"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"use-consumed-storage-fromlist-{elements}"
+            source
+            (allocationOracle.Replace("tag <= 4", "tag <= 2"))
+            (RuntimeSupport.expectExit 42)
+
     [<Theory;
       InlineData(false, false);
       InlineData(false, true);

@@ -820,6 +820,12 @@ re-review; keep M2/M6 as ruled. PP-16 is withdrawn by BA12 and PP-15 by BA10.
 CS-18 (two type-parameter sets) is a code-structure item with no semantic
 choice: fix-round G8.
 
+## 2026-10-08 BORROW-PRECISION-CLOSEOUT-001 (PR69) decisions
+
+| ID | Decision | Status |
+| --- | --- | --- |
+| BP-REPLACE-RECEIVER | **A Replace receiver is held under the canonical argument window, as Set's is.** `slot.Replace(Next(change slot, …))`, with `slot` a directly held MutView, is SEM202. Passing a directly held write token by Look lends exclusive referent authority (ownership.md, borrowing.md), and an argument that changes the lent place while it is held is rejected; Set already does this (PR66 `api-receiver-rebound`). PR66 accepted the Replace spelling only by accident: the argument stayed an inline call, so the window was retracted. The "receiver snapshot" that `compiler/mir.md` and the MEMORY-SAFETY-003 manifest cite does not exist for a non-Copy token. While `Next` runs, two exclusive authorities over the same element would be live. PR69's computed-final-argument sequencing exposes the canonical rule. This amends the MEMORY-SAFETY-003 note "Replace captures its original receiver". It is conservative and reversible: a real receiver snapshot could re-admit the spelling later. Evidence: fail/memory-safety-003/api-replace-rebound and the control run/memory-safety-003/api-replace-rebound-sequenced. Recommended default: reject, consistent with Set and borrowing.md. | proposed (recorded by the Claude coordinator, 8 October 2026); the PR69 rejection applies the recommended default |
+
 ## Compiler throughput artifact contract
 
 | ID | Decision | Status | Source |

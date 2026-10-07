@@ -156,8 +156,9 @@ iteration instead of moving its end before an inner join.
 
 `MirViewReplace` exchanges a `MutView[T]` payload and returns its previous
 owner. It has no old-payload reclaim: the returned owner receives the ordinary
-disposition. Its receiver snapshot fixes evaluation order and its result has a
-separate carrier. Set uses the existing authenticated empty-path field store
+disposition. Replace's receiver is a held place under the canonical argument
+window, as Set's is; a later argument that rebinds or writes it is SEM202
+(decision BP-REPLACE-RECEIVER). Its result has a separate carrier. Set uses the existing authenticated empty-path field store
 and StorageReclaim rule. Payload observations recover dependencies from the
 reached storage; writes retain the incoming payload's dependencies there.
 Parameter retention still follows the existing Change contract (BA8).
