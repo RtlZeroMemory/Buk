@@ -1,0 +1,4 @@
+// corpus: run
+// expect-exit: 101
+module Main;
+export func Main(): i32 { var bytes: [u8; 1] = [42]; let span = bytes.AsSpan(); return i32.From(span[1]); }

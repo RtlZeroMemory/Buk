@@ -201,7 +201,7 @@ module internal MirAsync =
         function
         | MirDeclareLocal(local, _, _)
         | MirSnapshotLocal(local, _)
-        | MirStoreLocal(local, _) -> Set.singleton local
+        | (MirInitializeLocal(local, _) | MirStoreLocal(local, _)) -> Set.singleton local
         | _ -> Set.empty
 
     // Each program point tracks possible borrowed-local dependencies and reaching
@@ -252,7 +252,12 @@ module internal MirAsync =
 
         match instruction with
         | MirSnapshotLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) })
-        | MirStoreLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
+        | (MirInitializeLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) }) | MirStoreLocal(local,
+                                                                                                      { Kind = MirClosedThunk(_,
+                                                                                                                              captures,
+                                                                                                                              _,
+                                                                                                                              _,
+                                                                                                                              _) })) ->
             let borrowed, taken = closureCaptureDependencies captures
 
             let capturedDependencies =
@@ -273,7 +278,7 @@ module internal MirAsync =
 
             replace local capturedDependencies dependencies, Map.add local capturedStores stores
         | MirSnapshotLocal(target, value)
-        | MirStoreLocal(target, value) ->
+        | (MirInitializeLocal(target, value) | MirStoreLocal(target, value)) ->
             match
                 movedLocal value
                 |> Option.bind (fun source -> Map.tryFind source stores |> Option.map (fun sites -> source, sites))
@@ -1044,7 +1049,12 @@ module internal MirAsync =
         let generationRetiredBeforeReentry ((storeBlock, storeIndex) as store) =
             match blocks[storeBlock].Instructions[storeIndex] with
             | MirSnapshotLocal(target, { Kind = MirClosedThunk(_, _, _, _, cleanup) })
-            | MirStoreLocal(target, { Kind = MirClosedThunk(_, _, _, _, cleanup) }) ->
+            | (MirInitializeLocal(target, { Kind = MirClosedThunk(_, _, _, _, cleanup) }) | MirStoreLocal(target,
+                                                                                                          { Kind = MirClosedThunk(_,
+                                                                                                                                  _,
+                                                                                                                                  _,
+                                                                                                                                  _,
+                                                                                                                                  cleanup) })) ->
                 let obligated = not cleanup.Actions.IsEmpty || not cleanup.Reclaims.IsEmpty
                 let pending = Stack<BlockId * int * Set<LocalId>>()
                 let visited = HashSet<BlockId * int * Set<LocalId>>()
@@ -1067,7 +1077,7 @@ module internal MirAsync =
                             match block.Instructions[index] with
                             | MirRetireLocal(local, _) -> pending.Push(blockId, index + 1, Set.remove local aliases)
                             | MirSnapshotLocal(local, value)
-                            | MirStoreLocal(local, value) ->
+                            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                 match movedLocal value with
                                 | Some source when Set.contains source aliases ->
                                     pending.Push(
@@ -1120,7 +1130,12 @@ module internal MirAsync =
             |> List.forall (fun (block, index, instruction) ->
                 match instruction with
                 | MirSnapshotLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) })
-                | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) when
+                | (MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) | MirStoreLocal(_,
+                                                                                                          { Kind = MirClosedThunk(_,
+                                                                                                                                  captures,
+                                                                                                                                  _,
+                                                                                                                                  _,
+                                                                                                                                  _) })) when
                     Set.contains (block, index) frameClosureStores
                     ->
                     captures
@@ -1165,7 +1180,14 @@ module internal MirAsync =
                    block.Instructions
                    |> List.forall (function
                        | MirSnapshotLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) })
-                       | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) when not captures.IsEmpty ->
+                       | (MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) | MirStoreLocal(_,
+                                                                                                                 { Kind = MirClosedThunk(_,
+                                                                                                                                         captures,
+                                                                                                                                         _,
+                                                                                                                                         _,
+                                                                                                                                         _) })) when
+                           not captures.IsEmpty
+                           ->
                            captures |> List.forall (snd >> containsRetainedCapturedClosure >> not)
                        | instruction ->
                            MirInstruction.values instruction
@@ -1262,7 +1284,9 @@ module internal MirAsync =
                 |> Option.bind (fun owner -> owner.Instructions |> List.tryItem index)
                 |> Option.exists (function
                     | MirSnapshotLocal(_, { Kind = MirClosedThunk _ })
-                    | MirStoreLocal(_, { Kind = MirClosedThunk _ }) -> true
+                    | (MirInitializeLocal(_, { Kind = MirClosedThunk _ }) | MirStoreLocal(_,
+                                                                                          { Kind = MirClosedThunk _ })) ->
+                        true
                     | _ -> false))
 
         flows.IsSome && planned = expected && sitesAreClosureStores
@@ -1333,6 +1357,7 @@ module internal MirAsync =
     let private rewriteInstruction value =
         function
         | MirSnapshotLocal(local, stored) -> MirSnapshotLocal(local, value stored)
+        | MirInitializeLocal(local, stored) -> MirInitializeLocal(local, value stored)
         | MirStoreLocal(local, stored) -> MirStoreLocal(local, value stored)
         | MirStoreField(local, path, stored) -> MirStoreField(local, path, value stored)
         | MirEvaluate evaluated -> MirEvaluate(value evaluated)
@@ -1562,7 +1587,7 @@ module internal MirAsync =
                     |> List.collect _.Instructions
                     |> List.choose (function
                         | MirSnapshotLocal(local, value)
-                        | MirStoreLocal(local, value) -> Some(local, value)
+                        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) -> Some(local, value)
                         | _ -> None)
                     |> List.groupBy fst
                     |> List.map (fun (local, values) -> local, (values |> List.map snd))

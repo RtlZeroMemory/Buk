@@ -2060,7 +2060,9 @@ type CheckedArithmeticSemanticTests() =
                 function'.Blocks
                 |> List.collect _.Instructions
                 |> List.exists (function
-                    | MirStoreLocal(_, { Kind = MirInt32Constant 7 }) -> true
+                    | (MirInitializeLocal(_, { Kind = MirInt32Constant 7 }) | MirStoreLocal(_,
+                                                                                            { Kind = MirInt32Constant 7 })) ->
+                        true
                     | _ -> false))
             |> _.FunctionId
 
@@ -2390,7 +2392,8 @@ type CheckedArithmeticSemanticTests() =
                                                 Instructions =
                                                     block.Instructions
                                                     |> List.map (function
-                                                        | MirStoreLocal(local, value) ->
+                                                        | (MirInitializeLocal(local, value) | MirStoreLocal(local,
+                                                                                                            value)) ->
                                                             MirStoreLocal(local, rewriteMir value)
                                                         | MirSnapshotLocal(local, value) ->
                                                             MirSnapshotLocal(local, rewriteMir value)

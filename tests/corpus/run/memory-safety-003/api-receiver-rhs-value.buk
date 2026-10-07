@@ -1,0 +1,12 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Next(value: u8): u8 { return value; }
+export func Main(): i32 {
+    var bytes: [u8; 1] = [0];
+    let slot = match bytes.GetMutChecked(0) { .Some(item) => item, .None => panic, };
+    slot.Set(Next(20));
+    let old = slot.Replace(Next(22));
+    return i32.From(old) + i32.From(bytes[0]);
+}

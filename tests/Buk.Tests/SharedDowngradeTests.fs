@@ -293,6 +293,10 @@ type SharedDowngradeTests() =
             | Error(UserDiagnostics diagnostics) ->
                 Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
                 Assert.All(diagnostics, fun diagnostic -> Assert.Equal("borrow", diagnostic.Stage))
+
+                if admitted then
+                    failwithf "legal downgrade neighbor rejected: %s; %A" source diagnostics
+
                 false
             | result -> failwithf "MIR failed outside the downgrade rule: %A" result
 
@@ -501,7 +505,7 @@ type SharedDowngradeTests() =
                                             Instructions =
                                                 block.Instructions
                                                 |> List.map (function
-                                                    | MirStoreLocal(local, value) ->
+                                                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                                         MirStoreLocal(local, forgeValue local value)
                                                     | MirSnapshotLocal(local, value) ->
                                                         MirStoreLocal(local, forgeValue local value)

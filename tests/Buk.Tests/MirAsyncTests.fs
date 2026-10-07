@@ -540,7 +540,12 @@ type MirAsyncTests() =
             |> List.collect _.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
+                | (MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) | MirStoreLocal(_,
+                                                                                                          { Kind = MirClosedThunk(_,
+                                                                                                                                  captures,
+                                                                                                                                  _,
+                                                                                                                                  _,
+                                                                                                                                  _) })) ->
                     captures
                     |> List.tryPick (fun (_, capture) ->
                         match capture.Kind with
@@ -591,7 +596,17 @@ type MirAsyncTests() =
                 |> List.collect _.Blocks
                 |> List.collect _.Instructions
                 |> List.choose (function
-                    | MirStoreLocal(closureLocal, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
+                    | (MirInitializeLocal(closureLocal, { Kind = MirClosedThunk(_, captures, _, _, _) }) | (MirInitializeLocal(closureLocal,
+                                                                                                                               { Kind = MirClosedThunk(_,
+                                                                                                                                                       captures,
+                                                                                                                                                       _,
+                                                                                                                                                       _,
+                                                                                                                                                       _) }) | MirStoreLocal(closureLocal,
+                                                                                                                                                                             { Kind = MirClosedThunk(_,
+                                                                                                                                                                                                     captures,
+                                                                                                                                                                                                     _,
+                                                                                                                                                                                                     _,
+                                                                                                                                                                                                     _) }))) ->
                         captures
                         |> List.tryPick (fun (_, capture) ->
                             match capture.Kind with
@@ -649,7 +664,10 @@ type MirAsyncTests() =
             |> _.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(local, { Kind = MirInt32Constant 42 }) -> Some local
+                | (MirInitializeLocal(local, { Kind = MirInt32Constant 42 }) | (MirInitializeLocal(local,
+                                                                                                   { Kind = MirInt32Constant 42 }) | MirStoreLocal(local,
+                                                                                                                                                   { Kind = MirInt32Constant 42 }))) ->
+                    Some local
                 | _ -> None)
             |> List.exactlyOne
 
@@ -711,7 +729,10 @@ type MirAsyncTests() =
             |> List.collect _.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(local, { Kind = MirClosedThunk _ }) -> Some local
+                | (MirInitializeLocal(local, { Kind = MirClosedThunk _ }) | (MirInitializeLocal(local,
+                                                                                                { Kind = MirClosedThunk _ }) | MirStoreLocal(local,
+                                                                                                                                             { Kind = MirClosedThunk _ }))) ->
+                    Some local
                 | _ -> None)
 
         let plan =
@@ -740,7 +761,10 @@ type MirAsyncTests() =
                 |> _.Blocks
                 |> List.collect _.Instructions
                 |> List.choose (function
-                    | MirStoreLocal(local, { Kind = MirClosedThunk _ }) -> Some local
+                    | (MirInitializeLocal(local, { Kind = MirClosedThunk _ }) | (MirInitializeLocal(local,
+                                                                                                    { Kind = MirClosedThunk _ }) | MirStoreLocal(local,
+                                                                                                                                                 { Kind = MirClosedThunk _ }))) ->
+                        Some local
                     | _ -> None)
                 |> List.head
 
@@ -908,7 +932,10 @@ type MirAsyncTests() =
             suspend.Blocks
             |> List.collect _.Instructions
             |> List.pick (function
-                | MirStoreLocal(local, { Kind = MirInt32Constant 41 }) -> Some local
+                | (MirInitializeLocal(local, { Kind = MirInt32Constant 41 }) | (MirInitializeLocal(local,
+                                                                                                   { Kind = MirInt32Constant 41 }) | MirStoreLocal(local,
+                                                                                                                                                   { Kind = MirInt32Constant 41 }))) ->
+                    Some local
                 | _ -> None)
 
         let point = suspend.Frame.Value.AwaitPoints |> List.exactlyOne
@@ -931,10 +958,16 @@ type MirAsyncTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local,
-                                                                ({ Kind = MirAtomicOperation(operation,
-                                                                                             plan,
-                                                                                             value :: rest) } as stored)) ->
+                                                | (MirInitializeLocal(local,
+                                                                      ({ Kind = MirAtomicOperation(operation,
+                                                                                                   plan,
+                                                                                                   value :: rest) } as stored)) | (MirInitializeLocal(local,
+                                                                                                                                                      ({ Kind = MirAtomicOperation(operation,
+                                                                                                                                                                                   plan,
+                                                                                                                                                                                   value :: rest) } as stored)) | MirStoreLocal(local,
+                                                                                                                                                                                                                                ({ Kind = MirAtomicOperation(operation,
+                                                                                                                                                                                                                                                             plan,
+                                                                                                                                                                                                                                                             value :: rest) } as stored)))) ->
                                                     MirStoreLocal(
                                                         local,
                                                         { stored with
@@ -980,7 +1013,19 @@ type MirAsyncTests() =
             |> List.collect _.Blocks
             |> List.collect _.Instructions
             |> List.pick (function
-                | MirStoreLocal(_, ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) when not captures.IsEmpty ->
+                | (MirInitializeLocal(_, ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) | (MirInitializeLocal(_,
+                                                                                                                           ({ Kind = MirClosedThunk(_,
+                                                                                                                                                    captures,
+                                                                                                                                                    _,
+                                                                                                                                                    _,
+                                                                                                                                                    _) } as value)) | MirStoreLocal(_,
+                                                                                                                                                                                    ({ Kind = MirClosedThunk(_,
+                                                                                                                                                                                                             captures,
+                                                                                                                                                                                                             _,
+                                                                                                                                                                                                             _,
+                                                                                                                                                                                                             _) } as value)))) when
+                    not captures.IsEmpty
+                    ->
                     Some value
                 | _ -> None)
 
@@ -1004,8 +1049,18 @@ type MirAsyncTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local,
-                                                                ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) when
+                                                | (MirInitializeLocal(local,
+                                                                      ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) | (MirInitializeLocal(local,
+                                                                                                                                                        ({ Kind = MirClosedThunk(_,
+                                                                                                                                                                                 captures,
+                                                                                                                                                                                 _,
+                                                                                                                                                                                 _,
+                                                                                                                                                                                 _) } as value)) | MirStoreLocal(local,
+                                                                                                                                                                                                                 ({ Kind = MirClosedThunk(_,
+                                                                                                                                                                                                                                          captures,
+                                                                                                                                                                                                                                          _,
+                                                                                                                                                                                                                                          _,
+                                                                                                                                                                                                                                          _) } as value)))) when
                                                     not captures.IsEmpty
                                                     ->
                                                     MirStoreLocal(
@@ -1028,8 +1083,18 @@ type MirAsyncTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local,
-                                                                ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) when
+                                                | (MirInitializeLocal(local,
+                                                                      ({ Kind = MirClosedThunk(_, captures, _, _, _) } as value)) | (MirInitializeLocal(local,
+                                                                                                                                                        ({ Kind = MirClosedThunk(_,
+                                                                                                                                                                                 captures,
+                                                                                                                                                                                 _,
+                                                                                                                                                                                 _,
+                                                                                                                                                                                 _) } as value)) | MirStoreLocal(local,
+                                                                                                                                                                                                                 ({ Kind = MirClosedThunk(_,
+                                                                                                                                                                                                                                          captures,
+                                                                                                                                                                                                                                          _,
+                                                                                                                                                                                                                                          _,
+                                                                                                                                                                                                                                          _) } as value)))) when
                                                     not captures.IsEmpty
                                                     ->
                                                     MirStoreField(local, [], value)
@@ -1046,7 +1111,12 @@ type MirAsyncTests() =
                                 |> List.exists (fun block ->
                                     block.Instructions
                                     |> List.exists (function
-                                        | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) ->
+                                        | (MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) | MirStoreLocal(_,
+                                                                                                                                  { Kind = MirClosedThunk(_,
+                                                                                                                                                          captures,
+                                                                                                                                                          _,
+                                                                                                                                                          _,
+                                                                                                                                                          _) })) ->
                                             not captures.IsEmpty
                                         | _ -> false)))
                         then
@@ -1105,7 +1175,12 @@ type MirAsyncTests() =
             function'.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(local, { Kind = MirInt32Constant value }) when value = 20 || value = 22 -> Some local
+                | (MirInitializeLocal(local, { Kind = MirInt32Constant value }) | (MirInitializeLocal(local,
+                                                                                                      { Kind = MirInt32Constant value }) | MirStoreLocal(local,
+                                                                                                                                                         { Kind = MirInt32Constant value }))) when
+                    value = 20 || value = 22
+                    ->
+                    Some local
                 | _ -> None)
             |> Set.ofList
 
@@ -1213,7 +1288,19 @@ type MirAsyncTests() =
             |> List.collect _.Blocks
             |> List.collect _.Instructions
             |> List.pick (function
-                | MirStoreLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) }) when not captures.IsEmpty ->
+                | (MirInitializeLocal(local, { Kind = MirClosedThunk(_, captures, _, _, _) }) | (MirInitializeLocal(local,
+                                                                                                                    { Kind = MirClosedThunk(_,
+                                                                                                                                            captures,
+                                                                                                                                            _,
+                                                                                                                                            _,
+                                                                                                                                            _) }) | MirStoreLocal(local,
+                                                                                                                                                                  { Kind = MirClosedThunk(_,
+                                                                                                                                                                                          captures,
+                                                                                                                                                                                          _,
+                                                                                                                                                                                          _,
+                                                                                                                                                                                          _) }))) when
+                    not captures.IsEmpty
+                    ->
                     Some local
                 | _ -> None)
 
@@ -1247,7 +1334,9 @@ type MirAsyncTests() =
                                             block.Instructions
                                             |> List.map (function
                                                 | MirEvaluate value -> MirEvaluate(retain value)
-                                                | MirStoreLocal(local, value) -> MirStoreLocal(local, retain value)
+                                                | (MirInitializeLocal(local, value) | (MirInitializeLocal(local, value) | MirStoreLocal(local,
+                                                                                                                                        value))) ->
+                                                    MirStoreLocal(local, retain value)
                                                 | instruction -> instruction)
                                         Terminator =
                                             block.Terminator
@@ -1284,7 +1373,13 @@ type MirAsyncTests() =
                 |> List.exists (fun block ->
                     block.Instructions
                     |> List.exists (function
-                        | MirStoreLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) -> not captures.IsEmpty
+                        | (MirInitializeLocal(_, { Kind = MirClosedThunk(_, captures, _, _, _) }) | MirStoreLocal(_,
+                                                                                                                  { Kind = MirClosedThunk(_,
+                                                                                                                                          captures,
+                                                                                                                                          _,
+                                                                                                                                          _,
+                                                                                                                                          _) })) ->
+                            not captures.IsEmpty
                         | _ -> false)))
 
         let forged =
@@ -1296,12 +1391,18 @@ type MirAsyncTests() =
                             Instructions =
                                 block.Instructions
                                 |> List.collect (function
-                                    | MirStoreLocal(local,
-                                                    ({ Kind = MirClosedThunk(target,
-                                                                             (field, capture) :: captures,
-                                                                             resultType,
-                                                                             failureType,
-                                                                             cleanup) } as stored)) ->
+                                    | (MirInitializeLocal(local,
+                                                          ({ Kind = MirClosedThunk(target,
+                                                                                   (field, capture) :: captures,
+                                                                                   resultType,
+                                                                                   failureType,
+                                                                                   cleanup) } as stored)) | MirStoreLocal(local,
+                                                                                                                          ({ Kind = MirClosedThunk(target,
+                                                                                                                                                   (field,
+                                                                                                                                                    capture) :: captures,
+                                                                                                                                                   resultType,
+                                                                                                                                                   failureType,
+                                                                                                                                                   cleanup) } as stored))) ->
                                         let conflicting =
                                             { stored with
                                                 Kind =

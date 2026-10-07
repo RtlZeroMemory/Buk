@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+struct Buffer { Bytes: [u8; 2]; func Tail(self): Span[u8] { return self.Bytes.AsSpan(); } }
+func Make(): Buffer { return Buffer { Bytes: [42; 2] }; }
+export func Main(): i32 {
+    var index: i32 = 0;
+    var total: i32 = 0;
+    while index < 3 {
+        if index == 0 { index += 1; continue; }
+        if index == 1 { let span = Make().Tail(); total = i32.From(span[0]); index += 1; continue; }
+        let span = Make().Tail();
+        if span[0] != 42 { return 1; }
+        break;
+    }
+    return total;
+}

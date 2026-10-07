@@ -439,7 +439,7 @@ module internal Provenance =
                 if error.IsNone then
                     match instruction with
                     | MirSnapshotLocal(local, value)
-                    | MirStoreLocal(local, value) ->
+                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                         error <- validateReconstruction index value
 
                         let localPlace = { Root = local; Projections = [] }

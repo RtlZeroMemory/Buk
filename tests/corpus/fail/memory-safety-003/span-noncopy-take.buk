@@ -1,0 +1,4 @@
+// corpus: fail
+// expect-error: SEM124
+module Main;
+@move_only struct Cell { Value: i32; } func Consume(take cell: Cell) { return; } func Bad(values: Span[Cell]) { Consume(take values[0]); } export func Main(): i32 { return 42; }

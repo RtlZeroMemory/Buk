@@ -938,7 +938,7 @@ type BindingHirTests() =
         Assert.True(Hir.verify builtins forged |> Result.isError)
 
     [<Fact; Trait("Category", "HIR")>]
-    member _.``HIR keeps MutView field reads projected and authenticates their storage slot``() =
+    member _.``HIR preserves MutableSpan field types and authenticates their storage slot``() =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
 
@@ -989,7 +989,9 @@ type BindingHirTests() =
 
         let forgedProjection =
             rewriteStore (fun target value origin ->
-                HirFieldAssignment({ target with Type = value.Type }, value, origin))
+                Assert.Equal(value.Type, target.Type)
+                Assert.NotEqual(target.Type, builtins.I32)
+                HirFieldAssignment({ target with Type = builtins.I32 }, value, origin))
 
         Assert.Equal(Error "HIR010 invalid field projection", Hir.verify builtins forgedProjection)
 

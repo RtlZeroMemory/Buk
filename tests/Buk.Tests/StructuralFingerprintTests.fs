@@ -379,7 +379,8 @@ type StructuralFingerprintTests() =
             |> List.exists (fun block ->
                 block.Instructions
                 |> List.exists (function
-                    | MirStoreLocal(_, { Kind = MirInt32Constant _ })
+                    | (MirInitializeLocal(_, { Kind = MirInt32Constant _ }) | MirStoreLocal(_,
+                                                                                            { Kind = MirInt32Constant _ }))
                     | MirSnapshotLocal(_, { Kind = MirInt32Constant _ }) -> true
                     | _ -> false))
 
@@ -416,7 +417,8 @@ type StructuralFingerprintTests() =
                                                         | _ -> value
 
                                                     match instruction with
-                                                    | MirStoreLocal(local, value) -> MirStoreLocal(local, bump value)
+                                                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                                                        MirStoreLocal(local, bump value)
                                                     | MirSnapshotLocal(local, value) ->
                                                         MirSnapshotLocal(local, bump value)
                                                     | instruction -> instruction) }) }) }

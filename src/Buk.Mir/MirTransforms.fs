@@ -357,6 +357,8 @@ module internal MirTransforms =
             | MirDeclareLocal(local, mutable', typeId) -> Ok(MirDeclareLocal(local, mutable', eraseType typeId))
             | MirSnapshotLocal(local, stored) ->
                 value stored |> Result.map (fun stored -> MirSnapshotLocal(local, stored))
+            | MirInitializeLocal(local, stored) ->
+                value stored |> Result.map (fun stored -> MirInitializeLocal(local, stored))
             | MirStoreLocal(local, stored) -> value stored |> Result.map (fun stored -> MirStoreLocal(local, stored))
             | MirStoreField(local, path, stored) ->
                 value stored
@@ -640,7 +642,9 @@ module internal MirTransforms =
                         blockHasCheckedIndex block
                         || (block.Instructions
                             |> List.exists (function
-                                | MirStoreLocal(_, { Kind = MirScratchAllocator _ }) -> true
+                                | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
+                                                                                                           { Kind = MirScratchAllocator _ })) ->
+                                    true
                                 | _ -> false))
                     then
                         panics <- true
@@ -1100,7 +1104,7 @@ module internal MirTransforms =
                     | MirStorageReclaim place ->
                         concreteId place.Type && (place.FieldPath |> List.forall (fst >> concreteId))
                     | MirSnapshotLocal(_, value)
-                    | MirStoreLocal(_, value)
+                    | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                     | MirEvaluate value -> concreteValue value
                     | MirStoreField(_, path, value) -> (path |> List.forall (fst >> concreteId)) && concreteValue value
                     | MirRegisterCleanup(_, MirDeferredThunk(_, captures)) ->
@@ -1991,7 +1995,7 @@ module internal MirTransforms =
                           block.Instructions
                           |> List.collect (function
                               | MirSnapshotLocal(_, value)
-                              | MirStoreLocal(_, value)
+                              | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                               | MirStoreField(_, _, value)
                               | MirEvaluate value -> [ value ]
                               | _ -> [])
@@ -2819,7 +2823,7 @@ module internal MirTransforms =
                                     $"MIR049 cleanup run exceeds active stack in bb{BlockId.value block.Id}: requested {cleanupIds}, active {stack}, terminator {block.Terminator}"
                                 )
                         | MirSnapshotLocal(local, value)
-                        | MirStoreLocal(local, value) ->
+                        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                             let precommit = stack
                             let next, value = rewriteValue true stack value
                             stack <- next
@@ -2834,6 +2838,7 @@ module internal MirTransforms =
                             instructions.Add(
                                 match instruction with
                                 | MirSnapshotLocal _ -> MirSnapshotLocal(local, value)
+                                | MirInitializeLocal _ -> MirInitializeLocal(local, value)
                                 | _ -> MirStoreLocal(local, value)
                             )
                         | MirStoreField(local, path, value) ->
@@ -3175,7 +3180,7 @@ module internal MirTransforms =
                     match instruction with
                     | MirDeclareLocal(local, _, _) -> available <- Set.remove local available
                     | MirSnapshotLocal(local, value)
-                    | MirStoreLocal(local, value) ->
+                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                         available <- retirements available value
 
                         if
@@ -3325,7 +3330,7 @@ module internal MirTransforms =
                                             before.Contains local && reclaimedAtScopeEnd block.Id index local
                                             ->
                                             reclaimsOf ((=) local) @ [ instruction ]
-                                        | MirStoreLocal(local, value) when
+                                        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) when
                                             boxTypes.Contains value.Type
                                             && (before.Contains local || changedParameters.Contains local)
                                             ->

@@ -96,7 +96,7 @@ type BorrowStructureTests() =
                         function'.Blocks
                         |> List.collect _.Instructions
                         |> List.tryPick (function
-                            | MirStoreLocal(local, value) when
+                            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) when
                                 Map.tryFind value.Type definitions
                                 |> Option.exists (fun definition ->
                                     match definition.Kind with
@@ -193,7 +193,9 @@ type BorrowStructureTests() =
                             function'.Blocks
                             |> List.collect _.Instructions
                             |> List.tryPick (function
-                                | MirStoreLocal(local, ({ Kind = MirUnary(MirFixedArrayAsSpan, _) } as value)) ->
+                                | (MirInitializeLocal(local, ({ Kind = MirUnary(MirFixedArrayAsSpan, _) } as value)) | MirStoreLocal(local,
+                                                                                                                                     ({ Kind = MirUnary(MirFixedArrayAsSpan,
+                                                                                                                                                        _) } as value))) ->
                                     Some
                                         { Kind = MirLoadLocal local
                                           Type = value.Type }
@@ -375,7 +377,9 @@ type BorrowStructureTests() =
                         function'.Blocks
                         |> List.collect _.Instructions
                         |> List.tryPick (function
-                            | MirStoreLocal(local, ({ Kind = MirUnary(_, { Kind = MirField _ }) } as value)) ->
+                            | (MirInitializeLocal(local, ({ Kind = MirUnary(_, { Kind = MirField _ }) } as value)) | MirStoreLocal(local,
+                                                                                                                                   ({ Kind = MirUnary(_,
+                                                                                                                                                      { Kind = MirField _ }) } as value))) ->
                                 Some(local, value)
                             | _ -> None)
 
@@ -402,7 +406,8 @@ type BorrowStructureTests() =
                                 // This seed has exactly one field and its declaration/store
                                 // pair remains immediately adjacent to the retirement marker.
                                 match block.Instructions[index - 2], block.Instructions[index - 1] with
-                                | MirDeclareLocal(payload, _, _), MirStoreLocal(stored, _) ->
+                                | MirDeclareLocal(payload, _, _),
+                                  (MirInitializeLocal(stored, _) | MirStoreLocal(stored, _)) ->
                                     Assert.Equal(payload, stored)
                                 | _ -> failwith "expected one authenticated payload pair"
 

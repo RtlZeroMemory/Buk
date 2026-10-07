@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 14:5
+// expect-error: SEM202 @ 14:11
+// A computed Copy condition argument cannot reuse an earlier live iteration backing.
+module Main;
+struct Buffer { Bytes: [u8; 2]; func Tail(self): Span[u8] { return self.Bytes.AsSpan(); } }
+func Make(seed: u8): Buffer { return Buffer { Bytes: [seed; 2] }; }
+export func Main(): i32
+{
+    let seed = Buffer { Bytes: [42; 2] };
+    var first = seed.Bytes.AsSpan();
+    var index: u8 = 0;
+    while Make(index).Tail() is current and index < 3
+    {
+        if index == 0 { first = current; }
+        index += 1;
+    }
+    return i32.From(first[0]);
+}

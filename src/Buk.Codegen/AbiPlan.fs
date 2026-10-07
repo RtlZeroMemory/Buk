@@ -81,7 +81,9 @@ module internal AbiPlanning =
                         |> List.exists (fun block ->
                             (block.Instructions
                              |> List.exists (function
-                                 | MirStoreLocal(_, { Kind = MirScratchAllocator _ }) -> true
+                                 | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
+                                                                                                            { Kind = MirScratchAllocator _ })) ->
+                                     true
                                  | _ -> false))
                             || (match block.Terminator with
                                 | Some MirPanic

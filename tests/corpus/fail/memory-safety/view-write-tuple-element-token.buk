@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM202
+// A write token destructured out of a Look tuple is a shared downgrade (OD2b).
+module Main;
+
+func Write(pair: (MutableSpan[u8], i32))
+{
+    let (span, ignored) = pair;
+    span[0] = 1;
+}
+
+export func Main(): i32 { return 42; }

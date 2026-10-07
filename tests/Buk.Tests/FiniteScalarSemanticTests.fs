@@ -492,7 +492,9 @@ export func Main(): i32 { return 42; }"""
                 function'.Blocks
                 |> List.collect _.Instructions
                 |> List.exists (function
-                    | MirStoreLocal(_, { Kind = MirInt32Constant 7 }) -> true
+                    | (MirInitializeLocal(_, { Kind = MirInt32Constant 7 }) | MirStoreLocal(_,
+                                                                                            { Kind = MirInt32Constant 7 })) ->
+                        true
                     | _ -> false))
             |> _.FunctionId
 

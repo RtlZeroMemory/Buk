@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Largest(values: Span[i64]): i64
+{
+    var best: i64 = 0;
+    var i: usize = 0;
+    while i < values.Count() { if values[i] > best { best = values[i]; } i += 1; }
+    return best;
+}
+export func Main(): i32
+{
+    let a: [i64; 3] = [1, 42, 7];
+    if Largest(a.AsSpan()) == 42 { return 42; }
+    return 1;
+}

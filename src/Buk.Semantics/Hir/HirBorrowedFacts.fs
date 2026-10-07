@@ -139,7 +139,7 @@ module HirBorrowedFacts =
 
         let rec patternLocals pattern =
             match pattern with
-            | HirBinding(local, _) -> [ local ]
+            | HirBinding(local, _, _) -> [ local ]
             | HirCasePattern(_, _, payload) -> payload |> List.collect patternLocals
             | HirProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
             | _ -> []
@@ -164,7 +164,7 @@ module HirBorrowedFacts =
         let heldTokenBindings (subject: HirExpression) pattern =
             let rec untaken pattern =
                 match pattern with
-                | HirBinding(local, false) ->
+                | HirBinding(local, false, _) ->
                     if Map.tryFind local localTypes |> Option.exists writeToken then
                         [ local ]
                     else

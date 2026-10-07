@@ -158,7 +158,12 @@ module internal BorrowIssue =
 
             match value.Kind with
             | MirPass(_, _, _, _, nested)
-            | MirTransfer(_, _, nested) -> viewed nested
+            | MirTransfer(_, _, nested)
+            | MirCasePayload(nested, _, _, _) -> viewed nested
+            | MirLoadLocal local when MirParameterPassing.writeToken typeDefinitions value.Type ->
+                Some { Root = local; Projections = [] }
+            | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), _) ->
+                place typeDefinitions [] operand
             | MirInvokeSuccess predecessor ->
                 match Map.tryFind predecessor origins.Blocks |> Option.bind _.Terminator with
                 | Some(MirCheckedBinary(operand, MirFixedArrayIndex, _, _, _, _)) -> place typeDefinitions [] operand
@@ -238,8 +243,45 @@ module internal BorrowIssue =
 
         [ for pointId, afterPoint, instruction, roots in entries do
               match instruction, afterPoint with
-              | Some _, Some issuePoint ->
-                  for call in retainingCalls origins.Boundary instruction roots None do
+              | Some instruction, Some issuePoint ->
+                  match instruction with
+                  | MirStoreField(local, [], incoming) when
+                      canHold incoming.Type
+                      && not (MirParameterPassing.writeToken origins.Boundary.Calls.Definitions incoming.Type)
+                      ->
+                      yield
+                          { Point = pointId
+                            IssuePoint = issuePoint
+                            Target = viewedPlace origins Set.empty { Root = local; Projections = [] }
+                            Value = incoming }
+                  | MirDeclareLocal _
+                  | MirInitializeLocal _
+                  | MirStoreLocal _
+                  | MirSnapshotLocal _
+                  | MirStoreField _
+                  | MirEvaluate _
+                  | MirRegisterCleanup _
+                  | MirRunCleanups _
+                  | MirRetireLocal _
+                  | MirStorageDead _
+                  | MirReserveArgument _
+                  | MirReleaseArgument _
+                  | MirCancellationSnapshot _
+                  | MirSuspendPoint _
+                  | MirStorageReclaim _ -> ()
+
+                  for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
+                      if canHold incoming.Type then
+                          match place origins.Boundary.Calls.Definitions [] receiver with
+                          | Some target ->
+                              yield
+                                  { Point = pointId
+                                    IssuePoint = issuePoint
+                                    Target = viewedPlace origins Set.empty target
+                                    Value = incoming }
+                          | None -> ()
+
+                  for call in retainingCalls origins.Boundary (Some instruction) roots None do
                       yield! retained pointId issuePoint call
               | _ ->
                   let terminator = Map.tryFind pointId terminators |> Option.flatten
@@ -1480,8 +1522,13 @@ module internal BorrowIssue =
             recovery.Function.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(local, { Kind = MirScratchAllocator(owner, _) }) when local = owner -> Some local
-                | MirStoreLocal _
+                | (MirInitializeLocal(local, { Kind = MirScratchAllocator(owner, _) }) | MirStoreLocal(local,
+                                                                                                       { Kind = MirScratchAllocator(owner,
+                                                                                                                                    _) })) when
+                    local = owner
+                    ->
+                    Some local
+                | (MirInitializeLocal _ | MirStoreLocal _)
                 | MirStoreField _
                 | MirRegisterCleanup _
                 | MirDeclareLocal _
@@ -1965,7 +2012,7 @@ module internal BorrowIssue =
 
             match instruction with
             | Some(MirSnapshotLocal(local, value))
-            | Some(MirStoreLocal(local, value)) ->
+            | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))) ->
                 issueStoredLoans
                     context
                     pointId

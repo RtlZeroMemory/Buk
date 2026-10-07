@@ -120,6 +120,7 @@ type MirBinaryOperator =
     | MirGreaterEqual
     | MirAnd
     | MirPointerWrite
+    | MirViewReplace
     | MirPointerOffset
     | MirStringGetByteChecked
     | MirSpanPrefix
@@ -480,6 +481,9 @@ type internal MirCleanupAuthorityEntry =
 
 type MirInstruction =
     | MirDeclareLocal of LocalId * bool * TypeId
+    /// Begins a declared local's fresh storage with its first value. Admission
+    /// independently rejects this fact for an already initialized local.
+    | MirInitializeLocal of LocalId * MirValue
     | MirStoreLocal of LocalId * MirValue
     | MirSnapshotLocal of LocalId * MirValue
     | MirStoreField of LocalId * (TypeId * FieldId) list * MirValue
@@ -590,7 +594,7 @@ module MirInstruction =
     let values =
         function
         | MirSnapshotLocal(_, value)
-        | MirStoreLocal(_, value)
+        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
         | MirStoreField(_, _, value)
         | MirEvaluate value -> [ value ]
         // Declarations, cleanup registration and runs, retirement, storage ends and reclaims,
@@ -614,7 +618,8 @@ module MirInstruction =
     /// A classified store instruction, including whether its value is a snapshot.
     let store =
         function
-        | MirStoreLocal(local, value) -> Some(MirInstructionStore.WholeLocal(local, value))
+        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+            Some(MirInstructionStore.WholeLocal(local, value))
         | MirSnapshotLocal(local, value) -> Some(MirInstructionStore.SnapshotLocal(local, value))
         | MirStoreField(local, path, value) -> Some(MirInstructionStore.Field(local, path, value))
         | MirDeclareLocal _
@@ -659,7 +664,7 @@ module MirInstruction =
         function
         | MirDeclareLocal(local, mutable', typeId) -> Some(local, mutable', typeId)
         // Only a declaration introduces a local.
-        | MirStoreLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
         | MirSnapshotLocal _
         | MirStoreField _
         | MirEvaluate _
@@ -681,7 +686,7 @@ module MirInstruction =
         // still authenticates its phase, placement and complete decomposition.
         | MirEvaluate { Kind = MirTransfer(true, None, { Kind = MirLoadLocal local }) } -> Some local
         | MirDeclareLocal _
-        | MirStoreLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
         | MirSnapshotLocal _
         | MirStoreField _
         | MirEvaluate _
@@ -705,7 +710,7 @@ module MirInstruction =
         | MirReserveArgument _
         | MirReleaseArgument _
         | MirDeclareLocal _
-        | MirStoreLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
         | MirSnapshotLocal _
         | MirStoreField _
         | MirEvaluate _
@@ -721,7 +726,7 @@ module MirInstruction =
         // Only a suspension point suspends; a cancellation snapshot records plans for one.
         | MirCancellationSnapshot _
         | MirDeclareLocal _
-        | MirStoreLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
         | MirSnapshotLocal _
         | MirStoreField _
         | MirEvaluate _
@@ -740,7 +745,7 @@ module MirInstruction =
         | MirReleaseArgument window -> Some(window, None)
         // Only the two window markers open or close an argument window.
         | MirDeclareLocal _
-        | MirStoreLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
         | MirSnapshotLocal _
         | MirStoreField _
         | MirEvaluate _
@@ -1226,11 +1231,57 @@ module MirOperation =
         | MirRetainedCallbackStart _
         | MirRangeContains
         | MirRangeIterStepBy -> classifyLoan noLoan
+        | MirViewReplace -> classifyMutation
         | MirListAddReserved
         | MirSmallListRemove
         | MirSmallListDrain -> classifyMutation
         | MirScopeSpawn _
         | MirStructuredChildStart _ -> classifyScopeStart
+
+    /// Payload writes performed by values, in operand evaluation order. The returned
+    /// old payload and the incoming stored payload are separate dependency flows.
+    let rec payloadWrites (value: MirValue) =
+        let nested = MirValue.children value |> List.collect payloadWrites
+
+        match value.Kind with
+        | MirBinary(receiver, MirViewReplace, incoming) -> nested @ [ receiver, incoming ]
+        | MirConstantParameter _
+        | MirScalarConstantRecipe _
+        | MirInt32Constant _
+        | MirFloatConstant _
+        | MirInt64Constant _
+        | MirUnsignedConstant _
+        | MirStringConstant _
+        | MirBooleanConstant _
+        | MirUnitConstant
+        | MirLoadLocal _
+        | MirFunctionAddress _
+        | MirInterfaceMethodAddress _
+        | MirTransfer _
+        | MirPass _
+        | MirCall _
+        | MirCallableCall _
+        | MirClosedThunk _
+        | MirInterfaceCall _
+        | MirOpaquePack _
+        | MirErasedPack _
+        | MirUnary _
+        | MirBinary _
+        | MirAtomicOperation _
+        | MirIntegerNamed _
+        | MirFloatOperation _
+        | MirStructuredCallbackScope _
+        | MirProduct _
+        | MirFixedArrayValue _
+        | MirFixedArrayRepeat _
+        | MirField _
+        | MirSumCase _
+        | MirCaseTest _
+        | MirCasePayload _
+        | MirInvokeSuccess _
+        | MirInvokeFailure _
+        | MirAwait _
+        | MirScratchAllocator _ -> nested
 
     // One exhaustive operand view for every consumer of operator effects.
     // Non-operator MIR values carry no operator operand authority.
@@ -1374,6 +1425,7 @@ module MirOperation =
         | MirGreater
         | MirGreaterEqual
         | MirAnd
+        | MirViewReplace
         | MirPointerWrite
         | MirPointerOffset
         | MirStringGetByteChecked

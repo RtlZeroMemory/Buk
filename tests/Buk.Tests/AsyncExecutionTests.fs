@@ -400,7 +400,8 @@ type AsyncExecutionTests() =
                 let instruction =
                     function
                     | MirSnapshotLocal(local, value) -> MirSnapshotLocal(local, address value)
-                    | MirStoreLocal(local, value) -> MirStoreLocal(local, address value)
+                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                        MirStoreLocal(local, address value)
                     | instruction -> instruction
 
                 let functions =

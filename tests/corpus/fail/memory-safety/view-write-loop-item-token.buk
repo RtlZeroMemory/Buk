@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+// A write token read out of a shared Span by a loop is a shared downgrade (OD2b).
+module Main;
+
+func Write(spans: Span[MutableSpan[u8]])
+{
+    for span in spans { span[0] = 1; }
+}
+
+export func Main(): i32 { return 42; }

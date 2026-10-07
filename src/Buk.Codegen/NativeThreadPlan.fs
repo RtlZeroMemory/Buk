@@ -84,7 +84,7 @@ module internal NativeThreadPlan =
                 let instruction =
                     function
                     | MirSnapshotLocal(_, value)
-                    | MirStoreLocal(_, value)
+                    | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                     | MirStoreField(_, _, value)
                     | MirEvaluate value -> uses cleanupJoin [ value ]
                     | _ -> []
