@@ -192,9 +192,9 @@ module internal PatternBinding =
         | ValueProducer
         | UndiscoveredProducer
 
-    // Classify only the already discovered type or a proven value shape. Case
-    // and product construction produces a value even while its nominal type
-    // needs context; other unknown producers may still return a view.
+    // Classify only the already discovered type or a proven value shape. Case,
+    // product and closure construction produce values while their types may
+    // need context; other unknown producers may still return a view.
     let rec joinProducer checkWork syntax discovered =
         checkWork ()
 
@@ -209,7 +209,8 @@ module internal PatternBinding =
             | AwaitExpression(value, _) -> joinProducer checkWork value None
             | CaseExpression _
             | CallExpression(CaseExpression _, _, _)
-            | ProductExpression _ -> ValueProducer
+            | ProductExpression _
+            | ClosureExpression _ -> ValueProducer
             | _ when NumericBinding.isIntegerSyntax syntax -> ValueProducer
             | _ -> UndiscoveredProducer
 

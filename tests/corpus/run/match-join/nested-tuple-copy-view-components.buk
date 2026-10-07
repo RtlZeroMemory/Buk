@@ -4,6 +4,8 @@
 // Mixed Copy-view components read payloads; all-view components retain View.
 module Main;
 union Choice { Value(i32), Empty }
+type Work = func(i32): i32;
+func Existing(value: i32): i32 { return value + 20; }
 func Mixed(choice: View[Choice]): i32
 {
     let (status, count) = match choice
@@ -87,6 +89,26 @@ func TupleConstructorValue(choice: View[Choice], borrowed: bool): i32
     let (status, selected) = match borrowed { true => (0, choice), false => (1, .Empty), };
     return match selected { .Value(actual) => actual, .Empty => 0, };
 }
+func ClosureValue(action: View[Work], borrowed: bool): i32
+{
+    let selected = match borrowed { true => action, false => |value| value + 22, };
+    return selected(2);
+}
+func ClosureValueReversed(action: View[Work], borrowed: bool): i32
+{
+    let selected = match borrowed { false => (|value| value + 22), true => action, };
+    return selected(2);
+}
+func TupleClosureValue(action: View[Work], borrowed: bool): i32
+{
+    let (status, selected) = match borrowed { true => (0, action), false => (1, |value| value + 22), };
+    return selected(2);
+}
+func TupleClosureValueReversed(action: View[Work], borrowed: bool): i32
+{
+    let (status, selected) = match borrowed { false => (1, (|value| value + 22)), true => (0, action), };
+    return selected(2);
+}
 export func Main(): i32
 {
     let choices: [Choice; 2] = [Choice.Value(3), Choice.Empty];
@@ -98,6 +120,9 @@ export func Main(): i32
     let left = match numberSpan.GetChecked(0) { .Some(item) => item, .None => trap, };
     let right = match numberSpan.GetChecked(1) { .Some(item) => item, .None => trap, };
     let views: [View[i32]; 1] = [right];
+    let actions: [Work; 1] = [Existing];
+    let actionSpan = actions.AsSpan();
+    let action = match actionSpan.GetChecked(0) { .Some(item) => item, .None => trap, };
     if Mixed(borrowedChoice) == 3 and Mixed(empty) == 0 and Reversed(borrowedChoice) == 3 and Reversed(empty) == 0
         and AllViews(left, right, true) == 20 and AllViews(left, right, false) == 22
         and IndexedViews(left, views, true) == 20 and IndexedViews(left, views, false) == 22
@@ -106,6 +131,10 @@ export func Main(): i32
         and CallableViewsReversed(left, || right, true) == 20 and CallableViewsReversed(left, || right, false) == 22
         and ConstructorValue(borrowedChoice, true) == 3 and ConstructorValue(borrowedChoice, false) == 0
         and TupleConstructorValue(borrowedChoice, true) == 3 and TupleConstructorValue(borrowedChoice, false) == 0
+        and ClosureValue(action, true) == 22 and ClosureValue(action, false) == 24
+        and ClosureValueReversed(action, true) == 22 and ClosureValueReversed(action, false) == 24
+        and TupleClosureValue(action, true) == 22 and TupleClosureValue(action, false) == 24
+        and TupleClosureValueReversed(action, true) == 22 and TupleClosureValueReversed(action, false) == 24
         and CallableValue(left, || Observe(right), true) == 20 and CallableValue(left, || Observe(right), false) == 22 { return 42; }
     return 1;
 }

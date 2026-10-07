@@ -140,6 +140,34 @@ their session compilation checks (`probes/*/after.log`); these compile-only
 checks make no runtime claim. `authorized-check.log` passes the checkpoint,
 including 33 architecture tests, all ten locks, scalars and diff-check.
 
+The authorized targeted recheck identified an affected contextual-closure sibling:
+fresh closure construction was classified as an undiscovered producer, so a known
+Copy View of a callable could not supply its payload contract. The frozen witness
+failed SEM299 at 4:60 and SEM031 at 5:12 (`probes/callable-view/frozen.log`). All
+three exact-tree reports withheld clearance; no S3 or PR was produced.
+Decision D-2026-10-07-02 authorizes the finite classifier completion and one further
+targeted recheck by the same reviewers. The exact decision is preserved in
+`authorized-closure-completion-2026-10-07.md` beside the unchanged earlier reports;
+this is a continuation with all round history retained, not a counter reset.
+
+Closure construction now retains its proven value disposition in the existing
+producer classifier without inventing a callable type. Scalar and structural
+consumers reuse the same Copy-view adapter and ordinary contextual closure binder.
+The native fixture calls scalar/tuple consumers in both arm orders, including
+grouped fresh closures, and observes distinct invocation results 22 and 24 on both
+selected branches. Existing unknown producer, all-view, fixed/range and authority
+controls remain. `closure-focused.log` passed 312/312 with zero skips: the nine
+new corpus cases and unchanged match controls, 53 ClosureContextTests (including
+explicit parameter-authority negatives), the prior inference/generic/ownership,
+IO and six query controls, and selected native call/branch controls. The preserved
+callable-view witness subsequently passed its session compilation check
+(`probes/callable-view/after.log`); only the real native fixture claims invocation
+results. Grants preparation found 37 Std sources, zero numeric-policy violations
+and compliance after one grant pass. Exact-tree recheck and terminal S3 evidence
+for this completion are still required.
+`closure-check.log` passes the complete pre-review checkpoint, including 33/33
+architecture tests, all ten tracked locks, scalars and diff-check.
+
 The three independent review reports, attestation and authentic final
 stdlib-core receipt are required publication evidence under `.buk/` in the slice worktree. The final
 full suite belongs only to validate. No base full suite, broad census, pending
