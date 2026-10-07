@@ -297,9 +297,13 @@ attempting the operation. Once exhausted, the next such point yields to the
 ready tail before committing anything.
 
 **Ready path.** A possible suspension point observes unmasked cancellation
-before it attempts its operation. With no cancellation to observe and budget
-left, it continues in the same turn when the operation completes on that first
-attempt through a successful terminal observation or claim. It does not park,
+before it attempts its operation, except where a more specific rule applies:
+a committed entry (Shield, WithDeadline, and a committed child or service
+body) is entered before its first cancellable boundary (section 16), and an
+exit-drain park never observes cancellation as a fresh exit (section 7). With
+no cancellation to observe and budget left, the point continues in the same
+turn when the operation completes on that first attempt through a successful
+terminal observation or claim. It does not park,
 enqueue its task or allocate. A claim or grant that the attempt commits is
 delivered even if a cancellation request arrives during the attempt; that
 request is observed at the next possible suspension point, as for a committed
@@ -686,19 +690,27 @@ must not return an iterator into freed scope storage.
 FailFast closes admission under the gate at the first triggering child
 outcome, in the same gate transition that publishes that outcome (to its
 joinable record or as a queued event). Failed, Panicked and Cancelled outcomes
-trigger it, except a Cancelled outcome whose first cancellation request came
-from `Child.Cancel`: the owner chose that cancellation, so it is reported like
-any other outcome but closes nothing. Only after the triggering transition does
+trigger it, except a Cancelled outcome whose reason came from a `Child.Cancel`
+request that won the child's cancellation cell: the owner chose that
+cancellation, so it is reported like any other outcome but closes nothing. Only after the triggering transition does
 the walk make sibling cancellation observable, so no induced cancellation
 outcome can be observed before the triggering outcome. The scope's stable
 record array is then walked outside the gate in fixed batches.
 
-Every initialized record has an atomic cancellation request and an atomic hint
-key field. Every requester sets the request with one first-wins compare-exchange
-from None (section 7): the walk with `ParentFailed`, `Child.Cancel` with
-`Requested` and its origin, and parent or shutdown propagation with its own
-reason. A later request never overwrites the first. The walker performs that
-exchange without a racy state test, copies the record's key and notifies.
+Every initialized record has an atomic hint key field and the child's
+**cancellation cell**. Each task has exactly one such cell: a Scope or ChildSet
+child's cell is its record's atomic request field, and a root or a service has
+its own. Every source of cancellation for the task performs one first-wins
+compare-exchange from None on that cell (section 7):
+- the fail-fast walk, with `ParentFailed`;
+- `Child.Cancel`, with `Requested` and its origin;
+- parent or shutdown propagation, with its reason;
+- the expiry of the task's inherited or lexical deadline, with
+  `DeadlineElapsed` (section 16).
+
+A later request never overwrites the first, and the task observes the reason
+its cell holds. The walker performs the exchange without a racy state test,
+copies the record's key and notifies.
 Closed forbids slot reuse until this walk finishes.
 The walker retains the scope. Completion/admission/Join do not invalidate its
 records. A terminal record receiving cancellation is harmless. CollectAll
@@ -802,18 +814,24 @@ steps:
    malformed is rejected at CodegenReady or projection (section 17); there is
    no fallback that retains the region until delivery.
 4. Under the set gate, it enqueues the completed slot. For the first triggering
-   outcome under FailFast, it closes admission in that same transition. After
-   unlocking it uses only copied notification keys.
+   outcome under FailFast, it closes admission in that same transition. If the
+   set is in containment mode (below), it instead links the slot into
+   containment's preallocated disposal queue through the slot's embedded link
+   and copies that queue's doorbell key. After unlocking it uses only copied
+   keys.
 
 A Transferring record counts against capacity and keeps `Next` from returning
 None. `Next` returns None only when no record is live, transferring or
 undelivered. Finish waits for every Transferring record. Abandon is Direct and
-never waits. It closes admission, requests cancellation of every live child
-through the walk, and transfers the set to runtime containment on the set
-owner's lane: its undelivered outcomes and its live and Transferring records,
-each with its pending step 4. Containment completes each transfer and disposes
-of each outcome once through `outcomeDischarge`. Neither Finish nor Abandon
-steals a Transferring record's disposition.
+never waits. In one set-gate transition it closes admission, switches the set
+into containment mode and takes its undelivered outcomes; it then requests
+cancellation of every live child through the walk. A live or Transferring
+record finishes its own steps, and its step 4 reads the mode under the same
+gate, so the outcome reaches containment's disposal queue rather than a
+departed consumer. Containment, on the set owner's lane, disposes of each
+outcome once through `outcomeDischarge` and releases the set backing after the
+last record retires. Neither Finish nor Abandon steals a Transferring record's
+disposition.
 
 There is one event consumer (`Next` or `BeginNext`) at a time, exactly as for
 Scope:
@@ -1371,8 +1389,9 @@ Each task has one embedded indexed heap node, owned only by its home lane.
 It represents the minimum *unsettled* active deadline source. Sources include
 lexical cancellation deadlines and explicit operation timeout waits. Each
 source has a settled bit in stable frame/task storage. On expiry the worker
-settles due sources and latches lexical cancellation, or marks an explicit
-timeout source due and notifies. A timer does not consume a result, revoke a
+settles due sources and latches lexical cancellation into the task's first-wins
+cancellation cell (section 8), or marks an explicit timeout source due and
+notifies. A timer does not consume a result, revoke a
 grant or commit DeadlineElapsed. The resumed consumer first checks/claims its
 source under the owning gate; only an unsuccessful attempt may choose timeout.
 Select performs its full ordered scan before choosing timeout. Thus a grant
@@ -1391,7 +1410,8 @@ suspension boundary and exit. The effective deadline is the earliest of the
 new deadline and inherited deadlines in the same Runtime domain. Shield
 masks observation, not this minimum; newly admitted children inherit the
 deadline value, not their parent's task-local shield mask.
-Expiry requests CancellationReason.DeadlineElapsed, not a DeadlineOutcome.
+Expiry requests CancellationReason.DeadlineElapsed through the task's
+first-wins cancellation cell (section 8), not a DeadlineOutcome.
 If cancellation wins at exit, outcomeDischarge settles the action's returned
 R/E before propagation. Exit removes the timer source but never clears an
 already-latched cancellation. Children/services capture the effective deadline
@@ -1493,12 +1513,12 @@ it does not assert that proof or native qualification has run.
 | Layer | Required evidence |
 | --- | --- |
 | State models | No lost wake, duplicate enqueue/disposition, freed live record, lost grant, region leak or early region reuse, resurrection or orphaned owner; logical-end checks; explicit liveness assumptions |
-| Counterexample sensitivity | Broken old root order, missing issuing ref, late cancel ref, readiness tick wrap, partial-read edge loss, a stale HUP, stale mutating key, reset-revoked grant, relaxed sleep handshake, premature bump rewind, class-slack overrun, alignment-padding undercharge, queued-disposal region reuse, Child.Cancel through a stale key, an overwritten first cancellation reason, an induced cancellation published before its trigger, ChildSet publication before transfer, a region released before its outcome moved, `Next` returning None while a record transfers, Abandon or Finish stealing a transfer, Checkpoint returning without its recheck, results renumbered by rotation and a poisoned grant invoking its action must fail ([ASYNC-PROTOCOL-001](../roadmap/slices/ASYNC-PROTOCOL-001.md) lists the 32 mutations) |
+| Counterexample sensitivity | Broken old root order, missing issuing ref, late cancel ref, readiness tick wrap, partial-read edge loss, a stale HUP, stale mutating key, reset-revoked grant, relaxed sleep handshake, premature bump rewind, class-slack overrun, alignment-padding undercharge, queued-disposal region reuse, Child.Cancel through a stale key, an overwritten first cancellation reason, an induced cancellation published before its trigger, ChildSet publication before transfer, a region released before its outcome moved, `Next` returning None while a record transfers, Abandon or Finish stealing a transfer, Checkpoint returning without its recheck, results renumbered by rotation, a poisoned grant invoking its action, a deadline cancellation exempted from FailFast and a disposal notified through a departed consumer's key must fail ([ASYNC-PROTOCOL-001](../roadmap/slices/ASYNC-PROTOCOL-001.md) lists the 34 mutations) |
 | Memory model | Release/acquire payload publication, task CAS, queue+sleep handshake, native ring barriers; at least x86_64 and ARM64 reasoning/litmus |
 | Parser and semantic corpus | Accepted declarations/examples; redundant await; Direct erasure; NoSend/ThreadLocal/NoSuspend, missing budget, illegal backing transfer and wrong deadline-domain negatives |
 | HIR/MIR/verifiers | Root envelope sizes; child-before-parent cleanup; exit-drain on success/failure/cancel/Panic; reject malformed authority/layout; single native resume activation |
 | Projection | Source/source-free parity, malformed summaries, open dispatch, generic instantiation, cross-target layout; no source fallback |
-| Deterministic runtime | FakeMonotonic, FakeIo and test-held ExternalCompleters; controllable pause at every publish/park/retire transition through the `runtime-test` build's hooks; smallest capacities and repeated reuse |
+| Deterministic runtime | FakeMonotonic, FakeIo and test-held ExternalCompleters; controllable pause at every publish/park/retire transition through the hooks of a `runtime-test` build; smallest capacities and repeated reuse |
 | Native providers | Windows IOCP, Linux epoll+selected file providers, Darwin kqueue for each admitted triple; real pending IO and cancellation |
 | Application pressure | Bounded server fan-out, connection churn, slow/stalled clients, high idle count, partial reads/writes, full pools, graceful shutdown and overload rejection |
 | Structural performance | A ready claim needs no park or queue round trip; a nested suspending call performs no pool operation; Checkpoint with budget left does not requeue; runtime bookkeeping allocates nothing after admission (explicit application and container construction stays allowed); cancellation never releases backing before quiescence |

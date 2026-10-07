@@ -118,9 +118,10 @@ children do not keep it waiting, because their events exist only after a
 later DeferToScope. It does not close a reusable scope.
 
 Finish closes spawning, drains and returns only still-undelivered events in
-queue order. FailFast closes admission on the first non-completed outcome, in
-the same transition that publishes it, and only then requests sibling
-cancellation; CollectAll lets siblings continue. Both retain secondary
+queue order. FailFast closes admission on the first triggering outcome (any
+non-completed outcome except a cancellation the owner chose with
+`Child.Cancel`, below), in the same transition that publishes it, and only then
+requests sibling cancellation; CollectAll lets siblings continue. Both retain secondary
 failures. Spawn returns unstarted Work on Capacity (Slots, Regions, TaskBytes)
 or Closed. SpawnBudgeted states the task's byte ceiling. A committed child or
 service body is always invoked on its home lane, even when cancellation arrives
@@ -137,7 +138,8 @@ ordinary borrowing, crossing and disjointness proofs until drain.
 retained record, never through its reusable index. The child observes the
 request at its next suspension point and must still be joined or deferred; a
 child that finished first still reports its actual outcome. The first
-cancellation request of a child wins, whoever makes it. In a FailFast scope, a
+cancellation request of a child wins, whoever makes it, including the expiry of
+the child's own deadline. In a FailFast scope, a
 child cancelled by `Child.Cancel` reports `Cancelled(Requested)` but does not
 close the scope or cancel its siblings: the owner chose that cancellation.
 Failed, Panicked and every other Cancelled outcome trigger FailFast.

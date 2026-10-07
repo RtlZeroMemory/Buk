@@ -455,11 +455,26 @@ and repaired in the owners above:
 - **Plan executability.**
   - Sprint 1 adds harness self-tests to its profile, derives the container's
     grants (moved from LINUX-LANE-001), enforces four platform-test rules and
-    the required pre-review, and has 32 mutations.
-  - LeafLock and the `runtime-test` build profile have owners in Sprint 2.
+    the required pre-review, and has 32 mutations (34 after the second
+    round).
+  - LeafLock and the `runtime-test` test builds have owners in Sprint 2.
   - Acceptance cases dropped in the merge were restored.
   - Every sprint names its landable milestone boundaries.
   - Sprints 6 and 7 share one wait-source abstraction from Sprint 5.
   - STD-PLATFORM-001 validates with the Linux lane.
 - **Examples.** Closures propagate failure with `try`, a fan-out loop gives
   each child its own value, and a closure parameter is declared name-first.
+
+The second round cleared the design and protocol surfaces and left minor
+repairs, all applied:
+- each task has one first-wins cancellation cell, which its own deadline expiry
+  also sets, and only a `Child.Cancel` request that won the cell exempts an
+  outcome from FailFast;
+- ChildSet `Abandon` switches the set into containment mode under the set gate,
+  and a later step 4 delivers to containment;
+- the ready path names its committed-entry and exit-drain exceptions;
+- the scheduled spawn primitives keep an authenticated role that anchors
+  SEM297, and a non-Send E is SEM095 at the bounded `Scope[E]`;
+- a capability that a sprint builds itself (the `runtime-test` option,
+  `PanicReport.Resume`) is probed only to record its gap, so no sprint waits on
+  itself, and `runtime-test` is an option beside the optimization profile.

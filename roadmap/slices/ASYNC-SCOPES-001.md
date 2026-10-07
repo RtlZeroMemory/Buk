@@ -30,8 +30,10 @@ The trusted synchronous closed-work `Scope.Spawn` bridge is replaced.
 - Sprint 2 has landed: regions, parking and the `runtime-test` hooks.
 - Sprint 1 models P2 (regions), P3 (operations) and P4 (structure) are clear.
 - ERROR-COMPOSE-001, OPAQUE-RESULT-001 and GENERIC-SEND-BOUND-001 have landed.
-  Sprint 1's probes for them, for forwarding a Work parameter through a generic
-  adapter and for `PanicReport.Resume` pass on the base.
+  Sprint 1's probes for them and for forwarding a Work parameter through a
+  generic adapter pass on the base.
+- Sprint 1 has recorded the gap of its `PanicReport.Resume` probe, which this
+  sprint closes (M2.5).
 
 ## Milestones and technical design
 
@@ -126,9 +128,10 @@ The trusted synchronous closed-work `Scope.Spawn` bridge is replaced.
      drain.
 4. **Policies.** FailFast closes admission in the same transition that publishes
    the first triggering outcome; the cancellation walk follows in fixed
-   batches. A Cancelled outcome caused by `Child.Cancel` does not trigger it.
-   CollectAll keeps siblings running. Both retain secondary failures. Every
-   cancellation requester uses the record's first-wins compare-exchange.
+   batches. A Cancelled outcome whose reason came from a `Child.Cancel` request
+   that won the child's cancellation cell does not trigger it. CollectAll keeps
+   siblings running. Both retain secondary failures. Every cancellation source,
+   the child's own deadline expiry included, uses that one first-wins cell.
 5. **AT5 surface.**
    - `Child.Index`; `Child.Cancel` through the retained record (reason
      `Requested`, with its private origin).
@@ -141,13 +144,18 @@ The trusted synchronous closed-work `Scope.Spawn` bridge is replaced.
    - `development/buk-code-standards.md` §3.8 gains the AT5 pointer:
      `ChildCancelled` is outcome data about another task, not the caller's own
      cancellation. This sprint's review applies the new standards hash.
-6. **Crossing.** Outcome types must prove Send (SEM297 at a concrete spawn;
-   SEM095 at a call that does not satisfy an adapter's bound). Borrowed captures
+6. **Crossing.** Outcome types must prove Send: SEM297 at a primitive Spawn or
+   Start for a non-Send T, and SEM095 at an instantiation that does not satisfy
+   a declared bound, such as a non-Send E for `Scope[E]`. Borrowed captures
    keep their loans until drain, and disjoint split views (`SplitAtMut`) may
    run as siblings.
 7. **Bridge replacement.** The trusted synchronous closed-work route
    (`@trusted(runtime-scope-spawn)`) is deleted and its callers and tests migrate
-   to scheduled children.
+   to scheduled children. The scheduled `Spawn`, `SpawnBudgeted`, `Start` and
+   `StartBudgeted` primitives, and `BlockingExecutor.Run` in Sprint 5, keep one
+   authenticated spawn-site role each, recorded in
+   `status/compiler-primitives.json`. That role anchors SEM297 for their
+   outcome types (BF-G1C2).
 
 ### M3. ChildSet ([machinery §8](../../std/runtime-machinery.md#childset-typed-outcomes-in-completion-order))
 
@@ -166,11 +174,13 @@ The trusted synchronous closed-work `Scope.Spawn` bridge is replaced.
    undelivered. There is one consumer at a time.
 4. **Lifecycle.** `Cancel` closes admission and walks the live children. `Finish`
    waits for Transferring records and returns a `ChildSetOutcome` that owns its
-   outcomes. `Abandon` is Direct and never waits: it closes admission, cancels
-   the live children and transfers the set, Transferring records included, to
-   containment on the owner's lane, which completes each transfer and disposes
-   of each outcome once through `outcomeDischarge`. `SpawnRequired` covers
-   admission.
+   outcomes. `Abandon` is Direct and never waits: in one set-gate transition it
+   closes admission, switches the set into containment mode and takes the
+   undelivered outcomes, then cancels the live children. Each later step 4
+   reads the mode under the gate and links its outcome into containment's
+   disposal queue on the owner's lane, which disposes of each outcome once
+   through `outcomeDischarge` and releases the set backing after the last
+   record retires. `SpawnRequired` covers admission.
 
 ### M4. Supervisor and services ([machinery §8](../../std/runtime-machinery.md#8-scopes-and-services))
 
@@ -230,8 +240,9 @@ The trusted synchronous closed-work `Scope.Spawn` bridge is replaced.
 14. `JoinValue` maps Completed, Failed, Cancelled and Panicked as specified. The
     caller's own cancellation is not intercepted, and `Resume` keeps the original
     PanicReport.
-15. A non-Send outcome type is rejected with SEM297. Borrowed and split captures
-    behave as specified.
+15. A non-Send T at a primitive Spawn is SEM297 at the spawn, and a non-Send E
+    is SEM095 at the `Scope[E]` or `ChildSet[T,E]` instantiation. Borrowed and
+    split captures behave as specified.
 16. ChildSet delivers typed outcomes in completion order.
     - A paused large transfer against Cancel, Next, Finish, Abandon and
       immediate region reuse keeps every invariant.
@@ -257,13 +268,15 @@ The trusted synchronous closed-work `Scope.Spawn` bridge is replaced.
     slots, and later Spawns reuse them while the stream continues.
 25. In a FailFast scope, `Child.Cancel` yields `Cancelled(Requested)` without
     closing the scope or cancelling siblings, and the first cancellation reason
-    of a child is never overwritten by a later request.
+    of a child is never overwritten by a later request. When the child's own
+    deadline expires first, it reports `Cancelled(DeadlineElapsed)`, which
+    triggers FailFast even if `Child.Cancel` follows.
 26. ChildSet under FailFast: with a paused large transfer of the trigger racing
     a second failure and the induced cancellations, the first non-completed
     outcome `Next` delivers is the trigger.
-27. ChildSet `Abandon` during a paused transfer returns without waiting, and
-    containment completes the transfer and disposes of the outcome once.
-    ChildSet Work without independence facts is rejected.
+27. ChildSet `Abandon` during a paused transfer returns without waiting, and the
+    outcome reaches containment, which disposes of it once with no later owner
+    action. ChildSet Work without independence facts is rejected.
 28. The generic adapters and ChildSet are admitted under their Send bounds,
     without trusted roles; a non-Send instantiation is rejected at the user's
     call, with source-free parity.
@@ -288,7 +301,7 @@ The trusted synchronous closed-work `Scope.Spawn` bridge is replaced.
 | T13 | COR | `SpawnRequired` with Capacity and Closed; capturing closure with a resource | Work cleaned once; SpawnRejected | both |
 | T14 | COR | `JoinValue` for all four outcomes; caller cancelled while joining | mapping as specified; caller cancellation unaffected | both |
 | T15 | UNIT | `PanicReport.Resume` primitive authentication; forged role | admitted only from the authenticated owner | both |
-| T16 | COR fail | non-Send outcome type | SEM297 at the spawn | both |
+| T16 | COR fail | non-Send T at a primitive Spawn; non-Send E at `Scope[E].Create` | SEM297 at the spawn; SEM095 at the instantiation | both |
 | T17 | DRT | ChildSet transfer races under hooks; region freed after transfer | invariants hold; counters show the release | both |
 | T18 | DRT | ChildSet capacity one, Cancel twice, Next on empty | as specified | both |
 | T19 | DRT | services Start/StartRequired/Stop/Finish; Capacity and Closed | typed events; Work returned | both |
@@ -298,9 +311,9 @@ The trusted synchronous closed-work `Scope.Spawn` bridge is replaced.
 | T23 | DRT | retarget then final release; old hint firing after retarget (hooks) | one settlement; new consumer rechecks | both |
 | T24 | COR fail | Operation, Executor and IoAuthority hidden in an aggregate, a Result and a closure, source-present and source-free; foreign NoSend discharge | escape and crossing diagnostics | both |
 | T25 | DRT | Index against the deferred event; Direct and Suspending bodies; streamed slot reuse | as specified | both |
-| T26 | DRT | `Child.Cancel` in a FailFast scope; cancel racing the walk and the parent | scope stays open; first reason kept | both |
+| T26 | DRT | `Child.Cancel` in a FailFast scope; cancel racing the walk, the parent and the child's own deadline expiry | scope stays open only when `Child.Cancel` won; first reason kept and observed | both |
 | T27 | DRT | ChildSet FailFast trigger transfer paused against a second failure and induced cancellations | trigger delivered first | both |
-| T28 | DRT and UNIT | ChildSet Abandon during a paused transfer; forged plan without independence facts | no wait; one disposal; rejection | both |
+| T28 | DRT and UNIT | ChildSet Abandon during a paused transfer; forged plan without independence facts | no wait; one disposal with no later owner action; rejection | both |
 | T29 | COR | generic adapters under the Send bound; non-Send instantiation (fail) | admitted; SEM095 at the call | both |
 
 ## Review surfaces

@@ -125,7 +125,7 @@ model together with its M4 mutations is one milestone (M3.P1 to M3.P8).
 | P1 Tasks | Header transitions, Notify, CommitPark, intrusive ready queue, idle-sleep and doorbell handshake on one and two lanes, final-empty enqueue against sleep, home lookup after the Queued CAS (§3, §4) | no lost wake; no duplicate enqueue; no resume of a terminal or reused task; an old key never enqueues a reused region onto the wrong lane |
 | P2 Regions | Pool admission, the alignment charge, bump push/pop with exit-drain, logical end, FrameBudget exit with staged Take arguments, reclamation conditions, generation advance, late-Defer disposal link (§2, §3) | no region reuse before all five reclamation conditions; no overrun of the logical end; padding never exceeds the charge; no pop before exit-drain; staged arguments disposed once |
 | P3 Operations | Immutable settlement gate, original/issuing/control rights, DecideOnce, retarget then final release, copied hints after retarget, Abandon, TaskContained/HostContained disposal, callback before submit returns, full operation pool at admission (§2, §6) | one terminal disposition; no access after final release; no right created after terminality; stale hints harmless; a full pool rejects before commitment without changing the source |
-| P4 Structure | Root publication; Join/Defer/late Defer; a committed child cancelled before its first turn; fail-fast closure with publication in one transition, then the walk; first-wins cancellation requests from the walk, `Child.Cancel` and the parent; `Child.Cancel` through the retained record, including under FailFast; Next termination; slot reuse; ChildSet transfer, Transferring records, consumer partition, Cancel/Finish/Abandon races with a paused transfer (§3, §8) | the trigger is observed before any induced cancellation; a `Child.Cancel` outcome never closes a FailFast scope; the first cancellation reason is never overwritten; no slot or region reuse while referenced; no region release before its outcome moved; Next never returns None while a record is live, transferring or undelivered; Abandon never waits and never steals a transfer; every outcome delivered or disposed once |
+| P4 Structure | Root publication; Join/Defer/late Defer; a committed child cancelled before its first turn; fail-fast closure with publication in one transition, then the walk; one first-wins cancellation cell per task, set by the walk, `Child.Cancel`, the parent and the task's own deadline expiry (with P6); `Child.Cancel` through the retained record, including under FailFast; Next termination; slot reuse; ChildSet transfer, Transferring records, consumer partition, Cancel/Finish/Abandon races with a paused transfer, and Abandon's containment mode read by step 4 (§3, §8) | the trigger is observed before any induced cancellation; only a `Child.Cancel` request that won the cell exempts an outcome from FailFast; the first cancellation reason is never overwritten and is the one observed; an outcome completing after Abandon reaches containment; no slot or region reuse while referenced; no region release before its outcome moved; Next never returns None while a record is live, transferring or undelivered; Abandon never waits and never steals a transfer; every outcome delivered or disposed once |
 | P5 Waitables | Mutex FIFO grant against cancellation and deadline (commit point), poison and the poisoned grant; semaphore grant and permit return; signal cohorts (Set/Reset, concurrent setters, delayed waiter, paused cursor, membership withdrawal under the signal gate on observation or cancellation, last-waiter reclamation, cohort reuse by another signal); channel claim, FIFO head, successor wake on cancel, close and drain (§9, §10) | no lost grant, permit or message; a committed grant of a healthy mutex invokes the action exactly once, and a poisoned grant never invokes WithLock's action; Reset never revokes a grant; no dangling cursor or membership right |
 | P6 Time | Per-task timer node, settled deadline sources, an already-cancelled caller entering Shield, Shield latch and outermost exit, due timeout against a committed grant, WithDeadline entry and exit, Checkpoint order (§3, §16) | a settled source never rearms; Shield masks only observation and still invokes its action; a committed grant beats a due timer; Checkpoint settles deadlines, observes, charges, yields and rechecks in that order |
 | P7 Selection | Rotated scan from `start % N`, per-kind classification under source gates, retarget of a linked waiter while its source publishes, unclaimed losers keep FIFO and source membership, deadline only after a full scan (§11) | lossless losers; source positions preserved; no index overflow; no lost wake on retarget; deadline never beats a ready input in the same scan |
@@ -170,11 +170,16 @@ counterexample and that its replay fails the named invariant.
 | 30 | A grant of a poisoned mutex invokes the WithLock action | P5 |
 | 31 | Readiness hint not restored after partial progress (partial-read edge loss) | P8 |
 | 32 | A copied HUP from a retired registration closes its reused successor | P8 |
+| 33 | FailFast exempts a deadline cancellation because a later `Child.Cancel` attempt set the origin | P4, P6 |
+| 34 | Step 4 after Abandon notifies the departed consumer's key instead of containment | P4 |
 
 ### M5. Probes, declarations and the map
 
 1. **Compiler capability probes.** For each capability below, write a program
-   that passes, or record the precise upstream blocker with its owning slice:
+   that passes, or record the precise gap with its owning slice. A prerequisite
+   that another slice delivers must pass before the dependent sprint starts. A
+   capability that a later sprint builds itself, marked *built by Sprint N*, is
+   probed only to record its gap, and that sprint's acceptance closes it.
    - Direct await elision (EXEC-ERGO-001);
    - effect polymorphism through generic callables (GENERIC-EFFECT-001);
    - retained and disjoint source relations for borrowed captures and paved
@@ -193,12 +198,13 @@ counterexample and that its replay fails the named invariant.
      `[Option[LoserOutcome[T]]; N]` result, and a Panic in the middle of the
      transfer;
    - `use pending = take action;` on a generic `func take` parameter inside Std;
-   - originating a Panic with an existing report (`PanicReport.Resume`);
-   - the `runtime-test` build profile with a linked C hook fixture, as Sprint 2's
-     test builds need it.
+   - originating a Panic with an existing report (`PanicReport.Resume`),
+     *built by Sprint 3*;
+   - a `runtime-test` build option beside the optimization profile, with a
+     linked C hook fixture, *built by Sprint 2*.
 
-   A probe that fails adds its owner to the sprint's entry criteria and to the
-   roadmap's cross-lane table.
+   A failing prerequisite probe adds its owner to the dependent sprint's entry
+   criteria and to the roadmap's cross-lane table.
 2. **Declarations.** A `check` corpus case parses and binds every amended
    Foundation async declaration. A declaration whose capability is still missing
    (the Send bound before GENERIC-SEND-BOUND-001, for example) is recorded as
@@ -241,12 +247,13 @@ counterexample and that its replay fails the named invariant.
    outcomes. The SC and relaxed modes agree on fence-free SC programs.
 9. Models P1–P8 satisfy their invariants at the stated bounds: in SC, and in
    relaxed mode where the protocol uses atomics outside a LeafLock.
-10. All 32 mutations are detected, each with a replayable counterexample.
+10. All 34 mutations are detected, each with a replayable counterexample.
 11. Every model states its liveness assumptions, and its safety checks do not
     assume eventual completion.
-12. Every probe is recorded as a passing program or as a named blocker with its
-    owning slice. A blocker on a sprint's path is listed in that sprint's entry
-    criteria and in the roadmap's cross-lane table.
+12. Every probe is recorded as a passing program or as a named gap with its
+    owning slice. A gap owned by another slice is listed in the dependent
+    sprint's entry criteria and in the roadmap's cross-lane table; a gap that a
+    sprint builds itself is recorded as that sprint's deliverable.
 13. The declaration corpus case passes, and every example is classified.
 14. The invariant map exists, is linked from machinery section 18 and covers
     every invariant in the M3 table.
@@ -266,9 +273,9 @@ counterexample and that its replay fails the named invariant.
 | T7 | UNIT | replay and minimization of a seeded counterexample | same failure; shorter or equal schedule | both |
 | T8 | LIT | SB, MP, LB and 2+2W calibration in both modes | outcomes match the table | both |
 | T9–T16 | MOD | P1–P8 at stated bounds (SC, plus relaxed where applicable) | invariants hold | both |
-| T17–T48 | MUT | mutations 1–32 | counterexample found and replayed | both |
-| T49 | COR | `check/async/foundation-declarations.buk` | parses and binds, or the declaration is recorded as a probe | both |
-| T50 | COR or DRT | one program per probe | passes, or the blocker is recorded with its owner | both |
+| T17–T50 | MUT | mutations 1–34 | counterexample found and replayed | both |
+| T51 | COR | `check/async/foundation-declarations.buk` | parses and binds, or the declaration is recorded as a probe | both |
+| T52 | COR or DRT | one program per probe | passes, or the gap is recorded with its owner | both |
 
 ## Review surfaces
 
@@ -296,10 +303,12 @@ calibration test names, the Linux kernel facts and the unadmitted Darwin tests.
 
 ## Exit and stop conditions
 
-- **Landable boundaries.** M1 may land alone, as a planned split; the remaining
-  milestones then continue under a follow-up spec with this text. M2 lands with
-  the first M3 model. Each later model lands with its M4 mutations. M5 may land
-  alone after M1.
+- **Landable boundaries.** M1 may land alone, as a planned split. The remaining
+  milestones then continue as ASYNC-PROTOCOL-002 with this text, and every other
+  spec's dependency on this sprint's models or probes then means
+  ASYNC-PROTOCOL-002; STD-PLATFORM-001's dependency on M1 stays here. M2 lands
+  with the first M3 model. Each later model lands with its M4 mutations. M5 may
+  land alone after M1.
 - A counterexample in an unmutated model stops the sprint. Repair the owning
   machinery text and add a `proposed` decision-log entry; a public-semantics
   change waits for owner ratification.

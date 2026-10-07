@@ -27,10 +27,6 @@ Darwin x86_64 and arm64 each need their own executed lane and receipt.
 ## Entry criteria
 
 - Sprint 5 has landed, and Sprint 1 model P8 is clear.
-- P8 is extended with kqueue association through `EV_RECEIPT` (first-filter
-  success with second-filter failure, uncertain installation, Close during
-  association, a stale copied event), with a mutation for each rule, and is
-  clear.
 - A Darwin lane exists for the claimed architecture.
 
 Without hardware the target stays unadmitted, and the other platforms publish
@@ -48,6 +44,11 @@ their own claims.
    - safe Panic and C-callback boundaries;
    - native Thread and clock smoke tests.
 2. **M2. kqueue backend.**
+   - First, the P8 model is extended with kqueue association through
+     `EV_RECEIPT`: first-filter success with second-filter failure, uncertain
+     installation, Close during association and a stale copied event, with one
+     mutation per rule. Native backend code starts only when the extension is
+     clear.
    - Association adds the read and write filters in one change list with
      `EV_RECEIPT`, one receipt slot per change and a zero timeout.
    - A first-filter success with a second-filter failure, or an uncertain
@@ -73,6 +74,8 @@ their own claims.
    filter before the registration is reused.
 8. Native alias rules hold, and every returned buffer carries its initialized
    extent and exact or unknown progress.
+9. The extended P8 model is clear, and the mutation of each association rule is
+   detected.
 
 ## Test plan
 
@@ -86,6 +89,8 @@ their own claims.
 | T6 | SF | source-free consumer | parity | Darwin |
 | T7 | FI | Close during association | filters retired before reuse | Darwin |
 | T8 | NAT | native aliases; returned buffers with progress | as specified | Darwin |
+| T9 | MOD | P8 with kqueue `EV_RECEIPT` association | invariants hold | Windows, Linux |
+| T10 | MUT | one mutation per association rule | counterexample found and replayed | Windows, Linux |
 
 ## Review surfaces
 

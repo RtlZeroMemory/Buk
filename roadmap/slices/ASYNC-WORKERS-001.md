@@ -245,6 +245,7 @@ OS providers.
 | T23 | DRT | associator with queued submissions and callbacks; first request cancelled during association | nothing executed by the associator; rights retained | both |
 | T24 | COR | `check/async/fake-io.buk`; FakeIo source-free consumer | parses; parity | both |
 | T25 | COR | `RunRequired` with Send and non-Send R and E | admitted; SEM095 at the call | both |
+| T26 | UNIT | source search of the lane loop for native waits | every wait goes through the wait-source abstraction | both |
 
 ## Review surfaces
 

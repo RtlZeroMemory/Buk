@@ -57,7 +57,7 @@ Every sprint spec has the same sections:
 
 | Sprint | Slice | Scope | Hard predecessors |
 | --- | --- | --- | --- |
-| 1 | [ASYNC-PROTOCOL-001](slices/ASYNC-PROTOCOL-001.md) | **Verification foundation:** validation lanes (strict numeric policy, harness self-tests, derived container grants, io_uring-capable Linux lane, platform-required tests, required pre-review), model explorer with calibrated relaxed memory, models P1–P8 with 32 mutations, compiler probes, declaration fixtures, invariant map | none; a green Linux lane on its base |
+| 1 | [ASYNC-PROTOCOL-001](slices/ASYNC-PROTOCOL-001.md) | **Verification foundation:** validation lanes (strict numeric policy, harness self-tests, derived container grants, io_uring-capable Linux lane, platform-required tests, required pre-review), model explorer with calibrated relaxed memory, models P1–P8 with 34 mutations, compiler probes, declaration fixtures, invariant map | none; a green Linux lane on its base |
 | 2 | [ASYNC-FRAMES-001](slices/ASYNC-FRAMES-001.md) | **Task core:** continuation regions and TaskBytes, admission and byte budgets, LeafLock, trampoline, permanent headers and Notify, ready queue, parking and sleep, turn budget, `Yield` and `Checkpoint`, `runtime-test` builds with hooks and counters | 1; EXEC-ERGO-001; GENERIC-EFFECT-001; RELATION-SOURCE-001; ATOMIC-SUB-001 |
 | 3 | [ASYNC-SCOPES-001](slices/ASYNC-SCOPES-001.md) | **Owned pending work:** Operation and ExternalCompleter settlement, containment and exit-drain, scheduled Scope and Child, `Child.Cancel`, `SpawnRequired`, `JoinValue`, `PanicReport.Resume`, ChildSet, Supervisor | 2; ERROR-COMPOSE-001; OPAQUE-RESULT-001; GENERIC-SEND-BOUND-001 |
 | 4 | [ASYNC-WAITABLES-001](slices/ASYNC-WAITABLES-001.md) | **Waiting:** timers and deadline sources, WithDeadline, Shield and entry plans, runtime Mutex, Semaphore and Signal, Channel, `Select.Two`/`TwoAndDrain`/`Any` with rotation | 3; STD-TIME-001; STD-PLATFORM-001 |
@@ -95,7 +95,8 @@ its full profile.
 
 1. **Entry.**
    - Every hard predecessor has landed, its Sprint 1 probes pass on the base,
-     and the entry criteria hold.
+     and the entry criteria hold. A capability the sprint builds itself is
+     probed only to record the gap, and the sprint's acceptance closes it.
    - A failing model or probe for the sprint's mechanism stops it before any
      production edit, and the exact upstream blocker is recorded.
 2. **One owner.**
@@ -167,9 +168,11 @@ its full profile.
 - FakeIo, the one fake IO owner, whose scripting surface Sprint 5 declares in
   Foundation (Sprint 5).
 
-**Test builds** ([ASYNC-FRAMES-001](slices/ASYNC-FRAMES-001.md) M3) use the
-`runtime-test` build profile, which is part of the artifact identity. Std.Runtime
-marks each transition with one compiler-owned test point. Under `runtime-test`
+**Test builds** ([ASYNC-FRAMES-001](slices/ASYNC-FRAMES-001.md) M3) are
+selected by a `runtime-test` build option. It is separate from `--profile`, which
+names only optimization levels, and it is part of the artifact and
+library-cache identity. Std.Runtime marks each transition with one
+compiler-owned test point. Under `runtime-test`
 the point calls a hook table that a linked C fixture supplies; under every
 other profile it lowers to nothing. A production build therefore contains no
 hook or counter symbol, projects the same public `.bki` facts, and never links
@@ -217,7 +220,7 @@ certifies Darwin.
 3. **Safety and liveness.** Safety holds without assuming completion. Liveness
    names its fairness assumptions.
 4. **Memory.** The relaxed mode is calibrated before any protocol runs in it.
-5. **Mutations.** Every listed mutation (32 in Sprint 1) is detected with a
+5. **Mutations.** Every listed mutation (34 in Sprint 1) is detected with a
    replayable schedule.
 6. **Clock.** For W4, Sprint 1 counts each model of M3, with its mutations, as
    one milestone.

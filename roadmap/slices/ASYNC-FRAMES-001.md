@@ -31,8 +31,10 @@ uniform frame pool and the hostwide nested-capacity failure are gone.
 
 - Sprint 1 models P1 (tasks), P2 (regions) and P6 (Checkpoint order) are clear.
 - EXEC-ERGO-001, GENERIC-EFFECT-001, RELATION-SOURCE-001 and ATOMIC-SUB-001
-  have landed, and Sprint 1's probes for Direct await elision, generic effects,
-  retained relations and the `runtime-test` build profile pass on the base.
+  have landed, and Sprint 1's probes for Direct await elision, generic effects
+  and retained relations pass on the base.
+- Sprint 1 has recorded the gap of its `runtime-test` probe, which this sprint
+  closes (M3.6).
 
 ## Milestones and technical design
 
@@ -160,25 +162,26 @@ Owners: `lib/Std.Runtime`, the `Std.Sys` runtime substrate and
    - Its deadline-settlement step and the Shield mask attach in Sprint 4; until
      then, both are explicit no-op hooks with a test asserting their position in
      the order.
-6. **Test builds** (owners: the compiler's build profiles, Std.Runtime and
+6. **Test builds** (owners: the compiler's build options, Std.Runtime and
    the `RuntimeSupport` test helpers).
-   - **Selection.** A `runtime-test` build profile, chosen by the build request
-     (`bukc build --profile runtime-test`). The profile is part of the artifact
-     and lock identity, so a test-build artifact or companion never satisfies a
-     production dependency.
+   - **Selection.** A `runtime-test` build option, separate from the
+     optimization profile: `--profile` names only `baseline`, `o2`, `o3`, `size`
+     and `size-aggressive`, and the option combines with any of them. The option
+     is part of the artifact and library-cache identity, so a test-build
+     artifact or companion never satisfies a production dependency.
+     `compiler/services-tooling.md` documents it.
    - **Mechanism.** Std.Runtime marks each protocol transition (publish, park,
      notify, enqueue, dequeue, retire, release and pool operation) with one
      compiler-owned test point. Under `runtime-test` the point calls a hook
      table supplied by a linked C fixture, the existing `RuntimeSupport`
      fixture route. The fixture pauses and resumes threads at named points and
      keeps the structural counters (park, enqueue, wake, pool operation,
-     allocation and syscall). Under every other profile the point lowers to
-     nothing.
+     allocation and syscall). Without the option the point lowers to nothing.
    - **Inventory.** The test point has an entry in
      `status/compiler-primitives.json`. Its reason is zero-cost interposition at
      protocol transitions, which no ordinary facility provides before Meta's
      manifest features; when those land, a decision moves the points onto them.
-     A forged point in a production profile is rejected.
+     A forged point in a production build is rejected.
    - **Proof of absence.** A production build of Std.Runtime contains no hook or
      counter symbol, and its `.bki` public facts equal the `runtime-test`
      build's.
@@ -299,7 +302,7 @@ behavior until Sprint 3 replaces it. It uses no frame pool.
 | T23 | STR | native stack depth across nested suspending calls; deep Direct recursion | constant depth; recursion on the native stack | both |
 | T24 | DRT | root Panic, source-present and source-free | `Panicked` with the nominal report | both |
 | T25 | SF | non-generic native export with and without its async companion | parity; rejection without the companion | both |
-| T26 | UNIT | production and `runtime-test` builds of Std.Runtime: symbol scan and `.bki` comparison; forged test point in a production profile | no hook symbols; identical facts; rejection | both |
+| T26 | UNIT | production and `runtime-test` builds of Std.Runtime: symbol scan and `.bki` comparison; forged test point in a production build | no hook symbols; identical facts; rejection | both |
 
 ## Review surfaces
 
@@ -334,7 +337,7 @@ blockers stay open.
   would leave two owners of frame demand or scheduling.
 - A model counterexample or a native contradiction stops the sprint until the
   owner contract is repaired.
-- If the `runtime-test` profile cannot be built as specified, stop and record
+- If the `runtime-test` option cannot be built as specified, stop and record
   its owner; never ship hooks in a production build.
 - If TaskBytes cannot be made source-free sound with the existing companion,
   stop and record the projection blocker; never fall back to source.
