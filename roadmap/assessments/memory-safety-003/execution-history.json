@@ -54,7 +54,8 @@
     "Delegated bounded dispositions D-2026-10-07-20/21 authorize one corrected candidate after S3 completion. MutableSpan direct-field admission made the old forged target.Type=value.Type an identity; the fixture now asserts the valid equal types and an actually different forged I32 type, retains HIR010, and keeps the independent wrong-slot-value HIR004 assertion.",
     "The origin audit exposed five source-present generated bindings given synthetic origins and a duplicated imported synthetic-origin reference. Producers now use their real enclosing origin/range, while rehydration reuses its existing canonical imported origin. The audit admissions/counts and every verifier remain unchanged. Same reviewers must genuinely recheck this bounded delta and the new tree; final Full build/grants/authentic S3 remain required.",
     "Bounded D20/D21 focused recheck passed 420/420 with zero skips, including both exact prior failures, unchanged synthetic-origin audit and HIR004/HIR010 gates, generated cleanup/with-update/try cases, source-free generic imports, pattern ranges and lifetime siblings. Check, current-tree independent rechecks and final Full build/grants/S3 remain pending.",
-    "First bounded checkpoint passed truth, format, build, architecture and all33 ArchitectureGate tests, ten locks and generated scalars; the committed-tree diff gate then rejected extra blank EOF lines in three r2 corpus fixtures. The failed checkpoint is not clearance. Those lines were normalized without changing any source body, oracle or diagnostic line. A committed corrected-candidate check remains required."
+    "First bounded checkpoint passed truth, format, build, architecture and all33 ArchitectureGate tests, ten locks and generated scalars; the committed-tree diff gate then rejected extra blank EOF lines in three r2 corpus fixtures. The failed checkpoint is not clearance. Those lines were normalized without changing any source body, oracle or diagnostic line. A committed corrected-candidate check remains required.",
+    "Complete check passed against committed corrected implementation 10d30fea: truth, source/test format, verified build, architecture, 33/33 architecture-gate tests, ten locks, generated scalars and committed diff check. Only this evidence record and assessment note were added after that check; source/build inputs remain unchanged. Current-tree bounded reviews and final Full build/grants/authentic S3 are still required."
   ],
   "runs": [
     {
@@ -1622,6 +1623,35 @@
         "queuing": "2026-10-07T16:44:47.5759997+04:00",
         "start": "2026-10-07T16:44:44.5445681+04:00",
         "finish": "2026-10-07T16:45:02.6444921+04:00"
+      },
+      "counts": {
+        "total": 33,
+        "executed": 33,
+        "passed": 33,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/5c2a35986982427b8685957ea30c292b/k3nig_NULLPTRXDE_2026-10-07_16_49_16_net10.0.trx",
+      "sha256": "47363ac93c91f09febab5596027f0c2a70d240a33c0aa53165ed56aa9203b928",
+      "times": {
+        "creation": "2026-10-07T16:49:16.8814052+04:00",
+        "queuing": "2026-10-07T16:49:16.8814053+04:00",
+        "start": "2026-10-07T16:49:13.9284804+04:00",
+        "finish": "2026-10-07T16:49:32.4131273+04:00"
       },
       "counts": {
         "total": 33,

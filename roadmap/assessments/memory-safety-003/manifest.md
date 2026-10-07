@@ -80,3 +80,5 @@ The independent synthetic-origin audit exposed source-present generated bindings
 The bounded focused recheck passed 420/420 with no skips, including both previous failures and generated cleanup/with-update/try, source-free generic, source-location and lifetime neighbors. This is focused evidence; check, current-tree reviews and final S3 remain pending.
 
 The first bounded checkpoint passed its source checks, all 33 architecture tests, ten locks and generated scalars, then failed the committed-tree diff check on three r2 corpus fixtures with extra blank EOF lines. The lines were removed without changing their bodies, expected outcomes or diagnostic locations. That failed checkpoint is retained; the committed corrected candidate requires its own passing check.
+
+The complete checkpoint passed against committed corrected implementation `10d30fea`, including all 33 architecture tests, ten locks, scalars and committed diff validation. The final checkpoint record and this note are the only subsequent tracked changes; production/test inputs remain unchanged. Genuine bounded current-tree rechecks, final Full build/grants and authentic S3 remain required.
