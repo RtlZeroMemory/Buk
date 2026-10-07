@@ -1237,14 +1237,26 @@ module internal MirLowering =
 
                     let carriersBefore = resultCarriers
 
+                    // A completed computation has its own point. A closure literal only
+                    // captures places; its callee reads them through the literal's
+                    // environment (callable result backing), so it stays inline.
+                    let rec closureLiteral (expression: HirExpression) =
+                        match expression.Kind with
+                        | HirClosedThunk _ -> true
+                        | HirPass(_, _, _, _, inner) -> closureLiteral inner
+                        | _ -> false
+
+                    let computed expression =
+                        runsCode expression && not (closureLiteral expression)
+
                     let block, sequenced =
                         if rest.IsEmpty && sequenceFinal && not keepLentPlace then
                             sequenceValue expression.Origin block value
                         elif rest.IsEmpty && not keepLentPlace && isCopy value.Type && carriesView value.Type then
                             // A checked result needs a carrier at call entry. Ordinary
                             // operands already expose their existing loan facts.
-                            block, snapshotValue (runsCode expression) expression.Origin block value
-                        elif rest.IsEmpty && not keepLentPlace && isCopy value.Type && runsCode expression then
+                            block, snapshotValue (computed expression) expression.Origin block value
+                        elif rest.IsEmpty && not keepLentPlace && isCopy value.Type && computed expression then
                             // A completed argument computation has its own point:
                             // input loans end before the consumer's call accesses.
                             sequenceValue expression.Origin block value
