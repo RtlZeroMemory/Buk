@@ -1240,7 +1240,7 @@ module internal MirCleanupVerification =
 
         let invalidTransferPlacement =
             effectiveFunctions
-            |> List.exists (fun function' ->
+            |> List.tryFind (fun function' ->
                 let borrowedPatternLocals =
                     lazy
                         (borrowedLocalsForRetirement
@@ -1487,4 +1487,4 @@ module internal MirCleanupVerification =
 
                     invalidMixed || invalid))
 
-        invalidTransferPlacement
+        invalidTransferPlacement |> Option.map _.FunctionId

@@ -1,7 +1,7 @@
 // deps: Std.Kernel, Std.Memory
 // expect-verdict: accept 40
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 view struct VW { S: MutableSpan[u8]; P: List[i32]; }
 func Make(take s: MutableSpan[u8], in storage: Allocator): VW
 {

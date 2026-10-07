@@ -1,0 +1,22 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+union E { Bad }
+func Tick(change count: i32, amount: i32, result: bool): bool { count = count.WrappingAdd(amount); return result; }
+func Value(change count: i32): i32 { count = count.WrappingAdd(100); return 42; }
+func Failed(): i32 fails E { fail .Bad; }
+func Discard[T](value: T) requires T: Copy { _ = value; }
+export func Main(): i32
+{
+    var count = 0;
+    let value = if Tick(change count, 1, false) { Value(change count) } else if Tick(change count, 10, true) { Value(change count) } else { 0 };
+    if count != 111 or value != 42 { return 1; }
+    let length = if true { "x" } else { "bad" }.ByteLength();
+    if length != 1 { return 2; }
+    let recovered = if false { 0 } else { Failed() } catch { _ => 42, };
+    if recovered != 42 { return 3; }
+    let local = if true { Failed() catch { _ => 42, } } else { 0 };
+    Discard[i32](local);
+    let never = if false { panic; } else { value };
+    return never;
+}

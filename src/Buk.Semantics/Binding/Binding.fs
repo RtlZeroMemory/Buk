@@ -95,6 +95,7 @@ module Binding =
 
                 let scope, scopeProblems = ModuleScope.create tree imports.Names
                 errors.AddRange scopeProblems
+                canonicalFixCandidates.AddRange(ModuleScope.redundantPreludeImports scope)
                 // The one module-of-a-declaration owner: the member extent containing its syntax.
                 let moduleAt = PackageModules.nameAt tree
 
@@ -268,6 +269,7 @@ module Binding =
 
                 let functionTemplates = ResizeArray<SemanticFunctionTemplate>()
 
+                let entryFailureReports = Dictionary<FunctionId, EntryFailureReport>()
                 let syntheticHeaders = ResizeArray<FunctionHeader>()
 
                 let syntheticTypes = ResizeArray<SemanticTypeDefinition>()
@@ -1183,6 +1185,34 @@ module Binding =
                             let semanticConformances =
                                 DeclarationCompletion.checkConformanceContracts declarationState semanticInterfacesById
 
+                            // Startup selects the same nominal methods and cleanup roles as source calls.
+                            for main in Seq.toList functions do
+                                if
+                                    main.Name = "Main"
+                                    && main.OwnerTypeId.IsNone
+                                    && main.FailureType.IsSome
+                                    && declarationState.ModuleAt main.Origin = moduleName
+                                then
+                                    let header = headers |> Seq.find (fun header -> header.FunctionId = main.FunctionId)
+
+                                    match
+                                        EntryFailureBinding.prepare
+                                            declarationState
+                                            bindInitializer
+                                            authenticatedTypes
+                                            authenticatedProtocols
+                                            completedCleanupHeaders
+                                            header
+                                            main
+                                    with
+                                    | Ok(generated, plan) ->
+                                        entryFailureReports[main.FunctionId] <- plan
+
+                                        for contract, body in generated do
+                                            syntheticHeaders.Add contract
+                                            functions.Add body
+                                    | Error problem -> errors.Add problem
+
                             // A concrete body's interface call selects its
                             // implementation under the identity substitution; a
                             // generic conformance's implementation is an
@@ -1605,7 +1635,9 @@ module Binding =
                                       ClosureAuthorityFacts = closureAuthorityFacts |> Seq.toList
                                       ExpressionInferenceFacts = expressionInferenceFacts |> Seq.distinct |> Seq.toList
                                       CanonicalFixCandidates = canonicalFixCandidates |> Seq.toList
-                                      CanonicalDisjointFunctionId = canonicalDisjointFunctionId }
+                                      CanonicalDisjointFunctionId = canonicalDisjointFunctionId
+                                      EntryFailureReports =
+                                        entryFailureReports |> Seq.map (fun row -> row.Key, row.Value) |> Map.ofSeq }
 
                                 // Record every declaration's module once, from its source extent.
                                 // Compiler-synthesized declarations (default-noop conformances and

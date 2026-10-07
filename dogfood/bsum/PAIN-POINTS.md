@@ -18,16 +18,18 @@ entry. Stage 0 was written on 24 September 2026 at `origin/main` 45a7873.
 | 11 | No integer or float parsing, no HashMap: numeric columns and group-by wait. | Stage 0 counts only. | [PARSE-001](../../roadmap/slices/PARSE-001.md), [FLOAT-001](../../roadmap/slices/FLOAT-001.md), [HASHMAP-001](../../roadmap/slices/HASHMAP-001.md) |
 | 23 | `Std.Kernel` `Min`/`Max` take only `i32`; a `usize` column-width maximum has no Std helper. | A local `Larger[T] requires T: Ord + Copy` in `src/output.buk` (the Copy bound of GENERIC-COPY-BOUND-001). | [STD-MINMAX-001](../../roadmap/slices/STD-MINMAX-001.md) (lane S): generic `Min`/`Max` over `Ord + Copy` in `Std.Kernel.Functions` |
 
+The Worker A candidate removes the arm helper functions, uses statement/empty
+arm blocks, names the headings with text constants, calls their view members
+directly and uses prelude Result. The native bsum golden suite passed on
+7 October 2026 (focused receipt `ca764431a5a240e0bf47fe757d2ccab4`); independent
+review and integrated S3 remain pending. Explicit Main error reporting and exit
+mappings are preserved under D-2026-10-07-24.
+
 ## Language and boilerplate
 
 | # | Pain point | Workaround in bsum | Owner |
 | --- | --- | --- | --- |
-| 12 | A `match` arm cannot be a block, so an arm cannot `return`, assign or run two statements (`.Err(error) => { Report(error); failed = true; }`). Each such arm produced about six syntax diagnostics. | `is` tests in sequence (`Parse`, `Summarize`); one helper per `Accept` arm (`AcceptReturn`, `AcceptContent` in `src/aggregate.buk`). | [SYNTAX-ERGO-001](../../roadmap/slices/SYNTAX-ERGO-001.md) (statement-position block arms filed for its design gate); cascade: [DIAG-003](../../roadmap/slices/DIAG-003.md) item 21 |
-| 13 | Unit-returning arms need a named no-op function. | `Nothing()` in `src/output.buk`, `Ignore()` in `src/main.buk`. | [SYNTAX-ERGO-001](../../roadmap/slices/SYNTAX-ERGO-001.md) (`{}` arms) |
 | 14 | An application error union plus one `From` conformance per case. | `BsumError` and two `conform … to From` blocks in `src/main.buk`. | [DERIVE-001](../../roadmap/slices/DERIVE-001.md), [ERROR-COMPOSE-001](../../roadmap/slices/ERROR-COMPOSE-001.md); `Main() fails E` in [SYNTAX-ERGO-001](../../roadmap/slices/SYNTAX-ERGO-001.md) |
-| 15 | No text constants (`SEM322 constants require an admitted integer or Boolean type`). | `Heading(column)` returns the column headings. | decision [F2](../../development/decision-log.md#2026-09-24-flagship-001-bsum-decisions) (proposed) |
-| 16 | `attempt` needs `import Std.Kernel.{Result}`; without it the error is `SEM132 attempt requires an ordinary Result[success,failure] union application`, which does not mention the import. | The import in `src/main.buk`. | decision [F4](../../development/decision-log.md#2026-09-24-flagship-001-bsum-decisions) (proposed); diagnostic: [DIAG-003](../../roadmap/slices/DIAG-003.md) item 19 |
-| 17 | `StringView` members work only on a local: `"lines".ByteLength()` is `SEM105 type has no constrained interface method 'ByteLength'`, a misleading message. | `HeadingWidth` binds the heading to a `let` first. | [DECL-VIEWS-001](../../roadmap/slices/DECL-VIEWS-001.md) (view methods declared in Kernel) and [STRING-001](../../roadmap/slices/STRING-001.md) (filed under its flagship feedback) |
 
 ## Tooling
 

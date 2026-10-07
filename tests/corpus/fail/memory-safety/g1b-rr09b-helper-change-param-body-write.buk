@@ -12,13 +12,13 @@ import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
 func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 20000000 { acc = acc + n; i = i + 1; } return acc; }
 func Set(change value: i32) { value = 41 + Slow(0); }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
 func SpawnSet(change scope: ThreadScope[i32], change value: i32) fails i32
 {
     match scope.Spawn(|| Set(change value)) {
-        .Started => Ignore(),
+        .Started => {},
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),
     };

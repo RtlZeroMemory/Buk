@@ -1,0 +1,9 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+union Choice { A(i32), B }
+export func Main(): i32
+{
+    let choice = Choice.A(21);
+    return if choice is .A(value) and value == 21 { value + 21 } else { 1 };
+}

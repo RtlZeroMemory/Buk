@@ -4,10 +4,15 @@ This document owns the normative syntactic skeleton. Lexical token details,
 precedence, and recovery are compiler-owned refinements that cannot admit a
 shape outside these productions. Semantic restrictions belong to topic owners.
 
-Ratified change ([decision D3](../development/decision-log.md#language-decisions)):
-[conditional expressions and value blocks](control-patterns.md#conditional-expressions-and-value-blocks)
-are ratified design. Their productions join the baseline below when they are
-implemented; until then the grammar is unchanged.
+Conditional expressions and arm blocks follow
+[the conditional-expression owner](control-patterns.md#conditional-expressions-and-value-blocks).
+Function and statement control bodies keep explicit statements and returns.
+Statement-position match/catch arm blocks contain ordinary statements and no
+tail expression; a live arm falls through as Unit. Empty product expressions
+`Name {}` are admitted by grammar context. At the outer level of a control
+header, empty braces belong to the control body; nested call arguments and
+parenthesized expressions admit empty products. Identifier capitalization and
+name resolution do not decide that parse.
 
 The current scalar-constant implementation admits `[export] const Name [: Type]
 = expression;` at module scope and `const Name [: Type] = expression;` in statement
@@ -20,6 +25,9 @@ scalar initializer expressions. Repeat counts use ordinary scalar constant
 normalization. Dependent generic values, named type extents and remaining static
 positions are not completed by this bounded admission.
 Scalar evaluation limits belong to [metaprogramming](metaprogramming.md).
+A text constant requires an explicit `StringView` annotation and one SC3 string
+literal at module or inherent scope. Local and associated text constants are
+rejected; text is not evaluated by the scalar evaluator.
 
 ```ebnf
 file          = { attribute }, module_decl, { import_decl | declaration } ;
@@ -164,13 +172,14 @@ callable_signature = [ "scoped" | "escaping" ], [ "noalloc" ],
 callable_parameter = [ passing_mode ], ( name, ":", type | type ) ;
 
 block           = "{", { statement }, "}" ;
-statement       = binding | const_decl | resource_binding | expression, ";" |
+statement       = binding | const_decl | resource_binding | discard_stmt | expression, ";" |
                   return_stmt | fail_stmt | break_stmt | continue_stmt |
                   if_stmt | loop_stmt | defer_stmt | scratch_stmt |
                   unsafe_statement | const_control(statement) | const_eval | block ;
 binding         = ( "let" | "var" ), pattern, [ ":", type ],
                   "=", expression, ";" ;
 resource_binding = "use", name, "=", expression, ";" ;
+discard_stmt    = "_", "=", expression, ";" ;
 loop_stmt       = [ label, ":" ], ( "while", expression, block |
                   [ "await" ], "for", pattern, "in", expression, block |
                   "loop", block ) ;
@@ -213,10 +222,13 @@ postfix_bracket = "[", neutral_bracket_item,
                   { ",", neutral_bracket_item }, [ "," ], "]" ;
 neutral_bracket_item = [ name, "=" ], balanced_token_subtree ;
 primary         = literal | ".", name | path | product_literal |
-                  array_literal | tuple_or_group | block |
+                  array_literal | tuple_or_group | conditional_expression |
                   match_expression | closure | quotation |
                   unsafe_expr | format_expression | splice |
                   "panic" | "trap" ;
+conditional_expression = "if", expression, arm_block, "else",
+                         ( arm_block | conditional_expression ) ;
+arm_block       = "{", { statement }, [ expression ], "}" ;
 product_update_body = "{", [ argument, { ",", argument }, [ "," ] ], "}" ;
 format_expression = interpolated_string_literal ;
 unsafe_expr     = "unsafe", string, unsafe_value_body ;
@@ -244,7 +256,7 @@ capture         = [ "copy" | "change" | "take" ], name ;
 
 match_expression = "match", expression, match_body ;
 match_body      = "{", match_arm, { match_arm }, "}" ;
-match_arm       = pattern, [ "if", expression ], "=>", expression, "," ;
+match_arm       = pattern, [ "if", expression ], "=>", ( expression | arm_block ), "," ;
 call            = "(", [ argument, { ",", argument }, [ "," ] ], ")" ;
 argument        = [ argument_label, ":" ], expression ;
 argument_label  = name | "in" | "into" ;

@@ -511,6 +511,38 @@ module internal AbiPlanning =
                             | LinuxX64Llvm -> "sysv64"
                           PanicExitCode = 101
                           ProcessExitSymbol = if targetKind = WindowsX64 then Some "ExitProcess" else None
+                          StartupFailure =
+                            body.MainFunctionId
+                            |> Option.bind (fun main ->
+                                body.Functions |> List.tryFind (fun function' -> function'.FunctionId = main))
+                            |> Option.bind _.FailureType
+                            |> Option.map (fun failure ->
+                                { FailureType = failure
+                                  TypeName =
+                                    body.MainFunctionId
+                                    |> Option.bind (fun main -> Map.tryFind main body.EntryFailureReports)
+                                    |> Option.map _.TypeName
+                                    |> Option.orElseWith (fun () ->
+                                        BuiltinTypeIdentity.all
+                                        |> List.tryPick (fun (identity, name) ->
+                                            if BuiltinTypes.id builtins identity = failure then
+                                                Some name
+                                            else
+                                                None))
+                                    |> Option.defaultValue "<unnamed type>"
+                                  Formatted =
+                                    body.MainFunctionId
+                                    |> Option.bind (fun main -> Map.tryFind main body.EntryFailureReports)
+                                    |> Option.exists _.Formatted
+                                  Reporter =
+                                    body.MainFunctionId
+                                    |> Option.bind (fun main -> Map.tryFind main body.EntryFailureReports)
+                                    |> Option.bind _.Reporter
+                                  Cleanup = Map.tryFind failure cleanup.Targets
+                                  Sink =
+                                    match targetKind with
+                                    | WindowsX64 -> WindowsErrorSink("GetStdHandle", "WriteFile")
+                                    | LinuxX64Llvm -> PosixErrorSink "write" })
                           ProcessArguments =
                             { CountSymbol = "__buk_process_argument_count"
                               ValuesSymbol = "__buk_process_argument_values"

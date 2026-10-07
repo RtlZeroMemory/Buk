@@ -587,6 +587,9 @@ module internal SemanticExplanations =
 
                 let children =
                     match value.Kind with
+                    | BoundBlockValue(statements, tail) ->
+                        List.iter statement statements
+                        [ tail ]
                     | BoundCall(_, _, _, values)
                     | BoundInterfaceCall(_, _, _, _, _, values, _)
                     | BoundAtomicOperation(_, _, values)
@@ -642,7 +645,7 @@ module internal SemanticExplanations =
 
                 List.iter expression children
 
-            let rec statement value =
+            and statement value =
                 checkWork ()
 
                 match value with

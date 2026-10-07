@@ -2,7 +2,7 @@
 // expect-verdict: reject SEM202
 // Audit expectation: SEM202
 module Main;
-import Std.Kernel.{Option};
+
 export func Main(): i32
 {
     var a: [u8; 4] = [42; 4];

@@ -33,6 +33,7 @@ module internal ClosureBinding =
                     Type = expected }
 
             match value.Kind with
+            | BoundBlockValue(statements, tail) -> refined (BoundBlockValue(statements, refine tail))
             | BoundMatch(subject, subjectLocal, arms, resultLocal) ->
                 refined (
                     BoundMatch(
@@ -165,6 +166,80 @@ module internal ClosureBinding =
         closureParameters.Length = expectedParameters.Length
         && (bindings |> List.forall Option.isSome)
 
+    // A source summary needs only this conservative fallthrough fact, not
+    // bound ownership events. Diverging paths supply no arbitrary result.
+    let rec terminalSyntax checkWork syntax =
+        checkWork ()
+
+        match syntax with
+        | PanicExpression _
+        | TrapExpression _
+        | FailExpression _ -> true
+        | UnsafeExpression(_, value, _)
+        | PassingExpression(_, value, _)
+        | LabeledExpression(_, value, _)
+        | UnaryExpression(_, value, _)
+        | GroupedExpression(value, _)
+        | MemberExpression(value, _, _)
+        | IsExpression(value, _, _, _)
+        | AwaitExpression(value, _) -> terminalSyntax checkWork value
+        | BinaryExpression(left, (And | Or), _, _) -> terminalSyntax checkWork left
+        | BinaryExpression(left, _, right, _) -> terminalSyntax checkWork left || terminalSyntax checkWork right
+        | CallExpression(callee, values, _) ->
+            terminalSyntax checkWork callee || List.exists (terminalSyntax checkWork) values
+        | ProductExpression(_, fields, _) -> fields |> List.exists (snd >> terminalSyntax checkWork)
+        | WithUpdateExpression(_, owner, fields, _) ->
+            terminalSyntax checkWork owner
+            || fields |> List.exists (snd >> terminalSyntax checkWork)
+        | TupleExpression(values, _)
+        | FixedArrayExpression(values, _) -> List.exists (terminalSyntax checkWork) values
+        | FixedArrayRepeatExpression(value, _, _) -> terminalSyntax checkWork value
+        | ArmBlockExpression(statements, tail, _) ->
+            List.exists (statementSyntaxDiverges checkWork) statements
+            || tail |> Option.exists (terminalSyntax checkWork)
+        | MatchExpression(subject, arms, _) ->
+            terminalSyntax checkWork subject
+            || List.forall (fun (arm: MatchArmSyntax) -> terminalSyntax checkWork arm.Value) arms
+        | CatchExpression(value, arms, _) ->
+            terminalSyntax checkWork value
+            && List.forall (fun (arm: MatchArmSyntax) -> terminalSyntax checkWork arm.Value) arms
+        | _ -> false
+
+    and hasBreakSyntax checkWork statement =
+        checkWork ()
+
+        match statement with
+        | BreakStatement _ -> true
+        | IfStatement(_, yes, no, _, _) ->
+            List.exists (hasBreakSyntax checkWork) yes
+            || List.exists (hasBreakSyntax checkWork) no
+        | BlockStatement(body, _)
+        | UnsafeStatement(_, body, _) -> List.exists (hasBreakSyntax checkWork) body
+        | _ -> false
+
+    and statementSyntaxDiverges checkWork statement =
+        checkWork ()
+
+        match statement with
+        | ReturnStatement _
+        | BreakStatement _
+        | ContinueStatement _ -> true
+        | DiscardStatement(value, _)
+        | ExpressionStatement(value, _)
+        | BindingStatement(_, _, _, value, _)
+        | TupleBindingStatement(_, _, value, _)
+        | AssignmentStatement(_, _, value, _) -> terminalSyntax checkWork value
+        | FieldAssignmentStatement(target, _, value, _) ->
+            terminalSyntax checkWork target || terminalSyntax checkWork value
+        | IfStatement(_, yes, no, _, _) ->
+            List.exists (statementSyntaxDiverges checkWork) yes
+            && List.exists (statementSyntaxDiverges checkWork) no
+        | LoopStatement(body, _)
+        | WhileStatement(BooleanExpression(_, true), body, _) -> not (List.exists (hasBreakSyntax checkWork) body)
+        | BlockStatement(body, _)
+        | UnsafeStatement(_, body, _) -> List.exists (statementSyntaxDiverges checkWork) body
+        | _ -> false
+
     // Discovery carries names, types and admitted scalar constants, never LocalIds or capture state.
     // A local initializer closes at its statement; later returns cannot solve it.
     // Nested closure bodies are visited only by their own contextual discovery.
@@ -224,65 +299,7 @@ module internal ClosureBinding =
                 // validated by ordinary binding and contribute no result equation.
                 | _ -> ()
 
-        // A source summary needs only this conservative fallthrough fact, not
-        // bound ownership events. Diverging paths supply no arbitrary result.
-        let rec terminal syntax =
-            checkWork ()
-
-            match syntax with
-            | PanicExpression _
-            | TrapExpression _
-            | FailExpression _ -> true
-            | UnsafeExpression(_, value, _)
-            | PassingExpression(_, value, _)
-            | LabeledExpression(_, value, _)
-            | UnaryExpression(_, value, _)
-            | GroupedExpression(value, _)
-            | MemberExpression(value, _, _)
-            | IsExpression(value, _, _, _)
-            | AwaitExpression(value, _) -> terminal value
-            | BinaryExpression(left, (And | Or), _, _) -> terminal left
-            | BinaryExpression(left, _, right, _) -> terminal left || terminal right
-            | CallExpression(callee, values, _) -> terminal callee || List.exists terminal values
-            | ProductExpression(_, fields, _) -> fields |> List.exists (snd >> terminal)
-            | WithUpdateExpression(_, owner, fields, _) -> terminal owner || fields |> List.exists (snd >> terminal)
-            | TupleExpression(values, _)
-            | FixedArrayExpression(values, _) -> List.exists terminal values
-            | FixedArrayRepeatExpression(value, _, _) -> terminal value
-            | MatchExpression(subject, arms, _) ->
-                terminal subject
-                || List.forall (fun (arm: MatchArmSyntax) -> terminal arm.Value) arms
-            | CatchExpression(value, arms, _) ->
-                terminal value
-                && List.forall (fun (arm: MatchArmSyntax) -> terminal arm.Value) arms
-            | _ -> false
-
-        let rec hasBreak statement =
-            checkWork ()
-
-            match statement with
-            | BreakStatement _ -> true
-            | IfStatement(_, yes, no, _, _) -> List.exists hasBreak yes || List.exists hasBreak no
-            | BlockStatement(body, _)
-            | UnsafeStatement(_, body, _) -> List.exists hasBreak body
-            | _ -> false
-
-        let rec diverges statement =
-            checkWork ()
-
-            match statement with
-            | ReturnStatement _ -> true
-            | ExpressionStatement(value, _)
-            | BindingStatement(_, _, _, value, _)
-            | TupleBindingStatement(_, _, value, _)
-            | AssignmentStatement(_, _, value, _) -> terminal value
-            | FieldAssignmentStatement(target, _, value, _) -> terminal target || terminal value
-            | IfStatement(_, yes, no, _, _) -> List.exists diverges yes && List.exists diverges no
-            | LoopStatement(body, _)
-            | WhileStatement(BooleanExpression(_, true), body, _) -> not (List.exists hasBreak body)
-            | BlockStatement(body, _)
-            | UnsafeStatement(_, body, _) -> List.exists diverges body
-            | _ -> false
+        let diverges = statementSyntaxDiverges checkWork
 
         let collect () =
             witnesses.Clear()
@@ -620,6 +637,8 @@ module internal ClosureBinding =
 
             let kind =
                 match expression.Kind with
+                | BoundBlockValue(statements, tail) ->
+                    BoundBlockValue(mapCallbackStatements rewrite local mapCleanup statements, rewrite tail)
                 | BoundLocal value -> BoundLocal(local value)
                 | BoundTransfer(retires, cleanup, value) -> BoundTransfer(retires, mapCleanup cleanup, rewrite value)
                 | BoundPass(index, mode, retires, cleanup, value) ->
@@ -913,6 +932,11 @@ module internal ClosureBinding =
                     )
                 | BoundIs(subject, local, pattern, result, negated) ->
                     BoundIs(propagateReturnedFailure subject, local, pattern, result, negated)
+                | BoundBlockValue(statements, tail) ->
+                    BoundBlockValue(
+                        mapCallbackStatements propagateReturnedFailure id id statements,
+                        propagateReturnedFailure tail
+                    )
                 | BoundCatch(value, local, handler, result) ->
                     BoundCatch(value, local, propagateReturnedFailure handler, result)
                 | BoundAwait(site, value) -> BoundAwait(site, propagateReturnedFailure value)
@@ -1242,6 +1266,9 @@ module internal ClosureBinding =
 
     let rec repeatableGeneration loopDepth (expression: BoundExpression) =
         match expression.Kind with
+        | BoundBlockValue(statements, tail) ->
+            List.exists (repeatableStatement loopDepth) statements
+            || repeatableGeneration loopDepth tail
         | BoundClosedThunk(_, captures, _, _) -> loopDepth > 0 && not captures.IsEmpty
         | BoundTransfer(_, _, value)
         | BoundPass(_, _, _, _, value)
@@ -1256,6 +1283,21 @@ module internal ClosureBinding =
             repeatableGeneration loopDepth body || repeatableGeneration loopDepth handler
         | BoundMatch(_, _, arms, _) -> arms |> List.exists (_.Value >> repeatableGeneration loopDepth)
         | _ -> false
+
+    and repeatableStatement loopDepth statement =
+        match statement with
+        | BoundWhile(condition, body, _) ->
+            repeatableGeneration loopDepth condition
+            || List.exists (repeatableStatement (loopDepth + 1)) body
+        | BoundLoop(body, _)
+        | BoundAwaitFor(body, _) -> List.exists (repeatableStatement (loopDepth + 1)) body
+        | BoundIf(condition, yes, no, _) ->
+            repeatableGeneration loopDepth condition
+            || List.exists (repeatableStatement loopDepth) (yes @ no)
+        | BoundBlock(body, _) -> List.exists (repeatableStatement loopDepth) body
+        | _ ->
+            BoundFlow.statementExpressions statement
+            |> List.exists (repeatableGeneration loopDepth)
 
     // Capture binding and Copy queries have completed eagerly. Scan parameters
     // even when a capture failed, preserving the shared name-set transition;

@@ -1,0 +1,5 @@
+// corpus: fail
+// expect-error: SEM322
+module Main;
+const X: StringView = b'a';
+export func Main(): i32 { return 42; }

@@ -1340,6 +1340,58 @@ module internal HirTypes =
             && (definition.Cases |> List.exists (fun case -> case.Fields.IsEmpty)))
 
 
+    let rec patternSpaceWithFacts builtins (definitions: Map<TypeId, HirTypeDefinition>) projectedType typeId =
+        match PatternCoverage.scalarSpace builtins typeId with
+        | ScalarSpace _ as scalar -> scalar
+        | _ when typeId = builtins.Bool -> BooleanSpace
+        | _ ->
+            match Map.tryFind typeId definitions with
+            | Some { Kind = HirView payload }
+            | Some { Kind = HirMutView payload } -> patternSpaceWithFacts builtins definitions projectedType payload
+            | Some definition when definition.Kind = HirUnion || definition.Kind = HirEnum ->
+                CaseSpace(
+                    definition.Cases
+                    |> List.map (fun case ->
+                        { CaseId = case.CaseId
+                          Name = case.Name
+                          Payload = case.Fields |> List.map (fun field -> projectedType typeId field.Type) })
+                )
+            | Some definition when
+                definition.Kind = HirStruct
+                || definition.Kind = HirViewStruct
+                || (match definition.Kind with
+                    | HirTuple _ -> true
+                    | _ -> false)
+                ->
+                ProductSpace(
+                    definition.Name,
+                    (match definition.Kind with
+                     | HirTuple _ -> true
+                     | _ -> false),
+                    definition.Fields
+                    |> List.map (fun field ->
+                        { FieldId = field.FieldId
+                          Name = field.Name
+                          Type = projectedType typeId field.Type })
+                )
+            | _ -> OpenSpace
+
+    let patternResidueFreeWithFacts builtins (definitions: Map<TypeId, HirTypeDefinition>) isCopy subjectType pattern =
+        match Map.tryFind subjectType definitions with
+        | Some definition when not definition.MustDropRoot ->
+            let freeCases =
+                definition.Cases
+                |> List.filter (fun case -> case.Fields |> List.forall (fun field -> isCopy field.Type))
+                |> List.map (fun case -> CoverCase(case.CaseId, case.Fields |> List.map (fun _ -> CoverAny)))
+
+            PatternCoverage.missing
+                ignore
+                (patternSpaceWithFacts builtins definitions (fun _ field -> field))
+                subjectType
+                (HirPattern.coverage pattern :: freeCases)
+            |> Option.isNone
+        | _ -> false
+
     let rec completeOwnerPatternWithFacts
         (
             builtins: BuiltinTypes,
@@ -1365,6 +1417,8 @@ module internal HirTypes =
 
         match pattern with
         | HirBinding _ -> true
+        | HirAlternativePattern members ->
+            List.forall (completeOwnerPattern cleanupOwner allowRootCleanup subjectType) members
         | HirWildcard
         | HirScalarPattern _
         | HirBooleanPattern _ -> dispositionCopy subjectType
@@ -1424,7 +1478,8 @@ module internal HirTypes =
         match pattern with
         | HirBinding _ when not (dispositionCopy subjectType) -> true
         | HirProductPattern _
-        | HirCasePattern _ when not (dispositionCopy subjectType) ->
+        | HirCasePattern _
+        | HirAlternativePattern _ when not (dispositionCopy subjectType) ->
             completeOwnerPattern cleanupOwner true subjectType pattern
         | _ -> false
 

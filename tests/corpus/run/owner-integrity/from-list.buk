@@ -2,7 +2,7 @@
 // expect-exit: 42
 // deps: Std.Kernel
 module Main;
-import Std.Kernel.{Option};
+
 struct Holder { V: OwnedArray[i32]; }
 func Run(in storage: Allocator): i32 fails AllocError {
     var source = List[i32].Create(1);

@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+export func Main(): i32
+{
+    let flag = true;
+    let value = if flag { 42 } else { 0 };
+    return value;
+}

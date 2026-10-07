@@ -622,12 +622,12 @@ export func Main(): i32 {
     [<Theory; Trait("Category", "Callable"); Trait("Category", "Native")>]
     [<InlineData("var state = Outer { Inner: Inner { Value: 0 } }; Apply(|| Set(change state.Inner.Value)); return state.Inner.Value;")>]
     [<InlineData("var state = 0; let offset = 7; let result = Apply(|| Apply(|| Set(change state) + offset)); if result != 49 { return 0; } return state;")>]
-    [<InlineData("var items = SmallList[i32, 1].Create(); items.Add(7) catch { _ => Ignore(), }; var clear: func change() = || items.Clear(); clear(); if items.Count() == 0 { return 42; } return 0;")>]
+    [<InlineData("var items = SmallList[i32, 1].Create(); items.Add(7) catch { _ => {{}}, }; var clear: func change() = || items.Clear(); clear(); if items.Count() == 0 { return 42; } return 0;")>]
     [<InlineData("let values: [i32; 2] = [20, 42]; let index: usize = 1; let read: func(): i32 = || values[index]; return read();")>]
     member _.``principal captures preserve nested field and collection backing``(body: string) =
         let root =
             Helpers.tempKernelSourcePackage
-                $"module Main; import Std.Kernel.{{Option,CapacityError,Rejected}}; struct Inner {{ Value: i32; }} struct Outer {{ Inner: Inner; }} func Set(change value: i32): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }} func Ignore() {{ return; }} export func Main(): i32 {{ {body} }}"
+                $"module Main; import Std.Kernel.{{CapacityError, Rejected}}; struct Inner {{ Value: i32; }} struct Outer {{ Inner: Inner; }} func Set(change value: i32): i32 {{ value = 42; return value; }} func Apply(func change action(): i32): i32 {{ return action(); }}  export func Main(): i32 {{ {body} }}"
 
         let artifact =
             Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))

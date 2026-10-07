@@ -1,0 +1,4 @@
+// corpus: fail
+// expect-error: SYN013
+module Main;
+export func Main(): i32 { 42 }

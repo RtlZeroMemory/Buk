@@ -1,7 +1,7 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
 module Main;
-import Std.Kernel.{Option,Result};
+
 func Wrap[T,E](take outcome: Result[T,E]): Option[T] fails E {
     return Option[T].Some(try outcome);
 }

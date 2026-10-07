@@ -7,7 +7,7 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
 func First(span: Span[i32]): i32 { return match span.GetChecked(0) { .None => 0, .Some(v) => v, }; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
 func Run(in storage: Allocator): i32 fails AllocError
@@ -16,7 +16,7 @@ func Run(in storage: Allocator): i32 fails AllocError
     Consume(take Scope[i32](1, |scope| {
         let span = values.AsSpan();
         match scope.Spawn([take span] || { let seen = First(span); return; }) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
         };

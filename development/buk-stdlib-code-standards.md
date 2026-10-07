@@ -24,6 +24,20 @@ capabilities remain incomplete. Completing absent future APIs is separate from
 modernizing existing behavior. A compiler defect that forces avoidable source
 ceremony is a prerequisite to repair, not final clearance.
 
+## Ordinary source forms
+
+Use the authenticated Kernel prelude for `Option` and `Result`; omit an explicit
+import member when it resolves to that same identity. Keep imports of user-owned
+names. Use `_ = expression;` for an intentional discard only after handling typed
+failure and proving the result has no MustDrop obligation. Empty arm blocks are
+`{}`. A value-if supplies a value from each live arm; arm-local statements precede
+its tail expression. Statement-position match/catch blocks have statements and no
+tail expression. Prefer these forms to no-op or single-arm helper functions.
+
+Name shared literal text with `const Name: StringView = "literal";` at module or
+inherent scope. Text constants have static backing; local and associated text
+constants and computed initializers remain outside the admitted scope.
+
 ## Numeric values: named constants for domain numbers
 
 Decision D5 (24 September 2026, [decision log](decision-log.md)) replaces the

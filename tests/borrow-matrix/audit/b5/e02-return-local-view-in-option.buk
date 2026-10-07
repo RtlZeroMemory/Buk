@@ -2,6 +2,6 @@
 // expect-verdict: reject SEM351|SEM202
 // Audit expectation: reject
 module Main;
-import Std.Kernel.{Option};
+
 func Make(): Option[Span[u8]] { let local: [u8; 4] = [42; 4]; return .Some(local.AsSpan()); }
 export func Main(): i32 { let v = Make(); return match v { .None => 1, .Some(s) => i32.Truncate(s.Count()) + 38, }; }

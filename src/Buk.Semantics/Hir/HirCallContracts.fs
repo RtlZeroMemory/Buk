@@ -278,6 +278,7 @@ module internal HirCallContracts =
                     let many values = values |> List.forall expressionSafe
 
                     match expression.Kind with
+                    | HirBlockValue(statements, tail) -> List.forall statementSafe statements && expressionSafe tail
                     | HirFail _ -> false
                     | HirInterfaceCall(_, _, _, failure, _, arguments, _) -> many arguments && failure.IsNone
                     | HirCall(target, _, _, arguments) -> many arguments && infallibleBody visiting target
@@ -309,7 +310,7 @@ module internal HirCallContracts =
                     | HirAwait(_, value) -> expressionSafe value
                     | _ -> true
 
-                let rec statementSafe (statement: HirStatement) =
+                and statementSafe (statement: HirStatement) =
                     match statement with
                     | HirLocalDeclaration(_, _, value, _)
                     | HirAssignment(_, value, _)
@@ -495,6 +496,7 @@ module internal HirCallContracts =
                     let many values = values |> List.forall expressionSafe
 
                     match expression.Kind with
+                    | HirBlockValue(statements, tail) -> List.forall statementSafe statements && expressionSafe tail
                     | HirPanic -> not requireNoPanic
                     | HirTrap -> not requireNoTrap
                     | HirCall(target, _, _, arguments) ->
@@ -548,7 +550,7 @@ module internal HirCallContracts =
                     | HirCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
                     | _ -> true
 
-                let rec statementSafe =
+                and statementSafe =
                     function
                     | HirLocalDeclaration(_, _, value, _)
                     | HirAssignment(_, value, _)
@@ -785,6 +787,7 @@ module internal HirCallContracts =
                     let many values = values |> List.forall expressionSafe
 
                     match expression.Kind with
+                    | HirBlockValue(statements, tail) -> List.forall statementSafe statements && expressionSafe tail
                     | HirCall(target, _, _, arguments) -> many arguments && bodyNonBlocking visiting target
                     | HirAtomicOperation _ -> false
                     | HirIntegerNamed(_, arguments) -> many arguments
@@ -832,7 +835,7 @@ module internal HirCallContracts =
                                 arm.Condition |> Option.forall expressionSafe && expressionSafe arm.Value))
                     | _ -> true
 
-                let rec statementSafe =
+                and statementSafe =
                     function
                     | HirLocalDeclaration(_, _, value, _)
                     | HirAssignment(_, value, _)
@@ -1068,6 +1071,8 @@ module internal HirCallContracts =
                     values |> List.map expressionFacts |> many
 
                 match expression.Kind with
+                | HirBlockValue(statements, tail) ->
+                    many ((statements |> List.map statementFacts) @ [ expressionFacts tail ])
                 | HirCall(target, _, _, arguments) -> EffectFacts.join (nested arguments) (functionEffectFacts target)
                 | HirInterfaceCall(_, _, slot, _, _, arguments, _) ->
                     let contract =
@@ -1137,7 +1142,7 @@ module internal HirCallContracts =
                     |> nested
                 | _ -> EffectFacts.none
 
-            let rec statementFacts =
+            and statementFacts =
                 function
                 | HirLocalDeclaration(_, _, value, _)
                 | HirAssignment(_, value, _)
@@ -1262,6 +1267,7 @@ module internal HirCallContracts =
                     let many values = values |> List.forall expressionSafe
 
                     match expression.Kind with
+                    | HirBlockValue(statements, tail) -> List.forall statementSafe statements && expressionSafe tail
                     | HirBoxCreate _ -> false
                     | HirCall(target, _, _, arguments) -> many arguments && effectBodySafe requirePure visiting target
                     | HirAtomicOperation(_, _, arguments) -> many arguments && not requirePure
@@ -1305,7 +1311,7 @@ module internal HirCallContracts =
                     | HirCatch(value, _, handler, _) -> expressionSafe value && expressionSafe handler
                     | _ -> true
 
-                let rec statementSafe =
+                and statementSafe =
                     function
                     | HirLocalDeclaration(_, _, value, _)
                     | HirAssignment(_, value, _)
@@ -1579,6 +1585,9 @@ module internal HirCallContracts =
                     | _ -> ()
                 else
                     match expressions.Pop().Kind with
+                    | HirBlockValue(statements, tail) ->
+                        pushStatements statements
+                        expressions.Push tail
                     | HirCall(target, _, _, arguments) ->
                         calls.Add target |> ignore
                         pushExpressions arguments
@@ -1940,6 +1949,10 @@ module internal HirCallContracts =
                         nested
 
                 match value.Kind with
+                | HirBlockValue(statements, tail) ->
+                    let dispositions, dependencies = sequence statements
+                    let tailDispositions, tailDependencies = analyzeExpression inFailurePayload tail
+                    Set.union dispositions tailDispositions, Set.union dependencies tailDependencies
                 | HirTransfer(true, _, { Kind = HirLocal local }) when local = parameterLocal ->
                     if inFailurePayload then
                         Set.singleton Returned, Set.empty
@@ -2029,7 +2042,7 @@ module internal HirCallContracts =
                 | HirAwait(_, nested) -> analyzeExpression inFailurePayload nested
                 | _ -> Set.empty, Set.empty
 
-            let rec statement =
+            and statement =
                 function
                 | HirLocalDeclaration(_, _, value, _)
                 | HirAssignment(_, value, _)
@@ -3680,10 +3693,13 @@ module internal HirCallContracts =
             | HirBinding(local, _) -> [ local ]
             | HirCasePattern(_, _, payload) -> payload |> List.collect patternDefinitions
             | HirProductPattern(_, fields) -> fields |> List.collect (snd >> patternDefinitions)
+            | HirAlternativePattern members -> List.collect patternDefinitions members |> List.distinct
             | _ -> []
 
         let rec expressionDefinitions (expression: HirExpression) =
             match expression.Kind with
+            | HirBlockValue(statements, tail) ->
+                List.collect statementDefinitions statements @ expressionDefinitions tail
             | HirCall(_, _, _, arguments)
             | HirBoxCreate(_, _, arguments)
             | HirAtomicOperation(_, _, arguments)
@@ -3721,7 +3737,7 @@ module internal HirCallContracts =
             | HirTryResult(value, _, _, _, _, resultLocal, _, _) -> resultLocal :: expressionDefinitions value
             | _ -> []
 
-        let rec statementDefinitions (statement: HirStatement) =
+        and statementDefinitions (statement: HirStatement) =
             match statement with
             | HirLocalDeclaration(local, _, value, _) -> local :: expressionDefinitions value
             | HirUse(_, local, _, value, _) -> local :: expressionDefinitions value
@@ -3736,21 +3752,32 @@ module internal HirCallContracts =
             | HirWhile(condition, body, _) ->
                 expressionDefinitions condition @ (body |> List.collect statementDefinitions)
             | HirLoop(body, _)
+            | HirAwaitFor(body, _)
             | HirBlock(body, _) -> body |> List.collect statementDefinitions
             | HirDefer _ -> []
             | _ -> []
 
-        let rec statementCleanups (statement: HirStatement) =
-            match statement with
-            | HirDefer(cleanupId, _, _, _) -> [ cleanupId ]
-            | HirUse(cleanupId, _, _, _, _) -> [ cleanupId ]
-            | HirIf(_, whenTrue, whenFalse, _) ->
-                (whenTrue |> List.collect statementCleanups)
-                @ (whenFalse |> List.collect statementCleanups)
-            | HirWhile(_, body, _)
-            | HirLoop(body, _)
-            | HirBlock(body, _) -> body |> List.collect statementCleanups
-            | _ -> []
+        let rec expressionCleanups (expression: HirExpression) =
+            match expression.Kind with
+            | HirBlockValue(statements, tail) -> List.collect statementCleanups statements @ expressionCleanups tail
+            | _ -> HirExpression.children expression |> List.collect expressionCleanups
+
+        and statementCleanups (statement: HirStatement) =
+            let nested =
+                HirExpression.statementRoots statement |> List.collect expressionCleanups
+
+            let own =
+                match statement with
+                | HirDefer(cleanupId, _, _, _)
+                | HirUse(cleanupId, _, _, _, _) -> [ cleanupId ]
+                | HirIf(_, whenTrue, whenFalse, _) -> List.collect statementCleanups (whenTrue @ whenFalse)
+                | HirWhile(_, body, _)
+                | HirLoop(body, _)
+                | HirAwaitFor(body, _)
+                | HirBlock(body, _) -> List.collect statementCleanups body
+                | _ -> []
+
+            own @ nested
 
         let isAllocatorImplementation =
             HirTypes.isAllocatorImplementationWithFacts (
@@ -3996,6 +4023,8 @@ module internal HirCallContracts =
 
                     let nested =
                         match value.Kind with
+                        | HirBlockValue(statements, tail) ->
+                            List.exists (statement substitutions) statements || nestedExpression tail
                         | HirCall(_, _, _, values)
                         | HirInterfaceCall(_, _, _, _, _, values, _)
                         | HirBoxCreate(_, _, values)
@@ -4054,7 +4083,7 @@ module internal HirCallContracts =
                             not forbidden.IsEmpty
                         | _ -> false)
 
-                let rec statement substitutions candidate =
+                and statement substitutions candidate =
                     let nestedStatement = statement substitutions
                     let nestedExpression = expression substitutions
 
@@ -4545,6 +4574,8 @@ module internal HirCallContracts =
                 values |> List.collect executionCallsExpression
 
             match expression.Kind with
+            | HirBlockValue(statements, tail) ->
+                List.collect executionCallsStatement statements @ executionCallsExpression tail
             | HirCall(target, _, _, arguments) -> target :: many arguments
             | HirClosedThunk(_, captures, _, _) -> captures |> List.collect (snd >> executionCallsExpression)
             | HirInterfaceCall(_, _, target, _, _, arguments, _) -> target :: many arguments
@@ -4576,6 +4607,26 @@ module internal HirCallContracts =
                        @ executionCallsExpression arm.Value))
             | _ -> []
 
+        and executionCallsStatement statement =
+            match statement with
+            | HirLocalDeclaration(_, _, value, _)
+            | HirAssignment(_, value, _)
+            | HirExpressionStatement(value, _)
+            | HirReturn(_, value, _)
+            | HirUse(_, _, _, value, _) -> executionCallsExpression value
+            | HirFieldAssignment(left, right, _) -> executionCallsExpression left @ executionCallsExpression right
+            | HirIf(condition, yes, no, _) ->
+                executionCallsExpression condition
+                @ ((yes @ no) |> List.collect executionCallsStatement)
+            | HirWhile(condition, body, _) ->
+                executionCallsExpression condition
+                @ (body |> List.collect executionCallsStatement)
+            | HirLoop(body, _)
+            | HirAwaitFor(body, _)
+            | HirBlock(body, _) -> body |> List.collect executionCallsStatement
+            | HirDefer(_, target, _, _) -> [ target ]
+            | _ -> []
+
         let rec callableExecutionExpression (expression: HirExpression) =
             let many values =
                 values
@@ -4584,6 +4635,11 @@ module internal HirCallContracts =
                     Direct
 
             match expression.Kind with
+            | HirBlockValue(statements, tail) ->
+                statements
+                |> List.fold
+                    (fun execution statement -> Execution.join execution (callableExecutionStatement statement))
+                    (callableExecutionExpression tail)
             | HirCallableCall(callable, _, _, arguments) ->
                 let execution =
                     Map.tryFind callable.Type typeDefinitions
@@ -4624,27 +4680,7 @@ module internal HirCallContracts =
                 |> many
             | _ -> Direct
 
-        let rec executionCallsStatement statement =
-            match statement with
-            | HirLocalDeclaration(_, _, value, _)
-            | HirAssignment(_, value, _)
-            | HirExpressionStatement(value, _)
-            | HirReturn(_, value, _)
-            | HirUse(_, _, _, value, _) -> executionCallsExpression value
-            | HirFieldAssignment(left, right, _) -> executionCallsExpression left @ executionCallsExpression right
-            | HirIf(condition, yes, no, _) ->
-                executionCallsExpression condition
-                @ ((yes @ no) |> List.collect executionCallsStatement)
-            | HirWhile(condition, body, _) ->
-                executionCallsExpression condition
-                @ (body |> List.collect executionCallsStatement)
-            | HirLoop(body, _)
-            | HirAwaitFor(body, _)
-            | HirBlock(body, _) -> body |> List.collect executionCallsStatement
-            | HirDefer(_, target, _, _) -> [ target ]
-            | _ -> []
-
-        let rec callableExecutionStatement statement =
+        and callableExecutionStatement statement =
             let many statements =
                 statements
                 |> List.fold
@@ -4787,6 +4823,9 @@ module internal HirCallContracts =
                              | None -> false))
 
                 match value.Kind with
+                | HirBlockValue(statements, tail) ->
+                    List.forall (statement inAwaitFor) statements
+                    && expression inAwaitFor awaited tail
                 | HirAwait(site, nested) ->
                     let legalSite =
                         match site with
@@ -4846,7 +4885,7 @@ module internal HirCallContracts =
                             && expression inAwaitFor None arm.Value))
                 | _ -> true
 
-            let rec statement inAwaitFor =
+            and statement inAwaitFor =
                 function
                 | HirLocalDeclaration(_, _, value, _)
                 | HirAssignment(_, value, _)

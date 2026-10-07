@@ -164,9 +164,15 @@ module internal NumericBinding =
         | Ok [ _ ] -> problem "byte literal must be one ASCII character without a Unicode escape"
         | Ok _ -> problem "character literal must contain exactly one Unicode scalar value"
 
-    let stringLiteral (builtins: BuiltinTypes) tree expectedType (token: Token) =
+    let stringLiteral (builtins: BuiltinTypes) describe tree expectedType (token: Token) =
         if expectedType |> Option.exists (fun typeId -> typeId <> builtins.StringView) then
-            Error(diagnostic "SEM210" tree token.Range "text literal requires StringView")
+            Error(
+                diagnostic
+                    "SEM210"
+                    tree
+                    token.Range
+                    $"text literal requires StringView: {TypeDisplay.mismatch describe expectedType.Value builtins.StringView}"
+            )
         else
             decodeString tree token
             |> Result.map (fun value ->

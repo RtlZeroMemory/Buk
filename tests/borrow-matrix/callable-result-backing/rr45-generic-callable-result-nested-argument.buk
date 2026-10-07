@@ -2,7 +2,7 @@
 // expect-verdict: accept 42
 // matrix: C=gcall K=idfn W=method X=if U=before B=generic
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 struct B
 {
     Bytes: [u8; 4];

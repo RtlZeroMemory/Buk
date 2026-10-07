@@ -46,7 +46,7 @@ type internal MirStructuralMetadataFacts =
       InvalidScopedCallableEscape: bool }
 
 type internal MirProgramMetadataChecks =
-    { InvalidTransferPlacement: bool
+    { InvalidTransferPlacement: FunctionId option
       InvalidGenericMetadata: bool
       InvalidSourceMetadata: string option
       InvalidAccessMetadata: bool
@@ -3660,8 +3660,78 @@ module internal MirContracts =
         let invalidErasedPackOrigins = hidden.InvalidErasedPackOrigins
         let invalidErasedTypePositions = hidden.InvalidErasedTypePositions
 
-        if invalidTransferPlacement then
-            Error "MIR056 invalid storage transfer placement"
+        let invalidEntryReports =
+            (body.MainFunctionId
+             |> Option.bind (fun main ->
+                 Map.tryFind main signatures
+                 |> Option.map (fun (_, _, _, failure) ->
+                     failure.IsSome && not (Map.containsKey main body.EntryFailureReports)))
+             |> Option.defaultValue false)
+            || (body.EntryFailureReports
+                |> Map.exists (fun main plan ->
+                    match Map.tryFind main signatures with
+                    | Some(_, _, _, Some failure) ->
+                        let selectedDisplay =
+                            Map.tryFind DisplayFormatProtocol body.AuthenticatedProtocols
+                            |> Option.exists (fun protocol ->
+                                match
+                                    selectExactConformance
+                                        types.Constructors
+                                        types.TypeApplications
+                                        typeDefinitions
+                                        fixedArrays
+                                        types.Conformances
+                                        failure
+                                        protocol
+                                        []
+                                with
+                                | ExactConformance _ -> true
+                                | _ -> false)
+
+                        let hasSink = Map.containsKey ErrorOutputType body.AuthenticatedTypes
+
+                        let reporterValid =
+                            match plan.Reporter with
+                            | Some reporter ->
+                                Map.tryFind reporter signatures = Some([ Take ], [ failure ], builtins.Unit, None)
+                                && Map.tryFind reporter functionRoles = Some [ Ordinary ]
+                            | None ->
+                                plan.MissingFormattingSink
+                                && not (body.RequireExecutableEntry && body.MainFunctionId = Some main)
+
+                        let cleanupValid =
+                            match plan.Cleanup with
+                            | None -> not (types.RequiresCleanup failure)
+                            | Some target ->
+                                (effectiveFunctions
+                                 |> List.exists (fun function' ->
+                                     function'.FunctionId = target
+                                     && function'.IsCleanup
+                                     && function'.OwnerTypeId = Some failure))
+                                || (body.ImportedFunctions
+                                    |> List.exists (fun function' ->
+                                        function'.FunctionId = target
+                                        && function'.IsCleanup
+                                        && function'.OwnerTypeId = Some failure))
+
+                        System.String.IsNullOrWhiteSpace plan.TypeName
+                        || plan.Formatted <> (selectedDisplay && hasSink)
+                        || plan.MissingFormattingSink <> (selectedDisplay && not hasSink)
+                        || (plan.Formatted && (plan.Reporter.IsNone || plan.MissingFormattingSink))
+                        || not reporterValid
+                        || not cleanupValid
+                    | _ -> true))
+
+        if invalidEntryReports then
+            Error "MIR009 invalid startup failure report"
+        elif invalidTransferPlacement.IsSome then
+            let origin =
+                body.FunctionOrigins
+                |> List.tryFind (fun row -> row.FunctionId = invalidTransferPlacement.Value)
+                |> Option.map (fun row -> row.Origin.Start)
+
+            Error
+                $"MIR056 invalid storage transfer placement in {body.ModuleName}, function#{FunctionId.value invalidTransferPlacement.Value}, source offset {origin}"
         elif invalidTakeDispositions then
             Error "MIR057 invalid fallible Take disposition"
         elif invalidGenericMetadata then
@@ -3805,9 +3875,13 @@ module internal MirContracts =
                 | true, None -> true
                 | true, Some main ->
                     match Map.tryFind main signatures, Map.tryFind main functionRoles with
-                    | Some([], [], result, None), Some [] when result = builtins.I32 -> false
-                    | Some([ Look ], [ allocator ], result, None), Some [ StorageDestination ] when
-                        allocator = builtins.Allocator && result = builtins.I32
+                    | Some([], [], result, failure), Some [] when
+                        result = builtins.I32 || (result = builtins.Unit && failure.IsSome)
+                        ->
+                        false
+                    | Some([ Look ], [ allocator ], result, failure), Some [ StorageDestination ] when
+                        allocator = builtins.Allocator
+                        && (result = builtins.I32 || (result = builtins.Unit && failure.IsSome))
                         ->
                         false
                     | _ -> true)

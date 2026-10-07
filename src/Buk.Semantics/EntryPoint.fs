@@ -26,6 +26,34 @@ module EntryPoint =
     // multi-module package, Main must be declared by that module; another module may declare
     // its own function named Main.
     let validateExecutable (builtins: BuiltinTypes) (module': BoundModule) =
+        let definitions =
+            module'.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let fixedArrays =
+            module'.FixedArrays
+            |> List.map (fun array ->
+                array.TypeId, OwnershipObligations.fixedArrayCleanupShape array.Length array.ElementTypeId)
+            |> Map.ofList
+
+        let isMustDrop typeId =
+            OwnershipObligations.requiresCleanup
+                UnknownRequiresCleanup
+                (OwnershipObligations.isCopyScalar builtins)
+                (fun typeId ->
+                    Map.tryFind typeId fixedArrays
+                    |> Option.orElseWith (fun () ->
+                        Map.tryFind typeId definitions
+                        |> Option.map OwnershipObligations.semanticCleanupShape))
+                typeId
+
+        let cleanup typeId =
+            (module'.Functions
+             |> List.exists (fun function' -> function'.IsCleanup && function'.OwnerTypeId = Some typeId))
+            || (module'.ImportedFunctions
+                |> List.exists (fun function' -> function'.IsCleanup && function'.OwnerTypeId = Some typeId))
+
         let mains =
             module'.Functions
             |> List.filter (fun function' -> function'.OwnerTypeId.IsNone && function'.Name = "Main")
@@ -72,15 +100,49 @@ module EntryPoint =
                 | _ -> true
                 ->
                 Error [ diagnostic "SEM004" module' main.Origin "Main accepts only one 'in: Allocator' parameter" ]
-            | [ main ] when main.ResultType <> builtins.I32 ->
-                Error [ diagnostic "SEM005" module' main.Origin "Main must return i32" ]
-            | [ main ] when main.FailureType.IsSome ->
+            | [ main ] when
+                main.ResultType <> builtins.I32
+                && not (main.ResultType = builtins.Unit && main.FailureType.IsSome)
+                ->
+                Error
+                    [ diagnostic
+                          "SEM005"
+                          module'
+                          main.Origin
+                          "Main must return i32, or Unit with a declared failure type" ]
+            | [ main ] when
+                main.FailureType
+                |> Option.exists (fun failure ->
+                    isMustDrop failure
+                    && not (
+                        cleanup failure
+                        || (Map.tryFind main.FunctionId module'.EntryFailureReports
+                            |> Option.exists (fun plan -> plan.Cleanup.IsSome))
+                    ))
+                ->
+                let failure = main.FailureType.Value
+
+                let name =
+                    Map.tryFind failure definitions
+                    |> Option.map _.Name
+                    |> Option.defaultValue (string failure)
+
                 Error
                     [ diagnostic
                           "SEM138"
                           module'
                           main.Origin
-                          "Main typed failure requires the later Startup failure policy" ]
+                          $"Main failure type '{name}' has MustDrop obligations without an exact @cleanup role; catch and discharge the failure inside Main" ]
+            | [ main ] when
+                Map.tryFind main.FunctionId module'.EntryFailureReports
+                |> Option.exists _.MissingFormattingSink
+                ->
+                Error
+                    [ diagnostic
+                          "SEM005"
+                          module'
+                          main.Origin
+                          "Main failure conforms to canonical DisplayFormat; declare the Std.Platform dependency for stderr reporting, or catch and report the failure inside Main" ]
             | [ main ] when main.ActualExecution = Suspending ->
                 Error
                     [ diagnostic

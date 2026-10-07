@@ -2118,6 +2118,17 @@ module internal DeclarationCompletion =
                     Map.empty
                     (InterfaceBinding.substitution draft)
                     (Some associated.Type)
+                |> Result.bind (fun typeId ->
+                    if typeId = state.Builtins.StringView then
+                        Error(
+                            diagnostic
+                                "SEM322"
+                                state.Tree
+                                associated.Type.Range
+                                "text constants are admitted only at module and inherent scope; associated StringView constants are not admitted"
+                        )
+                    else
+                        Ok typeId)
 
             InterfaceBinding.finishAssociatedConstant draft associated result
 
@@ -5350,9 +5361,11 @@ module internal DeclarationCompletion =
             // The declaration cache contains only its abstract recipe. Every
             // application supplies its exact arguments before scalar evaluation.
             resolveConstant state bindInitializer (Some template) name range
-            |> Result.bind (fun value ->
-                match tryDeclaredTemplate state template with
-                | Some header when header.Parameters.Length = arguments.Length ->
+            |> Result.bind (fun (value: BoundExpression) ->
+                match value.Kind, tryDeclaredTemplate state template with
+                | BoundStringConstant _, Some header when header.Parameters.Length = arguments.Length ->
+                    Ok { value with Origin = range }
+                | _, Some header when header.Parameters.Length = arguments.Length ->
                     let substitution =
                         List.zip header.Parameters arguments
                         |> List.map (fun (parameter, argument) -> parameter.TypeId, argument)
@@ -5482,18 +5495,34 @@ module internal DeclarationCompletion =
                          |> Result.map Some
                      | None -> Ok None)
                     |> Result.bind (fun declaredType ->
-                        (if parameters.IsEmpty then
-                             bindConstantInitializerWithKey state bindInitializer (Some key)
-                         else
-                             bindConstantRecipeWithKey state bindInitializer (Some key)) (
-                            Map.empty,
-                            parameters,
-                            substitution,
-                            syntax.Name,
-                            declaredType,
-                            syntax.Value,
-                            syntax.Range
-                        ))
+                        let request =
+                            (Map.empty, parameters, substitution, syntax.Name, declaredType, syntax.Value, syntax.Range)
+
+                        match declaredType, syntax.Value with
+                        | Some typeId, StringExpression _ when typeId = state.Builtins.StringView ->
+                            bindConstantExpressionWithConstraints state bindInitializer [] (Some key) request
+                        | Some typeId, _ when typeId = state.Builtins.StringView ->
+                            Error(
+                                diagnostic
+                                    "SEM322"
+                                    state.Tree
+                                    (expressionRange syntax.Value)
+                                    "a text constant takes a single string literal"
+                            )
+                        | _, StringExpression _ ->
+                            Error(
+                                diagnostic
+                                    "SEM322"
+                                    state.Tree
+                                    (expressionRange syntax.Value)
+                                    "a text constant requires an explicit StringView annotation and a single string literal"
+                            )
+                        | _ ->
+                            (if parameters.IsEmpty then
+                                 bindConstantInitializerWithKey state bindInitializer (Some key)
+                             else
+                                 bindConstantRecipeWithKey state bindInitializer (Some key))
+                                request)
 
                 ConstantBinding.finishNamed state.ConstantState key syntax range result
             with PendingConstantDependency _ ->
@@ -6265,6 +6294,29 @@ module internal DeclarationCompletion =
             | _ -> Ok target
 
     // Explicit method arguments use the same completed candidate source and enclosing constraints.
+    let ownedMemberTarget (state: State) bindInitializer constraints hasReceiver owner (name: Token) selection =
+        match selection with
+        | MemberBinding.SelectedMember target ->
+            applyOwnedMember state bindInitializer constraints name.Range owner target
+            |> Result.map Some
+        | MemberBinding.InterfaceRouteMember -> Ok None
+        | MemberBinding.InaccessibleMember target ->
+            ModuleScope.checkMember
+                state.Scope
+                target.Syntax.Range
+                (Visibility.ofKeyword target.Syntax.Visibility)
+                name.Text
+                name.Range
+
+            applyOwnedMember state bindInitializer constraints name.Range owner target
+            |> Result.map Some
+        | MemberBinding.NoMember -> resolveOwnedFunction state bindInitializer constraints hasReceiver owner name
+
+    let resolveMember (state: State) bindInitializer constraints hasReceiver owner (name: Token) =
+        memberCandidates state bindInitializer constraints hasReceiver owner name.Text name.Range
+        |> Result.bind (MemberBinding.selectMember state.Tree hasReceiver name (typeDisplay state owner))
+        |> Result.bind (ownedMemberTarget state bindInitializer constraints hasReceiver owner name)
+
     let resolveOwnedGenericApplication
         (state: State)
         bindInitializer
@@ -6355,16 +6407,6 @@ module internal DeclarationCompletion =
 
     let requestAuthenticatedApplication (state: State) identity payload =
         requestAuthenticatedGenericApplication state identity [ payload ]
-
-    // `attempt` still names `Result` in the using module (until PRELUDE-RESULT-001): the name is
-    // resolved in that module's view at the use, and a module that does not bind it is reported
-    // there, never served by another module's import.
-    let requestNamedGenericApplication (state: State) (range: TextRange) name (arguments: TypeId list) =
-        admitModuleScope state name range
-
-        Map.tryFind name (DeclarationIndex.headersAt state.Names range)
-        |> Option.filter (fun template -> template.Parameters.Length = arguments.Length)
-        |> Option.map (fun template -> (requestApplication state) template arguments)
 
     // Complete and check the authenticated rejection template before demanding its concrete fields.
     let requestRejectedApplication (state: State) bindInitializer payload error =

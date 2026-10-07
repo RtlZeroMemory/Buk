@@ -405,7 +405,7 @@ type SemanticFoundationTests() =
       PrimitiveFamilyEvidence("protocols", "ordinary-lookalike-denial", "SEM-PROTOCOL-LOOKALIKE")>]
     member _.``ordinary lookalike support types never acquire compiler semantics``() =
         let hostile =
-            [ "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; } func Ignore() { return; } export func Main(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => Ignore(), }; return 0; }",
+            [ "module Main; enum CapacityError { Full } struct Rejected[T,E] { Value: T; Error: E; }  export func Main(): i32 { var values = SmallList[i32, 1].Create(); values.Add(42) catch { _ => {}, }; return 0; }",
               "SEM206"
               "module Main; enum LoadOrder { Relaxed, Acquire, SeqCst } export func Main(): i32 { let value = Atomic[i32].Create(42); return value.Load(LoadOrder.SeqCst); }",
               "SEM302"

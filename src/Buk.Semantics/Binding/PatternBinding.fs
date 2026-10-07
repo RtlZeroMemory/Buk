@@ -25,9 +25,98 @@ type internal PreparedPattern =
     | ReadyPattern of BoundPattern
     | ProductChildren of TypeId * (FieldId * TypeId * PatternSyntax option) list
     | CaseChildren of TypeId * CaseId * (TypeId * PatternSyntax) list
+    | AlternativeChildren of PatternSyntax * PatternSyntax * TextRange
 
 [<RequireQualifiedAccess>]
 module internal PatternBinding =
+    // Each member is tested in its original product/case context. Earlier members
+    // of that alternative precede it even when the arm has a guard: the guard runs
+    // once after the first successful member, never as a retry of the alternative.
+    let alternativeCoverageChecks checkWork (definition: TypeId -> SemanticTypeDefinition option) syntax pattern =
+        let rec sources =
+            function
+            | AlternativePattern(left, right, _) -> sources left @ sources right
+            | syntax -> [ syntax ]
+
+        let rec members =
+            function
+            | BoundAlternativePattern patterns -> List.collect members patterns
+            | pattern -> [ pattern ]
+
+        let rec walk context earlier syntax pattern =
+            seq {
+                checkWork ()
+
+                match syntax, pattern with
+                | AlternativePattern _, BoundAlternativePattern _ ->
+                    let mutable prior = earlier
+
+                    for source, member' in List.zip (sources syntax) (members pattern) do
+                        let candidate = context (PatternCoverage.ofBound member')
+                        yield PatternSyntax.range source, candidate, prior
+                        yield! walk context prior source member'
+                        prior <- prior @ [ candidate ]
+                | CasePattern(_, _, sources, _), BoundCasePattern(_, case, patterns) ->
+                    let children = List.map PatternCoverage.ofBound patterns
+
+                    for index, (source, pattern) in List.zip sources patterns |> List.indexed do
+                        let replace child =
+                            context (
+                                CoverCase(
+                                    case,
+                                    children |> List.mapi (fun i value -> if i = index then child else value)
+                                )
+                            )
+
+                        yield! walk replace earlier source pattern
+                | TuplePattern(sources, _), BoundProductPattern(_, fields) ->
+                    let children =
+                        fields
+                        |> List.map (fun (field, pattern) -> field, PatternCoverage.ofBound pattern)
+
+                    for (source, (field, pattern)) in List.zip sources fields do
+                        let replace child =
+                            context (
+                                CoverProduct(
+                                    children
+                                    |> List.map (fun (id, value) -> id, if id = field then child else value)
+                                )
+                            )
+
+                        yield! walk replace earlier source pattern
+                | ProductPattern(_, sources, _, _), BoundProductPattern(owner, fields) ->
+                    let children =
+                        fields
+                        |> List.map (fun (field, pattern) -> field, PatternCoverage.ofBound pattern)
+
+                    for name, source in sources do
+                        match
+                            name
+                            |> Option.bind (fun name ->
+                                definition owner
+                                |> Option.bind (fun owner ->
+                                    owner.Fields |> List.tryFind (fun field -> field.Name = name.Text)))
+                        with
+                        | Some field ->
+                            match List.tryFind (fst >> (=) field.FieldId) fields with
+                            | Some(_, pattern) ->
+                                let replace child =
+                                    context (
+                                        CoverProduct(
+                                            children
+                                            |> List.map (fun (id, value) ->
+                                                id, if id = field.FieldId then child else value)
+                                        )
+                                    )
+
+                                yield! walk replace earlier source pattern
+                            | None -> ()
+                        | None -> ()
+                | _ -> ()
+            }
+
+        walk id [] syntax pattern
+
     // A join forwards one disposition on every producing edge. A terminal arm
     // has no descriptor; mixed borrowed/owned precision is not supported.
     let private joinBorrowing tree range (arms: Map<int, bool>) =
@@ -50,11 +139,12 @@ module internal PatternBinding =
 
         match expression.Kind with
         | BoundLocal local ->
-            state.BodyParameters
-            |> List.exists (fun parameter ->
-                parameter.LocalId = local
-                && parameter.Mode <> Take
-                && isBorrowedType parameter.Type)
+            borrowedJoin local
+            || (state.BodyParameters
+                |> List.exists (fun parameter ->
+                    parameter.LocalId = local
+                    && parameter.Mode <> Take
+                    && isBorrowedType parameter.Type))
             || (state.Locals.Values
                 |> Seq.exists (fun binding -> binding.Id = local && binding.Borrowed && isBorrowedType binding.Type))
         | BoundField(receiver, _) ->
@@ -69,6 +159,7 @@ module internal PatternBinding =
              ))
             || nested receiver
         | BoundMatch(_, _, _, resultLocal) -> borrowedJoin resultLocal
+        | BoundBlockValue(_, tail) -> nested tail
         | BoundBinary(receiver, BoundFixedArrayIndex, _)
         | BoundUnary(BoundViewRead, receiver) -> nested receiver
         | BoundTransfer(false, _, receiver)
@@ -111,6 +202,9 @@ module internal PatternBinding =
 
     let terminalRoot isNeverType (expression: BoundExpression) =
         match expression.Kind with
+        | BoundBlockValue(statements, tail) ->
+            BoundFlow.sequenceDivergesWithFacts isNeverType statements
+            || BoundFlow.expressionDivergesWithFacts isNeverType tail
         | BoundFail _
         | BoundPanic
         | BoundTrap -> true
@@ -132,6 +226,8 @@ module internal PatternBinding =
 
         match pattern with
         | BindingPattern(name, _) -> bind locals name
+        | AlternativePattern(left, right, _) ->
+            foldBindings checkWork bind (foldBindings checkWork bind locals left) right
         | CasePattern(_, _, children, _)
         | TuplePattern(children, _) -> List.fold (foldBindings checkWork bind) locals children
         | ProductPattern(_, fields, _, _) -> fields |> List.map snd |> List.fold (foldBindings checkWork bind) locals
@@ -179,6 +275,7 @@ module internal PatternBinding =
 
         match syntax with
         | BindingPattern(name, _) -> Map.add name.Text subjectType locals
+        | AlternativePattern(left, _, _) -> evidenceScope checkWork definition view locals subjectType left
         | _ ->
             children
             |> List.fold
@@ -343,6 +440,7 @@ module internal PatternBinding =
             Error(diagnostic id tree name.Range message)
 
         match syntax with
+        | AlternativePattern(left, right, range) -> Ok(AlternativeChildren(left, right, range))
         | WildcardPattern _ -> Ok(ReadyPattern BoundWildcard)
         | BindingPattern(token, take) when allowBindings ->
             match BodyState.addLocal bodyState tree token.Text subjectType false token.Range with
@@ -505,6 +603,7 @@ module internal PatternBinding =
         | BoundBinding _ -> true
         | BoundCasePattern(_, _, payload) -> payload |> List.exists patternHasBinding
         | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasBinding)
+        | BoundAlternativePattern members -> List.exists patternHasBinding members
         | _ -> false
 
     // A pattern that takes its subject apart: a case or a product pattern.
@@ -512,6 +611,7 @@ module internal PatternBinding =
         match pattern with
         | BoundCasePattern _
         | BoundProductPattern _ -> true
+        | BoundAlternativePattern _ -> true
         | BoundBinding _
         | BoundWildcard
         | BoundScalarPattern _

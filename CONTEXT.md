@@ -40,10 +40,11 @@ Its core semantics:
 The semantic core is mature. The ordinary-program surface is not. Packages are
 multi-module (every `.buk` file under `package.root` is a module). Literal
 patterns of every integer width and Rune, and standard input, landed in wave 2.
-Missing today:
-- pattern alternatives `a | b` (PATTERN-ALTERNATIVE-001);
-- text constants (TEXT-CONST-001) and `Result` in the prelude
-  (PRELUDE-RESULT-001), both ratified on 25 September 2026;
+The active Worker A candidate implements pattern alternatives, literal text
+constants, canonical prelude `Result`, value control/discard and fallible Main.
+Focused evidence and remaining acceptance are recorded in the capability ledger;
+independent reviews and integrated S3 remain publication gates. Missing on the
+landed baseline today:
 - floats;
 - number parsing, float formatting and `$"…"` interpolation;
 - HashMap and Arena;

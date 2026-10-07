@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+export func Main(): i32
+{
+    var count = 0;
+    loop
+    {
+        let value = match count
+        {
+            0 => { count = 1; continue; },
+            _ => { break; },
+        };
+    }
+    return count + 41;
+}

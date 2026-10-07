@@ -82,6 +82,7 @@ module HirTokenReach =
         | HirTryResult(nested, _, _, _, _, _, _, _)
         | HirAttempt(nested, _, _, _, _) -> ReachStep.Through nested
         | HirMatch(_, _, arms, _) -> ReachStep.Join(arms |> List.map _.Value)
+        | HirBlockValue(_, tail) -> ReachStep.Through tail
         | HirCatch(value, _, handler, _) -> ReachStep.Join [ value; handler ]
         | HirProduct _
         | HirFixedArray _

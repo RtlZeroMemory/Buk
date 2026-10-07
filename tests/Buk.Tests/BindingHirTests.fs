@@ -17,6 +17,282 @@ open Xunit
 
 [<Trait("Slice", "syntax")>]
 type BindingHirTests() =
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``forged alternatives reject binding identities modes types and arity``() =
+        let program =
+            Helpers.bind
+                "module Main; union Choice { Left(i32), Right(i32) } func Read(value: Choice): i32 { return match value { .Left(item) | .Right(item) => item, }; } export func Main(): i32 { return Read(Choice.Right(42)); }"
+            |> Helpers.get
+
+        let builtins = SemanticContext.builtins program.Module.Context
+        let hir = Hir.lower program
+        Hir.verify builtins hir |> Helpers.get |> ignore
+
+        let reject rewrite =
+            let mutable changed = 0
+
+            let candidate =
+                { hir with
+                    Bodies =
+                        hir.Bodies
+                        |> List.map (fun body ->
+                            { body with
+                                Statements =
+                                    body.Statements
+                                    |> List.map (function
+                                        | HirReturn(local,
+                                                    ({ Kind = HirMatch(subject, observed, arms, result) } as value),
+                                                    origin) ->
+                                            changed <- changed + 1
+
+                                            let arms =
+                                                arms
+                                                |> List.map (fun arm ->
+                                                    { arm with
+                                                        Pattern = rewrite arm.Pattern })
+
+                                            let value =
+                                                { value with
+                                                    Kind = HirMatch(subject, observed, arms, result) }
+
+                                            HirReturn(local, value, origin)
+                                        | statement -> statement) }) }
+
+            Assert.Equal(1, changed)
+
+            match Hir.verify builtins candidate with
+            | Error _ -> ()
+            | Ok _ -> failwith "forged alternative admitted"
+
+        reject (function
+            | HirAlternativePattern _ -> HirAlternativePattern []
+            | pattern -> pattern)
+
+        reject (function
+            | HirAlternativePattern(first :: _) -> HirAlternativePattern [ first ]
+            | pattern -> pattern)
+
+        let changeSecond rewrite =
+            function
+            | HirAlternativePattern [ first; HirCasePattern(owner, case, [ HirBinding(local, mode) ]) ] ->
+                HirAlternativePattern [ first; HirCasePattern(owner, case, [ rewrite local mode ]) ]
+            | pattern -> pattern
+
+        reject (changeSecond (fun local mode -> HirBinding(LocalId.create (LocalId.value local + 100000), mode)))
+        reject (changeSecond (fun local mode -> HirBinding(local, not mode)))
+        reject (changeSecond (fun _ _ -> HirBooleanPattern true))
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``fallible Main rejects missing or forged reporting metadata``() =
+        let program =
+            Helpers.bind "module Main; enum Problem { Bad } export func Main(): i32 fails Problem { fail .Bad; }"
+            |> Helpers.get
+
+        let builtins = SemanticContext.builtins program.Module.Context
+        let hir = Hir.lower program
+
+        let reject candidate =
+            match Hir.verify builtins candidate with
+            | Error problem -> Assert.Contains("HIR006", problem)
+            | Ok _ -> failwith "forged startup metadata admitted"
+
+        reject
+            { hir with
+                EntryFailureReports = Map.empty }
+
+        for rewrite in
+            [ (fun plan -> { plan with TypeName = "" })
+              (fun plan -> { plan with Formatted = true })
+              (fun plan ->
+                  { plan with
+                      Reporter = hir.MainFunctionId })
+              (fun plan ->
+                  { plan with
+                      Formatted = true
+                      Reporter = None }) ] do
+            reject
+                { hir with
+                    EntryFailureReports = Map.map (fun _ plan -> rewrite plan) hir.EntryFailureReports }
+
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        match
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        EntryFailureReports = Map.empty })
+                generic
+        with
+        | Error problem -> Assert.Contains("MIR009", problem)
+        | Ok _ -> failwith "missing MIR startup metadata admitted"
+
+        match
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    { body with
+                        EntryFailureReports =
+                            Map.map (fun _ plan -> { plan with Formatted = true }) body.EntryFailureReports })
+                generic
+        with
+        | Error problem -> Assert.Contains("MIR009", problem)
+        | Ok _ -> failwith "forged MIR formatting selection admitted"
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``negated Copy bindings do not acquire failure obligations``() =
+        let program =
+            Helpers.bind
+                "module Main; enum Problem { Bad } union Choice { Item(i32), Empty } func Fail(): i32 fails Problem { fail .Bad; } func Read(value: Choice): i32 fails Problem { if value is not .Item(item) { return Fail(); } return Fail() + item; } export func Main(): i32 { return Read(Choice.Item(42)) catch { _ => 42, }; }"
+            |> Helpers.get
+
+        let builtins = SemanticContext.builtins program.Module.Context
+        program |> Hir.lower |> Hir.verify builtins |> Helpers.get |> ignore
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``generic product pattern transfers preserve return ownership``() =
+        let program =
+            Helpers.bind
+                "module Main; enum State { Ready } struct Storage[T] { Value: T; State: State; } func Extract[T](take storage: Storage[T]): T { return match storage { Storage { Value: value, State: state } => value, }; } export func Main(): i32 { return Extract(Storage[i32] { Value: 42, State: State.Ready }); }"
+            |> Helpers.get
+
+        let builtins = SemanticContext.builtins program.Module.Context
+
+        let generic =
+            program
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        generic
+        |> Pipeline.instantiate
+        |> Helpers.get
+        |> Pipeline.specialize
+        |> Helpers.get
+        |> Pipeline.primitive
+        |> Helpers.get
+        |> Pipeline.codegenReady
+        |> Helpers.get
+        |> ignore
+
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "Async")>]
+    member _.``awaited value arms preserve borrowed result placement``() =
+        let source =
+            "module Main; interface Waiter { func Wait(self): bool suspends always [pure, noalloc, no_panic, no_trap]; } struct Buffer { Bytes: [u8; 8]; } func Head(waiter: erased Waiter, buffer: Buffer): Span[u8] { _ = await waiter.Wait(); return buffer.Bytes.AsSpan(); } func Serve(waiter: erased Waiter): i32 { var buffer = Buffer { Bytes: [7; 8] }; let head = if await waiter.Wait() { await Head(waiter, buffer) } else { buffer.Bytes.AsSpan() }; let count = head.Count(); buffer.Bytes[0] = 9; return if count == 8 { 42 } else { 1 }; } export func Main(): i32 { return 42; }"
+
+        let program = Helpers.bind source |> Helpers.get
+        let builtins = SemanticContext.builtins program.Module.Context
+
+        let generic =
+            program
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        generic
+        |> Pipeline.instantiate
+        |> Helpers.get
+        |> Pipeline.specialize
+        |> Helpers.get
+        |> Pipeline.primitive
+        |> Helpers.get
+        |> Pipeline.codegenReady
+        |> Helpers.get
+        |> ignore
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``alternative Cartesian expansion charges the MIR work budget``() =
+        let program =
+            Helpers.bind
+                "module Main; union Choice { Left(bool), Right(bool) } func Pick(values: (Choice, Choice, Choice, Choice, Choice)): i32 { return match values { (.Left(a) | .Right(a), .Left(b) | .Right(b), .Left(c) | .Right(c), .Left(d) | .Right(d), .Left(e) | .Right(e)) => 42, }; } export func Main(): i32 { return Pick((Choice.Left(true), Choice.Left(true), Choice.Left(true), Choice.Left(true), Choice.Left(true))); }"
+            |> Helpers.get
+
+        let builtins = SemanticContext.builtins program.Module.Context
+        let hir = program |> Hir.lower |> Hir.verify builtins |> Helpers.get
+        let mutable work = 0
+
+        let check () =
+            work <- work + 1
+
+            if work > 12 then
+                raise (InvalidOperationException "finite alternative work budget")
+
+        let error =
+            Assert.Throws<InvalidOperationException>(fun () -> Pipeline.lowerWithWork check builtins hir |> ignore)
+
+        Assert.Equal("finite alternative work budget", error.Message)
+        Assert.Equal(13, work)
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``fallible entry report survives every MIR phase``() =
+        let program =
+            Helpers.bind "module Main; enum Problem { Bad } export func Main(): i32 fails Problem { fail .Bad; }"
+            |> Helpers.get
+
+        Assert.NotEmpty program.Module.EntryFailureReports
+        Assert.Equal("Problem", (program.Module.EntryFailureReports |> Map.values |> Seq.exactlyOne).TypeName)
+        let builtins = SemanticContext.builtins program.Module.Context
+        let hir = Hir.lower program
+        Assert.NotEmpty hir.EntryFailureReports
+
+        let ready =
+            hir
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+            |> Pipeline.instantiate
+            |> Helpers.get
+            |> Pipeline.specialize
+            |> Helpers.get
+            |> Pipeline.primitive
+            |> Helpers.get
+            |> Pipeline.codegenReady
+            |> Helpers.get
+
+        Assert.NotEmpty (Pipeline.value ready).EntryFailureReports
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``value blocks preserve callee contracts through MIR phases``() =
+        let source =
+            "module Main; func Select(flag: bool): i32 { return if flag { let n = 40; n + 2 } else { 0 }; } func Early(flag: bool): i32 { let n = if flag { return 42; } else { 1 }; return n; } export func Main(): i32 { if Select(true) != 42 { return 1; } if Early(true) != 42 { return 2; } _ = Select(false); return 42; }"
+
+        let program = Helpers.bind source |> Helpers.get
+        let builtins = SemanticContext.builtins program.Module.Context
+        let hir = Hir.lower program |> Hir.verify builtins |> Helpers.get
+        let raw = hir |> Pipeline.lower builtins
+
+        let checkedPhase name result =
+            match result with
+            | Ok value -> value
+            | Error problem -> failwithf "%s: %A" name problem
+
+        let instantiated = Pipeline.instantiate raw |> checkedPhase "instantiate"
+        let specialized = Pipeline.specialize instantiated |> Helpers.get
+        let primitive = Pipeline.primitive specialized |> Helpers.get
+        Pipeline.codegenReady primitive |> Helpers.get |> ignore
+
+    [<Fact; Trait("Category", "HIR")>]
+    member _.``fresh scalar case tests preserve retirement facts``() =
+        let source =
+            "module Main; union Maybe { None, Some(u8) } func Get(): Maybe { return .Some(42); } export func Main(): i32 { if Get() is not .Some(42) { return 1; } return 42; }"
+
+        let program = Helpers.bind source |> Helpers.get
+        let builtins = SemanticContext.builtins program.Module.Context
+        let hir = Hir.lower program |> Hir.verify builtins |> Helpers.get
+        let generic = hir |> Pipeline.lower builtins
+
+        let primitive =
+            generic
+            |> Pipeline.instantiate
+            |> Helpers.get
+            |> Pipeline.specialize
+            |> Helpers.get
+            |> Pipeline.primitive
+            |> Helpers.get
+
+        match Pipeline.codegenReady primitive with
+        | Ok _ -> ()
+        | Error problem -> failwithf "%A" problem
 
     [<Fact; Trait("Category", "HIR")>]
     member _.``Box Get observes a checked borrowed receiver without admitting an owner copy``() =
@@ -78,6 +354,8 @@ type BindingHirTests() =
     [<Theory;
       InlineData("if holder.Value is .Some(token) { let alias = token; Write(alias); }", "take");
       InlineData("let alias = match flag { true => holder.Token, false => holder.Token, }; Write(alias);", "change");
+      InlineData("let alias = if flag { let nested = holder.Token; nested } else { holder.Token }; Write(alias);",
+                 "change");
       Trait("Category", "Semantics")>]
     member _.``held token aliases are admitted independently by HIR and MIR``(actions: string, mode: string) =
         let context = Helpers.semanticContext ()
@@ -786,7 +1064,7 @@ type BindingHirTests() =
                                             block) }) }
 
         match Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic with
-        | Error "MIR056 invalid storage transfer placement" -> ()
+        | Error problem when problem.StartsWith("MIR056 invalid storage transfer placement") -> ()
         | result -> failwithf "expected invalid storage transfer rejection, got %A" result
 
     [<Fact; Trait("Category", "HIR")>]

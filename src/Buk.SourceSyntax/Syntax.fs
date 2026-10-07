@@ -206,6 +206,21 @@ type PatternSyntax =
     | CasePattern of Token option * Token option * PatternSyntax list * TextRange
     | ProductPattern of Token * (Token option * PatternSyntax) list * bool * TextRange
     | TuplePattern of PatternSyntax list * TextRange
+    | AlternativePattern of PatternSyntax * PatternSyntax * TextRange
+
+[<RequireQualifiedAccess>]
+module PatternSyntax =
+    let range =
+        function
+        | WildcardPattern range
+        | ScalarRangePattern(_, _, _, range)
+        | CasePattern(_, _, _, range)
+        | ProductPattern(_, _, _, range)
+        | TuplePattern(_, range)
+        | AlternativePattern(_, _, range) -> range
+        | BindingPattern(token, _)
+        | BooleanPattern(token, _) -> token.Range
+        | ScalarPattern literal -> literal.Range
 
 type ClosureCaptureMode =
     | CaptureLook
@@ -305,6 +320,7 @@ and ExpressionSyntax =
     | FixedArrayExpression of ExpressionSyntax list * TextRange
     | FixedArrayRepeatExpression of ExpressionSyntax * ExpressionSyntax * TextRange
     | MatchExpression of ExpressionSyntax * MatchArmSyntax list * TextRange
+    | ArmBlockExpression of StatementSyntax list * ExpressionSyntax option * TextRange
     | IsExpression of ExpressionSyntax * bool * PatternSyntax * TextRange
     | ClosureExpression of
         ClosureCaptureSyntax list option *
@@ -324,6 +340,7 @@ and StatementSyntax =
     | AssignmentStatement of Token * AssignOperator * ExpressionSyntax * TextRange
     | FieldAssignmentStatement of ExpressionSyntax * AssignOperator * ExpressionSyntax * TextRange
     | ExpressionStatement of ExpressionSyntax * TextRange
+    | DiscardStatement of ExpressionSyntax * TextRange
     | ReturnStatement of ExpressionSyntax option * TextRange
     | IfStatement of ExpressionSyntax * StatementSyntax list * StatementSyntax list * bool * TextRange
     | WhileStatement of ExpressionSyntax * StatementSyntax list * TextRange
@@ -1008,6 +1025,7 @@ module Parser =
         | FixedArrayExpression(_, range)
         | FixedArrayRepeatExpression(_, _, range)
         | MatchExpression(_, _, range)
+        | ArmBlockExpression(_, _, range)
         | IsExpression(_, _, _, range)
         | ClosureExpression(_, _, _, range)
         | InvalidExpression range -> range.Start
@@ -1041,6 +1059,9 @@ module Parser =
         let maxNestingDepth = 128
         let mutable nestingDepth = 0
         let mutable nestingReported = false
+        let mutable blockTailAllowed = false
+        let mutable blockTail: ExpressionSyntax option = None
+        let mutable emptyProductAllowed = true
 
         // Both entry points provide an EOF sentinel. advance leaves it in place;
         // expect records a zero-width missing token without consuming unrelated input.
@@ -1581,6 +1602,15 @@ module Parser =
 
         and parseExpression () = parseCatch ()
 
+        and parseExpressionInContext allowEmptyProduct =
+            let previous = emptyProductAllowed
+            emptyProductAllowed <- allowEmptyProduct
+
+            try
+                parseExpression ()
+            finally
+                emptyProductAllowed <- previous
+
         and parseMatchArms closingId closingMessage =
             let arms = ResizeArray<MatchArmSyntax>()
 
@@ -1596,7 +1626,13 @@ module Parser =
                         None
 
                 expect "SYN037" FatArrow "expected '=>' after match pattern" |> ignore
-                let value = parseExpression ()
+
+                let value =
+                    if at LeftBrace then
+                        parseArmBlock ()
+                    else
+                        parseExpression ()
+
                 expect "SYN038" Comma "expected ',' after match arm" |> ignore
 
                 arms.Add
@@ -1990,7 +2026,16 @@ module Parser =
         and parsePattern () =
             if enterNesting () then
                 try
-                    parsePatternCore ()
+                    let start = (current ()).Range.Start
+                    let mutable pattern = parsePatternCore ()
+                    let mutable depth = 0
+
+                    while at Pipe && admitConstructedDepth depth do
+                        depth <- depth + 1
+                        advance () |> ignore
+                        pattern <- AlternativePattern(pattern, parsePatternCore (), rangeFrom start)
+
+                    pattern
                 finally
                     leaveNesting ()
             else
@@ -2238,9 +2283,9 @@ module Parser =
                             let argumentStart = (current ()).Range.Start
                             let label = advance ()
                             advance () |> ignore
-                            LabeledExpression(label, parseExpression (), rangeFrom argumentStart)
+                            LabeledExpression(label, parseExpressionInContext true, rangeFrom argumentStart)
                         else
-                            parseExpression ()
+                            parseExpressionInContext true
 
                     if not (at RightParen) then
                         arguments.Add(parseArgument ())
@@ -2268,8 +2313,8 @@ module Parser =
                 elif
                     at LeftBrace
                     && position + 2 < tokens.Length
-                    && tokens[position + 1].Kind = Identifier
-                    && tokens[position + 2].Kind = Colon
+                    && ((tokens[position + 1].Kind = Identifier && tokens[position + 2].Kind = Colon)
+                        || (emptyProductAllowed && tokens[position + 1].Kind = RightBrace))
                 then
                     match value with
                     | NameExpression _
@@ -2282,7 +2327,7 @@ module Parser =
                         while not (at RightBrace) && not (at EndOfFile) do
                             let name = expect "SYN023" Identifier "expected field name"
                             expect "SYN024" Colon "expected ':' after field name" |> ignore
-                            fields.Add(name, parseExpression ())
+                            fields.Add(name, parseExpressionInContext true)
 
                             if at Comma then
                                 advance () |> ignore
@@ -2390,12 +2435,13 @@ module Parser =
                 UnsafeExpression(reason, value, rangeFrom start)
             | MatchKeyword ->
                 let start = (advance ()).Range.Start
-                let subject = parseExpression ()
+                let subject = parseExpressionInContext false
                 expect "SYN036" LeftBrace "expected '{' after match subject" |> ignore
                 MatchExpression(subject, parseMatchArms "SYN039" "expected '}' after match", rangeFrom start)
+            | IfKeyword -> parseValueIf ()
             | LeftParen ->
                 let start = (advance ()).Range.Start
-                let first = parseExpression ()
+                let first = parseExpressionInContext true
 
                 if at Comma then
                     let values = ResizeArray<ExpressionSyntax>()
@@ -2405,7 +2451,7 @@ module Parser =
                         advance () |> ignore
 
                         if not (at RightParen) then
-                            values.Add(parseExpression ())
+                            values.Add(parseExpressionInContext true)
 
                     if values.Count < 2 then
                         diagnostics.Add
@@ -2513,29 +2559,94 @@ module Parser =
 
                 InvalidExpression token.Range
 
-        and parseBlock () =
+        and parseValueIf () =
+            let token = advance ()
+            let start = token.Range.Start
+            let condition = parseExpressionInContext false
+            let yes = parseArmBlock ()
+
+            let no =
+                if at ElseKeyword then
+                    advance () |> ignore
+
+                    if at IfKeyword then
+                        parseValueIf ()
+                    elif at LeftBrace then
+                        parseArmBlock ()
+                    else
+                        let range = (current ()).Range
+                        expect "SYN010" LeftBrace "expected '{' after else" |> ignore
+
+                        while not (at Semicolon) && not (at EndOfFile) do
+                            advance () |> ignore
+
+                        InvalidExpression range
+                else
+                    expect "SYN204" ElseKeyword "a value if requires else" |> ignore
+                    InvalidExpression (current ()).Range
+
+            let truth =
+                { Kind = TrueKeyword
+                  Text = "true"
+                  Range = token.Range }
+
+            let range = rangeFrom start
+            // Guards use the ordinary condition owner, including is-binding dominance;
+            // both values use the existing match inference and ownership join.
+            MatchExpression(
+                BooleanExpression(truth, true),
+                [ { Pattern = BooleanPattern(truth, true)
+                    Condition = Some condition
+                    Value = yes
+                    Range = range }
+                  { Pattern = WildcardPattern range
+                    Condition = None
+                    Value = no
+                    Range = range } ],
+                range
+            )
+
+        and parseArmBlock () =
+            let start = (current ()).Range.Start
+            let statements, tail = parseBlockContents true
+            ArmBlockExpression(statements, tail, rangeFrom start)
+
+        and parseBlock () = parseBlockContents false |> fst
+
+        and parseBlockContents allowTail =
             if enterNesting () then
                 try
-                    parseBlockCore ()
+                    parseBlockCore allowTail
                 finally
                     leaveNesting ()
             else
                 recoverBlock ()
-                []
+                [], None
 
-        and parseBlockCore () =
+        and parseBlockCore allowTail =
             let statements = ResizeArray<StatementSyntax>()
-            expect "SYN010" LeftBrace "expected '{'" |> ignore
+            let outerAllowed, outerTail = blockTailAllowed, blockTail
+            blockTailAllowed <- allowTail
+            blockTail <- None
 
-            while not (at RightBrace) && not (at EndOfFile) do
-                let before = position
-                statements.Add(parseStatement ())
+            try
+                expect "SYN010" LeftBrace "expected '{'" |> ignore
 
-                if position = before then
-                    advance () |> ignore
+                while not (at RightBrace) && not (at EndOfFile) do
+                    let before = position
+                    let statement = parseStatement ()
 
-            expect "SYN014" RightBrace "expected '}'" |> ignore
-            statements |> Seq.toList
+                    if blockTail.IsNone then
+                        statements.Add statement
+
+                    if position = before then
+                        advance () |> ignore
+
+                expect "SYN014" RightBrace "expected '}'" |> ignore
+                statements |> Seq.toList, blockTail
+            finally
+                blockTailAllowed <- outerAllowed
+                blockTail <- outerTail
 
         // Initializer extents are candidates for NumericPolicy, not semantic approval.
         // Record only locally diagnostic-free declarations with required delimiters;
@@ -2682,7 +2793,7 @@ module Parser =
                 ReturnStatement(value, rangeFrom start)
             | IfKeyword ->
                 advance () |> ignore
-                let condition = parseExpression ()
+                let condition = parseExpressionInContext false
                 let whenTrue = parseBlock ()
 
                 let hasElse, whenFalse =
@@ -2699,20 +2810,20 @@ module Parser =
                 IfStatement(condition, whenTrue, whenFalse, hasElse, rangeFrom start)
             | WhileKeyword ->
                 advance () |> ignore
-                let condition = parseExpression ()
+                let condition = parseExpressionInContext false
                 WhileStatement(condition, parseBlock (), rangeFrom start)
             | ForKeyword ->
                 advance () |> ignore
                 let pattern = parsePattern ()
                 expect "SYN082" InKeyword "expected 'in' after for pattern" |> ignore
-                let source = parseExpression ()
+                let source = parseExpressionInContext false
                 ForStatement(pattern, source, parseBlock (), rangeFrom start)
             | AwaitKeyword when position + 1 < tokens.Length && tokens[position + 1].Kind = ForKeyword ->
                 advance () |> ignore
                 advance () |> ignore
                 let pattern = parsePattern ()
                 expect "SYN042" InKeyword "expected 'in' after await-for pattern" |> ignore
-                let source = parseExpression ()
+                let source = parseExpressionInContext false
                 AwaitForStatement(pattern, source, parseBlock (), rangeFrom start)
             | LoopKeyword ->
                 advance () |> ignore
@@ -2780,7 +2891,11 @@ module Parser =
 
                 let value = parseExpression ()
                 expect "SYN013" Semicolon "expected ';' after assignment" |> ignore
-                AssignmentStatement(name, operator, value, rangeFrom start)
+
+                if name.Text = "_" && operator = SimpleAssign then
+                    DiscardStatement(value, rangeFrom start)
+                else
+                    AssignmentStatement(name, operator, value, rangeFrom start)
             | _ ->
                 let expression = parseExpression ()
 
@@ -2806,7 +2921,11 @@ module Parser =
                     expect "SYN013" Semicolon "expected ';' after assignment" |> ignore
                     FieldAssignmentStatement(expression, operator, value, rangeFrom start)
                 | None ->
-                    expect "SYN013" Semicolon "expected ';' after expression" |> ignore
+                    if blockTailAllowed && at RightBrace then
+                        blockTail <- Some expression
+                    else
+                        expect "SYN013" Semicolon "expected ';' after expression" |> ignore
+
                     ExpressionStatement(expression, rangeFrom start)
 
         let parseConstraints () =

@@ -4,7 +4,7 @@
 // An or-condition with an is-test in a loop body builds and runs.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 struct Buffer { Bytes: [u8; 4]; }
 

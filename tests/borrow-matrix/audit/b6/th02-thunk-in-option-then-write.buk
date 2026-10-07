@@ -2,7 +2,7 @@
 // expect-verdict: unsupported probe error (SEM299: a closure in an Option needs a type)
 // Audit expectation: reject
 module Main;
-import Std.Kernel.{Option};
+
 export func Main(): i32
 {
     var a: [u8; 4] = [42; 4];

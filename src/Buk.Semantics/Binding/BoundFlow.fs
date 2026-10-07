@@ -59,12 +59,34 @@ module internal BoundFlow =
         | BoundBinary(_, BoundFixedArrayIndex, _) -> true
         | _ -> false
 
+    // Structural statement roots for type demands. Expression children remain
+    // owned by expressionChildren, including closure and nested control operands.
+    let rec statementExpressions statement =
+        match statement with
+        | BoundLocalDeclaration(_, _, value, _)
+        | BoundAssignment(_, value, _)
+        | BoundExpressionStatement(value, _)
+        | BoundReturn(_, value, _)
+        | BoundUse(_, _, _, value, _) -> [ value ]
+        | BoundFieldAssignment(target, value, _) -> [ target; value ]
+        | BoundIf(condition, yes, no, _) ->
+            condition
+            :: (List.collect statementExpressions yes @ List.collect statementExpressions no)
+        | BoundWhile(condition, body, _) -> condition :: List.collect statementExpressions body
+        | BoundLoop(body, _)
+        | BoundAwaitFor(body, _)
+        | BoundBlock(body, _) -> List.collect statementExpressions body
+        | BoundBreak _
+        | BoundContinue _
+        | BoundDefer _ -> []
+
     // The structural child view of a bound expression: immediate operands in
     // source/operation order, without interpreting calls, ownership or effects.
     // Collectors that must see every nested expression recurse through it, so a
     // new expression form cannot silently hide its operands from them.
     let expressionChildren (expression: BoundExpression) =
         match expression.Kind with
+        | BoundBlockValue(statements, tail) -> List.collect statementExpressions statements @ [ tail ]
         | BoundTransfer(_, _, value)
         | BoundPass(_, _, _, _, value)
         | BoundOpaquePack(_, value)
@@ -112,33 +134,13 @@ module internal BoundFlow =
         | BoundPanic
         | BoundTrap -> []
 
-    // Structural statement roots for type demands. Expression children remain
-    // owned by expressionChildren, including closure and nested control operands.
-    let rec statementExpressions statement =
-        match statement with
-        | BoundLocalDeclaration(_, _, value, _)
-        | BoundAssignment(_, value, _)
-        | BoundExpressionStatement(value, _)
-        | BoundReturn(_, value, _)
-        | BoundUse(_, _, _, value, _) -> [ value ]
-        | BoundFieldAssignment(target, value, _) -> [ target; value ]
-        | BoundIf(condition, yes, no, _) ->
-            condition
-            :: (List.collect statementExpressions yes @ List.collect statementExpressions no)
-        | BoundWhile(condition, body, _) -> condition :: List.collect statementExpressions body
-        | BoundLoop(body, _)
-        | BoundAwaitFor(body, _)
-        | BoundBlock(body, _) -> List.collect statementExpressions body
-        | BoundBreak _
-        | BoundContinue _
-        | BoundDefer _ -> []
-
     // Demand collectors: each form contributes its own targets and every
     // operand is reached through expressionChildren, so a call nested under a
     // callable call, a list operation or a box creation is demanded as well.
     let rec expressionCalls (expression: BoundExpression) =
         let own =
             match expression.Kind with
+            | BoundBlockValue(statements, _) -> List.collect statementCalls statements
             | BoundCall(target, _, _, _)
             | BoundClosedThunk(target, _, _, _) -> [ target ]
             | BoundFail(_, _, _, BoundPropagate(BoundFailureFrom conversion))
@@ -147,7 +149,7 @@ module internal BoundFlow =
 
         own @ (expressionChildren expression |> List.collect expressionCalls)
 
-    let rec statementCalls statement =
+    and statementCalls statement =
         match statement with
         | BoundLocalDeclaration(_, _, value, _)
         | BoundAssignment(_, value, _)
@@ -282,6 +284,7 @@ module internal BoundFlow =
             values |> List.collect (capturedFailures allocErrorType)
 
         match expression.Kind with
+        | BoundBlockValue(statements, tail) -> many (List.collect statementExpressions statements @ [ tail ])
         | BoundCall(_, Some failureType, Some BoundCapture, arguments) -> failureType :: many arguments
         | BoundInterfaceCall(_, _, _, Some failureType, Some BoundCapture, arguments, _) ->
             failureType :: many arguments
@@ -345,6 +348,7 @@ module internal BoundFlow =
             values |> List.exists mayExitBeforeStorage
 
         match expression.Kind with
+        | BoundBlockValue _ -> true
         | BoundPanic
         | BoundTrap
         | BoundFail _
@@ -378,6 +382,52 @@ module internal BoundFlow =
         | _ -> false
 
 
+    // Breaks in nested loops do not make the current loop escapable. Sequence
+    // divergence retains syntactic traversal, including unreachable suffixes.
+    let rec private containsBreakForCurrentLoop statement =
+        match statement with
+        | BoundBreak _ -> true
+        | BoundIf(condition, whenTrue, whenFalse, _) ->
+            expressionContainsBreak condition
+            || List.exists containsBreakForCurrentLoop whenTrue
+            || List.exists containsBreakForCurrentLoop whenFalse
+        | BoundBlock(statements, _) -> List.exists containsBreakForCurrentLoop statements
+        | BoundWhile _
+        | BoundLoop _
+        | BoundAwaitFor _ -> false
+        | _ -> statementExpressions statement |> List.exists expressionContainsBreak
+
+    and private expressionContainsBreak expression =
+        match expression.Kind with
+        | BoundBlockValue(statements, tail) ->
+            List.exists containsBreakForCurrentLoop statements
+            || expressionContainsBreak tail
+        | _ -> expressionChildren expression |> List.exists expressionContainsBreak
+
+    // A branch that leaves through `continue` reaches the current loop's backedge, and one
+    // that leaves through `break` continues the function after the loop; only a branch
+    // without either leaves the function (return, failure, panic). Continues and breaks of
+    // nested loops stay inside those loops.
+    let rec staysInCurrentLoop statement =
+        match statement with
+        | BoundContinue _
+        | BoundBreak _ -> true
+        | BoundIf(condition, whenTrue, whenFalse, _) ->
+            expressionStaysInCurrentLoop condition
+            || List.exists staysInCurrentLoop whenTrue
+            || List.exists staysInCurrentLoop whenFalse
+        | BoundBlock(statements, _) -> List.exists staysInCurrentLoop statements
+        | BoundWhile _
+        | BoundLoop _
+        | BoundAwaitFor _ -> false
+        | _ -> statementExpressions statement |> List.exists expressionStaysInCurrentLoop
+
+    and private expressionStaysInCurrentLoop expression =
+        match expression.Kind with
+        | BoundBlockValue(statements, tail) ->
+            List.exists staysInCurrentLoop statements || expressionStaysInCurrentLoop tail
+        | _ -> expressionChildren expression |> List.exists expressionStaysInCurrentLoop
+
     // Certain divergence preserves short-circuit booleans and selective handling
     // of match/catch/attempt. Conditions ask whether the requested Boolean can return.
     let rec expressionDivergesWithFacts isNever (expression: BoundExpression) =
@@ -385,6 +435,9 @@ module internal BoundFlow =
             true
         else
             match expression.Kind with
+            | BoundBlockValue(statements, tail) ->
+                sequenceDivergesWithFacts isNever statements
+                || expressionDivergesWithFacts isNever tail
             | BoundFail _
             | BoundPanic
             | BoundTrap -> true
@@ -418,6 +471,29 @@ module internal BoundFlow =
             | BoundAttempt _
             | BoundTryResult _ -> false
             | _ -> false
+
+    and statementDivergesWithFacts isNever statement =
+        match statement with
+        | BoundReturn _ -> true
+        | BoundBreak _
+        | BoundContinue _ -> true
+        | BoundLocalDeclaration(_, _, value, _)
+        | BoundAssignment(_, value, _)
+        | BoundExpressionStatement(value, _) -> expressionDivergesWithFacts isNever value
+        | BoundFieldAssignment(target, value, _) ->
+            expressionDivergesWithFacts isNever target
+            || expressionDivergesWithFacts isNever value
+        | BoundIf(_, whenTrue, whenFalse, _) ->
+            sequenceDivergesWithFacts isNever whenTrue
+            && sequenceDivergesWithFacts isNever whenFalse
+        | BoundWhile({ Kind = BoundBooleanConstant true }, body, _)
+        | BoundLoop(body, _) when not (List.exists containsBreakForCurrentLoop body) -> true
+        | BoundDefer _ -> false
+        | BoundBlock(statements, _) -> sequenceDivergesWithFacts isNever statements
+        | _ -> false
+
+    and sequenceDivergesWithFacts isNever statements =
+        statements |> List.exists (statementDivergesWithFacts isNever)
 
     let expressionDiverges expression =
         expressionDivergesWithFacts (fun _ -> false) expression
@@ -457,6 +533,8 @@ module internal BoundFlow =
         | BoundBinding(local, _) -> [ local ]
         | BoundCasePattern(_, _, payload) -> payload |> List.collect patternLocals
         | BoundProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
+        | BoundAlternativePattern members ->
+            members |> List.tryHead |> Option.map patternLocals |> Option.defaultValue []
         | _ -> []
 
     // Every local an application body must rename: the locals each form defines
@@ -530,59 +608,6 @@ module internal BoundFlow =
 
         values |> List.map (expand Set.empty)
 
-    // Breaks in nested loops do not make the current loop escapable. Sequence
-    // divergence retains syntactic traversal, including unreachable suffixes.
-    let rec private containsBreakForCurrentLoop statement =
-        match statement with
-        | BoundBreak _ -> true
-        | BoundIf(_, whenTrue, whenFalse, _) ->
-            List.exists containsBreakForCurrentLoop whenTrue
-            || List.exists containsBreakForCurrentLoop whenFalse
-        | BoundBlock(statements, _) -> List.exists containsBreakForCurrentLoop statements
-        | BoundWhile _
-        | BoundLoop _ -> false
-        | _ -> false
-
-    // A branch that leaves through `continue` reaches the current loop's backedge, and one
-    // that leaves through `break` continues the function after the loop; only a branch
-    // without either leaves the function (return, failure, panic). Continues and breaks of
-    // nested loops stay inside those loops.
-    let rec staysInCurrentLoop statement =
-        match statement with
-        | BoundContinue _
-        | BoundBreak _ -> true
-        | BoundIf(_, whenTrue, whenFalse, _) ->
-            List.exists staysInCurrentLoop whenTrue
-            || List.exists staysInCurrentLoop whenFalse
-        | BoundBlock(statements, _) -> List.exists staysInCurrentLoop statements
-        | BoundWhile _
-        | BoundLoop _
-        | BoundAwaitFor _ -> false
-        | _ -> false
-
-    let rec statementDivergesWithFacts isNever statement =
-        match statement with
-        | BoundReturn _ -> true
-        | BoundBreak _
-        | BoundContinue _ -> true
-        | BoundLocalDeclaration(_, _, value, _)
-        | BoundAssignment(_, value, _)
-        | BoundExpressionStatement(value, _) -> expressionDivergesWithFacts isNever value
-        | BoundFieldAssignment(target, value, _) ->
-            expressionDivergesWithFacts isNever target
-            || expressionDivergesWithFacts isNever value
-        | BoundIf(_, whenTrue, whenFalse, _) ->
-            sequenceDivergesWithFacts isNever whenTrue
-            && sequenceDivergesWithFacts isNever whenFalse
-        | BoundWhile({ Kind = BoundBooleanConstant true }, body, _)
-        | BoundLoop(body, _) when not (List.exists containsBreakForCurrentLoop body) -> true
-        | BoundDefer _ -> false
-        | BoundBlock(statements, _) -> sequenceDivergesWithFacts isNever statements
-        | _ -> false
-
-    and sequenceDivergesWithFacts isNever statements =
-        statements |> List.exists (statementDivergesWithFacts isNever)
-
     let statementDiverges statement =
         statementDivergesWithFacts (fun _ -> false) statement
 
@@ -601,6 +626,7 @@ module internal BoundFlow =
 
         seq {
             match expression.Kind with
+            | BoundBlockValue(_, tail) -> yield! retained tail
             | BoundLocal localId -> yield localId
             | BoundTransfer(true, _, _)
             | BoundPass(_, Take, true, _, _)
@@ -672,6 +698,9 @@ module internal BoundFlow =
                 | _ -> ()
 
                 match expression.Kind with
+                | BoundBlockValue(statements, tail) ->
+                    yield! List.collect statementExpressions statements |> Seq.collect transferRequirements
+                    yield! transferRequirements tail
                 | BoundOpaquePack(_, value)
                 | BoundErasedPack(_, _, value)
                 | BoundPass(_, _, _, _, value)
@@ -715,6 +744,7 @@ module internal BoundFlow =
     let rec owningClosureCandidates (expression: BoundExpression) : seq<BoundExpression> =
         seq {
             match expression.Kind with
+            | BoundBlockValue(_, tail) -> yield! owningClosureCandidates tail
             | BoundClosedThunk(_, captures, _, _) ->
                 if not captures.IsEmpty then
                     yield expression

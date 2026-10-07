@@ -316,6 +316,7 @@ module HirVerification =
               FunctionApplicationsById = functionApplicationsById
               GenericParameterTypes = genericParameterTypes
               ImportedBodyIds = importedBodyIds
+              LoopDepth = 0
               ImportedFunctionsById = importedFunctionsById
               ImportedGenericBodyIds = importedGenericBodyIds
               InterfaceMethods = interfaceMethods
@@ -425,6 +426,71 @@ module HirVerification =
         let isMustDrop =
             HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
 
+        let invalidEntryReports =
+            (program.MainFunctionId
+             |> Option.bind (fun main ->
+                 allBodies
+                 |> List.tryFind (fun body -> body.FunctionId = main)
+                 |> Option.bind _.FailureType
+                 |> Option.map (fun _ -> not (Map.containsKey main program.EntryFailureReports)))
+             |> Option.defaultValue false)
+            || (program.EntryFailureReports
+                |> Map.exists (fun main plan ->
+                    match
+                        allBodies
+                        |> List.tryFind (fun body -> body.FunctionId = main)
+                        |> Option.bind _.FailureType
+                    with
+                    | None -> true
+                    | Some failure ->
+                        let selectedDisplay =
+                            Map.tryFind DisplayFormatProtocol program.AuthenticatedProtocols
+                            |> Option.bind (fun protocol ->
+                                HirTypes.selectExactConformanceInWithFacts
+                                    (applications, constructors, fixedArrays, program)
+                                    typeDefinitions
+                                    []
+                                    failure
+                                    protocol
+                                    [])
+                            |> Option.isSome
+
+                        let hasSink = Map.containsKey ErrorOutputType program.AuthenticatedTypes
+
+                        let cleanupValid =
+                            match plan.Cleanup with
+                            | None -> not (isMustDrop failure)
+                            | Some target ->
+                                (allBodies
+                                 |> List.exists (fun body ->
+                                     body.FunctionId = target && body.IsCleanup && body.OwnerTypeId = Some failure))
+                                || (program.ImportedFunctions
+                                    |> List.exists (fun body ->
+                                        body.FunctionId = target && body.IsCleanup && body.OwnerTypeId = Some failure))
+
+                        System.String.IsNullOrWhiteSpace plan.TypeName
+                        || plan.Formatted <> (selectedDisplay && hasSink)
+                        || plan.MissingFormattingSink <> (selectedDisplay && not hasSink)
+                        || (plan.Formatted && (plan.Reporter.IsNone || plan.MissingFormattingSink))
+                        || not cleanupValid
+                        || (match plan.Reporter with
+                            | Some reporter ->
+                                allBodies
+                                |> List.tryFind (fun body -> body.FunctionId = reporter)
+                                |> Option.exists (fun body ->
+                                    body.Parameters
+                                    |> List.map (fun parameter -> parameter.Role, parameter.Mode, parameter.Type) = [ Ordinary,
+                                                                                                                      Take,
+                                                                                                                      failure ]
+                                    && body.ResultType = builtins.Unit
+                                    && body.FailureType.IsNone
+                                    && body.ActualExecution = Direct)
+                                |> not
+                            | None -> not plan.MissingFormattingSink)
+                        || (requireExecutableEntry
+                            && program.MainFunctionId = Some main
+                            && plan.MissingFormattingSink)))
+
         let validBlocking = HirCallContracts.validBlocking
 
         let validBoundaryDescriptor =
@@ -453,6 +519,8 @@ module HirVerification =
 
         if program.ModuleName = "" || (requireExecutableEntry && allBodies.IsEmpty) then
             invariant "HIR005 program is empty"
+        elif invalidEntryReports then
+            invariant "HIR006 invalid startup failure report"
         elif invalidPrimitiveAuthority || invalidAuthenticatedIdentityAuthority then
             invariant "HIR055 compiler primitive authority mismatch"
         elif invalidPrimitiveShape then
@@ -610,7 +678,10 @@ module HirVerification =
                 | true, Some main ->
                     not (functions.Contains main)
                     || match program.Bodies |> List.tryFind (fun body -> body.FunctionId = main) with
-                       | Some body when body.ResultType = builtins.I32 && body.FailureType.IsNone ->
+                       | Some body when
+                           body.ResultType = builtins.I32
+                           || (body.ResultType = builtins.Unit && body.FailureType.IsSome)
+                           ->
                            match body.Parameters with
                            | [] -> false
                            | [ parameter ] ->
@@ -625,7 +696,13 @@ module HirVerification =
             invariant "HIR006 invalid function identity"
         else
             allBodies
-            |> List.map (HirOwnershipVerification.verifyBody context)
+            |> List.map (fun body ->
+                HirOwnershipVerification.verifyBody context body
+                |> Result.mapError (fun problem ->
+                    if problem.StartsWith("HIR046", System.StringComparison.Ordinal) then
+                        $"{problem} in {body.ModuleName}.{body.Name} (function#{FunctionId.value body.FunctionId})"
+                    else
+                        problem))
             |> List.tryFind Result.isError
             |> Option.defaultValue (Ok())
             |> Result.bind (fun () ->

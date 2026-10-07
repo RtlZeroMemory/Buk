@@ -652,6 +652,15 @@ module ImportedGenericHir =
 
         let hir =
             { hir with
+                EntryFailureReports =
+                    hir.EntryFailureReports
+                    |> Map.toList
+                    |> List.map (fun (main, plan) ->
+                        canonicalFunction main,
+                        { plan with
+                            Cleanup = Option.map canonicalFunction plan.Cleanup
+                            Reporter = Option.map canonicalFunction plan.Reporter })
+                    |> Map.ofList
                 CanonicalDisjointFunctionId = canonicalDisjointFunctionId
                 PrimitiveAuthority =
                     HirPrimitiveAuthority.remapConformanceBindings canonicalFunction hir.PrimitiveAuthority

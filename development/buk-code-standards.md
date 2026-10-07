@@ -379,6 +379,15 @@ when the expected type is unambiguous. Use `match` for exhaustive partitioning,
 `is` for one refutable test, and ordinary Boolean `if` for Boolean policy. Do
 not emulate deleted `guard` syntax with helper ceremony.
 
+Use value `if` with `else` for Boolean selection, and scoped arm blocks when
+an arm needs statements before its value. A statement arm block has no tail.
+Use `_ = expression;` for a result proven free of MustDrop obligations, and
+`{}` for an empty Unit arm. Do not create Ignore or side-effect helpers whose
+only purpose is to fit an expression arm. Name reusable text with one literal
+`StringView` constant at module or inherent scope. Omit redundant imports of
+canonical prelude Option and Result; user declarations with those names keep
+ordinary imports and shadowing.
+
 Pattern bindings inherit scrutinee authority. Use `take` patterns only where a
 payload is actually consumed. Do not scatter borrow-like pattern annotations;
 Buk has none.

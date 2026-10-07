@@ -2,7 +2,7 @@
 // expect-verdict: reject SEM202|SEM125
 // A checked element of List GetDisjointMut's result as an argument; a later argument changes the List.
 module Main;
-import Std.Kernel.{DisjointIndexError, Option};
+import Std.Kernel.{DisjointIndexError};
 struct Cell { Value: i32; }
 func WriteN(item: MutView[Cell], n: i32): i32 { item.Value = n; return n; }
 func Touch(change values: List[Cell]): i32 { return 0; }

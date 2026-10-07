@@ -3,7 +3,7 @@
 // expect-exit: 42
 // Iterator items from different trips are disjoint and may be used together.
 module Main;
-import Std.Kernel.{Option};
+
 struct P { X: u8; }
 export func Main(): i32
 {

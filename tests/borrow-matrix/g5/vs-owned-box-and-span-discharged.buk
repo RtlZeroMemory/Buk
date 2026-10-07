@@ -3,7 +3,7 @@
 // G5: a view struct holding a lent span and an owned struct with a List reclaims the nested List
 // (and nothing through the span).
 module Main;
-import Std.Kernel.{Option};
+
 struct Inner { P: List[i32]; }
 view struct VB { S: Span[i32]; I: Inner; }
 func Make(s: Span[i32], in storage: Allocator): VB

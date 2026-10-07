@@ -715,6 +715,11 @@ type BoundPattern =
     | BoundBooleanPattern of bool
     | BoundCasePattern of TypeId * CaseId * BoundPattern list
     | BoundProductPattern of TypeId * (FieldId * BoundPattern) list
+    | BoundAlternativePattern of BoundPattern list
+
+type CleanupTarget =
+    | StaticCleanupTarget of FunctionId
+    | CallableEnvironmentCleanupTarget of TypeId
 
 type BoundMatchArm =
     { Pattern: BoundPattern
@@ -780,6 +785,7 @@ and BoundExpressionKind =
     | BoundField of BoundExpression * FieldId
     | BoundSumCase of TypeId * CaseId * BoundExpression list
     | BoundMatch of BoundExpression * LocalId * BoundMatchArm list * LocalId
+    | BoundBlockValue of BoundStatement list * BoundExpression
     | BoundIs of BoundExpression * LocalId * BoundPattern * LocalId * bool
     | BoundFail of LocalId * BoundExpression * TypeId * BoundCallFailure
     | BoundCatch of BoundExpression * LocalId * BoundExpression * LocalId
@@ -794,6 +800,22 @@ and BoundExpression =
     { Kind: BoundExpressionKind
       Type: TypeId
       Origin: TextRange }
+
+and BoundStatement =
+    | BoundLocalDeclaration of LocalId * bool * BoundExpression * TextRange
+    | BoundAssignment of LocalId * BoundExpression * TextRange
+    | BoundFieldAssignment of BoundExpression * BoundExpression * TextRange
+    | BoundExpressionStatement of BoundExpression * TextRange
+    | BoundReturn of LocalId * BoundExpression * TextRange
+    | BoundIf of BoundExpression * BoundStatement list * BoundStatement list * TextRange
+    | BoundWhile of BoundExpression * BoundStatement list * TextRange
+    | BoundLoop of BoundStatement list * TextRange
+    | BoundBreak of TextRange
+    | BoundContinue of TextRange
+    | BoundDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
+    | BoundUse of CleanupId * LocalId * CleanupTarget * BoundExpression * TextRange
+    | BoundAwaitFor of BoundStatement list * TextRange
+    | BoundBlock of BoundStatement list * TextRange
 
 // Which receiver an operator changes (BoundOperation.binaryReceiverChange).
 [<RequireQualifiedAccess>]
@@ -1086,10 +1108,6 @@ type SemanticConstantArgument =
     { TypeId: TypeId
       Term: ScalarConstantTerm }
 
-type CleanupTarget =
-    | StaticCleanupTarget of FunctionId
-    | CallableEnvironmentCleanupTarget of TypeId
-
 // CleanupTarget separates a named cleanup function from a callable environment
 // type. Its optional projections let consumers handle each case without inventing
 // a function identity for environment-owned cleanup.
@@ -1104,22 +1122,6 @@ module CleanupTarget =
         function
         | StaticCleanupTarget _ -> None
         | CallableEnvironmentCleanupTarget typeId -> Some typeId
-
-type BoundStatement =
-    | BoundLocalDeclaration of LocalId * bool * BoundExpression * TextRange
-    | BoundAssignment of LocalId * BoundExpression * TextRange
-    | BoundFieldAssignment of BoundExpression * BoundExpression * TextRange
-    | BoundExpressionStatement of BoundExpression * TextRange
-    | BoundReturn of LocalId * BoundExpression * TextRange
-    | BoundIf of BoundExpression * BoundStatement list * BoundStatement list * TextRange
-    | BoundWhile of BoundExpression * BoundStatement list * TextRange
-    | BoundLoop of BoundStatement list * TextRange
-    | BoundBreak of TextRange
-    | BoundContinue of TextRange
-    | BoundDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
-    | BoundUse of CleanupId * LocalId * CleanupTarget * BoundExpression * TextRange
-    | BoundAwaitFor of BoundStatement list * TextRange
-    | BoundBlock of BoundStatement list * TextRange
 
 type BoundParameter =
     { LocalId: LocalId
@@ -2296,6 +2298,15 @@ module ImportedDeclarationKeys =
           Interfaces = Map.empty
           TypePackages = Map.empty }
 
+// Startup selects ordinary private reporting bodies; executable admission checks
+// missing graph facilities. The maps preserve semantic identities through lowering.
+type EntryFailureReport =
+    { TypeName: string
+      Cleanup: FunctionId option
+      Reporter: FunctionId option
+      MissingFormattingSink: bool
+      Formatted: bool }
+
 type BoundModule =
     { ModuleId: ModuleId
       Context: SemanticContext
@@ -2330,7 +2341,8 @@ type BoundModule =
       ClosureAuthorityFacts: ClosureAuthorityFact list
       ExpressionInferenceFacts: ExpressionInferenceFact list
       CanonicalFixCandidates: CanonicalFixCandidate list
-      CanonicalDisjointFunctionId: FunctionId option }
+      CanonicalDisjointFunctionId: FunctionId option
+      EntryFailureReports: Map<FunctionId, EntryFailureReport> }
 
 // Executable entry selection is separate from general module binding. Library
 // and non-entry workflows can carry the same BoundModule without a chosen Main.

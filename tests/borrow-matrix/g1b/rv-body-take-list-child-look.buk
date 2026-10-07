@@ -9,7 +9,7 @@ import Std.Thread.{Scope};
 import Std.Thread.{ThreadScope, ThreadScopeOutcome};
 func Slow(n: i32): i32 { var i = 0; var acc = 0; while i < 30000000 { acc = acc + n; i = i + 1; } return acc; }
 func SlowList(change target: i32, values: List[i32]) { let s = Slow(0); target = s + match values.AsSpan().GetChecked(0) { .None => 0, .Some(v) => v, }; }
-func Ignore() { return; }
+
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
 func Run(in storage: Allocator): i32 fails AllocError
@@ -19,7 +19,7 @@ func Run(in storage: Allocator): i32 fails AllocError
     list.Add(42) catch { _ => trap, };
     Consume(take Scope[i32](2, [take list, change seen] |scope| {
         match scope.Spawn(|| SlowList(change seen, list)) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
         };

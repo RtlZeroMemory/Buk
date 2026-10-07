@@ -80,11 +80,34 @@ module internal HirFacts =
              |> Seq.map (fun constraint' -> constraint'.Subject, constraint'.InterfaceId, constraint'.Arguments))
         |> GenericBounds.copyBoundsOf
 
+    let rec containsBreakForCurrentLoop statement =
+        match statement with
+        | HirBreak _ -> true
+        | HirIf(condition, whenTrue, whenFalse, _) ->
+            expressionContainsBreak condition
+            || List.exists containsBreakForCurrentLoop whenTrue
+            || List.exists containsBreakForCurrentLoop whenFalse
+        | HirBlock(statements, _) -> List.exists containsBreakForCurrentLoop statements
+        | HirWhile _
+        | HirLoop _
+        | HirAwaitFor _ -> false
+        | _ -> HirExpression.statementRoots statement |> List.exists expressionContainsBreak
+
+    and private expressionContainsBreak expression =
+        match expression.Kind with
+        | HirBlockValue(statements, tail) ->
+            List.exists containsBreakForCurrentLoop statements
+            || expressionContainsBreak tail
+        | _ -> HirExpression.children expression |> List.exists expressionContainsBreak
+
     let rec expressionStopsWithFacts isNever (expression: HirExpression) =
         if isNever expression.Type then
             true
         else
             match expression.Kind with
+            | HirBlockValue(statements, tail) ->
+                sequenceDivergesWithFacts isNever statements
+                || expressionStopsWithFacts isNever tail
             | HirFail _
             | HirPanic
             | HirTrap -> true
@@ -119,6 +142,28 @@ module internal HirFacts =
             | HirTryResult _ -> false
             | _ -> false
 
+    and statementDivergesWithFacts isNever statement =
+        match statement with
+        | HirReturn _
+        | HirBreak _
+        | HirContinue _ -> true
+        | HirLocalDeclaration(_, _, value, _)
+        | HirAssignment(_, value, _)
+        | HirExpressionStatement(value, _) -> expressionStopsWithFacts isNever value
+        | HirFieldAssignment(target, value, _) ->
+            expressionStopsWithFacts isNever target
+            || expressionStopsWithFacts isNever value
+        | HirIf(_, whenTrue, whenFalse, _) ->
+            sequenceDivergesWithFacts isNever whenTrue
+            && sequenceDivergesWithFacts isNever whenFalse
+        | HirWhile({ Kind = HirBooleanConstant true }, body, _)
+        | HirLoop(body, _) when not (List.exists containsBreakForCurrentLoop body) -> true
+        | HirBlock(body, _) -> sequenceDivergesWithFacts isNever body
+        | _ -> false
+
+    and sequenceDivergesWithFacts isNever statements =
+        List.exists (statementDivergesWithFacts isNever) statements
+
     let expressionStops expression =
         expressionStopsWithFacts (fun _ -> false) expression
 
@@ -152,6 +197,7 @@ module internal HirFacts =
         | HirBinding(local, _) -> [ local ]
         | HirCasePattern(_, _, payload) -> payload |> List.collect patternLocals
         | HirProductPattern(_, fields) -> fields |> List.collect (snd >> patternLocals)
+        | HirAlternativePattern members -> members |> List.tryHead |> Option.map patternLocals |> Option.defaultValue []
         | _ -> []
 
     let rec negatedPatternLocalsInExpression (expression: HirExpression) =
@@ -185,39 +231,6 @@ module internal HirFacts =
             | HirUse(_, _, _, value, _) -> negatedPatternLocalsInExpression value
             | _ -> [])
 
-    let rec containsBreakForCurrentLoop =
-        function
-        | HirBreak _ -> true
-        | HirIf(_, whenTrue, whenFalse, _) ->
-            List.exists containsBreakForCurrentLoop whenTrue
-            || List.exists containsBreakForCurrentLoop whenFalse
-        | HirBlock(statements, _) -> List.exists containsBreakForCurrentLoop statements
-        | HirWhile _
-        | HirLoop _ -> false
-        | _ -> false
-
-    let rec statementDivergesWithFacts isNever statement =
-        match statement with
-        | HirReturn _
-        | HirBreak _
-        | HirContinue _ -> true
-        | HirLocalDeclaration(_, _, value, _)
-        | HirAssignment(_, value, _)
-        | HirExpressionStatement(value, _) -> expressionStopsWithFacts isNever value
-        | HirFieldAssignment(target, value, _) ->
-            expressionStopsWithFacts isNever target
-            || expressionStopsWithFacts isNever value
-        | HirIf(_, whenTrue, whenFalse, _) ->
-            sequenceDivergesWithFacts isNever whenTrue
-            && sequenceDivergesWithFacts isNever whenFalse
-        | HirWhile({ Kind = HirBooleanConstant true }, body, _)
-        | HirLoop(body, _) when not (List.exists containsBreakForCurrentLoop body) -> true
-        | HirBlock(body, _) -> sequenceDivergesWithFacts isNever body
-        | _ -> false
-
-    and sequenceDivergesWithFacts isNever statements =
-        List.exists (statementDivergesWithFacts isNever) statements
-
     let statementDiverges statement =
         statementDivergesWithFacts (fun _ -> false) statement
 
@@ -230,6 +243,7 @@ module internal HirFacts =
             | HirBinding(local, _) -> [ local ]
             | HirCasePattern(_, _, values) -> values |> List.collect pattern
             | HirProductPattern(_, fields) -> fields |> List.collect (snd >> pattern)
+            | HirAlternativePattern members -> members |> List.tryHead |> Option.map pattern |> Option.defaultValue []
             | _ -> []
 
         // Defining forms name their own locals; every operand, including argument
@@ -241,6 +255,7 @@ module internal HirFacts =
             match value.Kind with
             | HirLocal local
             | HirScratchAllocator(local, _) -> [ local ]
+            | HirBlockValue(body, tail) -> statements body @ expression tail
             | HirMatch(subject, subjectLocal, arms, resultLocal) ->
                 subjectLocal :: resultLocal :: expression subject
                 @ (arms
@@ -256,7 +271,7 @@ module internal HirFacts =
             | HirTryResult(_, _, _, _, _, payloadLocal, _, _) -> payloadLocal :: nested ()
             | _ -> nested ()
 
-        let rec statements values =
+        and statements values =
             values
             |> List.collect (function
                 | HirLocalDeclaration(local, _, value, _)
@@ -534,6 +549,10 @@ module internal HirFacts =
                     (false, false, [])
 
             match expression.Kind with
+            | HirBlockValue(statements, tail) ->
+                let firstPanic, firstTrap, firstCalls = sequenceFacts statements
+                let tailPanic, tailTrap, tailCalls = expressionFacts tail
+                firstPanic || tailPanic, firstTrap || tailTrap, firstCalls @ tailCalls
             | HirPanic -> true, false, []
             | HirScratchAllocator _ ->
                 let panic, trap = primitiveFacts expression.Kind
@@ -632,7 +651,7 @@ module internal HirFacts =
             | HirCatch(value, _, handler, _) -> many [ value; handler ]
             | _ -> false, false, []
 
-        let rec statementFacts (statement: HirStatement) =
+        and statementFacts (statement: HirStatement) =
             match statement with
             | HirLocalDeclaration(_, _, value, _)
             | HirAssignment(_, value, _)

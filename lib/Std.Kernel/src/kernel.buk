@@ -270,16 +270,6 @@ func InvokeMapErrorConvert[SourceError,Error](
     return convert(take error);
 }
 
-func CollectAddItem[T](
-    change items: List[T],
-    take item: T,
-): bool
-    requires T: MustDrop
-{
-    items.AddReserved(take item);
-    return true;
-}
-
 func CollectStep[I, Error](
     change iterator: I,
     change items: List[I.Item],
@@ -289,7 +279,7 @@ func CollectStep[I, Error](
     return match (await I.Next(change iterator))
     {
         .None => false,
-        .Some(item) => CollectAddItem[I.Item](change items, take item),
+        .Some(item) => { items.AddReserved(take item); true },
     };
 }
 

@@ -3,7 +3,7 @@
 // expect-exit: 42
 // A stated retention is an upper bound: an implementation that retains nothing refines it.
 module Main;
-import Std.Kernel.{Option};
+
 interface Keeper { func Keep(change self, take s: Span[u8]) [backed_by(self, s)]; }
 struct Counter { Count: usize; Last: Option[Span[u8]]; }
 conform Counter to Keeper

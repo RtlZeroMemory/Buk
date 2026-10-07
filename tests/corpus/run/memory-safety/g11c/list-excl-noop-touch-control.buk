@@ -3,7 +3,7 @@
 // expect-exit: 42
 // G11C control: a Touch whose body accesses nothing has an empty access summary beside the exclusive List subslice (matrix twin tests/borrow-matrix/g11b/exclusive-slice-list-later-change.buk).
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
 func FML(x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
 func Touch(change v: List[u8]): u8 { return 0; }

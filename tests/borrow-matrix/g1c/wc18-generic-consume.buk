@@ -6,14 +6,14 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
 func Set(change value: i32) { value = 41; }
-func Ignore() { return; }
+
 func Consume[E](take outcome: ThreadScopeOutcome[E]) { use events = outcome.IntoEvents(); return; }
 func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
 func Run(in storage: Allocator): i32 fails AllocError
 {
     var value = 0;
     Consume(take Scope[i32](1, |scope| match scope.Spawn(|| Set(change value)) {
-        .Started => Ignore(),
+        .Started => {},
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),
     }, in: storage));

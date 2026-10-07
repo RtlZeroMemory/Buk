@@ -1,0 +1,15 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+struct Plain { const Label: StringView = "p"; }
+view struct ViewOwner { const Label: StringView = "v"; }
+enum Tag { Case, const Label: StringView = "e"; }
+union Choice { Empty, const Label: StringView = "u"; }
+opaque Wrapper: i32 { const Label: StringView = "o"; }
+export func Main(): i32
+{
+    if Plain.Label.ByteLength() != 1 or ViewOwner.Label.ByteLength() != 1 { return 1; }
+    if Tag.Label.ByteLength() != 1 or Choice.Label.ByteLength() != 1 { return 2; }
+    if Wrapper.Label.ByteLength() != 1 { return 3; }
+    return 42;
+}

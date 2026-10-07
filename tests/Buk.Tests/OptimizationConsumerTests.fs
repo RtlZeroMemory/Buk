@@ -43,7 +43,7 @@ type OptimizationConsumerTests() =
 
         let rangeRoot =
             Helpers.tempKernelSourcePackage
-                "module Main; import Std.Kernel.{Option, Range, RangeIter}; func Run(): i32 { var total: i32 = 0; for value in 0..5 { total = total + value; } return total; } export func Main(): i32 { return Run(); }"
+                "module Main; import Std.Kernel.{Range, RangeIter}; func Run(): i32 { var total: i32 = 0; for value in 0..5 { total = total + value; } return total; } export func Main(): i32 { return Run(); }"
 
         assertProfiles rangeRoot (Path.Combine(rangeRoot, "buk.toml")) 10 (fun artifact ->
             Helpers.run artifact.ExecutablePath)

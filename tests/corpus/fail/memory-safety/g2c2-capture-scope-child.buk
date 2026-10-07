@@ -10,7 +10,7 @@ import Std.Thread.{ThreadScopeOutcome};
 func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 1, .Some(v) => Pick(v), }; }
 func Pick(v: u8): i32 { if v == 42 { return 42; } return 1; }
 func Clobber(): i32 { var junk: [u8; 64] = [3; 64]; return i32.Truncate(junk.AsSpan().Count()); }
-func Ignore() { return; }
+
 func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
 func Consume(take outcome: ThreadScopeOutcome[i32]) { use events = outcome.IntoEvents(); return; }
 func Carry(change out: Span[u8], in storage: Allocator) fails AllocError
@@ -19,7 +19,7 @@ func Carry(change out: Span[u8], in storage: Allocator) fails AllocError
     let lv = local.AsSpan();
     Consume(take Scope[i32](1, |scope| {
         match scope.Spawn(|| { out = lv[0..1]; return; }) {
-            .Started => Ignore(),
+            .Started => {},
             .NotStarted(failure) => Discard(take failure.Work),
             .Capacity(failure) => Discard(take failure.Work),
         };

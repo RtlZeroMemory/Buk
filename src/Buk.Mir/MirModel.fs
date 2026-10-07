@@ -1744,6 +1744,7 @@ type UncheckedMir =
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       OptionRoles: Map<TypeId, OptionSemanticRoles>
       MainFunctionId: FunctionId option
+      EntryFailureReports: Map<FunctionId, EntryFailureReport>
       CExports: (FunctionId * string) list
       RequireExecutableEntry: bool
       Types: MirTypeDefinition list

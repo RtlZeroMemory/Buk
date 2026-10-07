@@ -76,7 +76,7 @@ module internal ShortReadCase =
         let source =
             $"""module Main;
 import Std.IO.{{Reader, ReadUpTo, ReadExact, ReadExactError}};
-import Std.Kernel.{{From, Result}};
+import Std.Kernel.{{From}};
 import Std.Platform.{{Args, File, FileError, PathView}};
 {observer}
 @must_drop struct Input {{

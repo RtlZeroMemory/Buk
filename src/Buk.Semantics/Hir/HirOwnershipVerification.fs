@@ -595,6 +595,22 @@ module internal HirOwnershipVerification =
         match expression.Kind with
         | HirLocal local when available.Contains local -> Ok available
         | HirLocal _ -> Error "HIR027 use of retired local"
+        | HirBlockValue(statements, tail) ->
+            verifyOwnershipStatementsWithFacts
+                (context,
+                 borrowedNonCopyParameters,
+                 changeNonCopyParameters,
+                 ownershipState,
+                 usedUnsafeCalls,
+                 verifyingBody)
+                deferred
+                required
+                required
+                locals
+                available
+                statements
+            |> Result.bind (fun (inner, available) -> ownershipExpression deferred required inner available tail)
+            |> Result.map (Set.intersect (locals |> Map.keys |> Set.ofSeq))
         | HirTransfer(retires, _, operand) ->
             ownershipExpression deferred required locals available operand
             |> Result.bind (fun available ->
@@ -938,11 +954,11 @@ module internal HirOwnershipVerification =
         | _ -> Ok available
 
 
-    let ownershipStops statement = statementDiverges statement
-    let ownershipSequenceStops statements = sequenceDiverges statements
+    and ownershipStops statement = statementDiverges statement
+    and ownershipSequenceStops statements = sequenceDiverges statements
 
 
-    let singleFieldOwnerWithFacts
+    and singleFieldOwnerWithFacts
         (context: HirBodyVerificationContext)
         (cleanupOwner: (TypeId * LocalId) option)
         (opaqueRepresentationTakes: Set<TypeId * FieldId>)
@@ -974,7 +990,7 @@ module internal HirOwnershipVerification =
         | _ -> None
 
 
-    let captureCleanupWithFacts (cleanupState: HirCleanupState) action =
+    and captureCleanupWithFacts (cleanupState: HirCleanupState) action =
         let previous = cleanupState.FailureStates
         let states = ResizeArray()
         cleanupState.FailureStates <- Some states
@@ -983,7 +999,7 @@ module internal HirOwnershipVerification =
         result, Seq.toList states
 
 
-    let rec cleanupOwnerUsedWithFacts
+    and cleanupOwnerUsedWithFacts
         (context: HirBodyVerificationContext)
         (state: Map<CleanupId, LocalId>)
         (expression: HirExpression)
@@ -1045,7 +1061,7 @@ module internal HirOwnershipVerification =
         | _ -> false
 
 
-    let rec verifyCleanupExpressionWithFacts
+    and verifyCleanupExpressionWithFacts
         (context: HirBodyVerificationContext, cleanupState: HirCleanupState)
         state
         expression
@@ -1134,6 +1150,10 @@ module internal HirOwnershipVerification =
                 | Take, true, Some _, _
                 | _, _, Some _, _ -> Error "HIR047 invalid cleanup disarm"
                 | _ -> Ok state)
+        | HirBlockValue(statements, tail) ->
+            verifyCleanupStatementsWithFacts (context, cleanupState) state statements
+            |> Result.bind (fun inner -> verifyCleanupExpression inner tail)
+            |> Result.map (Map.filter (fun cleanup _ -> Map.containsKey cleanup state))
         | HirCall(_, _, _, values)
         | HirBoxCreate(_, _, values)
         | HirInterfaceCall(_, _, _, _, _, values, _)
@@ -1258,7 +1278,7 @@ module internal HirOwnershipVerification =
         | _ -> Ok state
 
 
-    let rec verifyCleanupStatementsWithFacts
+    and verifyCleanupStatementsWithFacts
         (context: HirBodyVerificationContext, cleanupState: HirCleanupState)
         state
         statements
@@ -1378,7 +1398,7 @@ module internal HirOwnershipVerification =
                 | _ -> after)
 
 
-    let rec verifyOwnershipStatementsWithFacts
+    and verifyOwnershipStatementsWithFacts
         (
             context: HirBodyVerificationContext,
             borrowedNonCopyParameters: Set<LocalId>,
@@ -1402,6 +1422,7 @@ module internal HirOwnershipVerification =
             HirTypes.isMustDropWithFacts (builtins, fixedArrays, typeDefinitions)
 
         let joinOwnership = joinOwnership
+        let isCopy = isCopyWithFacts context
 
         let ownershipExpression =
             ownershipExpressionWithFacts (
@@ -1550,6 +1571,32 @@ module internal HirOwnershipVerification =
                     |> Result.bind (fun afterCondition ->
                         let conditionLocals = verifyCondition locals condition |> Result.defaultValue locals
 
+                        let edgeAvailable truth =
+                            match condition.Kind with
+                            | HirIs(({ Kind = HirLocal owner } as subject), _, pattern, _, negated) when
+                                HirTypes.consumesCompleteOwnerWithFacts
+                                    (builtins,
+                                     context.ExactCleanupOwners,
+                                     context.Fields,
+                                     context.FixedArrays,
+                                     context.TypeDefinitions)
+                                    None
+                                    subject.Type
+                                    pattern
+                                && (truth <> negated
+                                    || HirTypes.patternResidueFreeWithFacts
+                                        builtins
+                                        context.TypeDefinitions
+                                        isCopy
+                                        subject.Type
+                                        pattern)
+                                ->
+                                retireOwnedLocal afterCondition owner
+                            | _ -> Ok afterCondition
+
+                        let trueEdge = edgeAvailable true
+                        let falseEdge = edgeAvailable false
+
                         let negativePatternLocals =
                             negatedPatternLocalsInExpression condition |> List.distinct
 
@@ -1563,7 +1610,7 @@ module internal HirOwnershipVerification =
                         else
                             let trueLocals = if directNegated then locals else conditionLocals
 
-                            let trueAvailable =
+                            let trueAvailable afterCondition =
                                 if directNegated then
                                     afterCondition
                                 else
@@ -1577,17 +1624,27 @@ module internal HirOwnershipVerification =
                                 else
                                     Set.empty
 
-                            verifyOwnershipStatements
-                                deferred
-                                (Set.union required patternOwners)
-                                loopRequired
-                                trueLocals
-                                trueAvailable
-                                yes
+                            trueEdge
+                            |> Result.bind (fun afterTrueCondition ->
+                                verifyOwnershipStatements
+                                    deferred
+                                    (Set.union required patternOwners)
+                                    loopRequired
+                                    trueLocals
+                                    (trueAvailable afterTrueCondition)
+                                    yes)
                             |> Result.bind (fun trueResult ->
                                 checkScope trueLocals trueResult
                                 |> Result.bind (fun (_, afterTrue) ->
-                                    verifyOwnershipStatements deferred required loopRequired locals afterCondition no
+                                    falseEdge
+                                    |> Result.bind (fun afterFalseCondition ->
+                                        verifyOwnershipStatements
+                                            deferred
+                                            required
+                                            loopRequired
+                                            locals
+                                            afterFalseCondition
+                                            no)
                                     |> Result.bind (fun falseResult ->
                                         checkScope locals falseResult
                                         |> Result.bind (fun (_, afterFalse) ->
@@ -2039,7 +2096,13 @@ module internal HirOwnershipVerification =
         let verifyEmptyCaseUpdates = verifyEmptyCaseUpdatesWithFacts (context)
 
         let verifyFailureStatements =
-            HirExpressionVerification.verifyFailureStatementsWithFacts (context) (Some body.FunctionId)
+            fun ambient statements ->
+                HirExpressionVerification.verifyFailureStatementsWithFacts
+                    context
+                    (Some body.FunctionId)
+                    ambient
+                    false
+                    statements
 
         let verifyOwnershipStatements =
             verifyOwnershipStatementsWithFacts (
@@ -2106,7 +2169,39 @@ module internal HirOwnershipVerification =
                         |> List.map _.LocalId
                         |> Set.ofList
 
-                    Set.union parameters (negatedPatternLocalsInStatements body.Statements |> Set.ofList)
+                    // A surviving negated binding has the same obligation as an
+                    // incoming Take owner. Copy bindings carry no failure disposition.
+                    let borrowed =
+                        HirExpressionVerification.borrowedOwnershipLocalsWithFacts context verifyingBody
+
+                    let patternOwners =
+                        HirFacts.bodyExpressions body
+                        |> List.collect (fun expression ->
+                            match expression.Kind with
+                            | HirIs(subject, _, pattern, _, true) ->
+                                HirExpressionVerification.verifyPatternWithFacts
+                                    context
+                                    (HirExpressionVerification.importedBodyWithFacts context verifyingBody)
+                                    (HirExpressionVerification.importedGenericBodyWithFacts context verifyingBody)
+                                    subject.Type
+                                    Map.empty
+                                    pattern
+                                |> Result.map (fun bindings ->
+                                    bindings
+                                    |> Map.toList
+                                    |> List.choose (fun (local, (typeId, _)) ->
+                                        if
+                                            not (borrowed.Contains local)
+                                            && (isMustDrop typeId || (body.FailureType.IsSome && not (isCopy typeId)))
+                                        then
+                                            Some local
+                                        else
+                                            None))
+                                |> Result.defaultValue []
+                            | _ -> [])
+                        |> Set.ofList
+
+                    Set.union parameters patternOwners
 
             verifyStatements body.ResultType body.FailureType locals 0 body.Statements
             |> Result.bind (fun _ ->

@@ -609,8 +609,6 @@ module internal SemanticOperations =
                <> ContentHash.value (Text.hash (PackageSources.text snapshot.Sources))
         then
             Error(InfrastructureFailure "SVC008 repair snapshot or file identity is stale")
-        elif not snapshot.Dependencies.IsEmpty then
-            Error(InfrastructureFailure "SVC009 repair recheck currently requires a single source package")
         elif PackageSources.isComposite snapshot.Sources then
             Error(InfrastructureFailure "SVC017 source repair currently requires a single-module package")
         else

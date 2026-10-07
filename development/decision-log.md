@@ -820,6 +820,16 @@ re-review; keep M2/M6 as ruled. PP-16 is withdrawn by BA12 and PP-15 by BA10.
 CS-18 (two type-parameter sets) is a code-structure item with no semantic
 choice: fix-round G8.
 
+## 2026-10-07 ordinary-source closeout decisions
+
+| ID | Decision | Status | Implementation slice |
+| --- | --- | --- | --- |
+| D-2026-10-07-12 | Statement-position match/catch arm blocks contain ordinary statements. Normal fallthrough produces Unit; an arm without a normal successor produces Never. Return, fail and enclosing-loop break/continue retain ordinary cleanup. There are no statement tails or implicit function returns. Catch success still joins its handlers, so a Unit handler cannot discard a non-Unit success. MustDrop and error obligations remain explicit. | ratified under the owner's delegation, 2026-10-07 | [SYNTAX-ERGO-001](../roadmap/slices/SYNTAX-ERGO-001.md) |
+| D-2026-10-07-15 | Empty product construction (`Empty {}`) is admitted by expression grammar context. Empty control-header braces remain control bodies; nested argument and grouped expressions admit empty products. Capitalization and name resolution do not distinguish these parses. | ratified under the owner's delegation, 2026-10-07 | [SYNTAX-ERGO-001](../roadmap/slices/SYNTAX-ERGO-001.md) |
+| D-2026-10-07-18 | D7's Format means the canonical `Std.Kernel.Format.DisplayFormat.Display` conformance, selected and instantiated through ordinary nominal calls. Startup uses the actual `Std.Platform.ErrorOutput.Standard` TextWriter sink from the declared graph; it does not fetch packages or require source imports solely for reporting. A selected conformance with missing Platform produces a located Main diagnostic. Without the canonical protocol or a conformance, stderr receives the failure type name without Platform. Reporting writes `error: `, calls Display with Look authority on the original failure, then writes a newline on success; it does not buffer, allocate or sanitize formatter output. A typed sink failure stops reporting without retry or recursion, disposes the reporting result normally and discharges the original error once before exit 1. Original cleanup is armed before user formatting: Panic uses ordinary armed cleanup, Trap does not. Main cleanup precedes reporting; escaped-error cleanup follows normal or write-failure reporting. | ratified under the owner's delegation, 2026-10-07 | [SYNTAX-ERGO-001](../roadmap/slices/SYNTAX-ERGO-001.md) |
+
+| D-2026-10-07-24 | Preserve Rift, Weave and bsum's explicit application catches, stderr and exit mappings during source-idiom migration. D18 handles only failures that actually escape Main; handled failures may be reported and mapped to a chosen status. Rift's operational failure status 2 remains distinct from unequal-input status 1, and bsum keeps its per-input/application distinctions. Do not remove useful handlers or add an artificial `fails E` declaration to a fully handled Main. The dedicated native startup matrix qualifies escaping Main; existing CLI goldens qualify the application policy. | ratified by Astra under the owner's delegation, 2026-10-07 | [SYNTAX-ERGO-001](../roadmap/slices/SYNTAX-ERGO-001.md) |
+
 ## Compiler throughput artifact contract
 
 | ID | Decision | Status | Source |

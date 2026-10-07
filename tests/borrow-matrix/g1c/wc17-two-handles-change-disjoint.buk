@@ -6,11 +6,11 @@ module Main;
 import Std.Thread.{Scope};
 import Std.Thread.{ThreadScopeOutcome};
 import Std.Thread.{ScopedSpawn};
-func Ignore() { return; }
+
 func Discard[T,E](func take work(): T fails E) { use rejected = take work; return; }
 func Handle(take spawn: ScopedSpawn[i32]) {
     match spawn {
-        .Started => Ignore(),
+        .Started => {},
         .NotStarted(failure) => Discard(take failure.Work),
         .Capacity(failure) => Discard(take failure.Work),
     };

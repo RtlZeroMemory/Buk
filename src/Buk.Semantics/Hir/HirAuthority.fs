@@ -126,6 +126,7 @@ module internal HirAuthority =
             | HirBinding _ -> true
             | HirCasePattern(_, _, payload) -> List.exists patternHasBinding payload
             | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternHasBinding)
+            | HirAlternativePattern members -> List.exists patternHasBinding members
             | _ -> false
 
         let rec patternTakes pattern =
@@ -133,10 +134,12 @@ module internal HirAuthority =
             | HirBinding(_, true) -> true
             | HirCasePattern(_, _, payload) -> List.exists patternTakes payload
             | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternTakes)
+            | HirAlternativePattern members -> List.exists patternTakes members
             | _ -> false
 
         let rec addCaseTake (access: HirOpaqueAccess) pattern =
             match pattern with
+            | HirAlternativePattern members -> List.fold addCaseTake access members
             | HirCasePattern(typeId, caseId, payload) ->
                 let access =
                     match materializedDefinition typeId with

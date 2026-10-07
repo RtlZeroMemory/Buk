@@ -6,6 +6,6 @@ module Main;
 export func Main(): i32
 {
     let value: u64 = 4294967296;
-    let ignored = value * value;
+    _ = value * value;
     return 0;
 }

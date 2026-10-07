@@ -4,7 +4,7 @@
 // no access and the program is safe. With a Touch that writes the List the selection is SEM202 on the base already
 // (tests/borrow-matrix/g11c/list-selected-reuse-after-write.buk).
 module Main;
-import Std.Kernel.{Range, Option, DisjointIndexError, CapacityError, Never, Rejected, Result};
+import Std.Kernel.{Range, DisjointIndexError, CapacityError, Never, Rejected};
 struct Cell { Value: i32; }
 func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
 func Peek(a: [u8; 4]): u8 { return 0; }

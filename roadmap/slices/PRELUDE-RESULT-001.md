@@ -8,7 +8,7 @@
 | Unblocks | SYNTAX-ERGO-001 (lane order only); FLAGSHIP-001 (bsum drops its `Result` import, pain point 16) |
 | Decisions | F4 (ratified by the owner, 2026-09-25), PR1 (ratified as OC1), OD8 (owner ruling, 2026-09-25, amendment 6: redundant prelude imports), OG1, SB7 |
 | Profile | stdlib-core |
-| Status | queued |
+| Status | implemented candidate; focused evidence, tier C review and S3 pending |
 
 The owner ratified F4 on 25 September 2026. The design constraints below were
 settled by the wave-2 coordinator under the owner's delegation, and this spec is

@@ -5,7 +5,7 @@
 module Main;
 
 import Std.IO.Buffered.{LineError, LineReader};
-import Std.Kernel.{Option, Result};
+
 import Std.Platform.{Input, InputError};
 
 export func Main(in storage: Allocator): i32

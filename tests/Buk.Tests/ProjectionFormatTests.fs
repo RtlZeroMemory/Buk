@@ -23,6 +23,112 @@ open Xunit
 
 [<Trait("Slice", "projection")>]
 type ProjectionFormatTests() =
+    [<Fact; Trait("Category", "Projection")>]
+    member _.``value if and equivalent match publish identical contracts``() =
+        ProjectionFixture.withBundle (fun _ path ->
+            let write body =
+                let context = Helpers.semanticContext ()
+
+                let bound =
+                    Helpers.parse
+                        $"module Choice; export func Select[T](value: T, flag: bool): T requires T: Copy {{ return {body}; }}"
+                    |> Binding.bindModule context
+                    |> Helpers.get
+
+                let input =
+                    Service.projectPackageInterface
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        (Helpers.builtins context)
+                        bound
+                        []
+                        None
+                        None
+                    |> Helpers.get
+
+                Projection.emit ProjectionFixture.trust path input |> Helpers.get |> ignore
+
+                let bundle =
+                    Projection.openBundle path
+                    |> Result.bind (
+                        Projection.authenticate
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                    )
+                    |> Result.bind Projection.verify
+                    |> Helpers.get
+
+                input, Projection.publicContract bundle
+
+            let before, beforeHash = write "if flag { value } else { value }"
+            let after, afterHash = write "match flag { true => value, false => value, }"
+            Assert.Equal(beforeHash, afterHash)
+
+            let signature (input: ProjectionInput) =
+                input.Declarations
+                |> List.find (fun declaration -> declaration.Name = "Select")
+                |> fun declaration -> declaration.Shape, declaration.Relations
+
+            Assert.Equal(signature before, signature after))
+
+    [<Theory;
+      InlineData("exported");
+      InlineData("private-used");
+      InlineData("private-unused");
+      Trait("Category", "Projection")>]
+    member _.``text constant edits obey OC10 contract and capsule identity``(scenario: string) =
+        ProjectionFixture.withBundle (fun _ path ->
+            let write literal =
+                let context = Helpers.semanticContext ()
+                let visibility = if scenario = "exported" then "export " else ""
+                let returned = if scenario = "private-unused" then "\"fixed\"" else "Text"
+
+                let source =
+                    $"module Texts; {visibility}const Text: StringView = \"{literal}\"; export func Answer[T](marker: T): StringView {{ marker; return {returned}; }}"
+
+                let bound = source |> Helpers.parse |> Binding.bindModule context |> Helpers.get
+
+                let input =
+                    Service.projectPackageInterface
+                        ProjectionFixture.package
+                        ProjectionFixture.cohort
+                        (Helpers.builtins context)
+                        bound
+                        []
+                        None
+                        None
+                    |> Helpers.get
+
+                Projection.emit ProjectionFixture.trust path input |> Helpers.get |> ignore
+
+                let bundle =
+                    Projection.openBundle path
+                    |> Result.bind (
+                        Projection.authenticate
+                            ProjectionFixture.verifier
+                            ProjectionFixture.package
+                            ProjectionFixture.cohort
+                    )
+                    |> Result.bind Projection.verify
+                    |> Helpers.get
+
+                let declaration =
+                    Projection.declarations bundle |> List.find (fun row -> row.Name = "Answer")
+
+                let capsule =
+                    Projection.loadGeneric declaration.GenericCapsule.Value ProjectionFixture.cohort bundle
+                    |> Helpers.get
+                    |> Projection.capsuleFacts
+
+                bundle, capsule
+
+            let before, beforeCapsule = write "first"
+            let after, afterCapsule = write "second"
+            Assert.Equal((scenario = "exported"), Projection.publicContract before <> Projection.publicContract after)
+            Assert.Equal((scenario <> "private-unused"), beforeCapsule.Hash <> afterCapsule.Hash)
+            Assert.Equal((scenario <> "private-unused"), beforeCapsule.BodyKey <> afterCapsule.BodyKey))
+
 
     [<Fact; Trait("Category", "Projection")>]
     member _.``capsule public application lookup remains first while private duplicates reject``() =

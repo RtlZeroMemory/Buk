@@ -1,0 +1,11 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM005
+module Main;
+import Std.Kernel.Format.{DisplayFormat, TextWriter};
+enum Problem { Bad }
+conform Problem to DisplayFormat
+{
+    func Display[W](self, change writer: W) fails W.Error requires W: TextWriter { writer.Write("formatted"); }
+}
+export func Main() fails Problem { fail .Bad; }

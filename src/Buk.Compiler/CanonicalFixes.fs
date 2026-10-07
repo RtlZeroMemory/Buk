@@ -47,20 +47,12 @@ module internal CanonicalFixes =
             | FixedArrayExpression(_, range)
             | FixedArrayRepeatExpression(_, _, range)
             | MatchExpression(_, _, range)
+            | ArmBlockExpression(_, _, range)
             | IsExpression(_, _, _, range)
             | ClosureExpression(_, _, _, range)
             | InvalidExpression range -> range
 
-        let patternRange =
-            function
-            | WildcardPattern range
-            | CasePattern(_, _, _, range)
-            | TuplePattern(_, range)
-            | ProductPattern(_, _, _, range)
-            | ScalarRangePattern(_, _, _, range) -> range
-            | ScalarPattern literal -> literal.Range
-            | BindingPattern(token, _)
-            | BooleanPattern(token, _) -> token.Range
+        let patternRange = PatternSyntax.range
 
         let mutable booleanMatches = Set.empty<TextRange>
 

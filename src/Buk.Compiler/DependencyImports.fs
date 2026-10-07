@@ -46,9 +46,11 @@ module internal DependencyImports =
           Names: ImportedNameSelection }
 
     /// The compiler-known declarations a dependency supplies whatever the imports name: the prelude
-    /// every module names without an import, the authenticated Option and Never (decision M10).
+    /// every module names without an import, the authenticated Option, Result and Never.
     let compilerKnown =
-        [ BuiltinProtocolIdentity.Option; BuiltinProtocolIdentity.Never ]
+        [ BuiltinProtocolIdentity.Option
+          BuiltinProtocolIdentity.Result
+          BuiltinProtocolIdentity.Never ]
 
     /// A dependency's compiler-known declarations, each authenticated by the caller's route.
     let compilerKnownKeys (authenticate: BuiltinProtocolIdentity -> StableKey option) =
@@ -90,6 +92,25 @@ module internal DependencyImports =
     /// (`i32.M`, the builtin name not itself after a dot) names its head too. It is read from
     /// the syntax tree's tokens, so comments and string contents never widen it; field names
     /// and path segments only widen it harmlessly.
+    let private hasFallibleMain (tree: SyntaxTree) =
+        tree.Functions
+        |> List.exists (fun function' ->
+            (function'.Name |> Option.exists (fun name -> name.Text = "Main"))
+            && function'.FailureType.IsSome)
+
+    let startupKeys (tree: SyntaxTree) (authenticatedKeys: Set<StableKey>) (declarations: DeclarationContract list) =
+        if hasFallibleMain tree then
+            [ AuthenticatedProtocolIdentity.stableKey DisplayFormatProtocol
+              AuthenticatedProtocolIdentity.stableKey TextWriterProtocol
+              AuthenticatedTypeIdentity.stableKey ErrorOutputType ]
+            |> List.choose (StableKey.create >> Result.toOption)
+            |> List.filter (fun key ->
+                authenticatedKeys.Contains key
+                && declarations
+                   |> List.exists (fun declaration -> declaration.DeclarationKey = key))
+        else
+            []
+
     let memberDemand (tree: SyntaxTree) =
         let tokens =
             tree.Lexemes
@@ -115,6 +136,11 @@ module internal DependencyImports =
                 match builtinHead (index - 1) with
                 | Some head -> builtinStatic.Add((head, tokens[index].Text)) |> ignore
                 | None -> names.Add tokens[index].Text |> ignore
+
+        // Startup calls ordinary canonical formatting members without source imports.
+        if hasFallibleMain tree then
+            names.Add "Display" |> ignore
+            names.Add "Write" |> ignore
 
         // A `for` loop's expansion calls members the source never writes.
         if tokens |> Array.exists (fun token -> token.Kind = ForKeyword) then

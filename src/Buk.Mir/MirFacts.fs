@@ -1973,6 +1973,10 @@ module internal MirFacts =
             HashSet<FunctionId>(body.Conformances |> List.collect _.MethodBindings |> List.map _.Target)
 
         body.MainFunctionId |> Option.iter (ordinary.Add >> ignore)
+
+        body.EntryFailureReports
+        |> Map.iter (fun _ plan -> plan.Reporter |> Option.iter (ordinary.Add >> ignore))
+
         body.CExports |> List.iter (fst >> ordinary.Add >> ignore)
 
         let cleanupTarget =

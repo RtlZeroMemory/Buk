@@ -4034,7 +4034,7 @@ name = "{sdkName}"
             """@link(test) module Main;
 import Std.IO.{Reader};
 import Std.IO.Buffered.{LineReader};
-import Std.Kernel.{Option};
+
 export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func allocation_count(): i32 [noalloc, no_panic, no_trap];
 func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError {

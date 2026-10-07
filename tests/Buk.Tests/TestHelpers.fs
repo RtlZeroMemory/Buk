@@ -97,7 +97,8 @@ module internal Helpers =
           "Buk.Std.Sys.Time" ]
 
     let platformAuthorityPackages =
-        [ "Buk.Std.Kernel"
+        [ "Buk.Std.Platform"
+          "Buk.Std.Kernel"
           "Buk.Std.Sys.Arguments"
           "Buk.Std.Sys.Console"
           "Buk.Std.Sys.Environment"
@@ -449,14 +450,7 @@ module internal Helpers =
                 current.Replace(
                     "module Main;",
                     "module Main;"
-                    + importLine
-                        "Std.Kernel"
-                        [ "CapacityError"
-                          "DisjointIndexError"
-                          "Never"
-                          "Option"
-                          "Rejected"
-                          "Result" ]
+                    + importLine "Std.Kernel" [ "CapacityError"; "DisjointIndexError"; "Never"; "Rejected" ]
                     + if includeMemory then
                           importLine "Std.Memory" [ "BoundsError" ]
                       else

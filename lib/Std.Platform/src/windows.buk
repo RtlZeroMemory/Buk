@@ -1,7 +1,7 @@
 module Std.Platform;
 
 import Std.IO.{Reader, Writer};
-import Std.Kernel.{From, Iterator, Option};
+import Std.Kernel.{From, Iterator};
 import Std.Kernel.Format.{TextWriter};
 import Std.Sys.Arguments.{CurrentProcessArgumentCount, NativeCodeUnit, NativeCodeUnitEqualsByte, NativeTextPointer, NativeTextView, ProcessArgument};
 import Std.Sys.Console.{ReadStandardInput, WriteStandardError, WriteStandardOutput, WriteStandardOutputBytes};
@@ -569,7 +569,7 @@ conform FileError to From[AllocError]
 
     @cleanup export func Close(take self)
     {
-        let ignored = unsafe "consuming File cleanup grants final exclusive access to its live native handle" { CloseFile(change self.Value) };
+        _ = unsafe "consuming File cleanup grants final exclusive access to its live native handle" { CloseFile(change self.Value) };
     }
 }
 
@@ -605,7 +605,7 @@ conform FileError to From[AllocError]
         if not self.Value.Released
         {
             self.Value.Released = true;
-            let ignored = unsafe "writer abandonment releases its live native handle once" { CloseFile(change self.Value.Handle) };
+            _ = unsafe "writer abandonment releases its live native handle once" { CloseFile(change self.Value.Handle) };
         }
     }
 }

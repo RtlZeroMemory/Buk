@@ -2,7 +2,7 @@
 // expect-verdict: accept 42
 // Control: both checked elements of List GetDisjointMut's result written in one expression.
 module Main;
-import Std.Kernel.{DisjointIndexError, Option};
+import Std.Kernel.{DisjointIndexError};
 struct Cell { Value: i32; }
 func WriteN(item: MutView[Cell], n: i32): i32 { item.Value = n; return n; }
 func Run(in storage: Allocator): i32 fails AllocError

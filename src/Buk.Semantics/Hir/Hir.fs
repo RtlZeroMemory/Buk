@@ -11,6 +11,11 @@ open Buk.Base
 
 [<RequireQualifiedAccess>]
 module Hir =
+    let patternResidueFree = HirTypes.patternResidueFreeWithFacts
+
+    let patternSpace builtins definitions projectedType =
+        HirTypes.patternSpaceWithFacts builtins definitions projectedType
+
     let closureEnvironmentTypes = HirFacts.closureEnvironmentTypes
     let expressionStops = HirFacts.expressionStops
     let bodyLocals = HirFacts.bodyLocals
@@ -29,6 +34,7 @@ module Hir =
     let verifyLibrary = HirVerification.verifyLibrary
     let value = HirVerification.value
     let requiresExecutableEntry = HirVerification.requiresExecutableEntry
+    let containsBreakForCurrentLoop = HirFacts.containsBreakForCurrentLoop
 
     let exitFacts verified =
         HirVerification.value verified |> HirFacts.exitFacts
@@ -48,6 +54,9 @@ module Hir =
             | HirStringConstant bytes -> $"const.string {System.Convert.ToHexString(bytes.AsSpan())}"
             | HirBooleanConstant boolean -> $"const.bool {boolean.ToString().ToLowerInvariant()}"
             | HirUnitConstant -> "const.unit"
+            | HirBlockValue(statements, tail) ->
+                let contents = statements |> List.map (statement 0) |> String.concat ""
+                $"block.value {{\n{contents}yield {expression tail}\n}}"
             | HirScratchAllocator(local, capacity) ->
                 $"scratch-allocator local#{LocalId.value local} capacity={capacity}"
             | HirLocal local -> $"local#{LocalId.value local}"
@@ -146,7 +155,7 @@ module Hir =
             | HirPanic -> "panic"
             | HirTrap -> "trap"
 
-        let rec statement indent (value: HirStatement) =
+        and statement indent (value: HirStatement) =
             let prefix = String.replicate indent "  "
 
             match value with

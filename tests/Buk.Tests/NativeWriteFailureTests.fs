@@ -114,7 +114,7 @@ type NativeWriteFailureTests() =
             $"""module Main;
 import Std.IO.{{Reader,Writer,WriteAll,WriteAllError,Copy,CopyError}};
 import Counter.{{Mark,GetCount,GetCode}};
-import Std.Kernel.{{Option}};
+
 const Invalid: i32 = 0;
 const Success: i32 = 42;
 const InitialCalls: i32 = 0;
@@ -639,7 +639,7 @@ path = "vendor/counter{extension}"
     member _.``native failure barriers precede one conversion and identity bypasses From``(moveOnly: bool) =
         let source =
             """module Main;
-import Std.Kernel.{From,Result};
+import Std.Kernel.{From};
 union Low { Code(i32) }
 union High { Converted(Low) }
 conform High to From[Low] {

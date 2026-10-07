@@ -36,7 +36,7 @@ type NativeStartupTests() =
 
             let source =
                 """module Main;
-import Std.Kernel.{Option};
+
 import Std.Platform.{Args,OsString,OsStringView};
 func First(): OsStringView [noalloc] {
     let arguments = Args.Current();
@@ -279,7 +279,7 @@ path = "vendor/probe.lib"
 
             let source =
                 """module Main;
-import Std.Kernel.{Option};
+
 import Std.Platform.{Args,OsString,OsStringView};
 import Arguments.Probe.{MarkMain,MutateProbeBacking,CountFromLibrary};
 func First(): OsStringView [noalloc] {
@@ -409,7 +409,7 @@ path = "probe/vendor/probe.lib"
     member _.``startup argument views respect startup and snapshot lifetimes``(scenario: string) =
         let source =
             """module Main;
-import Std.Kernel.{Option};
+
 import Std.Platform.{Args,OsStringView};
 func First(): Option[OsStringView] [noalloc] {
     let arguments = Args.Current();
@@ -427,7 +427,7 @@ export func Main(): i32 {
             match scenario with
             | "snapshot" ->
                 """module Main;
-import Std.Kernel.{Option};
+
 import Std.Platform.{Args,OwnedArgs,OsStringView};
 func Snapshot(in storage: Allocator): OwnedArgs fails AllocError {
     let arguments = Args.Current();
@@ -455,7 +455,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 4, }; }
 """
             | "escape" ->
                 """module Main;
-import Std.Kernel.{Option};
+
 import Std.Platform.{Args,OsStringView};
 func Bad(in storage: Allocator): Option[OsStringView] fails AllocError {
     let arguments = Args.Current();

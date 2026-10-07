@@ -252,7 +252,7 @@ export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }
             $"""module Main;
 import Std.IO.{{Reader,ReadUpTo}};
 import Borrow.Model.{{Outer,Wrap}};
-import Std.Kernel.{{Option}};
+
 view struct Input {{ Saved: Span[u8]; Count: usize;
     func Read(change self, change buffer: MutableSpan[u8]): usize fails i32 {{
         let nested = Wrap(buffer.AsSpan(), true);

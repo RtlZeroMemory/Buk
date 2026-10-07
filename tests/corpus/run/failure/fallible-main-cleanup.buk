@@ -1,0 +1,4 @@
+// corpus: run
+// expect-exit: 1
+module Main;
+@must_drop struct Problem { Marker: i32; @cleanup func Close(take self) { } } export func Main() fails Problem { fail Problem { Marker: 42 }; }

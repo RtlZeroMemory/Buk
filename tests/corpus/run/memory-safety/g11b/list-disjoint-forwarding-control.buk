@@ -2,7 +2,7 @@
 // deps: Std.Kernel
 // expect-exit: 42
 module Main;
-import Std.Kernel.{CapacityError, DisjointIndexError, Never, Option, Rejected, Result};
+import Std.Kernel.{CapacityError, DisjointIndexError, Never, Rejected};
 struct Cell { Value: i32; }
 func Write(item: MutView[Cell], value: i32): i32 { item.Value = value; return item.Value; }
 func Run(in storage: Allocator): i32 fails AllocError {

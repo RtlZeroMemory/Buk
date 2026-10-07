@@ -103,6 +103,7 @@ module internal BodyBinding =
         | BoundIntegerNamed _
         | BoundSumCase _
         | BoundMatch _
+        | BoundBlockValue _
         | BoundIs _
         | BoundFail _
         | BoundCatch _
@@ -387,8 +388,6 @@ module internal BodyBinding =
             let bodyMemberCandidates =
                 DeclarationCompletion.memberCandidates declarationState bindInitializer header.Constraints
 
-            let bodyApplyOwnedMember =
-                DeclarationCompletion.applyOwnedMember declarationState bindInitializer header.Constraints
 
             let bodyRetainedCallbackFinishHeaders: unit -> Result<FunctionHeader list, Diagnostic> =
                 (DeclarationCompletion.retainedCallbackFinishHeaders declarationState bindInitializer)
@@ -552,8 +551,8 @@ module internal BodyBinding =
             let bodyRequestAuthenticatedApplication =
                 DeclarationCompletion.requestAuthenticatedApplication declarationState
 
-            let bodyRequestNamedGenericApplication =
-                DeclarationCompletion.requestNamedGenericApplication declarationState
+            let bodyRequestAuthenticatedGenericApplication =
+                DeclarationCompletion.requestAuthenticatedGenericApplication declarationState
 
             let bodyRequestRejectedApplication =
                 DeclarationCompletion.requestRejectedApplication declarationState bindInitializer
@@ -651,8 +650,6 @@ module internal BodyBinding =
             let bodyMemberCandidates =
                 fun a b c d -> synchronize (fun () -> bodyMemberCandidates a b c d)
 
-            let bodyApplyOwnedMember =
-                fun a b c -> synchronize (fun () -> bodyApplyOwnedMember a b c)
 
             let bodyFindTypeDefinition =
                 fun a -> synchronize (fun () -> bodyFindTypeDefinition a)
@@ -684,8 +681,9 @@ module internal BodyBinding =
             let bodyRequestFixedArrayIterator =
                 fun a b -> synchronize (fun () -> bodyRequestFixedArrayIterator a b)
 
-            let bodyRequestNamedGenericApplication =
-                fun a b c -> synchronize (fun () -> bodyRequestNamedGenericApplication a b c)
+            let bodyRequestAuthenticatedGenericApplication =
+                fun identity arguments ->
+                    synchronize (fun () -> bodyRequestAuthenticatedGenericApplication identity arguments)
 
             let bodyRequestRejectedApplication =
                 fun a b -> synchronize (fun () -> bodyRequestRejectedApplication a b)
@@ -892,21 +890,15 @@ module internal BodyBinding =
             // A selection as a target; None when the member is a default-fulfilled slot (the caller
             // binds it through the interface route) or no member of that name exists.
             let ownedTarget hasReceiver owner (name: Token) selection =
-                match selection with
-                | MemberBinding.SelectedMember target -> bodyApplyOwnedMember name.Range owner target |> Result.map Some
-                | MemberBinding.InterfaceRouteMember -> Ok None
-                | MemberBinding.InaccessibleMember target ->
-                    // Reported by the scope; binding continues with the member so the use
-                    // reports one problem.
-                    ModuleScope.checkMember
-                        declarationState.Scope
-                        target.Syntax.Range
-                        (Visibility.ofKeyword target.Syntax.Visibility)
-                        name.Text
-                        name.Range
-
-                    bodyApplyOwnedMember name.Range owner target |> Result.map Some
-                | MemberBinding.NoMember -> bodyResolveOwnedFunction hasReceiver owner name
+                synchronize (fun () ->
+                    DeclarationCompletion.ownedMemberTarget
+                        declarationState
+                        bindInitializer
+                        header.Constraints
+                        hasReceiver
+                        owner
+                        name
+                        selection)
 
             let resolveOwned hasReceiver owner (name: Token) =
                 resolveOwnedSelection hasReceiver owner name
@@ -1756,7 +1748,7 @@ module internal BodyBinding =
                 | Some(MutViewType _) -> true
                 | _ -> not (isCopy typeId)
 
-            let borrowedJoinResults = HashSet<LocalId>()
+            let borrowedResultLocals = HashSet<LocalId>()
 
             let borrowedBound =
                 PatternBinding.borrowedValue
@@ -1764,7 +1756,7 @@ module internal BodyBinding =
                     isBorrowedType
                     isWriteToken
                     tryDefinition
-                    borrowedJoinResults.Contains
+                    borrowedResultLocals.Contains
 
             // The owned local a `let`/`var` initializer names whole (`let s = h`): lowering
             // moves it into the new local (transferOwnedLocal), so the binding retires here
@@ -2017,6 +2009,7 @@ module internal BodyBinding =
             let rec patternHasTake syntax =
                 match syntax with
                 | PatternSyntax.BindingPattern(_, take) -> take
+                | PatternSyntax.AlternativePattern(left, right, _) -> patternHasTake left || patternHasTake right
                 | PatternSyntax.CasePattern(_, _, children, _)
                 | PatternSyntax.TuplePattern(children, _) -> children |> List.exists patternHasTake
                 | PatternSyntax.ProductPattern(_, fields, _, _) -> fields |> List.exists (snd >> patternHasTake)
@@ -2027,6 +2020,7 @@ module internal BodyBinding =
                 | PatternSyntax.CasePattern _
                 | PatternSyntax.ProductPattern _
                 | PatternSyntax.TuplePattern _ -> patternHasTake syntax
+                | PatternSyntax.AlternativePattern _ -> patternHasTake syntax
                 | _ -> false
 
             let rec nonCopyPatternBinding pattern =
@@ -2035,6 +2029,7 @@ module internal BodyBinding =
                     bodyState.Locals.Values
                     |> Seq.exists (fun binding -> binding.Id = local && not (isCopy binding.Type))
                 | BoundCasePattern(_, _, children) -> children |> List.exists nonCopyPatternBinding
+                | BoundAlternativePattern members -> List.exists nonCopyPatternBinding members
                 | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> nonCopyPatternBinding)
                 | _ -> false
 
@@ -2049,6 +2044,7 @@ module internal BodyBinding =
                         && not (isCopy binding.Type)
                         && not (isWriteToken binding.Type))
                 | BoundCasePattern(_, _, children) -> children |> List.exists ownedPatternBinding
+                | BoundAlternativePattern members -> List.exists ownedPatternBinding members
                 | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> ownedPatternBinding)
                 | BoundWildcard
                 | BoundScalarPattern _
@@ -2058,6 +2054,7 @@ module internal BodyBinding =
                 match pattern with
                 | BoundCasePattern(_, _, children) -> children |> List.exists nonCopyPatternBinding
                 | BoundProductPattern(_, fields) -> fields |> List.exists (snd >> nonCopyPatternBinding)
+                | BoundAlternativePattern members -> List.exists nonCopyPatternBinding members
                 | _ -> false
 
             // The local a field path (`holder.A.B`, at least one field) is rooted in. Such a
@@ -2186,6 +2183,7 @@ module internal BodyBinding =
                 match bodyState.Locals.TryGetValue receiverName.Text with
                 | true, local ->
                     not (bodyState.FieldAliases.Contains local.Id)
+                    && local.Type <> builtins.StringView
                     && (viewedStorageOwner local.Type memberName arguments).IsNone
                 | false, _ -> false
 
@@ -2231,6 +2229,7 @@ module internal BodyBinding =
                 | BoundBinding _
                 | BoundWildcard -> true
                 | BoundProductPattern(_, fields) -> fields |> List.forall (snd >> irrefutablePattern)
+                | BoundAlternativePattern members -> List.exists irrefutablePattern members
                 | BoundCasePattern _
                 | BoundScalarPattern _
                 | BoundBooleanPattern _ -> false
@@ -2240,20 +2239,20 @@ module internal BodyBinding =
             // irrefutable pattern, or a case with irrefutable payload patterns over a union
             // whose other cases hold only Copy fields.
             let takenFieldResidueFree subjectType pattern =
-                match pattern with
-                | BoundCasePattern(_, caseId, children) ->
-                    List.forall irrefutablePattern children
-                    && (tryDefinition subjectType
-                        |> Option.exists (fun definition ->
-                            definition.Cases
-                            |> List.forall (fun case ->
-                                case.CaseId = caseId
-                                || case.Fields |> List.forall (fun field -> isCopy field.Type))))
-                | BoundBinding _
-                | BoundWildcard
-                | BoundProductPattern _
-                | BoundScalarPattern _
-                | BoundBooleanPattern _ -> irrefutablePattern pattern
+                let freeCases =
+                    tryDefinition subjectType
+                    |> Option.map (fun definition ->
+                        definition.Cases
+                        |> List.filter (fun case -> case.Fields |> List.forall (fun field -> isCopy field.Type))
+                        |> List.map (fun case -> CoverCase(case.CaseId, case.Fields |> List.map (fun _ -> CoverAny))))
+                    |> Option.defaultValue []
+
+                PatternCoverage.missing
+                    declarationState.CheckInferenceWork
+                    (PatternCoverage.definitionSpace builtins tryDefinition bodyIsLocalType)
+                    subjectType
+                    (PatternCoverage.ofBound pattern :: freeCases)
+                |> Option.isNone
 
             // A pattern qualifier (`x is Kind.Case`, `x is Type { ... }`) resolves in the body's
             // module view and names the matched type by identity: the type, type template or alias
@@ -2331,6 +2330,78 @@ module internal BodyBinding =
                 with
                 | Error problem -> Error problem
                 | Ok(ReadyPattern pattern) -> Ok pattern
+                | Ok(AlternativeChildren(left, right, range)) ->
+                    let before = localNames ()
+
+                    let introduced () =
+                        bodyState.Locals
+                        |> Seq.filter (fun pair -> not (Set.contains pair.Key before))
+                        |> Seq.map (fun pair -> pair.Key, pair.Value)
+                        |> Map.ofSeq
+
+                    let rec modes pattern =
+                        match pattern with
+                        | BoundBinding(local, take) -> [ local, take ]
+                        | BoundCasePattern(_, _, children) -> List.collect modes children
+                        | BoundProductPattern(_, fields) -> List.collect (snd >> modes) fields
+                        | BoundAlternativePattern(first :: _) -> modes first
+                        | _ -> []
+
+                    let first = bindPattern subjectType allowBindings left
+                    let firstLocals = introduced ()
+                    restoreLocals before
+                    let second = bindPattern subjectType allowBindings right
+                    let secondLocals = introduced ()
+                    restoreLocals before
+                    firstLocals |> Map.iter (fun name local -> bodyState.Locals.Add(name, local))
+
+                    match first, second with
+                    | Error problem, _
+                    | _, Error problem -> Error problem
+                    | Ok first, Ok second ->
+                        let firstModes = modes first |> Map.ofList
+                        let secondModes = modes second |> Map.ofList
+
+                        let names =
+                            Set.union (firstLocals |> Map.keys |> Set.ofSeq) (secondLocals |> Map.keys |> Set.ofSeq)
+
+                        let mismatch =
+                            names
+                            |> Seq.tryPick (fun name ->
+                                match Map.tryFind name firstLocals, Map.tryFind name secondLocals with
+                                | Some a, Some b when a.Type = b.Type && firstModes[a.Id] = secondModes[b.Id] -> None
+                                | Some _, Some _ ->
+                                    Some $"pattern alternatives differ in type or take mode for binding '{name}'"
+                                | _ -> Some $"pattern alternatives must both bind '{name}'")
+
+                        match mismatch with
+                        | Some message -> Error(diagnostic "SEM047" bodyTree range message)
+                        | None ->
+                            let identities =
+                                secondLocals
+                                |> Map.toList
+                                |> List.map (fun (name, local) -> local.Id, firstLocals[name].Id)
+                                |> Map.ofList
+
+                            let rec rename pattern =
+                                match pattern with
+                                | BoundBinding(local, take) -> BoundBinding(Map.find local identities, take)
+                                | BoundCasePattern(owner, caseId, children) ->
+                                    BoundCasePattern(owner, caseId, List.map rename children)
+                                | BoundProductPattern(owner, fields) ->
+                                    BoundProductPattern(
+                                        owner,
+                                        fields |> List.map (fun (field, child) -> field, rename child)
+                                    )
+                                | BoundAlternativePattern members -> BoundAlternativePattern(List.map rename members)
+                                | _ -> pattern
+
+                            let members =
+                                match first with
+                                | BoundAlternativePattern members -> members
+                                | _ -> [ first ]
+
+                            Ok(BoundAlternativePattern(members @ [ rename second ]))
                 | Ok(ProductChildren(typeId, children)) ->
                     let values =
                         children
@@ -2401,6 +2472,8 @@ module internal BodyBinding =
 
                 match pattern with
                 | BoundBinding _ -> true
+                | BoundAlternativePattern members ->
+                    List.forall (completeOwnerPattern checkCleanup allowRootCleanup subjectType) members
                 | BoundWildcard
                 | BoundScalarPattern _
                 | BoundBooleanPattern _ -> isCopy subjectType
@@ -2426,7 +2499,8 @@ module internal BodyBinding =
                 match pattern with
                 | BoundBinding _ when not (isCopy subjectType) -> true
                 | BoundProductPattern _
-                | BoundCasePattern _ when not (isCopy subjectType) ->
+                | BoundCasePattern _
+                | BoundAlternativePattern _ when not (isCopy subjectType) ->
                     completeOwnerPattern checkCleanup true subjectType pattern
                 | _ -> false
 
@@ -2512,9 +2586,17 @@ module internal BodyBinding =
             // pattern matched (the branch a sole positive `is` guards). Every other
             // condition shape retires the owner on both edges, which would hide a MustDrop
             // owner that is still live where the pattern did not match.
-            let retireMatchedOwners matchedEdge range (owners: LocalBinding list) =
+            let retireMatchedOwners matchedEdge range condition (owners: LocalBinding list) =
+                let residueFree (owner: LocalBinding) =
+                    match PlaceBinding.conditionPattern condition with
+                    | Choice1Of2(subject, pattern, true) when subject.Kind = BoundLocal owner.Id ->
+                        (tryDefinition subject.Type
+                         |> Option.exists (fun definition -> not definition.MustDropRoot))
+                        && takenFieldResidueFree subject.Type pattern
+                    | _ -> false
+
                 for owner in owners do
-                    if not matchedEdge && isMustDrop owner.Type then
+                    if not matchedEdge && isMustDrop owner.Type && not (residueFree owner) then
                         bodyState.Errors.Add(
                             diagnostic
                                 "SEM207"
@@ -5427,7 +5509,69 @@ module internal BodyBinding =
                             Some(Error(diagnostic "SEM018" bodyTree range "function 'Mix' expects one argument"))
                         | _ -> None
 
-                    integerNamed () |> Option.orElseWith flagsMember |> Option.orElseWith hashMix
+                    let stringMember () =
+                        if receiver.Type <> builtins.StringView then
+                            None
+                        else
+                            match methodName.Text, arguments with
+                            | "ByteLength", [] ->
+                                Some(
+                                    Ok
+                                        { Kind = BoundUnary(BoundStringByteCount, receiver)
+                                          Type = builtins.USize
+                                          Origin = range }
+                                )
+                            | "AsBytes", [] ->
+                                Some(
+                                    Ok
+                                        { Kind = BoundUnary(BoundStringAsBytes, receiver)
+                                          Type = bodyRequestBuiltinApplication BuiltinSpan builtins.U8
+                                          Origin = range }
+                                )
+                            | "GetByteChecked", [ index ] ->
+                                Some(
+                                    match bodyRequestAuthenticatedApplication OptionType builtins.U8 with
+                                    | None ->
+                                        Error(
+                                            diagnostic
+                                                "SEM206"
+                                                bodyTree
+                                                range
+                                                "StringView.GetByteChecked requires Option[T]"
+                                        )
+                                    | Some resultType ->
+                                        bindExpected builtins.USize bindExpression index
+                                        |> Result.map (fun index ->
+                                            { Kind = BoundBinary(receiver, BoundStringGetByteChecked, index)
+                                              Type = resultType
+                                              Origin = range })
+                                )
+                            | ("ByteLength" | "AsBytes"), _ ->
+                                Some(
+                                    Error(
+                                        diagnostic
+                                            "SEM018"
+                                            bodyTree
+                                            range
+                                            $"function '{methodName.Text}' expects no arguments"
+                                    )
+                                )
+                            | "GetByteChecked", _ ->
+                                Some(
+                                    Error(
+                                        diagnostic
+                                            "SEM018"
+                                            bodyTree
+                                            range
+                                            "function 'GetByteChecked' expects one argument"
+                                    )
+                                )
+                            | _ -> None
+
+                    integerNamed ()
+                    |> Option.orElseWith flagsMember
+                    |> Option.orElseWith hashMix
+                    |> Option.orElseWith stringMember
 
                 // Compiler-known static members of an already resolved nominal type.
                 // The caller consults declared owned functions first, so a user type
@@ -5690,11 +5834,68 @@ module internal BodyBinding =
                                     StorageBinding.ownedArrayCreate builtins.USize range discharge initialize created)))
 
                 match syntax with
+                | ArmBlockExpression(statements, tail, range) ->
+                    let before = localNames ()
+                    let constants = BodyState.constantNames bodyState
+                    let scope = BodyState.enterNestedScope bodyState
+                    let firstProblem = bodyState.Errors.Count
+
+                    try
+                        let bound = bindStatementSequence bodyState.LoopOuterLocals.Length statements
+                        let diverges = BoundFlow.sequenceDivergesWithFacts isNeverType bound
+
+                        let value =
+                            if diverges then
+                                Ok
+                                    { Kind = BoundUnitConstant
+                                      Type = builtins.Unit
+                                      Origin = range }
+                            else
+                                match tail with
+                                | Some tail ->
+                                    bindExpression tail
+                                    |> Result.bind (fun value ->
+                                        if borrowedBound value then
+                                            bindArmResult tail value
+                                        else
+                                            bindOrdinaryTransfer value.Type (Some value) tail)
+                                | None ->
+                                    Ok
+                                        { Kind = BoundUnitConstant
+                                          Type = builtins.Unit
+                                          Origin = range }
+
+                        value
+                        |> Result.bind (fun tail ->
+                            if bodyState.Errors.Count > firstProblem then
+                                Error bodyState.Errors[firstProblem]
+                            else
+                                // Scope restoration removes names, not the provenance
+                                // of aliases yielded through the block's result.
+                                for KeyValue(name, binding) in bodyState.Locals do
+                                    if not (before.Contains name) && binding.Borrowed then
+                                        borrowedResultLocals.Add binding.Id |> ignore
+
+                                Ok
+                                    { Kind = BoundBlockValue(bound, tail)
+                                      Type =
+                                        if diverges then
+                                            bodyState.ExpectedType
+                                            |> Option.orElse (Map.tryFind NeverType authenticatedTypes)
+                                            |> Option.defaultValue builtins.Unit
+                                        else
+                                            tail.Type
+                                      Origin = range })
+                    finally
+                        BodyState.restoreConstants bodyState constants
+                        BodyState.leaveNestedScope bodyState scope
+                        restoreLocals before
                 | IntegerExpression token ->
                     let typeId = bodyState.ExpectedType |> Option.defaultValue builtins.I32
                     NumericBinding.integerLiteral builtins bodyTree typeId token
                 | CharacterExpression token -> NumericBinding.characterLiteral builtins bodyTree token
-                | StringExpression token -> NumericBinding.stringLiteral builtins bodyTree bodyState.ExpectedType token
+                | StringExpression token ->
+                    NumericBinding.stringLiteral builtins describeType bodyTree bodyState.ExpectedType token
                 | BooleanExpression(token, value) -> NumericBinding.booleanLiteral builtins token value
                 | RangeExpression(startSyntax, finishSyntax, inclusive, range) ->
                     let expectedPayload =
@@ -6421,10 +6622,7 @@ module internal BodyBinding =
                         | Some failureType when isMustDrop failureType ->
                             Error(diagnostic "SEM175" bodyTree range "attempt cannot hide a resource-bearing failure")
                         | Some failureType ->
-                            bodyRequestNamedGenericApplication
-                                range
-                                (BuiltinProtocolIdentity.name BuiltinProtocolIdentity.Result)
-                                [ operand.Type; failureType ]
+                            bodyRequestAuthenticatedGenericApplication ResultType [ operand.Type; failureType ]
                             |> Option.bind (fun resultType ->
                                 resultShape resultType
                                 |> Option.map (fun (ok, _, error, _) -> resultType, ok.CaseId, error.CaseId))
@@ -6542,7 +6740,7 @@ module internal BodyBinding =
                     let bound = bindCondition syntax
 
                     bound
-                    |> Result.iter (fun value -> retireMatchedOwners false value.Origin (matchedOwners value))
+                    |> Result.iter (fun value -> retireMatchedOwners false value.Origin value (matchedOwners value))
 
                     restoreLocals before
                     bound
@@ -6940,18 +7138,6 @@ module internal BodyBinding =
                                     { Kind = BoundBinary(receiver, BoundFixedArrayIntoIter, discharge)
                                       Type = iteratorType
                                       Origin = range })))
-                    | None, "ByteLength" when local.Type = builtins.StringView ->
-                        bindWithoutExpected bindExpression receiverSyntax
-                        |> Result.map (fun receiver ->
-                            { Kind = BoundUnary(BoundStringByteCount, receiver)
-                              Type = builtins.USize
-                              Origin = range })
-                    | None, "AsBytes" when local.Type = builtins.StringView ->
-                        bindWithoutExpected bindExpression receiverSyntax
-                        |> Result.map (fun receiver ->
-                            { Kind = BoundUnary(BoundStringAsBytes, receiver)
-                              Type = bodyRequestBuiltinApplication BuiltinSpan builtins.U8
-                              Origin = range })
                     | _, _ when sharedMember.IsSome ->
                         match sharedMember.Value with
                         | StorageBinding.ReadShared(operation, result) ->
@@ -7256,11 +7442,6 @@ module internal BodyBinding =
                     | None, "GetDisjointMut", [ indices ] when bodyTryFixedArray receiverType |> Option.isSome ->
                         let payloadType = (bodyTryFixedArray receiverType).Value.ElementTypeId
                         bindDisjointCollection payloadType BoundFixedArrayAsMutableSpan indices
-                    | None, "GetByteChecked", [ index ] when receiverType = builtins.StringView ->
-                        match bodyRequestAuthenticatedApplication OptionType builtins.U8 with
-                        | Some resultType -> bindSpanAccess BoundStringGetByteChecked resultType index
-                        | None ->
-                            Error(diagnostic "SEM206" bodyTree range "StringView.GetByteChecked requires Option[T]")
                     | _, _, _ when checkedAccess.IsSome ->
                         checkedAccess.Value
                         |> Result.bind (fun (indexSyntax, contract) ->
@@ -7929,7 +8110,10 @@ module internal BodyBinding =
                                 )
                 | CallExpression(MemberExpression((NameExpression typeName as subjectSyntax), Some methodName, _),
                                  arguments,
-                                 _) when BodyState.unshadowedName bodyState typeName ->
+                                 _) when
+                    BodyState.unshadowedName bodyState typeName
+                    && not (bodyConstantNames.Contains typeName.Text)
+                    ->
                     let subjectType =
                         match subjectSyntax with
                         | NameExpression name ->
@@ -9332,7 +9516,7 @@ module internal BodyBinding =
                                 condition
                                 |> Option.iter (
                                     Result.iter (fun value ->
-                                        retireMatchedOwners false value.Origin (matchedOwners value))
+                                        retireMatchedOwners false value.Origin value (matchedOwners value))
                                 )
 
                                 let afterCondition = availability outer
@@ -9494,6 +9678,26 @@ module internal BodyBinding =
 
                         for index, pattern, conditioned, armRange in
                             armPatterns |> Seq.sortBy (fun (index, _, _, _) -> index) do
+                            for memberRange, candidate, earlier in
+                                PatternBinding.alternativeCoverageChecks
+                                    declarationState.CheckInferenceWork
+                                    tryDefinition
+                                    arms[index].Pattern
+                                    pattern do
+                                if
+                                    not (
+                                        PatternCoverage.reachable
+                                            declarationState.CheckInferenceWork
+                                            coverageSpace
+                                            subject.Type
+                                            (List.ofSeq coverageRows @ earlier)
+                                            candidate
+                                    )
+                                then
+                                    bodyState.Errors.Add(
+                                        diagnostic "SEM062" bodyTree memberRange "unreachable pattern alternative"
+                                    )
+
                             let pattern = PatternCoverage.ofBound pattern
 
                             if
@@ -9738,7 +9942,7 @@ module internal BodyBinding =
                                             range
                                             armBorrowing
                                             unreachableArms
-                                            borrowedJoinResults
+                                            borrowedResultLocals
                                             resultType
                                             resultArms
                                     )
@@ -10067,7 +10271,7 @@ module internal BodyBinding =
                             // implicit MustDrop transfer; also the destructure-and-rebuild `match`
                             // of a with-update) is the value itself: its arms already transfer,
                             // so a second transfer would move it twice.
-                            | _ when value.Kind.IsBoundMatch -> Ok value
+                            | _ when value.Kind.IsBoundMatch || value.Kind.IsBoundBlockValue -> Ok value
                             | _ ->
                                 Ok
                                     { Kind = BoundTransfer(false, None, value)
@@ -10078,56 +10282,58 @@ module internal BodyBinding =
                 let outerConstants = BodyState.constantNames bodyState
 
                 try
-                    let bound = ResizeArray<BoundStatement>()
-                    let mutable pending = None
-
-                    let requireDischarge () =
-                        pending
-                        |> Option.iter (fun (local: LocalBinding, range) ->
-                            if local.Available then
-                                bodyState.Errors.Add(
-                                    diagnostic
-                                        "SEM321"
-                                        bodyTree
-                                        range
-                                        "ownership-bearing closure environment requires immediate discharge or use"
-                                ))
-
-                        pending <- None
-
-                    for statement in statements do
-                        let beforeErrors = bodyState.Errors.Count
-                        let next = bindStatement loopDepth statement
-
-                        if
-                            next.IsNone
-                            && bodyState.Errors.Count > beforeErrors
-                            && statementMayDiverge statement
-                        then
-                            bodyState.IncompleteFlow <- true
-
-                        match statement, next with
-                        | ConstantStatement _, None when bodyState.Errors.Count = beforeErrors -> ()
-                        | _ -> requireDischarge ()
-
-                        match statement, next with
-                        | TupleBindingStatement _, Some(BoundBlock(declarations, _)) ->
-                            declarations |> List.iter bound.Add
-                        | _, Some declaration -> bound.Add declaration
-                        | _, None -> ()
-
-                        match next with
-                        | Some(BoundLocalDeclaration(localId, _, value, range)) when owningClosureEnvironment value ->
-                            pending <-
-                                bodyState.Locals.Values
-                                |> Seq.tryFind (_.Id >> (=) localId)
-                                |> Option.map (fun local -> local, range)
-                        | _ -> ()
-
-                    requireDischarge ()
-                    bound |> Seq.toList
+                    bindStatementSequence loopDepth statements
                 finally
                     BodyState.restoreConstants bodyState outerConstants
+
+            and bindStatementSequence (loopDepth: int) (statements: StatementSyntax list) : BoundStatement list =
+                let bound = ResizeArray<BoundStatement>()
+                let mutable pending = None
+
+                let requireDischarge () =
+                    pending
+                    |> Option.iter (fun (local: LocalBinding, range) ->
+                        if local.Available then
+                            bodyState.Errors.Add(
+                                diagnostic
+                                    "SEM321"
+                                    bodyTree
+                                    range
+                                    "ownership-bearing closure environment requires immediate discharge or use"
+                            ))
+
+                    pending <- None
+
+                for statement in statements do
+                    let beforeErrors = bodyState.Errors.Count
+                    let next = bindStatement loopDepth statement
+
+                    if
+                        next.IsNone
+                        && bodyState.Errors.Count > beforeErrors
+                        && statementMayDiverge statement
+                    then
+                        bodyState.IncompleteFlow <- true
+
+                    match statement, next with
+                    | ConstantStatement _, None when bodyState.Errors.Count = beforeErrors -> ()
+                    | _ -> requireDischarge ()
+
+                    match statement, next with
+                    | TupleBindingStatement _, Some(BoundBlock(declarations, _)) -> declarations |> List.iter bound.Add
+                    | _, Some declaration -> bound.Add declaration
+                    | _, None -> ()
+
+                    match next with
+                    | Some(BoundLocalDeclaration(localId, _, value, range)) when owningClosureEnvironment value ->
+                        pending <-
+                            bodyState.Locals.Values
+                            |> Seq.tryFind (_.Id >> (=) localId)
+                            |> Option.map (fun local -> local, range)
+                    | _ -> ()
+
+                requireDischarge ()
+                bound |> Seq.toList
 
             and bindNestedStatements loopDepth statements =
                 let scope = BodyState.enterNestedScope bodyState
@@ -10939,7 +11145,70 @@ module internal BodyBinding =
                             )
 
                             None
+                | DiscardStatement(syntax, range) ->
+                    let reject message =
+                        bodyState.Errors.Add(diagnostic "SEM167" bodyTree range message)
+                        None
+
+                    match bindExpression syntax with
+                    | Error problem ->
+                        bodyState.Errors.Add problem
+                        None
+                    | Ok value ->
+                        let hasObligation =
+                            OwnershipObligations.requiresCleanup
+                                UnknownRequiresCleanup
+                                isCopy
+                                (fun typeId ->
+                                    if inMustDropScope typeId then
+                                        Some OwnershipObligations.mustDropParameterShape
+                                    else
+                                        match bodyTryFixedArray typeId with
+                                        | Some array ->
+                                            Some(
+                                                OwnershipObligations.fixedArrayCleanupShape
+                                                    array.Length
+                                                    array.ElementTypeId
+                                            )
+                                        | None ->
+                                            tryDefinition typeId
+                                            |> Option.map OwnershipObligations.semanticCleanupShape)
+                                value.Type
+
+                        if hasObligation then
+                            reject
+                                $"discard of '{describeType value.Type}' requires proof that it is free of MustDrop obligations; discharge the value or constrain a generic type with Copy"
+                        else
+                            match bindOrdinaryTransfer value.Type (Some value) syntax with
+                            | Error problem ->
+                                bodyState.Errors.Add problem
+                                None
+                            | Ok value ->
+                                let local, next = SemanticContext.addLocal bodyState.Context
+                                bodyState.Context <- next
+                                Some(BoundBlock([ BoundLocalDeclaration(local, false, value, range) ], range))
                 | ExpressionStatement(value, range) ->
+                    let rec statementArms =
+                        function
+                        | GroupedExpression(inner, _) -> statementArms inner
+                        | MatchExpression(_, arms, _)
+                        | CatchExpression(_, arms, _) ->
+                            arms
+                            |> List.iter (fun arm ->
+                                match arm.Value with
+                                | ArmBlockExpression(_, Some _, range) ->
+                                    bodyState.Errors.Add(
+                                        diagnostic
+                                            "SEM023"
+                                            bodyTree
+                                            range
+                                            "statement-position arm blocks require semicolons; tail expressions are value-position only"
+                                    )
+                                | _ -> ())
+                        | _ -> ()
+
+                    statementArms value
+
                     match bindExpression value with
                     | Ok value ->
                         match value.Kind with
@@ -11119,14 +11388,14 @@ module internal BodyBinding =
                                 | Choice2Of2 _ -> false
 
                             if not matchedOnly then
-                                retireMatchedOwners false condition.Origin owners
+                                retireMatchedOwners false condition.Origin condition owners
 
                             let initial = availability before
                             let initialUses = bodyState.ArmedUses
                             let initialRetirements = retirements before
 
                             if matchedOnly then
-                                retireMatchedOwners true condition.Origin owners
+                                retireMatchedOwners true condition.Origin condition owners
 
                             let boundTrue =
                                 bindPatternStatements
@@ -11335,7 +11604,7 @@ module internal BodyBinding =
 
                             // The pattern matches only where the body runs: the owner is
                             // retired there, and the loop rule sees a body retirement.
-                            retireMatchedOwners true condition.Origin owners
+                            retireMatchedOwners true condition.Origin condition owners
 
                             let boundBody =
                                 bindPatternStatements

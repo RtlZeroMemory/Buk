@@ -26,6 +26,7 @@ open System.Text
 open System.Text.RegularExpressions
 open Buk.Base
 open Buk.Compiler
+open Buk.Project
 open Buk.Semantics
 open Buk.SourceSyntax
 open Xunit
@@ -820,3 +821,298 @@ type CorpusHeaderTests() =
             |> List.sortWith (fun left right -> String.CompareOrdinal(left, right))
 
         Assert.Equal<string list>(Corpus.discover (), rows)
+
+[<Trait("Slice", "syntax")>]
+type EntryFailureNativeTests() =
+    [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``private text edit rebuilds native and source deleted consumers``() =
+        Helpers.withArtifactRoot "private-text-invalidation" (fun root ->
+            let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+            for package in Directory.GetDirectories(Path.Combine(repository, "lib")) do
+                if File.Exists(Path.Combine(package, "buk.toml")) then
+                    Helpers.copyStdPackage (Path.GetFileName package) (Path.Combine(root, Path.GetFileName package))
+
+            let library = Path.Combine(root, "texts")
+            let app = Path.Combine(root, "app")
+
+            for directory in [ library; app ] do
+                Directory.CreateDirectory(Path.Combine(directory, "src")) |> ignore
+
+            let producer = Path.Combine(library, "src", "texts.buk")
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                "[package]\nname = \"private-texts\"\nkind = \"library\"\nroot = \"src\"\n"
+            )
+
+            let source =
+                "module Main; import Texts.{Read}; import Std.Platform.{Output}; export func Main(): i32 { Output.Standard.WriteLine(Read(0)) catch { _ => panic, }; return 42; }"
+
+            let appSource = Path.Combine(app, "src", "main.buk")
+            File.WriteAllText(appSource, source)
+            let manifest = Path.Combine(app, "buk.toml")
+
+            File.WriteAllText(
+                manifest,
+                "[package]\nname = \"text-app\"\nkind = \"executable\"\nroot = \"src\"\nentry = \"src/main.buk\"\n[dependencies]\ntexts = { path = \"../texts\" }\nkernel = { path = \"../Std.Kernel\" }\nplatform = { path = \"../Std.Platform\" }\n"
+            )
+
+            let output = Path.Combine(root, "out")
+
+            let build literal =
+                File.WriteAllText(
+                    producer,
+                    $"module Texts; const Hidden: StringView = \"{literal}\"; export func Read[T](marker: T): StringView {{ marker; return Hidden; }}"
+                )
+
+                Service.grantResolvedAuthority manifest Helpers.platformAuthorityPackages
+                |> Helpers.get
+                |> ignore
+
+                let artifact = Service.build manifest output |> Helpers.get
+                let code, stdout, stderr = Corpus.execute artifact.ExecutablePath root
+                Assert.Equal(42, code)
+                Assert.Equal(literal + "\n", stdout)
+                Assert.Equal("", stderr)
+                artifact
+
+            build "first" |> ignore
+            let artifact = build "second"
+
+            for path in Directory.GetFiles(root, "*.buk", SearchOption.AllDirectories) do
+                Assert.StartsWith(Path.GetFullPath root + string Path.DirectorySeparatorChar, Path.GetFullPath path)
+                File.Delete path
+                Assert.False(File.Exists path)
+
+            let dependencies =
+                Directory.GetFiles(output, "*.bki")
+                |> Array.filter (fun path -> Path.GetFileNameWithoutExtension path <> "text-app")
+                |> Array.map (fun path ->
+                    StableKey.create (Path.GetFileNameWithoutExtension path) |> Helpers.get, path, true)
+                |> Array.toList
+
+            let compiled =
+                Service.compilePublishedSourceFree
+                    (Target.admittedHost () |> Helpers.get)
+                    (SourceFileId.create 924)
+                    (Encoding.UTF8.GetBytes(source.Replace("Read(0)", "Read(false)")))
+                    dependencies
+                |> Helpers.get
+
+            let executable =
+                NativeSupport.linkPublishedConsumer
+                    artifact
+                    compiled.Artifact.ObjectBytes
+                    []
+                    (Path.Combine(root, "source-free"))
+
+            let code, stdout, stderr = Corpus.execute executable root
+            Assert.Equal(42, code)
+            Assert.Equal("second\n", stdout)
+            Assert.Equal("", stderr))
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``text constants print exact SC3 bytes``() =
+        Helpers.withArtifactRoot "text-constant-bytes" (fun root ->
+            let source =
+                File.ReadAllText(
+                    Path.Combine(
+                        Helpers.repositoryRoot AppContext.BaseDirectory,
+                        "tests",
+                        "corpus",
+                        "run",
+                        "text",
+                        "literal-constant-escapes.buk"
+                    )
+                )
+                |> fun source ->
+                    source
+                        .Replace("// deps: Std.Kernel", "// deps: Std.Kernel, Std.Platform")
+                        .Replace("module Main;", "module Main; import Std.Platform.{Output};")
+                        .Replace("return 42;", "Output.Standard.Write(Escaped) catch { _ => panic, }; return 42;")
+
+            let case = Corpus.parse source |> Helpers.get
+            let path = Path.Combine(root, "bytes.buk")
+            File.WriteAllText(path, source)
+            let manifest = Corpus.writePackage root path case
+            let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+            let code, stdout, stderr = Corpus.execute artifact.ExecutablePath root
+            Assert.Equal(42, code)
+            Assert.Equal("\u0000\t\n\r\\\"'λ", stdout)
+            Assert.Equal("", stderr))
+
+    [<Theory; InlineData("normal"); InlineData("panic"); InlineData("sink-failure"); Trait("Category", "Native")>]
+    member _.``startup reporting orders Main cleanup formatting and error cleanup``(scenario: string) =
+        if OperatingSystem.IsWindows() then
+            Helpers.withArtifactRoot "entry-order" (fun root ->
+                Directory.CreateDirectory(Path.Combine(root, "src")) |> ignore
+                Directory.CreateDirectory(Path.Combine(root, "vendor")) |> ignore
+                let target = Target.admittedHost () |> Helpers.get
+
+                let native =
+                    """
+__declspec(dllimport) void* __stdcall GetStdHandle(unsigned);
+__declspec(dllimport) void* __stdcall GetModuleHandleA(const char*);
+__declspec(dllimport) void* __stdcall GetProcAddress(void*, const char*);
+typedef int (__stdcall *NativeWrite)(void*, const void*, unsigned, unsigned*, void*);
+static NativeWrite original(void) { return (NativeWrite)GetProcAddress(GetModuleHandleA("kernel32.dll"), "WriteFile"); }
+int Mark(int code) { char text[3] = {'[', (char)code, ']'}; unsigned written; original()(GetStdHandle((unsigned)-12), text, 3, &written, 0); return 0; }
+int __stdcall WriteFile(void* handle, const void* text, unsigned count, unsigned* written, void* overlapped) {
+    if (FAIL_SINK && count == 7 && ((const char*)text)[0] == 'e') { *written = 0; return 0; }
+    return original()(handle, text, count, written, overlapped);
+}
+"""
+                    |> fun text -> text.Replace("FAIL_SINK", (if scenario = "sink-failure" then "1" else "0"))
+
+                NativeSupport.compileWindowsProbe target.Triple (Path.Combine(root, "vendor")) native
+                |> ignore
+
+                let action =
+                    if scenario = "panic" then
+                        "panic;"
+                    else
+                        "writer.Write(\"owned\");"
+
+                let source =
+                    $"""@link(trace) module Main;
+import Std.Kernel.Format.{{DisplayFormat, TextWriter}};
+export extern unsafe func Mark(code: i32): i32 [noalloc, no_panic, no_trap];
+func Record(code: i32) [noalloc, no_panic, no_trap] {{ unsafe "the native test probe writes an ordering marker without acquiring ownership" {{ Mark(code); }} }}
+@must_drop struct Marker {{ @cleanup func Close(take self) {{ Record(77); }} }}
+@must_drop struct Problem {{ @cleanup func Close(take self) {{ Record(69); }} }}
+conform Problem to DisplayFormat {{ func Display[W](self, change writer: W) fails W.Error requires W: TextWriter {{ Record(70); {action} }} }}
+export func Main() fails Problem {{ use inside = Marker {{}}; fail Problem {{}}; }}
+"""
+
+                File.WriteAllText(Path.Combine(root, "src", "main.buk"), source)
+                let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+
+                let dependency name =
+                    Path.GetRelativePath(root, Path.Combine(repository, "lib", name)).Replace('\\', '/')
+
+                let kernel = dependency "Std.Kernel"
+                let platform = dependency "Std.Platform"
+                let manifest = Path.Combine(root, "buk.toml")
+
+                File.WriteAllText(
+                    manifest,
+                    $"""[package]
+name = "entry-order"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+[dependencies]
+kernel = {{ path = "{kernel}" }}
+platform = {{ path = "{platform}" }}
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Main"]
+[native.trace]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.trace.targets."{target.Triple}"]
+order = [{{ input = "probe" }}]
+[native.trace.targets."{target.Triple}".inputs.probe]
+kind = "static-archive"
+path = "vendor/probe.lib"
+"""
+                )
+
+                Service.grantResolvedAuthority manifest (Helpers.platformAuthorityPackages @ [ "entry-order" ])
+                |> Helpers.get
+                |> ignore
+
+                let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+                let code, stdout, stderr = Corpus.execute artifact.ExecutablePath root
+
+                let expected =
+                    match scenario with
+                    | "panic" -> "[M]error: [F][E]"
+                    | "sink-failure" -> "[M][E]"
+                    | _ -> "[M]error: [F]owned\n[E]"
+
+                Assert.Equal((if scenario = "panic" then 101 else 1), code)
+                Assert.Equal("", stdout)
+                Assert.Equal(expected, stderr))
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``canonical prelude repair preserves unrelated imports and rechecks``() =
+        Helpers.withArtifactRoot "prelude-repair" (fun root ->
+            let source =
+                "module Main; import Std.Kernel.{Option, Result, From}; enum Error { Bad } func Read(): i32 fails Error { return 42; } export func Main(): i32 { let outcome: Result[i32, Error] = attempt Read(); let maybe: Option[i32] = .Some(42); return match outcome { .Ok(value) => value, .Err(_) => 0, }; }"
+
+            let case =
+                Corpus.parse ("// corpus: run\n// deps: Std.Kernel\n// expect-exit: 42\n" + source)
+                |> Helpers.get
+
+            let casePath = Path.Combine(root, "prelude-repair.buk")
+            File.WriteAllText(casePath, source)
+            let manifest = Corpus.writePackage root casePath case
+            let report = Service.semanticReport "check" manifest |> Helpers.get
+            let fixes = report.Fixes |> List.filter (fun fix -> fix.Id = "CAN009")
+            Assert.Single fixes |> ignore
+
+            let repaired =
+                Service.applySemanticFixes (System.Text.Encoding.UTF8.GetBytes source) fixes
+                |> Helpers.get
+                |> System.Text.Encoding.UTF8.GetString
+
+            Assert.Contains("import Std.Kernel.{From};", repaired)
+            Assert.DoesNotContain("{Option", repaired)
+            Assert.DoesNotContain(", Result", repaired)
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName manifest, "src", "main.buk"), repaired)
+            let rechecked = Service.semanticReport "check" manifest |> Helpers.get
+            Assert.Empty rechecked.Diagnostics
+            Assert.DoesNotContain(rechecked.Fixes, fun fix -> fix.Id = "CAN009")
+            let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath))
+
+    [<Theory; Trait("Category", "Native")>]
+    [<InlineData("fallible-main-type-name", "error: Problem\n")>]
+    [<InlineData("fallible-main-lookalike-format", "error: Problem\n")>]
+    [<InlineData("fallible-main-display", "error: formatted\n")>]
+    [<InlineData("fallible-main-display-owned", "error: owned\n")>]
+    [<InlineData("fallible-main-display-panic", "error: ")>]
+    member _.``startup reports the selected error to stderr``(name: string, expected: string) =
+        Helpers.withArtifactRoot "entry-failure" (fun root ->
+            let path =
+                Path.Combine(
+                    Helpers.repositoryRoot AppContext.BaseDirectory,
+                    "tests",
+                    "corpus",
+                    "run",
+                    "failure",
+                    name + ".buk"
+                )
+
+            let case = File.ReadAllText path |> Corpus.parse |> Helpers.get
+            let manifest = Corpus.writePackage root path case
+            let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+            let code, stdout, stderr = Corpus.execute artifact.ExecutablePath root
+            Assert.Equal((if name.EndsWith("panic") then 101 else 1), code)
+            Assert.Equal("", stdout)
+            Assert.Equal(expected, stderr))
+
+    [<Fact; Trait("Category", "Native")>]
+    member _.``typed stderr failure discharges the original escaped error``() =
+        Helpers.withArtifactRoot "entry-write-failure" (fun root ->
+            let path =
+                Path.Combine(
+                    Helpers.repositoryRoot AppContext.BaseDirectory,
+                    "tests",
+                    "corpus",
+                    "run",
+                    "failure",
+                    "fallible-main-display-owned.buk"
+                )
+
+            let case = File.ReadAllText path |> Corpus.parse |> Helpers.get
+            let manifest = Corpus.writePackage root path case
+            let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
+            // Both Main's box and the escaped box must be discharged before the
+            // startup allocator-balance check, even when stderr is unavailable.
+            Assert.Equal(1, NativeSupport.runWithClosedStandardInput artifact.ExecutablePath))

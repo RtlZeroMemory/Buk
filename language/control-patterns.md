@@ -9,11 +9,10 @@ a Boolean condition. Buk has no standalone guard statement.
 ## Conditional expressions and value blocks
 
 Ratified change ([decision D3](../development/decision-log.md#language-decisions)):
-the rules in this section are ratified design. Until the language capability
-ledger records them as implemented, production source keeps statement `if` and
-value-producing `match`.
+the compiler implements these rules through ordinary match joins and lexical
+cleanup. The capability ledger records the executed scope and publication evidence.
 
-```buk designed
+```buk
 let label = if equal { "equal" } else { "different" };
 let limit = if small { 16 } else if medium { 64 } else { 256 };
 let more = match candidate
@@ -53,6 +52,12 @@ The rules:
    value's type is proven free of MustDrop obligations; a generic `T` whose
    MustDrop status is unknown at the declaration is rejected. `{}` is a valid
    Unit arm body in `match` and `catch`.
+9. Statement-position match and catch arm blocks contain ordinary statements
+   and no tail expression. Normal fallthrough yields Unit; absence of a normal
+   successor yields Never. Return and fail leave the enclosing function;
+   break/continue target the enclosing loop and retain ordinary cleanup. Catch
+   still joins the successful operand with its handlers: a Unit handler cannot
+   discard a non-Unit success or any MustDrop/error obligation.
 
 Acceptance covers selected-branch traces, Never, expected types, direct From,
 Take/partial cleanup, escaping loans, await, else-if postfix/catch scope,
@@ -140,9 +145,8 @@ the payload in the subject.
 
 The implemented pattern subset is wildcard, binding leaves (with `take`),
 Boolean and scalar literals, scalar ranges, cases, tuples and products with
-one rest. Alternatives (`|`) and `name @ pattern` are specified below but not
-yet implemented; until they are, a class of several ranges takes one arm per
-range. A `let` or `var` binding admits a name or a tuple of names;
+one rest, and left-associative alternatives (`|`) at every refutable-pattern
+position. `name @ pattern` remains designed and unimplemented. A `let` or `var` binding admits a name or a tuple of names;
 any other pattern there (a literal, a case, a nested tuple or a product) is one
 syntax error located at that pattern.
 

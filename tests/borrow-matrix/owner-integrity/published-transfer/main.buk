@@ -1,7 +1,7 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
 module Main;
-import Std.Kernel.{Option};
+
 import Lib.{Holder,Set};
 func Run(in storage: Allocator): i32 fails AllocError {
     var holder = Holder[i32] { V: OwnedArray[i32].Create(1, |index| 20) };

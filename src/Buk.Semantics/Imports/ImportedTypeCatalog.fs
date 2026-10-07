@@ -132,6 +132,7 @@ module ImportedTypeCatalog =
                     | Int64ConstantContract number -> ScalarInt64 number
                     | UnsignedConstantContract number -> ScalarUnsigned number
                     | BooleanConstantContract value -> ScalarBoolean value
+                    | TextConstantContract _
                     | UnitConstantContract
                     | ScalarRecipeConstantContract _ -> invalidOp "verified scalar recipe contains a nonliteral value"
                 )

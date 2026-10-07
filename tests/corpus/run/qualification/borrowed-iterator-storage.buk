@@ -3,7 +3,7 @@
 // expect-exit: 42
 // The ordinary lazy adapter/Collect fixture consumes shared input and writes an explicit destination.
 module Main;
-import Std.Kernel.{Iterator,Option};
+import Std.Kernel.{Iterator};
 struct Borrowed
 {
     Values: Span[i32];

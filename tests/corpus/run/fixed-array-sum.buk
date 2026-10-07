@@ -4,7 +4,7 @@
 // Sums an inline fixed array by runtime index and by shared iteration; both totals must agree.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 export func Main(): i32
 {

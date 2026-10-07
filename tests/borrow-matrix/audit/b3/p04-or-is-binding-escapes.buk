@@ -2,7 +2,7 @@
 // expect-verdict: accept 1
 // Audit expectation: SEM202 or accepted (or-test binding has no scope end; documented limitation)
 module Main;
-import Std.Kernel.{Option};
+
 func Get(): Option[[u8; 4]] { return .Some([42; 4]); }
 export func Main(): i32
 {

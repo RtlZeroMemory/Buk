@@ -6,6 +6,12 @@ import Std.Platform.{Args, ConsoleError, ErrorOutput, FileError, InputError, OsS
 import Bsum.Aggregate.{Combine, EmptySummary, FieldMode, Summary};
 import Bsum.Cli.{UsageProblem};
 
+const LinesHeading: StringView = "lines";
+const BytesHeading: StringView = "bytes";
+const BlankHeading: StringView = "blank";
+const MinimumHeading: StringView = "min";
+const MaximumHeading: StringView = "max";
+
 const DecimalRadix: usize = 10;
 const FirstPrintable: u16 = 32;
 const AsciiDelete: u16 = 127;
@@ -76,34 +82,12 @@ func HeadingWidths(): Widths
 {
     return Widths
     {
-        Lines: HeadingWidth(.Lines),
-        Bytes: HeadingWidth(.Bytes),
-        Blank: HeadingWidth(.Blank),
-        MinFields: HeadingWidth(.MinFields),
-        MaxFields: HeadingWidth(.MaxFields),
+        Lines: LinesHeading.ByteLength(),
+        Bytes: BytesHeading.ByteLength(),
+        Blank: BlankHeading.ByteLength(),
+        MinFields: MinimumHeading.ByteLength(),
+        MaxFields: MaximumHeading.ByteLength(),
     };
-}
-
-enum Column { Lines, Bytes, Blank, MinFields, MaxFields }
-
-// Text constants are not admitted, so the headings live in one function.
-func Heading(column: Column): StringView
-{
-    return match column
-    {
-        .Lines => "lines",
-        .Bytes => "bytes",
-        .Blank => "blank",
-        .MinFields => "min",
-        .MaxFields => "max",
-    };
-}
-
-// Headings are ASCII, so their byte length is their column width.
-func HeadingWidth(column: Column): usize
-{
-    let heading = Heading(column);
-    return heading.ByteLength();
 }
 
 func WriteSpaces(change output: Output, count: usize) fails ConsoleError
@@ -124,14 +108,12 @@ func WriteNumber(change output: Output, value: usize, width: usize) fails Consol
     output.Write("  ");
 }
 
-func WriteHeading(change output: Output, column: Column, width: usize) fails ConsoleError
+func WriteHeading(change output: Output, heading: StringView, width: usize) fails ConsoleError
 {
-    WriteSpaces(change output, width - HeadingWidth(column));
-    output.Write(Heading(column));
+    WriteSpaces(change output, width - heading.ByteLength());
+    output.Write(heading);
     output.Write("  ");
 }
-
-func Nothing() {}
 
 func WriteCounts(change output: Output, counts: Summary, widths: Widths, mode: FieldMode) fails ConsoleError
 {
@@ -170,7 +152,7 @@ func WriteArgumentName[W](change writer: W, arguments: Args, index: usize) fails
 {
     match arguments.Get(index)
     {
-        .None => Nothing(),
+        .None => {},
         .Some(name) => WriteName(change writer, name),
     };
 }
@@ -197,13 +179,13 @@ internal func WriteTable(rows: Span[FileRow], arguments: Args, mode: FieldMode) 
     }
     widths = Widen(widths, total);
 
-    WriteHeading(change output, .Lines, widths.Lines);
-    WriteHeading(change output, .Bytes, widths.Bytes);
-    WriteHeading(change output, .Blank, widths.Blank);
+    WriteHeading(change output, LinesHeading, widths.Lines);
+    WriteHeading(change output, BytesHeading, widths.Bytes);
+    WriteHeading(change output, BlankHeading, widths.Blank);
     if mode != FieldMode.Lines
     {
-        WriteHeading(change output, .MinFields, widths.MinFields);
-        WriteHeading(change output, .MaxFields, widths.MaxFields);
+        WriteHeading(change output, MinimumHeading, widths.MinFields);
+        WriteHeading(change output, MaximumHeading, widths.MaxFields);
     }
     output.WriteLine("file");
 

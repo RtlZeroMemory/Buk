@@ -39,9 +39,9 @@ type SharedDowngradeTests() =
           [| "func F(change h: Holder) { W(h.Span); } " + changeHolder; true |]
           [| "func F(h: Holder) { let t = h.Span; W(t); } " + lookHolder; false |]
           [| "func F(change h: Holder) { let t = h.Span; W(t); } " + changeHolder; true |]
-          [| "struct Cell { X: u8; } struct CellHolder { Span: MutableSpan[Cell]; } func Ignore() { } func Mutate(item: MutView[Cell]) { item.X = 7; } func F(h: CellHolder) { var s = h.Span; let maybe: Option[MutView[Cell]] = s.GetMutChecked(0); match maybe { .None => Ignore(), .Some(item) => Mutate(item), }; } export func Main(): i32 { var cells: [Cell; 1] = [Cell { X: 42 }; 1]; let h = CellHolder { Span: cells.AsMutableSpan() }; F(h); return i32.From(cells[0].X); } "
+          [| "struct Cell { X: u8; } struct CellHolder { Span: MutableSpan[Cell]; }  func Mutate(item: MutView[Cell]) { item.X = 7; } func F(h: CellHolder) { var s = h.Span; let maybe: Option[MutView[Cell]] = s.GetMutChecked(0); match maybe { .None => {}, .Some(item) => Mutate(item), }; } export func Main(): i32 { var cells: [Cell; 1] = [Cell { X: 42 }; 1]; let h = CellHolder { Span: cells.AsMutableSpan() }; F(h); return i32.From(cells[0].X); } "
              false |]
-          [| "struct Cell { X: u8; } struct CellHolder { Span: MutableSpan[Cell]; } func Ignore() { } func Mutate(item: MutView[Cell]) { item.X = 7; } func F(change h: CellHolder) { var s = h.Span; let maybe: Option[MutView[Cell]] = s.GetMutChecked(0); match maybe { .None => Ignore(), .Some(item) => Mutate(item), }; } export func Main(): i32 { var cells: [Cell; 1] = [Cell { X: 42 }; 1]; var h = CellHolder { Span: cells.AsMutableSpan() }; F(change h); return i32.From(cells[0].X); } "
+          [| "struct Cell { X: u8; } struct CellHolder { Span: MutableSpan[Cell]; }  func Mutate(item: MutView[Cell]) { item.X = 7; } func F(change h: CellHolder) { var s = h.Span; let maybe: Option[MutView[Cell]] = s.GetMutChecked(0); match maybe { .None => {}, .Some(item) => Mutate(item), }; } export func Main(): i32 { var cells: [Cell; 1] = [Cell { X: 42 }; 1]; var h = CellHolder { Span: cells.AsMutableSpan() }; F(change h); return i32.From(cells[0].X); } "
              true |]
           [| "func F(h: Holder) { var s = h.Span; let part = (change s)[1..]; W(part); } "
              + lookHolder

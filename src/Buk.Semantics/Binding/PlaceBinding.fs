@@ -183,6 +183,7 @@ module internal PlaceBinding =
         | BoundIntegerNamed _
         | BoundSumCase _
         | BoundMatch _
+        | BoundBlockValue _
         | BoundIs _
         | BoundFail _
         | BoundCatch _
@@ -234,6 +235,7 @@ module internal PlaceBinding =
         | BoundIntegerNamed _
         | BoundSumCase _
         | BoundMatch _
+        | BoundBlockValue _
         | BoundFail _
         | BoundCatch _
         | BoundAttempt _

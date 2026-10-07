@@ -143,6 +143,20 @@ type HirPattern =
     | HirBooleanPattern of bool
     | HirCasePattern of TypeId * CaseId * HirPattern list
     | HirProductPattern of TypeId * (FieldId * HirPattern) list
+    | HirAlternativePattern of HirPattern list
+
+// HIR's coverage adapter preserves the same pattern algebra as the binder.
+[<RequireQualifiedAccess>]
+module HirPattern =
+    let rec coverage =
+        function
+        | HirWildcard
+        | HirBinding _ -> CoverAny
+        | HirScalarPattern(_, lower, upper) -> CoverInterval(ScalarPattern.key lower, ScalarPattern.key upper)
+        | HirBooleanPattern value -> CoverBoolean value
+        | HirCasePattern(_, case, payload) -> CoverCase(case, List.map coverage payload)
+        | HirProductPattern(_, fields) -> CoverProduct(fields |> List.map (fun (field, child) -> field, coverage child))
+        | HirAlternativePattern members -> CoverAlternative(List.map coverage members)
 
 type HirMatchArm =
     { Pattern: HirPattern
@@ -195,6 +209,7 @@ and HirExpressionKind =
     | HirField of HirExpression * FieldId
     | HirSumCase of TypeId * CaseId * HirExpression list
     | HirMatch of HirExpression * LocalId * HirMatchArm list * LocalId
+    | HirBlockValue of HirStatement list * HirExpression
     | HirIs of HirExpression * LocalId * HirPattern * LocalId * bool
     | HirFail of LocalId * HirExpression * TypeId * HirCallFailure
     | HirCatch of HirExpression * LocalId * HirExpression * LocalId
@@ -209,6 +224,22 @@ and HirExpression =
     { Kind: HirExpressionKind
       Type: TypeId
       Origin: TextRange }
+
+and HirStatement =
+    | HirLocalDeclaration of LocalId * bool * HirExpression * TextRange
+    | HirAssignment of LocalId * HirExpression * TextRange
+    | HirFieldAssignment of HirExpression * HirExpression * TextRange
+    | HirExpressionStatement of HirExpression * TextRange
+    | HirReturn of LocalId * HirExpression * TextRange
+    | HirIf of HirExpression * HirStatement list * HirStatement list * TextRange
+    | HirWhile of HirExpression * HirStatement list * TextRange
+    | HirLoop of HirStatement list * TextRange
+    | HirBreak of TextRange
+    | HirContinue of TextRange
+    | HirDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
+    | HirUse of CleanupId * LocalId * CleanupTarget * HirExpression * TextRange
+    | HirAwaitFor of HirStatement list * TextRange
+    | HirBlock of HirStatement list * TextRange
 
 // HIR's operator adapter onto the canonical PrimitiveEffect table (BA4); OwnershipAgreementTests
 // checks that it agrees with BoundOperation and MirOperation on every operator.
@@ -361,8 +392,27 @@ type HirUnsafeCallSite =
 // or interpreting calls, ownership or effects.
 [<RequireQualifiedAccess>]
 module HirExpression =
+    let rec statementRoots =
+        function
+        | HirLocalDeclaration(_, _, value, _)
+        | HirAssignment(_, value, _)
+        | HirExpressionStatement(value, _)
+        | HirReturn(_, value, _)
+        | HirUse(_, _, _, value, _) -> [ value ]
+        | HirFieldAssignment(target, value, _) -> [ target; value ]
+        | HirIf(condition, yes, no, _) ->
+            condition :: (List.collect statementRoots yes @ List.collect statementRoots no)
+        | HirWhile(condition, body, _) -> condition :: List.collect statementRoots body
+        | HirLoop(body, _)
+        | HirAwaitFor(body, _)
+        | HirBlock(body, _) -> List.collect statementRoots body
+        | HirBreak _
+        | HirContinue _
+        | HirDefer _ -> []
+
     let children (expression: HirExpression) =
         match expression.Kind with
+        | HirBlockValue(statements, tail) -> List.collect statementRoots statements @ [ tail ]
         | HirTransfer(_, _, value)
         | HirPass(_, _, _, _, value)
         | HirOpaquePack(_, value)
@@ -396,22 +446,6 @@ module HirExpression =
         | HirAttempt(value, _, _, _, _) -> [ value ]
         | HirTryResult(value, _, _, _, _, _, _, _) -> [ value ]
         | _ -> []
-
-type HirStatement =
-    | HirLocalDeclaration of LocalId * bool * HirExpression * TextRange
-    | HirAssignment of LocalId * HirExpression * TextRange
-    | HirFieldAssignment of HirExpression * HirExpression * TextRange
-    | HirExpressionStatement of HirExpression * TextRange
-    | HirReturn of LocalId * HirExpression * TextRange
-    | HirIf of HirExpression * HirStatement list * HirStatement list * TextRange
-    | HirWhile of HirExpression * HirStatement list * TextRange
-    | HirLoop of HirStatement list * TextRange
-    | HirBreak of TextRange
-    | HirContinue of TextRange
-    | HirDefer of CleanupId * FunctionId * (LocalId * PassingMode * TypeId * CleanupId option) list * TextRange
-    | HirUse of CleanupId * LocalId * CleanupTarget * HirExpression * TextRange
-    | HirAwaitFor of HirStatement list * TextRange
-    | HirBlock of HirStatement list * TextRange
 
 type HirParameter =
     { LocalId: LocalId
@@ -960,6 +994,7 @@ type HirProgram =
       AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
       AuthenticatedProtocols: Map<AuthenticatedProtocolIdentity, InterfaceId>
       MainFunctionId: FunctionId option
+      EntryFailureReports: Map<FunctionId, EntryFailureReport>
       CExports: (FunctionId * string) list
       Types: HirTypeDefinition list
       // The declaring module of each named type: a source type's module record (MD1), an imported
