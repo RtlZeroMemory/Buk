@@ -44,7 +44,10 @@ FakeMonotonic.
    bit in stable frame or task storage.
 2. **Expiry.**
    - The lane settles every due source.
-   - A lexical source latches `CancellationReason.DeadlineElapsed`.
+   - A lexical or inherited deadline source latches
+     `CancellationReason.DeadlineElapsed` into the task's first-wins
+     cancellation cell (Sprint 3), so a request that already holds the cell
+     keeps its reason.
    - An explicit source is marked due and its consumer notified. The consumer
      checks or claims its source under the owning gate before choosing timeout,
      so a committed grant or message wins.
@@ -258,6 +261,10 @@ FakeMonotonic.
 28. `Select.Any`: all inputs ready, none ready, a Panic during the array
     transfer, and no allocation beyond its inline storage. Its Foundation
     declaration has a `check` case.
+29. A child's deadline expiry racing `Child.Cancel` in a FailFast scope keeps
+    the first reason. When the deadline wins, the child reports
+    `Cancelled(DeadlineElapsed)` and FailFast triggers; when `Child.Cancel`
+    wins, it reports `Cancelled(Requested)` and the scope stays open.
 
 ## Test plan
 
@@ -296,6 +303,7 @@ FakeMonotonic.
 | T31 | DRT | DrainSet abandonment with owned inputs | each disposed once | both |
 | T32 | DRT and STR | `Select.Any` all ready, none ready, Panic in the transfer, allocation counters | as specified; no extra allocation | both |
 | T33 | COR | `check/async/select-any.buk` | parses and binds | both |
+| T34 | DRT | child deadline expiry racing `Child.Cancel` under FailFast, both orders (FakeMonotonic and hooks) | first reason kept; FailFast only when the deadline won | both |
 
 ## Review surfaces
 

@@ -130,8 +130,10 @@ The trusted synchronous closed-work `Scope.Spawn` bridge is replaced.
    the first triggering outcome; the cancellation walk follows in fixed
    batches. A Cancelled outcome whose reason came from a `Child.Cancel` request
    that won the child's cancellation cell does not trigger it. CollectAll keeps
-   siblings running. Both retain secondary failures. Every cancellation source,
-   the child's own deadline expiry included, uses that one first-wins cell.
+   siblings running. Both retain secondary failures. Every cancellation source
+   of this sprint (the walk, `Child.Cancel`, parent and shutdown propagation)
+   uses that one first-wins cell; Sprint 4 connects deadline expiry to the same
+   cell.
 5. **AT5 surface.**
    - `Child.Index`; `Child.Cancel` through the retained record (reason
      `Requested`, with its private origin).
@@ -268,9 +270,7 @@ The trusted synchronous closed-work `Scope.Spawn` bridge is replaced.
     slots, and later Spawns reuse them while the stream continues.
 25. In a FailFast scope, `Child.Cancel` yields `Cancelled(Requested)` without
     closing the scope or cancelling siblings, and the first cancellation reason
-    of a child is never overwritten by a later request. When the child's own
-    deadline expires first, it reports `Cancelled(DeadlineElapsed)`, which
-    triggers FailFast even if `Child.Cancel` follows.
+    of a child is never overwritten by a later request.
 26. ChildSet under FailFast: with a paused large transfer of the trigger racing
     a second failure and the induced cancellations, the first non-completed
     outcome `Next` delivers is the trigger.
@@ -311,7 +311,7 @@ The trusted synchronous closed-work `Scope.Spawn` bridge is replaced.
 | T23 | DRT | retarget then final release; old hint firing after retarget (hooks) | one settlement; new consumer rechecks | both |
 | T24 | COR fail | Operation, Executor and IoAuthority hidden in an aggregate, a Result and a closure, source-present and source-free; foreign NoSend discharge | escape and crossing diagnostics | both |
 | T25 | DRT | Index against the deferred event; Direct and Suspending bodies; streamed slot reuse | as specified | both |
-| T26 | DRT | `Child.Cancel` in a FailFast scope; cancel racing the walk, the parent and the child's own deadline expiry | scope stays open only when `Child.Cancel` won; first reason kept and observed | both |
+| T26 | DRT | `Child.Cancel` in a FailFast scope; cancel racing the walk and the parent | scope stays open only when `Child.Cancel` won; first reason kept and observed | both |
 | T27 | DRT | ChildSet FailFast trigger transfer paused against a second failure and induced cancellations | trigger delivered first | both |
 | T28 | DRT and UNIT | ChildSet Abandon during a paused transfer; forged plan without independence facts | no wait; one disposal with no later owner action; rejection | both |
 | T29 | COR | generic adapters under the Send bound; non-Send instantiation (fail) | admitted; SEM095 at the call | both |
