@@ -1154,6 +1154,15 @@ module Parser =
         let mutable blockTail: ExpressionSyntax option = None
         let mutable emptyProductAllowed = true
 
+        let withEmptyProductContext allowEmptyProduct (parse: unit -> 'T) : 'T =
+            let previous = emptyProductAllowed
+            emptyProductAllowed <- allowEmptyProduct
+
+            try
+                parse ()
+            finally
+                emptyProductAllowed <- previous
+
         // Both entry points provide an EOF sentinel. advance leaves it in place;
         // expect records a zero-width missing token without consuming unrelated input.
         // Productions and their enclosing recovery loops must therefore ensure progress.
@@ -1694,15 +1703,14 @@ module Parser =
         and parseExpression () = parseCatch ()
 
         and parseExpressionInContext allowEmptyProduct =
-            let previous = emptyProductAllowed
-            emptyProductAllowed <- allowEmptyProduct
+            withEmptyProductContext allowEmptyProduct parseExpression
 
-            try
-                parseExpression ()
-            finally
-                emptyProductAllowed <- previous
-
+        // A brace-delimited arm list or block ends any control-header context: an
+        // empty product `Name {}` is admitted again inside it.
         and parseMatchArms closingId closingMessage =
+            withEmptyProductContext true (fun () -> parseMatchArmsCore closingId closingMessage)
+
+        and parseMatchArmsCore closingId closingMessage =
             let arms = ResizeArray<MatchArmSyntax>()
 
             while not (at RightBrace) && not (at EndOfFile) do
@@ -2745,8 +2753,10 @@ module Parser =
         and parseBlockCore allowTail =
             let statements = ResizeArray<StatementSyntax>()
             let outerAllowed, outerTail = blockTailAllowed, blockTail
+            let outerEmptyProduct = emptyProductAllowed
             blockTailAllowed <- allowTail
             blockTail <- None
+            emptyProductAllowed <- true
 
             try
                 expect "SYN010" LeftBrace "expected '{'" |> ignore
@@ -2766,6 +2776,7 @@ module Parser =
             finally
                 blockTailAllowed <- outerAllowed
                 blockTail <- outerTail
+                emptyProductAllowed <- outerEmptyProduct
 
         // Initializer extents are candidates for NumericPolicy, not semantic approval.
         // Record only locally diagnostic-free declarations with required delimiters;
