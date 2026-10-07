@@ -43,6 +43,26 @@ module internal HirOwnershipVerification =
         | ArgumentField of FieldId
         | ArgumentIndex of uint64 option
 
+    // The local and field path an empty-case fact names, when the value is such a place.
+    let rec private emptyCasePlace (value: HirExpression) =
+        match value.Kind with
+        | HirLocal local -> Some(local, [])
+        | HirField(receiver, field) ->
+            emptyCasePlace receiver
+            |> Option.map (fun (local, path) -> local, path @ [ field ])
+        | _ -> None
+
+    let private invalidateEmptyCases local facts =
+        facts |> Set.filter (fun ((root, _), _) -> root <> local)
+
+    // A callable whose invocation may change its environment invalidates every fact.
+    let private changesCallableEnvironment (typeDefinitions: Map<TypeId, HirTypeDefinition>) typeId =
+        Map.tryFind typeId typeDefinitions
+        |> Option.exists (fun definition ->
+            match definition.Kind with
+            | HirCallable contract -> contract.Invocation <> Look
+            | _ -> false)
+
     let verifyEmptyCaseUpdatesWithFacts (context: HirBodyVerificationContext) statements =
         let builtins = context.Builtins
         let exactCleanupOwners = context.ExactCleanupOwners
@@ -58,21 +78,9 @@ module internal HirOwnershipVerification =
                     (builtins, fixedArrays, typeDefinitions, context.CopyBoundTypes)
                     typeId)
 
-        let rec place (value: HirExpression) =
-            match value.Kind with
-            | HirLocal local -> Some(local, [])
-            | HirField(receiver, field) -> place receiver |> Option.map (fun (local, path) -> local, path @ [ field ])
-            | _ -> None
-
-        let invalidate local facts =
-            facts |> Set.filter (fun ((root, _), _) -> root <> local)
-
-        let changesEnvironment typeId =
-            Map.tryFind typeId typeDefinitions
-            |> Option.exists (fun definition ->
-                match definition.Kind with
-                | HirCallable contract -> contract.Invocation <> Look
-                | _ -> false)
+        let place = emptyCasePlace
+        let invalidate = invalidateEmptyCases
+        let changesEnvironment = changesCallableEnvironment typeDefinitions
 
         // A field update inside a value block is checked like any other; the first
         // such problem is reported after the walk.
@@ -2104,6 +2112,35 @@ module internal HirOwnershipVerification =
             cleanupState.TakeParameterLocals
 
 
+    // A surviving negated `is` binding that owns a MustDrop value (or a non-Copy one
+    // in a fallible body) carries the same obligation as an incoming Take owner.
+    let private negatedPatternOwners context verifyingBody isMustDrop isCopy (body: HirBody) (borrowed: Set<LocalId>) =
+        HirFacts.bodyExpressions body
+        |> List.collect (fun expression ->
+            match expression.Kind with
+            | HirIs(subject, _, pattern, _, true) ->
+                HirExpressionVerification.verifyPatternWithFacts
+                    context
+                    (HirExpressionVerification.importedBodyWithFacts context verifyingBody)
+                    (HirExpressionVerification.importedGenericBodyWithFacts context verifyingBody)
+                    subject.Type
+                    Map.empty
+                    pattern
+                |> Result.map (fun bindings ->
+                    bindings
+                    |> Map.toList
+                    |> List.choose (fun (local, (typeId, _)) ->
+                        if
+                            not (borrowed.Contains local)
+                            && (isMustDrop typeId || (body.FailureType.IsSome && not (isCopy typeId)))
+                        then
+                            Some local
+                        else
+                            None))
+                |> Result.defaultValue []
+            | _ -> [])
+        |> Set.ofList
+
     let verifyBody (context: HirBodyVerificationContext) (body: HirBody) =
         let builtins = context.Builtins
         let fixedArrays = context.FixedArrays
@@ -2233,31 +2270,7 @@ module internal HirOwnershipVerification =
                         HirExpressionVerification.borrowedOwnershipLocalsWithFacts context verifyingBody
 
                     let patternOwners =
-                        HirFacts.bodyExpressions body
-                        |> List.collect (fun expression ->
-                            match expression.Kind with
-                            | HirIs(subject, _, pattern, _, true) ->
-                                HirExpressionVerification.verifyPatternWithFacts
-                                    context
-                                    (HirExpressionVerification.importedBodyWithFacts context verifyingBody)
-                                    (HirExpressionVerification.importedGenericBodyWithFacts context verifyingBody)
-                                    subject.Type
-                                    Map.empty
-                                    pattern
-                                |> Result.map (fun bindings ->
-                                    bindings
-                                    |> Map.toList
-                                    |> List.choose (fun (local, (typeId, _)) ->
-                                        if
-                                            not (borrowed.Contains local)
-                                            && (isMustDrop typeId || (body.FailureType.IsSome && not (isCopy typeId)))
-                                        then
-                                            Some local
-                                        else
-                                            None))
-                                |> Result.defaultValue []
-                            | _ -> [])
-                        |> Set.ofList
+                        negatedPatternOwners context verifyingBody isMustDrop isCopy body borrowed
 
                     Set.union parameters patternOwners
 

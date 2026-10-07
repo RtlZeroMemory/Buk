@@ -2617,11 +2617,13 @@ module internal BodyBinding =
             let retireMatchedOwners matchedEdge range condition (owners: LocalBinding list) =
                 let residueFree (owner: LocalBinding) =
                     match PlaceBinding.conditionPattern condition with
-                    | Choice1Of2(subject, pattern, true) when subject.Kind = BoundLocal owner.Id ->
-                        (tryDefinition subject.Type
-                         |> Option.exists (fun definition -> not definition.MustDropRoot))
+                    | Choice1Of2(subject, pattern, negated) ->
+                        negated
+                        && subject.Kind = BoundLocal owner.Id
+                        && (tryDefinition subject.Type
+                            |> Option.exists (fun definition -> not definition.MustDropRoot))
                         && takenFieldResidueFree subject.Type pattern
-                    | _ -> false
+                    | Choice2Of2 _ -> false
 
                 for owner in owners do
                     if not matchedEdge && isMustDrop owner.Type && not (residueFree owner) then

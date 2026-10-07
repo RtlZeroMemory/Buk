@@ -1323,9 +1323,17 @@ module internal ClosureBinding =
             repeatableGeneration loopDepth condition
             || List.exists (repeatableStatement loopDepth) (yes @ no)
         | BoundBlock(body, _) -> List.exists (repeatableStatement loopDepth) body
-        | _ ->
+        | BoundLocalDeclaration _
+        | BoundAssignment _
+        | BoundExpressionStatement _
+        | BoundReturn _
+        | BoundUse _
+        | BoundFieldAssignment _ ->
             BoundFlow.statementExpressions statement
             |> List.exists (repeatableGeneration loopDepth)
+        | BoundBreak _
+        | BoundContinue _
+        | BoundDefer _ -> false
 
     // Capture binding and Copy queries have completed eagerly. Scan parameters
     // even when a capture failed, preserving the shared name-set transition;

@@ -328,11 +328,10 @@ module internal BoundFlow =
         | _ -> statementExpressions statement |> List.exists expressionContainsBreak
 
     and private expressionContainsBreak expression =
-        match expression.Kind with
-        | BoundBlockValue(statements, tail) ->
-            List.exists containsBreakForCurrentLoop statements
-            || expressionContainsBreak tail
-        | _ -> expressionChildren expression |> List.exists expressionContainsBreak
+        BoundParts.expressionParts expression
+        |> List.exists (function
+            | BoundPart.Statement statement -> containsBreakForCurrentLoop statement
+            | BoundPart.Expression operand -> expressionContainsBreak operand)
 
     // A branch that leaves through `continue` reaches the current loop's backedge, and one
     // that leaves through `break` continues the function after the loop; only a branch
@@ -353,10 +352,10 @@ module internal BoundFlow =
         | _ -> statementExpressions statement |> List.exists expressionStaysInCurrentLoop
 
     and private expressionStaysInCurrentLoop expression =
-        match expression.Kind with
-        | BoundBlockValue(statements, tail) ->
-            List.exists staysInCurrentLoop statements || expressionStaysInCurrentLoop tail
-        | _ -> expressionChildren expression |> List.exists expressionStaysInCurrentLoop
+        BoundParts.expressionParts expression
+        |> List.exists (function
+            | BoundPart.Statement statement -> staysInCurrentLoop statement
+            | BoundPart.Expression operand -> expressionStaysInCurrentLoop operand)
 
     // Certain divergence preserves short-circuit booleans and selective handling
     // of match/catch/attempt. Conditions ask whether the requested Boolean can return.

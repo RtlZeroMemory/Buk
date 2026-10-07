@@ -422,9 +422,15 @@ module HirExpression =
         | HirContinue _
         | HirDefer _ -> []
 
-    let children (expression: HirExpression) =
+    /// The immediate parts of an expression, in one exhaustive case split. A value
+    /// block yields its statements as statements (never flattened into their
+    /// expressions) and then its tail, so a walker that owns statement facts
+    /// (declarations, writes, cleanups, exits) routes them through its statement case.
+    let parts (expression: HirExpression) =
+        let expressions values = List.map HirPart.Expression values
+
         match expression.Kind with
-        | HirBlockValue(statements, tail) -> List.collect statementRoots statements @ [ tail ]
+        | HirBlockValue(statements, tail) -> List.map HirPart.Statement statements @ [ HirPart.Expression tail ]
         | HirTransfer(_, _, value)
         | HirPass(_, _, _, _, value)
         | HirOpaquePack(_, value)
@@ -434,7 +440,9 @@ module HirExpression =
         | HirField(value, _)
         | HirIs(value, _, _, _, _)
         | HirFail(_, value, _, _)
-        | HirAwait(_, value) -> [ value ]
+        | HirAwait(_, value)
+        | HirAttempt(value, _, _, _, _)
+        | HirTryResult(value, _, _, _, _, _, _, _) -> [ HirPart.Expression value ]
         | HirCall(_, _, _, values)
         | HirStructuredCallbackScope(_, values)
         | HirBoxCreate(_, _, values)
@@ -442,22 +450,42 @@ module HirExpression =
         | HirAtomicOperation(_, _, values)
         | HirIntegerNamed(_, values)
         | HirFixedArray values
-        | HirSumCase(_, _, values) -> values
-        | HirCallableCall(callable, _, _, values) -> callable :: values
-        | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) -> [ left; right ]
+        | HirSumCase(_, _, values) -> expressions values
+        | HirCallableCall(callable, _, _, values) -> expressions (callable :: values)
         | HirClosedThunk(_, captures, _, _)
-        | HirProduct(_, captures) -> captures |> List.map snd
+        | HirProduct(_, captures) -> captures |> List.map (snd >> HirPart.Expression)
+        | HirMutableSpanGetDisjointMutChecked(left, right, _, _, _, _)
         | HirListReserve(left, right, _)
-        | HirBinary(left, _, right) -> [ left; right ]
-        | HirListAdd(_, first, second, _, _, _, _) -> [ first; second ]
-        | HirSmallListSet(first, second, third, _, _, _, _) -> [ first; second; third ]
+        | HirBinary(left, _, right)
+        | HirListAdd(_, left, right, _, _, _, _)
+        | HirCatch(left, _, right, _) -> expressions [ left; right ]
+        | HirSmallListSet(first, second, third, _, _, _, _) -> expressions [ first; second; third ]
         | HirMatch(subject, _, arms, _) ->
             subject
             :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
-        | HirCatch(value, _, handler, _) -> [ value; handler ]
-        | HirAttempt(value, _, _, _, _) -> [ value ]
-        | HirTryResult(value, _, _, _, _, _, _, _) -> [ value ]
-        | _ -> []
+            |> expressions
+        | HirConstantParameter _
+        | HirAssociatedConstant _
+        | HirInt32Constant _
+        | HirInt64Constant _
+        | HirUnsignedConstant _
+        | HirStringConstant _
+        | HirBooleanConstant _
+        | HirUnitConstant
+        | HirLocal _
+        | HirFunctionAddress _
+        | HirInterfaceMethodAddress _
+        | HirScratchAllocator _
+        | HirPanic
+        | HirTrap -> []
+
+    /// The expression-only view of `parts`: every nested operand once, with a value
+    /// block's statements reduced to their root expressions (statement facts dropped).
+    let children (expression: HirExpression) =
+        parts expression
+        |> List.collect (function
+            | HirPart.Statement statement -> statementRoots statement
+            | HirPart.Expression operand -> [ operand ])
 
     /// The immediate parts of a statement, shallow: its own operand expressions
     /// and its directly nested statements, in source order.
@@ -477,16 +505,6 @@ module HirExpression =
         | HirBreak _
         | HirContinue _
         | HirDefer _ -> []
-
-    /// The immediate parts of an expression. A value block yields its statements as
-    /// statements (never flattened into their expressions) and then its tail, so a
-    /// walker that owns statement facts (declarations, writes, cleanups, exits)
-    /// routes them through its statement case. `children` is the expression-only
-    /// view: every nested operand once, statement facts dropped.
-    let parts (expression: HirExpression) =
-        match expression.Kind with
-        | HirBlockValue(statements, tail) -> List.map HirPart.Statement statements @ [ HirPart.Expression tail ]
-        | _ -> children expression |> List.map HirPart.Expression
 
 type HirParameter =
     { LocalId: LocalId

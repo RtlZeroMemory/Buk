@@ -81,9 +81,10 @@ module HirBorrowedFacts =
             | statement -> HirExpression.statementRoots statement |> List.collect expressionStores)
 
     and private expressionStores expression =
-        match expression.Kind with
-        | HirBlockValue(statements, tail) -> stores statements @ expressionStores tail
-        | _ -> HirExpression.children expression |> List.collect expressionStores
+        HirExpression.parts expression
+        |> List.collect (function
+            | HirPart.Statement statement -> stores [ statement ]
+            | HirPart.Expression operand -> expressionStores operand)
 
     /// A block yields its tail's provenance; aliases in its statements are
     /// established by the body's borrowed-local fixed point before this query.
