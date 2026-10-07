@@ -125,6 +125,61 @@ contracts for PR70:
 - `MirTransforms.resolveInterfaceCalls` no longer rescans functions already in
   the monotone Panic fixpoint.
 
+Safety argument for reachable materialization. The change reduces work; it
+does not weaken the verifier. Seven facts support this:
+
+1. **Same verified set.** Before the change, semantic-generic verification
+   already materialized every application, then kept only the `needed`
+   closure (roots: the targets of every function and template, the concrete
+   applications, Main, C exports, conformance bindings, interface methods and
+   imported cleanup targets). Only that closure entered `effectiveFunctions`
+   and was verified. The unreached bodies were built and discarded unverified.
+   The new selection computes the same closure from the same roots and the same
+   `functionTargets`. Test V1 (below) shows it returns exactly that subset, in
+   the same order and with the same bodies.
+2. **No artifact carries these bodies.** `verifyUncheckedWithStructures`
+   returns its input body (`Ok body`). Materialized application bodies are
+   local to verification, so no emitted or published artifact (MIR, LLVM,
+   object, `.bki`, capsule) contains one. The equivalence check found
+   byte-identical HIR, MIR, LLVM, facts, objects and executables, and `.bki`
+   differing only in signer regions.
+3. **Codegen materializes for itself.** Code generation consumes the
+   instantiate phase (`MirTransforms.instantiateWithWork`), whose
+   materialization is unchanged (`AllApplications`, concrete only). Its
+   functions are then verified by the instantiated, specialized, primitive
+   and codegen-ready admissions.
+4. **Consumers materialize for themselves.** Projection and capsules publish
+   HIR templates and the application recipe list, not MIR application bodies.
+   A consumer that reaches an application the library left unreached
+   instantiates it from the template in its own compilation, where its own
+   pipeline materializes and verifies it.
+   - Evidence: the deleted-source interpolation consumers
+     (`interpolation generic readonly capture and precision survive deleted
+     sources` and `generic interpolation report surfaces typed sink failure…`).
+   - They reach Kernel's DisplayFormat candidate applications, such as the
+     i32 and move-only Token Display for the consumer's sink. Those were
+     unreached and unmaterialized in the Kernel library, and the consumers
+     verify and execute them (exact bytes, typed failure, owner release).
+5. **One behavioral difference.** Materializing an unreached body could
+   record a constant-normalization failure, which verification turned into an
+   InvariantViolation. Such a body is now not materialized. A body actually
+   reached (here or in a consumer) still normalizes its constants in its
+   consumer's materialization. There, executable materialization rejects an
+   unresolved constant ("…remains unresolved in executable materialization").
+   No test in the T3/T4 selections relied on the removed rejection.
+6. **Memoized targets.** `functionTargets` is memoized by the identity of the
+   body object, and bodies are immutable within one verification.
+7. **Panic fixpoint.** Membership in the Panic fixpoint is monotone, so
+   skipping known members cannot change the fixpoint.
+
+V1: `MirVerifierTests.reachable materialization is the needed subset of every
+application` passed 1/1 (TRX `10680a17db8d49f8bf673962dd8a7779`).
+- AllApplications materializes the two method-generic candidates A.Put and
+  B.Put at Use's own W.
+- ReachableApplications leaves both out.
+- Otherwise the two selections return the same function identities, in the
+  same order and with the same block counts as the needed filter.
+
 SB15 (`99a45439`): FormatSpecValue's generic Display delegates width and
 alignment to the non-generic `PlanPadding`. The other float/format generics
 were already thin shells over Render32/Render64/UnsignedText/SignedText.

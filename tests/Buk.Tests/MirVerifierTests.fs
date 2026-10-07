@@ -67,6 +67,84 @@ type MirVerifierTests() =
         Assert.True(Pipeline.tryAdmitSemanticGenericUnchecked forge generic |> Result.isError)
         Assert.Equal(1, changed)
 
+    // Semantic-generic verification materializes only the applications a root or a
+    // materialized body targets (FB4). The reachable selection is exactly the needed
+    // subset of materializing every application, in the same order, and it leaves out
+    // the method-generic candidate requests that no body targets. Verification returns
+    // its input body, so no materialized application reaches an emitted artifact.
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``reachable materialization is the needed subset of every application``() =
+        let bound =
+            Helpers.bind
+                "module Main; interface Show { func Put[W](self, value: W): i32 requires W: Copy; } struct A { V: i32; } conform A to Show { func Put[W](self, value: W): i32 requires W: Copy { return self.V; } } struct B { V: i32; } conform B to Show { func Put[W](self, value: W): i32 requires W: Copy { return self.V + 1; } } func Use[T, W](item: T, value: W): i32 requires T: Show, W: Copy { return item.Put(value); } export func Main(): i32 { return Use(A { V: 42 }, 1); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        let mutable captured = None
+
+        let admitted =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun body ->
+                    captured <- Some body
+                    body)
+                generic
+
+        admitted |> Helpers.get |> ignore
+        let body = captured.Value
+
+        let definitions =
+            body.Types
+            |> List.map (fun definition -> definition.TypeId, definition)
+            |> Map.ofList
+
+        let targets = MirFacts.functionFunctionTargets ignore definitions Map.empty
+
+        let roots =
+            (body.Functions @ (body.FunctionTemplates |> List.map _.Function)
+             |> List.collect targets)
+            @ (body.FunctionApplications |> List.filter _.Concrete |> List.map _.FunctionId)
+
+        let materialize selection =
+            let failures = ResizeArray<Diagnostic>()
+
+            let functions, _, _, _ =
+                MirMaterialization.materializeFunctionsWithWork ignore builtins failures false selection body
+
+            Assert.Empty failures
+            functions
+
+        let every = materialize AllApplications
+        let reachable = materialize (ReachableApplications(roots, targets))
+
+        let byId =
+            every
+            |> List.map (fun function' -> function'.FunctionId, function')
+            |> Map.ofList
+
+        let needed = System.Collections.Generic.HashSet<FunctionId>()
+        let pending = System.Collections.Generic.Queue<FunctionId>(roots)
+
+        while pending.Count > 0 do
+            let target = pending.Dequeue()
+
+            if needed.Add target then
+                Map.tryFind target byId
+                |> Option.iter (fun function' -> targets function' |> List.iter pending.Enqueue)
+
+        let expected =
+            every |> List.filter (fun function' -> needed.Contains function'.FunctionId)
+
+        Assert.Equal<FunctionId list>(expected |> List.map _.FunctionId, reachable |> List.map _.FunctionId)
+
+        Assert.Equal<int list>(expected |> List.map _.Blocks.Length, reachable |> List.map _.Blocks.Length)
+
+        // The candidate requests for A.Put and B.Put at Use's own W are not targeted.
+        Assert.True(every.Length > reachable.Length)
+
     [<Theory;
       InlineData("valid");
       InlineData("constant");
