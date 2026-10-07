@@ -79,8 +79,10 @@ type NativeConcurrencyTests() =
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
 
-    [<Fact; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
-    member _.``concurrency map records nested canonical lock order``() =
+    [<Theory; Trait("Category", "AdvancedConcurrency"); Trait("Category", "Semantics")>]
+    [<InlineData("{ use firstGuard = first.Lock(); use secondGuard = second.Lock(); }")>]
+    [<InlineData("let held = if true { use firstGuard = first.Lock(); use secondGuard = second.Lock(); 1 } else { 0 }; _ = held;")>]
+    member _.``concurrency map records nested canonical lock order``(acquire: string) =
         let repository = Helpers.repositoryRoot AppContext.BaseDirectory
 
         let root = Helpers.testArtifactRoot "lock-order"
@@ -97,7 +99,7 @@ type NativeConcurrencyTests() =
 
         File.WriteAllText(
             Path.Combine(root, "src", "main.buk"),
-            "module Main; import Std.Sync.{Mutex}; struct Cell { Value: i32; } func Ordered(change first: Mutex[Cell], change second: Mutex[Cell]) { { use firstGuard = first.Lock(); use secondGuard = second.Lock(); } return; } func Nested(change first: Mutex[Cell], change second: Mutex[Cell]) { Ordered(change first, change second); return; } export func Main(): i32 { return 42; }"
+            $"module Main; import Std.Sync.{{Mutex}}; struct Cell {{ Value: i32; }} func Ordered(change first: Mutex[Cell], change second: Mutex[Cell]) {{ {acquire} return; }} func Nested(change first: Mutex[Cell], change second: Mutex[Cell]) {{ Ordered(change first, change second); return; }} export func Main(): i32 {{ return 42; }}"
         )
 
         Service.grantResolvedAuthority (Path.Combine(root, "buk.toml")) Helpers.syncAuthorityPackages

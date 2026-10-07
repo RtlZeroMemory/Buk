@@ -362,6 +362,87 @@ and ConstantSyntax =
       Value: ExpressionSyntax
       Range: TextRange }
 
+/// One immediate structural part of a syntax node: an operand expression or a
+/// nested statement (a value block's statements, a compound statement's body).
+[<RequireQualifiedAccess>]
+type SyntaxPart =
+    | Expression of ExpressionSyntax
+    | Statement of StatementSyntax
+
+// The one shallow part view of expression and statement syntax. A closure body is
+// a separate function scope and is not part of its enclosing expression; the match
+// is exhaustive so a new form cannot be skipped by walkers that route statements.
+[<RequireQualifiedAccess>]
+module SyntaxParts =
+    let expression (value: ExpressionSyntax) =
+        let expressions = List.map SyntaxPart.Expression
+
+        match value with
+        | IntegerExpression _
+        | CharacterExpression _
+        | StringExpression _
+        | BooleanExpression _
+        | NameExpression _
+        | CaseExpression _
+        | PanicExpression _
+        | TrapExpression _
+        | ClosureExpression _
+        | InvalidExpression _ -> []
+        | PassingExpression(_, nested, _)
+        | FailExpression(nested, _)
+        | AttemptExpression(nested, _)
+        | TryExpression(nested, _)
+        | AwaitExpression(nested, _)
+        | UnsafeExpression(_, nested, _)
+        | LabeledExpression(_, nested, _)
+        | UnaryExpression(_, nested, _)
+        | GroupedExpression(nested, _)
+        | MemberExpression(nested, _, _)
+        | BracketExpression(nested, _, _)
+        | IsExpression(nested, _, _, _) -> [ SyntaxPart.Expression nested ]
+        | BinaryExpression(left, _, right, _)
+        | RangeExpression(left, right, _, _)
+        | FixedArrayRepeatExpression(left, right, _) -> expressions [ left; right ]
+        | WithUpdateExpression(_, nested, fields, _)
+        | ProductExpression(nested, fields, _) -> expressions (nested :: List.map snd fields)
+        | CallExpression(callee, arguments, _) -> expressions (callee :: arguments)
+        | TupleExpression(values, _)
+        | FixedArrayExpression(values, _) -> expressions values
+        | MatchExpression(subject, arms, _)
+        | CatchExpression(subject, arms, _) ->
+            expressions (
+                subject
+                :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
+            )
+        | ArmBlockExpression(statements, tail, _) ->
+            List.map SyntaxPart.Statement statements @ expressions (Option.toList tail)
+
+    let statement (value: StatementSyntax) =
+        let statements = List.map SyntaxPart.Statement
+
+        match value with
+        | ConstantStatement constant -> [ SyntaxPart.Expression constant.Value ]
+        | BindingStatement(_, _, _, nested, _)
+        | TupleBindingStatement(_, _, nested, _)
+        | AssignmentStatement(_, _, nested, _)
+        | ExpressionStatement(nested, _)
+        | DiscardStatement(nested, _)
+        | UseStatement(_, nested, _) -> [ SyntaxPart.Expression nested ]
+        | ReturnStatement(nested, _) -> nested |> Option.map SyntaxPart.Expression |> Option.toList
+        | FieldAssignmentStatement(target, _, nested, _) ->
+            [ SyntaxPart.Expression target; SyntaxPart.Expression nested ]
+        | IfStatement(condition, yes, no, _, _) -> SyntaxPart.Expression condition :: statements (yes @ no)
+        | WhileStatement(condition, body, _)
+        | ForStatement(_, condition, body, _)
+        | AwaitForStatement(_, condition, body, _)
+        | ScratchStatement(condition, _, body, _) -> SyntaxPart.Expression condition :: statements body
+        | LoopStatement(body, _)
+        | DeferStatement(body, _)
+        | UnsafeStatement(_, body, _)
+        | BlockStatement(body, _) -> statements body
+        | BreakStatement _
+        | ContinueStatement _ -> []
+
 type GenericParameterSyntax =
     | TypeParameterSyntax of Token
     | ConstParameterSyntax of Token * TypeSyntax

@@ -3735,7 +3735,13 @@ module internal HirCallContracts =
             | HirAttempt(value, _, _, resultLocal, errorLocal) ->
                 resultLocal :: errorLocal :: expressionDefinitions value
             | HirTryResult(value, _, _, _, _, resultLocal, _, _) -> resultLocal :: expressionDefinitions value
-            | _ -> []
+            // Every other form defines nothing itself; its operands may (a value block
+            // passed to a callable call, a list operation or an await).
+            | _ ->
+                HirExpression.parts expression
+                |> List.collect (function
+                    | HirPart.Expression value -> expressionDefinitions value
+                    | HirPart.Statement statement -> statementDefinitions statement)
 
         and statementDefinitions (statement: HirStatement) =
             match statement with

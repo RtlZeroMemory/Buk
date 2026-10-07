@@ -74,8 +74,21 @@ module internal HirOwnershipVerification =
                 | HirCallable contract -> contract.Invocation <> Look
                 | _ -> false)
 
+        // A field update inside a value block is checked like any other; the first
+        // such problem is reported after the walk.
+        let mutable blockProblem = None
+
         let rec effects facts (value: HirExpression) =
             match value.Kind with
+            | HirBlockValue(statements, tail) ->
+                match sequence facts statements with
+                | Ok(Some after) -> effects after tail
+                | Ok None -> Set.empty
+                | Error problem ->
+                    if blockProblem.IsNone then
+                        blockProblem <- Some problem
+
+                    Set.empty
             | HirCallableCall(callable, _, _, _) when changesEnvironment callable.Type -> Set.empty
             | HirPass(_, Take, _, _, nested) when changesEnvironment nested.Type -> Set.empty
             | HirCatch(value, _, handler, _) ->
@@ -96,7 +109,7 @@ module internal HirOwnershipVerification =
             | HirAwait _ -> Set.empty
             | _ -> HirExpression.children value |> List.fold effects facts
 
-        let rec refine truth facts (condition: HirExpression) =
+        and refine truth facts (condition: HirExpression) =
             match truth, condition.Kind with
             | _, HirUnary(HirNot, nested) -> refine (not truth) facts nested
             | true, HirBinary(left, HirAnd, right) -> refine true (refine true facts left) right
@@ -113,7 +126,7 @@ module internal HirOwnershipVerification =
                 |> Option.defaultValue facts
             | _ -> effects facts condition
 
-        let rec sequence facts statements =
+        and sequence facts statements =
             match statements with
             | [] -> Ok(Some facts)
             | statement :: rest ->
@@ -184,7 +197,11 @@ module internal HirOwnershipVerification =
                     | None -> Ok None
                     | Some facts -> sequence facts rest)
 
-        sequence Set.empty statements |> Result.map ignore
+        sequence Set.empty statements
+        |> Result.bind (fun _ ->
+            match blockProblem with
+            | Some problem -> Error problem
+            | None -> Ok())
 
 
     let isCopyWithFacts (context: HirBodyVerificationContext) typeId =
@@ -1058,6 +1075,8 @@ module internal HirOwnershipVerification =
         | HirTryResult(value, _, _, _, _, _, _, _)
         | HirAttempt(value, _, _, _, _) -> cleanupOwnerUsed state value
         | HirCatch(value, _, handler, _) -> cleanupOwnerUsed state value || cleanupOwnerUsed state handler
+        // A value block yields its tail.
+        | HirBlockValue(_, tail) -> cleanupOwnerUsed state tail
         | _ -> false
 
 
@@ -1152,7 +1171,16 @@ module internal HirOwnershipVerification =
                 | _ -> Ok state)
         | HirBlockValue(statements, tail) ->
             verifyCleanupStatementsWithFacts (context, cleanupState) state statements
-            |> Result.bind (fun inner -> verifyCleanupExpression inner tail)
+            |> Result.bind (fun inner ->
+                // An owner armed inside the block is cleaned up when the block ends,
+                // so the block cannot yield it.
+                let blockOwned =
+                    inner |> Map.filter (fun cleanup _ -> not (Map.containsKey cleanup state))
+
+                if cleanupOwnerUsedWithFacts context blockOwned tail then
+                    Error "HIR047 value block yields an owner whose cleanup ends with the block"
+                else
+                    verifyCleanupExpression inner tail)
             |> Result.map (Map.filter (fun cleanup _ -> Map.containsKey cleanup state))
         | HirCall(_, _, _, values)
         | HirBoxCreate(_, _, values)
@@ -1443,13 +1471,21 @@ module internal HirOwnershipVerification =
         // backedge or its exit, so what it retires does not bind the next iteration. A
         // `continue` or `break` of this loop does reach them; nested loops keep their own.
         let leavesLoop body =
+            // An exit of this loop anywhere, including inside value blocks; nested
+            // loops own their exits.
             let rec continues statement =
                 match statement with
                 | HirContinue _
                 | HirBreak _ -> true
-                | HirIf(_, whenTrue, whenFalse, _) -> List.exists continues whenTrue || List.exists continues whenFalse
-                | HirBlock(statements, _) -> List.exists continues statements
-                | _ -> false
+                | HirWhile _
+                | HirLoop _
+                | HirAwaitFor _ -> false
+                | _ -> HirExpression.statementParts statement |> List.exists continuesIn
+
+            and continuesIn part =
+                match part with
+                | HirPart.Statement statement -> continues statement
+                | HirPart.Expression expression -> HirExpression.parts expression |> List.exists continuesIn
 
             ownershipSequenceStops body && not (List.exists continues body)
 
@@ -1573,9 +1609,11 @@ module internal HirOwnershipVerification =
 
                         let edgeAvailable truth =
                             match condition.Kind with
-                            // A borrowed subject (MIR's subjectBorrowed) is never retired.
+                            // A borrowed subject or a lent Change parameter (MIR's subjectBorrowed)
+                            // is never retired.
                             | HirIs(({ Kind = HirLocal owner } as subject), _, pattern, _, negated) when
                                 not (borrowedOwnershipLocals.Contains owner)
+                                && not (changeNonCopyParameters.Contains owner)
                                 && HirTypes.consumesCompleteOwnerWithFacts
                                     (builtins,
                                      context.ExactCleanupOwners,
@@ -1943,11 +1981,27 @@ module internal HirOwnershipVerification =
         let verifyDeferredLiveness =
             verifyDeferredLivenessWithFacts context cleanupOwner opaqueRepresentationTakes takeParameterLocals
 
+        // The outermost value blocks of an expression: their statements run under the
+        // current pins and may arm defers of their own for the rest of the block.
+        let rec valueBlocks (expression: HirExpression) =
+            match expression.Kind with
+            | HirBlockValue(statements, tail) -> [ statements @ [ HirExpressionStatement(tail, tail.Origin) ] ]
+            | _ ->
+                HirExpression.parts expression
+                |> List.collect (function
+                    | HirPart.Expression nested -> valueBlocks nested
+                    | HirPart.Statement _ -> [])
+
         let check (expression: HirExpression) =
             if retiredLocals expression |> List.exists pinned.Contains then
                 Error "HIR044 active defer local is retired"
             else
-                Ok()
+                valueBlocks expression
+                |> List.fold
+                    (fun result block ->
+                        result
+                        |> Result.bind (fun () -> verifyDeferredLiveness pinned block |> Result.map ignore))
+                    (Ok())
 
         match statements with
         | [] -> Ok pinned

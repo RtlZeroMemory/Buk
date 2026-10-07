@@ -365,24 +365,22 @@ module internal HirFacts =
                 | HirTryResult(_, _, _, _, _, _, typeId, _) -> [ typeId ]
                 | _ -> []
 
-            value.Type :: types @ (HirExpression.children value |> List.collect expression)
+            value.Type :: types @ (HirExpression.parts value |> List.collect part)
 
-        let rec statements values =
-            values
-            |> List.collect (function
-                | HirLocalDeclaration(_, _, value, _)
-                | HirAssignment(_, value, _)
-                | HirExpressionStatement(value, _)
-                | HirReturn(_, value, _)
-                | HirUse(_, _, _, value, _) -> expression value
-                | HirFieldAssignment(target, value, _) -> expression target @ expression value
-                | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
-                | HirWhile(condition, nested, _) -> expression condition @ statements nested
-                | HirLoop(nested, _)
-                | HirAwaitFor(nested, _)
-                | HirBlock(nested, _) -> statements nested
+        and statement value =
+            let own =
+                match value with
                 | HirDefer(_, _, captures, _) -> captures |> List.map (fun (_, _, typeId, _) -> typeId)
-                | _ -> [])
+                | _ -> []
+
+            own @ (HirExpression.statementParts value |> List.collect part)
+
+        and part =
+            function
+            | HirPart.Expression value -> expression value
+            | HirPart.Statement value -> statement value
+
+        let statements values = values |> List.collect statement
 
         [ yield! body.OwnerTypeId |> Option.toList
           yield! body.Parameters |> List.map _.Type
@@ -435,27 +433,24 @@ module internal HirFacts =
                             _) -> [ target ]
                 | _ -> []
 
-            targets @ (HirExpression.children value |> List.collect expression)
+            targets @ (HirExpression.parts value |> List.collect part)
 
-        let rec statement =
+        // Defer and use cleanup targets anywhere, including inside value blocks.
+        and statement value =
+            let own =
+                match value with
+                | HirDefer(_, target, _, _) -> [ target ]
+                | HirUse(_, _, target, _, _) -> target |> CleanupTarget.functionId |> Option.toList
+                | _ -> []
+
+            own @ (HirExpression.statementParts value |> List.collect part)
+
+        and part =
             function
-            | HirLocalDeclaration(_, _, value, _)
-            | HirAssignment(_, value, _)
-            | HirExpressionStatement(value, _)
-            | HirReturn(_, value, _) -> expression value
-            | HirFieldAssignment(target, value, _) -> expression target @ expression value
-            | HirIf(condition, yes, no, _) -> expression condition @ statements yes @ statements no
-            | HirWhile(condition, body, _) -> expression condition @ statements body
-            | HirLoop(body, _)
-            | HirAwaitFor(body, _)
-            | HirBlock(body, _) -> statements body
-            | HirDefer(_, target, _, _) -> [ target ]
-            | HirUse(_, _, target, value, _) -> (target |> CleanupTarget.functionId |> Option.toList) @ expression value
-            | _ -> []
+            | HirPart.Expression value -> expression value
+            | HirPart.Statement value -> statement value
 
-        and statements values = values |> List.collect statement
-
-        statements body.Statements |> List.distinct
+        body.Statements |> List.collect statement |> List.distinct
 
     // Each direct call and closed thunk with its source range, for anchoring a demand
     // that a body starts.

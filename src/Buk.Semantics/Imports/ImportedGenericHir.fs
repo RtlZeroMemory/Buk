@@ -584,11 +584,35 @@ module ImportedGenericHir =
                         | AwaitForProtocol target -> AwaitForProtocol(canonicalFunction target)
 
                     HirAwait(site, expression nested)
-                | other -> other
+                | HirBlockValue(statements, tail) -> HirBlockValue(List.map statement statements, expression tail)
+                | HirAtomicOperation(operation, plan, values) -> HirAtomicOperation(operation, plan, many values)
+                | HirIntegerNamed(operation, values) -> HirIntegerNamed(operation, many values)
+                | HirStructuredCallbackScope(target, values) ->
+                    HirStructuredCallbackScope(canonicalFunction target, many values)
+                | HirMutableSpanGetDisjointMutChecked(left, right, typeId, found, missing, edge) ->
+                    HirMutableSpanGetDisjointMutChecked(
+                        expression left,
+                        expression right,
+                        typeId,
+                        found,
+                        missing,
+                        callFailure edge
+                    )
+                | HirConstantParameter _
+                | HirAssociatedConstant _
+                | HirInt32Constant _
+                | HirInt64Constant _
+                | HirUnsignedConstant _
+                | HirStringConstant _
+                | HirBooleanConstant _
+                | HirUnitConstant
+                | HirLocal _
+                | HirPanic
+                | HirTrap -> value.Kind
 
             { value with Kind = kind }
 
-        let rec statement =
+        and statement =
             function
             | HirLocalDeclaration(local, mutable', value, origin) ->
                 HirLocalDeclaration(local, mutable', expression value, origin)
@@ -612,7 +636,8 @@ module ImportedGenericHir =
                 HirUse(cleanup, local, target, expression value, origin)
             | HirAwaitFor(body, origin) -> HirAwaitFor(List.map statement body, origin)
             | HirBlock(body, origin) -> HirBlock(List.map statement body, origin)
-            | other -> other
+            | HirBreak _
+            | HirContinue _ as other -> other
 
         let body (value: HirBody) =
             { value with

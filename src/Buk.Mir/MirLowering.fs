@@ -90,7 +90,22 @@ module internal MirLowering =
         | HirField _
         | HirBinary(_, HirFixedArrayIndex, _) when placeRoot expression = Some root -> placeIndices expression
         | HirLocal local -> local = root
+        | HirBlockValue(statements, tail) ->
+            List.exists (statementMayWriteRoot root) statements || mayWriteRoot root tail
         | _ -> HirExpression.children expression |> List.exists (mayWriteRoot root)
+
+    // A statement of a value block writes the root by assigning it or a place rooted
+    // there, by capturing it in a defer, or through its operands.
+    and private statementMayWriteRoot root statement =
+        match statement with
+        | HirAssignment(local, _, _) when local = root -> true
+        | HirFieldAssignment(target, _, _) when placeRoot target = Some root -> true
+        | HirDefer(_, _, captures, _) when captures |> List.exists (fun (local, _, _, _) -> local = root) -> true
+        | _ ->
+            HirExpression.statementParts statement
+            |> List.exists (function
+                | HirPart.Expression value -> mayWriteRoot root value
+                | HirPart.Statement nested -> statementMayWriteRoot root nested)
 
     // Whether evaluating an operand may run code (a call, a closure, a control-flow form),
     // rather than only read a constant or a place.
@@ -1271,7 +1286,7 @@ module internal MirLowering =
             let many values = values |> List.collect disarmedCleanups
 
             match expression.Kind with
-            | HirBlockValue(statements, tail) -> many (List.collect HirExpression.statementRoots statements @ [ tail ])
+            | HirBlockValue(statements, tail) -> sequenceDisarmed statements @ disarmedCleanups tail
             | HirTransfer(_, cleanup, nested)
             | HirPass(_, _, _, cleanup, nested) -> (cleanup |> Option.toList) @ disarmedCleanups nested
             | HirAwait(_, nested) -> disarmedCleanups nested
@@ -1308,6 +1323,33 @@ module internal MirLowering =
             | HirAttempt(value, _, _, _, _) -> disarmedCleanups value
             | HirCatch(value, _, _, _) -> disarmedCleanups value
             | _ -> []
+
+        // The cleanups a value block's statements disarm on its fall-through path:
+        // a branch or nested statement that never falls through disarms nothing
+        // there, as a stopping match arm does above; loop bodies may not retire an
+        // outer owner (SEM123).
+        and statementDisarmed statement =
+            match statement with
+            | HirIf(condition, yes, no, _) -> disarmedCleanups condition @ sequenceDisarmed yes @ sequenceDisarmed no
+            | HirWhile(condition, _, _) -> disarmedCleanups condition
+            | HirLoop _
+            | HirAwaitFor _ -> []
+            | HirBlock(body, _) -> sequenceDisarmed body
+            | HirLocalDeclaration _
+            | HirAssignment _
+            | HirFieldAssignment _
+            | HirExpressionStatement _
+            | HirReturn _
+            | HirUse _
+            | HirBreak _
+            | HirContinue _
+            | HirDefer _ -> HirExpression.statementRoots statement |> List.collect disarmedCleanups
+
+        and sequenceDisarmed statements =
+            if List.exists Hir.statementDiverges statements then
+                []
+            else
+                List.collect statementDisarmed statements
 
         let afterExpression active expression =
             let disarmed = disarmedCleanups expression |> Set.ofList
@@ -5103,19 +5145,24 @@ module internal MirLowering =
                 function'.FunctionId, snapshots)
             |> Map.ofList
 
+        // Every source-declared local, including those of value blocks.
         let rec localOrigins functionId statement =
-            match statement with
-            | HirLocalDeclaration(local, _, _, origin)
-            | HirUse(_, local, _, _, origin) ->
-                [ { FunctionId = functionId
-                    LocalId = local
-                    Origin = origin } ]
-            | HirIf(_, yes, no, _) -> (yes @ no) |> List.collect (localOrigins functionId)
-            | HirWhile(_, body, _)
-            | HirLoop(body, _)
-            | HirAwaitFor(body, _)
-            | HirBlock(body, _) -> body |> List.collect (localOrigins functionId)
-            | _ -> []
+            let own =
+                match statement with
+                | HirLocalDeclaration(local, _, _, origin)
+                | HirUse(_, local, _, _, origin) ->
+                    [ { FunctionId = functionId
+                        LocalId = local
+                        Origin = origin } ]
+                | _ -> []
+
+            own
+            @ (HirExpression.statementParts statement |> List.collect (partOrigins functionId))
+
+        and partOrigins functionId part =
+            match part with
+            | HirPart.Statement statement -> localOrigins functionId statement
+            | HirPart.Expression expression -> HirExpression.parts expression |> List.collect (partOrigins functionId)
 
         let sourceBlocks =
             (loweredTemplates |> List.map (fun (_, (function', _)) -> function'))

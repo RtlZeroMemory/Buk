@@ -1,5 +1,5 @@
 // corpus: fail
-// expect-error: SEM354 @ 11:119
+// expect-error: SEM202 @ 11:36
 // A token lent from a holder declared inside the value block cannot outlive that holder.
 module Main;
 struct Holder { Token: MutableSpan[i32]; }

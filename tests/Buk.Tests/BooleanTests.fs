@@ -396,6 +396,22 @@ export func Main(): i32 {
         | _, Ok _ -> failwithf "negated ownership boundary '%s' was admitted" caseName
         | _, Error diagnostics -> failwithf "negated ownership case '%s' was rejected: %A" caseName diagnostics
 
+    [<Theory; Trait("Category", "SemanticCore")>]
+    [<InlineData("", true)>]
+    [<InlineData("let y = if flag { x = 3; 4 } else { 5 }; _ = y;", false)>]
+    [<InlineData("let y = if flag { let z = x; z } else { 5 }; _ = y;", true)>]
+    member _.``single-merge fix sees writes inside value blocks``(after: string, expected: bool) =
+        let root =
+            Helpers.tempSourcePackage
+                $"module Main; func Pick(flag: bool): i32 {{ var x = 0; if flag {{ x = 1; }} else {{ x = 2; }} {after} return x; }} export func Main(): i32 {{ return Pick(true) + 41; }}"
+
+        let report =
+            Service.semanticReport "check" (System.IO.Path.Combine(root, "buk.toml"))
+            |> Helpers.get
+
+        Assert.Empty report.Diagnostics
+        Assert.Equal(expected, report.Fixes |> List.exists (fun fix -> fix.Id = "CAN005"))
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``canonical fixes do not rewrite negated is ladders``() =
         let root =

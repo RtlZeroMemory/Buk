@@ -235,8 +235,15 @@ module internal HirAuthority =
                    |> Option.exists (fun local -> Set.contains local lookParameters))
 
         let rec addAccess lookParameters (access: HirOpaqueAccess) expression =
+            // A value block's statements contribute their own writes (field updates).
             let access =
-                HirExpression.children expression |> List.fold (addAccess lookParameters) access
+                HirExpression.parts expression
+                |> List.fold
+                    (fun access part ->
+                        match part with
+                        | HirPart.Expression nested -> addAccess lookParameters access nested
+                        | HirPart.Statement statement -> addStatement lookParameters access statement)
+                    access
 
             match expression.Kind with
             | HirProduct(typeId, _) when opaqueOwner typeId |> Option.isSome ->
@@ -268,7 +275,7 @@ module internal HirAuthority =
                 addCaseTake access pattern
             | _ -> access
 
-        let rec addStatement lookParameters access statement =
+        and addStatement lookParameters access statement =
             match statement with
             | HirLocalDeclaration(_, _, expression, _)
             | HirAssignment(_, expression, _)

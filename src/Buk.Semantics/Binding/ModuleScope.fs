@@ -546,7 +546,7 @@ module internal ModuleScope =
                             $"import {path}.{{{members}}};"
 
                     Some
-                        { Id = "CAN009"
+                        { Id = "CAN011"
                           Range = import'.Range
                           Replacement = replacement
                           Message = "omit redundant authenticated prelude imports"

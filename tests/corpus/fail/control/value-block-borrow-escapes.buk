@@ -1,5 +1,6 @@
 // corpus: fail
-// expect-error: SEM354
+// expect-error: SEM351 @ 7:5
+// A block-local array escapes through the value-if result.
 module Main;
 func Head(flag: bool): Span[i32]
 {

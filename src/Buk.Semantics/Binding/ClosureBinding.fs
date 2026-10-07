@@ -205,17 +205,24 @@ module internal ClosureBinding =
             && List.forall (fun (arm: MatchArmSyntax) -> terminalSyntax checkWork arm.Value) arms
         | _ -> false
 
+    // A break of the current loop anywhere in the statement, including inside value
+    // blocks of its operands; nested loops own their breaks.
     and hasBreakSyntax checkWork statement =
         checkWork ()
 
         match statement with
         | BreakStatement _ -> true
-        | IfStatement(_, yes, no, _, _) ->
-            List.exists (hasBreakSyntax checkWork) yes
-            || List.exists (hasBreakSyntax checkWork) no
-        | BlockStatement(body, _)
-        | UnsafeStatement(_, body, _) -> List.exists (hasBreakSyntax checkWork) body
-        | _ -> false
+        | LoopStatement _
+        | WhileStatement _
+        | ForStatement _
+        | AwaitForStatement _ -> false
+        | _ -> SyntaxParts.statement statement |> List.exists (partHasBreakSyntax checkWork)
+
+    and private partHasBreakSyntax checkWork part =
+        match part with
+        | SyntaxPart.Statement statement -> hasBreakSyntax checkWork statement
+        | SyntaxPart.Expression expression ->
+            SyntaxParts.expression expression |> List.exists (partHasBreakSyntax checkWork)
 
     and statementSyntaxDiverges checkWork statement =
         checkWork ()
@@ -265,11 +272,28 @@ module internal ClosureBinding =
             | Some typeId -> witnesses.Add typeId
             | None -> incomplete <- true
 
+        // The statement lists of value blocks in an operand expression (closures are
+        // their own result scope).
+        let rec valueBlocks expression =
+            match expression with
+            | ArmBlockExpression(body, tail, _) -> body :: (tail |> Option.toList |> List.collect valueBlocks)
+            | _ ->
+                SyntaxParts.expression expression
+                |> List.collect (function
+                    | SyntaxPart.Expression nested -> valueBlocks nested
+                    | SyntaxPart.Statement _ -> [])
+
         let rec statements locals values =
             let mutable scope = locals
 
             for statement in values do
                 checkWork ()
+
+                // A return inside a value block of this statement's operands is a result.
+                for part in SyntaxParts.statement statement do
+                    match part with
+                    | SyntaxPart.Expression expression -> valueBlocks expression |> List.iter (statements scope)
+                    | SyntaxPart.Statement _ -> ()
 
                 match statement with
                 | ReturnStatement(Some value, _) -> witness scope value
@@ -517,8 +541,12 @@ module internal ClosureBinding =
         let rec visit (expression: BoundExpression) =
             let origin = expression.Origin
 
+            // A value block's statements are captured as statements (writes, defers).
             let children () =
-                BoundFlow.expressionChildren expression |> List.iter visit
+                BoundFlow.expressionParts expression
+                |> List.iter (function
+                    | BoundPart.Expression value -> visit value
+                    | BoundPart.Statement statement -> visitStatement statement)
 
             let nested () =
                 let previous = nestedDemand
@@ -557,7 +585,7 @@ module internal ClosureBinding =
             | BoundClosedThunk _ -> nested ()
             | _ -> children ()
 
-        let rec visitStatement statement =
+        and visitStatement statement =
             match statement with
             | BoundAssignment(local, value, range) ->
                 capture local Change None range
@@ -1325,18 +1353,18 @@ module internal ClosureBinding =
             )
 
     // Defer rejects lexical control transfer, including nested statement bodies.
+    // Value blocks inside the actions' expressions are part of the action.
     let rec private deferTransfersControl statement =
         match statement with
         | ReturnStatement _
         | BreakStatement _
         | ContinueStatement _ -> true
-        | IfStatement(_, yes, no, _, _) -> List.exists deferTransfersControl yes || List.exists deferTransfersControl no
-        | ForStatement(_, _, body, _) -> List.exists deferTransfersControl body
-        | WhileStatement(_, body, _)
-        | LoopStatement(body, _)
-        | DeferStatement(body, _)
-        | BlockStatement(body, _) -> List.exists deferTransfersControl body
-        | _ -> false
+        | _ -> SyntaxParts.statement statement |> List.exists partTransfersControl
+
+    and private partTransfersControl part =
+        match part with
+        | SyntaxPart.Statement statement -> deferTransfersControl statement
+        | SyntaxPart.Expression expression -> SyntaxParts.expression expression |> List.exists partTransfersControl
 
     // A defer's thunk takes over the outer cleanup identities of its captures;
     // statement-local identities inside the actions are retained.

@@ -18,6 +18,10 @@ module Hir =
 
     let closureEnvironmentTypes = HirFacts.closureEnvironmentTypes
     let expressionStops = HirFacts.expressionStops
+
+    let statementDiverges statement =
+        HirFacts.statementDivergesWithFacts (fun _ -> false) statement
+
     let bodyLocals = HirFacts.bodyLocals
     let bodyPatternLocals = HirFacts.bodyPatternLocals
     let bodyPatternOrigins = HirFacts.bodyPatternOrigins

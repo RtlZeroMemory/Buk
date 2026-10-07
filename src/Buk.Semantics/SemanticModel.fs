@@ -820,6 +820,123 @@ and BoundStatement =
     | BoundAwaitFor of BoundStatement list * TextRange
     | BoundBlock of BoundStatement list * TextRange
 
+/// One immediate structural part of a bound node: an operand expression or, for a
+/// value block and a compound statement, a nested statement.
+[<RequireQualifiedAccess>]
+type BoundPart =
+    | Expression of BoundExpression
+    | Statement of BoundStatement
+
+// The one structural child view of bound bodies (BM1: one definition, many
+// checkers). `expressionChildren` is the expression-only view: every nested operand
+// once, statement facts dropped. `expressionParts`/`statementParts` keep a value
+// block's statements as statements, so walkers that own statement facts route them.
+[<RequireQualifiedAccess>]
+module BoundParts =
+    // Structural statement roots for type demands. Expression children remain
+    // owned by expressionChildren, including closure and nested control operands.
+    let rec statementExpressions statement =
+        match statement with
+        | BoundLocalDeclaration(_, _, value, _)
+        | BoundAssignment(_, value, _)
+        | BoundExpressionStatement(value, _)
+        | BoundReturn(_, value, _)
+        | BoundUse(_, _, _, value, _) -> [ value ]
+        | BoundFieldAssignment(target, value, _) -> [ target; value ]
+        | BoundIf(condition, yes, no, _) ->
+            condition
+            :: (List.collect statementExpressions yes @ List.collect statementExpressions no)
+        | BoundWhile(condition, body, _) -> condition :: List.collect statementExpressions body
+        | BoundLoop(body, _)
+        | BoundAwaitFor(body, _)
+        | BoundBlock(body, _) -> List.collect statementExpressions body
+        | BoundBreak _
+        | BoundContinue _
+        | BoundDefer _ -> []
+
+    // The structural child view of a bound expression: immediate operands in
+    // source/operation order, without interpreting calls, ownership or effects.
+    // Collectors that must see every nested expression recurse through it, so a
+    // new expression form cannot silently hide its operands from them.
+    let expressionChildren (expression: BoundExpression) =
+        match expression.Kind with
+        | BoundBlockValue(statements, tail) -> List.collect statementExpressions statements @ [ tail ]
+        | BoundTransfer(_, _, value)
+        | BoundPass(_, _, _, _, value)
+        | BoundOpaquePack(_, value)
+        | BoundErasedPack(_, _, value)
+        | BoundUnary(_, value)
+        | BoundFixedArrayRepeat(value, _)
+        | BoundField(value, _)
+        | BoundIs(value, _, _, _, _)
+        | BoundFail(_, value, _, _)
+        | BoundAttempt(value, _, _, _, _)
+        | BoundTryResult(value, _, _, _, _, _, _, _)
+        | BoundAwait(_, value) -> [ value ]
+        | BoundCall(_, _, _, values)
+        | BoundStructuredCallbackScope(_, values)
+        | BoundBoxCreate(_, _, values)
+        | BoundInterfaceCall(_, _, _, _, _, values, _)
+        | BoundAtomicOperation(_, _, values)
+        | BoundIntegerNamed(_, values)
+        | BoundFixedArray values
+        | BoundSumCase(_, _, values) -> values
+        | BoundCallableCall(callable, _, _, values) -> callable :: values
+        | BoundMutableSpanGetDisjointMutChecked(left, right, _, _, _, _) -> [ left; right ]
+        | BoundClosedThunk(_, fields, _, _)
+        | BoundProduct(_, fields) -> fields |> List.map snd
+        | BoundListReserve(left, right, _)
+        | BoundBinary(left, _, right) -> [ left; right ]
+        | BoundListAdd(_, first, second, _, _, _, _) -> [ first; second ]
+        | BoundSmallListSet(first, second, third, _, _, _, _) -> [ first; second; third ]
+        | BoundMatch(subject, _, arms, _) ->
+            subject
+            :: (arms |> List.collect (fun arm -> Option.toList arm.Condition @ [ arm.Value ]))
+        | BoundCatch(value, _, handler, _) -> [ value; handler ]
+        | BoundConstantParameter _
+        | BoundAssociatedConstant _
+        | BoundInt32Constant _
+        | BoundInt64Constant _
+        | BoundUnsignedConstant _
+        | BoundStringConstant _
+        | BoundBooleanConstant _
+        | BoundUnitConstant
+        | BoundLocal _
+        | BoundFunctionAddress _
+        | BoundInterfaceMethodAddress _
+        | BoundScratchAllocator _
+        | BoundPanic
+        | BoundTrap -> []
+
+    /// The immediate parts of a statement, shallow: its operand expressions and
+    /// its directly nested statements, in source order.
+    let statementParts statement =
+        match statement with
+        | BoundLocalDeclaration(_, _, value, _)
+        | BoundAssignment(_, value, _)
+        | BoundExpressionStatement(value, _)
+        | BoundReturn(_, value, _)
+        | BoundUse(_, _, _, value, _) -> [ BoundPart.Expression value ]
+        | BoundFieldAssignment(target, value, _) -> [ BoundPart.Expression target; BoundPart.Expression value ]
+        | BoundIf(condition, yes, no, _) -> BoundPart.Expression condition :: List.map BoundPart.Statement (yes @ no)
+        | BoundWhile(condition, body, _) -> BoundPart.Expression condition :: List.map BoundPart.Statement body
+        | BoundLoop(body, _)
+        | BoundAwaitFor(body, _)
+        | BoundBlock(body, _) -> List.map BoundPart.Statement body
+        | BoundBreak _
+        | BoundContinue _
+        | BoundDefer _ -> []
+
+    /// The immediate parts of an expression. A value block yields its statements as
+    /// statements and then its tail, so a walker that owns statement facts
+    /// (declarations, writes, defers, uses, exits) routes them through its own
+    /// statement case. `expressionChildren` is the expression-only view.
+    let expressionParts (expression: BoundExpression) =
+        match expression.Kind with
+        | BoundBlockValue(statements, tail) -> List.map BoundPart.Statement statements @ [ BoundPart.Expression tail ]
+        | _ -> expressionChildren expression |> List.map BoundPart.Expression
+
+
 // Which receiver an operator changes (BoundOperation.binaryReceiverChange).
 [<RequireQualifiedAccess>]
 type ReceiverChange =

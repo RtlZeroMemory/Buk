@@ -119,7 +119,7 @@ type NativeGenericTests() =
 
             File.WriteAllText(
                 producer,
-                "module Surface; const Hidden: StringView = \"private\"; export const Public: StringView = \"public\"; export struct Labels[T] { export const Text: StringView = \"hello\"; } export func Select[T](value: T, flag: bool): T requires T: Copy { return if flag { let text = Hidden; _ = text; value } else { match flag { false | true => { value }, } }; }"
+                "module Surface; const Hidden: StringView = \"private\"; export const Public: StringView = \"public\"; export struct Labels[T] { export const Text: StringView = \"hello\"; } @must_drop struct Guard { Value: i32; @cleanup func Close(take self) { } } func Helper(): i32 { return 2; } export func Select[T](value: T, flag: bool): T requires T: Copy { return if flag { let text = Hidden; _ = text; use guard = Guard { Value: Helper() }; let extra = Helper(); _ = extra; value } else { match flag { false | true => { value }, } }; }"
             )
 
             File.WriteAllText(
@@ -128,7 +128,7 @@ type NativeGenericTests() =
             )
 
             let source =
-                "module Main; import Surface.{Labels, Public, Select}; export func Main(): i32 { if Labels[i32].Text.ByteLength() != 5 or Public.ByteLength() != 6 { return 1; } if Select[i32](42, false) != 42 { return 2; } return 42; }"
+                "module Main; import Surface.{Labels, Public, Select}; export func Main(): i32 { if Labels[i32].Text.ByteLength() != 5 or Public.ByteLength() != 6 { return 1; } if Select[i32](42, false) != 42 or Select[i32](42, true) != 42 { return 2; } return 42; }"
 
             let appSource = Path.Combine(app, "src", "main.buk")
             File.WriteAllText(appSource, source)

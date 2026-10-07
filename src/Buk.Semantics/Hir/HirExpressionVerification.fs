@@ -108,6 +108,8 @@ module internal HirExpressionVerification =
         | HirCatch(created, _, handler, _) ->
             freshUseInitializer isCopy containsLocal created
             && (expressionStops handler || fresh handler)
+        // A value block yields its tail.
+        | HirBlockValue(_, tail) -> fresh tail
         | _ -> false
 
     let rec private patternHasTake (pattern: HirPattern) =
@@ -676,6 +678,9 @@ module internal HirExpressionVerification =
             retiresLocal local value
             || (not (dispositionCopy value.Type) && expressionRoot value = Some local)
         | HirCatch(value, _, handler, _) -> retiresLocal local value || retiresLocal local handler
+        | HirBlockValue(statements, tail) ->
+            (statements |> List.collect HirExpression.statementRoots |> any)
+            || retiresLocal local tail
         | _ -> false
 
 
@@ -3852,6 +3857,7 @@ module internal HirExpressionVerification =
             | HirAttempt(value, _, _, _, _) -> containsLocal value
             | HirCatch(value, _, handler, _) -> containsLocal value || containsLocal handler
             | HirAwait(_, value) -> containsLocal value
+            | HirBlockValue(_, tail) -> containsLocal tail
             | _ -> false
 
         let rec fieldRoot (expression: HirExpression) =

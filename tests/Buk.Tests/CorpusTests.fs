@@ -942,7 +942,12 @@ type EntryFailureNativeTests() =
             Assert.Equal("\u0000\t\n\r\\\"'λ", stdout)
             Assert.Equal("", stderr))
 
-    [<Theory; InlineData("normal"); InlineData("panic"); InlineData("sink-failure"); Trait("Category", "Native")>]
+    [<Theory;
+      InlineData("normal");
+      InlineData("panic");
+      InlineData("trap");
+      InlineData("sink-failure");
+      Trait("Category", "Native")>]
     member _.``startup reporting orders Main cleanup formatting and error cleanup``(scenario: string) =
         if OperatingSystem.IsWindows() then
             Helpers.withArtifactRoot "entry-order" (fun root ->
@@ -969,10 +974,10 @@ int __stdcall WriteFile(void* handle, const void* text, unsigned count, unsigned
                 |> ignore
 
                 let action =
-                    if scenario = "panic" then
-                        "panic;"
-                    else
-                        "writer.Write(\"owned\");"
+                    match scenario with
+                    | "panic" -> "panic;"
+                    | "trap" -> "trap;"
+                    | _ -> "writer.Write(\"owned\");"
 
                 let source =
                     $"""@link(trace) module Main;
@@ -1032,10 +1037,16 @@ path = "vendor/probe.lib"
                 let expected =
                     match scenario with
                     | "panic" -> "[M]error: [F][E]"
+                    | "trap" -> "[M]error: [F]"
                     | "sink-failure" -> "[M][E]"
                     | _ -> "[M]error: [F]owned\n[E]"
 
-                Assert.Equal((if scenario = "panic" then 101 else 1), code)
+                // Trap stays fatal without cleanup: the original error is never discharged.
+                match scenario with
+                | "panic" -> Assert.Equal(101, code)
+                | "trap" -> Assert.DoesNotContain(code, [ 0; 1; 101 ])
+                | _ -> Assert.Equal(1, code)
+
                 Assert.Equal("", stdout)
                 Assert.Equal(expected, stderr))
 
@@ -1053,7 +1064,7 @@ path = "vendor/probe.lib"
             File.WriteAllText(casePath, source)
             let manifest = Corpus.writePackage root casePath case
             let report = Service.semanticReport "check" manifest |> Helpers.get
-            let fixes = report.Fixes |> List.filter (fun fix -> fix.Id = "CAN009")
+            let fixes = report.Fixes |> List.filter (fun fix -> fix.Id = "CAN011")
             Assert.Single fixes |> ignore
 
             let repaired =
@@ -1067,7 +1078,7 @@ path = "vendor/probe.lib"
             File.WriteAllText(Path.Combine(Path.GetDirectoryName manifest, "src", "main.buk"), repaired)
             let rechecked = Service.semanticReport "check" manifest |> Helpers.get
             Assert.Empty rechecked.Diagnostics
-            Assert.DoesNotContain(rechecked.Fixes, fun fix -> fix.Id = "CAN009")
+            Assert.DoesNotContain(rechecked.Fixes, fun fix -> fix.Id = "CAN011")
             let artifact = Service.build manifest (Path.Combine(root, "out")) |> Helpers.get
             Assert.Equal(42, Helpers.run artifact.ExecutablePath))
 

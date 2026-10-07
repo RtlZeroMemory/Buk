@@ -388,6 +388,13 @@ type HirUnsafeCallSite =
       Origin: TextRange
       Reason: string }
 
+/// One immediate structural part of a HIR node: an operand expression or, for a
+/// value block and a compound statement, a nested statement.
+[<RequireQualifiedAccess>]
+type HirPart =
+    | Expression of HirExpression
+    | Statement of HirStatement
+
 // What this module is:
 // HirExpression is the structural child view of raw HIR expressions.
 // What it does:
@@ -451,6 +458,35 @@ module HirExpression =
         | HirAttempt(value, _, _, _, _) -> [ value ]
         | HirTryResult(value, _, _, _, _, _, _, _) -> [ value ]
         | _ -> []
+
+    /// The immediate parts of a statement, shallow: its own operand expressions
+    /// and its directly nested statements, in source order.
+    let statementParts statement =
+        match statement with
+        | HirLocalDeclaration(_, _, value, _)
+        | HirAssignment(_, value, _)
+        | HirExpressionStatement(value, _)
+        | HirReturn(_, value, _)
+        | HirUse(_, _, _, value, _) -> [ HirPart.Expression value ]
+        | HirFieldAssignment(target, value, _) -> [ HirPart.Expression target; HirPart.Expression value ]
+        | HirIf(condition, yes, no, _) -> HirPart.Expression condition :: List.map HirPart.Statement (yes @ no)
+        | HirWhile(condition, body, _) -> HirPart.Expression condition :: List.map HirPart.Statement body
+        | HirLoop(body, _)
+        | HirAwaitFor(body, _)
+        | HirBlock(body, _) -> List.map HirPart.Statement body
+        | HirBreak _
+        | HirContinue _
+        | HirDefer _ -> []
+
+    /// The immediate parts of an expression. A value block yields its statements as
+    /// statements (never flattened into their expressions) and then its tail, so a
+    /// walker that owns statement facts (declarations, writes, cleanups, exits)
+    /// routes them through its statement case. `children` is the expression-only
+    /// view: every nested operand once, statement facts dropped.
+    let parts (expression: HirExpression) =
+        match expression.Kind with
+        | HirBlockValue(statements, tail) -> List.map HirPart.Statement statements @ [ HirPart.Expression tail ]
+        | _ -> children expression |> List.map HirPart.Expression
 
 type HirParameter =
     { LocalId: LocalId
