@@ -1690,7 +1690,18 @@ module internal BorrowRecovery =
             // producer, and its descriptor address is not a carried dependency.
             let strict = value.Kind = MirUnary(MirPointerRead, operand)
             recoverPayloadRead recovery strict (prefix, selection, at, fallback, visiting) operand
-        | _ when recovery.ProducersOnly && not constructedAggregate && not (isStoredPlace value) ->
+        // A shared partition of a span (`src[0..1]`) produces no borrow of its own: it
+        // keeps its operand's origin (below), also for a producers-only recovery.
+        | _ when
+            recovery.ProducersOnly
+            && not constructedAggregate
+            && not (isStoredPlace value)
+            && not (
+                match value.Kind with
+                | MirBinary(_, (MirSpanPrefix | MirSpanSuffix | MirSpanSlice), _) -> true
+                | _ -> false
+            )
+            ->
             found.Add(value, prefix, selection, at |> Option.map DefinedAt |> Option.defaultValue RootOrigin)
         | None, _ when carriesOperationBacking.IsSome ->
             let path =
