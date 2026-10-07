@@ -148,20 +148,29 @@ module internal MirRelationInference =
     // input holds after the call, not where among its fields (`Shift(change w)` may run
     // `w.A = w.B`). Each is (root local, the passed place); inference joins the place's
     // sources into the whole root local, unprojected.
-    let private changeWriteFlows (typeDefinitions: Map<TypeId, MirTypeDefinition>) (function': MirFunction) =
+    let private changeWriteFlowsWith
+        includeClosureCaptures
+        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (function': MirFunction)
+        =
         let elementRoot = elementRootOf typeDefinitions function'
 
         let rec passed (value: MirValue) =
-            [ match BorrowForms.passing value with
-              | ValuePassing.PassedArgument(_, Change, _, _, nested) ->
-                  match rootLocal nested with
-                  | Some local -> yield elementRoot local, nested
-                  | None -> ()
-              | ValuePassing.PassedArgument(_, (Look | Take), _, _, _)
-              | ValuePassing.NoPassingForm -> ()
+            match value.Kind with
+            // An invoked closure's Change captures are recovered at its completed
+            // invocation; only the flow-insensitive ceiling joins them here.
+            | MirClosedThunk _ when not includeClosureCaptures -> []
+            | _ ->
+                [ match BorrowForms.passing value with
+                  | ValuePassing.PassedArgument(_, Change, _, _, nested) ->
+                      match rootLocal nested with
+                      | Some local -> yield elementRoot local, nested
+                      | None -> ()
+                  | ValuePassing.PassedArgument(_, (Look | Take), _, _, _)
+                  | ValuePassing.NoPassingForm -> ()
 
-              for child in MirValue.children value do
-                  yield! passed child ]
+                  for child in MirValue.children value do
+                      yield! passed child ]
 
         [ for block in function'.Blocks do
               for instruction in block.Instructions do
@@ -176,6 +185,9 @@ module internal MirRelationInference =
 
               yield! MirTerminator.blockValues block.Terminator |> List.collect passed ]
         |> List.distinct
+
+    let private changeWriteFlows typeDefinitions function' =
+        changeWriteFlowsWith true typeDefinitions function'
 
     // A call's retentions as flows (root local of the target argument, source argument).
     let private callFlows (signature: BoundarySignature, relations, arguments: MirValue list) =
@@ -1296,6 +1308,7 @@ module internal MirRelationInference =
                 resolveCall
                 function'
             |> List.map (fun (_, local, value) -> local, value)
+            |> List.append (changeWriteFlowsWith false typeDefinitions function')
             |> Set.ofList
 
         let hiddenFlow local (value: MirValue) = hiddenFlows.Contains(local, value)

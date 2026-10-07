@@ -1447,12 +1447,13 @@ module BodylessReading =
                 | _ -> None))
 
     // A path is stated by a borrow or ownership fact, or by `backed_by` naming only
-    // transfer sources (BA1: the one spelling of a transfer states the path).
+    // transfer sources (BA1: the one spelling of a transfer states the path). A part
+    // of a transferred input (`p.Span` of a Take `p`) is transferred with it.
     let private stated (sources: BodylessSource list) (relations: BoundaryRelation list) target =
         let transfer place =
             sources
             |> List.exists (fun source ->
-                source.Place = place
+                covers source.Place place
                 && (match source.Authority with
                     | TransferSource _ -> true
                     | SharedSource
