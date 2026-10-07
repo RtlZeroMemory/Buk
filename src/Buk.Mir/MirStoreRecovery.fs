@@ -14,7 +14,9 @@ open Buk.Base
 module internal MirStoreRecovery =
     open BorrowPlaces
 
-    let reaching (graph: MirFunctionGraph) isParameter changedAt replacedAt at local selection =
+    // `followMoves` asks for the storage a moved owner still names: a retiring
+    // transfer ends the descriptor's value, not the identity of its stable storage.
+    let private reachingCore followMoves (graph: MirFunctionGraph) isParameter changedAt replacedAt at local selection =
         let pending = Stack<PointId * PointId>()
         let visited = HashSet<PointId * PointId>()
         let stores = ResizeArray<PointId * MirValue * PlaceProjection list>()
@@ -60,7 +62,7 @@ module internal MirStoreRecovery =
                     stores.Add(at, value, [])
                 | Some(MirStorageDead target)
                 | Some(MirRetireLocal(target, _)) when target = local -> uninitialized <- true
-                | _ when roots |> List.exists retires -> uninitialized <- true
+                | _ when not followMoves && roots |> List.exists retires -> uninitialized <- true
                 | _ when changedAt at ->
                     let preservesPrevious = not (replacedAt at next)
                     mutations.Add(at, next, preservesPrevious)
@@ -97,6 +99,12 @@ module internal MirStoreRecovery =
             exact
 
         result
+
+    let reaching graph isParameter changedAt replacedAt at local selection =
+        reachingCore false graph isParameter changedAt replacedAt at local selection
+
+    let reachingThroughMoves graph isParameter changedAt replacedAt at local selection =
+        reachingCore true graph isParameter changedAt replacedAt at local selection
 
     // Unknown Change operations may rearrange the root's held fields (WC-15).
     // Preserve an origin when it reaches any part of that root before a mutation;

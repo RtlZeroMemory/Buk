@@ -934,7 +934,20 @@ module internal BorrowRecovery =
         let function' = context.Function
         let graphFor = graphFor context.Boundary context.Graphs
         let recoveryProblem = context.Problem
-        let storesReaching = storesReaching context
+        // A stable owner's storage survives its moves; its reaching value is read
+        // through retiring transfers of the descriptor (the moved owner keeps it).
+        let storesReaching (graph: BorrowStoreGraph) at local selection =
+            MirStoreRecovery.reachingThroughMoves
+                graph.Shape
+                (fun local ->
+                    graph.FunctionBody.Parameters
+                    |> List.exists (fun parameter -> parameter.LocalId = local))
+                (storeChangedAt context graph local)
+                (callbackReplaces context graph local selection)
+                at
+                local
+                selection
+
         let blocks = context.Blocks
         let typeDefinitions = context.Boundary.Calls.Definitions
         let point block index = context.PointIds[(block, index)]

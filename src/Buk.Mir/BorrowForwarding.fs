@@ -664,6 +664,44 @@ module internal BorrowForwarding =
         let recoveryProblem = context.Recovery.Problem
         let typeDefinitions = context.Origins.Boundary.Calls.Definitions
 
+        let isArrayPlace (source: Place) =
+            placeType context source
+            |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
+            |> Option.exists (fun definition ->
+                match definition.Kind with
+                | MirOwnedArray _ -> true
+                | _ -> false)
+
+        let stablePlaceSources at (source: Place) =
+            Map.tryFind source.Root state.LocalTypes
+            |> Option.bind (fun typeId ->
+                stableOwnerSources
+                    context.Recovery
+                    context.RepeatedAllocations
+                    at
+                    { Kind = MirLoadLocal source.Root
+                      Type = typeId }
+                    source.Projections)
+
+        let resourceStableArrays () =
+            for index = 0 to issues.Count - 1 do
+                let issue, carriers = issues[index]
+
+                if isArrayPlace issue.Place then
+                    // A store's loans name what its value read before the store retired
+                    // or replaced that array (`P { V: arr.AsSpan(), A: take arr }`).
+                    let readAt =
+                        match Map.tryFind issue.Point state.CarrierOrigins.StoreAt with
+                        | Some((store, _) :: _) -> store
+                        | _ -> issue.Point
+
+                    match stablePlaceSources readAt issue.Place with
+                    | Some [ source ] -> issues[index] <- { issue with Place = source }, carriers
+                    | _ -> ()
+
+        // Candidate loans name stable storage before expansion copies their places.
+        resourceStableArrays ()
+
         let imported =
             issues
             |> Seq.filter (fun (issue, _) -> not (carrierGuardIds.Contains issue.Loan))
@@ -689,32 +727,7 @@ module internal BorrowForwarding =
         state.NextLoan <- forwardedNextLoan
         RecoveryProblem.set recoveryProblem forwardingProblem
 
-        let isArrayPlace (source: Place) =
-            placeType context source
-            |> Option.bind (fun typeId -> Map.tryFind typeId typeDefinitions)
-            |> Option.exists (fun definition ->
-                match definition.Kind with
-                | MirOwnedArray _ -> true
-                | _ -> false)
-
-        let stablePlaceSources at (source: Place) =
-            Map.tryFind source.Root state.LocalTypes
-            |> Option.bind (fun typeId ->
-                stableOwnerSources
-                    context.Recovery
-                    context.RepeatedAllocations
-                    at
-                    { Kind = MirLoadLocal source.Root
-                      Type = typeId }
-                    source.Projections)
-
-        for index = 0 to issues.Count - 1 do
-            let issue, carriers = issues[index]
-
-            if isArrayPlace issue.Place then
-                match stablePlaceSources issue.Point issue.Place with
-                | Some [ source ] -> issues[index] <- { issue with Place = source }, carriers
-                | _ -> ()
+        resourceStableArrays ()
 
     let private ordinaryTarget (context: ForwardingContext) target =
         match context.Origins.Boundary.Calls.FunctionAt target with
