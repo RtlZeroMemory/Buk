@@ -3,7 +3,7 @@
 // expect-error: SEM202 @ 17:39
 // G11C: a borrowing call result of the List subslice holds its loan through a later write of the List (matrix twin tests/borrow-matrix/g11c/list-excl-nested-write-change.buk).
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 func At(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(x) => x, }; }
 func FML(x: MutableSpan[u8], n: u8): i32 { return i32.From(At(x)) + i32.From(n); }
 func Touch(change v: List[u8]): u8 { v.AddReserved(9); return 0; }

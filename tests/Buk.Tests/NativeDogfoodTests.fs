@@ -153,14 +153,26 @@ type NativeDogfoodTests() =
         let preludeImport =
             RegularExpressions.Regex(@"import\s+Std\.Kernel\.\{[^}]*\b(Option|Result)\b")
 
+        // Two module fixtures import a prelude name on purpose: they pin that an explicit
+        // import and the prelude coexist (no SEM364) and that a sibling's explicit Result import
+        // and the prelude name share one identity. The canonical repair source is F#, not .buk.
+        let intentional =
+            set
+                [ "tests/corpus/run/modules-prelude-without-import/src/maybe.buk"
+                  "tests/corpus/run/modules-attempt-result-unimported/src/wrap.buk" ]
+
         let offenders =
-            [ Path.Combine(repository, "lib"); Path.Combine(repository, "dogfood") ]
+            [ Path.Combine(repository, "lib")
+              Path.Combine(repository, "dogfood")
+              Path.Combine(repository, "tests") ]
             |> List.collect (fun root -> Directory.GetFiles(root, "*.buk", SearchOption.AllDirectories) |> List.ofArray)
             |> List.filter (fun path ->
                 let relative = Path.GetRelativePath(repository, path).Replace('\\', '/')
 
                 not (relative.StartsWith "lib/Std.Kernel/")
+                && not (intentional.Contains relative)
                 && not (relative.Split('/') |> Array.contains ".buk")
+                && not (relative.Split('/') |> Array.exists (fun part -> part = "bin" || part = "obj"))
                 && preludeImport.IsMatch(File.ReadAllText path))
 
         Assert.Empty offenders

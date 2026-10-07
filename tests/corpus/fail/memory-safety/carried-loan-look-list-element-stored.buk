@@ -6,7 +6,7 @@
 // the store is an escape (fail-closed; the precise reading, retention of the Look
 // list, is in the backlog).
 module Main;
-import Std.Kernel.{Rejected, Option};
+import Std.Kernel.{Rejected};
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
 func Copy(change l: List[Span[u8]], src: List[Span[u8]])

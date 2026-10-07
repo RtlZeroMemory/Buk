@@ -4,7 +4,7 @@
 // A pattern-bound local inside a loop body goes out of scope before the next trip.
 module Main;
 
-import Std.Kernel.{Option};
+
 
 struct Buffer { Bytes: [u8; 4]; }
 

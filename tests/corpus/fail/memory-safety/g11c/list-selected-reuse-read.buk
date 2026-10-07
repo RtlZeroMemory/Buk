@@ -3,7 +3,7 @@
 // expect-error: SEM202
 // G11C: a Touch whose body reads the List meets the live disjoint selection (matrix twin tests/borrow-matrix/g11c/list-selected-reuse-read.buk).
 module Main;
-import Std.Kernel.{Range, Option, DisjointIndexError, CapacityError, Never, Rejected, Result};
+import Std.Kernel.{Range, DisjointIndexError, CapacityError, Never, Rejected};
 struct Cell { Value: i32; }
 func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
 func Peek(a: [u8; 4]): u8 { return 0; }

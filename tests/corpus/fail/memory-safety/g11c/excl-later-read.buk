@@ -3,7 +3,7 @@
 // expect-error: SEM202 @ 21:34
 // G11C: a later argument reads a while the exclusive subslice of it is live, as the let form excl-let-later-read is rejected (matrix twin tests/borrow-matrix/g11c/excl-later-read.buk).
 module Main;
-import Std.Kernel.{Option, Range};
+import Std.Kernel.{Range};
 func Bump(change a: [u8; 4]): u8 { a[0] = 7; return 0; }
 func Peek(a: [u8; 4]): u8 { return a[1] - 42; }
 func Call(change f: scoped func change()): u8 { f(); return 0; }

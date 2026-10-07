@@ -4,7 +4,7 @@
 // A function whose indexed store retains its Take view does not refine a callable
 // type that states no retention.
 module Main;
-import Std.Kernel.{Rejected, Option};
+import Std.Kernel.{Rejected};
 func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 func First(s: Span[u8]): i32 { return i32.From(Head(s)); }
 func Keep(change c: [Span[u8]; 1], take s: Span[u8]) { c[0] = s; }

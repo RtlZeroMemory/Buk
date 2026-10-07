@@ -5,7 +5,7 @@
 // A change argument inside the index expression changes i: no affine proof (a guard:
 // this was already rejected before the affine change).
 module Main;
-import Std.Kernel.{Option};
+
 struct P { X: u8; }
 func Pair(take a: Option[MutView[P]], take b: Option[MutView[P]]): i32
 {

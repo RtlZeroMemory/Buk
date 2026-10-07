@@ -3,7 +3,7 @@
 // expect-error: SEM202 @ 18:5
 // A half kept past its span's block still keeps the array borrowed.
 module Main;
-import Std.Kernel.{Option};
+
 func ReadX(s: MutableSpan[u8]): u8 { return match s.GetChecked(0) { .None => 9, .Some(v) => v, }; }
 export func Main(): i32
 {

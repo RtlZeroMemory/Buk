@@ -5,7 +5,7 @@
 // A view of arr[i + 1] and, after i = i + 1, a view of arr[i] alias arr[1]: the
 // first view's index went stale when i changed (H-09; it exited 7).
 module Main;
-import Std.Kernel.{Option};
+
 struct P { X: u8; }
 func Pair(take a: Option[MutView[P]], take b: Option[MutView[P]]): i32
 {
