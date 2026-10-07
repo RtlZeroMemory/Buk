@@ -238,7 +238,9 @@ expressions. Whole-subject transfer is `match take subject`. An unmarked name
 follows the scrutinee's ordinary Look/Copy disposition. `name @ pattern` binds
 the whole matched value with subject-derived authority and never implicitly
 takes it. Alternatives introduce identical names, binding modes, and compatible
-types.
+types. A guarded alternative arm binds from its first matching member, runs its
+guard once, and on guard failure continues with the next arm; a later matching
+member is not retried (decision PA-G1, proposed).
 
     match take message
     {

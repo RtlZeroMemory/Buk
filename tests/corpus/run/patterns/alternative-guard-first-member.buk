@@ -1,0 +1,33 @@
+// corpus: run
+// expect-exit: 42
+// Decision PA-G1: the first alternative member that matches binds, the guard runs once
+// for the arm, and a failing guard goes to the next arm; a later matching member is
+// not retried (unlike Rust's per-alternative retry).
+module Main;
+struct Counter { Value: i32; }
+func Above(change counter: Counter, value: i32): bool { counter.Value += 1; return value > 5; }
+func Pick(pair: (i32, i32), change guards: Counter): i32
+{
+    return match pair
+    {
+        (v, 7) | (1, v) if Above(change guards, v) => v,
+        _ => 0,
+    };
+}
+export func Main(): i32
+{
+    var guards = Counter { Value: 0 };
+    // (1, 7) matches both members: the first binds v = 1, the guard fails once and the
+    // arm falls back; (1, v) with v = 7 is not retried.
+    if Pick((1, 7), change guards) != 0 { return 1; }
+    if guards.Value != 1 { return 2; }
+    // (8, 7): the first member binds v = 8.
+    let eight = Pick((8, 7), change guards);
+    if eight != 8 or guards.Value != 2 { return 3; }
+    // (1, 9): only the second member matches and binds v = 9.
+    let nine = Pick((1, 9), change guards);
+    if nine != 9 or guards.Value != 3 { return 4; }
+    // (9, 9): no member matches; the guard does not run.
+    if Pick((9, 9), change guards) != 0 or guards.Value != 3 { return 5; }
+    return eight + nine + 25;
+}
