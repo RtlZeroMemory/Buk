@@ -1362,9 +1362,6 @@ module internal BorrowRecovery =
             transferredArguments recovery value @ undescribedBacking recovery value
 
         match compilerKnownLoan value, value.Kind with
-        | _, MirUnary(MirViewRead, operand)
-        | _, MirBinary(operand, MirViewReplace, _) when canCarryBorrow Set.empty value.Type ->
-            recoverPayloadRead recovery false (prefix, selection, at, fallback, visiting) operand
         | None, _ when carriesOperationBacking.IsSome ->
             let path =
                 match carriesOperationBacking.Value.ResultPath with
@@ -1397,8 +1394,12 @@ module internal BorrowRecovery =
                             selectedCarrier prefix selection path
                             |> Option.iter (fun prefix -> push (usage.Operand, prefix, [])))
             | None -> ()
-        | _, MirUnary(MirPointerRead, operand) when canCarryBorrow Set.empty value.Type ->
-            recoverPayloadRead recovery true (prefix, selection, at, fallback, visiting) operand
+        | _, MirUnary((MirPointerRead | MirViewRead), operand)
+        | _, MirBinary(operand, MirViewReplace, _) when canCarryBorrow Set.empty value.Type ->
+            // Raw pointer reads require resolved backing. Safe payload observations
+            // preserve an incoming view's existing boundary-carried dependencies.
+            let strict = value.Kind = MirUnary(MirPointerRead, operand)
+            recoverPayloadRead recovery strict (prefix, selection, at, fallback, visiting) operand
         | _, MirBinary(operand, MirMutableSpanSlice, _) ->
             // An exclusive subslice is an exclusive reborrow of its operand
             // (BR-12): like every compiler-known view of a view it borrows the

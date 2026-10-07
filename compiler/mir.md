@@ -113,7 +113,13 @@ and keeps its normal detached-value semantics. `MirStoreLocal` overwrites an
 existing local. Lowering emits `MirInitializeLocal` only for fresh, declared
 storage; independent flow admission rejects a second initialization before a
 storage end or new declaration. Borrow accesses read the incoming value but
-do not infer an overwrite of prior storage from declaration adjacency. Snapshot destinations are immutable
+do not infer an overwrite of prior storage from declaration adjacency. Immutable
+snapshots likewise initialize fresh storage; their incoming values retain ordinary
+read and borrowing accesses. Computed Copy arguments lent by address stay in the
+caller-owned storage beyond their statement and nested blocks, including across
+suspension; a loop iteration ends that backing before reusing its storage.
+Condition-created backing lasts through that iteration's body, and ends on its
+false edge or any body exit. Snapshot destinations are immutable
 and have one definition after their declaration in the same block. An unresolved
 generic snapshot is restricted to a local observation in SemanticGeneric. The existing instantiation owner retains storage
 for Copy instantiations and removes the temporary for non-Copy Look aliases.

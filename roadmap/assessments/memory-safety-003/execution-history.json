@@ -1,0 +1,1047 @@
+{
+  "schemaVersion": "buk.memory-safety-execution-history.v1",
+  "date": "2026-10-07",
+  "originalBase": "0cbfa430f99d99785c2aa35963a9ba7008d99e4f",
+  "integratedBase": "4972dbcc5f7c74685849201647009906e4d4f860",
+  "profileStatus": "focused S0 history only; no S3 clearance claimed",
+  "runtime": "Windows net10.0; process-local processor count 1, default stack 2000000",
+  "commands": [
+    "pwsh ./tools/buk.ps1 test -Filter <member-focused selector> -Output .buk/member-*.json",
+    "pwsh ./tools/buk.ps1 format",
+    "pwsh ./tools/buk.ps1 locks -Apply",
+    "pwsh ./tools/buk.ps1 test -Filter 'Category=ArchitectureGate|(Category=Corpus&(DisplayName~copy-condition-backing|DisplayName~copy-block-backing|DisplayName~lent-temporary|DisplayName~loop-loan-kill|DisplayName~declaration-kill|DisplayName~payload-storage|DisplayName~replace-carrier))|(FullyQualifiedName~MirVerifierTests&DisplayName~pattern bindings)|(FullyQualifiedName~BorrowRelationNativeTests&(DisplayName~source-free write token|DisplayName~Copy descriptor Get and Swap))' -Output .buk/member-conditional-scope3.json",
+    "pwsh ./tools/buk.ps1 test -Filter '(Category=Corpus&(DisplayName~memory-safety|DisplayName~relations|DisplayName~payload-storage|DisplayName~borrow-fix-g4b2b5|DisplayName~borrow-fix-g6b|DisplayName~io-lines|DisplayName~readline-scratch))|FullyQualifiedName~MirVerifierTests|FullyQualifiedName~BorrowRelationTests|FullyQualifiedName~BorrowRelationNativeTests|FullyQualifiedName~SharedDowngradeTests|FullyQualifiedName~OwnershipAgreementTests|FullyQualifiedName~NativeIoTests|(FullyQualifiedName~FfiTests&(DisplayName~owner replacement and aggregate|DisplayName~generic Replace))' -Output .buk/member-final-focused.json",
+    "pwsh ./tools/buk.ps1 test -Filter 'FullyQualifiedName~CorpusTests&DisplayName~replace-carrier' -Output .buk/member-payload-recovery.json",
+    "pwsh ./tools/buk.ps1 check"
+  ],
+  "dispositions": [
+    "Baseline vw01-vw05: 0/5 because the APIs were absent; implemented at canonical owners.",
+    "Explicit initialization migration initially exposed MIR064 pattern-origin domain; fixed exact SourceLocals/SourcePatternLocals authentication without relaxing other checks.",
+    "A faulty all-arm pattern scope end exposed MIR013 in Std; repaired guard-only scope collection, transparent operand scopes and initialized-edge placement.",
+    "Fresh projection duplicated StorageDead; removed duplicate registration at the exact pattern owner.",
+    "Generic Replace dependency initially stopped with MIR062; receiver snapshots now compose through the existing element-root/BA8 retention owner.",
+    "Computed Copy temporaries initially ended with the statement, contrary to ownership.md; corrected to caller lifetime across nested blocks and suspension, with actual iteration ends before loop storage reuse.",
+    "Three repeated-token negatives now expose four SEM202 witnesses. Their expected counts preserve rejection and exact diagnostic families; original three-count failed runs remain here.",
+    "Integrated focused matrix: 2815/2815 passed, zero skipped; authentic native cleanup, source-free behavior and Buffered I/O included.",
+    "Architecture gate initially found added catch-all branches and stale allowances; made operation dispatch exhaustive, reused the payload-read owner, and reduced both stale allowances. No limit was raised.",
+    "A scratch Save helper was not an admitted retention shape (SEM351) and proved no condition lifetime claim; replaced it with an ordinary while-pattern reproduction.",
+    "The loop-condition Copy escape first compiled incorrectly. Collected its Copy backing into the iteration owner and normalized partially initialized false edges. The valid in-iteration read and nested-block retained view execute 42; the escape now has located SEM202 at both iteration exits.",
+    "The first conditional refactor build failed FS0039 due to a leftover renamed identifier; corrected the owning helper before execution. A block-lifetime probe then exposed SEM354; narrowed the scope owner to iteration frames instead of ordinary blocks.",
+    "Final targeted conditional-scope matrix: 84/84 passed, zero skipped, including all 33 ArchitectureGate checks.",
+    "Final pre-review check passed truth, format, build, architecture, 33/33 architecture-gate tests, all 10 locks, generated scalars and diff-check.",
+    "No failed, partial, empty-filter or format-only run is S3 clearance."
+  ],
+  "runs": [
+    {
+      "rawTrx": ".buk/test-results/d712ed2a91ad4e92a6402545c32fa65d/k3nig_NULLPTRXDE_2026-10-07_10_37_58_net10.0.trx",
+      "sha256": "ff28c0f63eecc4951c7f204fd31c205638cd9f12280028b6c9aac71f29c1ecbb",
+      "times": {
+        "creation": "2026-10-07T10:37:58.0297767+04:00",
+        "queuing": "2026-10-07T10:37:58.0297774+04:00",
+        "start": "2026-10-07T10:37:50.3968538+04:00",
+        "finish": "2026-10-07T10:37:58.0352395+04:00"
+      },
+      "counts": {
+        "total": 5,
+        "executed": 5,
+        "passed": 0,
+        "failed": 5,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests7.corpus case(path: \"run/memory-safety-003/vw01-slot-set.buk\")",
+        "Buk.Tests.CorpusTests0.corpus case(path: \"run/memory-safety-003/vw02-span-index-write-look.b\"···)",
+        "Buk.Tests.CorpusTests3.corpus case(path: \"run/memory-safety-003/vw05-slot-get.buk\")",
+        "Buk.Tests.CorpusTests2.corpus case(path: \"run/memory-safety-003/vw04-span-read-index.buk\")",
+        "Buk.Tests.CorpusTests1.corpus case(path: \"run/memory-safety-003/vw03-let-token-write.buk\")"
+      ],
+      "firstFailureExcerpt": "System.Exception : run/memory-safety-003/vw01-slot-set.buk: expected compilation to succeed, got:\n  SEM039 @ src/main.buk:5:49: type has no function 'Set'"
+    },
+    {
+      "rawTrx": ".buk/test-results/021141647a36478184bf09cdaa243975/k3nig_NULLPTRXDE_2026-10-07_10_45_43_net10.0.trx",
+      "sha256": "98afaf5f23b0f8d7a7c4472c2b96286462c059702bb12d935c8ec40867ce89ac",
+      "times": {
+        "creation": "2026-10-07T10:45:43.6927100+04:00",
+        "queuing": "2026-10-07T10:45:43.6927101+04:00",
+        "start": "2026-10-07T10:45:35.8186647+04:00",
+        "finish": "2026-10-07T10:45:55.7217652+04:00"
+      },
+      "counts": {
+        "total": 92,
+        "executed": 92,
+        "passed": 92,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [],
+      "firstFailureExcerpt": ""
+    },
+    {
+      "rawTrx": ".buk/test-results/f395ad7a7afa478e87cf51aa8dc17ab5/k3nig_NULLPTRXDE_2026-10-07_10_49_52_net10.0.trx",
+      "sha256": "9815a6d40c2c531f87e11030ef8a336908cac43774a265c67af3c97941bfc303",
+      "times": {
+        "creation": "2026-10-07T10:49:52.4865044+04:00",
+        "queuing": "2026-10-07T10:49:52.4865045+04:00",
+        "start": "2026-10-07T10:49:47.5779255+04:00",
+        "finish": "2026-10-07T10:49:59.4592627+04:00"
+      },
+      "counts": {
+        "total": 58,
+        "executed": 58,
+        "passed": 51,
+        "failed": 7,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests4.corpus case(path: \"run/memory-safety-003/vt03-mutview-field-of-view-m\"···)",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety/view-write-suspend-conflict.buk\")",
+        "Buk.Tests.CorpusTests0.corpus case(path: \"fail/memory-safety/view-write-field-reborrow-alias\"···)",
+        "Buk.Tests.CorpusTests1.corpus case(path: \"fail/memory-safety/view-write-field-reborrow-alias\"···)",
+        "Buk.Tests.CorpusTests5.corpus case(path: \"fail/memory-safety/view-write-field-change-reborro\"···)",
+        "Buk.Tests.CorpusTests1.corpus case(path: \"run/memory-safety/view-write-field-span-mutview-ho\"···)",
+        "Buk.Tests.CorpusTests0.corpus case(path: \"run/memory-safety/view-write-replace-box.buk\")"
+      ],
+      "firstFailureExcerpt": "System.Exception : run/memory-safety-003/vt03-mutview-field-of-view-match.buk: expected compilation to succeed, got:\n  SEM202 @ src/main.buk:12:1: 'm' is changed here while 'hold', which borrows from it, is still live\n  SEM202 @ src/main.buk:12:1: 'm' is changed here while 'hold', which borrows from it, is still live\n  SEM202 @ src/main.buk:18:12: 'm' is changed here while 'hold', which borrows from it, is still live\n  SEM202 @ src/main.buk:18:18: 'm' is changed here while 'hold', which borrows from it, is still live\n  SEM202 @ src/main.buk:18:77: 'm' is changed here while 'hold', which borrows from it, is still live"
+    },
+    {
+      "rawTrx": ".buk/test-results/bf094e98fe87419690a95fd93c4268a9/k3nig_NULLPTRXDE_2026-10-07_11_03_16_net10.0.trx",
+      "sha256": "d90a642a4b5c77059c35786df124498e7abc048bef201b089cdf74ed58ad1ac5",
+      "times": {
+        "creation": "2026-10-07T11:03:16.6944444+04:00",
+        "queuing": "2026-10-07T11:03:16.6944445+04:00",
+        "start": "2026-10-07T11:03:13.2778693+04:00",
+        "finish": "2026-10-07T11:03:16.6973649+04:00"
+      },
+      "counts": {
+        "total": 1,
+        "executed": 1,
+        "passed": 0,
+        "failed": 1,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.MirBorrowTests.shared holder read diagnostic trace"
+      ],
+      "firstFailureExcerpt": "System.Exception : expected success, got [{ Id = \"SEM206\"\n   Category = Semantic\n   Stage = \"binding\"\n   FileId = Some SourceFileId 1\n   Range = Some { Start = 369\n                  Length = 18 }\n   Message = \"MutableSpan.GetMutChecked requires Option[T]\"\n   Related = []\n   Notes = [] }]"
+    },
+    {
+      "rawTrx": ".buk/test-results/b24c22f9dfa84ce1a94e4cc01e787fdd/k3nig_NULLPTRXDE_2026-10-07_11_05_20_net10.0.trx",
+      "sha256": "d5a058904dd6409b00f413a04e800e5e2e53d01d922e293424ca2d0192e90524",
+      "times": {
+        "creation": "2026-10-07T11:05:20.6339083+04:00",
+        "queuing": "2026-10-07T11:05:20.6339084+04:00",
+        "start": "2026-10-07T11:05:16.4158334+04:00",
+        "finish": "2026-10-07T11:05:20.6380398+04:00"
+      },
+      "counts": {
+        "total": 1,
+        "executed": 1,
+        "passed": 0,
+        "failed": 1,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.MirBorrowTests.shared holder read diagnostic trace"
+      ],
+      "firstFailureExcerpt": "System.Exception : Witnesses: [{ Borrow =\n    { FunctionId = FunctionId 2\n      Error = ConflictingLoans (PointId 15, LoanId 6, LoanId 20)\n      Source = { Root = LocalId 8\n                 Projections = [] }\n      SourceParameterIndex = None\n      Backings = [({ Root = LocalId 7\n                     Projections = [] }, None)]\n      Item = { Root = LocalId 13\n               Projections = [IndexProjection 0; FieldProjection FieldId 3] }\n      LoanKind = ExclusiveLoan\n      IssuedAt = PointId 13\n      IssuedLocation = (BlockId 1, 4)\n      WitnessUse = Some PointId 16\n      WitnessUseLocation = Some (BlockId 1, 7)\n      ConflictAt = PointId 15\n      ConflictLocation = (BlockId 1, 6) }\n   BorrowOrigins = { FunctionOrigin = Some { Start = 294\n                                             Length = 312 }\n                     InstantiationOrigin = None\n                     SourceOrigin = Some { Start = 360\n                                           Length = 27 }\n                     SourceIsStatementTemporary = false\n                     BackingOrigins = [Some { Start = 324\n                                              Length = 31 }]\n                     ItemOrigin = Some { Start = 467\n                                         Length = 48 }\n                     IssuedOrigin = Some { Start = 467\n                                           Length = 48 }\n                     WitnessUseOrigin = Some { Start = 533\n                                               Length = 13 }\n                     ConflictOrigin = Some { Start = 533\n                                             Length = 13 } } };\n { Borrow =\n    { FunctionId = FunctionId 2\n      Error = ConflictingLoans (PointId 15, LoanId 6, LoanId 20)\n      Source = { Root = LocalId 8\n                 Projections = [] }\n      SourceParam"
+    },
+    {
+      "rawTrx": ".buk/test-results/788d2e2c2c6f4a32be38caf154b306cd/k3nig_NULLPTRXDE_2026-10-07_11_09_20_net10.0.trx",
+      "sha256": "30bc383ae411c707190d50da7e01e9d9c6b83519e84361d5d84a65f429039914",
+      "times": {
+        "creation": "2026-10-07T11:09:20.1419587+04:00",
+        "queuing": "2026-10-07T11:09:20.1419589+04:00",
+        "start": "2026-10-07T11:09:15.3038134+04:00",
+        "finish": "2026-10-07T11:09:39.5292185+04:00"
+      },
+      "counts": {
+        "total": 145,
+        "executed": 145,
+        "passed": 140,
+        "failed": 5,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests0.corpus case(path: \"run/memory-safety/view-write-replace-box.buk\")",
+        "Buk.Tests.CorpusTests0.corpus case(path: \"fail/memory-safety/view-write-field-reborrow-alias\"···)",
+        "Buk.Tests.CorpusTests1.corpus case(path: \"fail/memory-safety/view-write-field-reborrow-alias\"···)",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety/view-write-suspend-conflict.buk\")",
+        "Buk.Tests.CorpusTests5.corpus case(path: \"fail/memory-safety/view-write-field-change-reborro\"···)"
+      ],
+      "firstFailureExcerpt": "System.Exception : run/memory-safety/view-write-replace-box.buk: expected compilation to succeed, got:\n  SEM165 @ src/main.buk:15:5: use requires one exact @cleanup method"
+    },
+    {
+      "rawTrx": ".buk/test-results/8b43304447ac4999ab87b440cafe8749/k3nig_NULLPTRXDE_2026-10-07_11_36_33_net10.0.trx",
+      "sha256": "6f1e3e9b86201336ed43ec562f42c66094be8fbb66e520c25abd7435d99d01be",
+      "times": {
+        "creation": "2026-10-07T11:36:33.1521849+04:00",
+        "queuing": "2026-10-07T11:36:33.1521850+04:00",
+        "start": "2026-10-07T11:36:28.4584116+04:00",
+        "finish": "2026-10-07T11:37:29.5151399+04:00"
+      },
+      "counts": {
+        "total": 1055,
+        "executed": 1055,
+        "passed": 653,
+        "failed": 402,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Bulk admission failure; full names retained in raw TRX."
+      ],
+      "firstFailureExcerpt": "Assert.Contains() Failure: Sub-string not found\r\nString:    \"MIR064 invalid source map metadata: inval\"···\r\nNot found: \"MIR061 borrowed result cannot escape into\"···"
+    },
+    {
+      "rawTrx": ".buk/test-results/0ec03bab8c604e90a896170b23824158/k3nig_NULLPTRXDE_2026-10-07_11_40_55_net10.0.trx",
+      "sha256": "79711bf070e9264043b67bfae8eb2eb4a106b81a9953af3cef1e5192bea38715",
+      "times": {
+        "creation": "2026-10-07T11:40:55.2476652+04:00",
+        "queuing": "2026-10-07T11:40:55.2476654+04:00",
+        "start": "2026-10-07T11:40:48.8069228+04:00",
+        "finish": "2026-10-07T11:40:58.5946174+04:00"
+      },
+      "counts": {
+        "total": 33,
+        "executed": 33,
+        "passed": 29,
+        "failed": 4,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety-003/replace-carrier-old-live.bu\"···)",
+        "Buk.Tests.CorpusTests1.corpus case(path: \"run/memory-safety-003/replace-carrier.buk\")",
+        "Buk.Tests.CorpusTests3.corpus case(path: \"fail/memory-safety-003/replace-carrier-new-live.bu\"···)",
+        "Buk.Tests.CorpusTests5.corpus case(path: \"run/memory-safety-003/copy-bound-api.buk\")"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety-003/replace-carrier-old-live.buk: expected compilation to fail, but it succeeded"
+    },
+    {
+      "rawTrx": ".buk/test-results/dacf63f6c08d4ce6b5c7870827a40c34/k3nig_NULLPTRXDE_2026-10-07_11_46_00_net10.0.trx",
+      "sha256": "38b1279ae655baa56e5a79d1e8e25846d68abbf8357de7d2a79313a9be442658",
+      "times": {
+        "creation": "2026-10-07T11:46:00.5288983+04:00",
+        "queuing": "2026-10-07T11:46:00.5288984+04:00",
+        "start": "2026-10-07T11:45:55.9767868+04:00",
+        "finish": "2026-10-07T11:46:04.8912001+04:00"
+      },
+      "counts": {
+        "total": 30,
+        "executed": 30,
+        "passed": 28,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests3.corpus case(path: \"fail/memory-safety-003/replace-carrier-new-live.bu\"···)",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety-003/replace-carrier-old-live.bu\"···)"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety-003/replace-carrier-new-live.buk: expected compilation to fail, but it succeeded"
+    },
+    {
+      "rawTrx": ".buk/test-results/a454724ce30049129c5d38bbef9960f7/k3nig_NULLPTRXDE_2026-10-07_11_50_02_net10.0.trx",
+      "sha256": "0bb1d49d19c5efac57d97c9193893f83aa0bd5b91eb2e8764070d2719e702069",
+      "times": {
+        "creation": "2026-10-07T11:50:02.9657278+04:00",
+        "queuing": "2026-10-07T11:50:02.9657279+04:00",
+        "start": "2026-10-07T11:49:55.9666078+04:00",
+        "finish": "2026-10-07T11:50:02.9696696+04:00"
+      },
+      "counts": {
+        "total": 3,
+        "executed": 3,
+        "passed": 2,
+        "failed": 1,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety-003/replace-carrier-old-live.bu\"···)"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety-003/replace-carrier-old-live.buk: expected compilation to fail, but it succeeded"
+    },
+    {
+      "rawTrx": ".buk/test-results/253b36bcbf044eb5b4b3880c4e8401fc/k3nig_NULLPTRXDE_2026-10-07_11_55_49_net10.0.trx",
+      "sha256": "e05402015e3ee73ecf2e558755041cc3604c7820abd0838485be950263c1027b",
+      "times": {
+        "creation": "2026-10-07T11:55:49.5114434+04:00",
+        "queuing": "2026-10-07T11:55:49.5114435+04:00",
+        "start": "2026-10-07T11:55:42.0842523+04:00",
+        "finish": "2026-10-07T11:55:49.5151924+04:00"
+      },
+      "counts": {
+        "total": 3,
+        "executed": 3,
+        "passed": 3,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [],
+      "firstFailureExcerpt": ""
+    },
+    {
+      "rawTrx": ".buk/test-results/5ba553d9d2704a659fd3c8c243cec464/k3nig_NULLPTRXDE_2026-10-07_12_01_49_net10.0.trx",
+      "sha256": "843892fda4a807ac4ec4db432a68ea51b0d593b6b1e065aecb9b70439df1d763",
+      "times": {
+        "creation": "2026-10-07T12:01:49.7874947+04:00",
+        "queuing": "2026-10-07T12:01:49.7874948+04:00",
+        "start": "2026-10-07T12:01:45.5833660+04:00",
+        "finish": "2026-10-07T12:02:54.1766811+04:00"
+      },
+      "counts": {
+        "total": 1162,
+        "executed": 1162,
+        "passed": 1151,
+        "failed": 11,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.FfiTests.owner replacement and aggregate boundaries reclaim storage once(scenario: \"view-writes\")",
+        "Buk.Tests.CorpusTests2.corpus case(path: \"run/memory-safety/view-write-replace-resource.buk\")",
+        "Buk.Tests.MirVerifierTests.MIR rejects an obligation bearing MutView payload store independently",
+        "Buk.Tests.CorpusTests7.corpus case(path: \"fail/memory-safety-003/set-carrier-new-live.buk\")",
+        "Buk.Tests.FfiTests.generic Replace returns one old owner for cleanup from source and source-free",
+        "Buk.Tests.BorrowRelationNativeTests.source-free write token lends exclusive subviews and keeps shared downgrade",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety/lent-temporary-loop-rebind.buk\")",
+        "Buk.Tests.FfiTests.owner replacement and aggregate boundaries reclaim storage once(scenario: \"view-replace-resource\")",
+        "Buk.Tests.CorpusTests6.corpus case(path: \"fail/memory-safety/g4b2c-i2h-element-store-loop-ba\"···)",
+        "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var a: [u8; 1] = [1]; v\"···, admitted: True)",
+        "Buk.Tests.OwnershipAgreementTests.binder, HIR and MIR operators have one primitive effect"
+      ],
+      "firstFailureExcerpt": "System.Exception : expected success, got UserDiagnostics [{ Id = \"SEM105\"\n                   Category = Semantic\n                   Stage = \"binding\"\n                   FileId = Some SourceFileId 1\n                   Range = Some { Start = 1536\n                                  Length = 5 }\n                   Message = \"type has no constrained interface method 'Count'\"\n                   Related = []\n                   Notes = [] }]"
+    },
+    {
+      "rawTrx": ".buk/test-results/4d650559b1e942f69ee291e83e4dd84d/k3nig_NULLPTRXDE_2026-10-07_12_14_36_net10.0.trx",
+      "sha256": "7015986d898180b7d8eafe0c758c3a33ba2b8df12cc131961c2ffe3b33aa2067",
+      "times": {
+        "creation": "2026-10-07T12:14:36.9071773+04:00",
+        "queuing": "2026-10-07T12:14:36.9071774+04:00",
+        "start": "2026-10-07T12:14:33.0426620+04:00",
+        "finish": "2026-10-07T12:14:54.9537800+04:00"
+      },
+      "counts": {
+        "total": 85,
+        "executed": 85,
+        "passed": 75,
+        "failed": 10,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.FfiTests.owner replacement and aggregate boundaries reclaim storage once(scenario: \"view-replace-resource\")",
+        "Buk.Tests.CorpusTests2.corpus case(path: \"run/memory-safety/view-write-replace-resource.buk\")",
+        "Buk.Tests.BorrowRelationNativeTests.temporary member raw trace(name: \"g4b2c-i2h-element-store-loop-back-edge\")",
+        "Buk.Tests.FfiTests.generic Replace returns one old owner for cleanup from source and source-free",
+        "Buk.Tests.CorpusTests7.corpus case(path: \"fail/memory-safety-003/set-carrier-new-live.buk\")",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety/lent-temporary-loop-rebind.buk\")",
+        "Buk.Tests.BorrowRelationNativeTests.source-free write token lends exclusive subviews and keeps shared downgrade",
+        "Buk.Tests.SharedDowngradeTests.HIR086 and MIR agree on shared downgrades(declarations: \"func F(change h: Holder) { var a: [u8; 1] = [1]; v\"···, admitted: True)",
+        "Buk.Tests.BorrowRelationNativeTests.temporary member raw trace(name: \"lent-temporary-loop-rebind\")",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety-003/replace-carrier-new-live.bu\"···)"
+      ],
+      "firstFailureExcerpt": "System.Exception : expected success, got UserDiagnostics\n  [{ Id = \"SEM105\"\n     Category = Semantic\n     Stage = \"binding\"\n     FileId = Some SourceFileId 1\n     Range = Some { Start = 933\n                    Length = 13 }\n     Message = \"type has no constrained interface method 'GetMutChecked'\"\n     Related = []\n     Notes = [] }]"
+    },
+    {
+      "rawTrx": ".buk/test-results/7943d55e6ee64e18b92285ea6fc60bdc/k3nig_NULLPTRXDE_2026-10-07_12_20_01_net10.0.trx",
+      "sha256": "fdd64aed1a50a2847c1c9ce90c6412b2976cdbd73157662d1f602f5c6d2950f6",
+      "times": {
+        "creation": "2026-10-07T12:20:01.6624201+04:00",
+        "queuing": "2026-10-07T12:20:01.6624202+04:00",
+        "start": "2026-10-07T12:19:55.2493205+04:00",
+        "finish": "2026-10-07T12:20:03.6601772+04:00"
+      },
+      "counts": {
+        "total": 9,
+        "executed": 9,
+        "passed": 5,
+        "failed": 4,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests7.corpus case(path: \"fail/memory-safety-003/set-carrier-new-live.buk\")",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety/lent-temporary-loop-rebind.buk\")",
+        "Buk.Tests.BorrowRelationNativeTests.temporary member raw trace(name: \"set\")",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety-003/replace-carrier-new-live.bu\"···)"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety-003/set-carrier-new-live.buk: diagnostics differ from the header\n  SEM202: expected 1, found 0\n  SEM351: expected 0, found 1\nexpected:\n  SEM202\nactual:\n  SEM351 @ src/main.buk:6:213: a borrowed value in 'Main' escapes into storage, a result or a failure that outlives what it borrows from"
+    },
+    {
+      "rawTrx": ".buk/test-results/336e318edaa147cdaca72202b5ff174b/k3nig_NULLPTRXDE_2026-10-07_12_24_36_net10.0.trx",
+      "sha256": "7fb5cb42f3a287c994b9ec91fe79ddff389fee1d06e3de131924efa4fc529434",
+      "times": {
+        "creation": "2026-10-07T12:24:36.9170613+04:00",
+        "queuing": "2026-10-07T12:24:36.9170614+04:00",
+        "start": "2026-10-07T12:24:32.2999607+04:00",
+        "finish": "2026-10-07T12:24:42.9211475+04:00"
+      },
+      "counts": {
+        "total": 8,
+        "executed": 8,
+        "passed": 4,
+        "failed": 4,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety-003/replace-carrier-new-live.bu\"···)",
+        "Buk.Tests.CorpusTests7.corpus case(path: \"fail/memory-safety-003/set-carrier-new-live.buk\")",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"fail/memory-safety/lent-temporary-loop-rebind.buk\")",
+        "Buk.Tests.BorrowRelationNativeTests.source-free write token lends exclusive subviews and keeps shared downgrade"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety-003/replace-carrier-new-live.buk: expected compilation to fail, but it succeeded"
+    },
+    {
+      "rawTrx": ".buk/test-results/882bdeba567d4007be6da1ae29444303/k3nig_NULLPTRXDE_2026-10-07_12_39_50_net10.0.trx",
+      "sha256": "a581960e78aef3b1ef3b6ddaf42d6467bfd6b19ac69b898d7707de500103f6b3",
+      "times": {
+        "creation": "2026-10-07T12:39:50.7885118+04:00",
+        "queuing": "2026-10-07T12:39:50.7885119+04:00",
+        "start": "2026-10-07T12:39:46.2741722+04:00",
+        "finish": "2026-10-07T12:41:50.7991246+04:00"
+      },
+      "counts": {
+        "total": 92,
+        "executed": 92,
+        "passed": 11,
+        "failed": 81,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Bulk admission failure; full names retained in raw TRX."
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety-003/retired-span-compound.buk: compiler failure: CompilerInvariantFailure \"MIR013 invalid local instruction\""
+    },
+    {
+      "rawTrx": ".buk/test-results/fa6bf3fd0c604e15831946d4d67a45e7/k3nig_NULLPTRXDE_2026-10-07_12_48_30_net10.0.trx",
+      "sha256": "b3f5380fb668dc9b54727e446f025d01710e89fbe0dae9e9eaa04e5430ed3298",
+      "times": {
+        "creation": "2026-10-07T12:48:30.4462608+04:00",
+        "queuing": "2026-10-07T12:48:30.4462609+04:00",
+        "start": "2026-10-07T12:48:24.1496010+04:00",
+        "finish": "2026-10-07T12:50:09.8053184+04:00"
+      },
+      "counts": {
+        "total": 103,
+        "executed": 103,
+        "passed": 101,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.FfiTests.owner replacement and aggregate boundaries reclaim storage once(scenario: \"fresh-projection\")",
+        "Buk.Tests.BorrowRelationNativeTests.source-free write token lends exclusive subviews and keeps shared downgrade"
+      ],
+      "firstFailureExcerpt": "System.Exception : expected success, got CompilerInvariantFailure \"MIR013 invalid local instruction\""
+    },
+    {
+      "rawTrx": ".buk/test-results/6834c0e8245d4e33bebe6a26cba7053d/k3nig_NULLPTRXDE_2026-10-07_12_54_07_net10.0.trx",
+      "sha256": "3a39e3d4cddbf0034be46879a77f43f24430a0af6c9905246dc2fe3db841bfa3",
+      "times": {
+        "creation": "2026-10-07T12:54:07.7777914+04:00",
+        "queuing": "2026-10-07T12:54:07.7777915+04:00",
+        "start": "2026-10-07T12:54:01.3905347+04:00",
+        "finish": "2026-10-07T12:54:09.9759432+04:00"
+      },
+      "counts": {
+        "total": 12,
+        "executed": 12,
+        "passed": 8,
+        "failed": 4,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.FfiTests.owner replacement and aggregate boundaries reclaim storage once(scenario: \"fresh-projection\")",
+        "Buk.Tests.BorrowRelationNativeTests.temporary member raw trace(name: \"fresh\")",
+        "Buk.Tests.BorrowRelationNativeTests.source-free write token lends exclusive subviews and keeps shared downgrade",
+        "Buk.Tests.CorpusTests7.corpus case(path: \"fail/memory-safety/lent-temporary-loop-rebind.buk\")"
+      ],
+      "firstFailureExcerpt": "System.Exception : expected success, got CompilerInvariantFailure\n  \"MIR013 invalid local instruction MirStorageDead LocalId 50 in function FunctionId 238, block BlockId 2\""
+    },
+    {
+      "rawTrx": ".buk/test-results/439511c9f4be4463addbf88e2ea86232/k3nig_NULLPTRXDE_2026-10-07_12_58_41_net10.0.trx",
+      "sha256": "cd2741295e6fa5d779176341dd6bb9c7723d1003a71554e3914fba7dae0b3a89",
+      "times": {
+        "creation": "2026-10-07T12:58:41.3827497+04:00",
+        "queuing": "2026-10-07T12:58:41.3827498+04:00",
+        "start": "2026-10-07T12:58:35.0889930+04:00",
+        "finish": "2026-10-07T12:58:41.7998104+04:00"
+      },
+      "counts": {
+        "total": 3,
+        "executed": 3,
+        "passed": 1,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.BorrowRelationNativeTests.source-free write token lends exclusive subviews and keeps shared downgrade",
+        "Buk.Tests.FfiTests.owner replacement and aggregate boundaries reclaim storage once(scenario: \"fresh-projection\")"
+      ],
+      "firstFailureExcerpt": "System.Exception : expected success, got UserDiagnostics\n  [{ Id = \"SEM351\"\n     Category = Semantic\n     Stage = \"borrow\"\n     FileId = Some SourceFileId 1\n     Range = Some { Start = 425\n                    Length = 43 }\n     Message =\n      \"a borrowed value in the generic body instantiated by this call escapes into storage, a result or a failure that outlives what it borrows from\"\n     Related = [{ Span = { Start = 425\n                           Length = 43 }\n                  Label = \"this call instantiates the generic body\" }]\n     Notes = [\"return or store an owned value instead of the borrowed one\"] }]"
+    },
+    {
+      "rawTrx": ".buk/test-results/333a46cb7a184c2695a0b6f62aa5a062/k3nig_NULLPTRXDE_2026-10-07_13_03_33_net10.0.trx",
+      "sha256": "ff4d32740fbd8a9d7aca87edf8a7e0b894d658b3ae95c15aa2485537ec73a44e",
+      "times": {
+        "creation": "2026-10-07T13:03:33.1524618+04:00",
+        "queuing": "2026-10-07T13:03:33.1524619+04:00",
+        "start": "2026-10-07T13:03:28.2094268+04:00",
+        "finish": "2026-10-07T13:03:51.8568943+04:00"
+      },
+      "counts": {
+        "total": 66,
+        "executed": 66,
+        "passed": 65,
+        "failed": 1,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests7.corpus case(path: \"fail/memory-safety/lent-temporary-loop-rebind.buk\")"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety/lent-temporary-loop-rebind.buk: diagnostics differ from the header\n  SEM202 @ src/main.buk:22:9: expected 1 diagnostic(s) there, found 0\n  SEM354 @ src/main.buk:22:9: expected 1 diagnostic(s) there, found 0\nexpected:\n  SEM202 @ src/main.buk:22:9\n  SEM354 @ src/main.buk:22:9\nactual:\n  SEM202 @ src/main.buk:23:9: the borrowed place goes out of scope here while 'first', which borrows from it, is still live\n  SEM354 @ src/main.buk:23:9: a borrowed result in 'Main' outlives its computed argument"
+    },
+    {
+      "rawTrx": ".buk/test-results/456944c1059e4f7e8300a0916830d6e5/k3nig_NULLPTRXDE_2026-10-07_13_13_48_net10.0.trx",
+      "sha256": "db50d4b45add496f46fe7ad030da793740949eb0961ca7ed75ed2ccca7f2cd4c",
+      "times": {
+        "creation": "2026-10-07T13:13:48.9977566+04:00",
+        "queuing": "2026-10-07T13:13:48.9977567+04:00",
+        "start": "2026-10-07T13:13:42.5402626+04:00",
+        "finish": "2026-10-07T13:16:44.7130324+04:00"
+      },
+      "counts": {
+        "total": 2782,
+        "executed": 2782,
+        "passed": 2772,
+        "failed": 10,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests2.corpus case(path: \"fail/relations/g2a-wc15-copy-after-change-pass.buk\")",
+        "Buk.Tests.CorpusTests6.corpus case(path: \"fail/memory-safety/g9-rr02c-is-binding-twice-calle\"···)",
+        "Buk.Tests.CorpusTests4.corpus case(path: \"run/memory-safety/lent-temporary-copy-receiver.buk\")",
+        "Buk.Tests.CorpusTests0.corpus case(path: \"fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-union-ho\"···)",
+        "Buk.Tests.BorrowRelationNativeTests.artifact-only Copy descriptor Get and Swap preserve old new backing and authority",
+        "Buk.Tests.CorpusTests2.corpus case(path: \"run/memory-safety/lent-temporary-async-frame.buk\")",
+        "Buk.Tests.CorpusTests7.corpus case(path: \"run/relations/g2a-wc15-copy-after-change-pass-vali\"···)",
+        "Buk.Tests.CorpusTests3.corpus case(path: \"run/memory-safety/lent-temporary-copy-argument.buk\")",
+        "Buk.Tests.CorpusTests5.corpus case(path: \"fail/relations/g2a-wc15-result-field-after-change-\"···)",
+        "Buk.Tests.CorpusTests6.corpus case(path: \"fail/memory-safety/g4b-r4-nested-token-twice-both-\"···)"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/relations/g2a-wc15-copy-after-change-pass.buk: diagnostics differ from the header\n  SEM354: expected 0, found 1\nexpected:\n  SEM202 @ src/main.buk:17:5\nactual:\n  SEM354 @ src/main.buk:16:5: a borrowed result in 'Main' outlives its computed argument\n  SEM202 @ src/main.buk:17:5: 'a' is changed here while 'r', which borrows from it, is still live"
+    },
+    {
+      "rawTrx": ".buk/test-results/ebaf455dfc264eae886af7b643d4c3dd/k3nig_NULLPTRXDE_2026-10-07_13_22_44_net10.0.trx",
+      "sha256": "58e1b034d73cde0596f239d8ec52bfa690c3a62c4df0bba1ea17ef7828cd86d4",
+      "times": {
+        "creation": "2026-10-07T13:22:44.7122591+04:00",
+        "queuing": "2026-10-07T13:22:44.7122593+04:00",
+        "start": "2026-10-07T13:22:36.7919699+04:00",
+        "finish": "2026-10-07T13:22:50.2738218+04:00"
+      },
+      "counts": {
+        "total": 30,
+        "executed": 30,
+        "passed": 29,
+        "failed": 1,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests7.corpus case(path: \"fail/memory-safety/lent-temporary-loop-rebind.buk\")"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety/lent-temporary-loop-rebind.buk: diagnostics differ from the header\n  SEM354: expected 1, found 0\n  SEM202 @ src/main.buk:23:9: expected 1 diagnostic(s) there, found 0\n  SEM354 @ src/main.buk:23:9: expected 1 diagnostic(s) there, found 0\nexpected:\n  SEM202 @ src/main.buk:23:9\n  SEM354 @ src/main.buk:23:9\nactual:\n  SEM202 @ src/main.buk:21:5: the borrowed place goes out of scope here while 'first', which borrows from it, is still live"
+    },
+    {
+      "rawTrx": ".buk/test-results/d893d6c2a00145fa863ecc944509d43e/k3nig_NULLPTRXDE_2026-10-07_13_25_46_net10.0.trx",
+      "sha256": "3b9ff1c7e0b07bad8c3bbb309a5a089f0073dc663e3a038a72e7891bd199c35e",
+      "times": {
+        "creation": "2026-10-07T13:25:46.2050492+04:00",
+        "queuing": "2026-10-07T13:25:46.2050493+04:00",
+        "start": "2026-10-07T13:25:41.6749007+04:00",
+        "finish": "2026-10-07T13:25:53.8580728+04:00"
+      },
+      "counts": {
+        "total": 258,
+        "executed": 258,
+        "passed": 255,
+        "failed": 3,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests0.corpus case(path: \"fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-union-ho\"···)",
+        "Buk.Tests.CorpusTests6.corpus case(path: \"fail/memory-safety/g4b-r4-nested-token-twice-both-\"···)",
+        "Buk.Tests.CorpusTests6.corpus case(path: \"fail/memory-safety/g9-rr02c-is-binding-twice-calle\"···)"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/borrow-fix-g4b2b5/g4b2b5-whole-alias-union-holder.buk: diagnostics differ from the header\n  SEM202: expected 3, found 4\nexpected:\n  SEM202\n  SEM202\n  SEM202\nactual:\n  SEM202 @ src/main.buk:15:1: 'o' is read here while 'x', which borrows from it, is still live\n  SEM202 @ src/main.buk:15:1: 'o' is changed here while 'y', which borrows from it, is still live\n  SEM202 @ src/main.buk:15:1: 'o' is changed here while 'x', which borrows from it, is still live\n  SEM202 @ src/main.buk:15:80: 'o' is changed here while 'y', which borrows from it, is still live"
+    },
+    {
+      "rawTrx": ".buk/test-results/2e4865da178a46fbab53a8a5aa0365a3/k3nig_NULLPTRXDE_2026-10-07_13_38_19_net10.0.trx",
+      "sha256": "9faa574eebddefdec888980d933dea25072d58a8cc8d04a2c31517e8f2ec052b",
+      "times": {
+        "creation": "2026-10-07T13:38:19.2919182+04:00",
+        "queuing": "2026-10-07T13:38:19.2919183+04:00",
+        "start": "2026-10-07T13:38:16.2546605+04:00",
+        "finish": "2026-10-07T13:38:35.1150150+04:00"
+      },
+      "counts": {
+        "total": 33,
+        "executed": 33,
+        "passed": 31,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.FactProducerGateTests.the other fact producers keep only their allowlisted catch-alls",
+        "Buk.Tests.FactProducerGateTests.the core borrow producers keep only their allowlisted catch-alls"
+      ],
+      "firstFailureExcerpt": "catch-alls over IR forms in the other fact producers:\nsrc/Buk.Mir/MirFlowVerification.fs verifyFunction/validProvenanceInstruction: 5 sites, allowlist 6 (shrink the entry)\nsrc/Buk.Mir/MirModel.fs payloadWrites: 1 sites, not allowlisted\nsrc/Buk.Semantics/Binding/BodyBinding.fs prepareDefinition/prepareOrdinary/bindStatement/snapshotPlace: 1 sites, allowlist 2 (shrink the entry)\nsrc/Buk.Semantics/Binding/BodyBinding.fs prepareDefinition/prepareOrdinary/bindStatement/snapshotPlace/index: 1 sites, not allowlisted\nsrc/Buk.Semantics/Binding/BodyBinding.fs prepareDefinition/prepareOrdinary/bindStatement/snapshotPlace/receiver: 2 sites, not allowlisted"
+    },
+    {
+      "rawTrx": ".buk/test-results/684e0a562ace40a09b305c40ff8926b0/k3nig_NULLPTRXDE_2026-10-07_13_34_21_net10.0.trx",
+      "sha256": "0c5472e96cf6bdb7d82610df307f76883b9de3af8deefc5a6f26c0d3e49b54f7",
+      "times": {
+        "creation": "2026-10-07T13:34:21.5490818+04:00",
+        "queuing": "2026-10-07T13:34:21.5490819+04:00",
+        "start": "2026-10-07T13:34:14.3662053+04:00",
+        "finish": "2026-10-07T13:37:31.0123539+04:00"
+      },
+      "counts": {
+        "total": 2815,
+        "executed": 2815,
+        "passed": 2815,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/ab4c47642d90447b8ba9af8e1da710be/k3nig_NULLPTRXDE_2026-10-07_13_43_53_net10.0.trx",
+      "sha256": "af3f312bc8270873ffa36d709a5a22e6cc5e5ade17798217102f307eae9ba18b",
+      "times": {
+        "creation": "2026-10-07T13:43:53.5479870+04:00",
+        "queuing": "2026-10-07T13:43:53.5479871+04:00",
+        "start": "2026-10-07T13:43:49.6270526+04:00",
+        "finish": "2026-10-07T13:44:11.0090691+04:00"
+      },
+      "counts": {
+        "total": 35,
+        "executed": 35,
+        "passed": 32,
+        "failed": 3,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests2.corpus case(path: \"fail/memory-safety-003/copy-condition-backing-esca\"···)",
+        "Buk.Tests.CorpusTests6.corpus case(path: \"run/memory-safety-003/copy-condition-backing-last-\"···)",
+        "Buk.Tests.FactProducerGateTests.the core borrow producers keep only their allowlisted catch-alls"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety-003/copy-condition-backing-escape.buk: diagnostics differ from the header\n  SEM202: expected 1, found 0\n  SEM351: expected 0, found 1\nexpected:\n  SEM202\nactual:\n  SEM351 @ src/main.buk:8:60: a borrowed value in 'Save' escapes into storage, a result or a failure that outlives what it borrows from"
+    },
+    {
+      "rawTrx": ".buk/test-results/b3b30605dca04dbaba91a0356fd98858/k3nig_NULLPTRXDE_2026-10-07_13_55_56_net10.0.trx",
+      "sha256": "6815a94bc2c79dd9a28b9fca36fc65e6f023080c35fcb676b1df653af4c086c0",
+      "times": {
+        "creation": "2026-10-07T13:55:56.8202244+04:00",
+        "queuing": "2026-10-07T13:55:56.8202245+04:00",
+        "start": "2026-10-07T13:55:52.8315799+04:00",
+        "finish": "2026-10-07T13:56:20.0312613+04:00"
+      },
+      "counts": {
+        "total": 84,
+        "executed": 84,
+        "passed": 82,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests2.corpus case(path: \"fail/memory-safety-003/copy-condition-backing-esca\"···)",
+        "Buk.Tests.CorpusTests5.corpus case(path: \"run/memory-safety-003/copy-block-backing-retained.\"···)"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety-003/copy-condition-backing-escape.buk: diagnostics differ from the header\n  SEM202: expected 1, found 2\nexpected:\n  SEM202\nactual:\n  SEM202 @ src/main.buk:13:5: the borrowed place goes out of scope here while 'first', which borrows from it, is still live\n  SEM202 @ src/main.buk:13:11: the borrowed place goes out of scope here while 'first', which borrows from it, is still live"
+    },
+    {
+      "rawTrx": ".buk/test-results/b9af9236834c497aaaafc3d85008cff3/k3nig_NULLPTRXDE_2026-10-07_14_00_21_net10.0.trx",
+      "sha256": "c39029c0b7b2ac612a11e3588010062eacf0d19d78f8b5eecbdd8fec65573aa9",
+      "times": {
+        "creation": "2026-10-07T14:00:21.7451264+04:00",
+        "queuing": "2026-10-07T14:00:21.7451265+04:00",
+        "start": "2026-10-07T14:00:18.5612326+04:00",
+        "finish": "2026-10-07T14:00:45.2911523+04:00"
+      },
+      "counts": {
+        "total": 84,
+        "executed": 84,
+        "passed": 84,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    },
+    {
+      "rawTrx": ".buk/test-results/f058be2da4864eb4aa454313cfdf3c1a/k3nig_NULLPTRXDE_2026-10-07_13_47_16_net10.0.trx",
+      "sha256": "bc7cf2c567894da94a732c79458a35f8b139fbd7494a09a2124610be0eea5892",
+      "times": {
+        "creation": "2026-10-07T13:47:16.7476911+04:00",
+        "queuing": "2026-10-07T13:47:16.7476912+04:00",
+        "start": "2026-10-07T13:47:13.7598230+04:00",
+        "finish": "2026-10-07T13:47:32.3239964+04:00"
+      },
+      "counts": {
+        "total": 35,
+        "executed": 35,
+        "passed": 33,
+        "failed": 2,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": [
+        "Buk.Tests.CorpusTests2.corpus case(path: \"fail/memory-safety-003/copy-condition-backing-esca\"···)",
+        "Buk.Tests.FactProducerGateTests.the core borrow producers keep only their allowlisted catch-alls"
+      ],
+      "firstFailureExcerpt": "System.Exception : fail/memory-safety-003/copy-condition-backing-escape.buk: expected compilation to fail, but it succeeded"
+    },
+    {
+      "rawTrx": ".buk/test-results/b384777a66d54558a55f67edad98413a/k3nig_NULLPTRXDE_2026-10-07_14_02_26_net10.0.trx",
+      "sha256": "0844647c1156262f436bc9e961511663d28bc92df8d3bd9d055613c5b5c7c948",
+      "times": {
+        "creation": "2026-10-07T14:02:26.7067724+04:00",
+        "queuing": "2026-10-07T14:02:26.7067725+04:00",
+        "start": "2026-10-07T14:02:23.6863188+04:00",
+        "finish": "2026-10-07T14:02:42.7587169+04:00"
+      },
+      "counts": {
+        "total": 33,
+        "executed": 33,
+        "passed": 33,
+        "failed": 0,
+        "error": 0,
+        "timeout": 0,
+        "aborted": 0,
+        "inconclusive": 0,
+        "passedButRunAborted": 0,
+        "notRunnable": 0,
+        "notExecuted": 0,
+        "disconnected": 0,
+        "warning": 0,
+        "completed": 0,
+        "inProgress": 0,
+        "pending": 0
+      },
+      "failedTests": []
+    }
+  ]
+}

@@ -1890,14 +1890,13 @@ module internal BorrowAccesses =
                     { Point = pointId
                       Place = backingPlace
                       Kind = WriteThroughAccess carrier }
-        | Some(MirSnapshotLocal(local, _))
         | Some(MirStoreLocal(local, _)) ->
             accesses.Add
                 { Point = pointId
                   Place = { Root = local; Projections = [] }
                   Kind = WriteAccess }
-        // A lowering-owned initializer begins fresh storage (independently checked by flow): no write
-        // of an earlier value. Declarations, evaluations (their values' accesses come from
+        // A lowering-owned initializer or immutable snapshot begins fresh storage
+        // (independently checked by flow): no write of an earlier value. Declarations, evaluations (their values' accesses come from
         // addValueAccesses), cleanup registration and runs, cancellation snapshots and
         // suspension points (demands come from addSuspensionDemands) access no place
         // themselves. An argument window's markers access nothing: its loan comes from

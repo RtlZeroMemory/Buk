@@ -10838,17 +10838,22 @@ module internal BodyBinding =
                         match NumericBinding.compoundOperator operator, place.Kind with
                         | Some _, BoundBinary(receiver, BoundFixedArrayIndex, index) ->
                             let receiver =
-                                match receiver.Kind, tryDefinition receiver.Type |> Option.map _.Kind with
-                                | BoundLocal _, _ -> receiver
-                                | _, Some(MutableSpanType _ | MutViewType _) -> snapshot receiver
-                                | _ -> receiver
+                                if receiver.Kind.IsBoundLocal then
+                                    receiver
+                                else
+                                    match tryDefinition receiver.Type |> Option.map _.Kind with
+                                    | Some(MutableSpanType _ | MutViewType _) -> snapshot receiver
+                                    | _ -> receiver
 
                             let index =
-                                match index.Kind with
-                                | BoundUnsignedConstant _
-                                | BoundInt32Constant _
-                                | BoundInt64Constant _ -> index
-                                | _ -> snapshot index
+                                if
+                                    index.Kind.IsBoundUnsignedConstant
+                                    || index.Kind.IsBoundInt32Constant
+                                    || index.Kind.IsBoundInt64Constant
+                                then
+                                    index
+                                else
+                                    snapshot index
 
                             { place with
                                 Kind = BoundBinary(receiver, BoundFixedArrayIndex, index) }

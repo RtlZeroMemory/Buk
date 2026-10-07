@@ -254,7 +254,21 @@ module internal BorrowIssue =
                             IssuePoint = issuePoint
                             Target = viewedPlace origins Set.empty { Root = local; Projections = [] }
                             Value = incoming }
-                  | _ -> ()
+                  | MirDeclareLocal _
+                  | MirInitializeLocal _
+                  | MirStoreLocal _
+                  | MirSnapshotLocal _
+                  | MirStoreField _
+                  | MirEvaluate _
+                  | MirRegisterCleanup _
+                  | MirRunCleanups _
+                  | MirRetireLocal _
+                  | MirStorageDead _
+                  | MirReserveArgument _
+                  | MirReleaseArgument _
+                  | MirCancellationSnapshot _
+                  | MirSuspendPoint _
+                  | MirStorageReclaim _ -> ()
 
                   for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
                       if canHold incoming.Type then

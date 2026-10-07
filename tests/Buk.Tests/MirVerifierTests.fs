@@ -6085,34 +6085,59 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
     member _.``MIR view exchange authenticates receiver and payload types``(wrongReceiver: bool) =
         let context = Helpers.semanticContext ()
         let builtins = Helpers.builtins context
+
         let generic =
-            Helpers.bindKernelFixture context
+            Helpers.bindKernelFixture
+                context
                 "module Main; func Probe(slot: MutView[i32], value: i32): i32 { return slot.Replace(value); } export func Main(): i32 { return 42; }"
             |> Helpers.get
             |> Hir.lower
             |> Hir.verify builtins
             |> Helpers.get
             |> Pipeline.lower builtins
+
         let mutable exchanges = 0
+
         let rewrite instruction =
             match instruction with
             | MirInitializeLocal(local, ({ Kind = MirBinary(receiver, MirViewReplace, incoming) } as value)) ->
                 exchanges <- exchanges + 1
+
                 let receiver, incoming =
                     if wrongReceiver then
-                        { Kind = MirInt32Constant 0; Type = builtins.I32 }, incoming
+                        ({ Kind = MirInt32Constant 0
+                           Type = builtins.I32 }
+                        : MirValue),
+                        incoming
                     else
-                        receiver, { Kind = MirBooleanConstant false; Type = builtins.Bool }
-                MirInitializeLocal(local, { value with Kind = MirBinary(receiver, MirViewReplace, incoming) })
+                        receiver,
+                        ({ Kind = MirBooleanConstant false
+                           Type = builtins.Bool }
+                        : MirValue)
+
+                MirInitializeLocal(
+                    local,
+                    { value with
+                        Kind = MirBinary(receiver, MirViewReplace, incoming) }
+                )
             | _ -> instruction
+
         let forged =
             generic
             |> Pipeline.tryAdmitSemanticGenericUnchecked (fun raw ->
                 { raw with
-                    Functions = raw.Functions |> List.map (fun function' ->
-                        { function' with Blocks = function'.Blocks |> List.map (fun block ->
-                            { block with Instructions = block.Instructions |> List.map rewrite }) }) })
+                    Functions =
+                        raw.Functions
+                        |> List.map (fun function' ->
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions = block.Instructions |> List.map rewrite }) }) })
+
         Assert.Equal(1, exchanges)
+
         match forged with
         | Error error -> Assert.Contains("MIR079 invalid authenticated view update", error)
         | Ok _ -> failwith "a view exchange with unauthenticated types was admitted"

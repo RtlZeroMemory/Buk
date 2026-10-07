@@ -449,8 +449,10 @@ module internal MirLowering =
         // end and at every break or continue out of it. A loop target records the
         // scope count at its body, so a jump ends every scope inside the loop.
         let scopes = ResizeArray<ResizeArray<LocalId>>()
-        let scopedPatternLocals = HashSet<LocalId>()
+        let partiallyScopedLocals = HashSet<LocalId>()
         let operandScopes = HashSet<ResizeArray<LocalId>>(HashIdentity.Reference)
+        let iterationScopes = HashSet<ResizeArray<LocalId>>(HashIdentity.Reference)
+        let mutable copyArgumentCollector: ResizeArray<LocalId> option = None
 
         let declarePatternInScope local =
             scopes
@@ -474,6 +476,7 @@ module internal MirLowering =
             let frame = scopes[scopes.Count - 1]
             scopes.RemoveAt(scopes.Count - 1)
             operandScopes.Remove frame |> ignore
+            iterationScopes.Remove frame |> ignore
             frame
 
         // A statement's frame holds the hidden locals of the temporaries its expressions
@@ -482,6 +485,21 @@ module internal MirLowering =
         // at most to the end of its statement; a statement that leaves the function has its
         // temporaries reclaimed by the storage-reclaim pass on that exit.
         let beginStatement () = scopes.Add(ResizeArray())
+
+        // A computed Copy argument lent by address remains in caller-owned storage
+        // beyond its statement and nested blocks (ownership.md). A loop iteration
+        // ends its backing before reusing that storage; outside a loop it remains
+        // live until the caller returns.
+        let declareCopyArgument local =
+            match copyArgumentCollector with
+            | Some collector ->
+                collector.Add local
+                partiallyScopedLocals.Add local |> ignore
+            | None ->
+                scopes
+                |> Seq.rev
+                |> Seq.tryFind iterationScopes.Contains
+                |> Option.iter (fun frame -> frame.Add local)
 
         let endStatement origin (block: BlockDraft option) =
             let frame = popScope ()
@@ -568,7 +586,7 @@ module internal MirLowering =
 
                 block.Instructions.Add(MirInitializeLocal(local, value))
 
-                scopedPatternLocals.Add local |> ignore
+                partiallyScopedLocals.Add local |> ignore
 
                 match bindingCollector with
                 | Some collector -> collector.Add local
@@ -1163,7 +1181,7 @@ module internal MirLowering =
                             let local = allocateLocal ()
                             addSourceInstruction expression.Origin block (MirDeclareLocal(local, false, passed.Type))
                             addSourceInstruction expression.Origin block (MirInitializeLocal(local, passed))
-                            declareInScope local
+                            declareCopyArgument local
 
                             { value with
                                 Kind =
@@ -3574,22 +3592,33 @@ module internal MirLowering =
         // belong to the guarded branch; bindings on other edges join the enclosing scope.
         // The condition is a statement of its own: its temporaries end on both of its
         // edges, in `success` and `failure`, fresh blocks that only the condition enters.
-        let lowerGuard block (condition: HirExpression) (success: BlockDraft) (failure: BlockDraft) =
+        let lowerGuard iteration block (condition: HirExpression) (success: BlockDraft) (failure: BlockDraft) =
             let bound = ResizeArray<LocalId>()
+            let copyArguments = ResizeArray<LocalId>()
+            let previousCopies = copyArgumentCollector
             beginStatement ()
 
+            if iteration then
+                copyArgumentCollector <- Some copyArguments
+
             let outcome =
-                collecting (Some bound) (fun () -> lowerCondition block condition success.Id failure.Id)
+                try
+                    collecting (Some bound) (fun () -> lowerCondition block condition success.Id failure.Id)
+                finally
+                    copyArgumentCollector <- previousCopies
 
             let frame = popScope ()
             endLocals condition.Origin success frame
             endLocals condition.Origin failure frame
+            // A loop condition's retained Copy backing lasts through its body. Its
+            // false edge and every body exit end this iteration before storage reuse.
+            endLocals condition.Origin failure copyArguments
             let onSuccess = bindsOnSuccess condition
 
             if not onSuccess then
                 bound |> Seq.iter declareInScope
 
-            outcome, List.ofSeq bound, onSuccess
+            outcome, (if onSuccess then List.ofSeq bound else []) @ List.ofSeq copyArguments
 
         let rec lowerStatements (current: BlockDraft option) breakTarget continueTarget scopeDepth active statements =
             match current, statements with
@@ -3787,8 +3816,8 @@ module internal MirLowering =
                         let trueBlock, falseBlock, joinBlock =
                             createBlock (), createBlock (), createBlock ()
 
-                        let (mayTrue, mayFalse), guardBound, onSuccess =
-                            lowerGuard block conditionExpression trueBlock falseBlock
+                        let (mayTrue, mayFalse), guardBound =
+                            lowerGuard false block conditionExpression trueBlock falseBlock
 
                         if not mayTrue then
                             trueBlock.Terminator <- Some MirUnreachable
@@ -3804,7 +3833,7 @@ module internal MirLowering =
                         else
                             let trueEnd, _ =
                                 lowerScopeWith
-                                    (if onSuccess then guardBound else [])
+                                    guardBound
                                     ifOrigin
                                     (if mayTrue then Some trueBlock else None)
                                     breakTarget
@@ -3841,19 +3870,22 @@ module internal MirLowering =
 
                         block.Terminator <- Some(MirGoto conditionBlock.Id)
 
-                        let (mayTrue, mayFalse), guardBound, onSuccess =
+                        let (mayTrue, mayFalse), guardBound =
                             match conditionExpression.Kind with
                             | HirBooleanConstant true ->
                                 // Match binding's terminal-while rule without pruning
                                 // Boolean expression or conditional effect paths.
                                 conditionBlock.Terminator <- Some(MirGoto bodyBlock.Id)
-                                (true, false), [], true
+                                (true, false), []
                             | _ ->
                                 // The condition's own exit edge, apart from the breaks that
                                 // also reach the loop's exit, ends its temporaries.
                                 let conditionExit = createBlock ()
-                                let guard = lowerGuard conditionBlock conditionExpression bodyBlock conditionExit
-                                let (_, mayFalse), _, _ = guard
+
+                                let guard =
+                                    lowerGuard true conditionBlock conditionExpression bodyBlock conditionExit
+
+                                let (_, mayFalse), _ = guard
 
                                 conditionExit.Terminator <-
                                     Some(if mayFalse then MirGoto exitBlock.Id else MirUnreachable)
@@ -3875,7 +3907,7 @@ module internal MirLowering =
                         else
                             match
                                 lowerScopeWith
-                                    (if onSuccess then guardBound else [])
+                                    guardBound
                                     whileOrigin
                                     (if mayTrue then Some bodyBlock else None)
                                     (Some(exitBlock.Id, active.Length, scopes.Count))
@@ -3979,13 +4011,21 @@ module internal MirLowering =
             active
             statements
             =
-            scopes.Add(ResizeArray bound)
+            let iteration =
+                continueTarget
+                |> Option.exists (fun (_, _, targetScopes) -> targetScopes = scopes.Count)
+
+            let frame = ResizeArray bound
+            scopes.Add frame
+
+            if iteration then
+                iterationScopes.Add frame |> ignore
 
             let ending, nextActive =
                 lowerStatements current breakTarget continueTarget scopeDepth active statements
 
             ending |> Option.iter (fun block -> endScopes origin block (scopes.Count - 1))
-            scopes.RemoveAt(scopes.Count - 1)
+            popScope () |> ignore
             ending, nextActive
 
         let entry = createBlock ()
@@ -4042,7 +4082,7 @@ module internal MirLowering =
                 |> Seq.indexed
                 |> Seq.choose (fun (index, instruction) ->
                     match instruction with
-                    | MirDeclareLocal(local, _, _) when scopedPatternLocals.Contains local ->
+                    | MirDeclareLocal(local, _, _) when partiallyScopedLocals.Contains local ->
                         Some(local, (block.Id, index))
                     | _ -> None))
             |> Map.ofSeq
@@ -4063,7 +4103,7 @@ module internal MirLowering =
         for block in originalDrafts do
             for index in block.Instructions.Count - 1 .. -1 .. 0 do
                 match block.Instructions[index] with
-                | MirStorageDead local when scopedPatternLocals.Contains local ->
+                | MirStorageDead local when partiallyScopedLocals.Contains local ->
                     let declaration, declarationIndex = declarations[local]
 
                     if
@@ -4094,7 +4134,7 @@ module internal MirLowering =
                                 scopeWork <- scopeWork + 1
 
                                 if scopeWork > QueryLimits.defaults.MaxMirWork then
-                                    invalidOp "pattern scope-end placement exceeds the bounded MIR work limit"
+                                    invalidOp "conditional scope-end placement exceeds the bounded MIR work limit"
 
                                 for predecessor in
                                     Map.tryFind current facts.Predecessors |> Option.defaultValue Set.empty do
