@@ -2114,9 +2114,16 @@ module internal BorrowRecovery =
                             (Some at)
                             operand
 
-                    if operands.IsEmpty then
-                        [ UnnamedOrigin, prefix, selection ]
-                    else
+                    match physicalView with
+                    // A view of a captured owner (an array captured by reference) borrows
+                    // that owner's storage, which carries no origin of its own: the creator
+                    // names it as the same view of its captured place, so it issues that
+                    // place's loan into the destination (callbackStoredViews), exactly the
+                    // view BorrowForwarding admits through creatorNamesView.
+                    | Some view when operands.IsEmpty && not (canCarryLoan context Set.empty operand.Type) ->
+                        [ CallerView { View = view; Provenance = view }, prefix, selection ]
+                    | _ when operands.IsEmpty -> [ UnnamedOrigin, prefix, selection ]
+                    | _ ->
                         [ for nested in operands do
                               for named, nestedPrefix, nestedSelection in
                                   namedOrigins

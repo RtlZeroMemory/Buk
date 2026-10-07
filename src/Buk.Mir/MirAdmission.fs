@@ -368,7 +368,46 @@ module internal MirAdmission =
 
         MirTransforms.primitiveWithWork checkWork builtins body
         |> Result.mapError InvariantViolation
-        |> Result.bind (fun primitive ->
+        |> Result.bind (fun (primitive, origins) ->
+            // Source points are keyed by the Specialized layout; MirAsync moved the
+            // instructions of suspending functions, so a rejection is located back
+            // through the origins it reported.
+            let origins =
+                origins
+                |> List.map (fun (functionId, blockId, index, origin) -> (functionId, blockId, index), origin)
+                |> Map.ofList
+
+            let relocate functionId (blockId, index) =
+                blockId,
+                Map.tryFind (functionId, blockId, index) origins
+                |> Option.defaultValue index
+
+            let relocated =
+                function
+                | SourceViolation violation when not origins.IsEmpty ->
+                    SourceViolation
+                        { violation with
+                            Borrows =
+                                violation.Borrows
+                                |> List.map (fun conflict ->
+                                    let relocate = relocate conflict.FunctionId
+
+                                    { conflict with
+                                        IssuedLocation = relocate conflict.IssuedLocation
+                                        WitnessUseLocation = conflict.WitnessUseLocation |> Option.map relocate
+                                        ConflictLocation = relocate conflict.ConflictLocation })
+                            Suspensions =
+                                violation.Suspensions
+                                |> List.map (fun conflict ->
+                                    { conflict with
+                                        Location = relocate conflict.FunctionId conflict.Location })
+                            Rules =
+                                violation.Rules
+                                |> List.map (fun rule ->
+                                    { rule with
+                                        Location = rule.Location |> Option.map (relocate rule.FunctionId) }) }
+                | rejection -> rejection
+
             let authority =
                 { authority with
                     CleanupAuthority = MirAsync.cleanupAuthority primitive.Functions }
@@ -386,6 +425,7 @@ module internal MirAdmission =
                 builtins
                 authority
                 primitive
+            |> Result.mapError relocated
             |> Result.map (fun verified ->
                 createBody (builtins, authority, verified, completedVerification Primitive reuse flow facts)))
 

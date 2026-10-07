@@ -1266,9 +1266,13 @@ module internal MirLowering =
 
                     // An aggregate constructor computes nothing of its own: it is a
                     // computation only when one of its parts runs code, so a constant
-                    // literal stays inline and gets no sequenced point of its own.
+                    // literal, or one of places passed whole (`take Carrier { Target:
+                    // first, ... }`), stays inline and gets no sequenced point of its own.
+                    // A pass of a place itself still copies it there.
                     let rec computesValue (expression: HirExpression) =
                         match expression.Kind with
+                        | HirPass(_, _, _, _, ({ Kind = HirProduct _ | HirFixedArray _ | HirFixedArrayRepeat _ | HirSumCase _ } as inner)) ->
+                            computesValue inner
                         | HirProduct _
                         | HirFixedArray _
                         | HirFixedArrayRepeat _

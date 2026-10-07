@@ -1,0 +1,18 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 16:5
+// A closure stores a view of an array it captures by reference into its Change capture: the creator's chosen then borrows a, so writing a while chosen is live is SEM202 (PR69 accepted it).
+module Main;
+
+func Head(sp: Span[u8]): i32 { return match sp.GetChecked(0) { .None => 9, .Some(_) => 42, }; }
+
+export func Main(): i32
+{
+    var a: [u8; 4] = [42; 4];
+    let other: [u8; 2] = [1; 2];
+    var chosen = other.AsSpan();
+    var pick: scoped func change() = [change chosen, a] || { chosen = a.AsSpan(); };
+    pick();
+    a[0] = 7;
+    return Head(chosen);
+}

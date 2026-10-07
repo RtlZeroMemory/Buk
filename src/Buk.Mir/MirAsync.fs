@@ -2169,6 +2169,13 @@ module internal MirAsync =
     // Materialize suspend markers at planned instruction/terminator boundaries
     // only after exact cancellation snapshots pass. Snapshot instructions and
     // MirAwait wrappers then disappear; the plan carries their checked facts.
+    //
+    // The layout changes: a suspend marker is inserted before its awaited
+    // instruction and snapshots are dropped. The result therefore also returns, for
+    // each moved instruction, its Specialized index (`function, block, primitive
+    // index, specialized index`; a marker takes the index of the instruction it
+    // precedes). Source points stay keyed by the Specialized layout, so admission
+    // locates a Primitive-phase rejection through these origins.
     let primitive (functions: MirFunction list) =
         functions
         |> List.map (fun (function': MirFunction) ->
@@ -2187,6 +2194,16 @@ module internal MirAsync =
                     |> List.map (fun point -> (point.BlockId, point.InstructionIndex), point)
                     |> Map.ofList
 
+                let suspend (point: MirAwaitPoint) =
+                    MirSuspendPoint(
+                        point.Point,
+                        point.InvokeBlockId,
+                        point.LiveLocals,
+                        point.PendingLiveLocals,
+                        point.Cancellation,
+                        point.InvokeCancellation
+                    )
+
                 match frame with
                 | Some planned when not (cancellationSnapshotsComplete function' planned) ->
                     Error
@@ -2194,52 +2211,46 @@ module internal MirAsync =
                 | Some planned when not (cancellationPlansValid function' planned) ->
                     Error $"MIR054 function #{FunctionId.value function'.FunctionId} has an invalid cancellation plan"
                 | _ ->
-                    Ok
+                    let laidOut =
+                        function'.Blocks
+                        |> List.map (fun block ->
+                            let instructions = ResizeArray<MirInstruction * int>()
+
+                            block.Instructions
+                            |> List.iteri (fun index instruction ->
+                                Map.tryFind (block.Id, index) points
+                                |> Option.iter (fun point -> instructions.Add(suspend point, index))
+
+                                match instruction with
+                                | MirCancellationSnapshot _ -> ()
+                                | _ -> instructions.Add(rewriteInstruction stripAwait instruction, index))
+
+                            Map.tryFind (block.Id, block.Instructions.Length) points
+                            |> Option.iter (fun point -> instructions.Add(suspend point, block.Instructions.Length))
+
+                            block, List.ofSeq instructions)
+
+                    let origins =
+                        laidOut
+                        |> List.collect (fun (block, instructions) ->
+                            instructions
+                            |> List.mapi (fun index (_, origin) -> function'.FunctionId, block.Id, index, origin)
+                            |> List.filter (fun (_, _, index, origin) -> index <> origin))
+
+                    Ok(
                         { function' with
                             Frame = frame
                             Blocks =
-                                function'.Blocks
-                                |> List.map (fun block ->
-                                    let instructions = ResizeArray<MirInstruction>()
-
-                                    block.Instructions
-                                    |> List.iteri (fun index instruction ->
-                                        Map.tryFind (block.Id, index) points
-                                        |> Option.iter (fun point ->
-                                            instructions.Add(
-                                                MirSuspendPoint(
-                                                    point.Point,
-                                                    point.InvokeBlockId,
-                                                    point.LiveLocals,
-                                                    point.PendingLiveLocals,
-                                                    point.Cancellation,
-                                                    point.InvokeCancellation
-                                                )
-                                            ))
-
-                                        match instruction with
-                                        | MirCancellationSnapshot _ -> ()
-                                        | _ -> instructions.Add(rewriteInstruction stripAwait instruction))
-
-                                    Map.tryFind (block.Id, block.Instructions.Length) points
-                                    |> Option.iter (fun point ->
-                                        instructions.Add(
-                                            MirSuspendPoint(
-                                                point.Point,
-                                                point.InvokeBlockId,
-                                                point.LiveLocals,
-                                                point.PendingLiveLocals,
-                                                point.Cancellation,
-                                                point.InvokeCancellation
-                                            )
-                                        ))
-
+                                laidOut
+                                |> List.map (fun (block, instructions) ->
                                     { block with
-                                        Instructions = instructions |> Seq.toList
-                                        Terminator = block.Terminator |> Option.map (rewriteTerminator stripAwait) }) }))
+                                        Instructions = instructions |> List.map fst
+                                        Terminator = block.Terminator |> Option.map (rewriteTerminator stripAwait) }) },
+                        origins
+                    )))
         |> List.fold
             (fun state next ->
                 state
                 |> Result.bind (fun values -> next |> Result.map (fun value -> value :: values)))
             (Ok [])
-        |> Result.map List.rev
+        |> Result.map (fun results -> results |> List.rev |> List.map fst, results |> List.collect snd)

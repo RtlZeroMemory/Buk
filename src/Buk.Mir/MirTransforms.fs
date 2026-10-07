@@ -3606,11 +3606,11 @@ module internal MirTransforms =
             |> List.rev
             |> List.map addReclaims
             |> MirAsync.primitive
-            |> Result.bind (fun functions ->
-                Ok
-                    { body with
-                        Phase = Primitive
-                        Functions = functions }))
+            |> Result.map (fun (functions, origins) ->
+                { body with
+                    Phase = Primitive
+                    Functions = functions },
+                origins))
 
     let codegenReadyWithWork (checkWork: unit -> unit) (body: UncheckedMir) =
         let ready =
