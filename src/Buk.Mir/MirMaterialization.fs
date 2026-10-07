@@ -51,6 +51,12 @@ type internal MirSubstitutionCatalog =
       SymbolicAssociated: Set<TypeId * TypeId list>
       ActiveAssociated: HashSet<TypeId * TypeId list> }
 
+/// Which function applications a materialization produces. ReachableApplications
+/// materializes only those a root or an already materialized body targets.
+type internal MaterializationSelection =
+    | AllApplications
+    | ReachableApplications of roots: FunctionId list * targets: (MirFunction -> FunctionId list)
+
 module internal MirMaterialization =
     open MirFacts
     open MirRelationInference
@@ -1834,6 +1840,7 @@ module internal MirMaterialization =
         builtins
         constantFailures
         concreteOnly
+        (selection: MaterializationSelection)
         (body: UncheckedMir)
         =
         let materializedTypes, internedApps, appContext =
@@ -3267,22 +3274,65 @@ module internal MirMaterialization =
             |> List.collect (functionFunctionTargets checkWork concreteTypes Map.empty)
             |> Set.ofList
 
-        let materializedExisting =
+        let eligible =
             body.FunctionApplications
             |> List.filter (fun application ->
                 not concreteOnly
                 || application.Concrete
                 || (rootTargets.Contains application.FunctionId
                     && not (residualGeneric application.Arguments)))
-            |> List.choose tryMaterialize
 
-        let extras = ResizeArray<MirFunction>()
+        let materialized =
+            match selection with
+            | AllApplications ->
+                let materializedExisting = eligible |> List.choose tryMaterialize
+                let extras = ResizeArray<MirFunction>()
 
-        while pendingApplications.Count > 0 do
-            checkWork ()
-            tryMaterialize (pendingApplications.Dequeue()) |> Option.iter extras.Add
+                while pendingApplications.Count > 0 do
+                    checkWork ()
+                    tryMaterialize (pendingApplications.Dequeue()) |> Option.iter extras.Add
 
-        materializedExisting @ List.ofSeq extras
+                materializedExisting @ List.ofSeq extras
+            | ReachableApplications(roots, targets) ->
+                // Only applications that a root or an already reached body names are
+                // materialized; the result is the reached subset of AllApplications, in
+                // the same order (existing applications first, then interned ones).
+                let candidates = Dictionary<FunctionId, int * MirFunctionApplication>()
+
+                eligible
+                |> List.iteri (fun index application -> candidates[application.FunctionId] <- (index, application))
+
+                let mutable nextExtra = eligible.Length
+
+                let registerPending () =
+                    while pendingApplications.Count > 0 do
+                        checkWork ()
+                        let application = pendingApplications.Dequeue()
+                        candidates[application.FunctionId] <- (nextExtra, application)
+                        nextExtra <- nextExtra + 1
+
+                let reached = ResizeArray<int * MirFunction>()
+                let visited = HashSet<FunctionId>()
+                let pending = Queue<FunctionId>(roots: FunctionId seq)
+
+                while pending.Count > 0 do
+                    checkWork ()
+                    let target = pending.Dequeue()
+
+                    if visited.Add target then
+                        match candidates.TryGetValue target with
+                        | true, (index, application) ->
+                            match tryMaterialize application with
+                            | Some function' ->
+                                registerPending ()
+                                reached.Add(index, function')
+                                targets function' |> List.iter pending.Enqueue
+                            | None -> registerPending ()
+                        | false, _ -> ()
+
+                reached |> Seq.sortBy fst |> Seq.map snd |> List.ofSeq
+
+        materialized
         |> fun functions ->
             functions,
             List.ofSeq substitutionCatalog.InternedById.Values,
@@ -3293,7 +3343,7 @@ module internal MirMaterialization =
         let failures = ResizeArray<Diagnostic>()
 
         let values, _, _, _ =
-            materializeFunctionsWithWork ignore builtins failures concreteOnly body
+            materializeFunctionsWithWork ignore builtins failures concreteOnly AllApplications body
 
         if failures.Count = 0 then
             Ok values

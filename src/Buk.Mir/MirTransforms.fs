@@ -697,7 +697,12 @@ module internal MirTransforms =
                     functions
                     |> List.fold
                         (fun state function' ->
-                            if reachesPanic panicFunctions function' then
+                            // Membership is monotone: a function already known to
+                            // reach Panic keeps reaching it, so it is not rescanned.
+                            if
+                                not (Set.contains function'.FunctionId panicFunctions)
+                                && reachesPanic panicFunctions function'
+                            then
                                 Set.add function'.FunctionId state
                             else
                                 state)
@@ -873,7 +878,7 @@ module internal MirTransforms =
         let types = generic.Types
 
         let functions, internedTypeApplications, internedStructuralTypes, context =
-            materializeFunctionsWithWork checkWork builtins constantFailures true generic
+            materializeFunctionsWithWork checkWork builtins constantFailures true AllApplications generic
 
         let generic =
             { generic with

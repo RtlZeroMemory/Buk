@@ -453,7 +453,13 @@ module internal MirAdmission =
             |> Map.ofList
 
         let materialized, _, _, _ =
-            MirMaterialization.materializeFunctionsWithWork checkWork builtins constantFailures false body
+            MirMaterialization.materializeFunctionsWithWork
+                checkWork
+                builtins
+                constantFailures
+                false
+                AllApplications
+                body
 
         let functions =
             body.Functions @ (body.FunctionTemplates |> List.map _.Function) @ materialized
