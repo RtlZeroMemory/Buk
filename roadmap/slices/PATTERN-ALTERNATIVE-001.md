@@ -8,7 +8,7 @@
 | Unblocks | compact byte and Rune classification in PARSE-001, STRING-001 and the flagship (they do not wait for it) |
 | Decisions | SP3 |
 | Profile | stdlib-core |
-| Status | implemented candidate; focused evidence, tier C review and S3 pending |
+| Status | landed (PR67, bundle SYNTAX-ERGO-001) |
 
 ## Goal
 

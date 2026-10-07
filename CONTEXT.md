@@ -40,11 +40,9 @@ Its core semantics:
 The semantic core is mature. The ordinary-program surface is not. Packages are
 multi-module (every `.buk` file under `package.root` is a module). Literal
 patterns of every integer width and Rune, and standard input, landed in wave 2.
-The active Worker A candidate implements pattern alternatives, literal text
-constants, canonical prelude `Result`, value control/discard and fallible Main.
-Focused evidence and remaining acceptance are recorded in the capability ledger;
-independent reviews and integrated S3 remain publication gates. Missing on the
-landed baseline today:
+PR67 landed pattern alternatives, literal text constants, the canonical
+prelude `Result`, value `if`, block arms, empty products, discard and fallible
+Main. Missing today:
 - floats;
 - number parsing, float formatting and `$"…"` interpolation;
 - HashMap and Arena;
@@ -69,8 +67,8 @@ landed baseline today:
 
 | Lane | Next slice |
 | --- | --- |
-| L1: language surface and packages | [TEXT-CONST-001](roadmap/slices/TEXT-CONST-001.md) |
-| L2: types and data | [PATTERN-ALTERNATIVE-001](roadmap/slices/PATTERN-ALTERNATIVE-001.md) |
+| L1: language surface and packages | [MODULES-003](roadmap/slices/MODULES-003.md) (PR67 landed TEXT-CONST-001, PRELUDE-RESULT-001 and SYNTAX-ERGO-001) |
+| L2: types and data | [NEVER-VALUE-001](roadmap/slices/NEVER-VALUE-001.md) (PR67 landed PATTERN-ALTERNATIVE-001) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
 | C: compiler core | [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) (PR65 review tiers landed) |

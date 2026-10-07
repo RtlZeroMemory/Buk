@@ -18,12 +18,12 @@ entry. Stage 0 was written on 24 September 2026 at `origin/main` 45a7873.
 | 11 | No integer or float parsing, no HashMap: numeric columns and group-by wait. | Stage 0 counts only. | [PARSE-001](../../roadmap/slices/PARSE-001.md), [FLOAT-001](../../roadmap/slices/FLOAT-001.md), [HASHMAP-001](../../roadmap/slices/HASHMAP-001.md) |
 | 23 | `Std.Kernel` `Min`/`Max` take only `i32`; a `usize` column-width maximum has no Std helper. | A local `Larger[T] requires T: Ord + Copy` in `src/output.buk` (the Copy bound of GENERIC-COPY-BOUND-001). | [STD-MINMAX-001](../../roadmap/slices/STD-MINMAX-001.md) (lane S): generic `Min`/`Max` over `Ord + Copy` in `Std.Kernel.Functions` |
 
-The Worker A candidate removes the arm helper functions, uses statement/empty
-arm blocks, names the headings with text constants, calls their view members
-directly and uses prelude Result. The native bsum golden suite passed on
-7 October 2026 (focused receipt `ca764431a5a240e0bf47fe757d2ccab4`); independent
-review and integrated S3 remain pending. Explicit Main error reporting and exit
-mappings are preserved under D-2026-10-07-24.
+PR67 (the SYNTAX-ERGO-001 bundle) closes rows 15 and 16: bsum no longer has
+the arm helper functions, uses statement and empty arm blocks, names the
+headings with text constants, calls their view members directly and uses
+prelude Result. The native bsum golden suite passes (`NativeDogfoodTests`).
+Explicit Main error reporting and exit mappings are preserved under
+D-2026-10-07-24.
 
 ## Language and boilerplate
 

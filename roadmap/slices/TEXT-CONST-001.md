@@ -8,7 +8,7 @@
 | Unblocks | PRELUDE-RESULT-001 (lane order only); FLAGSHIP-001 (bsum column headings, pain point 15) |
 | Decisions | F2 (ratified by the owner, 2026-09-25), OC10 (owner ruling, 2026-09-25, amendment 9: literal-only scope kept, hash acceptance corrected), OG1, SC3, M6 |
 | Profile | stdlib-core |
-| Status | implemented candidate; focused evidence, tier C review and S3 pending |
+| Status | landed (PR67, bundle SYNTAX-ERGO-001) |
 
 The owner ratified F2 on 25 September 2026. The design constraints below were
 settled by the wave-2 coordinator under the owner's delegation, and this spec is

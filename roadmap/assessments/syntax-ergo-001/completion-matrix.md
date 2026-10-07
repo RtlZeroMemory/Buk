@@ -34,7 +34,7 @@ Historical failures and rejected hypotheses are kept in the log at the end.
 | A8 D18 complete phase/native matrix | done (Windows); out-of-scope(POSIX startup execution needs a Linux host, Linux lane of S3) | EntryFailureBinding, startup codegen | `EntryFailureNativeTests` 13/13 including `startup reporting orders Main cleanup formatting and error cleanup` (normal, panic, trap, sink-failure) and `startup reports the selected error to stderr` (5); `BindingHirTests.fallible Main rejects missing or forged reporting metadata`; 15 `fallible-main` corpus cases; run `7d0d9fed445b4b24b63ceb48727b99f9` 5390/0/5390 (commit `865ae57d`) | Trap: `[M]error: [F]`, no cleanup, status not 0/1/101. |
 | A9 migration completion | done | first-party fixtures | `CompilerCliTests` has no Option import (125/125 passed); `NativeCollectionTests` duplicate closure binding still SEM011 (72/72 passed); intentional repair fixture and first-class `Nothing` cleanup negatives kept; run `7d0d9fed445b4b24b63ceb48727b99f9` 5390/0/5390 (commit `865ae57d`) | |
 | A10 broad migration / Std validation | done (focused); authentic stdlib-core S3 is the coordinator's | lib, dogfood, tests | `grants`: numeric policy 37 sources, 0 violations; full corpus (Category=Corpus) and dogfood goldens in run `7d0d9fed445b4b24b63ceb48727b99f9` 5390/0/5390 (commit `865ae57d`); Std/Runtime/Sync/IO/Platform native classes in run the same run (Category=Native, StdCore, Runtime, Sync, Buffered, Arguments, Platform) | |
-| A11 docs and truth reconciliation | implemented-unverified | language docs, specs, ledgers | `language/failure.md` (attempt identity), decision-log PR67-1..6, `language/modules-packages.md` prelude paragraph, DIAG-003 item 19 (already narrowed to the unavailable-canonical-Result cause; wording stays DIAG-003's by spec) | Spec `Status: landed` and ledger promotion only in the final candidate after S3. |
+| A11 docs and truth reconciliation | done (pending S3 confirmation of the cited tests) | language docs, specs, ledgers | the four specs `Status: landed (PR67, bundle SYNTAX-ERGO-001)`; `lang.value-control`, `lang.pattern-alternatives`, `lang.text-constants`, `lang.prelude-result` promoted to `validated` with evidence IDs that each map to exact passing test names of run `7d0d9fed445b4b24b63ceb48727b99f9` (claims list sent with READY-PREMERGE); `std.foundation` gains two SYNTAXERGO001 evidence IDs; roadmap L1/L2 rows, slices README, CONTEXT lane table and `project-state.json` `nextGoal` (L1 MODULES-003, L2 NEVER-VALUE-001); decision-log F2/F4 name the landing; bsum PAIN-POINTS rows 15/16 closed; `language/failure.md` attempt identity; decision-log PR67-1..6 | DIAG-003 item 19 already narrowed; its wording stays DIAG-003's by spec. |
 | A12 final gates | dependency(coordinator) | harness | | Writer runs `check`; tier C reviews, S3 and land are the coordinator's. |
 
 ## Member acceptance
@@ -63,7 +63,7 @@ Evidence run for every `done` row below: `7d0d9fed445b4b24b63ceb48727b99f9` 5390
 | SE16 | Formatter idempotence | out-of-scope(formatter does not exist, FORMAT-001) | | Recorded obligation of FORMAT-001. |
 | SE17 | Statement-position arm blocks (D12) | done | `run/control/value-if-blocks.buk`, `run/control/value-block-loop-exits.buk`, bsum/Rift migrations | |
 | SE18 | First-party migration (Ignore, `let ignored`, CollectAddItem, Rift `is not`) | done (A9, A10) | | |
-| SE19 | Documents and ledger row | see A11 | | |
+| SE19 | Documents and ledger row | done (A11) | `lang.value-control` validated | |
 
 ### TEXT-CONST-001
 
@@ -94,7 +94,7 @@ Evidence run for every `done` row below: `7d0d9fed445b4b24b63ceb48727b99f9` 5390
 | PR6 | Exported generic attempt instantiated source-free by a consumer with its own Result | done | same test, fresh `bool` instantiation after deleting sources | |
 | PR7 | OD8 warning cases | done (A5) | | |
 | PR8 | No first-party non-canonical prelude import | done (A5) | | |
-| PR9 | SEM132 only where the canonical Result is unavailable; documents | see A11 | `fail/failure/prelude-result-unavailable.buk` | |
+| PR9 | SEM132 only where the canonical Result is unavailable; documents | done (A11) | `fail/failure/prelude-result-unavailable.buk` | |
 
 ### PATTERN-ALTERNATIVE-001
 
@@ -106,7 +106,7 @@ Evidence run for every `done` row below: `7d0d9fed445b4b24b63ceb48727b99f9` 5390
 | PA4 | Subject once; cleanup and ownership of payloads unchanged; unmatched resource alternatives | done | `run/patterns/alternative-guard-once.buk`, `run/patterns/alternative-owned-payloads.buk`, `run/patterns/alternative-residuals.buk` (cleanup count), `fail/patterns/alternative-unmatched-resource.buk` | |
 | PA5 | Source-free generic use; forged HIR rejected | done | `NativeGenericTests.ordinary surface survives deleted producer sources`, `BindingHirTests.forged alternatives reject binding identities modes types and arity`, `BindingHirTests.alternative Cartesian expansion charges the MIR work budget` | |
 | PA6 | bsum byte classification | done | bsum goldens | |
-| PA7 | Documents and ledger | see A11 | | |
+| PA7 | Documents and ledger | done (A11) | `lang.pattern-alternatives` validated, `language/control-patterns.md` | |
 
 ## Defects found during takeover
 

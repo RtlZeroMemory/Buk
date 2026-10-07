@@ -8,7 +8,7 @@
 | Unblocks | cleaner Std/dogfood; removes `Ignore()` and helper-function workarounds |
 | Decisions | D3, D7, D-2026-10-07-12, D-2026-10-07-15, D-2026-10-07-18, D-2026-10-07-24 |
 | Profile | stdlib-core |
-| Status | implemented candidate; focused evidence, tier C review and S3 pending |
+| Status | landed (PR67, bundle SYNTAX-ERGO-001) |
 
 ## Goal
 
