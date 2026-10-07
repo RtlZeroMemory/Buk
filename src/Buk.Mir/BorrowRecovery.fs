@@ -1613,8 +1613,12 @@ module internal BorrowRecovery =
                 RecoveryProblem.set recoveryProblem
                 <| Some "MIR061 borrow origin recovery exceeds the bounded work limit"
 
+            // A terminator-produced value read its operands at that terminator, before a
+            // Take there moved them: boundary producers and the allocation backing
+            // (a scratch-allocated payload moved into a Shared owner) read them there.
+            // A point-free recovery stays point-free.
             let at =
-                if producersOnly then
+                if producersOnly || (allocationBackingOnly && at.IsSome) then
                     valueProducerPoint graph at value
                 else
                     at

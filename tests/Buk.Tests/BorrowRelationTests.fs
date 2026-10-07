@@ -4617,8 +4617,11 @@ export func Main(): i32 {{
             shared.ViewTypes
         )
 
+        // The relation catalog (MirRelationCatalog) also states StringView, which carries
+        // relations although it is not a definition the reachability walk visits.
         Assert.Equal<Set<TypeId>>(
-            MirFacts.borrowReachableTypes true ignore builtins typeDefinitions fixedArrays,
+            MirFacts.borrowReachableTypes true ignore builtins typeDefinitions fixedArrays
+            |> Set.add builtins.StringView,
             shared.BorrowTypes
         )
 

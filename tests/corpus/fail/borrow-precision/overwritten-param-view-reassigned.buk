@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202 @ 12:5
+// A view of a Change parameter's place borrows the place even after a store replaced its
+// content, so the caller cannot replace `outer` while the returned span lives.
+module Main;
+func Fill(change out: List[u32], in storage: Allocator): Span[u32] { var values = List[u32].Create(4, in: storage) catch { _ => panic, }; values.AddReserved(42); out = values; return out.AsSpan(); }
+export func Main(in storage: Allocator): i32
+{
+    var outer = List[u32].Create(1) catch { _ => panic, };
+    let x = Fill(change outer);
+    outer = List[u32].Create(1) catch { _ => panic, };
+    return i32.Truncate(x.Count());
+}

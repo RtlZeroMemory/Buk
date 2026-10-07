@@ -130,7 +130,8 @@ module internal BorrowAccesses =
         let indexed =
             Map.tryFind carrier origins.Initializers
             |> Option.map unwrapped
-            |> Option.bind (checkedPredecessorValue blocks)
+            // A constant in-bounds index (BA13) is an inline address, not a checked terminator.
+            |> Option.map (fun value -> checkedPredecessorValue blocks value |> Option.defaultValue value)
             |> Option.exists (fun value ->
                 match value.Kind with
                 | MirBinary(_, MirFixedArrayIndex, _) ->
@@ -1825,7 +1826,7 @@ module internal BorrowAccesses =
     let private reborrowedViewOnly (accessPass: AccessPass) local =
         let state = accessPass.State
 
-        (viewedPlace accessPass.Origins Set.empty { Root = local; Projections = [] }).Root
+        (viewedPlace accessPass.Origins { Root = local; Projections = [] }).Root
         <> local
         && (state.Issues
             |> Seq.forall (fun (issue, _) ->

@@ -1721,6 +1721,27 @@ module internal MirRelationInference =
                     else
                         values)
 
+        // A view of a parameter's stored place borrows that place whatever content a
+        // reaching store put there: its access origin is the place's, not the content's.
+        // Backing follows the reaching content, so an overwrite still drops the old
+        // content's backing (`out = values; return out.AsSpan()` borrows `out` and is
+        // backed by what `values` was allocated in).
+        let placeLoan (at: PointId option) operation (source: MirValue) viewTarget =
+            match at, place [] source with
+            | Some _, Some stored when
+                BorrowPlaces.isStoredPlace source
+                && Map.containsKey stored.Root parameterEntryOrigins
+                ->
+                readEntry false resultRoot source
+                |> deriveOrigins operation
+                |> Option.map (
+                    List.choose (fun (_, (origin, mode)) ->
+                        match mode with
+                        | BackingOrigin -> None
+                        | _ -> Some(viewTarget, (origin, mode)))
+                )
+            | _ -> Some []
+
         // An owner parameter names its allocation independently of its payload.
         // Derive only this entry source; converting every held payload fact would
         // make a downgraded Weak keep the strong claim's access loans.
@@ -2007,10 +2028,20 @@ module internal MirRelationInference =
                         factsAt at { Root = ResultRoot; Path = [] } nested
                         |> Option.map (projectFacts target path)))
             | DerivedView(source, path) ->
-                derivedFrom at (joinedAt at) (factsAt at) value source (payloadTarget target path)
+                Option.map2
+                    (@)
+                    (derivedFrom at (joinedAt at) (factsAt at) value source (payloadTarget target path))
+                    (placeLoan at value source (payloadTarget target path))
             | _ ->
                 match value with
-                | TransparentBorrow source when at.IsSome -> factsAt at target source |> deriveAt at value
+                | TransparentBorrow source when at.IsSome ->
+                    let loan =
+                        if storageView value then
+                            placeLoan at value source target
+                        else
+                            Some []
+
+                    Option.map2 (@) (factsAt at target source |> deriveAt at value) loan
                 | _ -> None
 
         and callFacts
@@ -2191,10 +2222,20 @@ module internal MirRelationInference =
                         sourceFactsAt at { Root = ResultRoot; Path = [] } nested
                         |> Option.map (projectFacts target path)))
             | DerivedView(source, path) ->
-                derivedFrom at (joinedAt at) (sourceFactsAt at) value source (payloadTarget target path)
+                Option.map2
+                    (@)
+                    (derivedFrom at (joinedAt at) (sourceFactsAt at) value source (payloadTarget target path))
+                    (placeLoan at value source (payloadTarget target path))
             | _ ->
                 match value with
-                | TransparentBorrow source when at.IsSome -> sourceFactsAt at target source |> deriveAt at value
+                | TransparentBorrow source when at.IsSome ->
+                    let loan =
+                        if storageView value then
+                            placeLoan at value source target
+                        else
+                            Some []
+
+                    Option.map2 (@) (sourceFactsAt at target source |> deriveAt at value) loan
                 | _ -> None
 
         let facts = factsAt None

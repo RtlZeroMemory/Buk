@@ -702,7 +702,8 @@ export func Main(in storage: Allocator): i32 {
       InlineData("box-in-box");
       InlineData("generic-body");
       InlineData("interface-default");
-      InlineData("smalllist-payload")>]
+      InlineData("smalllist-payload");
+      InlineData("temporary-receiver")>]
     member _.``Box payload storage owners reclaim payload and Box exactly once``(shape: string) =
         let body =
             match shape with
@@ -720,6 +721,10 @@ export func Main(in storage: Allocator): i32 {
                 "let b = Box[OwnedArray[u8]].Create(take a) catch { _ => trap, }; let p = P { Tag: 1 }; let moved = p.Make(take b); let inner = moved.IntoInner(); let read = i32.From(Head(inner.AsSpan()));"
             | "smalllist-payload" ->
                 "let empty = SmallList[OwnedArray[u8], 2].Create(); let b = Box[SmallList[OwnedArray[u8], 2]].Create(take empty) catch { _ => trap, }; let read = i32.From(Head(a.AsSpan()));"
+            // IntoInner on a temporary Box (fail/box-take/temporary-receiver retired):
+            // the call result is owned, so the Box is reclaimed once and the payload moves out.
+            | "temporary-receiver" ->
+                "let inner = Inner(take a).IntoInner(); let read = i32.From(Head(inner.AsSpan()));"
             | other -> failwithf "unknown Box payload fixture %s" other
 
         // box-in-box tags the inner Box 2 and the outer Box 3 (argument evaluation order).

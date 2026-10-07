@@ -1246,8 +1246,18 @@ module internal MirLowering =
                         | HirPass(_, _, _, _, inner) -> closureLiteral inner
                         | _ -> false
 
+                    // A compiler-known view or conversion of a place (`a.AsSpan()`) runs
+                    // no code: its loan is the argument's own lend, as an inline operand.
+                    let rec placeOperation (expression: HirExpression) =
+                        match expression.Kind with
+                        | HirUnary(_, operand) -> not (runsCode operand)
+                        | HirPass(_, _, _, _, inner) -> placeOperation inner
+                        | _ -> false
+
                     let computed expression =
-                        runsCode expression && not (closureLiteral expression)
+                        runsCode expression
+                        && not (closureLiteral expression)
+                        && not (placeOperation expression)
 
                     let block, sequenced =
                         if rest.IsEmpty && sequenceFinal && not keepLentPlace then

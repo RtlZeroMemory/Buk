@@ -240,17 +240,29 @@ module internal BorrowArguments =
                 | CopiedCallablePlace _
                 | FrameEnvironment -> None)
 
+        // A temporary holding a borrowing call's result, or a non-Copy component of one
+        // (lowering may sequence `MkO(change b).In` into its own temporary before `.Span`).
         let borrowingCallTemporary (receiver: MirValue) =
-            context.Place [] receiver
-            |> Option.bind (fun place ->
-                Map.tryFind place.Root context.Origins.ArgumentTemporaries
-                |> Option.filter (fun _ -> not (Map.containsKey place.Root context.Origins.Snapshots)))
-            |> Option.map (fun stored ->
-                checkedPredecessorValue context.Origins.Blocks stored
-                |> Option.defaultValue stored)
-            |> Option.filter (fun stored -> (knownViewBorrow context stored).IsNone)
-            |> Option.bind (resolvedCall context.Origins)
-            |> Option.exists borrowsResult
+            let sequenced = HashSet()
+
+            let rec holds (receiver: MirValue) =
+                context.Place [] receiver
+                |> Option.filter (fun place -> sequenced.Add place.Root)
+                |> Option.bind (fun place ->
+                    Map.tryFind place.Root context.Origins.ArgumentTemporaries
+                    |> Option.filter (fun _ -> not (Map.containsKey place.Root context.Origins.Snapshots)))
+                |> Option.map (fun stored ->
+                    checkedPredecessorValue context.Origins.Blocks stored
+                    |> Option.defaultValue stored)
+                |> Option.exists (fun stored ->
+                    match stored.Kind with
+                    | MirField(nested, _)
+                    | MirCasePayload(nested, _, _, _) when not (context.IsCopy stored.Type) -> holds nested
+                    | _ ->
+                        (knownViewBorrow context stored).IsNone
+                        && resolvedCall context.Origins stored |> Option.exists borrowsResult)
+
+            holds receiver
 
         let rec created (value: MirValue) =
             let value =

@@ -903,8 +903,7 @@ module internal BorrowForwarding =
     // an exclusive view local was taken from (an element or field reached through a
     // checked index or a mutable view, `cells[0] = s`, `hs[1].Last = s`).
     let private writtenParameter (context: ForwardingContext) local =
-        let written =
-            viewedPlace context.Origins Set.empty { Root = local; Projections = [] }
+        let written = viewedPlace context.Origins { Root = local; Projections = [] }
 
         if writableParameter context written.Root then
             Some written.Root

@@ -164,7 +164,7 @@ module internal BorrowIssue =
     // checked element index or another exclusive compiler-known view of a place stands
     // for that place (the whole array, for an element), so a retention or store into
     // the view lands on what it views.
-    let rec internal viewedPlace (origins: BorrowOriginFacts) visited (target: Place) =
+    let private viewedStep (origins: BorrowOriginFacts) (target: Place) =
         let typeDefinitions = origins.Boundary.Calls.Definitions
 
         let rec viewed (value: MirValue) =
@@ -188,12 +188,29 @@ module internal BorrowIssue =
                 | Some(operand, kinds, _) when List.contains ExclusiveLoan kinds -> place typeDefinitions [] operand
                 | _ -> None
 
-        if Set.contains target.Root visited then
-            target
-        else
-            match Map.tryFind target.Root origins.Initializers |> Option.bind viewed with
-            | Some source -> viewedPlace origins (Set.add target.Root visited) source
-            | None -> target
+        Map.tryFind target.Root origins.Initializers |> Option.bind viewed
+
+    // The chain a view local writes through, from the local itself to the place it
+    // finally views.
+    let internal viewedChain (origins: BorrowOriginFacts) (target: Place) =
+        let rec chain visited (target: Place) =
+            if Set.contains target.Root visited then
+                [ target ]
+            else
+                match viewedStep origins target with
+                | Some source -> target :: chain (Set.add target.Root visited) source
+                | None -> [ target ]
+
+        chain Set.empty target
+
+    let internal viewedPlace (origins: BorrowOriginFacts) (target: Place) = viewedChain origins target |> List.last
+
+    // Every place a payload write through an exclusive view local lands on: the view
+    // local, each write-token local it was initialized from, and the place they view. The
+    // write changes the referent every alias shares, so each alias carries what was
+    // written (a store reaching one alias does not flow back to an earlier one).
+    let internal viewedAliases (origins: BorrowOriginFacts) (target: Place) =
+        viewedChain origins target |> List.distinct
 
     // Every retention of one body's calls (CARRIED-LOAN-CONTAINERS-001): a target
     // argument whose type can hold a borrow or a callable keeps each source argument
@@ -244,7 +261,7 @@ module internal BorrowIssue =
                     Some
                         { Point = point
                           IssuePoint = issuePoint
-                          Target = viewedPlace origins Set.empty targetPlace
+                          Target = viewedPlace origins targetPlace
                           Value = value }
                 | _ -> None)
 
@@ -253,11 +270,12 @@ module internal BorrowIssue =
                   if canHold incoming.Type then
                       match place origins.Boundary.Calls.Definitions [] receiver with
                       | Some target ->
-                          yield
-                              { Point = point
-                                IssuePoint = issuePoint
-                                Target = viewedPlace origins Set.empty target
-                                Value = incoming }
+                          for alias in viewedAliases origins target do
+                              yield
+                                  { Point = point
+                                    IssuePoint = issuePoint
+                                    Target = alias
+                                    Value = incoming }
                       | None -> () ]
 
         [ for pointId, afterPoint, instruction, roots in entries do
@@ -268,11 +286,12 @@ module internal BorrowIssue =
                       canHold incoming.Type
                       && not (MirParameterPassing.writeToken origins.Boundary.Calls.Definitions incoming.Type)
                       ->
-                      yield
-                          { Point = pointId
-                            IssuePoint = issuePoint
-                            Target = viewedPlace origins Set.empty { Root = local; Projections = [] }
-                            Value = incoming }
+                      for alias in viewedAliases origins { Root = local; Projections = [] } do
+                          yield
+                              { Point = pointId
+                                IssuePoint = issuePoint
+                                Target = alias
+                                Value = incoming }
                   | MirDeclareLocal _
                   | MirInitializeLocal _
                   | MirStoreLocal _
@@ -835,7 +854,7 @@ module internal BorrowIssue =
 
                     // A store of the partitioned span itself replaces the value
                     // the guard protects; the copy it receives is only a half.
-                    if not (guard && carries target child.Place) then
+                    if not (guard && carries child.Place target) then
                         selectedCarrier prefix selection path
                         |> Option.iter (fun carrierPath ->
                             let loan = LoanId.create state.NextLoan
