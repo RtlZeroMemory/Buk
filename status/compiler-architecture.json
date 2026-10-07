@@ -789,8 +789,8 @@
         "src/Buk.Semantics/Binding/BodyBinding.fs",
         "src/Buk.Semantics/Binding/FunctionSummaries.fs",
         "src/Buk.Semantics/Binding/ExecutionBinding.fs",
-        "src/Buk.Semantics/Binding/Binding.fs",
-        "src/Buk.Semantics/Binding/EntryFailureBinding.fs"
+        "src/Buk.Semantics/Binding/EntryFailureBinding.fs",
+        "src/Buk.Semantics/Binding/Binding.fs"
       ],
       "uses": [
         "semantic-core",
