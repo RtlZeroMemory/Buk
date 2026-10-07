@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+export func Main(): i32 {
+    var bytes: [u8; 1] = [1];
+    var pair = (bytes.AsMutableSpan(), 7);
+    pair.0[0] = 40;
+    pair.0[0] += 2;
+    return i32.From(bytes[0]);
+}

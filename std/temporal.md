@@ -181,10 +181,10 @@ union FakeTimeTestError
 
 func TestFakeTime(in storage: Allocator) fails FakeTimeTestError
 {
+    let pools = [TaskPool { Bytes: 2048, Count: 16 }];
     let config = RuntimeConfig.Create(
         workers: 1,
-        frameCapacity: 16,
-        frameBytes: 2048,
+        taskPools: pools.AsSpan(),
     ) catch { error => fail .Config(error), };
     await FakeMonotonic.Run(
         config,

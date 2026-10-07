@@ -8,32 +8,73 @@ remain history and cannot be published.
 
 ## Tiers
 
-| Tier | When (computed from changed paths) | Required reviews |
+| Tier | When (paths and exact Git blobs for mixed owners) | Required reviews |
 | --- | --- | --- |
-| **C** | Any path under `language/`, `std/`, `src/Buk.Semantics/Projection/`, `src/Buk.Semantics/Imports/`, `src/Buk.Codegen/`, `src/Buk.Backend.Llvm/`, `src/Buk.Mir/` borrow/relations/async/admission owners, `lib/Std.Sys.*`, `status/compiler-primitives.json`, any path under `tools/`, `development/agent-workflow-profiles.json`, `development/validation-policy.md` (it owns the inert-path gate input) | Three distinct reviewers on distinct surfaces |
-| **B** | Everything that is neither A nor C (most compiler and Std changes, agent configuration such as `.claude/settings.json`) | One final reviewer **plus** a mid-slice adversarial pre-review (`preReview`) |
-| **A** | Only Markdown outside `language/`/`std/`, `tests/`, `roadmap/`, capability/project/architecture ledgers, `CONTEXT.md` | One reviewer |
+| **C** | Language/Std semantics, compiler contracts/ownership/verifiers, projection/imports, MIR, ABI/LLVM, trust/cache identities, unsafe Std, Std manifests/locks, publication/evidence gate code and controlling policies | Three distinct reviewers on three distinct surfaces; each reviewer names one surface |
+| **B** | Ordinary compiler features, safe Std source, diagnostics, agent configuration and byte-identical performance refactors outside C owners | One final reviewer; no mandatory pre-review |
+| **A** | Ordinary lowercase Markdown outside `language/`/`std/` and gate policies, tests, roadmap, capability/project/architecture ledgers, measurement tools and proven non-gate harness edits | One final reviewer |
 
-The exact patterns live in `Get-ReviewTier` in `tools/harness-state.ps1`. That
-function is the single owner. Change the patterns there and in this table
-together. The harness takes the higher of the candidate's tier and the tier
-that the base commit's own `Get-ReviewTier` computes for the same paths, so a
-candidate that edits the function cannot lower its own tier. C paths match case-insensitively, so a spelling variant cannot lower
-the tier. A requires every changed path to qualify, matched case-sensitively: a
-`.md` file outside `language/` and `std/` (so `.claude/` Markdown such as skills
-stays A), or a path under `tests/` or `roadmap/`, or one of
-`status/project-state.json`,
-`status/language-capabilities.json`, `status/stdlib-capabilities.json`,
-`status/compiler-architecture.json` and `CONTEXT.md`. The MIR owners are the
-files whose names start with `MirBorrow`, `Borrow`, `Relations`, `MirRelationInference`,
-`MirAsync` or `MirAdmission`. The changed paths are the full base-to-tree diff
-without rename detection, so a moved file counts at both paths.
+Decision RT1 (26 September 2026) sets these distinctions. `Get-ReviewTier` in
+`tools/harness-state.ps1` is the single classification owner; this table and
+that owner change together. A coordinator may raise the floor, never lower it.
+Byte-identical performance evidence does not exempt a critical owner from C.
 
-The **pre-review** (tier B) happens once the slice's design and first vertical
-path work, before the remaining breadth is built. It asks: "is this the right
-owner, and which negative cases will break it?" Its report is recorded as
-`preReview { reviewer, report }` in the final attestation. Finding problems
-early is the point; do not run it at the end as a formality.
+The floor is the higher of the candidate classifier and the base commit's own
+classifier for the complete changed-path set. The base definition runs alone in
+an isolated runspace. New definitions receive the same exact Git blob sources
+and modes; older definitions still receive their original path input. Thus this
+gate change itself stays C against the published all-tools floor, and finer
+tiers become available after it lands. No report or author declaration supplies
+a non-gate proof. Renames are deletion plus addition; unignored files enter the
+prospective tree. C paths match case-insensitively; A spelling stays case-sensitive.
+
+C includes the canonical language/Std directories, primitive inventory,
+projection/imports, HIR, Codegen/LLVM, all MIR owners, and compiler file families for
+borrow/ownership/relations/tokens, authority/admission/verification/contracts,
+cache/artifact identity/fingerprints, FFI/atomic/concurrency/execution/effects and
+semantic type machinery. Mixed ownership-bearing binder owners (body/state,
+argument/closure/construction/place/storage and function contracts/applications/
+summaries, foreign/failure/pattern/type/interface/conformance completion) remain C.
+Project authority, package/native compilation, host trust, scoped runtime domains
+and numeric-policy evidence owners also stay C. `ExpressionInference` remains C
+as the shared engine for structural type equations, callable contracts and
+inferred constructor identities. Ordinary feature owners such as
+`NumericBinding` and
+`Diagnostics` are B. Query/session/source-free/compilation driver/memo owners
+remain C because they carry admitted facts/identities. Exact finite patterns
+live in the function; there is no blanket binder exemption.
+
+Unsafe Std source owners stay C: `Std.Sys.*`, `Std.Platform`, `Std.Runtime`,
+`Std.Sync`, `Std.Thread`, Kernel/Memory text/format. Other Std source is B only
+when each existing source side is an authenticated ordinary blob without the
+whole words `unsafe`, `trusted`, `primitive`, `ffi`, `extern`,
+`builtin_representation` or `default_noop`. The scan counts plain modifiers,
+attributes separated by trivia and comments/strings conservatively. An absent
+side is valid for an addition/deletion; missing facts or existing unsupported
+tree/gitlink/symlink entries stay C. Std manifests/locks remain
+C for authority/native/import graph changes; ordinary package README files are A.
+
+`tools/compile-scale.ps1` and `tools/generate-scale.ps1` are A. Unknown tools,
+`harness-state.ps1`, `harness-train.ps1`, qualification/evidence scripts and
+build/platform inputs remain C. In mixed `tools/buk.ps1`, A is proved only when
+both scripts parse and their entire text outside existing, uniquely named
+top-level non-gate functions is identical. The admitted names are `Show-Help`,
+`Invoke-Measure`, `Invoke-Scale`, `Get-BukMeasurementCommand`,
+`Assert-BukMeasurementTrace`, `Invoke-ArtifactClean`, `Get-ReceiptReferencedNames`,
+`Get-TreeSize`, `Remove-TreeWithoutFollowing`. `Assert-CleanTarget` remains C:
+compiler-image publication also uses it. Dispatch, parameters, help registration,
+new/deleted/renamed functions, mode changes, parse errors, mixed-file additions/
+deletions and ambiguity stay C. The highest floor wins in mixed candidates.
+
+Controlling workflow/review/validation/testing/source-standard policies under
+`development/` remain C. Other lowercase `.md` paths outside `language/`/`std/`,
+`tests/`, `roadmap/`, the four named capability/project/architecture ledgers and
+`CONTEXT.md` qualify for A as before.
+
+A preliminary review is optional unless a ratified slice contract requires it.
+Async sprints require one after their first milestone (decision AT8). When supplied, its
+`preReview { reviewer, report }` and report hash remain part of the admitted
+snapshot. It does not substitute for any final independent review.
 
 ## What every reviewer checks
 
@@ -96,7 +137,9 @@ human reviewers are all valid; the report must name the real reviewer.
    only when its earlier analysis was invalidated.
 4. **Round cap (W4).** A slice that is not clear after two review rounds, or
    after twelve working hours, is split. The clear part lands, and the rest gets
-   a follow-up spec. Do not grind through twenty rounds.
+   a follow-up spec. Do not grind through twenty rounds. An async sprint applies
+   the cap to its final review and the clock to each milestone, and splits only
+   at a milestone boundary its spec marks as landable (decision AT8).
 5. Zero unresolved confirmed in-scope findings, the required clear reports for
    the tier, current standards hashes and complete collective lenses together
    permit the attestation and the terminal S3.
@@ -119,8 +162,11 @@ unless:
 - all reviewer names, lenses, verdicts and paths are compared ordinally, so
   invisible characters such as U+00AD or U+200B count as characters;
 - each final report file contains the candidate's full `treeIdentity`;
-- tier B has `preReview { reviewer, report }` with a nonempty report. A
-  `preReview` on tier A or C is optional and checked the same way when present;
+- a supplied `preReview { reviewer, report }` names a nonempty report;
+- every C entry has a nonempty string `surface` without control or format
+  characters; at least three surfaces are distinct after trimming and ignoring
+  case. Each independent C reviewer names one surface; repeated reports cannot
+  inflate its count. A/B reports need no surface field;
 - the reviews' lenses together include `correctness` and `architecture`, plus
   `buk-source-ergonomics` when a changed path is Buk source (`.buk`), under
   `language/`, `std/` or `dogfood/`, `AGENTS.md`, `AI.md`, a Buk code standard,

@@ -1,0 +1,11 @@
+// corpus: fail
+// expect-error: SEM203 @ 8:5
+// An unproven T cannot retire the old span element; use Replace instead.
+module Main;
+
+func Write[T](span: MutableSpan[T], take value: T)
+{
+    span[0] = value;
+}
+
+export func Main(): i32 { return 42; }

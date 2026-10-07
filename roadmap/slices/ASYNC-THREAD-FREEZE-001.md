@@ -36,7 +36,7 @@ implementation/native evidence requirements.
 ## Std use and adoption
 
 Design-only: accepted API inventory, no placeholder exports. The detailed
-[implementation plan](../async-threading-machinery-proposal-plan.md) assigns
+[implementation plan](../async-sprint-plan.md) assigns
 each replacement and caller migration to one implementation owner.
 
 ## Greenfield owner report

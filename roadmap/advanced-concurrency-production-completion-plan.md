@@ -2,7 +2,7 @@
 
 **AT1 reconciliation, 2026-09-25:** accepted internal protocols now live in
 [Runtime machinery](../std/runtime-machinery.md), with execution ordered by
-[the async implementation slices](async-threading-machinery-proposal-plan.md).
+[the async sprint plan](async-sprint-plan.md).
 This inventory retains historical evidence and unaffected acceptance, not an
 alternative protocol. Its earlier queueCapacity/per-call hostwide exhaustion,
 Select allocation/silent-loser-disposal and provider assumptions are superseded

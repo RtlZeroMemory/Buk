@@ -1,0 +1,7 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM117
+module Main;
+import Std.Kernel.{Option};
+func Retire(take token: MutView[u8]) { }
+export func Main(): i32 { var bytes: [u8; 1] = [1]; let slot = match bytes.GetMutChecked(0) { .Some(item) => item, .None => panic, }; Retire(take slot); let old = slot.Replace(42); return 42; }

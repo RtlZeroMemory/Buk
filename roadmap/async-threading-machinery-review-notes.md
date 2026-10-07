@@ -7,8 +7,10 @@ The [accepted machinery](../std/runtime-machinery.md) is the final owner; this
 file records review disposition, not a second algorithm specification.
 
 The latest disposition is the [coordinator self-review](#coordinator-self-review-after-claudes-final-pass)
-below. Earlier review tables are retained as history; where they describe a
-superseded repair, the latest section and canonical machinery take precedence.
+below, amended by the [7 October 2026 reconciliation](#2026-10-07-reconciliation)
+of the GPT-6 Pro review and Astra's cross-check (AT2–AT8). Earlier review tables
+are retained as history; where they describe a superseded repair, the latest
+section and canonical machinery take precedence.
 
 **Final publication decision, 25 September 2026:** after the coordinator's
 repairs, the owner explicitly instructed publication and cementing on origin/main
@@ -25,7 +27,7 @@ findings were real; several proposed resolutions introduced counter-wrap or
 reference-lifetime gaps. Those protocols have been replaced rather than patched
 with wider counters. Design acceptance and executed runtime qualification remain
 separate. A0 models/litmus/mutation and exact-platform native tests are mandatory
-implementation gates in [the plan](async-threading-machinery-proposal-plan.md).
+implementation gates in [the plan](async-sprint-plan.md).
 
 ## Publication review stopped at the owner's request
 
@@ -338,3 +340,141 @@ test, protocol model, weak-memory litmus or native async qualification was run;
 there is no new independent-review report or publication receipt. The earlier
 local model results above do not certify these new revisions. No subagents
 were started or asked to verify the patches.
+
+## 2026-10-07 reconciliation
+
+The owner had GPT-6 Pro review the accepted design. It rated the architecture
+8.5/10 and proposed changes to memory, scheduling, callbacks, adapters and
+selection.
+
+Claude verified its claims against these owners and found no wrong statement
+about the current design:
+- the canonical language, Std and Foundation owners;
+- the callable and ownership rules;
+- this machinery.
+
+Claude then proposed AT2–AT7. GPT Astra cross-checked that proposal read-only
+at `0cbfa430`. The owner instructed Claude to reconcile both and cement the
+final design, which is decisions
+[AT2–AT8](../development/decision-log.md#2026-10-07-async-review-reconciliation)
+and the [async sprint plan](async-sprint-plan.md).
+
+### Corrections accepted from Astra
+
+| Claude's claim | Correction | Effect |
+| --- | --- | --- |
+| No test shows an explicit discharge for a resource-owning closure | `ThreadNativeFixtureTests` defines `BodyDischarge` as `use rejected = take body` over a closure that takes a resource | Callbacks and adapters register the callable for ordinary cleanup; no new Discharge parameter |
+| The frame stride must fit the largest frame anywhere in the program | Only the frames of the work a host admits matter; other work can be rejected | The region rationale is stated per admitted work |
+| Regions cost 39 MiB against 45 MiB for per-frame classes | The example charged the 512-byte root a 1 KiB class; with a 512-byte class both cost 4 KiB per task | No memory superiority is claimed; regions are kept for call cost and accounting, and memory is measured |
+| Only fail-fast and Abandon can cancel children | Parent cancellation, shutdown and inherited deadlines also do | The finding is narrowed to "no selective `Child.Cancel`" |
+| A `RequireStarted` method on `ScopeSpawn` gets the no-op discharge for ordinary closures | The per-value default needs the callable as an argument of the same call (`FunctionApplications.fs` default-noop evidence) | Adapters take the Work as an argument (`SpawnRequired`) and dispose of rejected Work by ordinary cleanup |
+
+### Additional obligations Astra found
+
+- A byte budget needs a logical end separate from the pool's physical end. It
+  also needs:
+  - an alignment convention and checked arithmetic;
+  - a root-envelope minimum, enforced even for Unbounded graphs;
+  - root storage that fits before committed entry;
+  - a FrameBudget exit that uses only already-admitted states;
+  - a precise reclamation theorem.
+
+  These are machinery section 2, with A0 mutations for premature bump rewind,
+  class-slack overrun, queued-disposal reuse and stale-key cancellation.
+- ChildSet needs a transfer phase before publication, because publication
+  forbids later producer access and gates forbid unbounded copying. It also
+  needs consumer partitions, crossing and legal disposal lanes. See machinery
+  section 8.
+- Fail-fast masking is broader than join order: a Spawn can see Closed after
+  an earlier failure, and an induced cancellation could overtake a delayed
+  trigger. The trigger is now published in the same transition that closes
+  admission, and the guidance is to collect owned outcomes before choosing a
+  primary error.
+- Runtime `WithLock` delivers its outcome after the grant commits, so no
+  outcome discharge is needed. The old "observe after the critical section"
+  text was amended explicitly. Non-cancellable acquisition is rejected: Direct
+  callbacks need not terminate, and poison can prevent invocation.
+- Dependency corrections:
+  - `JoinValue` needs ERROR-COMPOSE-001;
+  - service adapters belong with the services implementation (Sprint 3);
+  - the integration sprint keeps explicit Windows and Linux prerequisites;
+  - native Select rows need the portable selection (Sprint 4) first;
+  - "no allocation after admission" means runtime bookkeeping only;
+  - FakeMonotonic `rootFrames` and the authenticated capacity roles migrate
+    with the regions.
+
+### Dispositions of GPT-6 Pro's proposals
+
+| Proposal | Disposition |
+| --- | --- |
+| Lay out frames by liveness before computing demand | Partly existing (MIR keeps values live across suspension); storage reuse inside a frame belongs to ASYNC-FRAMES-001 |
+| Fuse thin wrappers and frames | Stays in OPT-GEN-008, by measurement |
+| Slot-size classes | Replaced by per-task regions (AT2) |
+| Split completion and execution storage | Deferred for Scope children; ChildSet's transfer covers bounded fan-out |
+| No overcommit; storage provider owns backing; dense headers | Adopted (AT2) |
+| Ready path without queueing | Adopted as an invariant (AT3) |
+| Batch queue work | Already private policy |
+| `Runtime.Checkpoint` | Adopted, stated against a private fairness policy (AT3) |
+| Warnings for Direct loops | Rejected |
+| Placement by runnable pressure | Kept private and chosen by measurement (AT3) |
+| CPU jobs through ParallelExecutor | Era 4; Era 3 uses Checkpoint chunking or BlockingExecutor |
+| One-shot `WithLock` with two discharges | Adopted as one-shot callbacks with ordinary cleanup and committed delivery (AT4) |
+| `RequireStarted` and `JoinRequired` | Adopted as `SpawnRequired`-style adapters and `JoinValue`; a child Panic resumes as Panic (AT5) |
+| Rename `Next` to `NextEvent` | Rejected |
+| `ConcurrentMap` | Replaced by the `ChildSet[T,E]` primitive (AT6); the adapter comes later as Std code |
+| `Race.FirstSuccess` | Deferred to Std code over ChildSet |
+| Explicit selection start index | Adopted (AT7) |
+| Deadline entry idiom, protocol owners, checkout, no `cancel_safe` | Adopted as Runtime guidance |
+| Explain drain delays, runtime plan report, structural assertions | Adopted in the sprint acceptance criteria |
+| Exercise selection early with fake drivers | Adopted as the Select reorder (AT7) |
+
+Nothing here executed runtime code, models or native tests. The sprint plan's
+gates remain the evidence.
+
+### Corrections from the cementing slice's first review round
+
+Three independent reviewers (protocol soundness, design contracts and sprint
+plan executability) blocked the first candidate. Every finding was confirmed
+and repaired in the owners above:
+- **ChildSet.** No region is retained until delivery: Work without the facts
+  that show its outcome is independent of the region is rejected. `Abandon` is
+  Direct and never waits; it transfers the set, Transferring records included,
+  to containment. Only `Finish` waits.
+- **FailFast.** A Cancelled outcome caused by `Child.Cancel` does not close the
+  scope. Every cancellation requester uses one first-wins compare-exchange.
+- **Runtime Mutex.** A grant of a poisoned mutex never invokes the WithLock
+  action; the waiter releases, cleans up the action and Panics, as Std.Sync
+  does.
+- **Regions and the ready path.** The alignment charge states its preconditions,
+  `TaskTooLarge` no longer mentions alignment, `MaxTaskPools` is 8, and the
+  ready path observes cancellation before its attempt and delivers what the
+  attempt commits.
+- **Send bound.** The generic adapters and ChildSet state BF-G1C2's Send bound,
+  and [GENERIC-SEND-BOUND-001](slices/GENERIC-SEND-BOUND-001.md) delivers it, so
+  no adapter needs a trusted role.
+- **Plan executability.**
+  - Sprint 1 adds harness self-tests to its profile, derives the container's
+    grants (moved from LINUX-LANE-001), enforces four platform-test rules and
+    the required pre-review, and has 32 mutations (34 after the second
+    round).
+  - LeafLock and the `runtime-test` test builds have owners in Sprint 2.
+  - Acceptance cases dropped in the merge were restored.
+  - Every sprint names its landable milestone boundaries.
+  - Sprints 6 and 7 share one wait-source abstraction from Sprint 5.
+  - STD-PLATFORM-001 validates with the Linux lane.
+- **Examples.** Closures propagate failure with `try`, a fan-out loop gives
+  each child its own value, and a closure parameter is declared name-first.
+
+The second round cleared the design and protocol surfaces and left minor
+repairs, all applied:
+- each task has one first-wins cancellation cell, which its own deadline expiry
+  also sets, and only a `Child.Cancel` request that won the cell exempts an
+  outcome from FailFast;
+- ChildSet `Abandon` switches the set into containment mode under the set gate,
+  and a later step 4 delivers to containment;
+- the ready path names its committed-entry and exit-drain exceptions;
+- the scheduled spawn primitives keep an authenticated role that anchors
+  SEM297, and a non-Send E is SEM095 at the bounded `Scope[E]`;
+- a capability that a sprint builds itself (the `runtime-test` option,
+  `PanicReport.Resume`) is probed only to record its gap, so no sprint waits on
+  itself, and `runtime-test` is an option beside the optimization profile.

@@ -822,6 +822,7 @@ type SummaryProductionTests() =
             MirSummaryScheduler.applicationRelations
                 classifier
                 definitions
+                (MirRelationCatalog.catalogWithWork ignore builtins definitions arrays)
                 substitute
                 template
                 calibration.FunctionApplications.Head

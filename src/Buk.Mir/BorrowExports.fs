@@ -146,7 +146,7 @@ module internal BorrowExports =
             for _, _, instruction, _ in entries do
                 match instruction with
                 | Some(MirSnapshotLocal(local, value))
-                | Some(MirStoreLocal(local, value)) when
+                | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))) when
                     not (mutableLocals.Contains local) && not (Map.containsKey local callerOrigins)
                     ->
                     match place [] value |> Option.bind (callerBoundaryIn catalog callerOrigins) with

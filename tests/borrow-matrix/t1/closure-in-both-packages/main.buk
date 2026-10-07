@@ -1,9 +1,9 @@
 // deps: Std.Kernel
 // expect-verdict: accept 42
-// known-failure: internal-error LNK006 each package numbers its callable thunks from 1, so the link sees buk_callable_1 twice (a codegen bug outside the borrow sprint)
-// A closure literal in a library and another in its consumer: each package numbers its callable
-// thunks from 1, and the native link reports a duplicate buk_callable symbol (LNK006, bukc exit 2).
-// Found by the borrow matrix's library boundary; not a borrow rule.
+// A closure literal in a library and another in its consumer. Both packages may
+// number helpers from 1; LLVM private linkage keeps each descriptor's own body.
+// CALLABLE-THUNK-LINK-001 repaired the original LNK006 collision; native42 was
+// executed on the candidate before removing the historical known-failure mark.
 module Main;
 import Lib.{Twice};
 export func Main(): i32

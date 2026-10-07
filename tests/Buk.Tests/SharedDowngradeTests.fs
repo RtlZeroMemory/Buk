@@ -114,6 +114,12 @@ type SharedDowngradeTests() =
              false |]
           [| "func F(change h: Holder) { let s = h.Span; Invoke(|| W(s)); } " + changeHolder
              true |]
+          [| "func F(change h: Holder) { let s = h.Span; let f: scoped func() = || W(s); Invoke(f); } "
+             + changeHolder
+             true |]
+          [| "func F(change h: Holder) { let s = h.Span; Invoke(|| { W(s); W(s); }); } "
+             + changeHolder
+             true |]
           [| "func F(s: MutableSpan[u8]) { W(s); } " + main "F(a.AsMutableSpan());"
              true |]
           [| "struct Wrapped { Value: Holder; } "
@@ -291,13 +297,55 @@ type SharedDowngradeTests() =
             match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
             | Ok _ -> true
             | Error(UserDiagnostics diagnostics) ->
+                if admitted then
+                    failwithf "legal downgrade neighbor rejected: %s; %A" source diagnostics
+
                 Assert.Equal<string list>([ "SEM202" ], diagnostics |> List.map _.Id |> List.distinct)
                 Assert.All(diagnostics, fun diagnostic -> Assert.Equal("borrow", diagnostic.Stage))
+
                 false
             | result -> failwithf "MIR failed outside the downgrade rule: %A" result
 
         Assert.Equal(admitted, hirAdmitted)
         Assert.Equal(admitted, mirAdmitted)
+
+    [<Theory; Trait("Category", "BorrowCore"); Trait("Category", "Native")>]
+    [<InlineData("Invoke(|| W(s));")>]
+    [<InlineData("let f: scoped func() = || W(s); Invoke(f);")>]
+    [<InlineData("Invoke(|| { W(s); W(s); });")>]
+    member _.``fresh and stored closure capture one write authority``(invoke: string) =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } "
+            + writer
+            + $"func F(change h: Holder) {{ let s = h.Span; {invoke} }} "
+            + changeHolder
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(7, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "BorrowCore")>]
+    member _.``copied prior closure and fresh closure keep distinct capture authorities``() =
+        let source =
+            "module Main; union Option[T] { None, Some(T) } "
+            + writer
+            + "struct Pair { Left: func(); Right: func(); } func Call(f: func()) { f(); } func Apply(pair: Pair) { Call(pair.Left); Call(pair.Right); } "
+            + main "let s = a.AsMutableSpan(); let f: func() = || W(s); Apply(Pair { Left: f, Right: || W(s) });"
+
+        let root = Helpers.tempKernelSourcePackage source
+
+        match Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out")) with
+        | Error(UserDiagnostics diagnostics) ->
+            Assert.True(
+                diagnostics
+                |> List.exists (fun diagnostic -> diagnostic.Id = "SEM125" || diagnostic.Id = "SEM202"),
+                sprintf "%A" diagnostics
+            )
+        | result -> failwithf "distinct closure capture guards were merged: %A" result
 
     [<Fact; Trait("Category", "HIR"); Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
     member _.``later whole-owner retirement does not authorize earlier field store moves``() =
@@ -501,7 +549,7 @@ type SharedDowngradeTests() =
                                             Instructions =
                                                 block.Instructions
                                                 |> List.map (function
-                                                    | MirStoreLocal(local, value) ->
+                                                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                                         MirStoreLocal(local, forgeValue local value)
                                                     | MirSnapshotLocal(local, value) ->
                                                         MirStoreLocal(local, forgeValue local value)

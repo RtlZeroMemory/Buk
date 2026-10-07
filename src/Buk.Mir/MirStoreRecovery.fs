@@ -54,7 +54,7 @@ module internal MirStoreRecovery =
 
                 match instruction with
                 | Some(MirSnapshotLocal(target, value))
-                | Some(MirStoreLocal(target, value)) when target = local ->
+                | Some((MirInitializeLocal(target, value) | MirStoreLocal(target, value))) when target = local ->
                     // The store occurs after its value has evaluated. Even a call
                     // in that value cannot preserve the descriptor it replaces.
                     stores.Add(at, value, [])

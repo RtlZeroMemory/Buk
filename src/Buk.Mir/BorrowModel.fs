@@ -257,7 +257,6 @@ module internal BorrowModel =
     // argument authority and liveness consume the same reaching-definition facts.
     type BorrowCarrierOrigins =
         { StoreAt: Map<PointId, (PointId * LocalId) list>
-          ElementViewStores: Set<PointId>
           IssuedCarriers: Dictionary<LoanId, Place list>
           ForwardedAt: Dictionary<LoanId * LocalId, HashSet<PointId>>
           EnteredEdges: Dictionary<LoanId * LocalId, HashSet<PointId * PointId>>
@@ -278,6 +277,9 @@ module internal BorrowModel =
           // carrier holds that closure, so a whole store of their one carrier ends
           // them like a view's loans (G2c, a closure carrier overwritten).
           CaptureLoans: HashSet<LoanId>
+          // Guards issued directly by a closure literal, before copied closures
+          // receive independent guards. Argument creation represents only these.
+          LiteralCaptureLoans: HashSet<LoanId>
           // Loans a raw pointer's creation issued. A raw pointer's provenance is the unsafe
           // code's obligation beyond the carriers that can hold one (MirFacts
           // borrowReachableTypes): collections, owners and claims do not carry them.

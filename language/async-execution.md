@@ -5,7 +5,10 @@ selection, crossing, and asynchronous resource semantics.
 
 Every body-bearing function has inferred actual Direct, Suspending, or
 Selectable execution. These are semantic facts, not function colors or type
-parameters. With no clause the inferred actual class is also public; a body may
+parameters. "Colorless" means one function model: a function returns its
+semantic result and its execution is inferred, while every possible suspension
+site stays explicit (`await`) and execution facts remain part of callable
+contracts. It does not mean that execution facts disappear. With no clause the inferred actual class is also public; a body may
 deliberately publish `suspends` as a Selectable ceiling only when that ceiling
 differs from its uniquely inferred actual implementation. A body-bearing
 `suspends always`, or a `suspends` clause that merely repeats inferred
@@ -25,7 +28,7 @@ frame/scheduler machinery. Runtime-erased Selectable dispatch is rejected.
 
 An executable `Main` must be Direct after specialization. Genuinely suspending
 work enters through an explicit `RuntimeHost` with caller-selected storage and
-bounded task/frame and provider configuration; executable startup never synthesizes a
+bounded task-region and provider configuration; executable startup never synthesizes a
 hidden scheduler or allocator. Source-free and library functions may remain
 Suspending.
 
@@ -43,11 +46,12 @@ does not need a union result or multiple scopes. A scope cannot finish with an
 undrained child. Supervisor owns long-lived work through
 ServiceHandle[E]. Detached ownerless work does not exist.
 
-Operation[T] is completion data. RequireSubmitted is an application helper
-that consumes the unstarted Work on a Capacity or Disabled submission:
+Operation[T] is completion data. `BlockingExecutor.RunRequired` returns the
+submitted Operation, or disposes of the unstarted Work on a Capacity or Disabled
+submission by its ordinary cleanup and fails:
 
     let op: Operation[Result[Digest, HashError]] =
-        RequireSubmitted(runtime.Blocking().Run(|| HashFile(take path)));
+        try runtime.Blocking().RunRequired(|| try HashFile(take path));
     let completion = await op;
     let digest = try completion;
 
@@ -212,10 +216,11 @@ future integration, not broader async implementation evidence.
 ## Accepted machinery and evidence boundary
 
 [Runtime machinery](../std/runtime-machinery.md) fixes task/root lifetimes,
-pre-commit frame-demand reservation, task-local FrameBudget exits, permanent
+pre-commit task-region reservation, task-local FrameBudget exits, permanent
 notification headers, producer/consumer quiescence, bounded LeafLock regions,
-registration retirement and platform providers. AT1 accepts this contract;
-capability ledgers continue to distinguish implemented slices from design.
+registration retirement and platform providers. AT1 accepts this contract and
+AT2–AT8 amend it; capability ledgers continue to distinguish implemented slices
+from design.
 Scope slots recycle after Join or deferred event delivery. NoSend/ThreadLocal
 cleanup remains on a proven legal lane through containment. A0 protocol models
 and per-target native qualification are mandatory before implementation claims.

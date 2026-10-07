@@ -164,7 +164,6 @@ module internal BorrowForwarding =
         // capture guards. Forwarding extends that same occurrence inventory.
         context.State.CarrierOrigins <-
             { StoreAt = context.State.CarrierOrigins.StoreAt
-              ElementViewStores = context.State.CarrierOrigins.ElementViewStores
               IssuedCarriers =
                 Dictionary(
                     context.State.Issues
@@ -233,7 +232,8 @@ module internal BorrowForwarding =
          |> List.choose (fun (point, _, instruction, _) ->
              match instruction with
              | Some(MirSnapshotLocal(target, value))
-             | Some(MirStoreLocal(target, value)) -> Some(point, { Root = target; Projections = [] }, value)
+             | Some((MirInitializeLocal(target, value) | MirStoreLocal(target, value))) ->
+                 Some(point, { Root = target; Projections = [] }, value)
              | _ -> None))
         @ (context.Retentions
            |> List.map (fun retention -> retention.Point, retention.Target, retention.Value))
@@ -564,7 +564,7 @@ module internal BorrowForwarding =
         let invokedCaptureStores =
             context.Entries
             |> List.collect (fun (point, after, _, _) ->
-                callbackCompletions graph point after
+                valueCompletions graph point after
                 |> List.collect (fun completed ->
                     callbackStoredCaptures context.Recovery graph (fun _ -> true) point (Some completed)
                     |> List.map (fun (destination, stored) -> point, completed, destination, stored)))
@@ -1558,7 +1558,7 @@ module internal BorrowForwarding =
         match instruction, borrowedCalls with
         | None, [ borrowed ] when initializationResult borrowed -> true
         | Some(MirSnapshotLocal(_, value)), [ borrowed ]
-        | Some(MirStoreLocal(_, value)), [ borrowed ]
+        | Some((MirInitializeLocal(_, value) | MirStoreLocal(_, value))), [ borrowed ]
         | Some(MirStoreField(_, _, value)), [ borrowed ] ->
             consumedByLook borrowed value
             || directlyCarries borrowed value
@@ -1609,11 +1609,23 @@ module internal BorrowForwarding =
 
         let escapingStore =
             match instruction with
-            | Some(MirStoreField(local, _, value)) ->
+            | Some(MirStoreField(local, path, value)) ->
                 match writtenParameter local with
                 | Some parameter -> [ parameter, pointId, value, "field storage" ]
-                | None -> []
-            | Some(MirStoreLocal(local, value)) when writableParameter local ->
+                | None when
+                    path.IsEmpty
+                    && (context.Retentions
+                        |> List.exists (fun retention ->
+                            retention.Point = pointId
+                            && retention.Value = value
+                            && retention.Target.Root <> local
+                            && not (writableParameter retention.Target.Root)))
+                    ->
+                    // A resolved local referent keeps the stored value's loans through its
+                    // retention carrier. The borrow solve checks its lifetime and later escapes.
+                    []
+                | None -> [ local, pointId, value, "field storage" ]
+            | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))) when writableParameter local ->
                 [ local, pointId, value, "whole Change storage" ]
             | _ -> []
 

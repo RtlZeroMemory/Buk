@@ -419,7 +419,7 @@ module internal MirSummaryScheduler =
     let private completedReading
         (classifier: BorrowClassifier)
         (function': MirFunction)
-        (forwarded: BodylessSource -> BodylessSource)
+        (forwarded: BodylessSource -> BodylessSource list)
         (parameterTypes: TypeId list)
         resultType
         stated
@@ -452,7 +452,7 @@ module internal MirSummaryScheduler =
                 function'.HasReceiver
                 (function'.Parameters |> List.map _.Mode)
                 parameterTypes
-            |> Option.map (List.map forwarded >> withFieldPaths)
+            |> Option.map (withFieldPaths >> List.collect forwarded >> List.distinct)
 
         match BorrowClassifier.conservativeReading classifier sources stated resultType with
         | [] -> Ok None
@@ -472,8 +472,10 @@ module internal MirSummaryScheduler =
     let private copyForwarded
         (classifier: BorrowClassifier)
         typeDefinitions
+        (catalog: RelationInferenceCatalog)
         (template: MirFunctionTemplate)
         substituted
+        parameterTypes
         =
         let function' = template.Function
         let templateTypes = function'.Parameters |> List.map _.Type
@@ -488,13 +490,34 @@ module internal MirSummaryScheduler =
                 GenericBounds.provesCopy template.Constraints templateType
                 && MirRelationCatalog.lendsShared typeDefinitions classifier (fun _ -> true) (substituted templateType))
 
+        let canCarry = MirRelationCatalog.carriesRelations catalog
+
         fun (source: BodylessSource) ->
-            match source.Authority with
-            | ExclusiveSource when readOnlyResult && forwardsCopy source -> { source with Authority = SharedSource }
-            | SharedSource
-            | ExclusiveSource
-            | WriteTokenSource
-            | TransferSource _ -> source
+            let source =
+                match source.Authority with
+                | ExclusiveSource when readOnlyResult && forwardsCopy source -> { source with Authority = SharedSource }
+                | SharedSource
+                | ExclusiveSource
+                | WriteTokenSource
+                | TransferSource _ -> source
+
+            let sharedCopy =
+                BoundarySignature.item function'.HasReceiver source.Place parameterTypes
+                |> Option.bind (fun typeId ->
+                    MirRelationCatalog.boundaryTypeAt ignore typeDefinitions typeId source.Place.Path)
+                |> Option.exists catalog.SharedCopyTypes.Contains
+
+            if source.Authority = SharedSource && sharedCopy then
+                MirRelationCatalog.inPlaceSources
+                    ignore
+                    typeDefinitions
+                    canCarry
+                    function'.HasReceiver
+                    parameterTypes
+                    source.Place
+                |> List.map (fun place -> { source with Place = place })
+            else
+                [ source ]
 
     /// P3c: an application's one contract (GENERIC-CALLABLE-RESULT-001): its template's
     /// contract, completed by the EL1 reading of the substituted signature for every
@@ -507,6 +530,7 @@ module internal MirSummaryScheduler =
     let internal applicationRelations
         (classifier: BorrowClassifier)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
+        (catalog: RelationInferenceCatalog)
         (substitute: Map<TypeId, TypeId> -> TypeId -> TypeId)
         (template: MirFunctionTemplate)
         (application: MirFunctionApplication)
@@ -528,11 +552,13 @@ module internal MirSummaryScheduler =
                     |> Map.ofList
                 )
 
+            let parameterTypes = function'.Parameters |> List.map (_.Type >> substituted)
+
             completedReading
                 classifier
                 function'
-                (copyForwarded classifier typeDefinitions template substituted)
-                (function'.Parameters |> List.map (_.Type >> substituted))
+                (copyForwarded classifier typeDefinitions catalog template substituted parameterTypes)
+                parameterTypes
                 (substituted function'.ResultType)
                 stated
             |> Result.map (Option.defaultValue function'.Relations)
@@ -567,7 +593,7 @@ module internal MirSummaryScheduler =
         completedReading
             program.Classifier
             function'
-            id
+            List.singleton
             (function'.Parameters |> List.map _.Type)
             function'.ResultType
             []
@@ -592,7 +618,7 @@ module internal MirSummaryScheduler =
             function'.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(local, value)
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value))
                 | MirSnapshotLocal(local, value) -> Some(local, value)
                 | _ -> None)
             |> List.groupBy fst
@@ -943,7 +969,7 @@ module internal MirSummaryScheduler =
             function'.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(local, value)
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value))
                 | MirSnapshotLocal(local, value) when not (roots.ContainsKey local) -> Some(local, value)
                 | _ -> None)
             |> List.groupBy fst
@@ -1128,7 +1154,7 @@ module internal MirSummaryScheduler =
 
         let instruction =
             function
-            | MirStoreLocal(local, value) ->
+            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                 Map.tryFind local roots
                 |> Option.iter (fun root -> record AccessChange { Root = root; Path = [] })
 
@@ -1369,6 +1395,7 @@ module internal MirSummaryScheduler =
                         applicationRelations
                             program.Classifier
                             program.TypeDefinitions
+                            program.Catalog
                             program.Substitute
                             { template with Function = function' }
                             application

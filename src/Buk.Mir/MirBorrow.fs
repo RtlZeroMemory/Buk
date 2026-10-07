@@ -265,7 +265,7 @@ module internal MirBorrow =
         function'.Blocks
         |> List.collect _.Instructions
         |> List.choose (function
-            | MirStoreLocal(local, value) -> Some(local, value)
+            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) -> Some(local, value)
             | _ -> None)
         |> List.groupBy fst
         |> List.choose (fun (local, stores) ->
@@ -318,14 +318,14 @@ module internal MirBorrow =
 
                     let materialized =
                         match occurrences, Map.tryFind success blocks with
-                        | [ at, Some(MirStoreLocal(local, value)) ], Some block when
+                        | [ at, Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))) ], Some block when
                             value = result && not (mutableLocals.Contains local)
                             ->
                             block.Instructions
                             |> List.indexed
                             |> List.exists (fun (index, instruction) ->
                                 point block.Id index = at
-                                && instruction = MirStoreLocal(local, result)
+                                && MirInstruction.wholeDefinition instruction = Some(local, result)
                                 && (block.Instructions
                                     |> List.take index
                                     |> List.forall (function
@@ -343,7 +343,6 @@ module internal MirBorrow =
         { Issues = ResizeArray<LoanIssue * ResizeArray<Place>>()
           CarrierOrigins =
             { StoreAt = Map.empty
-              ElementViewStores = Set.empty
               IssuedCarriers = Dictionary()
               ForwardedAt = Dictionary()
               EnteredEdges = Dictionary()
@@ -355,6 +354,7 @@ module internal MirBorrow =
           CarrierGuardIds = HashSet<LoanId>()
           HeldTokenLoans = HashSet<LoanId>()
           CaptureLoans = HashSet<LoanId>()
+          LiteralCaptureLoans = HashSet<LoanId>()
           RawPointerLoans = HashSet<LoanId>()
           SourceGuards = HashSet<LoanId>()
           UnprovenIndexSources = ResizeArray<Place>()

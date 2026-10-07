@@ -974,7 +974,9 @@ type MustDropUseTests() =
                                     Instructions =
                                         block.Instructions
                                         |> List.map (function
-                                            | MirStoreLocal(local, ({ Kind = MirCall(target, _) } as value)) when
+                                            | (MirInitializeLocal(local, ({ Kind = MirCall(target, _) } as value)) | MirStoreLocal(local,
+                                                                                                                                   ({ Kind = MirCall(target,
+                                                                                                                                                     _) } as value))) when
                                                 target = consume
                                                 ->
                                                 changed <- true

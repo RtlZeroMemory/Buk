@@ -88,7 +88,9 @@ module internal MirCallContracts =
                 |> List.exists (fun block ->
                     (block.Instructions
                      |> List.exists (function
-                         | MirStoreLocal(_, { Kind = MirScratchAllocator _ }) -> true
+                         | (MirInitializeLocal(_, { Kind = MirScratchAllocator _ }) | MirStoreLocal(_,
+                                                                                                    { Kind = MirScratchAllocator _ })) ->
+                             true
                          | _ -> false))
                     || (match block.Terminator with
                         | Some MirPanic
@@ -483,7 +485,7 @@ module internal MirCallContracts =
             let instruction failurePayloadLocal =
                 function
                 | MirSnapshotLocal(local, value)
-                | MirStoreLocal(local, value) ->
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                     match value.Kind with
                     | MirTransfer(true, _, { Kind = MirLoadLocal source }) when source = parameterLocal ->
                         match Map.tryFind local cleanupDispositionsByLocal with
@@ -627,7 +629,11 @@ module internal MirCallContracts =
                         failurePropagatingBlocks.Contains failure
                         && (block.Instructions
                             |> Seq.exists (function
-                                | MirStoreLocal(local, { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) ->
+                                | (MirInitializeLocal(local,
+                                                      { Kind = MirTransfer(true, _, { Kind = MirLoadLocal source }) }) | MirStoreLocal(local,
+                                                                                                                                       { Kind = MirTransfer(true,
+                                                                                                                                                            _,
+                                                                                                                                                            { Kind = MirLoadLocal source }) })) ->
                                     local = resultLocal && source = parameterLocal
                                 | _ -> false))
                         ->
@@ -808,7 +814,7 @@ module internal MirCallContracts =
             let instruction =
                 function
                 | MirSnapshotLocal(_, value)
-                | MirStoreLocal(_, value)
+                | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                 | MirStoreField(_, _, value)
                 | MirEvaluate value -> values.Push value
                 | MirRegisterCleanup(_, MirDeferredThunk(target, _))
@@ -914,7 +920,7 @@ module internal MirCallContracts =
                     let instructionSafe =
                         function
                         | MirSnapshotLocal(_, value)
-                        | MirStoreLocal(_, value)
+                        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                         | MirStoreField(_, _, value)
                         | MirEvaluate value -> valueSafe value
                         | MirRegisterCleanup(_, MirDeferredThunk(target, _)) -> cleanupFunctionSafe visiting target
@@ -1019,7 +1025,7 @@ module internal MirCallContracts =
                     let instructionSafe =
                         function
                         | MirSnapshotLocal(_, value)
-                        | MirStoreLocal(_, value)
+                        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                         | MirStoreField(_, _, value)
                         | MirEvaluate value -> valueSafe value
                         | MirRegisterCleanup(_, MirDeferredThunk(target, _))
@@ -1131,7 +1137,7 @@ module internal MirCallContracts =
                     let instructionSafe =
                         function
                         | MirSnapshotLocal(_, value)
-                        | MirStoreLocal(_, value)
+                        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                         | MirStoreField(_, _, value)
                         | MirEvaluate value -> valueSafe value
                         | MirRegisterCleanup(_, MirDeferredThunk(target, _)) ->
@@ -1236,7 +1242,7 @@ module internal MirCallContracts =
                     let instructionSafe =
                         function
                         | MirSnapshotLocal(_, value)
-                        | MirStoreLocal(_, value)
+                        | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                         | MirStoreField(_, _, value)
                         | MirEvaluate value -> valueSafe value
                         | MirRegisterCleanup(_, MirDeferredThunk(target, _)) -> functionNonBlocking visiting target

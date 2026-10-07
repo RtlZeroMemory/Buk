@@ -16,8 +16,8 @@ section lists every check `validate`, `land` and `publish` apply to the JSON.
   changed paths.
 - Required reviewers per tier:
   - **A:** 1.
-  - **B:** 1 final, plus the `preReview` done mid-slice.
-  - **C:** 3 distinct.
+  - **B:** 1 final; no mandatory `preReview`.
+  - **C:** 3 distinct reviewers on 3 distinct named surfaces.
 
 ## 2. Choose surfaces (tier C: three distinct; B: one broad)
 
@@ -71,7 +71,7 @@ They must not edit tracked files.
   "paths": ["<every changed path, exactly as identity lists them>"],
   "preReview": { "reviewer": "claude-opus-5-5/buk-reviewer#pre", "report": ".buk/reviews/<id>/pre.md" },
   "reviews": [
-    { "reviewer": "claude-opus-5-5/buk-reviewer#1", "verdict": "clear",
+    { "reviewer": "claude-opus-5-5/buk-reviewer#1", "surface": "semantics/source", "verdict": "clear",
       "lenses": ["spec-alignment", "strategic-maintainability", "test-adequacy", "correctness", "architecture"],
       "report": ".buk/reviews/<id>/r1-final.md",
       "standards": [ { "path": "development/buk-code-standards.md", "sha256": "…", "applied": true } ] }
@@ -98,5 +98,10 @@ They must not edit tracked files.
   characters, and names must be distinct ignoring case. The harness compares
   tier, reviewer names, lenses, verdicts and paths ordinally: `tier` is exactly
   `A`, `B` or `C`, and invisible characters (U+00AD, U+200B) count.
+- **Optional preliminary review.** Omit `preReview` when none ran; A/B do not
+  require it. A supplied nonempty report remains hash-bound. For C, every entry
+  has a nonempty `surface`; three are distinct after trimming/ignoring case,
+  without control/format characters. Each C reviewer names one surface; repeated
+  reports cannot inflate its count. A/B need no surface field.
 - **Honesty.** Name reviewers by their real model and agent. Never author a
   report yourself and label it independent. A missing review blocks landing.

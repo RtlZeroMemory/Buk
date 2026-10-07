@@ -196,6 +196,18 @@ module OwnershipObligations =
         | OpaqueRepresentation representation -> DispositionAggregate(moveOnlyRoot, mustDropRoot, [ representation ])
         | DeclaredRepresentation -> DispositionAggregate(moveOnlyRoot, mustDropRoot, storedMembers)
 
+    /// A root whose declared/builtin flags already rule out Copy, independently
+    /// of substitution in its members. Unknown/member-dependent roots may still
+    /// need a deferred Copy observation; known MoveOnly/storage roots never do.
+    let hasNonCopyRoot tryShape typeId =
+        match tryShape typeId with
+        | Some(DispositionAggregate(true, _, _))
+        | Some(DispositionAggregate(_, true, _))
+        | Some DispositionStorageOwner -> true
+        | Some(DispositionAggregate(false, false, _))
+        | Some(DispositionFixedArray _)
+        | None -> false
+
     /// The cleanup (MustDrop) shape of a representation: every owning container
     /// (collections, the inline iterator and the storage owners Box, List and
     /// OwnedArray) carries its payload's obligation, so a Box of a MustDrop payload is

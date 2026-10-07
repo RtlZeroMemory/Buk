@@ -101,7 +101,7 @@ existing owners instead of creating a parallel semantic universe.
 
 ## Review and completion
 
-All three reviewers deeply inspect test adequacy within their surface and carry
+Every required reviewer deeply inspects test adequacy within their surface and carries
 the individual `test-adequacy` lens. Reconstruct the matrix from the spec, inspect
 the assertions and propose omitted failure/boundary/interaction cases before
 accepting the writer's inventory. The writer executes proposed repros, fixes
@@ -372,8 +372,8 @@ symbols and moved/unavailable/corrupt-value cases. Source-free navigation tests
 observe lazy imports and honest coverage. Actual CLion/debugger evidence is
 required for client/platform claims; CLI-only evidence stays CLI-only.
 
-All three reviewers reconstruct their surface's negative/boundary/interacting
-matrix and inspect assertions and plausible corruption witnesses. Record the
+Every required reviewer reconstructs their surface's negative/boundary/interacting
+matrix and inspects assertions and plausible corruption witnesses. Record the
 fixed corpus, compiler/client/debugger/toolchain/profile identities and measured
 latency/memory limits. Do not add fragile wall-clock unit assertions or rerun
 unchanged full towers. Designed future tooling does not become a gate on S13

@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+import Std.Kernel.{Option};
+func Swap(change slot: MutView[Span[u8]], next: Span[u8]): Span[u8] {
+    return slot.Replace(next);
+}
+export func Main(): i32 {
+    var first: [u8; 1] = [42];
+    var second: [u8; 1] = [7];
+    var holders: [Span[u8]; 1] = [first.AsSpan()];
+    var slot = match holders.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    let old = Swap(change slot, second.AsSpan());
+    second[0] = 1;
+    return i32.From(old[0]);
+}

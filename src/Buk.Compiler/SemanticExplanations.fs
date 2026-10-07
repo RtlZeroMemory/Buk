@@ -73,7 +73,10 @@ module internal SemanticExplanations =
                 function'.Blocks
                 |> List.collect _.Instructions
                 |> List.choose (function
-                    | MirStoreLocal(_, { Kind = MirScratchAllocator(_, KnownExtent capacity) }) -> Some capacity
+                    | (MirInitializeLocal(_, { Kind = MirScratchAllocator(_, KnownExtent capacity) }) | MirStoreLocal(_,
+                                                                                                                      { Kind = MirScratchAllocator(_,
+                                                                                                                                                   KnownExtent capacity) })) ->
+                        Some capacity
                     | _ -> None)
                 |> List.sum
 

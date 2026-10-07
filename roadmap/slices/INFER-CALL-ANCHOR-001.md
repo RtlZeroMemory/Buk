@@ -8,7 +8,7 @@
 | Unblocks | generic span and array algorithms called with a literal seed, floor or default (`Largest(values.AsSpan(), 0)` over `List[i64]`) without a typed `let` |
 | Decisions | LA1 (owner ruling, 2026-09-26), CORE-INFERENCE-001 with the delayed integer defaulting amendment ([local inference](../../language/inference.md)), P2, OG1 |
 | Profile | stdlib-core |
-| Status | integrated onto landed PR62; owner authorized inline arrays in this same PR on 7 October 2026; expanded review and strict publication pending |
+| Status | landed as PR63 at `0cbfa430` on 7 October 2026, including the directly owner-authorized inline-array contract; dated expanded-candidate evidence below retains its original scope |
 
 ## Goal
 

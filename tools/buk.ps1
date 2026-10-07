@@ -1364,7 +1364,7 @@ function Invoke-Context([switch] $Fetch) {
         Write-Output "changes     $($changes.paths.Count) paths vs merge-base $($changes.base.Substring(0, 12))"
         foreach ($path in @($changes.paths | Select-Object -First 40)) { Write-Output "            $path" }
         if ($changes.paths.Count -gt 40) { Write-Output "            ... $($changes.paths.Count - 40) more" }
-        Write-Output "review tier $(if ($changes.paths.Count) { "$(Get-EffectiveReviewTier $changes.base $changes.paths) (reviewers: A=1, B=1+preReview, C=3)" } else { 'none (no changes)' })"
+        Write-Output "review tier $(if ($changes.paths.Count) { "$(Get-EffectiveReviewTier $changes.base $changes.paths $changes.tree) (reviewers: A=1, B=1, C=3)" } else { 'none (no changes)' })"
         if ($changes.paths.Count) {
             # Advisory only: validate, land and publish enforce it (Assert-ProfileCoversChanges).
             $docsText = try {
@@ -3116,7 +3116,7 @@ try {
             $identity.candidate = if ($branchContext) { 'slice-branch' } else { 'worktree' }
             if ($branchContext) { $identity.branch = $branchContext.branch; $identity.originMain = $branchContext.remoteMain }
             $identity.paths = @(Get-ChangedPaths $identity.baseIdentity $identity.treeIdentity)
-            $identity.reviewTier = if ($identity.paths.Count) { Get-EffectiveReviewTier $identity.baseIdentity $identity.paths } else { $null }
+            $identity.reviewTier = if ($identity.paths.Count) { Get-EffectiveReviewTier $identity.baseIdentity $identity.paths $identity.treeIdentity } else { $null }
             $identity.patchIdentity = Get-PatchIdentity $identity.baseIdentity $identity.treeIdentity
             $identity | ConvertTo-Json -Depth 8
         }

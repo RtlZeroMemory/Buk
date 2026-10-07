@@ -2,7 +2,7 @@
   "schemaVersion": "buk.borrow-precision-manifest.v1",
   "date": "2026-10-07",
   "base": "0cbfa430f99d99785c2aa35963a9ba7008d99e4f",
-  "note": "Initial finite census. Pending rows do not claim defects or clearance; dispositions and requirement coverage are completed from exact current probes and canonical contracts.",
+  "note": "Initial finite census preserved at interim handoff. All 74 finding rows remain pending reconciliation; they do not claim current defects or clearance. PR66 main is integrated in the handoff merge, while full EL1, final evidence reconciliation and combined validation remain incomplete. See consolidation-handoff-2026-10-07.md for actual executed results, dependencies and each outstanding mechanism.",
   "findings": [
     {
       "id": "roadmap/assessments/borrow-backlog-2026-09-probes/er01-nested-storage-let.buk",

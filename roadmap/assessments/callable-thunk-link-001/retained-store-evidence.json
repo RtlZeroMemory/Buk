@@ -1,0 +1,5566 @@
+{
+  "schemaVersion": "buk.callable-thunk-store-evidence.v1",
+  "results": {
+    "path": ".buk/borrow-matrix/callable-thunk-store/results.json",
+    "sha256": "4ce979a2ae4eafbb63b4fd947bfbeccb969703c0e2e4f5029e2f24ea7d4ed45e",
+    "compiler": {
+      "engine": "in-process",
+      "compiler": "F:\\Buk-worktrees\\callable-thunk-link-001\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+      "compilerSha256": "d479f86f7b355c10b534588ecd62d9b194e478218d267e59ae294372b3063dfd",
+      "assemblies": [
+        "Buk.Backend.Llvm.dll c5c588276a91cd394d0e3e3c48a7a8ba604384650bfa8400dd6ca92870ec12e6",
+        "Buk.Base.dll 1bef6e42521fa2b2326976f39fe6a837467ad0307941677dd24a649b7f885981",
+        "Buk.Codegen.dll 3bc2c22f67f1b5bb00ed80bc59007380a4b2a2eb6318b8655256cdd4387ff38d",
+        "bukc.dll 83f74cbab8efa675ac869de77c51f1147ff334577b7ca2a3a00a755aa0495c9b",
+        "Buk.Mir.dll 32f01b59145863de82fbe5614e07fb4d0577edc6941c971adebb358fdbb1193f",
+        "Buk.Project.dll 040432496929090028ae27209fedf358d6788ec2ba3fae7bb75bbd90878c8744",
+        "Buk.Semantics.dll 9de0e264b72dc6bf65dd3dbdc7e62b21be055470973536f7ef1466299c1ff7a4",
+        "Buk.SourceSyntax.dll 2eb4a0bf71f920a3ba8712fc400d681db37890337d4d690cb4fb1105de536791"
+      ],
+      "commit": "0cbfa430f99d99785c2aa35963a9ba7008d99e4f",
+      "sourceChanges": true
+    }
+  },
+  "historicalResidualReference": {
+    "path": "roadmap/assessments/borrow-qualification-001/residual-scope.json",
+    "sha256": "8a28d87aa710fa2f0e18a5034bd48dd721048148f487ced534f6a3dffc2944a9",
+    "scope": "residual classes only; not an exact-base full-store differential"
+  },
+  "counts": {
+    "ok": 2979,
+    "wrong-code": 0,
+    "false-rejection": 0,
+    "wrong-diagnostic": 0,
+    "internal-error": 0,
+    "twin-mismatch": 0,
+    "unsupported": 57,
+    "no-verdict": 0,
+    "tool-error": 0,
+    "known-failure": 40,
+    "stale-known-failure": 0
+  },
+  "repairedOriginal": [
+    {
+      "id": "tests/borrow-matrix/t1/closure-in-both-packages",
+      "kind": "source-path",
+      "inputSha256": "85b1ae69abdf754747ee8b1f7e736403217575d4876675b50781d9b2aa5f0d93",
+      "holes": [],
+      "matrix": null,
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "expectedStage": null,
+      "twinOf": null,
+      "rewrite": null,
+      "knownFailure": null,
+      "outcome": {
+        "kind": "accepted",
+        "bukcExit": 0,
+        "runExit": 42,
+        "diagnostics": [],
+        "failure": null,
+        "stdout": "",
+        "explain": null,
+        "seconds": 0.8
+      },
+      "class": "ok",
+      "twin": null
+    }
+  ],
+  "retainedLimitations": [
+    {
+      "id": "tests/borrow-matrix/audit/b1/a05-fixed-array-of-views.buk",
+      "inputSha256": "572454fa33b8e2beb031f158ef0e7f7e32c71f4a5f14e3139e11b00539187e80",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (syntax errors); b2/a05b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 47
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 54
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 55
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 55
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN035",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 66
+            },
+            "message": "expected pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 66
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 69
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.6
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b1/a08-closure-capture.buk",
+      "inputSha256": "3027e02c934cf4310aaf49c40649661e51ba7b4e016f62ea1f7e5b2d09b7b28c",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM299: the closure needs a type); b2/a08b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM299",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 13
+            },
+            "message": "closure requires an expected callable type",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b1/a09-closure-captures-array.buk",
+      "inputSha256": "4e8eb02cb677a79c591c1d3f5bb2b25be164aa8f9fc1fa84ae4ce9c2e1267d87",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM299: the closure needs a type); b2/a09b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM299",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 13
+            },
+            "message": "closure requires an expected callable type",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b1/a12-match-arm-write.buk",
+      "inputSha256": "1e8b6cfae780386eecda33a117b6e3b8d1292eef019ea533013d8810e5a88361",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (syntax errors); b2/a12b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 26
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 28
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 29
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN035",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 33
+            },
+            "message": "expected pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 33
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 35
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN035",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 36
+            },
+            "message": "expected pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 36
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 38
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 38
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 50
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 51
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN013",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 52
+            },
+            "message": "expected ';' after expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 52
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN013",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 54
+            },
+            "message": "expected ';' after expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 55
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 5
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 9
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 13
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 15
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 18
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 20
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 26
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 27
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 28
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 38
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 39
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 40
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 42
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 44
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 45
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 50
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 53
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 54
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 56
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 57
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 61
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 62
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 63
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 65
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 68
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 69
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 71
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 72
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 5
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 12
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 15
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 16
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 20
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 21
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 25
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 26
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 1
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b2/a21-for-over-span-write.buk",
+      "inputSha256": "63fdae06fa7bca9c2771fb26b6313f5788edfd20c81a9340347d96c69204a93f",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM205); b3/a21b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM205",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 25
+            },
+            "message": "numeric conversion requires one exact From or TryFrom conformance",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b2/a22-generic-body-conflict.buk",
+      "inputSha256": "786aa549375dd074a2fbd2c295781e86a0f7865ea4a35ae23e8e6dce46921f29",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM019); b3/a22b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 5
+            },
+            "message": "'arr' is changed here while 'v', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 7,
+                  "column": 5
+                },
+                "label": "'arr' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 5
+                },
+                "label": "'v' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 5,
+                  "column": 11
+                },
+                "label": "'arr' is declared here"
+              }
+            ],
+            "notes": [
+              "'v' holds a shared borrow of 'arr'; end that use of 'v' before 'arr' is changed"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b2/a23-interface-view.buk",
+      "inputSha256": "22d1681aa587c2d1c53dd40f97b21876441d07a9f8b8f8f455f668f41735d405",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (a syntax error); b3/a23b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SYN009",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 10
+            },
+            "message": "expected type",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN071",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 10
+            },
+            "message": "expected 'to' in conformance",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN072",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 10
+            },
+            "message": "expected '{' in conformance",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN073",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 10
+            },
+            "message": "expected conformance member",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN073",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 12
+            },
+            "message": "expected conformance member",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN073",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 20
+            },
+            "message": "expected conformance member",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b2/s02-getdisjointmut-source-write.buk",
+      "inputSha256": "39a9553f6a6cb3090aed700d82cb19f433f7d267b18a6dec5486ebc9599550ce",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (a syntax error); b4/s02c is the later probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 55
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 62
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 63
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 63
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 65
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b2/s03-mutablespan-iter-next-source-write.buk",
+      "inputSha256": "2f0b7be2ed8970dedd1b10f0de1fead165ebeff3246d2a1a0223c3dc4eed71ba",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (a syntax error); b4/s03c is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 65
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 72
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 73
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 73
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 75
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b2/s04-getmutchecked-source-write.buk",
+      "inputSha256": "9cd22c5c4bbde6cd4dadc08d33ff8bcaa98d5b8769cb0def05ea07e64edd581c",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (a syntax error); b4/s04c is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 73
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 80
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 81
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 81
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 83
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b2/s06-split-list-add.buk",
+      "inputSha256": "ade020c1390c25193d8286d0ccae3e5ca3fe5d40790286e6e6ffdc49fd0fa87f",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM212)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM212",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 5,
+              "column": 20
+            },
+            "message": "module Std.Memory of package 'Buk.Std.Memory' does not export 'List'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b3/g02-two-borrows-one-call-via-identity.buk",
+      "inputSha256": "a0d66caa1b9737b348f7189bd8050a8cb0ea56c3d56b8f629cdcc262a3776cdf",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM207: the identity returns a Look parameter); b4/g02b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM207",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 5,
+              "column": 55
+            },
+            "message": "borrowed value ownership cannot be transferred",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b3/l01-list-view-then-add.buk",
+      "inputSha256": "e4c2b4f004e45267b5d9c0cd88bf37132a27c7417799451f2b0f89d7c2cd9b7e",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM206); b4/l01b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM206",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 5
+            },
+            "message": "List.Add requires Rejected[T,AllocError]",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b3/l02-list-view-then-change-param-add.buk",
+      "inputSha256": "3da6dfad736b5f916174999217cfa97fee90879260efce20c88854930596e68c",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM206); b4/l02b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM206",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 5,
+              "column": 33
+            },
+            "message": "List.Add requires Rejected[T,AllocError]",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b3/l03-list-view-then-generic-change-param-add.buk",
+      "inputSha256": "994aca85f696e820975320e24c1bba4c76d7d25731d222f8e32e0917af19acea",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM206); b4/l03b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM206",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 5,
+              "column": 59
+            },
+            "message": "List.Add requires Rejected[T,AllocError]",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b3/l04-list-view-closure-change-capture-add.buk",
+      "inputSha256": "93c33fa24dbd7db08f6b73ab03d9d10282672fc9441d64af5d55719d2b3d9522",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM206); b4/l04b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM206",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 41
+            },
+            "message": "List.Add requires Rejected[T,AllocError]",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b3/l05-list-view-interface-change-add.buk",
+      "inputSha256": "e5020faf0d314d3715d227daf3b4a870732a41bae0368f159fe12d51a0ee95d7",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM206); b4/l05b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM206",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 50
+            },
+            "message": "List.Add requires Rejected[T,AllocError]",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b3/l06-list-view-callable-param-grow.buk",
+      "inputSha256": "9f61faa263f151b696ca39990d419d97aecfb0253dbac3866f5739ff0114f2bc",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM206); b4/l06b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM206",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 5,
+              "column": 33
+            },
+            "message": "List.Add requires Rejected[T,AllocError]",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b3/p01-match-arm-binding-escapes.buk",
+      "inputSha256": "215e7f839dfb5c1096ffddedd597a921f7aad65f90899b6603c74011ad82e8c3",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (a syntax error); b4/p08 is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 37
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 39
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 45
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 45
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 47
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 59
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 59
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 61
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 63
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 63
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.6
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b3/s02b-getdisjointmut-source-write.buk",
+      "inputSha256": "971d1e3c7e51fb6a67478d2056d78cb24e13b0de8f73890261a0ffe5bd788c24",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM014)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM014",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 17
+            },
+            "message": "GetDisjointMut requires [usize; K]",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b3/s03b-mutablespan-iter-next-source-write.buk",
+      "inputSha256": "0ea1543d6ecd91f310c71d8c4a6fbebb8be3119868188ca57ec1536e80f9b81e",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "binder limit (SEM124: field transfer requires Phase 3 place analysis)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 5
+            },
+            "message": "'a' is changed here while 'v', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 5
+                },
+                "label": "'a' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 13,
+                  "column": 5
+                },
+                "label": "'v' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 5
+                },
+                "label": "'a' is declared here"
+              }
+            ],
+            "notes": [
+              "'v' holds an exclusive borrow of 'a'; end that use of 'v' before 'a' is changed"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "binder limit (SEM124: field transfer requires Phase 3 place analysis)"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b3/s04b-getmutchecked-source-write.buk",
+      "inputSha256": "e6e3f7cf1eb44ff6bf51031deb051993b0e00ba9f8053b4abde100e076f937e6",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "binder limit (SEM124: field transfer requires Phase 3 place analysis)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 5
+            },
+            "message": "'a' is changed here while 'v', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 5
+                },
+                "label": "'a' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 12,
+                  "column": 5
+                },
+                "label": "'v' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 5
+                },
+                "label": "'a' is declared here"
+              }
+            ],
+            "notes": [
+              "'v' holds an exclusive borrow of 'a'; end that use of 'v' before 'a' is changed"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "unsupported",
+      "owner": "binder limit (SEM124: field transfer requires Phase 3 place analysis)"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b3/s06b-split-list-add.buk",
+      "inputSha256": "0d5b8153bb35b6a1106f1c91ac9335f2826ab839c6a59d3d9d35c118afe8f306",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM206)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM206",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 5
+            },
+            "message": "List.Add requires Rejected[T,AllocError]",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b4/g09-closure-literal-arg-change-capture-and-view.buk",
+      "inputSha256": "04829b7342a3c902cacb35954372ea6014a933faf8997e99bada3874ed5cf64f",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM122)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM122",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 5
+            },
+            "message": "change requires mutable binding 'f'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b4/l08-list-view-other-field-grow-accepted.buk",
+      "inputSha256": "91c5aaebce7323584e1cbd2e92a298ee258abf0d28054f6284fae09f68db05d5",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM173: an aggregate of two fallible fields)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM173",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 15
+            },
+            "message": "owning aggregate transfer must follow every operation that can exit",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.6
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b4/s02c-getdisjointmut-source-write.buk",
+      "inputSha256": "4bc6180d6914872438c124464be6c13e1ab67925d68be3d7272ae96135819f30",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM039: views[0].X)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 23
+            },
+            "message": "type has no field 'X'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b4/s09-split-shared-iter-source-write.buk",
+      "inputSha256": "5106c07c7a1c891160334e9cf22093679a63c47998bda9af0a1c76a601cd125f",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM105)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM105",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 25
+            },
+            "message": "type has no constrained interface method 'Iter'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b5/aw01-exclusive-across-await-other-task.buk",
+      "inputSha256": "874a85588c50e3a45a81f9bc30144b50eebf5918a3f661805a0c376a90eac822",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "the audit left this for manual review (an exclusive view held across await); b6/aw01b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM349",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 5
+            },
+            "message": "'m' is borrowed across this await without a backing that stays valid while the function is suspended",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 5
+                },
+                "label": "'m' is declared here"
+              }
+            ],
+            "notes": [
+              "end the borrow before the await, or borrow from a place that outlives the suspension"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 6
+      },
+      "historicalClass": "unsupported",
+      "owner": "the audit left this for manual review (an exclusive view held across await); b6/aw01b is the corrected probe"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b5/ct03-failure-payload-borrows-arg.buk",
+      "inputSha256": "f7d29b5d4f7b2c6f3c38611b816a4e7c41dbd528d500e6751bb333a380cadd98",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (a block arm)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 42
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 44
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 45
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN035",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 49
+            },
+            "message": "expected pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 49
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 51
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN035",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 52
+            },
+            "message": "expected pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 52
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN037",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 54
+            },
+            "message": "expected '=>' after match pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN038",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 73
+            },
+            "message": "expected ',' after match arm",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN013",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 74
+            },
+            "message": "expected ';' after binding",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 74
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN013",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 76
+            },
+            "message": "expected ';' after expression",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 77
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 5
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 12
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 13
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 1
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b5/gc01-copy-out-of-look-generic.buk",
+      "inputSha256": "6c2044a5b6a5defe33ce9110453ce71e40faaa9c7fda9cd11f3b93a0030a639a",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM019: inference)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 5,
+              "column": 39
+            },
+            "message": "stored value has the wrong type: expected 'T', found 'View[T]'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b5/gc02-copy-bounded-view-read.buk",
+      "inputSha256": "3748a1546afcddc9faf4e60b03ea9288a39e8e653ecbf5a49f88c7bb54fe2f72",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM019: inference)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "accepted",
+        "bukcExit": 0,
+        "runExit": 42,
+        "diagnostics": [],
+        "failure": null,
+        "stdout": "",
+        "explain": null,
+        "seconds": 0.7
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b5/gc05-copy-bounded-view-struct-field.buk",
+      "inputSha256": "2a2096b456d27c82514f7ed6fa435c2ea4b4106cf61de46e333f46e560613033",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM019: inference)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "accepted",
+        "bukcExit": 0,
+        "runExit": 42,
+        "diagnostics": [],
+        "failure": null,
+        "stdout": "",
+        "explain": null,
+        "seconds": 0.7
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b5/wt04-token-downgrade-closure-capture.buk",
+      "inputSha256": "8ee9f58b37231c14f54954560c9aa60783c8030065d0f5ce2dc5e253065a1ff2",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM015)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM015",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 35
+            },
+            "message": "callable func callable cannot change its environment",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/aw04-await-for-return-relation.buk",
+      "inputSha256": "91058a6240f69ed0522e13fd351c4ebae445a45d19a525e0d48957f65099df98",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM105, SEM231: await for syntax)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM105",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 22
+            },
+            "message": "type has no constrained interface method 'AsSpan'",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SEM231",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 18,
+              "column": 19
+            },
+            "message": "call to 'Pick' is Direct and cannot suspend",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SEM231",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 26,
+              "column": 52
+            },
+            "message": "call to 'Serve' is Direct and cannot suspend",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 1.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/cv04-callable-in-field-change.buk",
+      "inputSha256": "1089794819fbbf7f866b78542c482ba6cc40f79352db240acfe51aaf4f11dfe0",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM105: a callable field call)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM105",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 15,
+              "column": 9
+            },
+            "message": "type has no constrained interface method 'P'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/dg01-mutview-array-in-look-container-getmut.buk",
+      "inputSha256": "4d6401e7db7bd0d9e6539a7b4aee7d2994f6ee5f1e12344b31a2945d4a8ce4cf",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (MutView[[P; 2]] has no GetMutChecked)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SYN035",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 17,
+              "column": 9
+            },
+            "message": "expected pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 18,
+              "column": 25
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/dg02-mutview-array-in-look-container-asmutablespan.buk",
+      "inputSha256": "f7477e1ac3eab2ed5209d9968b0c098381a4921bf4a0e9c7fba79dad2750c713",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (MutView[[P; 2]] has no AsMutableSpan)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SYN035",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 18,
+              "column": 9
+            },
+            "message": "expected pattern",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 19,
+              "column": 25
+            },
+            "message": "expected expression",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/dg03-mutablespan-in-look-container-field-write.buk",
+      "inputSha256": "21556407d336bc7b6c7292129b2b76ffa25095a99e11e858ac664e5dc9d28e51",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "binder limit (SEM124: field transfer requires Phase 3 place analysis) beside SEM202"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 22
+            },
+            "message": "MutableSpan.GetMutChecked requires a mutable span",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "binder limit (SEM124: field transfer requires Phase 3 place analysis) beside SEM202"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/it01-return-span-iterator.buk",
+      "inputSha256": "5bc95d62c9fc5288d358608cdc23aaf24b227dd56ec697bce91b557ee62f9a1d",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM010: the iterator type name)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM010",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 5,
+              "column": 28
+            },
+            "message": "unknown type 'SpanIter'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.6
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/mr01-counter-then-slice-change-param.buk",
+      "inputSha256": "41200d2c76124f5cdd80c857dc13d62c051bb12f181cba6a0ad8aa4fe454da4e",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM019: a plain slice of a MutableSpan is a Span); b7/mr01b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM019",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 12
+            },
+            "message": "stored value has the wrong type: expected 'MutableSpan[u8]', found 'Span[u8]'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/ms01-two-overlapping-mutable-slices.buk",
+      "inputSha256": "e32c506e8f1fabc04916ea5faf4c740fa203f6b6857f26070336d9cca77122cb",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM105); b7/ms01b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM105",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 22
+            },
+            "message": "type has no constrained interface method 'GetMutChecked'",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SEM105",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 22
+            },
+            "message": "type has no constrained interface method 'GetMutChecked'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/ms02-mutable-slice-then-source-read.buk",
+      "inputSha256": "a1a266dad45d6699d3ff0bea71db9afef1d1c9bd889ccf671641a7a4ecc3b014",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM105); b7/ms02b is the corrected probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM105",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 22
+            },
+            "message": "type has no constrained interface method 'GetMutChecked'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/pp03-parenthesized-change-change.buk",
+      "inputSha256": "8e15006c7caaec4b7a77de65666d72db1be267545f10bf104a2d39eaa69b5102",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM122)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM125",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 5
+            },
+            "message": "conflicting call authority in 'Main': the arguments of this call use 'a' at the same time, and one of them changes, moves or exclusively borrows it",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 5
+                },
+                "label": "'a' is declared here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 6,
+                  "column": 1
+                },
+                "label": "'Main' is declared here"
+              }
+            ],
+            "notes": [
+              "pass disjoint places or end the conflicting borrow before this call"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/sp04-var-alias-of-getdisjointmut.buk",
+      "inputSha256": "b3674f83424484c14458107f800ced66db0a35629df2cfc1b592bb0964e169ff",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM039: views[0].X)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 23
+            },
+            "message": "type has no field 'X'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/th01-thunk-in-struct-then-list-add.buk",
+      "inputSha256": "e01a6c056593d4cfb526b0a5b8b0bc7a8d382ceffb1f9d59231e9b9f73495be2",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM105, SEM299: a closure in a struct needs a type)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM299",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 6,
+              "column": 17
+            },
+            "message": "scoped callable cannot escape into durable storage",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SEM105",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 27
+            },
+            "message": "type has no constrained interface method 'F'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b6/th02-thunk-in-option-then-write.buk",
+      "inputSha256": "a6e6b5c9d669a4e99f8262d931ae1d068072848f636053d642835abe635d262a",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM299: a closure in an Option needs a type)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM299",
+            "position": null,
+            "message": "scoped callable cannot escape into durable storage",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b7/dg01b-mutview-array-in-look-container-getmut.buk",
+      "inputSha256": "9c9ffbaaa6b59a48ead35ff1196445b536bfd92ac851239b78018a0ebbb269ad",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM105, SEM124)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM105",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 26
+            },
+            "message": "type has no constrained interface method 'GetMutChecked'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b7/dg02b-mutview-array-in-look-container-asmutablespan.buk",
+      "inputSha256": "5269c70c7b217baaeebcdb0bd95dcc2266a0b38b0d1d73dd1dc3c423ab7179dc",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM105, SEM124)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM105",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 17
+            },
+            "message": "type has no constrained interface method 'AsMutableSpan'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b7/dg04-mutview-array-in-look-param-direct.buk",
+      "inputSha256": "b581ae1a51a173faf0b9bd71aae7c2b3b36bd365ab77b6ea9e782eaa3efafdf9",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM039, SEM124)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM039",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 24
+            },
+            "message": "type has no function 'GetMutChecked'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b7/gr03-generic-callable-result-change-capture.buk",
+      "inputSha256": "e6678a2f0e2c53f27bca538f5545e5ee9b3e088a5bf114c70a16301f3d017e2d",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM122: needs change f)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM122",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 54
+            },
+            "message": "change requires mutable binding 'f'",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/b8/as05-nested-pass-generic.buk",
+      "inputSha256": "0989ac13ca465cc51cbd3375e5d58510d2c6a9c24b96a84439315602ad10a85b",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM203: a generic store, MS-VW1); not a summary probe"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM207",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 53
+            },
+            "message": "borrowed value ownership cannot be transferred",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/sf1/shared-identity-disjoint-accepted",
+      "inputSha256": "c1e44996234b5d30ab287befea0ee442c5273f8c7322a103abded70dd5969609",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SEM206)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM206",
+            "position": {
+              "path": "lib/src/lib.buk",
+              "line": 2,
+              "column": 52
+            },
+            "message": "ranges require authenticated Range[T]",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/sf1/token-look-lends-exclusive",
+      "inputSha256": "05164b2763f368725f14445266a91ce57c57174f01e31071e7b54b608a053330",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "the audit left this for manual review (returning a Look token parameter)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM207",
+            "position": {
+              "path": "lib/src/lib.buk",
+              "line": 5,
+              "column": 12
+            },
+            "message": "borrowed value ownership cannot be transferred",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "the audit left this for manual review (returning a Look token parameter)"
+    },
+    {
+      "id": "tests/borrow-matrix/audit/sf2/look-transfer-with",
+      "inputSha256": "b220169046a66da93e458f6d1f147614f94da64297335bced23d94b37ed1bda1",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "probe error (SYN004: `export @move_only struct` order)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "lib/src/lib.buk",
+              "line": 2,
+              "column": 8
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          },
+          {
+            "id": "SYN004",
+            "position": {
+              "path": "lib/src/lib.buk",
+              "line": 2,
+              "column": 9
+            },
+            "message": "expected declaration",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "Historical audit probe; preserve original source/oracle and any corrected successor named in its reason"
+    },
+    {
+      "id": "tests/borrow-matrix/box-take/argument-keep-valid.buk",
+      "inputSha256": "6884ea10e6074b94f30b159991cd9079485a4389e0d356756cb020cbd17eb8ad",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM354",
+        "reason": "an IntoInner result passed straight to a borrowing call reads as a computed argument (statement temporary); binding it first is accepted"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM354",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 5
+            },
+            "message": "a borrowed result in 'Main' outlives its computed argument",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 1
+                },
+                "label": "'Main' is declared here"
+              }
+            ],
+            "notes": [
+              "bind the argument to a local first, then borrow from that local"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "known-failure",
+      "owner": "an IntoInner result passed straight to a borrowing call reads as a computed argument (statement temporary); binding it first is accepted"
+    },
+    {
+      "id": "tests/borrow-matrix/box-take/assign-field-valid.buk",
+      "inputSha256": "777e9f3ff8f682ad5006ae7904415537789ad4fa92d60e612c2189481272d0c5",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "a local view struct's field store of a carried loan is SEM351 for every source (`v.A = s` with a Span local too); IntoInner follows that rule"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 5
+            },
+            "message": "a borrowed value in 'Main' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 1
+                },
+                "label": "'Main' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "a local view struct's field store of a carried loan is SEM351 for every source (`v.A = s` with a Span local too); IntoInner follows that rule"
+    },
+    {
+      "id": "tests/borrow-matrix/box-take/list-payload.buk",
+      "inputSha256": "17177a7bdf6f0512a5cbcbb24b6948d41dd61523e52cfcfe602b69d056b0c837",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM150",
+        "reason": "nested storage in a Box payload stays SEM150 (BF-G10R2) until its discharge lands; IntoInner itself is in place"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM150",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 13
+            },
+            "message": "Box payload containing storage is not admitted before payload discharge",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.2
+      },
+      "historicalClass": "known-failure",
+      "owner": "nested storage in a Box payload stays SEM150 (BF-G10R2) until its discharge lands; IntoInner itself is in place"
+    },
+    {
+      "id": "tests/borrow-matrix/box-take/temporary-receiver.buk",
+      "inputSha256": "9a67596e0b89473928e04c7da7e34ef20bd70630e27f0c4901bdba39391e7242",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM207",
+        "reason": "interim limit: IntoInner on a temporary Box is not admitted yet (follow-up in HANDOFF)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM207",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 7,
+              "column": 55
+            },
+            "message": "Box.IntoInner takes an owned Box binding; bind the Box to a local or Take parameter first",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "known-failure",
+      "owner": "interim limit: IntoInner on a temporary Box is not admitted yet (follow-up in HANDOFF)"
+    },
+    {
+      "id": "tests/borrow-matrix/defer-alias/into-inner-failure-path.buk",
+      "inputSha256": "df65f2d613a2f279b4e78b7f006eea646304d19828d1f79bee8a9c25871e3c99",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "IntoInner of a taken Box inside a fallible function (even with no fail statement on the path) makes the caller's Box argument escape (G4B2B5 verification F3; located, not fixed here)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 23,
+              "column": 1
+            },
+            "message": "a borrowed value in 'Run' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 23,
+                  "column": 1
+                },
+                "label": "'Run' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "IntoInner of a taken Box inside a fallible function (even with no fail statement on the path) makes the caller's Box argument escape (G4B2B5 verification F3; located, not fixed here)"
+    },
+    {
+      "id": "tests/borrow-matrix/evidence/direct-local-field-store.buk",
+      "inputSha256": "dabce0dd7d586dea9f953d3ea9716898a6c9f4a1ac8c25c247247970f55c3b5b",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "direct local created-view projection store is excluded from the parameter-mediated store model (SEM351; owner-integrity follow-up)"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 5
+            },
+            "message": "a borrowed value in 'Main' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 6,
+                  "column": 1
+                },
+                "label": "'Main' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "unsupported",
+      "owner": "direct local created-view projection store is excluded from the parameter-mediated store model (SEM351; owner-integrity follow-up)"
+    },
+    {
+      "id": "tests/borrow-matrix/g10/g10-rr11-unrelated-owner-valid.buk",
+      "inputSha256": "07ea4842c467072ae112c8767874bfc200ee687acd8149c55ad55f326329a1fe",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM329",
+        "reason": "the binder's syntactic scratch rule rejects every returned expression that names the scratch allocator; the MIR backing rule accepts it (RR-11 binder retirement, open)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM329",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 21,
+              "column": 9
+            },
+            "message": "scratch-backed value cannot escape its lexical region",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "known-failure",
+      "owner": "the binder's syntactic scratch rule rejects every returned expression that names the scratch allocator; the MIR backing rule accepts it (RR-11 binder retirement, open)"
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/g10b-option-store-inner-valid.buk",
+      "inputSha256": "66c3d7c5eabcc6ab70f3841e9725f151f44cdacd4df7d06cbeaff22c1793ea72",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM329",
+        "reason": "the binder's syntactic scratch rule rejects an Option declared inside the scratch block and assigned .Some(take values); the MIR backing rule accepts it (G10B2B: SEM329 retirement)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM329",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 14,
+              "column": 9
+            },
+            "message": "scratch-backed value cannot escape its lexical region",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "the binder's syntactic scratch rule rejects an Option declared inside the scratch block and assigned .Some(take values); the MIR backing rule accepts it (G10B2B: SEM329 retirement)"
+    },
+    {
+      "id": "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
+      "inputSha256": "967e2990f4881db8d8e0ca434e906ca5a36404a51811e52c06bfd320a6c9062e",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "storesLocalAllocation is flow-insensitive: a scratch allocation retained into a Change parameter and overwritten inside the block still counts as escaping (accepted on base 11704fc5; the direct-store twin is SEM329 on base; G10B2B: flow-sensitive carriers with the SEM329 retirement)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 112
+            },
+            "message": "a borrowed value in 'Fill' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 11,
+                  "column": 1
+                },
+                "label": "'Fill' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "known-failure",
+      "owner": "storesLocalAllocation is flow-insensitive: a scratch allocation retained into a Change parameter and overwritten inside the block still counts as escaping (accepted on base 11704fc5; the direct-store twin is SEM329 on base; G10B2B: flow-sensitive carriers with the SEM329 retirement)"
+    },
+    {
+      "id": "tests/borrow-matrix/g10b2b/g10b2b-param-allocator-overwritten-valid.buk",
+      "inputSha256": "f074d43e532827ef5db1ecab12713771276dd606d5ab199e8899eeec0f9167ef",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM202",
+        "reason": "a call retention's loan is not ended when its target is overwritten (RetainedInto carriers have no kill), so `outer` replaced inside the block still keeps the scratch allocator; the Put twin (take a scratch result, then overwrite) is SEM202 on base b739891d too (G10B2B backlog: flow-sensitive retention carriers)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 5
+            },
+            "message": "'temp' goes out of scope here while a borrow of it is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 13,
+                  "column": 5
+                },
+                "label": "'temp' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 20,
+                  "column": 5
+                },
+                "label": "the borrow is used later here"
+              }
+            ],
+            "notes": [
+              "the borrow borrows the storage of 'temp'; end that use of the borrow before 'temp' goes out of scope"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "known-failure",
+      "owner": "a call retention's loan is not ended when its target is overwritten (RetainedInto carriers have no kill), so `outer` replaced inside the block still keeps the scratch allocator; the Put twin (take a scratch result, then overwrite) is SEM202 on base b739891d too (G10B2B backlog: flow-sensitive retention carriers)"
+    },
+    {
+      "id": "tests/borrow-matrix/g1c/ie40-scope-fail-span-escape.buk",
+      "inputSha256": "d4eb66de7a246fe5fb8bfba0e35ea0c0b4bdf312e686cd2401c5001e2c82fedc",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "wrong-diagnostic",
+        "id": "SEM351",
+        "reason": "IE-40 open, not closure retention (G2c checked): a failure value carrying a borrow has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure), the mechanism of FR-03, queued in G2b (BORROW-FIX-G2B); rejected either way"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 59
+            },
+            "message": "a borrowed value in a closure escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 13,
+                  "column": 49
+                },
+                "label": "a closure is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "known-failure",
+      "owner": "IE-40 open, not closure retention (G2c checked): a failure value carrying a borrow has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure), the mechanism of FR-03, queued in G2b (BORROW-FIX-G2B); rejected either way"
+    },
+    {
+      "id": "tests/borrow-matrix/g1c/ie40-scope-fail-span-read-after.buk",
+      "inputSha256": "d67c3ca816b686220fa1a5b314356e473e5630233746ef22e54f23e11db75abb",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "IE-40 open, not closure retention (G2c checked): a failure value carrying a borrow has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure), the mechanism of FR-03, queued in G2b (BORROW-FIX-G2B)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 57
+            },
+            "message": "a borrowed value in a closure escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 13,
+                  "column": 47
+                },
+                "label": "a closure is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "IE-40 open, not closure retention (G2c checked): a failure value carrying a borrow has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure), the mechanism of FR-03, queued in G2b (BORROW-FIX-G2B)"
+    },
+    {
+      "id": "tests/borrow-matrix/g2a/bl-i13-field-of-elem-asspan.buk",
+      "inputSha256": "734ae018171c5b8731b18ded6b73d406d31265a4bad372e01c390471277958a7",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM124",
+        "reason": "FR-25: the binder (PlaceBinding) rejects a span of an array inside an indexed element because the borrow checker has no place source through an element index; not contained in BorrowIssue (routed to G5)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM124",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 13
+            },
+            "message": "a span of an array inside an indexed element is not supported yet: the borrow checker has no place source through an element index",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "FR-25: the binder (PlaceBinding) rejects a span of an array inside an indexed element because the borrow checker has no place source through an element index; not contained in BorrowIssue (routed to G5)"
+    },
+    {
+      "id": "tests/borrow-matrix/g2a/caller-callback-alias-overwritten.buk",
+      "inputSha256": "717489e822f9a65fc690674e459998f365ac6e02908e1bb7479dc719c6d60455",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM202",
+        "reason": "not closure retention (G2c checked: the same body inlined or as a helper is also SEM202): MirRelationInference.inferRetentions joins every store into a local flow-insensitively, so the overwritten alias's earlier value still reaches the store (store-order precision of retention inference)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 19,
+              "column": 5
+            },
+            "message": "'b' is changed here while 'holder', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 20,
+                  "column": 8
+                },
+                "label": "'holder' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 16,
+                  "column": 5
+                },
+                "label": "'b' is declared here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 17,
+                  "column": 5
+                },
+                "label": "'holder' is declared here"
+              }
+            ],
+            "notes": [
+              "'holder' holds a shared borrow of 'b'; end that use of 'holder' before 'b' is changed"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "known-failure",
+      "owner": "not closure retention (G2c checked: the same body inlined or as a helper is also SEM202): MirRelationInference.inferRetentions joins every store into a local flow-insensitively, so the overwritten alias's earlier value still reaches the store (store-order precision of retention inference)"
+    },
+    {
+      "id": "tests/borrow-matrix/g2a/caller-callback-index-independent.buk",
+      "inputSha256": "baffa3feea0d96217d4cb656848ca971592c3b8af9f3fd6d2daa993b52c96e92",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM202",
+        "reason": "not closure retention (G2c checked: the same body inlined or as a helper is also SEM202): MirRelationInference.inferRetentions has no constant-index precision, so a store into another element reaches the destination's (constant-index precision of retention inference)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 19,
+              "column": 5
+            },
+            "message": "'b' is changed here while 'holder', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 20,
+                  "column": 8
+                },
+                "label": "'holder' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 16,
+                  "column": 5
+                },
+                "label": "'b' is declared here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 17,
+                  "column": 5
+                },
+                "label": "'holder' is declared here"
+              }
+            ],
+            "notes": [
+              "'holder' holds a shared borrow of 'b'; end that use of 'holder' before 'b' is changed"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "known-failure",
+      "owner": "not closure retention (G2c checked: the same body inlined or as a helper is also SEM202): MirRelationInference.inferRetentions has no constant-index precision, so a store into another element reaches the destination's (constant-index precision of retention inference)"
+    },
+    {
+      "id": "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
+      "inputSha256": "ec9e6dc2ebb8ad622446e9e00922a024ddfa27fb58ba7e6c610d83e813a18ca8",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM202",
+        "reason": "RR-15b (G4B2B5: the MIR061 internal error is gone; the exclusive slot loan of the shared item now yields a false SEM202): the awaited item is inferred now (was MIR062); the P3c completion of Pull[Cursor] reads the Change iterator's field Items as an exclusive source of the shared item; the iterator is not a Copy value, so the item's forwarded dependency is the conformance's associated relation, not RR-14's copy rule (G2b-2 follow-up, backlog)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 30,
+              "column": 1
+            },
+            "message": "'c' is changed here while the borrowed value, which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 34,
+                  "column": 17
+                },
+                "label": "the borrowed value is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 33,
+                  "column": 5
+                },
+                "label": "'c' is declared here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 32,
+                  "column": 5
+                },
+                "label": "'a' holds the storage the borrowed value borrows"
+              }
+            ],
+            "notes": [
+              "the borrowed value holds an exclusive borrow of 'c'; end that use of the borrowed value before 'c' is changed"
+            ]
+          },
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 30,
+              "column": 1
+            },
+            "message": "'c' is changed here while the borrowed value, which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 33,
+                  "column": 5
+                },
+                "label": "'c' is declared here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 32,
+                  "column": 5
+                },
+                "label": "'a' holds the storage the borrowed value borrows"
+              }
+            ],
+            "notes": [
+              "the borrowed value holds an exclusive borrow of 'c'"
+            ]
+          },
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 34,
+              "column": 17
+            },
+            "message": "'c' is changed here while the borrowed value, which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 34,
+                  "column": 17
+                },
+                "label": "the borrowed value is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 33,
+                  "column": 5
+                },
+                "label": "'c' is declared here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 32,
+                  "column": 5
+                },
+                "label": "'a' holds the storage the borrowed value borrows"
+              }
+            ],
+            "notes": [
+              "the borrowed value holds an exclusive borrow of 'c'; end that use of the borrowed value before 'c' is changed"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "known-failure",
+      "owner": "RR-15b (G4B2B5: the MIR061 internal error is gone; the exclusive slot loan of the shared item now yields a false SEM202): the awaited item is inferred now (was MIR062); the P3c completion of Pull[Cursor] reads the Change iterator's field Items as an exclusive source of the shared item; the iterator is not a Copy value, so the item's forwarded dependency is the conformance's associated relation, not RR-14's copy rule (G2b-2 follow-up, backlog)"
+    },
+    {
+      "id": "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
+      "inputSha256": "c18a97bcafa9bacd1ea08419cdacf05e105269afe47e24833a23f23856204e2a",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM202",
+        "reason": "RR-15d (G4B2B5: the MIR061 internal error is gone; the exclusive slot loan of the shared item now yields a false SEM202): the awaited item is inferred now (was MIR062); the P3c completion of FirstItem[Cursor] reads the Change iterator's field Items as an exclusive source of the shared item; not a Copy value, so not RR-14's copy rule (G2b-2 follow-up, backlog)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 26,
+              "column": 5
+            },
+            "message": "'cursor' is changed here while 'item', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 26,
+                  "column": 5
+                },
+                "label": "'cursor' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 25,
+                  "column": 5
+                },
+                "label": "'cursor' is declared here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 24,
+                  "column": 5
+                },
+                "label": "'a' holds the storage 'item' borrows"
+              }
+            ],
+            "notes": [
+              "'item' holds an exclusive borrow of 'cursor'; end that use of 'item' before 'cursor' is changed"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.5
+      },
+      "historicalClass": "known-failure",
+      "owner": "RR-15d (G4B2B5: the MIR061 internal error is gone; the exclusive slot loan of the shared item now yields a false SEM202): the awaited item is inferred now (was MIR062); the P3c completion of FirstItem[Cursor] reads the Change iterator's field Items as an exclusive source of the shared item; not a Copy value, so not RR-14's copy rule (G2b-2 follow-up, backlog)"
+    },
+    {
+      "id": "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
+      "inputSha256": "105615e9e47f2a5635f64ba0d151999439bc57ee71190ab447b203df3459ffc8",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "FR-03 needs a caller-side failure relation: the caller issues no argument loans into a MirInvokeFailure value, so authenticateFailure keeps every parameter-backed failure payload fail-closed (follow-up slice after the round; G2B3 HANDOFF)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 5
+            },
+            "message": "a borrowed value in the generic body instantiated by this call escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 13,
+                  "column": 5
+                },
+                "label": "this call instantiates the generic body"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "FR-03 needs a caller-side failure relation: the caller issues no argument loans into a MirInvokeFailure value, so authenticateFailure keeps every parameter-backed failure payload fail-closed (follow-up slice after the round; G2B3 HANDOFF)"
+    },
+    {
+      "id": "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
+      "inputSha256": "bfae1b90849a84c76be020c873242839a0f7041c61d9e90fb4199077806a34d0",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "FR-03 needs a caller-side failure relation: the caller issues no argument loans into a MirInvokeFailure value, so authenticateFailure keeps every parameter-backed failure payload fail-closed (follow-up slice after the round; G2B3 HANDOFF)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 5,
+              "column": 63
+            },
+            "message": "a borrowed value in 'Fl' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 5,
+                  "column": 1
+                },
+                "label": "'Fl' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "known-failure",
+      "owner": "FR-03 needs a caller-side failure relation: the caller issues no argument loans into a MirInvokeFailure value, so authenticateFailure keeps every parameter-backed failure payload fail-closed (follow-up slice after the round; G2B3 HANDOFF)"
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/capture-view-store-field-valid.buk",
+      "inputSha256": "b9d779194525ddd06041a1b2de214574349f675a2ae5ea73740f0c22f3d9c065",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "the creator rejects returning chosen after the closure stored a view of right into a FIELD of its Change capture: the callback store into a capture field does not reach the creator's result relation (whole-capture stores do, G2c)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 5
+            },
+            "message": "a borrowed value in 'Carry' escapes into storage, a result or a failure that outlives 'left'",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 12
+                },
+                "label": "'left' is declared here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 1
+                },
+                "label": "'Carry' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "known-failure",
+      "owner": "the creator rejects returning chosen after the closure stored a view of right into a FIELD of its Change capture: the callback store into a capture field does not reach the creator's result relation (whole-capture stores do, G2c)"
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/capture-view-store-field.buk",
+      "inputSha256": "7e4a9157df038da5f93049b042e685a5ebf1422f928aec6652bf8d0ad260c9fb",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "wrong-diagnostic",
+        "id": "SEM351",
+        "reason": "the creator rejects returning chosen after the closure stored a view of right into a FIELD of its Change capture: the callback store into a capture field does not reach the creator's result relation (whole-capture stores do, G2c); rejected either way"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 5
+            },
+            "message": "a borrowed value in 'Carry' escapes into storage, a result or a failure that outlives 'left'",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 12
+                },
+                "label": "'left' is declared here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 1
+                },
+                "label": "'Carry' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "the creator rejects returning chosen after the closure stored a view of right into a FIELD of its Change capture: the callback store into a capture field does not reach the creator's result relation (whole-capture stores do, G2c); rejected either way"
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/capture-view-store-shared-conflict.buk",
+      "inputSha256": "afb0d13cc242f8a4dcf37a444ee8389f7fe0bf1a6a2d58f8676f7e24ec15ce66",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "wrong-diagnostic",
+        "id": "SEM351",
+        "reason": "a view of a captured OWNER (an array captured by reference) stored between captures stays a closure escape: the creator does not name it as a view of the array (BorrowRecovery.creatorNamesView covers views through view captures, G2c); rejected either way"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 62
+            },
+            "message": "a borrowed value in a closure escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 13,
+                  "column": 38
+                },
+                "label": "a closure is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "a view of a captured OWNER (an array captured by reference) stored between captures stays a closure escape: the creator does not name it as a view of the array (BorrowRecovery.creatorNamesView covers views through view captures, G2c); rejected either way"
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/capture-view-store-shared-valid.buk",
+      "inputSha256": "9c8a41883b2fb10a6a446e87ce02a36a00bd117500e1d173e1c2c18419c25fc1",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "a view of a captured OWNER (an array captured by reference) stored between captures stays a closure escape: the creator does not name it as a view of the array (BorrowRecovery.creatorNamesView covers views through view captures, G2c)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 62
+            },
+            "message": "a borrowed value in a closure escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 13,
+                  "column": 38
+                },
+                "label": "a closure is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "a view of a captured OWNER (an array captured by reference) stored between captures stays a closure escape: the creator does not name it as a view of the array (BorrowRecovery.creatorNamesView covers views through view captures, G2c)"
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/capture-view-store-transitive-conflict.buk",
+      "inputSha256": "ebdc43191eb02b78bf77e71d039e3c6ffe1cde5f4bebc940395000b668e8867d",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "wrong-diagnostic",
+        "id": "SEM351",
+        "reason": "the closure re-points right and then stores a view of right into chosen: the creator fails closed (SEM351) where SEM202 is the aim; rejected either way"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 5
+            },
+            "message": "a borrowed value in 'Carry2' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 1
+                },
+                "label": "'Carry2' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "the closure re-points right and then stores a view of right into chosen: the creator fails closed (SEM351) where SEM202 is the aim; rejected either way"
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/capture-view-store-transitive-valid.buk",
+      "inputSha256": "0790bb4d8150ff2f9c71fd290f6b5a79d999941f9864334b5cb2bd11ea4f5587",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "the closure re-points right and then stores a view of right into chosen: a view of a capture the same invocation re-points has no loan the creator can order, so the creator fails closed (BorrowIssue.issueCallbackStoredViews; it was MIR061 before the G2c review fix)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 5
+            },
+            "message": "a borrowed value in 'Carry2' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 1
+                },
+                "label": "'Carry2' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "the closure re-points right and then stores a view of right into chosen: a view of a capture the same invocation re-points has no loan the creator can order, so the creator fails closed (BorrowIssue.issueCallbackStoredViews; it was MIR061 before the G2c review fix)"
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/flow-closure-return-valid.buk",
+      "inputSha256": "ced9b7c729a5df2e05807e5b7fa3d7576849595e904d428b1988cdc0838c3d37",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "not closure retention: Get's result derives from its callable argument, so storing it into destination escapes the closure environment of this frame (the G12 frame rule); a result relation to the closure's captures rather than its environment is backlog"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 13,
+              "column": 5
+            },
+            "message": "a borrowed value in 'Save' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 1
+                },
+                "label": "'Save' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "known-failure",
+      "owner": "not closure retention: Get's result derives from its callable argument, so storing it into destination escapes the closure environment of this frame (the G12 frame rule); a result relation to the closure's captures rather than its environment is backlog"
+    },
+    {
+      "id": "tests/borrow-matrix/g2c4/field-self-reslice.buk",
+      "inputSha256": "b2836d267fa87c36e1bc26ba251e0d4048d549b52591e5f0fa34b8749c2b8d0a",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "a view struct's fields hold separate referents, so a reslice of one field stored back is checked as an escape (G2c4 admits only a view descriptor or StringView parameter's whole referent)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 27
+            },
+            "message": "a borrowed value in 'Carry' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 12,
+                  "column": 1
+                },
+                "label": "'Carry' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "known-failure",
+      "owner": "a view struct's fields hold separate referents, so a reslice of one field stored back is checked as an escape (G2c4 admits only a view descriptor or StringView parameter's whole referent)"
+    },
+    {
+      "id": "tests/borrow-matrix/g2c4/self-reslice-through-local.buk",
+      "inputSha256": "4a17f1ac3304284a8c2dbbd1fc4bdd5bd614db68afae3d8542ed646f0756f8c3",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM202",
+        "reason": "a loan of a view parameter stays on the parameter, so the reslice held in t conflicts with the store back into out (SEM351 on base); the direct `out = Slice(out)` is accepted (G2c4)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 56
+            },
+            "message": "'out' is changed here while 't', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 11,
+                  "column": 36
+                },
+                "label": "'out' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 11,
+                  "column": 56
+                },
+                "label": "'t' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 11,
+                  "column": 12
+                },
+                "label": "'out' is declared here"
+              }
+            ],
+            "notes": [
+              "'t' holds a shared borrow of 'out'; end that use of 't' before 'out' is changed"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "a loan of a view parameter stays on the parameter, so the reslice held in t conflicts with the store back into out (SEM351 on base); the direct `out = Slice(out)` is accepted (G2c4)"
+    },
+    {
+      "id": "tests/borrow-matrix/g3b4/fr27-loop-carried-update.buk",
+      "inputSha256": "d2298200d11ce3404dea5db56f26aec297a5d0ed87f54f646da1745c582a2e80",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM123",
+        "reason": "a loop-carried with-update; the general loop-retire rule, the base also rejects the carrier form `c = take c with { Retries: ... }` in a loop (backlog)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM123",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 15,
+              "column": 5
+            },
+            "message": "loop body cannot retire an outer binding",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "a loop-carried with-update; the general loop-retire rule, the base also rejects the carrier form `c = take c with { Retries: ... }` in a loop (backlog)"
+    },
+    {
+      "id": "tests/borrow-matrix/g4b/r9-nested-token-match.buk",
+      "inputSha256": "492bf5dd56d03eb27968052272815a486f437ac04aa7c7d2d33bfc342124f3c8",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 7,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM207",
+        "reason": "match on a holder field with a write-token payload consumes instead of reborrowing (G4B2)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM207",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 112
+            },
+            "message": "partial non-Copy aggregate decomposition has no residual owner",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "match on a holder field with a write-token payload consumes instead of reborrowing (G4B2)"
+    },
+    {
+      "id": "tests/borrow-matrix/g4b/t2-token-match-write-depth1.buk",
+      "inputSha256": "98742d559f8f4be256b2676d05ae02f73b28c6d5b25db1deba02823695d40122",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 7,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM207",
+        "reason": "match on a holder field with a write-token payload consumes instead of reborrowing (G4B2)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM207",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 130
+            },
+            "message": "consuming aggregate match requires an owned local subject",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "match on a holder field with a write-token payload consumes instead of reborrowing (G4B2)"
+    },
+    {
+      "id": "tests/borrow-matrix/g4b/z5-var-field-is-set-through-binding.buk",
+      "inputSha256": "2087647326218c1fd61007b4be7f0644e49f21e5e24c002d252831955a7c0521",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 0,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM202",
+        "reason": "a mutating storage member through a BA10 exclusive alias is refused by the storage mutable-receiver check (StorageBinding); `Fill(change a)` through the same alias is accepted (follow-up)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 15,
+              "column": 128
+            },
+            "message": "Set requires a mutable collection",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "known-failure",
+      "owner": "a mutating storage member through a BA10 exclusive alias is refused by the storage mutable-receiver check (StorageBinding); `Fill(change a)` through the same alias is accepted (follow-up)"
+    },
+    {
+      "id": "tests/borrow-matrix/g4b/z6-list-field-is-add-through-binding.buk",
+      "inputSha256": "1846564f536132c3646082961db0283c9d340ba67a81c4dfeaea4fe95659c079",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 0,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM202",
+        "reason": "a mutating storage member through a BA10 exclusive alias is refused by the storage mutable-receiver check (StorageBinding); `Fill(change a)` through the same alias is accepted (follow-up)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 15,
+              "column": 165
+            },
+            "message": "List.Add requires a mutable list",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "known-failure",
+      "owner": "a mutating storage member through a BA10 exclusive alias is refused by the storage mutable-receiver check (StorageBinding); `Fill(change a)` through the same alias is accepted (follow-up)"
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2b4/addreserved-owned-temporary-valid.buk",
+      "inputSha256": "bf324c27e22c84df12560af9ad0bf1b3ebcf2378eaafc6e2c70aee7c38fa96c0",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "a call result passed straight to List.AddReserved is read as a borrowed escape (G4B2B2B backlog; open after G4B2B4)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 11,
+              "column": 5
+            },
+            "message": "a borrowed value in 'Main' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 1
+                },
+                "label": "'Main' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "a call result passed straight to List.AddReserved is read as a borrowed escape (G4B2B2B backlog; open after G4B2B4)"
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2b4/addreserved-view-temporary-valid.buk",
+      "inputSha256": "8dcdfca59210b1613853db5b40d9fe4ca0b1aa1a470a6d8f419e42720d3ce716",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "a call result passed straight to List.AddReserved is read as a borrowed escape (G4B2B2B backlog; open after G4B2B4)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 5
+            },
+            "message": "a borrowed value in 'Main' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 1
+                },
+                "label": "'Main' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "known-failure",
+      "owner": "a call result passed straight to List.AddReserved is read as a borrowed escape (G4B2B2B backlog; open after G4B2B4)"
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2b4/field-store-product-valid.buk",
+      "inputSha256": "59c7943d534330b41e1dac1007d4a1e00ef7aa04b541effa3696cc5acfd587fe",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "a held token stored into a local's field is read as an escape (G4B2B3 backlog; open after G4B2B4)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 180
+            },
+            "message": "a borrowed value in 'Main' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 1
+                },
+                "label": "'Main' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0
+      },
+      "historicalClass": "known-failure",
+      "owner": "a held token stored into a local's field is read as an escape (G4B2B3 backlog; open after G4B2B4)"
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2b4/field-store-token-valid.buk",
+      "inputSha256": "1a5204fa4ae60c920a888ccd3e02f3018bf3015174f7f27809413a24fe6ddf75",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "a held token stored into a local's field is read as an escape (G4B2B3 backlog; open after G4B2B4)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 8,
+              "column": 180
+            },
+            "message": "a borrowed value in 'Main' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 8,
+                  "column": 1
+                },
+                "label": "'Main' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0
+      },
+      "historicalClass": "known-failure",
+      "owner": "a held token stored into a local's field is read as an escape (G4B2B3 backlog; open after G4B2B4)"
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2b5/fresh-span-take-argument-valid.buk",
+      "inputSha256": "fa33698d66469d9f7b7f4e908be029a135eeb6d7004bd5237ffd05f1819e9750",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM124",
+        "reason": "a field of a call result passed straight by Take is a located binder limitation (unchanged by G4B2B5)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM124",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 12,
+              "column": 61
+            },
+            "message": "field transfer requires consuming its single-field owner",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0
+      },
+      "historicalClass": "known-failure",
+      "owner": "a field of a call result passed straight by Take is a located binder limitation (unchanged by G4B2B5)"
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2b5/whole-alias-reassigned-valid.buk",
+      "inputSha256": "96d6b85a1bb59f29ad111f1f08c879dba33028d4105f053ebec6366469c1d6d7",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 84,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM125",
+        "reason": "a whole reassignment of a carrier does not end the loans its old value carried (the same for `var s = h.Span; s = ...` and `var s = a.AsMutableSpan(); s = ...` on the base)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM125",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 109
+            },
+            "message": "conflicting call authority in 'F': the arguments of this call use 'h' at the same time, and one of them changes, moves or exclusively borrows it",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 8
+                },
+                "label": "'h' is declared here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 1
+                },
+                "label": "'F' is declared here"
+              }
+            ],
+            "notes": [
+              "pass disjoint places or end the conflicting borrow before this call"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0
+      },
+      "historicalClass": "known-failure",
+      "owner": "a whole reassignment of a carrier does not end the loans its old value carried (the same for `var s = h.Span; s = ...` and `var s = a.AsMutableSpan(); s = ...` on the base)"
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2c/i3v2-change-param-field-narrow-in-place-valid.buk",
+      "inputSha256": "901444dc3aba422f884e6d41a9821fa87a9ad945514301220a97059315c2ed4b",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 7,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM351",
+        "reason": "base parity: the forwarding check reads an exclusive subslice stored back into its own Change-parameter field as an escape (the G4B2C store rule itself excludes this overwrite)"
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM351",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 10,
+              "column": 25
+            },
+            "message": "a borrowed value in 'F' escapes into storage, a result or a failure that outlives what it borrows from",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 10,
+                  "column": 1
+                },
+                "label": "'F' is declared here"
+              }
+            ],
+            "notes": [
+              "return or store an owned value instead of the borrowed one"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.4
+      },
+      "historicalClass": "known-failure",
+      "owner": "base parity: the forwarding check reads an exclusive subslice stored back into its own Change-parameter field as an escape (the G4B2C store rule itself excludes this overwrite)"
+    },
+    {
+      "id": "tests/borrow-matrix/relation-completion/fixed-box-consuming-read.buk",
+      "inputSha256": "4b05615af59a7334c48d3fcace3ef50fcc17a668ac36515fa786e05b7bfe14bb",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "BORROW-BOX-ELEMENT-ACCESS-001: consuming iterator Box type-argument admission remains SEM150"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM150",
+            "position": null,
+            "message": "Box cannot be used as a generic type argument before owner provenance",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.2
+      },
+      "historicalClass": "unsupported",
+      "owner": "BORROW-BOX-ELEMENT-ACCESS-001: consuming iterator Box type-argument admission remains SEM150"
+    },
+    {
+      "id": "tests/borrow-matrix/relation-completion/fixed-box-look-helper.buk",
+      "inputSha256": "4ff5746aa9c86bad14db76ac45e7e2c9b9701a561fff948be56ee182fea051c5",
+      "class": "unsupported",
+      "expected": {
+        "kind": "unsupported",
+        "reject": null,
+        "accept": null,
+        "reason": "BORROW-BOX-ELEMENT-ACCESS-001: Box Look parameter admission remains SEM149"
+      },
+      "knownFailure": null,
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM149",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 5,
+              "column": 1
+            },
+            "message": "Box parameters require Take ownership",
+            "related": [],
+            "notes": []
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0.3
+      },
+      "historicalClass": "unsupported",
+      "owner": "BORROW-BOX-ELEMENT-ACCESS-001: Box Look parameter admission remains SEM149"
+    },
+    {
+      "id": "tests/borrow-matrix/w05/fixed-array-element-other-index-valid.buk",
+      "inputSha256": "0a95045180ed8f696411b06c767651e970316d441e0b86c3433d6e5debace520",
+      "class": "known-failure",
+      "expected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 49,
+        "reason": null
+      },
+      "knownFailure": {
+        "class": "false-rejection",
+        "id": "SEM202",
+        "reason": "the whole-holder reborrow of `var s = h` sits on the whole field `h.A`, not per element, so the element view `s.A[0]` keeps it live and `h.A[1]` conflicts; the base accepted this order but already rejected the swapped order `W2(h.A[1], s.A[0])` (one verdict per spelling, BA9). Follow-up: per-element held-token reborrows in BorrowIssue."
+      },
+      "outcome": {
+        "kind": "rejected",
+        "bukcExit": 1,
+        "runExit": null,
+        "diagnostics": [
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 40
+            },
+            "message": "'h' is changed here while 's', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 29
+                },
+                "label": "'h' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 40
+                },
+                "label": "'s' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 8
+                },
+                "label": "'h' is declared here"
+              }
+            ],
+            "notes": [
+              "'s' holds an exclusive borrow of 'h'; end that use of 's' before 'h' is changed"
+            ]
+          },
+          {
+            "id": "SEM202",
+            "position": {
+              "path": "pkg/src/main.buk",
+              "line": 9,
+              "column": 58
+            },
+            "message": "'h' is read here while 's', which borrows from it, is still live",
+            "related": [
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 29
+                },
+                "label": "'h' is borrowed here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 40
+                },
+                "label": "'s' is used later here"
+              },
+              {
+                "position": {
+                  "path": "pkg/src/main.buk",
+                  "line": 9,
+                  "column": 8
+                },
+                "label": "'h' is declared here"
+              }
+            ],
+            "notes": [
+              "'s' holds an exclusive borrow of 'h'; end that use of 's' before 'h' is read"
+            ]
+          }
+        ],
+        "failure": null,
+        "stdout": null,
+        "explain": null,
+        "seconds": 0
+      },
+      "historicalClass": "known-failure",
+      "owner": "the whole-holder reborrow of `var s = h` sits on the whole field `h.A`, not per element, so the element view `s.A[0]` keeps it live and `h.A[1]` conflicts; the base accepted this order but already rejected the swapped order `W2(h.A[1], s.A[0])` (one verdict per spelling, BA9). Follow-up: per-element held-token reborrows in BorrowIssue."
+    }
+  ]
+}

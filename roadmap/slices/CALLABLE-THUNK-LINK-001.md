@@ -4,11 +4,11 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (LLVM callable lowering and package linkage) |
-| Depends on | CALLABLE-RESULT-BACKING-001 and INFER-MATCH-TUPLE-JOIN-001 landed as PR61/PR62; INFER-CALL-ANCHOR-001 including the absorbed INFER-ARRAY-DISCOVERY-001 contract; BORROW-FIX-ROUND-001 and BOX-TAKE-PAYLOAD-001 landed; strict harness restored |
+| Depends on | CALLABLE-RESULT-BACKING-001 and INFER-MATCH-TUPLE-JOIN-001 landed as PR61/PR62; INFER-CALL-ANCHOR-001 including the absorbed INFER-ARRAY-DISCOVERY-001 contract landed as PR63 at `0cbfa430`; BORROW-FIX-ROUND-001 and BOX-TAKE-PAYLOAD-001 landed; strict harness restored |
 | Unblocks | closure literals in a library and its consumer |
 | Decisions | BA18 requires the existing OOS-01 exception to be explicitly scheduled before closeout |
 | Profile | stdlib-core |
-| Status | queued after INFER-CALL-ANCHOR-001 including owner-authorized inline arrays, before REVIEW-TIERS-001 |
+| Status | landed as PR64 at `a1a919b3` under delegated D07 no-rerun disposition; original landed-main case is `ok`, compile0/native42; OOS-01 closed on 7 October 2026 |
 
 ## Problem and owner
 
@@ -35,3 +35,26 @@ do not change callable-type identity or borrowing rules.
 - Use the restored strict process: `check`, tier-C reviews, `validate` with
   the matching S3 receipt, and `land -Rebase`. Close OOS-01 only after its
   permanent case passes on landed `main`.
+
+## Candidate ownership and evidence (7 October 2026)
+
+Canonical owners are [callables](../../language/callables.md),
+[package identity](../../language/modules-packages.md),
+[projection](../../compiler/projection-interface.md) and
+[ABI/layout](../../compiler/abi-layout.md). `LlvmModule` emits one unit;
+`LlvmDeclarations` consumes the projection-owned public symbol map. Callable
+invocation, initializer, cleanup and erased-interface dispatch helpers in
+`LlvmCallables` are reached through descriptor pointers, including descriptors
+passed through a published wrapper. No importer refers to their local names.
+They therefore use the existing private-linkage policy, as the async named
+function adapter already does. Public wrappers and genuine imported target
+references retain their existing external symbols. No symbol mangling, semantic
+identity, authority, lifetime or cleanup-plan changes are required.
+
+The [candidate acceptance record](../assessments/callable-thunk-link-001/README.md)
+owns the finite scenario matrix, executed outcomes and limitations. Historical
+borrow qualification and OOS-01 reports retain their original dated conclusions.
+The orchestrator executed the original permanent case on landed PR64 main:
+`sourceChanges=false`, `ok`, compile exit 0 and native exit 42. The linked
+assessment retains that actual report, closing OOS-01 under the explicitly
+delegated D07 publication disposition; it claims no passing S3 receipt.

@@ -229,9 +229,9 @@ ownership checker and applies uniformly to captured-policy owners.
 The compiler may synthesize this no-op only for obligation-free T. A container
 holding MustDrop elements is an obligation carrier and may resolve abandoned
 elements only through the concrete `Discharge[T]` policy explicitly captured at
-construction. Pop/Remove transfer ownership. `Drain` takes a `func(T)` consumer
-that is Direct, infallible, panic-free, and trap-free, and transfers every element
-exactly once. StorageReclaim never recursively destroys or discharges elements.
+construction. Pop/Remove transfer ownership. `Drain` takes a repeatable
+`func change consumer(take T)` that is Direct, infallible, panic-free, and
+trap-free, and transfers every element exactly once. StorageReclaim never recursively destroys or discharges elements.
 
 Consuming iteration transfers the carrier obligation to `IntoIter`. Every loop
 exit exhausts or explicitly discharges the residual iterator.

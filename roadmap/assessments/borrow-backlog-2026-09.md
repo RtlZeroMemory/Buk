@@ -406,3 +406,14 @@ Mapped by this slice on `3ebacc43` and refreshed on `f6db3b2d`; the spec files c
 | BORROW-OWNERS-007 | FIXED | S5 `66aab7b5`; the residue is CS-25 to CS-28, WC-19, IE-40, TG-26 |
 | BOX-TAKE-PAYLOAD-001 (new) | QUEUED | FR-26, DOC-13 |
 | BORROW-FIX-ROUND-001 (new) | QUEUED | the FIX ROUND section above |
+
+## OOS-01 landed closure — 7 October 2026
+
+The OOS-01 table and historical store counts above retain their dated
+observations. PR64, `a1a919b331962a90eff071c353288645aec45b84`, repaired
+private callable-helper linkage under the explicitly delegated D07 no-rerun
+publication exception; no passing S3 receipt is claimed. The orchestrator's
+[actual landed-main result](callable-thunk-link-001/landed-main-results.json)
+records `sourceChanges=false`, the original permanent two-package case `ok`,
+compile exit 0 and native exit 42. OOS-01 is closed. Other residuals and
+qualification limits keep their existing dispositions.

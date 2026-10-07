@@ -382,6 +382,7 @@ module internal BorrowArguments =
         (issuedByCall: LoanIssue -> ResizeArray<Place> -> bool)
         pointId
         index
+        (created: ArgumentAuthorityFact<Place> list)
         (argument: MirValue)
         =
         let resultCarrier (place: Place) =
@@ -426,6 +427,19 @@ module internal BorrowArguments =
                  |> List.filter (resultCarrier >> not))
                 @ captured
 
+            // A fresh closure argument has already contributed its capture guards
+            // through createdFacts. Its physical temporary also carries those
+            // guards, but each capture is one authority. Keep forwarded referent
+            // loans and the guards of prior named closures as carried facts.
+            let createdCaptureGuard (issue: LoanIssue) (carrier: Place) =
+                context.State.LiteralCaptureLoans.Contains issue.Loan
+                && isTemporary context carrier.Root
+                && (Map.tryFind issue.Point context.State.CarrierOrigins.StoreAt
+                    |> Option.exists (List.exists (fun (_, local) -> local = carrier.Root)))
+                && (created
+                    |> List.exists (fun fact ->
+                        fact.Place = issue.Place && fact.Authority = carriedAuthority issue.Kind))
+
             context.State.Issues
             |> Seq.filter (fun (issue, carriers) ->
                 not (context.State.RawPointerLoans.Contains issue.Loan)
@@ -433,6 +447,7 @@ module internal BorrowArguments =
                 && carriers
                    |> Seq.exists (fun carrier ->
                        observed |> List.exists (carries carrier)
+                       && not (createdCaptureGuard issue carrier)
                        && carrierReaches context.Recovery context.State.CarrierOrigins issue carrier pointId))
             |> Seq.map (fun (issue, _) ->
                 { fact index true false (issue.Place, carriedAuthority issue.Kind) with
@@ -488,9 +503,11 @@ module internal BorrowArguments =
                 | MirPass(_, _, _, _, passed) -> passed
                 | _ -> argument
 
+            let created = createdFacts context index argument
+
             transientFacts context index passed
-            @ createdFacts context index argument
-            @ carriedFacts context issuedByCall pointId index argument
+            @ created
+            @ carriedFacts context issuedByCall pointId index created argument
             @ lentFacts context index passing argument)
 
     // The argument rule of one function's calls (MIR066), built once from its facts; the

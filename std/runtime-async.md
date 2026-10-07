@@ -4,16 +4,17 @@ This document owns public Runtime APIs. Language semantics are in
 [async execution](../language/async-execution.md).
 [Runtime machinery](runtime-machinery.md) owns accepted internal protocols and
 [Foundation](foundation-api.md) the declaration inventory. AT1 accepts the target
-design; capability ledgers retain the actual implementation/evidence status.
+design and AT2–AT8 amend it; capability ledgers retain the actual
+implementation/evidence status.
 
-Foundation contains Scope[E], Child[T,E], Operation[T], ExternalCompleter[T],
+Foundation contains Scope[E], Child[T,E], ChildSet[T,E], Operation[T], ExternalCompleter[T],
 Supervisor, ServiceHandle[E], IoBuffer, bounded Channel with Sender/Receiver,
 Semaphore, ManualResetSignal, domain-typed monotonic deadlines,
 BlockingExecutor, and deterministic select. There is no universal
 Task/Future/Poll/Pin.
 
 `RuntimeHost.Run` is the production generative containment boundary. It takes
-explicit RuntimeConfig, bounded task/frame and provider capacity, storage, and a
+explicit RuntimeConfig, bounded task-region and provider capacity, storage, and a
 nonescaping one-shot callback; owned server state may transfer in, while no
 Runtime[C] or domain-bearing value escapes. Operation, Executor and IoAuthority
 retain this host relation even without C in their nominal type spelling;
@@ -40,8 +41,9 @@ The current bounded single-worker continuation and Direct Spawn path are
 implementation evidence limits, not the final scheduled-child design. The
 owning frame/scope slices replace those routes and migrate callers together.
 
-RuntimeConfig has positive workers/frameCapacity/frameBytes; extra workers
-require explicit workerStackBytes. Operation and registration capacities may
+RuntimeConfig has positive workers and one to `RuntimeConfig.MaxTaskPools` (8)
+task pools (`taskPools`, each `TaskPool { Bytes, Count }`, with strictly increasing
+Bytes and positive Count); extra workers require explicit workerStackBytes. Operation and registration capacities may
 be zero to disable those capabilities. Blocking worker/stack/job counts must
 be consistently disabled or valid. Explicit fileProvider selects Disabled,
 Blocking, WindowsOverlapped or LinuxIoUring. Windows file submission requires
@@ -56,29 +58,37 @@ RuntimeRunError separates Start(RuntimeStartError), Body(E), Cancelled(reason),
 cleanup-complete Capacity and Panicked. Start distinguishes Allocation, Platform and Unsupported.
 Trap is fatal. No user body runs on a partially initialized host.
 
-Tasks reserve their whole specialized frame demand before starting, including a
-typed root envelope even for Direct spawned work. Completed unobserved results
-retain one root slot and credit. Cyclic/open dispatch needs SpawnBudgeted or an
-explicit host rootFrames budget. Overrun drains and cancels only that task with
-FrameBudget; bounded tasks cannot exhaust frames in nested calls. Root admission
-or overrun becomes host Capacity: `FrameSlotsExhausted` when root admission
-cannot reserve its demand, `FrameTooLarge` when a slot or dynamically
-dispatched frame exceeds frameBytes, and `RootFrameBudget` when a budgeted root
-exceeds rootFrames. Zero, above-host-capacity or below-known-finite-demand
-budgets reject before admission commitment. Spawn/Start return Work; Run
-discharges its taken uninvoked body with bodyDischarge. There is no hidden heap or hostwide nested capacity failure. [Machinery](runtime-machinery.md#2-bounded-storage-and-admission)
-owns the demand/layout and reservation equations.
+Each task reserves one continuation region before starting, even for Direct
+spawned work. The region holds its typed root envelope (captures, result and
+control) and the largest live chain of nested frames, in bytes (TaskBytes). A
+completed unobserved result retains its region. Cyclic or open dispatch needs
+`SpawnBudgeted(bytes:)` or an explicit host `rootBytes` budget. A budget's
+logical end, never the pool's rounding, bounds the task. Overrun drains and
+cancels only that task with FrameBudget, and bounded tasks cannot exhaust
+storage in nested calls.
+
+Root admission or overrun becomes host Capacity:
+- `RegionsExhausted` when the fitting pool has no free region;
+- `TaskTooLarge` when TaskBytes or a budget exceeds every pool;
+- `RootBudget` when the explicit root budget is invalid or a budgeted root runs
+  past it.
+
+Zero, oversized, below-TaskBytes and below-root-envelope budgets reject before
+admission commitment. Spawn/Start return Work; Run discharges its taken
+uninvoked body with bodyDischarge. There is no hidden heap or hostwide nested
+capacity failure. [Machinery](runtime-machinery.md#2-bounded-storage-and-admission)
+owns the region, demand and reclamation equations.
 
 ```rust
 // Buk design example. Serve and the error type belong to the application.
 func RunServer(in storage: Allocator) fails ServerRunError
 {
     const ConnectionLimit: usize = 1024;
-    const FrameLimit: usize = 4096;
-    const FrameStride: usize = 4096;
+    const RegionBytes: usize = 4096;
+    // One region per connection task, plus one for the host root.
+    let pools = [TaskPool { Bytes: RegionBytes, Count: ConnectionLimit + 1 }];
     let config = RuntimeConfig.Create(
-        workers: 1, frameCapacity: FrameLimit, frameBytes: FrameStride,
-        handleCapacity: ConnectionLimit,
+        workers: 1, taskPools: pools.AsSpan(), handleCapacity: ConnectionLimit,
     ) catch { error => fail .Config(error), };
     return RuntimeHost.Run(config, |runtime| try await Serve(runtime), in: storage)
         catch { error => fail .Runtime(error), };
@@ -108,18 +118,53 @@ children do not keep it waiting, because their events exist only after a
 later DeferToScope. It does not close a reusable scope.
 
 Finish closes spawning, drains and returns only still-undelivered events in
-queue order. FailFast closes admission on the first non-completed outcome and
-requests sibling cancellation; CollectAll lets siblings continue. Both retain
-secondary failures. Spawn returns unstarted Work on Capacity (Slots, Frames,
-FrameBytes) or Closed. SpawnBudgeted states the task's depth ceiling. A
-committed child or service body is always invoked on its home lane, even when
-cancellation arrives before its first turn. Cancellation is observed at its
-first suspension point, so its captures leave through ordinary body cleanup.
+queue order. FailFast closes admission on the first triggering outcome (any
+non-completed outcome except a cancellation the owner chose with
+`Child.Cancel`, below), in the same transition that publishes it, and only then
+requests sibling cancellation; CollectAll lets siblings continue. Both retain secondary
+failures. Spawn returns unstarted Work on Capacity (Slots, Regions, TaskBytes)
+or Closed. SpawnBudgeted states the task's byte ceiling. A committed child or
+service body is always invoked on its home lane, even when cancellation arrives
+before its first turn. Cancellation is observed at its first suspension point,
+so its captures leave through ordinary body cleanup. A body that must do
+nothing when it is already cancelled begins with `await runtime.Checkpoint()`.
 Child.Index reports the child's slot index until Join/DeferToScope, matching
 its deferred event's Index.
 Scope captures Discharge[ScopeEvent[E]] and each child Discharge[T]; no-op
 synthesis is restricted to obligation-free payloads. Scoped captures retain
 ordinary borrowing, crossing and disjointness proofs until drain.
+
+`Child.Cancel(change self)` requests cancellation of one child through its
+retained record, never through its reusable index. The child observes the
+request at its next suspension point and must still be joined or deferred; a
+child that finished first still reports its actual outcome. The first
+cancellation request of a child wins, whoever makes it, including the expiry of
+the child's own deadline. In a FailFast scope, a
+child cancelled by `Child.Cancel` reports `Cancelled(Requested)` but does not
+close the scope or cancel its siblings: the owner chose that cancellation.
+Failed, Panicked and every other Cancelled outcome trigger FailFast.
+
+The required adapters shorten the common cases without hiding ownership:
+- `Scope.SpawnRequired(work)` returns the Child. On Capacity or Closed it
+  disposes of the returned Work by its ordinary cleanup and fails with
+  `SpawnRejected`.
+- `Child.JoinValue()` returns the value and propagates the child's E. It fails
+  with `ChildCancelled` for a cancelled child, and resumes a child's Panic in
+  the caller with its original report.
+
+The adapters never run rejected work, retry, or turn Panic into typed failure.
+The primitives remain for code that needs the Work back or every outcome as
+data. The adapters and ChildSet are ordinary generic Std code: their
+declarations carry the Send bound (`requires T: Send`) on the outcome types
+they spawn with, so a non-Send outcome type is rejected at the caller's
+spawn, as for the primitive.
+
+In a FailFast scope an adapter may propagate a consequence of an earlier
+failure, such as a cancelled sibling or Closed admission. The trigger's own
+error still reaches its handle or the scope's event policy. To report the
+primary failure, stop admitting on Closed and collect the owned outcomes before
+choosing: join every handle, defer them and read Finish's events, or use
+ChildSet. Completion order alone never identifies the root cause.
 
 Scope's stable control backing and child observation records have projected
 retained-backing/access relations. A Child does not keep a whole-scope Change
@@ -136,7 +181,12 @@ once, combines matching-domain deadlines by earliest value, and checks time at
 entry, real suspension boundaries and exit. Expiry requests structured
 CancellationReason.DeadlineElapsed. Children/services capture the effective
 deadline value at admission. Leaving the boundary removes its timer contribution
-but does not clear cancellation that already latched.
+but does not clear cancellation that already latched. WithDeadline invokes its
+action even when the deadline is already due; an action that must do nothing
+then begins with `await runtime.Checkpoint()`. A deadline is not an exact
+cutoff. Direct work is not preempted, and ready or committed work wins at the
+decision point. A rule such as "never accept a response observed after time X"
+needs its own check at the commit point.
 
 Shield invokes its action once and masks task cancellation observation while
 active. Requests still latch, including a WithDeadline nested inside Shield.
@@ -152,6 +202,15 @@ DeadlineOutcome.DeadlineElapsed is timeout data, distinct from this control,
 typed failure and trap. Timer expiry marks an Until wait due; its consumer
 checks ready/committed work before choosing timeout, so a timer callback cannot
 revoke an already-granted permit or reverse Select's ordered scan.
+
+`Runtime.Checkpoint()` is the cheap cooperation point for long Direct work. It
+settles due deadlines, observes unmasked cancellation, charges the turn budget,
+and yields only when the runtime's fairness policy decides. `Yield()` always
+yields, and both make the caller Suspending. A Direct loop that reaches neither
+can monopolize its lane: chunk long computation and call Checkpoint between
+chunks, or move it to an explicit BlockingExecutor. A suspension point whose
+operation completes at once continues in the same turn without parking or
+queueing; that requires a successful claim, not just a readiness hint.
 
 Operation/ExternalCompleter provide one-shot split completion. Completion may
 be inline/later. Duplicate completion is misuse; cancellation is request-only;
@@ -170,7 +229,8 @@ pending loan to the Runtime containment owner; it never treats request as drain
 or releases backing early.
 
 Supervisor owns bounded long-lived services. Start/StartBudgeted return
-Started or unstarted Work on Capacity/Closed. Each service has its concrete E
+Started or unstarted Work on Capacity/Closed; StartRequired disposes of
+rejected Work by its ordinary cleanup and fails with SpawnRejected. Each service has its concrete E
 and Discharge[ServiceEvent[E]], without universal error boxing. ServiceHandle
 cannot outlive its supervisor. Stop consumes it, cancels/drains, and returns
 the typed ServiceEvent[E]. Unobserved events use the captured policy; Finish
@@ -190,12 +250,14 @@ It cannot escape as a movable Operation borrowing a temporary. Conflicting
 access, reset/rewind, movement and cleanup remain forbidden until drain.
 
 Select.Two consumes heterogeneous Operations and returns SelectResult[A,B]
-with Outcome and DrainSet[A,B]. Inputs are checked in source order (or explicit
-rotation); a successful ready observation/claim wins before an elapsed deadline
+with Outcome and DrainSet[A,B]. Inputs are checked cyclically from `start`
+(default 0, reduced modulo the input count), and results keep their source
+positions. A successful ready observation/claim wins before an elapsed deadline
 at that scan. This is not a global atomic snapshot. Only in-flight completion
 losers are cancel-requested. Unclaimed claim/grant losers return live, preserving
 queue position. Terminal losing values are retained rather than silently lost.
 
+DrainSet owns every losing outcome or still-live operation.
 DrainSet.Finish returns `(Option[LoserOutcome[A]], Option[LoserOutcome[B]])`;
 the winning side is None, both sides exist on deadline. LoserOutcome is
 Completed(T), Unclaimed(Operation[T]), Cancelled(reason) or Panicked.
@@ -281,15 +343,26 @@ Error:Std.Sync.LockCreateError. It shares the stable backing, rejected ownership
 and captured-policy law of [synchronization](synchronization.md). IntoInner
 returns Std.Sync.InnerState[T]. These are target contracts, not current support
 claims.
-Waiting may suspend, but its acquired callback is signature-level scoped
-nonblocking, Direct, nonescaping, and cannot await. Cancellation is observed
-before acquisition or after the critical section. If acquisition wins the
-cancellation race, the runtime releases or enters the callback according to the
-terminal state; no lock/waiter remains abandoned. Typed failure does not poison;
-Panic during exclusive mutation sets poison while exclusive ownership is held,
-then releases/unlocks, then publishes containment. Trap
-makes no in-process recovery promise. Blocking Std.Sync locks are owned by
-[synchronization](synchronization.md) and never selected ambiently.
+Waiting may suspend, but the acquired callback is a one-shot `func take`
+action: scoped, nonblocking, Direct, nonescaping and unable to await. It may
+consume and mutate captured caller state. WithLock registers the action for
+ordinary cleanup at entry.
+
+Cancellation, and for WithLockUntil the deadline, is observed only before the
+FIFO grant commits. The uninvoked action is then cleaned up outside every gate,
+and cancellation propagates or DeadlineElapsed returns. Once the grant of a
+healthy mutex commits, the action runs exactly once, and WithLock returns its R
+or propagates its E without observing cancellation again; a pending request is
+observed at the caller's next suspension point. A grant of a poisoned mutex
+never invokes the WithLock or WithLockUntil action: the waiter releases the
+lock, cleans up the action, then Panics, as for Std.Sync. Repair invokes its
+action on poisoned state. No lock or waiter remains abandoned.
+
+Typed failure does not poison. Panic during exclusive mutation sets poison
+while exclusive ownership is held, then releases/unlocks, then publishes
+containment. Trap makes no in-process recovery promise. Blocking Std.Sync locks
+are owned by [synchronization](synchronization.md) and never selected
+ambiently.
 
 Semaphore Permit is MoveOnly/MustDrop and suspension-safe. It may cross await
 when runtime/crossing facts permit; Direct infallible noalloc cleanup releases
@@ -305,6 +378,11 @@ await mutex.WithLock(
         state.Apply(update);
     },
 );
+
+// The one-shot action may consume and mutate captured caller state.
+var total: u64 = 0;
+await mutex.WithLock(|change state: State| { total += state.Count; });
+await queue.WithLock(|change items: Jobs| items.Push(take job));
 
 // rejected: the critical callback must be Direct
 await mutex.WithLock(|change state: State| { await SlowOperation(); });
@@ -339,8 +417,10 @@ Worker topology is configuration. Local preserves context/native thread; Workers
 may cross before invocation and then fixes the home lane. BlockingExecutor has
 its own configured job storage/threads. Run does not allocate; it captures both
 uninvoked Work and result/error discharge and returns Submitted or unstarted
-Work on Capacity/Disabled. Queued cancellation can prevent invocation; running
-work must return before storage releases.
+Work on Capacity/Disabled. RunRequired returns the Operation, or disposes of
+rejected Work by its ordinary cleanup and fails with SubmitRejected. Queued
+cancellation can prevent invocation; running work must return before storage
+releases.
 Arbitrary blocking work is never force-interrupted: cancellation requests and
 then drains through captured `Discharge[Result[R,E]]`. Native async never falls back; an explicitly selected audited provider pump
 may isolate potentially blocking native submission, not arbitrary user work.
@@ -356,37 +436,37 @@ overflow panics before wrap. Control-block allocation occurs only through
 `Shared.Create(..., in: storage)`.
 
 ```rust
-use scope = Scope[AppError].Create(
+// Design example. The enclosing function's failure set also contains
+// SpawnRejected, ChildCancelled and AllocError.
+use scope = try Scope[ProfileError | ActivityError | PermissionError].Create(
     runtime.Workers(), .FailFast, capacity: 3, in: arena,
 );
-use profile = match scope.Spawn(|| GetProfile())
+// Primitive form: the rejected Work stays in this frame and is cleaned up here.
+// ChildWork is a scoped callable, so it cannot leave this frame inside a
+// failure value.
+use profile = match scope.Spawn(|| try await GetProfile())
 {
     .Started(child) => child,
-    .Capacity { Work, Limit } => fail StartRejected(take Work, Limit),
-    .Closed { Work } => fail StartClosed(take Work),
+    .Capacity { Work, Limit } => { use rejected = take Work; fail SpawnRejected.Capacity(Limit) },
+    .Closed { Work } => { use rejected = take Work; fail SpawnRejected.Closed },
 };
-use activity = match scope.Spawn(|| GetActivity())
-{
-    .Started(child) => child,
-    .Capacity { Work, Limit } => fail StartRejected(take Work, Limit),
-    .Closed { Work } => fail StartClosed(take Work),
-};
-use permissions = RequireStarted(scope.Spawn(|| GetPermissions()));
-let profileOutcome: ChildOutcome[Profile,AppError] = await profile.Join();
-let activityOutcome: ChildOutcome[Activity,AppError] = await activity.Join();
-let permissionsOutcome: ChildOutcome[Permissions,AppError] =
-    await permissions.Join();
+// The required adapter applies the same policy in one call.
+use activity = try scope.SpawnRequired(|| try await GetActivity());
+use permissions = try scope.SpawnRequired(|| try await GetPermissions());
+let profileValue = try await profile.JoinValue();
+let activityValue = try await activity.JoinValue();
+let permissionsValue = try await permissions.JoinValue();
 for event in (await scope.Finish()).IntoEvents() { Observe(event); }
 ```
 
 Collect-all can defer observation into the bounded completion-order stream:
 
 ```rust
-use scope = Scope[AppError].Create(
+use scope = try Scope[AppError].Create(
     runtime.Workers(), .CollectAll, capacity: 2, in: arena,
 );
-use first = RequireStarted(scope.Spawn(|| First()));
-use second = RequireStarted(scope.Spawn(|| Second()));
+use first = try scope.SpawnRequired(|| try await First());
+use second = try scope.SpawnRequired(|| try await Second());
 first.DeferToScope();
 second.DeferToScope();
 for event in (await scope.Finish()).IntoEvents()
@@ -400,6 +480,83 @@ for event in (await scope.Finish()).IntoEvents()
     }
 }
 ```
+
+## Typed completion order: ChildSet
+
+`ChildSet[T,E]` runs homogeneous children whose typed outcomes arrive in
+completion order. Use it for bounded fan-out, races and backpressure; use Scope
+for heterogeneous fan-out with one handle per child.
+- Its children have no handles. `Next`, `TryNext` and `BeginNext` deliver
+  `ChildResult[T,E] { Index, Outcome }`, and `Next` returns None only when no
+  child is live, transferring or undelivered.
+- Capacity bounds live and undelivered children together. When the set is full,
+  receiving one outcome frees a slot; Spawn never waits for room.
+- `Cancel` closes admission and requests cancellation of every live child.
+- `Finish` returns the undelivered outcomes as owned values. `Abandon`, its
+  cleanup, never waits: it cancels the live children and hands the whole set,
+  including outcomes still moving into it, to runtime containment.
+- FailFast publishes the triggering outcome before any induced sibling
+  cancellation, so the first non-completed outcome `Next` delivers is the one
+  that closed the set. That makes ChildSet the errgroup-style choice when the
+  primary failure matters.
+- A finished child's outcome moves into set-owned storage and its region returns
+  to its pool right away. Outcome types must prove Send.
+
+```rust
+// Design example: at most InFlight fetches run at once; pages arrive with their
+// typed values in completion order. Each child owns its URL.
+const InFlight: usize = 8;
+use set = try ChildSet[Page, FetchError].Create(
+    runtime.Workers(), .CollectAll, capacity: InFlight, in: storage,
+);
+var running: usize = 0;
+for url in take urls
+{
+    if running == InFlight
+    {
+        try Record(change pages, await set.Next());
+        running -= 1;
+    }
+    try set.SpawnRequired(|| try await Fetch(take url));
+    running += 1;
+}
+while running > 0
+{
+    try Record(change pages, await set.Next());
+    running -= 1;
+}
+```
+
+A first-success race spawns both candidates into a CollectAll set, takes the
+first Completed outcome, then calls `Cancel` and lets the set's cleanup drain
+the loser. Sequential spawns are not an atomic pair admission: the second Spawn
+can be rejected after the first has started.
+
+## Async programming guidance
+
+These rules follow from the contracts above. They apply to Std, dogfood and
+application code.
+- **Cancellation is not rollback.** It guarantees memory safety and drained
+  backing, not protocol state. An owner whose exchange was interrupted closes
+  the resource, resynchronizes it or keeps explicit resumable state; it never
+  returns the resource to a pool as healthy. `IoTransferError.Progress` is exact
+  or unknown, never zero by default. There is no compiler `cancel_safe` fact.
+- **Direct is not nonblocking.** A Direct call can still be Blocking; that fact
+  survives specialization and needs an explicit boundary on a runtime lane.
+- **Cooperate in long Direct work** with Checkpoint between bounded chunks, or
+  move the work to an explicit BlockingExecutor.
+- **Shield only small commit sections** that must reach an ownership or protocol
+  boundary. Shield cannot make a foreign call return or suppress FrameBudget.
+- **Exclusive resources across IO** belong to a single-owner service or an
+  explicit checkout owner, never to a lock held across await (which the design
+  forbids). For read, compute remotely, then write back, use a snapshot and
+  version, and decide what a stale commit means.
+- **Prefer the strongest ownership tool:** own the value, borrow it in a scope,
+  split disjoint views, and use `Shared` only for real multiple owners.
+- **Scope errors use failure sets** such as
+  `Scope[ProfileError | ActivityError]`, never a boxed universal error.
+- **Choose the primary failure explicitly** when it matters, as described for
+  the required adapters above.
 
 Scope owns spawned work; a Child is a one-use scope-tied observation handle.
 Finish consumes and drains Scope[E]. `Channel.Create[T,C](capacity:,
@@ -429,19 +586,23 @@ at operation start. Synchronization never consults SystemClock or a local zone.
 
 ## Bounded N-way selection
 
-STD-SELECT-N-001 accepts Any over homogeneous `[Operation[T]; N]`, N positive.
+`Select.Any` (delivered with the waitables in ASYNC-WAITABLES-001) accepts homogeneous `[Operation[T]; N]`, N positive.
+ASYNC-WAITABLES-001 also adds its Foundation declaration, with its winner and
+drain types, under AT7's `start: usize = 0` and machinery section 11's result
+order.
 Two remains the heterogeneous surface; no Three/Four family or Operation.Map.
 Any evaluates the array once and owns each input. Static inline subscriptions
 and `[Option[LoserOutcome[T]]; N]` results preserve source-index order with no
-extra allocation or input-array admission failure. Zero N diagnoses. Lowest
-source index wins an identical ready scan; explicit rotation changes the start.
+extra allocation or input-array admission failure. Zero N diagnoses. With the
+default `start`, the lowest source index wins an identical ready scan; `start`
+rotates the scan without renumbering results.
 Only pending completion losers cancel; unclaimed inputs return live. Captured
 payload discharge is retained for DeferTo/abandonment, never silently used by
 Finish. Native/source-free evidence includes one/zero N, ready/deadline ties,
 resource-array partial transfer, cancellation/Panic and exactly-once disposition.
 
-[The implementation plan](../roadmap/async-threading-machinery-proposal-plan.md)
-places this after real operations and containment. Existing bounded compiler
+[The sprint plan](../roadmap/async-sprint-plan.md) places this right after the
+portable Select core. Existing bounded compiler
 tests are not production-runtime or platform qualification. Each implementation
 slice replaces its old owner, migrates callers, and records actual behavioral,
 negative, boundary, race, cleanup and source-free evidence before export.

@@ -1,0 +1,4 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+@move_only struct Cell { Value: i32; } func Read(value: Cell): i32 { return value.Value; } func Observe(values: Span[Cell]): i32 { return values[0].Value + Read(values[1]); } export func Main(): i32 { var cells: [Cell; 2] = [Cell { Value: 20 }, Cell { Value: 22 }]; return Observe(cells.AsSpan()); }

@@ -273,7 +273,7 @@ type MirVerifierTests() =
                                             Instructions =
                                                 block.Instructions
                                                 |> List.map (function
-                                                    | MirStoreLocal(local, value) ->
+                                                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                                         MirStoreLocal(local, rewrite value)
                                                     | MirStoreField(local, path, value) ->
                                                         MirStoreField(local, path, rewrite value)
@@ -419,7 +419,7 @@ type MirVerifierTests() =
                                             Instructions =
                                                 block.Instructions
                                                 |> List.map (function
-                                                    | MirStoreLocal(local, value) ->
+                                                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                                         MirStoreLocal(local, rewrite value)
                                                     | instruction -> instruction) }) }) }
 
@@ -457,9 +457,15 @@ type MirVerifierTests() =
                                                 block.Instructions
                                                 |> List.collect (fun instruction ->
                                                     match instruction with
-                                                    | MirStoreLocal(alias,
-                                                                    { Kind = MirCasePayload _
-                                                                      Type = typeId }) when typeId = owned.Type ->
+                                                    | (MirInitializeLocal(alias,
+                                                                          { Kind = MirCasePayload _
+                                                                            Type = typeId }) | (MirInitializeLocal(alias,
+                                                                                                                   { Kind = MirCasePayload _
+                                                                                                                     Type = typeId }) | MirStoreLocal(alias,
+                                                                                                                                                      { Kind = MirCasePayload _
+                                                                                                                                                        Type = typeId }))) when
+                                                        typeId = owned.Type
+                                                        ->
                                                         injected <- true
 
                                                         let moved =
@@ -1142,7 +1148,9 @@ type MirVerifierTests() =
                                             Instructions =
                                                 block.Instructions
                                                 |> List.map (function
-                                                    | MirStoreLocal(local, ({ Kind = MirField _ } as fieldValue)) ->
+                                                    | (MirInitializeLocal(local, ({ Kind = MirField _ } as fieldValue)) | (MirInitializeLocal(local,
+                                                                                                                                              ({ Kind = MirField _ } as fieldValue)) | MirStoreLocal(local,
+                                                                                                                                                                                                     ({ Kind = MirField _ } as fieldValue)))) ->
                                                         transfers <- transfers + 1
 
                                                         MirStoreLocal(
@@ -1272,7 +1280,10 @@ type MirVerifierTests() =
                                             Instructions =
                                                 block.Instructions
                                                 |> List.map (function
-                                                    | MirStoreLocal(local, ({ Kind = MirCasePayload _ } as payload)) ->
+                                                    | (MirInitializeLocal(local,
+                                                                          ({ Kind = MirCasePayload _ } as payload)) | (MirInitializeLocal(local,
+                                                                                                                                          ({ Kind = MirCasePayload _ } as payload)) | MirStoreLocal(local,
+                                                                                                                                                                                                    ({ Kind = MirCasePayload _ } as payload)))) ->
                                                         changed <- changed + 1
 
                                                         MirStoreLocal(
@@ -1382,9 +1393,17 @@ type MirVerifierTests() =
             concreteFunction.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(local,
-                                { Kind = MirField({ Kind = MirLoadLocal owner; Type = _ }, _)
-                                  Type = _ })
+                | (MirInitializeLocal(local,
+                                      { Kind = MirField({ Kind = MirLoadLocal owner; Type = _ }, _)
+                                        Type = _ }) | (MirInitializeLocal(local,
+                                                                          { Kind = MirField({ Kind = MirLoadLocal owner
+                                                                                              Type = _ },
+                                                                                            _)
+                                                                            Type = _ }) | MirStoreLocal(local,
+                                                                                                        { Kind = MirField({ Kind = MirLoadLocal owner
+                                                                                                                            Type = _ },
+                                                                                                                          _)
+                                                                                                          Type = _ })))
                 | MirSnapshotLocal(local,
                                    { Kind = MirField({ Kind = MirLoadLocal owner; Type = _ }, _)
                                      Type = _ }) when owner = concreteRoot -> Some local
@@ -2073,7 +2092,7 @@ type MirVerifierTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local, value) ->
+                                                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                                     MirStoreLocal(local, rewriteValue value)
                                                 | MirSnapshotLocal(local, value) ->
                                                     MirSnapshotLocal(local, rewriteValue value)
@@ -2800,7 +2819,10 @@ type MirVerifierTests() =
                                             Instructions =
                                                 block.Instructions
                                                 |> List.map (function
-                                                    | MirStoreLocal(local, ({ Kind = MirFunctionAddress _ } as value)) ->
+                                                    | (MirInitializeLocal(local,
+                                                                          ({ Kind = MirFunctionAddress _ } as value)) | (MirInitializeLocal(local,
+                                                                                                                                            ({ Kind = MirFunctionAddress _ } as value)) | MirStoreLocal(local,
+                                                                                                                                                                                                        ({ Kind = MirFunctionAddress _ } as value)))) ->
                                                         MirStoreLocal(
                                                             local,
                                                             { value with
@@ -2843,13 +2865,18 @@ type MirVerifierTests() =
                             let address =
                                 instructions
                                 |> List.pick (function
-                                    | MirStoreLocal(_, ({ Kind = MirFunctionAddress _ } as value)) -> Some value
+                                    | (MirInitializeLocal(_, ({ Kind = MirFunctionAddress _ } as value)) | (MirInitializeLocal(_,
+                                                                                                                               ({ Kind = MirFunctionAddress _ } as value)) | MirStoreLocal(_,
+                                                                                                                                                                                           ({ Kind = MirFunctionAddress _ } as value)))) ->
+                                        Some value
                                     | _ -> None)
 
                             let forwarded =
                                 instructions
                                 |> List.pick (function
-                                    | MirStoreLocal(_, ({ Kind = MirLoadLocal _ } as value)) when
+                                    | (MirInitializeLocal(_, ({ Kind = MirLoadLocal _ } as value)) | (MirInitializeLocal(_,
+                                                                                                                         ({ Kind = MirLoadLocal _ } as value)) | MirStoreLocal(_,
+                                                                                                                                                                               ({ Kind = MirLoadLocal _ } as value)))) when
                                         value.Type = address.Type
                                         ->
                                         Some value
@@ -2863,9 +2890,13 @@ type MirVerifierTests() =
                                             Instructions =
                                                 block.Instructions
                                                 |> List.map (function
-                                                    | MirStoreLocal(local, { Kind = MirFunctionAddress _ }) ->
+                                                    | (MirInitializeLocal(local, { Kind = MirFunctionAddress _ }) | (MirInitializeLocal(local,
+                                                                                                                                        { Kind = MirFunctionAddress _ }) | MirStoreLocal(local,
+                                                                                                                                                                                         { Kind = MirFunctionAddress _ }))) ->
                                                         MirStoreLocal(local, forwarded)
-                                                    | MirStoreLocal(local, ({ Kind = MirLoadLocal _ } as value)) when
+                                                    | (MirInitializeLocal(local, ({ Kind = MirLoadLocal _ } as value)) | (MirInitializeLocal(local,
+                                                                                                                                             ({ Kind = MirLoadLocal _ } as value)) | MirStoreLocal(local,
+                                                                                                                                                                                                   ({ Kind = MirLoadLocal _ } as value)))) when
                                                         value.Type = address.Type
                                                         ->
                                                         MirStoreLocal(local, address)
@@ -2912,7 +2943,10 @@ type MirVerifierTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local, ({ Kind = MirFunctionAddress _ } as value)) ->
+                                                | (MirInitializeLocal(local,
+                                                                      ({ Kind = MirFunctionAddress _ } as value)) | (MirInitializeLocal(local,
+                                                                                                                                        ({ Kind = MirFunctionAddress _ } as value)) | MirStoreLocal(local,
+                                                                                                                                                                                                    ({ Kind = MirFunctionAddress _ } as value)))) ->
                                                     MirStoreLocal(
                                                         local,
                                                         { value with
@@ -3198,7 +3232,8 @@ type MirVerifierTests() =
                                     let instructions =
                                         block.Instructions
                                         |> List.map (function
-                                            | MirStoreLocal(local, value) -> MirStoreLocal(local, rewriteMir value)
+                                            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                                                MirStoreLocal(local, rewriteMir value)
                                             | value -> value)
 
                                     { block with
@@ -3322,7 +3357,7 @@ type MirVerifierTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local, value) ->
+                                                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                                     MirStoreLocal(local, forgeMirCapture value)
                                                 | instruction -> instruction) }) }) }
 
@@ -3563,7 +3598,7 @@ type MirVerifierTests() =
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local, value) ->
+                                                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                                     MirStoreLocal(local, forgeValue value)
                                                 | instruction -> instruction)
                                         Terminator =
@@ -3590,9 +3625,25 @@ type MirVerifierTests() =
             |> List.pick (function
                 | MirEvaluate { Kind = MirCall(_,
                                                [ { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) } ]) }
-                | MirStoreLocal(_,
-                                { Kind = MirCall(_,
-                                                 [ { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal local }) } ]) }) ->
+                | (MirInitializeLocal(_,
+                                      { Kind = MirCall(_,
+                                                       [ { Kind = MirPass(_,
+                                                                          Take,
+                                                                          true,
+                                                                          _,
+                                                                          { Kind = MirLoadLocal local }) } ]) }) | (MirInitializeLocal(_,
+                                                                                                                                       { Kind = MirCall(_,
+                                                                                                                                                        [ { Kind = MirPass(_,
+                                                                                                                                                                           Take,
+                                                                                                                                                                           true,
+                                                                                                                                                                           _,
+                                                                                                                                                                           { Kind = MirLoadLocal local }) } ]) }) | MirStoreLocal(_,
+                                                                                                                                                                                                                                  { Kind = MirCall(_,
+                                                                                                                                                                                                                                                   [ { Kind = MirPass(_,
+                                                                                                                                                                                                                                                                      Take,
+                                                                                                                                                                                                                                                                      true,
+                                                                                                                                                                                                                                                                      _,
+                                                                                                                                                                                                                                                                      { Kind = MirLoadLocal local }) } ]) }))) ->
                     Some local
                 | _ -> None)
 
@@ -3714,14 +3765,16 @@ type MirVerifierTests() =
               fun instructions index ->
                   let duplicate =
                       match instructions[index - 1] with
-                      | MirStoreLocal(_, value) -> value
+                      | (MirInitializeLocal(_, value) | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))) ->
+                          value
                       | _ -> failwith "expected field move"
 
                   instructions
                   |> List.mapi (fun current instruction ->
                       if current = index - 3 then
                           match instruction with
-                          | MirStoreLocal(local, _) -> MirStoreLocal(local, duplicate)
+                          | (MirInitializeLocal(local, _) | (MirInitializeLocal(local, _) | MirStoreLocal(local, _))) ->
+                              MirStoreLocal(local, duplicate)
                           | _ -> failwith "expected field move"
                       else
                           instruction)
@@ -3927,7 +3980,11 @@ type MirVerifierTests() =
                 instructions
                 |> List.iteri (fun index instruction ->
                     match instruction with
-                    | MirStoreLocal(_, { Kind = MirProduct(_, fields) }) ->
+                    | (MirInitializeLocal(_, { Kind = MirProduct(_, fields) }) | (MirInitializeLocal(_,
+                                                                                                     { Kind = MirProduct(_,
+                                                                                                                         fields) }) | MirStoreLocal(_,
+                                                                                                                                                    { Kind = MirProduct(_,
+                                                                                                                                                                        fields) }))) ->
                         fields
                         |> List.tryPick (fun (field, value) ->
                             match value.Kind with
@@ -3982,8 +4039,12 @@ type MirVerifierTests() =
                                                 Instructions =
                                                     block.Instructions
                                                     |> List.map (function
-                                                        | MirStoreLocal(local,
-                                                                        ({ Kind = MirProduct(typeId, fields) } as value)) when
+                                                        | (MirInitializeLocal(local,
+                                                                              ({ Kind = MirProduct(typeId, fields) } as value)) | (MirInitializeLocal(local,
+                                                                                                                                                      ({ Kind = MirProduct(typeId,
+                                                                                                                                                                           fields) } as value)) | MirStoreLocal(local,
+                                                                                                                                                                                                                ({ Kind = MirProduct(typeId,
+                                                                                                                                                                                                                                     fields) } as value)))) when
                                                             fields |> List.exists (snd >> isCarrier)
                                                             ->
                                                             changed <- changed + 1
@@ -4078,7 +4139,9 @@ type MirVerifierTests() =
                                     | Some index when
                                         index > 0
                                         && (match block.Instructions[index - 1] with
-                                            | MirStoreLocal(_, value) -> hasCasePayload value
+                                            | (MirInitializeLocal(_, value) | (MirInitializeLocal(_, value) | MirStoreLocal(_,
+                                                                                                                            value))) ->
+                                                hasCasePayload value
                                             | _ -> false)
                                         ->
                                         changed <- true
@@ -4109,7 +4172,8 @@ type MirVerifierTests() =
               fun _ instructions index ->
                   let duplicate =
                       match instructions[index - 1] with
-                      | MirStoreLocal(_, value) -> value
+                      | (MirInitializeLocal(_, value) | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))) ->
+                          value
                       | _ -> failwith "expected case payload move"
 
                   let duplicate = casePayload duplicate
@@ -4118,7 +4182,8 @@ type MirVerifierTests() =
                   |> List.mapi (fun current instruction ->
                       if current = index - 3 then
                           match instruction with
-                          | MirStoreLocal(local, _) -> MirStoreLocal(local, duplicate)
+                          | (MirInitializeLocal(local, _) | (MirInitializeLocal(local, _) | MirStoreLocal(local, _))) ->
+                              MirStoreLocal(local, duplicate)
                           | _ -> failwith "expected case payload move"
                       else
                           instruction)
@@ -4127,7 +4192,7 @@ type MirVerifierTests() =
                   |> List.updateAt
                       (index - 1)
                       (match instructions[index - 1] with
-                       | MirStoreLocal(local, value) ->
+                       | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                            match casePayload value with
                            | { Kind = MirCasePayload(receiver, caseId, fieldId, consuming)
                                Type = typeId } ->
@@ -4231,7 +4296,8 @@ type MirVerifierTests() =
         let subjectLocal =
             entry.Instructions
             |> List.choose (function
-                | MirStoreLocal(local, value) when value.Type = definition.TypeId -> Some local
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) when value.Type = definition.TypeId ->
+                    Some local
                 | _ -> None)
             |> List.head
 
@@ -4996,7 +5062,10 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                 function'.Blocks
                 |> List.collect _.Instructions
                 |> List.exists (function
-                    | MirStoreLocal(_, { Kind = MirInt32Constant candidate }) -> candidate = value
+                    | (MirInitializeLocal(_, { Kind = MirInt32Constant candidate }) | (MirInitializeLocal(_,
+                                                                                                          { Kind = MirInt32Constant candidate }) | MirStoreLocal(_,
+                                                                                                                                                                 { Kind = MirInt32Constant candidate }))) ->
+                        candidate = value
                     | _ -> false))
             |> _.FunctionId
 
@@ -5286,7 +5355,9 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                             block.Instructions
                                             |> List.collect (fun instruction ->
                                                 match instruction with
-                                                | MirStoreLocal(source, value) when
+                                                | (MirInitializeLocal(source, value) | (MirInitializeLocal(source,
+                                                                                                           value) | MirStoreLocal(source,
+                                                                                                                                  value))) when
                                                     not injected && value.Type = boxType
                                                     ->
                                                     injected <- true
@@ -5371,7 +5442,9 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                             block.Instructions
                                             |> List.collect (fun instruction ->
                                                 match instruction with
-                                                | MirStoreLocal(_, ({ Kind = MirInvokeSuccess _ } as value)) when
+                                                | (MirInitializeLocal(_, ({ Kind = MirInvokeSuccess _ } as value)) | (MirInitializeLocal(_,
+                                                                                                                                         ({ Kind = MirInvokeSuccess _ } as value)) | MirStoreLocal(_,
+                                                                                                                                                                                                   ({ Kind = MirInvokeSuccess _ } as value)))) when
                                                     not duplicatedInvoke && value.Type = boxType
                                                     ->
                                                     duplicatedInvoke <- true
@@ -5415,7 +5488,9 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                         match
                                             block.Instructions
                                             |> List.tryPick (function
-                                                | MirStoreLocal(local, ({ Kind = MirInvokeSuccess _ } as value)) when
+                                                | (MirInitializeLocal(local, ({ Kind = MirInvokeSuccess _ } as value)) | (MirInitializeLocal(local,
+                                                                                                                                             ({ Kind = MirInvokeSuccess _ } as value)) | MirStoreLocal(local,
+                                                                                                                                                                                                       ({ Kind = MirInvokeSuccess _ } as value)))) when
                                                     value.Type = returningBoxType
                                                     ->
                                                     Some(local, value)
@@ -5479,7 +5554,8 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local, value) -> MirStoreLocal(local, unretire value)
+                                                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                                                    MirStoreLocal(local, unretire value)
                                                 | MirEvaluate value -> MirEvaluate(unretire value)
                                                 | other -> other)
                                         Terminator =
@@ -5850,3 +5926,548 @@ export func Main(): i32 { return GetDisjointMut() catch { _ => 0, }; }"""
         match Pipeline.tryAdmitSemanticGenericUnchecked forge (Pipeline.lower builtins verified) with
         | Error problem -> Assert.Contains("MIR018 invalid callable Change slot refinement", problem)
         | Ok _ -> failwith "MIR admitted a broader writer into a stricter callable field"
+
+    [<Fact; Trait("Category", "MIR")>]
+    member _.``MIR initializer facts require fresh local storage``() =
+        let bound =
+            Helpers.bind "module Main; export func Main(): i32 { var value: i32 = 42; value = 43; return value; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable initializers = 0
+
+        let rewrite instruction =
+            match instruction with
+            | MirInitializeLocal _ ->
+                initializers <- initializers + 1
+                [ instruction ]
+            | MirStoreLocal(local, value) -> [ MirInitializeLocal(local, value) ]
+            | _ -> [ instruction ]
+
+        let forged =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun raw ->
+                    { raw with
+                        Functions =
+                            raw.Functions
+                            |> List.map (fun function' ->
+                                { function' with
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions = block.Instructions |> List.collect rewrite }) }) })
+                generic
+
+        Assert.True(initializers > 0)
+
+        match forged with
+        | Error error -> Assert.StartsWith("MIR015 initialization requires fresh local storage", error)
+        | Ok _ -> failwith "an overwrite marked as an initializer was admitted"
+
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "MemorySafety")>]
+    member _.``MIR initializer rejects storage initialized on one incoming path``() =
+        let bound =
+            Helpers.bind
+                "module Main; func Probe(flag: bool): i32 { var value: i32 = 0; if flag { value = 1; } value = 2; return value; } export func Main(): i32 { return Probe(true); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable changed = 0
+
+        let rewrite instruction =
+            match instruction with
+            | MirInitializeLocal(_, ({ Kind = MirInt32Constant 0 } as value)) ->
+                changed <- changed + 1
+                MirEvaluate value
+            | MirStoreLocal(local, value) ->
+                changed <- changed + 1
+                MirInitializeLocal(local, value)
+            | _ -> instruction
+
+        let forged =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun raw ->
+                    { raw with
+                        Functions =
+                            raw.Functions
+                            |> List.map (fun fn ->
+                                { fn with
+                                    Blocks =
+                                        fn.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions = block.Instructions |> List.map rewrite }) }) })
+                generic
+
+        Assert.Equal(3, changed)
+
+        match forged with
+        | Error error -> Assert.StartsWith("MIR015 initialization requires fresh local storage", error)
+        | Ok _ -> failwith "an initializer overwrote storage initialized on one predecessor"
+
+    [<Theory;
+      InlineData("unknown", false);
+      InlineData("before", false);
+      InlineData("twice", false);
+      InlineData("read", false);
+      InlineData("inactive", true);
+      InlineData("reset", true);
+      Trait("Category", "MIR");
+      Trait("Category", "MemorySafety")>]
+    member _.``MIR scope ends authenticate possibly active storage``(scenario: string, admitted: bool) =
+        let bound =
+            Helpers.bind
+                "module Main; func Probe(flag: bool): i32 { var value: i32 = 0; if flag { value = 1; } return 42; } export func Main(): i32 { return Probe(true); }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable rewritten = false
+
+        let result =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun raw ->
+                    { raw with
+                        Functions =
+                            raw.Functions
+                            |> List.map (fun fn ->
+                                if fn.Parameters.Length <> 1 then
+                                    fn
+                                else
+                                    let local, initial =
+                                        fn.Blocks
+                                        |> List.collect _.Instructions
+                                        |> List.pick (function
+                                            | MirInitializeLocal(local, ({ Kind = MirInt32Constant 0 } as value)) ->
+                                                Some(local, value)
+                                            | _ -> None)
+
+                                    rewritten <- true
+
+                                    let load =
+                                        { Kind = MirLoadLocal local
+                                          Type = initial.Type }
+
+                                    { fn with
+                                        Blocks =
+                                            fn.Blocks
+                                            |> List.map (fun block ->
+                                                let instructions =
+                                                    block.Instructions
+                                                    |> List.map (fun instruction ->
+                                                        match scenario, instruction with
+                                                        | "inactive", MirInitializeLocal(stored, value) when
+                                                            stored = local
+                                                            ->
+                                                            MirEvaluate value
+                                                        | "inactive", MirStoreLocal(stored, value) when
+                                                            stored = local
+                                                            ->
+                                                            MirInitializeLocal(stored, value)
+                                                        | "before", MirInitializeLocal(stored, _) when
+                                                            stored = local
+                                                            ->
+                                                            MirStorageDead local
+                                                        | _ -> instruction)
+
+                                                let ending =
+                                                    match block.Terminator with
+                                                    | Some(MirReturn _) ->
+                                                        match scenario with
+                                                        | "unknown" -> [ MirStorageDead(LocalId.create 1000000) ]
+                                                        | "twice" -> [ MirStorageDead local; MirStorageDead local ]
+                                                        | "read" -> [ MirStorageDead local; MirEvaluate load ]
+                                                        | "inactive" -> [ MirStorageDead local ]
+                                                        | "reset" ->
+                                                            [ MirStorageDead local
+                                                              MirInitializeLocal(local, initial) ]
+                                                        | _ -> []
+                                                    | _ -> []
+
+                                                { block with
+                                                    Instructions = instructions @ ending }) }) })
+                generic
+
+        Assert.True(rewritten)
+
+        match admitted, result with
+        | true, Ok _ -> ()
+        | false, Error problem -> Assert.StartsWith((if scenario = "read" then "MIR006" else "MIR013"), problem)
+        | _ -> failwithf "scope-end %s expected admitted=%b, got %A" scenario admitted result
+
+    [<Fact; Trait("Category", "MIR"); Trait("Category", "MemorySafety")>]
+    member _.``MIR rejects an obligation bearing MutView payload store independently``() =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.bindKernelFixture
+                context
+                "module Main; @must_drop struct Resource { Value: i32; @cleanup func Close(take self) [noalloc, no_panic, no_trap] { return; } } func Probe(slot: MutView[Resource], take incoming: Resource) { use old = slot.Replace(take incoming); old.Close(); } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable exchanges = 0
+
+        let rec exchange (value: MirValue) =
+            match value.Kind with
+            | MirBinary({ Kind = MirLoadLocal local }, MirViewReplace, incoming) -> Some(local, incoming)
+            | _ -> MirValue.children value |> List.tryPick exchange
+
+        let rewrite (block: MirBlock) =
+            match
+                block.Instructions
+                |> List.collect MirInstruction.values
+                |> List.tryPick exchange
+            with
+            | Some(local, incoming) ->
+                exchanges <- exchanges + 1
+
+                { block with
+                    Instructions = block.Instructions @ [ MirStoreField(local, [], incoming) ] }
+            | None -> block
+
+        let forged =
+            Pipeline.tryAdmitSemanticGenericUnchecked
+                (fun raw ->
+                    { raw with
+                        Functions =
+                            raw.Functions
+                            |> List.map (fun function' ->
+                                { function' with
+                                    Blocks =
+                                        function'.Blocks
+                                        |> List.map (fun block ->
+                                            { block with
+                                                Instructions = (rewrite block).Instructions }) }) })
+                generic
+
+        Assert.Equal(1, exchanges)
+
+        match forged with
+        | Error error -> Assert.Contains("MIR057 invalid field store", error)
+        | Ok _ -> failwith "an obligation-bearing payload was silently retired"
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "MemorySafety")>]
+    [<InlineData("if value is not .Some(item) { result = 0; }")>]
+    [<InlineData("if value is .Some(item) or flag { result = 0; }")>]
+    [<InlineData("let selected = flag and value is .Some(item) and item == 42;")>]
+    [<InlineData("let selected = match flag { true if value is .Some(item) => item, _ => 0, };")>]
+    [<InlineData("let selected = match flag { true if value is .Some(item) and item == 42 => item, _ => 0, };")>]
+    [<InlineData("let selected = match flag { true if value is .Some(item) and (flag or item == 42) => item, _ => 0, };")>]
+    member _.``condition pattern bindings have authenticated storage ends``(statement: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            "module Main; union Maybe { None, Some(i32) } func Probe(value: Maybe, flag: bool): i32 { var result = 42; { "
+            + statement
+            + " } return result; } export func Main(): i32 { return 42; }"
+
+        let generic =
+            source
+            |> Helpers.bindKernelFixture context
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable ended = Set.empty
+        let mutable patterns = Set.empty
+
+        generic
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun raw ->
+            patterns <- raw.SourcePatternLocals |> Set.ofList
+
+            ended <-
+                raw.Functions
+                |> List.collect (fun f ->
+                    f.Blocks
+                    |> List.collect (fun b ->
+                        b.Instructions
+                        |> List.choose (function
+                            | MirStorageDead local -> Some(f.FunctionId, local)
+                            | _ -> None)))
+                |> Set.ofList
+
+            raw)
+        |> Helpers.get
+        |> ignore
+
+        Assert.NotEmpty patterns
+
+        for binding in patterns do
+            Assert.Contains(binding, ended)
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "MemorySafety")>]
+    [<InlineData("Set", "index")>]
+    [<InlineData("Set", "mode")>]
+    [<InlineData("Set", "retirement")>]
+    [<InlineData("Set", "missing")>]
+    [<InlineData("Replace", "index")>]
+    [<InlineData("Replace", "mode")>]
+    [<InlineData("Replace", "retirement")>]
+    [<InlineData("Replace", "missing")>]
+    member _.``HIR view updates authenticate their Take argument``(methodName: string, mutation: string) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let source =
+            $"module Main; func Probe(slot: MutView[u8]) {{ slot.{methodName}(1); }} export func Main(): i32 {{ return 42; }}"
+
+        let hir = Helpers.bindKernelFixture context source |> Helpers.get |> Hir.lower
+        let mutable updates = 0
+
+        let rewrite (expression: HirExpression) =
+            match expression.Kind with
+            | HirBinary(receiver,
+                        (HirViewSet | HirViewReplace as operation),
+                        ({ Kind = HirPass(index, mode, retires, cleanup, passed) } as incoming)) ->
+                updates <- updates + 1
+
+                let incoming =
+                    match mutation with
+                    | "index" ->
+                        { incoming with
+                            Kind = HirPass(index + 1, mode, retires, cleanup, passed) }
+                    | "mode" ->
+                        { incoming with
+                            Kind = HirPass(index, Look, retires, cleanup, passed) }
+                    | "retirement" ->
+                        { incoming with
+                            Kind = HirPass(index, mode, true, cleanup, passed) }
+                    | "missing" -> passed
+                    | _ -> failwith "unknown Take mutation"
+
+                { expression with
+                    Kind = HirBinary(receiver, operation, incoming) }
+            | _ -> expression
+
+        let forged =
+            { hir with
+                Bodies =
+                    hir.Bodies
+                    |> List.map (fun body ->
+                        { body with
+                            Statements =
+                                body.Statements
+                                |> List.map (function
+                                    | HirExpressionStatement(expression, origin) ->
+                                        HirExpressionStatement(rewrite expression, origin)
+                                    | statement -> statement) }) }
+
+        Assert.Equal(1, updates)
+
+        match Hir.verify builtins forged with
+        | Error problem -> Assert.Contains("HIR060 invalid authenticated view update", problem)
+        | Ok _ -> failwith "an unauthenticated Take argument was admitted"
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "MemorySafety")>]
+    [<InlineData(true)>]
+    [<InlineData(false)>]
+    member _.``MIR view exchange authenticates receiver and payload types``(wrongReceiver: bool) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let generic =
+            Helpers.bindKernelFixture
+                context
+                "module Main; func Probe(slot: MutView[i32], value: i32): i32 { return slot.Replace(value); } export func Main(): i32 { return 42; }"
+            |> Helpers.get
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let mutable exchanges = 0
+
+        let rewrite instruction =
+            match instruction with
+            | MirInitializeLocal(local, ({ Kind = MirBinary(receiver, MirViewReplace, incoming) } as value)) ->
+                exchanges <- exchanges + 1
+
+                let receiver, incoming =
+                    if wrongReceiver then
+                        ({ Kind = MirInt32Constant 0
+                           Type = builtins.I32 }
+                        : MirValue),
+                        incoming
+                    else
+                        receiver,
+                        ({ Kind = MirBooleanConstant false
+                           Type = builtins.Bool }
+                        : MirValue)
+
+                MirInitializeLocal(
+                    local,
+                    { value with
+                        Kind = MirBinary(receiver, MirViewReplace, incoming) }
+                )
+            | _ -> instruction
+
+        let forged =
+            generic
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun raw ->
+                { raw with
+                    Functions =
+                        raw.Functions
+                        |> List.map (fun function' ->
+                            { function' with
+                                Blocks =
+                                    function'.Blocks
+                                    |> List.map (fun block ->
+                                        { block with
+                                            Instructions = block.Instructions |> List.map rewrite }) }) })
+
+        Assert.Equal(1, exchanges)
+
+        match forged with
+        | Error error -> Assert.Contains("MIR079 invalid authenticated view update", error)
+        | Ok _ -> failwith "a view exchange with unauthenticated types was admitted"
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "BorrowCore"); Trait("Category", "MemorySafety")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``terminal view exchange cannot retain local backing``(branch: bool) =
+        let context = Helpers.semanticContext ()
+        let builtins = Helpers.builtins context
+
+        let body =
+            if branch then
+                "if slot.Get().Count() == 0 { return 0; } return 1;"
+            else
+                "return slot.Get().Count();"
+
+        let hir =
+            Helpers.bindKernelFixture
+                context
+                $"module Main; func Probe(slot: MutView[Span[u8]]): usize {{ let bytes: [u8; 1] = [42; 1]; {body} }} export func Main(): i32 {{ return 42; }}"
+            |> Helpers.get
+            |> Hir.lower
+
+        let probe = hir.Bodies |> List.find (fun body -> body.Name = "Probe")
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        let mutable exchanges = 0
+
+        let forged =
+            generic
+            |> Pipeline.tryAdmitSemanticGenericUnchecked (fun raw ->
+                let rewriteFunction (function': MirFunction) =
+                    if function'.FunctionId <> probe.FunctionId then
+                        function'
+                    else
+                        let slot = function'.Parameters.Head
+
+                        let spanType =
+                            raw.TypeApplications
+                            |> List.find (fun application -> application.TypeId = slot.Type)
+                            |> _.Arguments
+                            |> List.exactlyOne
+
+                        let bytes =
+                            function'.Blocks
+                            |> List.collect _.Instructions
+                            |> List.pick (function
+                                | MirDeclareLocal(local, _, typeId) when
+                                    raw.FixedArrays
+                                    |> List.exists (fun array ->
+                                        array.TypeId = typeId && array.ElementTypeId = builtins.U8)
+                                    ->
+                                    Some(local, typeId)
+                                | _ -> None)
+
+                        let exchange: MirValue =
+                            { Type = spanType
+                              Kind =
+                                MirBinary(
+                                    { Kind = MirLoadLocal slot.LocalId
+                                      Type = slot.Type },
+                                    MirViewReplace,
+                                    { Kind =
+                                        MirUnary(
+                                            MirFixedArrayAsSpan,
+                                            { Kind = MirLoadLocal(fst bytes)
+                                              Type = snd bytes }
+                                        )
+                                      Type = spanType }
+                                ) }
+
+                        let count: MirValue =
+                            { Kind = MirUnary(MirSpanCount, exchange)
+                              Type = function'.ResultType }
+
+                        let rewriteBlock (block: MirBlock) =
+                            let terminator =
+                                match block.Terminator with
+                                | Some(MirBranch(_, yes, no)) when branch ->
+                                    exchanges <- exchanges + 1
+
+                                    Some(
+                                        MirBranch(
+                                            { Kind =
+                                                MirBinary(
+                                                    count,
+                                                    MirEqual,
+                                                    { Kind = MirUnsignedConstant 0UL
+                                                      Type = function'.ResultType }
+                                                )
+                                              Type = builtins.Bool },
+                                            yes,
+                                            no
+                                        )
+                                    )
+                                | Some(MirReturn _) when not branch ->
+                                    exchanges <- exchanges + 1
+                                    Some(MirReturn count)
+                                | unchanged -> unchanged
+
+                            { block with
+                                Terminator = terminator
+                                Instructions =
+                                    block.Instructions
+                                    |> List.map (function
+                                        | MirStorageDead local when local = fst bytes ->
+                                            MirEvaluate
+                                                { Kind = MirUnitConstant
+                                                  Type = builtins.Unit }
+                                        | instruction -> instruction) }
+
+                        { function' with
+                            Blocks = function'.Blocks |> List.map rewriteBlock }
+
+                { raw with
+                    Functions = raw.Functions |> List.map rewriteFunction })
+
+        Assert.Equal(1, exchanges)
+
+        match forged with
+        | Error error -> Assert.Contains("MIR061 borrowed result cannot escape into Change storage", error)
+        | Ok _ -> failwith "a terminal exchange retained local backing in caller storage"

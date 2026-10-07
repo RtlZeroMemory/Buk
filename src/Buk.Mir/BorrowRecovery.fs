@@ -147,9 +147,16 @@ module internal BorrowRecovery =
             // A loan of storage (or of a shared view's slot, borrowed exclusively to
             // replace the view) keeps that place borrowed and inherits only the loans
             // its own authority preserves; it weakens nothing.
+            // Observing storage that contains an exclusive carrier keeps that carrier's
+            // loan live through the child storage loan (useCarriers). It does not create
+            // another shared borrow of the exclusive carrier's original descriptor.
+            // Backing dependencies still expand, and exclusive storage borrows retain
+            // their authority as before.
             let inherited, dependencies, complete =
                 upstream
-                |> List.filter (fun (issue, _) -> preserves issue.Kind current.Kind)
+                |> List.filter (fun (issue, _) ->
+                    preserves issue.Kind current.Kind
+                    && not (current.Kind = SharedLoan && issue.Kind = ExclusiveLoan))
                 |> List.fold
                     (fun (sources, dependencies, complete) (issue, carriers) ->
                         let nested, nestedDependencies, nestedComplete =
@@ -418,21 +425,18 @@ module internal BorrowRecovery =
             |> Option.orElse at
         | _ -> at
 
-    // A callback's stored descriptors enter after the invocation, separately on
-    // each completed edge. Its failure and Panic effects cannot feed success.
-    let internal callbackCompletions (graph: BorrowStoreGraph) at after =
+    // A value's effects enter after evaluation, separately on each completed
+    // edge. Terminal values complete at the authenticated synthetic exit; callback
+    // failure and Panic effects cannot feed the success edge.
+    let internal valueCompletions (graph: BorrowStoreGraph) at after =
         match after with
         | Some completed -> [ completed ]
         | None ->
-            Map.tryFind at graph.Terminators
-            |> Option.map (
-                MirTerminator.blockSuccessors
-                >> List.choose (fun block ->
-                    match graph.PointIds.TryGetValue((block, 0)) with
-                    | true, point -> Some point
-                    | _ -> None)
-            )
-            |> Option.defaultValue []
+            match Map.tryFind at graph.FlowSuccessors with
+            | Some successors -> successors
+            | None ->
+                graph.Exits
+                |> List.filter (fun exit -> Map.tryFind exit graph.Predecessors |> Option.exists (List.contains at))
 
     // P3 and P6 build the same current-contract recovery facts. Mutable caches
     // belong to this function and contract snapshot; only raw CFG products share.
@@ -765,7 +769,6 @@ module internal BorrowRecovery =
 
         match entered with
         | [] when enteredEdges.IsEmpty -> true
-        | _ when entered |> List.exists origins.ElementViewStores.Contains -> true
         | _ ->
             let graph = graphFor recovery.Boundary recovery.Graphs recovery.Function
 
@@ -1064,6 +1067,8 @@ module internal BorrowRecovery =
         =
         match Map.tryFind typeId typeDefinitions with
         | Some { Kind = MirRawPointer(_, payload) }
+        | Some { Kind = MirView payload }
+        | Some { Kind = MirMutView payload }
         | Some { Kind = MirSpan payload }
         | Some { Kind = MirMutableSpan payload }
         | Some { Kind = MirOwnedArray payload }
@@ -1149,9 +1154,19 @@ module internal BorrowRecovery =
             | _ -> None
         | MirUnary(MirPointerReinterpret, nested) when elementType value.Type <> elementType nested.Type -> None
         | MirPass(_, _, _, _, nested)
+        | MirTransfer(_, _, nested)
+        | MirCasePayload(nested, _, _, _)
         | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret | MirSpanAsPointer | MirMutableSpanAsPointer),
                    nested) -> elementStorage visiting at nested
         | MirBinary(nested, MirPointerOffset, _) -> elementStorage visiting at nested
+        | MirInvokeSuccess _ ->
+            checkedPredecessorValue graph.BlocksById value
+            |> Option.bind (elementStorage visiting at)
+        | MirBinary(storage, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), _) ->
+            if Map.containsKey storage.Type fixedArrays then
+                Some [ storage, at ]
+            else
+                elementStorage visiting at storage
         | MirUnary((MirListAsSpan | MirListAsMutableSpan | MirFixedArrayAsSpan | MirFixedArrayAsMutableSpan), storage)
         | MirUnary(MirOwnedArrayAsPointer, storage) -> Some [ storage, at ]
         | _ ->
@@ -1287,15 +1302,19 @@ module internal BorrowRecovery =
         | Some _, Some at -> DefinedAt at
         | _ -> RootOrigin
 
-    // A pointer read carries the loans of the storage its pointer reaches.
-    let private recoverPointerRead (recovery: BorrowValueRecovery) (prefix, selection, at, fallback, visiting) operand =
-        let recoveryProblem = recovery.Facts.Problem
-        let pending = recovery.Pending
-
+    // A payload observation carries the loans of its reached storage, not the
+    // descriptor's address loan. Pointer reads require resolved storage; a safe view
+    // of an incoming parameter keeps its existing boundary-carried dependencies.
+    let private recoverPayloadRead
+        (recovery: BorrowValueRecovery)
+        strict
+        (prefix, selection, at, fallback, visiting)
+        operand
+        =
         match elementStorage recovery Set.empty (Option.orElse recovery.ReadPoint at) operand with
         | Some storages ->
             for storage, storagePoint in storages do
-                pending.Push(
+                recovery.Pending.Push(
                     storage,
                     prefix,
                     RangeProjection(0UL, System.UInt64.MaxValue) :: selection,
@@ -1303,9 +1322,10 @@ module internal BorrowRecovery =
                     fallback,
                     visiting
                 )
-        | None ->
-            RecoveryProblem.set recoveryProblem
+        | None when strict ->
+            RecoveryProblem.set recovery.Facts.Problem
             <| Some "MIR061 pointer payload backing is not resolved at this read"
+        | None -> recovery.Pending.Push(operand, prefix, selection, at, fallback, visiting)
 
     // A borrow-capable aggregate or wrapper carries what its selected children carry.
     let private recoverAggregate
@@ -1639,6 +1659,13 @@ module internal BorrowRecovery =
             | _ -> false
 
         match compilerKnownLoan value, value.Kind with
+        | _, MirUnary((MirPointerRead | MirViewRead), operand)
+        | _, MirBinary(operand, MirViewReplace, _) when canCarryBorrow Set.empty value.Type ->
+            // Payload observations recover the old reached payload even when the
+            // caller requests producers only. The operation is not its payload's
+            // producer, and its descriptor address is not a carried dependency.
+            let strict = value.Kind = MirUnary(MirPointerRead, operand)
+            recoverPayloadRead recovery strict (prefix, selection, at, fallback, visiting) operand
         | _ when recovery.ProducersOnly && not constructedAggregate && not (isStoredPlace value) ->
             found.Add(value, prefix, selection, at |> Option.map DefinedAt |> Option.defaultValue RootOrigin)
         | None, _ when carriesOperationBacking.IsSome ->
@@ -1673,8 +1700,6 @@ module internal BorrowRecovery =
                             selectedCarrier prefix selection path
                             |> Option.iter (fun prefix -> push (usage.Operand, prefix, [])))
             | None -> ()
-        | _, MirUnary(MirPointerRead, operand) when canCarryBorrow Set.empty value.Type ->
-            recoverPointerRead recovery (prefix, selection, at, fallback, visiting) operand
         | _, MirBinary(operand, MirMutableSpanSlice, _) ->
             // An exclusive subslice is an exclusive reborrow of its operand
             // (BR-12): like every compiler-known view of a view it borrows the

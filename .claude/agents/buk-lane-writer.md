@@ -63,10 +63,9 @@ Read them from your slice worktree once it exists.
 
 ## Review (tiered; `pwsh ./tools/buk.ps1 context` shows the computed tier)
 - Spawn the reviewers yourself with the Agent tool: `subagent_type: "buk-reviewer"`.
-  - Tier A: one reviewer.
-  - Tier B: one pre-review as soon as the first vertical path works, plus
-    one final reviewer.
-  - Tier C: three reviewers on distinct surfaces, launched in parallel in one
+  - Tier A/B: one final reviewer; no mandatory preliminary review.
+  - Tier C: three reviewers on distinct named `surface` entries, launched
+    in parallel in one
     message.
 - **Run reviewers in the foreground** (`run_in_background: false`). Several
   Agent calls in one message still run in parallel. Background and resumed

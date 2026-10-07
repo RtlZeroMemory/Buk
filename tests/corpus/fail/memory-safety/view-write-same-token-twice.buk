@@ -1,0 +1,20 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125
+module Main;
+
+import Std.Kernel.{Option};
+
+func Both(first: MutView[u8], second: MutView[u8])
+{
+    first.Set(7);
+    second.Set(8);
+}
+
+export func Main(): i32
+{
+    var bytes: [u8; 1] = [0; 1];
+    let slot = match bytes.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    Both(slot, slot);
+    return 42;
+}

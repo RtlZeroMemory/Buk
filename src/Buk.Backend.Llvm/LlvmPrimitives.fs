@@ -2134,6 +2134,10 @@ module internal LlvmPrimitives =
             | MirPointerWrite ->
                 builder.BuildStore(right, left) |> ignore
                 LLVMValueRef.CreateConstNamedStruct(unitType, [||])
+            | MirViewReplace ->
+                let old = builder.BuildLoad2(llvmType value.Type, left, "view_replace_old")
+                builder.BuildStore(right, left) |> ignore
+                old
             | MirPointerOffset ->
                 let payload =
                     match layoutsByType[leftType].Representation with

@@ -40,6 +40,11 @@ export view struct View[T]
 export view struct MutView[T]
 {
     export unsafe func FromRaw(pointer: MutPtr[T]): MutView[T];
+    export func Get(self): T requires T: Copy;
+    // Set requires an obligation-free payload; it reclaims the old storage.
+    export func Set(self, take value: T);
+    // Replace transfers the old payload to its caller for explicit disposition.
+    export func Replace(self, take value: T): T;
 }
 
 // FromRaw is the one raw-to-safe reconstruction family. It is unsafe and
@@ -265,7 +270,7 @@ export struct List[T]
     export func AddReserved(change self, take value: T);
     export func Reserve(change self, additional: usize) fails AllocError;
     export func Remove(change self, index: usize): Option[T];
-    export func Drain(change self, func take consumer(T) [no_panic, no_trap]);
+    export func Drain(change self, func change consumer(take T) [no_panic, no_trap]);
     @cleanup export func DischargeRemaining(take self);
     export func Iter(self): opaque Iterator;
     export func Mut(change self): opaque Iterator;
@@ -296,7 +301,11 @@ export struct CallableBox
 }
 
 export enum CancellationReason { Requested, ParentFailed, DeadlineElapsed, FrameBudget }
-export opaque PanicReport: i32 { }
+export opaque PanicReport: i32
+{
+    // Re-originates a contained Panic in the caller with this same report.
+    export func Resume(take self): Never;
+}
 export union CancellationOutcome[T]
 {
     Completed(T),
@@ -497,7 +506,7 @@ export struct FakeMonotonic
         scoped func take(Runtime[C], change FakeMonotonicClock[C]): R fails E suspends;
     @generative(C)
     export func Run[C,R,E](config: RuntimeConfig,
-        take body: Body[C,R,E], rootFrames: Option[usize] = .None,
+        take body: Body[C,R,E], rootBytes: Option[usize] = .None,
         using bodyDischarge: Discharge[Body[C,R,E]],
         in storage: Allocator): R fails RuntimeRunError[E] suspends;
 }
@@ -622,7 +631,9 @@ export union FileOperationError[E]
 }
 
 export enum ScopePolicy { FailFast, CollectAll }
-export enum SpawnLimit { Slots, Frames, FrameBytes }
+export enum SpawnLimit { Slots, Regions, TaskBytes }
+export union SpawnRejected { Capacity(SpawnLimit), Closed }
+export struct ChildCancelled { Reason: CancellationReason; }
 export union ChildOutcome[T,E]
 {
     Completed(T),
@@ -655,14 +666,17 @@ export struct ScopeOutcome[E]
 }
 @move_only
 @must_drop
-export struct Scope[E]
+export struct Scope[E] requires E: Send
 {
     export func Create(executor: Executor, policy: ScopePolicy, capacity: usize,
         in storage: Allocator, using eventDischarge: Discharge[ScopeEvent[E]]): Scope[E] fails AllocError;
     export func Spawn[T](change self, take work: ChildWork[T,E],
         using childDischarge: Discharge[T]): ScopeSpawn[T,E];
-    export func SpawnBudgeted[T](change self, frames: usize, take work: ChildWork[T,E],
+    export func SpawnBudgeted[T](change self, bytes: usize, take work: ChildWork[T,E],
         using childDischarge: Discharge[T]): ScopeSpawn[T,E];
+    // Disposes of rejected Work by its ordinary cleanup, then fails.
+    export func SpawnRequired[T](change self, take work: ChildWork[T,E],
+        using childDischarge: Discharge[T]): Child[T,E] fails SpawnRejected requires T: Send;
     export func Next(change self): Option[ScopeEvent[E]] suspends;
     export func TryNext(change self): Option[ScopeEvent[E]];
     export func BeginNext(change self): Operation[Option[ScopeEvent[E]]] fails OperationStartError;
@@ -678,8 +692,48 @@ export struct Scope[E]
 export struct Child[T,E]
 {
     export func Index(self): usize;
+    // Request-only; acts through the retained record, never the index.
+    export func Cancel(change self);
     export func Join(take self): ChildOutcome[T,E] suspends;
+    // Completed -> T; Failed(e) -> fail e; Cancelled -> fail ChildCancelled;
+    // Panicked(report) -> report.Resume().
+    export func JoinValue(take self): T fails E | ChildCancelled suspends;
     @cleanup export func DeferToScope(take self);
+}
+
+// Homogeneous children with typed outcomes in completion order (AT6).
+export struct ChildResult[T,E] { Index: usize; Outcome: ChildOutcome[T,E]; }
+@move_only
+@must_drop
+export union ChildSetSpawn[T,E]
+{
+    Started { Index: usize },
+    Capacity { Work: ChildWork[T,E], Limit: SpawnLimit },
+    Closed { Work: ChildWork[T,E] },
+}
+@move_only
+@must_drop
+export struct ChildSetOutcome[T,E]
+{
+    export func IntoOutcomes(take self): opaque Iterator;
+    @cleanup export func Discharge(take self);
+}
+@move_only
+@must_drop
+export struct ChildSet[T,E] requires T: Send, E: Send
+{
+    export func Create(executor: Executor, policy: ScopePolicy, capacity: usize,
+        in storage: Allocator,
+        using outcomeDischarge: Discharge[ChildOutcome[T,E]]): ChildSet[T,E] fails AllocError;
+    export func Spawn(change self, take work: ChildWork[T,E]): ChildSetSpawn[T,E];
+    export func SpawnBudgeted(change self, bytes: usize, take work: ChildWork[T,E]): ChildSetSpawn[T,E];
+    export func SpawnRequired(change self, take work: ChildWork[T,E]) fails SpawnRejected;
+    export func Next(change self): Option[ChildResult[T,E]] suspends;
+    export func TryNext(change self): Option[ChildResult[T,E]];
+    export func BeginNext(change self): Operation[Option[ChildResult[T,E]]] fails OperationStartError;
+    export func Cancel(change self);
+    export func Finish(take self): ChildSetOutcome[T,E] suspends;
+    @cleanup export func Abandon(take self);
 }
 
 @must_drop
@@ -689,17 +743,27 @@ export union BlockingSubmit[R,E]
     Capacity { Work: func take(): R fails E },
     Disabled { Work: func take(): R fails E },
 }
+export union SubmitRejected { Capacity, Disabled }
 export view struct BlockingExecutor[C]
 {
     export func Run[R,E](self, func take work(): R fails E,
         using workDischarge: Discharge[func take(): R fails E],
         using resultDischarge: Discharge[Result[R,E]]): BlockingSubmit[R,E];
+    // Disposes of rejected Work by its ordinary cleanup, then fails.
+    export func RunRequired[R,E](self, func take work(): R fails E,
+        using workDischarge: Discharge[func take(): R fails E],
+        using resultDischarge: Discharge[Result[R,E]]): Operation[Result[R,E]] fails SubmitRejected
+        requires R: Send, E: Send;
 }
 
 export enum RuntimeFileProvider { Disabled, Blocking, WindowsOverlapped, LinuxIoUring }
+// Count continuation regions of Bytes bytes each (section 2 of the machinery).
+export struct TaskPool { Bytes: usize; Count: usize; }
 export opaque RuntimeConfig
 {
-    export func Create(workers: usize, frameCapacity: usize, frameBytes: usize,
+    // One to MaxTaskPools pools with strictly increasing Bytes; Create copies them.
+    export const MaxTaskPools: usize = 8;
+    export func Create(workers: usize, taskPools: Span[TaskPool],
         workerStackBytes: usize = 0,
         operationCapacity: usize = 0, operationBytes: usize = 0,
         handleCapacity: usize = 0,
@@ -709,7 +773,7 @@ export opaque RuntimeConfig
 }
 export enum RuntimeConfigField
 {
-    Workers, FrameCapacity, FrameBytes, WorkerStackBytes,
+    Workers, TaskPools, WorkerStackBytes,
     OperationCapacity, OperationBytes, HandleCapacity,
     BlockingWorkers, BlockingStackBytes, BlockingCapacity,
     FileProvider, UringTickets, UringStackBytes,
@@ -736,9 +800,9 @@ export union RuntimeRunError[E]
 }
 export enum RuntimeCapacityError
 {
-    FrameSlotsExhausted,
-    FrameTooLarge,
-    RootFrameBudget,
+    RegionsExhausted,
+    TaskTooLarge,
+    RootBudget,
 }
 export view struct RuntimeMonotonicClock[C] { }
 export conform[C] RuntimeMonotonicClock[C] to MonotonicClock
@@ -752,10 +816,12 @@ export conform[C] RuntimeMonotonicClock[C] to MonotonicClock
 // backing relation even when C is absent from the nominal type spelling.
 // Shield masks task cancellation observation; WithDeadline requests it.
 // Both invoke their committed action once, including an already-due deadline.
+// Checkpoint is the cheap cooperation point; Yield always yields.
 
 export view struct Runtime[C]
 {
     export func Yield(self) suspends always;
+    export func Checkpoint(self) suspends always;
     export func Monotonic(self): RuntimeMonotonicClock[C];
     export func Io(self): IoAuthority;
     export func Local(self): Executor;
@@ -773,7 +839,7 @@ export struct RuntimeHost
 {
     @generative(C)
     export func Run[C,R,E](config: RuntimeConfig,
-        take body: RuntimeHostBody[C,R,E], rootFrames: Option[usize] = .None,
+        take body: RuntimeHostBody[C,R,E], rootBytes: Option[usize] = .None,
         using bodyDischarge: Discharge[RuntimeHostBody[C,R,E]],
         in storage: Allocator): R fails RuntimeRunError[E];
 }
@@ -820,16 +886,18 @@ export union LoserOutcome[T]
 export struct DrainSet[A,B]
 {
     export func Finish(take self): (Option[LoserOutcome[A]], Option[LoserOutcome[B]]) suspends;
-    export func DeferTo[E](take self, change scope: Scope[E]);
+    export func DeferTo[E](take self, change scope: Scope[E]) requires E: Send;
     @cleanup export func DeferToRuntime(take self);
 }
+// Select.Any and its winner and drain types are declared by ASYNC-WAITABLES-001
+// with `start: usize = 0` (AT7) and section 11's source-index order.
 export struct Select
 {
     export func Two[A,B,C](take first: Operation[A], take second: Operation[B],
-        deadline: Deadline[C], using runtime: Runtime[C],
+        deadline: Deadline[C], start: usize = 0, using runtime: Runtime[C],
         using firstDischarge: Discharge[A], using secondDischarge: Discharge[B]): SelectResult[A,B] suspends;
     export func TwoAndDrain[A,B,C](take first: Operation[A], take second: Operation[B],
-        deadline: Deadline[C], using runtime: Runtime[C],
+        deadline: Deadline[C], start: usize = 0, using runtime: Runtime[C],
         using firstDischarge: Discharge[A], using secondDischarge: Discharge[B]): SelectAndDrainResult[A,B] suspends;
 }
 export struct SelectResult[A,B] { Outcome: SelectOutcome[A,B]; Draining: DrainSet[A,B]; }
@@ -887,8 +955,12 @@ export struct Supervisor
         in storage: Allocator): Supervisor fails AllocError;
     export func Start[E](change self, take service: ServiceWork[E],
         using eventDischarge: Discharge[ServiceEvent[E]]): ServiceStart[E];
-    export func StartBudgeted[E](change self, frames: usize, take service: ServiceWork[E],
+    export func StartBudgeted[E](change self, bytes: usize, take service: ServiceWork[E],
         using eventDischarge: Discharge[ServiceEvent[E]]): ServiceStart[E];
+    // Disposes of rejected Work by its ordinary cleanup, then fails.
+    export func StartRequired[E](change self, take service: ServiceWork[E],
+        using eventDischarge: Discharge[ServiceEvent[E]]): ServiceHandle[E] fails SpawnRejected
+        requires E: Send;
     export func Finish(take self) suspends;
     @cleanup export func Abandon(take self);
 }
@@ -1010,10 +1082,10 @@ export struct Mutex[T]
     export func Create(take value: T, using payloadDischarge: Discharge[T],
         in storage: Allocator): MutexCreate[T];
     export func WithLock[R,E](self,
-        func action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
+        func take action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func Lock(self): MutexGuard[T] [uses(Thread), Blocking];
     export func Repair[R,E](self,
-        func action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
+        func take action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func IntoInner(take self): InnerState[T];
     @cleanup export func Release(take self);
 }
@@ -1023,13 +1095,13 @@ export struct RwLock[T]
 {
     export func Create(take value: T, using payloadDischarge: Discharge[T],
         in storage: Allocator): RwLockCreate[T];
-    export func WithRead[R,E](self, func action(T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
+    export func WithRead[R,E](self, func take action(T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func WithWrite[R,E](self,
-        func action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
+        func take action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func ReadLock(self): ReadGuard[T] [uses(Thread), Blocking];
     export func WriteLock(self): WriteGuard[T] [uses(Thread), Blocking];
     export func Repair[R,E](self,
-        func action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
+        func take action(change T): R fails E [nonblocking]): R fails E [uses(Thread), Blocking];
     export func IntoInner(take self): InnerState[T];
     @cleanup export func Release(take self);
 }
@@ -1058,7 +1130,7 @@ export struct Once[T]
 {
     export func Create(using payloadDischarge: Discharge[T],
         in storage: Allocator): Once[T] fails LockCreateError;
-    export func GetOrInit[E](self, func init(): T fails E): View[T] fails E [uses(Thread), Blocking];
+    export func GetOrInit[E](self, func take init(): T fails E): View[T] fails E [uses(Thread), Blocking];
     @cleanup export func Release(take self);
 }
 
@@ -1111,11 +1183,11 @@ export struct Mutex[T,C]
     export func Create(take value: T, using runtime: Runtime[C],
         using payloadDischarge: Discharge[T], in storage: Allocator): RuntimeMutexCreate[T,C];
     export func WithLock[R,E](self,
-        func action(change T): R fails E [nonblocking]): R fails E suspends;
+        func take action(change T): R fails E [nonblocking]): R fails E suspends;
     export func WithLockUntil[R,E](self, deadline: Deadline[C],
-        func action(change T): R fails E [nonblocking]): DeadlineOutcome[R] fails E suspends;
+        func take action(change T): R fails E [nonblocking]): DeadlineOutcome[R] fails E suspends;
     export func Repair[R,E](self,
-        func action(change T): R fails E [nonblocking]): R fails E suspends;
+        func take action(change T): R fails E [nonblocking]): R fails E suspends;
     export func IntoInner(take self): Std.Sync.InnerState[T];
     @cleanup export func Release(take self);
 }
@@ -1167,8 +1239,15 @@ export struct ParallelExecutor[C]
 }
 ```
 
-Scope is MoveOnly/MustDrop; Abandon is Direct, infallible containment cleanup
-that requests cancellation and transfers drain to the runtime owner. Shared
+Scope and ChildSet are MoveOnly/MustDrop; Abandon is Direct, infallible
+containment cleanup that requests cancellation and transfers drain to the
+runtime owner. A callback invoked at most once is a `func take` parameter that
+the callee registers for ordinary cleanup at entry; an exit that skips the
+invocation runs that cleanup, and no Discharge parameter is added for it. The
+required adapters (`SpawnRequired`, `StartRequired`, `RunRequired`) dispose of
+rejected Work the same way. Scope, ChildSet and the generic adapters state the
+Send bound of decision BF-G1C2's ruling on the outcome types they spawn with
+(`requires E: Send`), delivered by GENERIC-SEND-BOUND-001. Shared
 views are backed by a live strong claim. Std.Sync and Std.Runtime locks are
 distinct MoveOnly/MustDrop synchronized payload owners; local construction is
 unconstrained and crossing derives only from payload/runtime facts. Neither
@@ -1185,8 +1264,8 @@ DrainSet[A,B]; Finish returns each loser outcome, including live Unclaimed
 Operations. Only pending completion losers are cancel-requested. DeferTo and
 DeferToRuntime transfer observation and discharge to authenticated containment.
 TwoAndDrain returns winner plus loser data after drain. Any uses positive static
-N and inline source-indexed loser storage. No Select allocation/rejection path
-exists. Deadline is monotonic, domain-typed, and combines by earliest matching
+N and inline source-indexed loser storage. `start` rotates the scan without
+renumbering results. No Select allocation/rejection path exists. Deadline is monotonic, domain-typed, and combines by earliest matching
 domain. BlockingExecutor requires explicit provisioned capacity, uninvoked Work
 discharge and result/error discharge. See [Runtime](runtime-async.md).
 

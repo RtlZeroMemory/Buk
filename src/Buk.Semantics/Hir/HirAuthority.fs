@@ -130,7 +130,7 @@ module internal HirAuthority =
 
         let rec patternTakes pattern =
             match pattern with
-            | HirBinding(_, true) -> true
+            | HirBinding(_, true, _) -> true
             | HirCasePattern(_, _, payload) -> List.exists patternTakes payload
             | HirProductPattern(_, fields) -> fields |> List.exists (snd >> patternTakes)
             | _ -> false

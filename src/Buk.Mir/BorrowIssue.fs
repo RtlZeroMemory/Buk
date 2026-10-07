@@ -173,7 +173,12 @@ module internal BorrowIssue =
 
             match value.Kind with
             | MirPass(_, _, _, _, nested)
-            | MirTransfer(_, _, nested) -> viewed nested
+            | MirTransfer(_, _, nested)
+            | MirCasePayload(nested, _, _, _) -> viewed nested
+            | MirLoadLocal local when MirParameterPassing.writeToken typeDefinitions value.Type ->
+                Some { Root = local; Projections = [] }
+            | MirBinary(operand, (MirFixedArrayGetChecked | MirFixedArrayGetMutChecked | MirFixedArrayIndex), _) ->
+                place typeDefinitions [] operand
             | MirInvokeSuccess predecessor ->
                 match Map.tryFind predecessor origins.Blocks |> Option.bind _.Terminator with
                 | Some(MirCheckedBinary(operand, MirFixedArrayIndex, _, _, _, _)) -> place typeDefinitions [] operand
@@ -190,14 +195,6 @@ module internal BorrowIssue =
             | Some source -> viewedPlace origins (Set.add target.Root visited) source
             | None -> target
 
-    // Where a call that ends a block has completed: the entry of each successor block.
-    let private continuations (recovery: BorrowRecoveryFacts) terminator =
-        MirTerminator.blockSuccessors terminator
-        |> List.choose (fun target ->
-            match recovery.PointIds.TryGetValue((target, 0)) with
-            | true, point -> Some point
-            | _ -> None)
-
     // Every retention of one body's calls (CARRIED-LOAN-CONTAINERS-001): a target
     // argument whose type can hold a borrow or a callable keeps each source argument
     // that can hold one, or an allocator argument, whose scratch block's storage the
@@ -212,10 +209,10 @@ module internal BorrowIssue =
         let terminators =
             origins.Blocks
             |> Map.values
-            |> Seq.map (fun block -> recovery.PointIds[(block.Id, block.Instructions.Length)], block.Terminator)
+            |> Seq.map (fun block -> recovery.PointIds[(block.Id, block.Instructions.Length)], block)
             |> Map.ofSeq
 
-        let continuations = continuations recovery
+        let graph = graphShapeFor recovery.Boundary recovery.Graphs recovery.Function
 
         // The place a Change argument names: its boundary place, or its argument place. A
         // place through a fixed-array element (`change hs[0].S`) names that element's
@@ -251,17 +248,60 @@ module internal BorrowIssue =
                           Value = value }
                 | _ -> None)
 
+        let payloadRetained point issuePoint roots =
+            [ for receiver, incoming in roots |> List.collect MirOperation.payloadWrites do
+                  if canHold incoming.Type then
+                      match place origins.Boundary.Calls.Definitions [] receiver with
+                      | Some target ->
+                          yield
+                              { Point = point
+                                IssuePoint = issuePoint
+                                Target = viewedPlace origins Set.empty target
+                                Value = incoming }
+                      | None -> () ]
+
         [ for pointId, afterPoint, instruction, roots in entries do
               match instruction, afterPoint with
-              | Some _, Some issuePoint ->
-                  for call in retainingCalls origins.Boundary instruction roots None do
+              | Some instruction, Some issuePoint ->
+                  match instruction with
+                  | MirStoreField(local, [], incoming) when
+                      canHold incoming.Type
+                      && not (MirParameterPassing.writeToken origins.Boundary.Calls.Definitions incoming.Type)
+                      ->
+                      yield
+                          { Point = pointId
+                            IssuePoint = issuePoint
+                            Target = viewedPlace origins Set.empty { Root = local; Projections = [] }
+                            Value = incoming }
+                  | MirDeclareLocal _
+                  | MirInitializeLocal _
+                  | MirStoreLocal _
+                  | MirSnapshotLocal _
+                  | MirStoreField _
+                  | MirEvaluate _
+                  | MirRegisterCleanup _
+                  | MirRunCleanups _
+                  | MirRetireLocal _
+                  | MirStorageDead _
+                  | MirReserveArgument _
+                  | MirReleaseArgument _
+                  | MirCancellationSnapshot _
+                  | MirSuspendPoint _
+                  | MirStorageReclaim _ -> ()
+
+                  yield! payloadRetained pointId issuePoint roots
+
+                  for call in retainingCalls origins.Boundary (Some instruction) roots None do
                       yield! retained pointId issuePoint call
               | _ ->
-                  let terminator = Map.tryFind pointId terminators |> Option.flatten
+                  match Map.tryFind pointId terminators with
+                  | Some block ->
+                      for issuePoint in valueCompletions graph pointId None do
+                          yield! payloadRetained pointId issuePoint roots
 
-                  for call in retainingCalls origins.Boundary None roots terminator do
-                      for issuePoint in continuations terminator do
-                          yield! retained pointId issuePoint call ]
+                          for call in retainingCalls origins.Boundary None roots block.Terminator do
+                              yield! retained pointId issuePoint call
+                  | None -> () ]
 
     /// One function's loan issue: the facts it reads and the issue-local records its
     /// source forms share (retained backings, authorities, partition ancestry, children
@@ -837,7 +877,7 @@ module internal BorrowIssue =
     // of its capture loans, issued once every store has issued its own (below), so a
     // copy that precedes the store it copies in block order (a catch join's) still
     // receives them; the source's next store must not end the copy's loan.
-    let private issueCaptureLoan (context: LoanIssueContext) issuePoint (target: LoanCarrier) source kind =
+    let private issueCaptureLoan (context: LoanIssueContext) literal issuePoint (target: LoanCarrier) source kind =
         let state = context.State
         let issues = state.Issues
         let carrierGuardIds = state.CarrierGuardIds
@@ -848,6 +888,9 @@ module internal BorrowIssue =
         // relations are forwarded separately (forwardLoans).
         carrierGuardIds.Add loan |> ignore
         state.CaptureLoans.Add loan |> ignore
+
+        if literal then
+            state.LiteralCaptureLoans.Add loan |> ignore
 
         issues.Add(
             { Loan = loan
@@ -861,7 +904,7 @@ module internal BorrowIssue =
         LoanCarrier.kill target |> Option.iter (fun point -> loanKills.Add(loan, point))
 
     let private issueCaptureDependencies (context: LoanIssueContext) readPoint issuePoint target value =
-        let issueCaptureLoan = issueCaptureLoan context
+        let issueCaptureLoan = issueCaptureLoan context true
         let copiedCallables = context.CopiedCallables
 
         let loaned closure =
@@ -884,7 +927,7 @@ module internal BorrowIssue =
     let private issueCopiedCaptureLoans (context: LoanIssueContext) =
         let issues = context.State.Issues
         let carrierGuardIds = context.State.CarrierGuardIds
-        let issueCaptureLoan = issueCaptureLoan context
+        let issueCaptureLoan = issueCaptureLoan context false
         let copied = HashSet<PointId * LoanCarrier * Place * LoanKind>()
         let mutable changed = true
 
@@ -976,6 +1019,10 @@ module internal BorrowIssue =
         | Some(signature, _, relations, _, arguments) ->
             RelationDescriptor.relations relations
             |> List.collect resultRelationSources
+            // Several result paths may name one evaluated argument. Its held
+            // components are visited once, while distinct input operands and
+            // distinct components within an aggregate keep their own evaluations.
+            |> List.distinctBy _.Root
             |> List.choose (fun source -> BoundarySignature.item signature.HasReceiver source arguments)
         | None -> []
 
@@ -1501,8 +1548,13 @@ module internal BorrowIssue =
             recovery.Function.Blocks
             |> List.collect _.Instructions
             |> List.choose (function
-                | MirStoreLocal(local, { Kind = MirScratchAllocator(owner, _) }) when local = owner -> Some local
-                | MirStoreLocal _
+                | (MirInitializeLocal(local, { Kind = MirScratchAllocator(owner, _) }) | MirStoreLocal(local,
+                                                                                                       { Kind = MirScratchAllocator(owner,
+                                                                                                                                    _) })) when
+                    local = owner
+                    ->
+                    Some local
+                | (MirInitializeLocal _ | MirStoreLocal _)
                 | MirStoreField _
                 | MirRegisterCleanup _
                 | MirDeclareLocal _
@@ -1864,7 +1916,7 @@ module internal BorrowIssue =
 
         let graph = graphFor recovery.Function
 
-        for issuePoint in callbackCompletions graph pointId afterPoint do
+        for issuePoint in valueCompletions graph pointId afterPoint do
             let stores =
                 callbackStoredViews recovery borrowingCall graph pointId (Some issuePoint)
 
@@ -1992,7 +2044,8 @@ module internal BorrowIssue =
             |> List.choose (fun (point, after, instruction, _) ->
                 match after, instruction with
                 | Some after, Some(MirSnapshotLocal(local, _))
-                | Some after, Some(MirStoreLocal(local, _)) -> Some(after, (point, local))
+                | Some after, Some((MirInitializeLocal(local, _) | MirStoreLocal(local, _))) ->
+                    Some(after, (point, local))
                 | Some after, Some(MirStoreField(local, _, _)) ->
                     Some(
                         after,
@@ -2007,19 +2060,9 @@ module internal BorrowIssue =
             |> Map.ofList
             |> Map.map (fun _ -> List.map snd)
 
-        let elementViewStores =
-            entries
-            |> List.choose (fun (point, _, instruction, _) ->
-                instruction
-                |> Option.bind MirInstruction.fieldStore
-                |> Option.filter (fun (local, _, _) -> storeOwners.ContainsKey local)
-                |> Option.map (fun _ -> point))
-            |> Set.ofList
-
         state.CarrierOrigins <-
             { state.CarrierOrigins with
-                StoreAt = storeAt
-                ElementViewStores = elementViewStores }
+                StoreAt = storeAt }
 
         let context = loanIssueContext origins recovery state backingClaimByLocal
 
@@ -2028,7 +2071,7 @@ module internal BorrowIssue =
 
             match instruction with
             | Some(MirSnapshotLocal(local, value))
-            | Some(MirStoreLocal(local, value)) ->
+            | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))) ->
                 issueStoredLoans
                     context
                     pointId

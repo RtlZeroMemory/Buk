@@ -120,8 +120,8 @@ handle is an obligation: join or transfer it to a structured surviving owner.
 Disappearance never detaches and ordinary safe detach does not exist.
 
 Blocking Std.Sync and suspending Std.Runtime synchronization are distinct.
-Neither changes mode from ambient context. Lock callbacks are Direct,
-nonblocking, scoped, and nonescaping. Guards are MoveOnly, MustDrop, NoSend,
+Neither changes mode from ambient context. Lock callbacks are one-shot
+(`func take`), Direct, nonblocking, scoped, and nonescaping. Guards are MoveOnly, MustDrop, NoSend,
 NoSuspend, and back protected views. NoSuspend is CFG last-use liveness, not a
 lexical declaration rule.
 

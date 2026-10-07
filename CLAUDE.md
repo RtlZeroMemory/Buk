@@ -14,6 +14,9 @@
   for independent reviews. Give each reviewer a distinct surface, the frozen
   candidate identity (`pwsh ./tools/buk.ps1 identity`) and the changed paths.
   Reviewers never edit tracked files. Record their real model in the report.
+- **Review tiers (RT1).** A/B need one final reviewer, without mandatory
+  preliminary review. C needs three distinct reviewers and distinct attestation
+  `surface` fields. Use the computed floor; coordinators may raise it.
 - **Model.** Development and reviews run on Opus 5.5 at medium effort (decision W5).
 - **Parallel work.** One slice per worktree (`pwsh ./tools/buk.ps1 slice-start`).
   Subagents may explore and review in parallel; only the slice writer edits
