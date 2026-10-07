@@ -1442,9 +1442,15 @@ type BorrowMatrixToolTests() =
             use document = JsonDocument.Parse(File.ReadAllText inProcess)
             let rows = document.RootElement.GetProperty("cases").EnumerateArray() |> Seq.toList
             Assert.Equal(8, rows.Length)
+            let closureCase = "tests/borrow-matrix/t1/closure-in-both-packages"
+
+            let closureRow =
+                rows |> List.find (fun row -> row.GetProperty("id").GetString() = closureCase)
+
+            Assert.Equal("accepted", closureRow.GetProperty("outcome").GetString())
 
             Assert.Equal(
-                3,
+                4,
                 rows
                 |> List.filter (fun row -> row.GetProperty("outcome").GetString() = "accepted")
                 |> List.length
@@ -1464,15 +1470,15 @@ type BorrowMatrixToolTests() =
                     Assert.True(evidence.GetProperty("consumerImportReached").GetBoolean())
 
                     if row.GetProperty("outcome").GetString() = "accepted" then
-                        Assert.Equal(43, row.GetProperty("runExit").GetInt32())
+                        let expectedExit = if id = closureCase then 42 else 43
+                        Assert.Equal(expectedExit, row.GetProperty("runExit").GetInt32())
                     elif row.GetProperty("outcome").GetString() = "rejected" then
                         for diagnostic in row.GetProperty("diagnostics").EnumerateArray() do
                             let position = diagnostic.GetProperty("position")
                             Assert.Equal("consumer/main.buk", position.GetProperty("path").GetString())
                             Assert.True(position.GetProperty("line").GetInt32() > 0)
 
-                let expectedClass = if id.Contains("/t1/") then "known-failure" else "ok"
-                Assert.Equal(expectedClass, row.GetProperty("class").GetString()))
+                Assert.Equal("ok", row.GetProperty("class").GetString()))
 
     [<Fact>]
     member _.``both engines record the same outcome of an internal error, a rejection and a timed-out compile``() =

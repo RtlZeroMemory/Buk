@@ -102,9 +102,30 @@ profile, timeout or work limit changed. Native execution is Windows x64 MSVC.
   with hashes of the full report and the historical reference. This compares
   residual classification only, not a new exact-base whole-store differential.
 
-The final independent reports and terminal receipt are retained under
-`.buk/reviews/callable-thunk-link-001/` and `.buk/receipts/stdlib-core/` at
-publication. Only a successful matching receipt clears the strict profile.
+The first authentic `stdlib-core` attempt at commit
+`0aff360b1f15c723eda8c9b2eb16ce3eec77b169` completed **7,646 passed, one failed,
+zero skipped**. Its sole failure was the artifact-engine test's stale expectation
+of three accepted cases. Both actual engines record a fourth acceptance: the
+original closure case executes native42 with producer source unavailable and
+consumer import reached. The other three accepted cases execute native43; the
+four expected rejections retain their producer/consumer stages and positions.
+The corrected test explicitly requires this exact closure case accepted, four
+accepted rows, its native42 versus the others' native43, and all eight classes
+`ok`. Engine parity, source removal, import and rejection checks remain. Its
+single focused recheck passed **1/1**, zero skipped, in
+`.buk/reviews/callable-thunk-link-001/focused-artifact-oracle-r2.json`.
+
+The failed full-run TRX and `final-s3.log`, both engine snapshots and original
+round-one reviews remain under `.buk/`. No production input changed after that
+S3; the subsequent tracked delta is this evidence record and the test assertions.
+The human directly instructed **"Dont rerun S3 for one test oracle"**, message
+`01a11519-3910-7472-985e-fea6ef0418a6` in chat
+`01a114d2-1002-7942-a386-0d51a603e577` (UUIDv7-derived timestamp
+`2026-10-07T06:42:16.976Z`; the app read provides no separate item timestamp).
+No second S3 or passing receipt is claimed. The orchestrator owns the explicitly
+delegated landing disposition under this no-rerun instruction; the ordinary
+all-steps-passed receipt format and subsequent gates remain unchanged.
+
 Historical raw qualification oracle disagreements remain historical; this slice
 does not recensus or reclassify them as passing. The dated qualification store
 had 3,064 cases; this run's current store has 3,076. No generated triples or
