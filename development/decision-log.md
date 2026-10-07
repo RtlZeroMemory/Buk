@@ -830,6 +830,20 @@ choice: fix-round G8.
 
 | D-2026-10-07-24 | Preserve Rift, Weave and bsum's explicit application catches, stderr and exit mappings during source-idiom migration. D18 handles only failures that actually escape Main; handled failures may be reported and mapped to a chosen status. Rift's operational failure status 2 remains distinct from unequal-input status 1, and bsum keeps its per-input/application distinctions. Do not remove useful handlers or add an artificial `fails E` declaration to a fully handled Main. The dedicated native startup matrix qualifies escaping Main; existing CLI goldens qualify the application policy. | ratified by Astra under the owner's delegation, 2026-10-07 | [SYNTAX-ERGO-001](../roadmap/slices/SYNTAX-ERGO-001.md) |
 
+## 2026-10-07 PR67 implementation decisions
+
+Routine choices inside the settled contracts of SYNTAX-ERGO-001, TEXT-CONST-001,
+PRELUDE-RESULT-001 and PATTERN-ALTERNATIVE-001, made by the PR67 writer.
+
+| ID | Decision | Status | Implementation slice |
+| --- | --- | --- | --- |
+| PR67-1 | The redundant prelude import repair has its own canonical fix id, CAN011 (CAN009 stays the `is`-ladder rewrite). It removes only members proven redundant by resolved identity, in source and source-free compilations alike. | decided under the coordinator's delegation (T4), 2026-10-07 | [PRELUDE-RESULT-001](../roadmap/slices/PRELUDE-RESULT-001.md) |
+| PR67-2 | One child enumeration per tree (BM1): `HirPart`/`HirExpression.parts`, `BoundPart`/`BoundParts` and `SyntaxPart`/`SyntaxParts` list every child expression and statement, including value-block statements. Walkers route through them with exhaustive matches; deliberately independent verifiers keep their own exhaustive matches without wildcard fall-through for block forms. | decided under the coordinator's delegation (T5), 2026-10-07 | [SYNTAX-ERGO-001](../roadmap/slices/SYNTAX-ERGO-001.md) |
+| PR67-3 | HIR edge retirement mirrors MIR: an `is` subject is retired on the unmatched edge only for `is not`, never for a borrowed subject or a Change parameter. | decided, 2026-10-07 | [PATTERN-ALTERNATIVE-001](../roadmap/slices/PATTERN-ALTERNATIVE-001.md) |
+| PR67-4 | A value-block tail is a transfer position: an owned tail is validated as a transfer, like a match arm value. | decided, 2026-10-07 | [SYNTAX-ERGO-001](../roadmap/slices/SYNTAX-ERGO-001.md) |
+| PR67-5 | Binding alternatives are tested as one variant chain per pattern (`branchVariants`, shared by match arms and `is`). The chain ends at the last variant or at one that cannot fail, and an alternative member chain stops at an irrefutable member, so no never-entered test block joins live code. SEM062 for a member covered by earlier members of the same alternative applies to `is` patterns as to match arms. | decided, 2026-10-07 | [PATTERN-ALTERNATIVE-001](../roadmap/slices/PATTERN-ALTERNATIVE-001.md) |
+| PR67-6 | The D18 native startup matrix includes a Trap scenario: a trapping formatter runs no armed cleanup and exits with the trap status, as D-2026-10-07-18 requires. A type mismatch between two identities with one spelling (a user `Result` and the canonical one) names where each is declared. | decided, 2026-10-07 | [SYNTAX-ERGO-001](../roadmap/slices/SYNTAX-ERGO-001.md), [PRELUDE-RESULT-001](../roadmap/slices/PRELUDE-RESULT-001.md) |
+
 ## Compiler throughput artifact contract
 
 | ID | Decision | Status | Source |

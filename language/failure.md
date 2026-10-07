@@ -103,6 +103,13 @@ Attempt materializes a native edge:
 
     let stored: Result[Config, LoadError] = attempt Load(path);
 
+The materialized value is always the canonical Buk.Std.Kernel `Result`
+application, selected by authenticated identity whatever the spelling `Result`
+means in scope (PRELUDE-RESULT-001). A user declaration named `Result` changes
+only what that name means in annotations; assigning an `attempt` value to it is
+a type mismatch that names both declarations. A package graph without the
+canonical `Result` cannot use `attempt` (SEM132).
+
 Try re-enters control from Result data and obeys Copy/Take:
 
     let config = try stored;
