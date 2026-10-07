@@ -1,0 +1,170 @@
+# FLOAT-001 / INTERP-001 completion matrix (PR68)
+
+This matrix is kept by the Claude takeover writer on `slice/float-001`, starting
+7 October 2026 at `be54b458` (base PR65 `4972dbcc`). It has one row per item of
+the [consolidation handoff](consolidation-handoff-2026-10-07.md) and per member
+acceptance obligation of [FLOAT-001](../../slices/FLOAT-001.md) and
+[INTERP-001](../../slices/INTERP-001.md).
+
+Dispositions:
+- `open`
+- `implemented-unverified`
+- `done` (executed evidence)
+- `invalid-input`
+- `obsolete-oracle`
+- `dependency(<PR/owner>)`
+- `out-of-scope(<reason>, <spec>)`
+
+Evidence names the exact tests, the run (TRX id under `.buk/test-results/`) and
+the executed counts as passed/total. The counts come from the TRX rows. All
+runs are Windows x64 unless a row says otherwise. Historical failures are kept
+at the end.
+
+Runs referenced:
+
+| Run | Selection | Result | TRX |
+| --- | --- | --- | --- |
+| T1 | broad focused (handoff filter + identity minting + new source-free test) | 271/276; 5 failed (see history) | `4d7c6bc8216f44928bb97b63cc15df89` |
+| T2 | `shared capture` + `generic interpolation report` | 7/7 | `e5f0de6f3bdf4ef8abb70a9fcb6c97da` |
+| T3 | MIR/projection regression: `Category=MIR\|Projection\|MemorySafety\|BorrowCore`, MirVerifierTests, GenericCopyBoundTests | 1223/1224; 1 stale golden (see history) | `4d159a6634a34182ab8ef80e1a629cbd` |
+| T4 | T1 selection + `sealed phase fingerprints`, after B/A/relock | **277/277** | `c440692121764e5f9abdb5730605fd6e` |
+| T5 | portable shims: `interpolation evaluates`, `owned interpolation` | 2/2 | `ba0c4e3dcb5b4dae8dc837f4e1899a8c` |
+| T6 | `interpolation rejects unformattable` | 2/2 | `4a119a7dec66479ba59674f8b2537d34` |
+| N1 | `numeric-policy -Strict` on `4021df94`'s lib | compliant, 0 violations, 40/40 qualifications, 0 unqualified; mirWork 7,116,952; ImportedBytes 13,370,157 | `.buk/takeover-numeric-strict.json`, SHA-256 `a45ea99882465d2782a2196bb433507186304cbafff78636349d19e9bcfb6fe6` |
+
+T4's 277 rows:
+- corpus: 39 (all `floats/` and `interpolation/` cells);
+- NumericPolicyTests: 135;
+- FactProducerGateTests: 28;
+- CompilerPrimitiveInventoryTests: 18;
+- GenericCopyBoundTests: 15;
+- HIR/MIR float: 8;
+- shared capture: 6;
+- source-free float and projected f32: 6;
+- the remaining native dogfood, startup and identity rows.
+
+## Handoff items
+
+| ID | Item | Disposition | Owner | Evidence | Notes |
+| --- | --- | --- | --- | --- | --- |
+| H1 | Recheck the three post-275 repairs | done | NumericPolicyTests, Buk.sln, compiler-primitives.json | T1/T4: NumericPolicyTests 135/135, `semantic identity minting` and CompilerPrimitiveInventoryTests 18/18, `bsum summarizes` and statistics passed | |
+| H2 | Complete `check` checkpoint | open | harness gates | First takeover check (gate tests 33/33, TRX `443f0f3059704efbb1027b5a28312ee1`) stopped at stale locks after the Kernel edit; relocked in `2348d11c`. | Final `check` runs on the final candidate after the predecessor merges. |
+| H3 | Whole-lib strict numeric policy and SB15 delta | done (pre-predecessor candidate) | NumericPolicyService, lib, MIR owners | N1 | See "Numeric-policy capacity" below. Rerun on the final candidate. |
+| H4 | Integrated PR66 capture/backing behavior | done | MirLowering `materializeOwnedTemporary` (MirInitializeLocal, statement scope) | T4: interpolation corpus 28/28, `interpolation evaluates…`, `owned interpolation…`, source-deleted generic capture, MIR/HIR shared capture | The shared-capture MIR forge was stale after PR66, because `let` now lowers to MirInitializeLocal. The forge was updated, not weakened. |
+| H5 | Linux ABI/link/runtime | open | AbiPlan, LinkPlan, LLVM | | The `linux-test` run is scheduled near-final. The two allocation shims were made portable for it (`ef8af88b`, T5). |
+| H6 | Source-free real typed writer failure and owner cleanup | done (Windows) | NativeCollectionTests | T2/T4: `generic interpolation report surfaces typed sink failure and releases owners with sources deleted` | Covers nested generic Report/Inner, typed `SinkError.Full(at)`, an exact written prefix, padded signed zero, `.2` precision and one owner release on both routes. Runs from source and with the library and Kernel sources deleted. |
+| H7 | Final independent review, attestation, S3 | dependency(coordinator) | coordinator | | |
+| H8 | Docs and ledgers reconciled to executed evidence | open | language/types.md, language/c-abi.md, std/formatting.md, language/syntax.md, status ledgers | | Done in the final candidate. |
+| H9 | Predecessor merges PR69, PR67 | dependency(PR69, PR67) | coordinator | | PR66 is merged (`a2d95a5f`). |
+
+## Resolved diagnoses carried from the handoff
+
+| ID | Mechanism | Disposition | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| R1 | Nested method-generic conformance closure (`internConcreteConformanceMethods`) for MIR039 | done | T4: GenericCopyBoundTests 15/15, including the deleted-source interpolation `42:1.25` | It interns only concrete applications reached from executable bodies. |
+| R2 | Fresh body LocalIds for discovered applications (MIR009) | done | T4 (same cases) | |
+| R3 | Completed localContext frontier in MirLowering | done | T4 (same cases) | |
+| R4 | Projection closure over generic constraints (BKI201) | done | T4: `generic interface method…`, `projected f32 constants` | |
+| R5 | Readonly capture is observation (HIR048); imported generic Copy facts | done | T4: `interpolation evaluates…` (later-hole cleanup), GenericCopyBoundTests | |
+| P1 | Public radix validation | done | T4: `public-radix-{0,1,128}-panics` corpus | |
+| P2 | Public g=0 normalization | done | T4: `static-presentations`, `boundaries-and-render-capacity` | |
+| P3 | Float capacity/conversion/zero/NaN boundaries | done | T4: `boundaries-and-render-capacity`, `checked-conversion-matrix` | |
+
+## FLOAT-001 acceptance
+
+| ID | Obligation | Disposition | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| F1 | NaN comparisons | done (Windows) | T4 `run/floats/ieee-arithmetic` | |
+| F2 | Signed zero preserved | done (Windows) | T4 `ieee-arithmetic`, `named-math`, `float C bridges…` | |
+| F3 | Overflow to infinity without panic | done (Windows) | T4 `ieee-arithmetic` | |
+| F4 | TryFrom boundaries (NaN, inf, fractional, out of range) | done (Windows) | T4 `checked-conversion-matrix`, `conversions-and-order` | |
+| F5 | Rounding directions (D14) | done (Windows) | T4 `named-math`, `conversions-and-order`, `literal-const-bits` | |
+| F6 | FFI round trip of float and double | done (Windows); Linux open | T4 `float C bridges retain width signed zero and NaN bits through host ABI` | Linux under H5. |
+| F7 | Constants under FB2 | done | T4 `literal-const-bits`, `fail/floats/const-arithmetic`, `projected f32 constants…` | |
+| F8 | Literal spelling, inference, located negatives | done | T4 `contextual-inference`, `decimal-text`, `fail/floats/malformed-exponent`, `fail/floats/eq-conformance` | |
+| F9 | Numeric policy recognizes float tokens | done | T4 NumericPolicyTests 135/135; N1 | |
+| F10 | Flagship statistics (D23) | done (Windows) | T4 `bsum statistics example combines exact totals before rounded division` | |
+| F11 | Docs/ledger `lang.floats` | open | | H8 |
+
+## INTERP-001 acceptance
+
+| ID | Obligation | Disposition | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| I1 | Holes of every admitted Std DisplayFormat type and nominal user conformers | done | T4 `all-scalar-displays`, `default-values`, `must-drop-named-and-wrappers` (user Token), `public-format-product`, source-free move-only Token | |
+| I2 | Unknown specifier rejected statically | done | T4 `fail/interpolation/unknown-specifier`; T6 SEM344 | |
+| I3 | Non-Format hole rejected naming the type | done | T6 SEM342 message names `'Plain'`; T4 `missing-conformance` | |
+| I4 | Brace escapes | done | T4 `expressions-and-escapes`, `unmatched-right-brace` | |
+| I5 | Sink interpolation performs no allocation | done (Windows; exercised route only, D22) | T4/T5 `interpolation evaluates before writes and cleans owners…without formatting allocation` | |
+| I6 | Once-only left-to-right evaluation before the first write; loans from capture | done | T4 `capture-once`, `later-hole-move`, `later-hole-mutation`, `alias-keeps-loan`, `interpolation evaluates…` | |
+| I7 | `String.Format` with named storage and failure | done (Windows) | T4/T5 `owned interpolation allocates only named storage…`, corpus `owned-materialization` | |
+| I8 | First-party adoption: bsum, Weave; Rift kept direct (D22); Std.Testing has no assembled output | done | T4 `bsum…` (4), `Weave…`, `Rift reports directly without allocation…` (3) | Rift interpolation is out-of-scope(GENERIC-EFFECT-001). |
+| I9 | Docs/ledgers | open | | H8 |
+
+## Numeric-policy capacity (coordinator decisions B and A)
+
+The first post-merge `grants` failed: whole-lib mir-work exceeded the 10,000,000
+limit at Std.Sys.Threading. Local, uncommitted instrumentation found the cause:
+- Cumulative work was 11,279,943 at `be54b458` (pre-merge) and 11,275,797 at
+  `a2d95a5f`, so PR66 was not the cause.
+- Each of about 33 qualifications replays Kernel's work. Kernel grew from about
+  85K (base Kernel source) to about 330K.
+- Semantic-generic verification materialized 76 applications and kept 10. The
+  other 66 were residual-generic DisplayFormat candidate requests: 21
+  conformances × 3 generic `T.Display` sites in FormatValue, FormatPair and
+  View.
+
+The limit was not changed. Owner changes (`7efca8ca`), which are cross-PR
+contracts for PR70:
+- `MirMaterialization.materializeFunctionsWithWork` takes a new
+  `MaterializationSelection`. `AllApplications` is unchanged.
+  `ReachableApplications(roots, targets)` materializes only applications that
+  a root or a materialized body targets, and keeps the AllApplications order.
+- In `MirVerification.verifyUncheckedWithStructures`, the semantic-generic
+  phase computes its roots first and materializes reachable applications only.
+  It also memoizes `functionTargets` per body.
+- `MirTransforms.resolveInterfaceCalls` no longer rescans functions already in
+  the monotone Panic fixpoint.
+
+SB15 (`99a45439`): FormatSpecValue's generic Display delegates width and
+alignment to the non-generic `PlanPadding`. The other float/format generics
+were already thin shells over Render32/Render64/UnsignedText/SignedText.
+
+Equivalence check (`.buk/equiv/`): bsum, Rift, Weave and a Kernel-only program
+were built with the compiler with and without B.
+- HIR, MIR and LLVM emission, `facts check`, objects and executables are
+  byte-identical.
+- `.bki` files differ only in the 64-byte regions that also differ between two
+  runs of one compiler (signer/trust).
+
+Result (N1): mirWork 7,116,952 (PR66 reference 4,519,379; 71% of the limit) and
+ImportedBytes 13,370,157 (PR66 12,845,495; +4.1%). Further owner-level headroom
+would come from the binder's eager per-implementation requests for
+method-generic interface calls. That is pre-existing behavior and is not changed
+here.
+
+## Integration log
+
+- 7 October: merged origin/main PR66 `5b05b3e5` as `a2d95a5f`. Conflicts:
+  - BodyBinding compound fixed-array index snapshot: adopted PR66's receiver
+    and dynamic-index snapshot. A float constant is never an index.
+  - compiler-primitives.json: kept both the MirViewReplace and the BorrowPlace
+    rationale and rules.
+  - MirModel.payloadWrites: gained the float cases.
+  - Interpolation capture already used `MirInitializeLocal` through
+    `materializeOwnedTemporary`. No parallel lifetime pass was added.
+
+## Historical failures
+
+- Pre-takeover broad focused run: 275 executed, 272 passed, 3 failed (TRX
+  `3a9d4a9b61484151a79f4c7b81aea379`).
+- Pre-takeover `check`: gate tests 31/33 (TRX `769b770b361c4b9088670feb468fb222`).
+- Post-merge `grants`: capacity, mir-work over 10M (see above).
+- T1: 5 failures.
+  - Four MIR shared-capture forge cases changed 0 instructions after PR66
+    (stale forge, updated).
+  - One new source-free test used a width on a generic hole, which the
+    language rejects with SEM344 ("does not support a static presentation").
+    The test was corrected to pad a concrete f64.
+- T3: `sealed phase fingerprints…` golden mismatch from the f32/f64 builtin
+  identities. This shows from the generic phase, before any MIR change.
+  Goldens updated in `f60dea42`.
