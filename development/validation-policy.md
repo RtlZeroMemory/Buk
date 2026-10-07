@@ -119,8 +119,9 @@ anchors, and test-affinity coverage, which every profile runs as part of
 `truth`) and `diff-check`: no doctor, build, tests, harness self-test or
 numeric policy, and it takes no S3 slot. Its receipt is an ordinary receipt of
 profile `docs`, which `land`, `land -Rebase` and `publish` accept. Reviews are
-unchanged: the computed tier still applies, so documents under `language/` and
-`std/` stay tier C and the rest is tier A.
+unchanged: the computed tier still applies. Canonical language/Std documents
+and controlling workflow/review/validation/testing/standard policies stay C;
+ordinary eligible documents are A. Profile eligibility does not lower a tier.
 
 `validate`, `land` and `publish` refuse the `docs` profile unless every changed
 path against the candidate base is **docs-eligible**: Markdown that no build,
@@ -307,9 +308,10 @@ numeric-policy profile, receipt and publication against a current build.
 
 ## Settled review and publication
 
-Tiered review is the only admitted review mode: one reviewer (A), one reviewer
-plus a recorded mid-slice pre-review (B), or three distinct reviewers (C), with
-the minimum tier computed from the changed paths. The
+Tiered review is the only admitted review mode: one final reviewer for A/B,
+or three distinct reviewers on distinct surfaces for C. Preliminary review is
+optional; supplied evidence remains hash-bound. The minimum tier comes from
+the complete changed paths and exact source facts for mixed owners. The
 [review policy](slice-review-policy.md#attestation-format) lists every check
 the harness applies to the attestation and the `buk-review` skill has the
 template. Copy the `identity` values into it after the candidate settles.

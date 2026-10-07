@@ -8,7 +8,7 @@
 | Unblocks | faster landings for every later slice below tier C |
 | Decisions | RT1 (owner, 2026-09-26), W4, P1 |
 | Profile | foundation |
-| Status | implementation-active; focused checks/review and final integration/S3 pending |
+| Status | implemented; PR64 integrated; exact-tree reviews and foundation receipt required before orchestrator publication |
 
 ## Goal
 
@@ -66,7 +66,7 @@ found different P1 bugs in MEMORY-SAFETY-001.
 
 | Case | Expected |
 | --- | --- |
-| A change only to `roadmap/` or Markdown outside `language/` and `std/` | floor A; one reviewer accepted |
+| A change only to `roadmap/` or ordinary Markdown outside canonical semantics and controlling gate policies | floor A; one reviewer accepted |
 | A change to `language/*.md` or `std/*.md` | floor C |
 | A change to a measurement tool | floor A |
 | A change to an ordinary binder feature file | floor B; one reviewer accepted, no pre-review required |

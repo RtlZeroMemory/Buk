@@ -939,10 +939,10 @@ $script:ReviewTierReviewers = @{ A = 1; B = 1; C = 3 }
 # Sources, when available, come from the exact base/candidate Git blobs, never
 # the attestation. Missing/ambiguous mixed-script evidence stays C.
 function Get-ReviewTier([string[]] $ChangedPaths, [hashtable] $Sources) {
-    $critical = '^language/|^std/|^src/Buk\.Semantics/(Projection|Imports)/|^src/Buk\.Codegen/|^src/Buk\.Backend\.Llvm/|^src/Buk\.Mir/|^lib/.*\.(toml|lock)$|^status/compiler-primitives\.json$|^development/(agent-workflow[^/]*|validation-policy|slice-review-policy|review-language-policy|buk-(stdlib-)?code-standards|fsharp-code-standards|greenfield-rules|testing-strategy)\.(md|json)$'
+    $critical = '^language/|^std/|^src/Buk\.Semantics/(Projection|Imports|Hir)/|^src/Buk\.Codegen/|^src/Buk\.Backend\.Llvm/|^src/Buk\.Mir/|^lib/.*\.(toml|lock)$|^status/compiler-primitives\.json$|^development/(agent-workflow[^/]*|validation-policy|slice-review-policy|review-language-policy|buk-(stdlib-)?code-standards|fsharp-code-standards|greenfield-rules|testing-strategy)\.(md|json)$'
     # Compiler contracts/proofs and trust owners are C even outside MIR. Mixed
     # ownership-bearing binder owners stay C; ordinary feature owners stay B.
-    $compilerCritical = '^src/.*(Borrow|Ownership|Relations?|TokenReach|Authority|Admission|Verif(y|ication)|Contracts?|Cache|ArtifactStore|Fingerprint|BuildIdentity|UserDataProtection|Ffi|Atomic|Concurrency|Execution|Effects|Primitives|Builtins|SemanticModel|SemanticContext|SemanticType|TypeNormalization|Specialization|SignatureBinding|PatternCoverage)\w*\.(fs|fsi)$|^src/Buk\.Semantics/(Query|Binding/(ArgumentBinding|BodyBinding|BodyState|BoundFlow|ClosureBinding|ConstructionBinding|PlaceBinding|StorageBinding|FunctionApplications|FunctionSignatures|FunctionSummaries))\.fs$|^src/Buk\.Compiler/(CompilerSession|LibraryCompilationMemo|SourceFree\w*|DependencyImports|CompilationDriver)\.fs$'
+    $compilerCritical = '^src/.*(Borrow|Ownership|Relations?|TokenReach|Authority|Admission|Verif(y|ication)|Contracts?|Cache|ArtifactStore|Fingerprint|BuildIdentity|UserDataProtection|Ffi|Atomic|Concurrency|Execution|Effects|Primitives|Builtins|SemanticModel|SemanticContext|SemanticType|TypeNormalization|Specialization|SignatureBinding|PatternCoverage)\w*\.(fs|fsi)$|^src/Buk\.Semantics/(Query|ScopedRuntimeDomain|Binding/(ArgumentBinding|BodyBinding|BodyState|BoundFlow|ClosureBinding|ConstructionBinding|PlaceBinding|StorageBinding|FunctionApplications|FunctionSignatures|FunctionSummaries|ForeignExpressionBinding|FailureBinding|PatternBinding|TypeDefinitions|InterfaceBinding|ConformanceBinding|DeclarationCompletion))\.fs$|^src/Buk\.Compiler/(CompilerSession|LibraryCompilationMemo|SourceFree\w*|DependencyImports|CompilationDriver|PackageCompilation|CompilationHost|NativeBuild|NumericPolicy\w*)\.fs$|^src/Buk\.Project/Project\.fs$'
     $unsafeStd = '^lib/Std\.(Sys\.[^/]+|Platform|Runtime|Sync|Thread)/.*\.(buk|toml|lock)$|^lib/Std\.(Kernel|Memory)/src/(text|format)\.buk$'
     $measurement = @('tools/compile-scale.ps1', 'tools/generate-scale.ps1')
     # Assert-CleanTarget is shared with compiler-image publication: it is C.
@@ -983,8 +983,13 @@ function Get-ReviewTier([string[]] $ChangedPaths, [hashtable] $Sources) {
             if (-not $Sources -or -not $Sources.ContainsKey($path)) { return 'C' }
             $change = $Sources[$path]
             # Whole-file scan is conservative: comments/strings also count.
-            if ($change.before -match '\bunsafe\b|@(?:trusted|primitive|ffi)\b' -or $change.after -match '\bunsafe\b|@(?:trusted|primitive|ffi)\b') { return 'C' }
-            if (($change.beforeMode -and $change.beforeMode -cnotin @('100644', '100755')) -or ($change.afterMode -and $change.afterMode -cnotin @('100644', '100755'))) { return 'C' }
+            if ($change.before -match '\b(unsafe|trusted|primitive|ffi|extern|builtin_representation|default_noop)\b' -or $change.after -match '\b(unsafe|trusted|primitive|ffi|extern|builtin_representation|default_noop)\b') { return 'C' }
+            foreach ($side in @('before', 'after')) {
+                $mode = $change[$side + 'Mode']
+                if ($mode -ceq 'absent') { continue }
+                if ($mode -cnotin @('100644', '100755') -or $change[$side] -isnot [string]) { return 'C' }
+            }
+            if ($change.beforeMode -ceq 'absent' -and $change.afterMode -ceq 'absent') { return 'C' }
         }
         if ($path -cnotmatch '^tests/|^roadmap/|^status/(project-state|language-capabilities|stdlib-capabilities|compiler-architecture)\.json$|^CONTEXT\.md$') { $tier = 'B' }
     }
@@ -1000,6 +1005,9 @@ function Get-ReviewChangeSources([string] $Base, [string] $Tree, [string[]] $Pat
         $change = @{}
         foreach ($side in @(@('before', $Base), @('after', $Tree))) {
             $entry = (Invoke-HarnessGit @('ls-tree', $side[1], '--', $path)).TrimEnd("`r", "`n")
+            # A missing side is valid for an addition/deletion. An existing
+            # tree/gitlink or unknown record cannot prove ordinary source.
+            $change[$side[0] + 'Mode'] = if (-not $entry) { 'absent' } else { 'unsupported' }
             if ($entry -match '^(?<mode>[0-9]+) blob (?<blob>[a-f0-9]+)\t') {
                 $change[$side[0] + 'Mode'] = $Matches.mode
                 $change[$side[0]] = Invoke-HarnessGit @('cat-file', 'blob', $Matches.blob)
@@ -1112,9 +1120,14 @@ function Read-ReviewEvidence([string] $Path, [string] $SelectedProfile, $Identit
     if (@($review.reviews).Count -lt $minimum -or $reviewers.Count -lt $minimum) { throw "tier $tier review requires at least $minimum distinct independent reviewer reports" }
     if ($tier -ceq 'C') {
         $surfaces = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $reviewerSurfaces = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($entry in $review.reviews) {
             if ($entry.surface -isnot [string] -or -not $entry.surface.Trim() -or $entry.surface -cmatch '\p{C}') { throw 'tier C requires each independent review to name its surface' }
-            [void] $surfaces.Add($entry.surface.Trim())
+            $reviewerName = $entry.reviewer.Trim()
+            $surface = $entry.surface.Trim()
+            if ($reviewerSurfaces.ContainsKey($reviewerName) -and -not [string]::Equals($reviewerSurfaces[$reviewerName], $surface, [StringComparison]::OrdinalIgnoreCase)) { throw 'tier C requires one surface per independent reviewer' }
+            $reviewerSurfaces[$reviewerName] = $surface
+            [void] $surfaces.Add($surface)
         }
         if ($surfaces.Count -lt $minimum) { throw 'tier C requires at least 3 distinct independent review surfaces' }
     }
@@ -2171,7 +2184,7 @@ function Test-ReviewRiskFixture([string] $Root) {
         $extent = $function.Body.Extent
         $source.Remove($extent.StartOffset, $extent.EndOffset - $extent.StartOffset).Insert($extent.StartOffset, '{ Write-Host "fixture changed command" }')
     }
-    foreach ($case in @(
+    $cases = @(
         @{ name = 'measure command'; tier = 'A'; edit = @{ 'tools/buk.ps1' = & $replaceBody 'Invoke-Measure' } },
         @{ name = 'scale command'; tier = 'A'; edit = @{ 'tools/buk.ps1' = & $replaceBody 'Invoke-Scale' } },
         @{ name = 'clean command'; tier = 'A'; edit = @{ 'tools/buk.ps1' = & $replaceBody 'Invoke-ArtifactClean' } },
@@ -2195,16 +2208,70 @@ function Test-ReviewRiskFixture([string] $Root) {
         @{ name = 'mixed low and medium'; tier = 'B'; edit = @{ 'tools/buk.ps1' = & $replaceBody 'Show-Help'; 'src/Buk.Semantics/Binding/NumericBinding.fs' = 'module NumericBinding' } },
         @{ name = 'mixed low and critical'; tier = 'C'; edit = @{ 'tools/buk.ps1' = & $replaceBody 'Show-Help'; 'src/Buk.Mir/MirBorrow.fs' = 'module MirBorrow' } },
         @{ name = 'non-gate edit plus gate edit'; tier = 'C'; edit = @{ 'tools/buk.ps1' = (& $replaceBody 'Show-Help').Replace("function Invoke-Truth {", "function Invoke-Truth {`n    throw 'gate changed'") } }
-    )) {
-        $tree = New-FixtureTree $baseTree $case.edit
-        $identity = [ordered]@{ baseIdentity = $base; trackedContentDigest = "fixture:$($case.name)"; treeIdentity = $tree }
-        $paths = @(Get-ChangedPaths $base $tree)
-        $tier = Get-EffectiveReviewTier $base $paths $tree
+    )
+    # These existing owners implement admission/proof/identity, regardless of
+    # names shared with ordinary compiler features.
+    foreach ($path in @(
+        'src/Buk.Semantics/Hir/HirTypes.fs', 'src/Buk.Semantics/Hir/HirFacts.fs',
+        'src/Buk.Semantics/Binding/ForeignExpressionBinding.fs', 'src/Buk.Semantics/Binding/FailureBinding.fs',
+        'src/Buk.Semantics/Binding/PatternBinding.fs', 'src/Buk.Semantics/Binding/TypeDefinitions.fs',
+        'src/Buk.Semantics/Binding/InterfaceBinding.fs', 'src/Buk.Semantics/Binding/ConformanceBinding.fs',
+        'src/Buk.Semantics/Binding/DeclarationCompletion.fs', 'src/Buk.Semantics/ScopedRuntimeDomain.fs',
+        'src/Buk.Compiler/PackageCompilation.fs', 'src/Buk.Compiler/CompilationHost.fs', 'src/Buk.Compiler/NativeBuild.fs',
+        'src/Buk.Compiler/NumericPolicy.fs', 'src/Buk.Compiler/NumericPolicyService.fs', 'src/Buk.Project/Project.fs'
+    )) { $cases += @{ name = $path; tier = 'C'; edit = @{ $path = 'module CriticalOwner' } } }
+    $stdPath = 'lib/Std.IO/src/io.buk'
+    $markers = @(
+        'export trusted func Value(): i32 { return 2; }',
+        '@ trusted(role) export func Value(): i32 { return 2; }',
+        ('@' + [Environment]::NewLine + 'trusted(role) export func Value(): i32 { return 2; }'),
+        '@/* comment */trusted(role) export func Value(): i32 { return 2; }',
+        ('@// comment' + [Environment]::NewLine + 'trusted(role) export func Value(): i32 { return 2; }'),
+        '@ primitive(role) export func Value(): i32 { return 2; }',
+        '@/* comment */ffi(role) export func Value(): i32 { return 2; }',
+        'extern func Value(): i32;',
+        '@ builtin_representation export struct Value { }',
+        '@default_noop export interface Value { }'
+    )
+    foreach ($marker in $markers) {
+        $cases += @{ name = "introduced marker $marker"; tier = 'C'; edit = @{ $stdPath = $marker } }
+        # The original side counts for body edits, removal and deletion alike.
+        $markedTree = New-FixtureTree $baseTree @{ $stdPath = $marker }
+        $markedBase = New-FixtureCommit $markedTree $base 'Trust-bearing source fixture'
+        $cases += @{ name = "changed marker $marker"; tier = 'C'; base = $markedBase; edit = @{ $stdPath = $marker.Replace('2;', '3;') + [Environment]::NewLine } }
+        $cases += @{ name = "removed marker $marker"; tier = 'C'; base = $markedBase; tree = $baseTree }
+        $cases += @{ name = "deleted marker $marker"; tier = 'C'; base = $markedBase; tree = New-FixtureTree $baseTree @{} @($stdPath) }
+    }
+    $cases += @{ name = 'deleted safe Std'; tier = 'B'; tree = New-FixtureTree $baseTree @{} @($stdPath) }
+    $cases += @{ name = 'source symlink entry'; tier = 'C'; tree = New-FixtureTree $baseTree @{ $stdPath = 'target.buk' } @() '120000' }
+    $directoryTree = New-FixtureTree $baseTree @{ "$stdPath/nested.txt" = 'not source' } @($stdPath)
+    $cases += @{ name = 'source directory entry'; tier = 'C'; tree = $directoryTree }
+    $index = Join-Path $Root ('.buk/review-risk-index-' + [guid]::NewGuid().ToString('N'))
+    try {
+        $null = Invoke-HarnessGit @('read-tree', $baseTree) $index
+        $null = Invoke-HarnessGit @('update-index', '--add', '--cacheinfo', "160000,$base,$stdPath") $index
+        $gitlinkTree = (Invoke-HarnessGit @('write-tree') $index).Trim()
+    }
+    finally { if (Test-Path -LiteralPath $index) { Remove-Item -LiteralPath $index } }
+    $cases += @{ name = 'source gitlink entry'; tier = 'C'; tree = $gitlinkTree }
+    $unsupportedBase = New-FixtureCommit $gitlinkTree $base 'Unsupported source before'
+    $cases += @{ name = 'removed gitlink source'; tier = 'C'; base = $unsupportedBase; tree = $baseTree }
+    foreach ($case in $cases) {
+        $caseBase = if ($case.base) { $case.base } else { $base }
+        $tree = if ($case.tree) { $case.tree } else { New-FixtureTree $baseTree $case.edit }
+        $identity = [ordered]@{ baseIdentity = $caseBase; trackedContentDigest = "fixture:$($case.name)"; treeIdentity = $tree }
+        $paths = @(Get-ChangedPaths $caseBase $tree)
+        $tier = Get-EffectiveReviewTier $caseBase $paths $tree
         if ($tier -cne $case.tier) { throw "RT1 $($case.name): expected $($case.tier), got $tier" }
         $evidence = Read-ReviewEvidence (Write-FixtureReview $identity $tier $(if ($tier -ceq 'C') { @('one', 'two', 'three') } else { @('solo') })) 'foundation' $identity
         if ($evidence.computedTier -cne $case.tier -or $null -ne $evidence.preReview) { throw "RT1 $($case.name): admission differs from classification" }
+        if ($tier -ceq 'C') {
+            Assert-HarnessRejects "RT1 $($case.name) refuses B" "below the computed tier 'C'" {
+                Read-ReviewEvidence (Write-FixtureReview $identity 'B' @('solo')) 'foundation' $identity
+            }
+        }
         # Published definition sees the same authenticated before/after sources.
-        $sources = Get-ReviewChangeSources $base $tree $paths
+        $sources = Get-ReviewChangeSources $caseBase $tree $paths
         if ((Invoke-IsolatedReviewTier $definition $paths 'isolated RT1' $sources) -cne $tier) { throw "RT1 $($case.name): isolated base differs" }
     }
     # A rename counts the deleted mixed script, not just its new measurement path.
@@ -2306,6 +2373,7 @@ function Test-ReviewFixture([string] $Root, $TestStep) {
         @{ name = 'tier C missing surface'; identity = $high; tier = 'C'; expected = 'name its surface'; edit = { param($r) $r.reviews[0].PSObject.Properties.Remove('surface') } },
         @{ name = 'tier C duplicate surfaces'; identity = $high; tier = 'C'; expected = 'distinct independent review surfaces'; edit = { param($r) $r.reviews[1].surface = $r.reviews[0].surface } },
         @{ name = 'tier C case-variant surfaces'; identity = $high; tier = 'C'; expected = 'distinct independent review surfaces'; edit = { param($r) $r.reviews[1].surface = $r.reviews[0].surface.ToUpperInvariant() } },
+        @{ name = 'tier C one reviewer inflates surfaces'; identity = $high; tier = 'C'; reviewers = @('one', 'one', 'one', 'two', 'three'); expected = 'one surface per independent reviewer'; edit = { param($r) $r.reviews[3].surface = $r.reviews[0].surface; $r.reviews[4].surface = $r.reviews[0].surface } },
         @{ name = 'tier C invisible surface'; identity = $high; tier = 'C'; expected = 'name its surface'; edit = { param($r) $r.reviews[0].surface += "`u{200B}" } },
         @{ name = 'tier C duplicate reviewers'; identity = $high; tier = 'C'; reviewers = @('same', 'same', 'other'); expected = 'at least 3 distinct' },
         @{ name = 'not cleared'; identity = $high; tier = 'C'; expected = 'not cleared'; edit = { param($r) $r.reviews[2].verdict = 'blocked' } },

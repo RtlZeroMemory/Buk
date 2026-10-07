@@ -8,7 +8,7 @@
 | Unblocks | closure literals in a library and its consumer |
 | Decisions | BA18 requires the existing OOS-01 exception to be explicitly scheduled before closeout |
 | Profile | stdlib-core |
-| Status | implementation active on PR63; candidate evidence is recorded below; landed OOS-01 closure remains pending, before REVIEW-TIERS-001 |
+| Status | landed as PR64 at `a1a919b3` under delegated D07 no-rerun disposition; original landed-main case is `ok`, compile0/native42; OOS-01 closed on 7 October 2026 |
 
 ## Problem and owner
 
@@ -54,5 +54,7 @@ identity, authority, lifetime or cleanup-plan changes are required.
 The [candidate acceptance record](../assessments/callable-thunk-link-001/README.md)
 owns the finite scenario matrix, executed outcomes and limitations. Historical
 borrow qualification and OOS-01 reports retain their original dated conclusions.
-The orchestrator must execute the original permanent case on landed main before
-closing OOS-01; opening a reviewed PR is not that disposition.
+The orchestrator executed the original permanent case on landed PR64 main:
+`sourceChanges=false`, `ok`, compile exit 0 and native exit 42. The linked
+assessment retains that actual report, closing OOS-01 under the explicitly
+delegated D07 publication disposition; it claims no passing S3 receipt.

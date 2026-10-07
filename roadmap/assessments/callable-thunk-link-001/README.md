@@ -4,8 +4,8 @@ This candidate repairs implementation-helper linkage at the existing LLVM
 owners. Its base is PR63, `0cbfa430f99d99785c2aa35963a9ba7008d99e4f`,
 which already delivered call-anchor inference and the directly owner-authorized
 inline-array contract. PR61/PR62 and their dated evidence remain integrated.
-OOS-01 remains pending until the orchestrator executes the permanent case on
-landed main. This record does not close the historical whole borrow qualification.
+OOS-01 is closed by the orchestrator's landed-main execution recorded below.
+This record does not close the historical whole borrow qualification.
 
 ## Ownership interpretation
 
@@ -146,3 +146,18 @@ pwsh ./tools/borrow-matrix.ps1 run -Path tests/borrow-matrix/t1/closure-in-both-
 Require `results.json` to name the landed commit and record class `ok`, bukc
 exit 0 and native exit 42. Only then disposition OOS-01 as landed closure in
 the live backlog/ledger. Dated reports retain their original bytes and limitations.
+
+## Landed acceptance — 7 October 2026
+
+PR64 landed at `a1a919b331962a90eff071c353288645aec45b84` under the
+explicitly delegated D07 no-rerun publication exception. Its prior S3 failure
+and corrected focused oracle result remain as recorded above; no passing
+stdlib-core receipt or second S3 is claimed.
+
+The orchestrator built landed main and executed only the original permanent
+`tests/borrow-matrix/t1/closure-in-both-packages` case once. The actual
+[landed-main result](landed-main-results.json) names that exact commit,
+`sourceChanges=false`, class `ok`, compile exit `0` and native exit `42`.
+OOS-01 is therefore closed. The report preserves compiler/assembly hashes,
+input identity and observed outcome. This closes that named linkage residual;
+dated store counts, unsupported facilities and other borrow findings remain.

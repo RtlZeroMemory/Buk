@@ -101,6 +101,7 @@ They must not edit tracked files.
 - **Optional preliminary review.** Omit `preReview` when none ran; A/B do not
   require it. A supplied nonempty report remains hash-bound. For C, every entry
   has a nonempty `surface`; three are distinct after trimming/ignoring case,
-  without control/format characters. A/B need no surface field.
+  without control/format characters. Each C reviewer names one surface; repeated
+  reports cannot inflate its count. A/B need no surface field.
 - **Honesty.** Name reviewers by their real model and agent. Never author a
   report yourself and label it independent. A missing review blocks landing.

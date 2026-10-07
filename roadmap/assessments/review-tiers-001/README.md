@@ -34,13 +34,13 @@ comments/strings count conservatively. Std manifests/locks stay C for authority,
 native and imported graphs. Ordinary package/source/tool README files are A.
 Missing facts cannot establish a safe-Std or non-gate exemption.
 
-C requires three reviewer names and distinct `surface` strings. Existing C
+C requires three reviewer names, one surface per reviewer and distinct `surface` strings. Existing C
 attestations lacking surfaces need genuine current acknowledgements. A/B reports
 without surface fields retain their snapshot shape. Supplied pre-review evidence
 remains hash-bound. Standards, individual/collective lenses, paths, identities,
 zero unresolved findings, authentic receipts and execution truth stay enforced.
 
-## Execution and publication state
+## Original pre-integration execution and publication state
 
 Implementation-active; `harness-test` passed (exit 0) on 7 October. The complete
 log is `.buk/reviews/review-tiers-001/harness-test-r4.log`; it includes RT1
@@ -57,3 +57,61 @@ automatic approval denials and the direct human permission grant are retained
 privately. Final `foundation` S3 waits for orchestrator-directed upstream
 integration. This worker does not merge or start a successor. Language/Std
 capability and executed evidence claims are unchanged.
+
+## Integration and first-round repairs — 7 October 2026
+
+The original reviewed candidate `7d0ce987` is retained at
+`codex/review-tiers-001-pre-integration`. PR64 is integrated at
+`a1a919b331962a90eff071c353288645aec45b84`. The single roadmap conflict
+preserves PR63's landed call/array evidence and this slice's progress. No
+upstream production source or test was changed by the conflict resolution.
+
+Three independent GPT-6.1 Sol XHIGH reviewers returned blocked reports on the
+original tree. Their original reports and the consolidated finding dispositions
+remain under `.buk/reviews/review-tiers-001/`. Repairs stay at the owning
+classifier and policies:
+
+- Actual HIR transfer/proof, unsafe foreign binding, package/host/project
+  authority and numeric evidence owners now stay C. A sibling trace adds
+  native compilation, scoped runtime domains and mixed failure/pattern/type/
+  interface/conformance/declaration completion owners. NumericBinding and
+  Diagnostics remain B; there is no blanket binder exemption.
+- A conservative whole-word scan covers plain trusted declarations and trivia
+  around trust/FFI/primitive attributes, including before-side removal. It also
+  counts extern, builtin_representation and default_noop. Exact-tree fixtures
+  assert C admission and refusal of a one-reviewer B attestation.
+- An absent side differs from an existing unsupported Git entry. Gitlink,
+  directory and symbolic-link modes cannot prove safe Std. These are classifier
+  fixtures; no end-to-end gitlink publication bypass was established.
+- Canonical validation/testing wording now says every required reviewer and
+  one final A/B report. A static stale-reference sweep supplies prose
+  reconciliation evidence; existing behavioral admission tests supply the
+  executable contract evidence.
+- The independent C surface requirement now binds one surface per reviewer,
+  preventing repeated reports from one reviewer inflating the surface count.
+
+The orchestrator also requested a bounded factual linkage closeout from its
+actual landed-main report. OOS-01 closes on PR64's original native42 case;
+historical counts and PR64's failed S3/no-rerun disposition are retained. This
+does not assert a new whole-borrow qualification or waive this slice's required
+authentic foundation receipt. Final-commit build, targeted reviewer rechecks and
+foundation S3 are required before publication.
+## Integrated focused evidence — 7 October 2026
+
+`harness-test` passed (exit 0) on the integrated repaired candidate in
+`.buk/reviews/review-tiers-001/harness-test-repairs-r2.log`. It exercised
+the new real-owner, trust-spelling/edit/removal/deletion, unsupported-Git
+entry and independent-surface cases, along with the existing receipt,
+identity/TRX/numeric-policy, rebase, train and S3-slot fixtures. The earlier
+repair run failed its truth fixture because nextGoal included a queue qualifier;
+the field was restored to the schema's lane-only names and that failure remains
+in `harness-test-repairs.log`. The corrected run passed all 46 architecture
+rejection cases. The existing platform file-symbolic-link case could not execute;
+the new synthetic Git symbolic-link-mode classifier case did execute.
+
+The original pre-integration `check` remains recorded evidence, not a claim
+of a second full check on this tree. No production compiler, Std or test input
+differs from integrated PR64. Exact-tree targeted rechecks, the actual final
+commit's Full build and this slice's authentic foundation receipt are mandatory
+before publication. The PR/receipt carries those later execution identities.
+Publication and lane advancement belong to the orchestrator.

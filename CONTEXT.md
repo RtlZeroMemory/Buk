@@ -12,8 +12,10 @@
 > at `50b43756`. PR63 landed at `0cbfa430`, delivering
 > [INFER-CALL-ANCHOR-001](roadmap/slices/INFER-CALL-ANCHOR-001.md),
 > including the [inline-array contract](roadmap/slices/INFER-ARRAY-DISCOVERY-001.md)
-> absorbed by direct owner authorization on 7 October. Current work is thunk linkage,
-> followed by review tiers and the reconciled memory-safety
+> absorbed by direct owner authorization on 7 October. PR64 landed thunk linkage
+> at `a1a919b3` under delegated D07; the original landed-main case
+> compiled and executed 42, closing OOS-01. Current work is review tiers, then the
+> reconciled memory-safety
 > remainder; the [roadmap](roadmap/roadmap.md) owns the full order.
 
 Read this first in every session. It is short on purpose. It points to the
@@ -70,7 +72,7 @@ Missing today:
 | L2: types and data | [PATTERN-ALTERNATIVE-001](roadmap/slices/PATTERN-ALTERNATIVE-001.md) |
 | S: standard library in Buk | [TEXT-DEBUG-001](roadmap/slices/TEXT-DEBUG-001.md) |
 | M: Std system layer (Sys, Platform, IO, Sync, Thread, Runtime) | [FILE-ERROR-KIND-001](roadmap/slices/FILE-ERROR-KIND-001.md) |
-| C: compiler core | [CALLABLE-THUNK-LINK-001](roadmap/slices/CALLABLE-THUNK-LINK-001.md) after PR63; then [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) after REVIEW-TIERS-001 |
+| C: compiler core | [MEMORY-SAFETY-003](roadmap/slices/MEMORY-SAFETY-003.md) after REVIEW-TIERS-001 |
 | G: generics and iterator foundation | [CONST-HEAD-DISPATCH-001](roadmap/slices/CONST-HEAD-DISPATCH-001.md) (PR63 delivered call anchors and inline arrays) |
 | H: harness, tests and tooling | [REVIEW-TIERS-001](roadmap/slices/REVIEW-TIERS-001.md), then [HARNESS-TRAIN-002](roadmap/slices/HARNESS-TRAIN-002.md) |
 | F: flagship application | [FLAGSHIP-001](roadmap/slices/FLAGSHIP-001.md): `dogfood/bsum` stage 0 landed (file summaries, five modules); friction in [PAIN-POINTS](dogfood/bsum/PAIN-POINTS.md) |
@@ -78,7 +80,7 @@ Missing today:
 Delivery mode: the Delivery order in the [roadmap](roadmap/roadmap.md) is the
 priority order, with the [finishing map](roadmap/finishing-map.md) as the big
 picture (decision SQ1). The owner re-enabled parallel work (decision SQ2);
-wave 3 and the borrow stories/fix round through PR60 have landed. PR61 landed the RR45 and loaded timeout closeout at `3ea58608`; PR62 landed the nested tuple/match prerequisite at `50b43756`. PR63 landed INFER-CALL-ANCHOR-001 including the owner-authorized inline arrays at `0cbfa430`. CALLABLE-THUNK-LINK-001 is current; OOS-01 closes only after its permanent case passes on landed main. Subsequent slices use the restored strict gates. The table above names each lane's first
+wave 3 and the borrow stories/fix round through PR60 have landed. PR61 landed the RR45 and loaded timeout closeout at `3ea58608`; PR62 landed the nested tuple/match prerequisite at `50b43756`. PR63 landed INFER-CALL-ANCHOR-001 including the owner-authorized inline arrays at `0cbfa430`. PR64 landed CALLABLE-THUNK-LINK-001 at `a1a919b3` under delegated D07 (no passing S3 receipt); its original landed-main case is `ok`, compile0/native42, closing OOS-01. REVIEW-TIERS-001 is current. Subsequent slices use the restored strict gates. The table above names each lane's first
 queued slice; the roadmap's Delivery order sets cross-lane priority.
 The owner's rulings of 25 September 2026 (OG1,
 OD1–OD10, OC1–OC14, OD2b, SQ1, SQ2) and of 26 September 2026 (SX1, LA1,

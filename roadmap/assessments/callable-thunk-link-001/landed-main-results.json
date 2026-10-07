@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "buk.borrow-matrix-run.v1",
+  "compiler": {
+    "engine": "in-process",
+    "compiler": "F:\\Buk\\tests\\Buk.Tests\\bin\\Release\\net10.0\\win-x64",
+    "compilerSha256": "34a6b1c928cbfc798066e2a3543c6d36f282d85cae737407db09a4055b292eb7",
+    "assemblies": [
+      "Buk.Backend.Llvm.dll 0d89b7f30d11b1d1534e030e9cfe20938beb7a0aba33c12c5f7b523b5fd5c5c7",
+      "Buk.Base.dll f0a1c945ec37d1e7d175f4b2689bba08fe9e6caf487ced2d5d3a382fe77c599b",
+      "Buk.Codegen.dll fe9511d94cf773ded49c117c9debf0ed6f03646c66f096ed1c1908249803fb55",
+      "bukc.dll f63c018691729126506fb56adcd26e840b0c7cbab075bb96b1c5af94a448ebd2",
+      "Buk.Mir.dll e1f59a1d7078180cd85d4698fa55f2d6ae6d93c75bc3fac665b5402072c0c559",
+      "Buk.Project.dll 566973eaab4459cba2ff406da48e9beed06b99c4199796dcfde282d8610c4149",
+      "Buk.Semantics.dll eee0266d156929a1bcb643a024e796f6c051a9833ef5ae2f29ec3acc955b2c28",
+      "Buk.SourceSyntax.dll 2c8890f823d37f8f21e8710c0902218036bd6e13578c852a360786f4f6df0850"
+    ],
+    "commit": "a1a919b331962a90eff071c353288645aec45b84",
+    "sourceChanges": false
+  },
+  "sources": [
+    "tests/borrow-matrix/t1/closure-in-both-packages"
+  ],
+  "selection": "",
+  "seed": null,
+  "twins": false,
+  "filter": "",
+  "counts": {
+    "ok": 1,
+    "wrong-code": 0,
+    "false-rejection": 0,
+    "wrong-diagnostic": 0,
+    "internal-error": 0,
+    "twin-mismatch": 0,
+    "unsupported": 0,
+    "no-verdict": 0,
+    "tool-error": 0,
+    "known-failure": 0,
+    "stale-known-failure": 0
+  },
+  "twinDifferences": 0,
+  "cases": {
+    "id": "tests/borrow-matrix/t1/closure-in-both-packages",
+    "kind": "source-path",
+    "inputSha256": "3d34318252cf5e58fffa6dfb8c4f60814bbf1b5aec89cc54a836ace048012787",
+    "holes": [],
+    "matrix": null,
+    "expected": {
+      "kind": "verdict",
+      "reject": null,
+      "accept": 42,
+      "reason": null
+    },
+    "expectedStage": null,
+    "twinOf": null,
+    "rewrite": null,
+    "knownFailure": null,
+    "outcome": {
+      "kind": "accepted",
+      "bukcExit": 0,
+      "runExit": 42,
+      "diagnostics": [],
+      "failure": null,
+      "stdout": "",
+      "explain": null,
+      "seconds": 4.6
+    },
+    "class": "ok",
+    "twin": null
+  }
+}

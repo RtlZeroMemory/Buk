@@ -10,7 +10,7 @@ remain history and cannot be published.
 
 | Tier | When (paths and exact Git blobs for mixed owners) | Required reviews |
 | --- | --- | --- |
-| **C** | Language/Std semantics, compiler contracts/ownership/verifiers, projection/imports, MIR, ABI/LLVM, trust/cache identities, unsafe Std, Std manifests/locks, publication/evidence gate code and controlling policies | Three distinct reviewers on three distinct surfaces |
+| **C** | Language/Std semantics, compiler contracts/ownership/verifiers, projection/imports, MIR, ABI/LLVM, trust/cache identities, unsafe Std, Std manifests/locks, publication/evidence gate code and controlling policies | Three distinct reviewers on three distinct surfaces; each reviewer names one surface |
 | **B** | Ordinary compiler features, safe Std source, diagnostics, agent configuration and byte-identical performance refactors outside C owners | One final reviewer; no mandatory pre-review |
 | **A** | Ordinary lowercase Markdown outside `language/`/`std/` and gate policies, tests, roadmap, capability/project/architecture ledgers, measurement tools and proven non-gate harness edits | One final reviewer |
 
@@ -29,21 +29,27 @@ a non-gate proof. Renames are deletion plus addition; unignored files enter the
 prospective tree. C paths match case-insensitively; A spelling stays case-sensitive.
 
 C includes the canonical language/Std directories, primitive inventory,
-projection/imports, Codegen/LLVM, all MIR owners, and compiler file families for
+projection/imports, HIR, Codegen/LLVM, all MIR owners, and compiler file families for
 borrow/ownership/relations/tokens, authority/admission/verification/contracts,
 cache/artifact identity/fingerprints, FFI/atomic/concurrency/execution/effects and
 semantic type machinery. Mixed ownership-bearing binder owners (body/state,
 argument/closure/construction/place/storage and function contracts/applications/
-summaries) remain C. Ordinary feature owners such as `NumericBinding` and
+summaries, foreign/failure/pattern/type/interface/conformance completion) remain C.
+Project authority, package/native compilation, host trust, scoped runtime domains
+and numeric-policy evidence owners also stay C. Ordinary feature owners such as
+`NumericBinding` and
 `Diagnostics` are B. Query/session/source-free/compilation driver/memo owners
 remain C because they carry admitted facts/identities. Exact finite patterns
 live in the function; there is no blanket binder exemption.
 
 Unsafe Std source owners stay C: `Std.Sys.*`, `Std.Platform`, `Std.Runtime`,
 `Std.Sync`, `Std.Thread`, Kernel/Memory text/format. Other Std source is B only
-when both exact before/after blobs contain no `unsafe`, `@trusted`, `@primitive`
-or `@ffi` marker and have ordinary modes. This conservative whole-file scan
-also counts comments/strings. Missing facts stay C. Std manifests/locks remain
+when each existing source side is an authenticated ordinary blob without the
+whole words `unsafe`, `trusted`, `primitive`, `ffi`, `extern`,
+`builtin_representation` or `default_noop`. The scan counts plain modifiers,
+attributes separated by trivia and comments/strings conservatively. An absent
+side is valid for an addition/deletion; missing facts or existing unsupported
+tree/gitlink/symlink entries stay C. Std manifests/locks remain
 C for authority/native/import graph changes; ordinary package README files are A.
 
 `tools/compile-scale.ps1` and `tools/generate-scale.ps1` are A. Unknown tools,
@@ -157,7 +163,8 @@ unless:
 - a supplied `preReview { reviewer, report }` names a nonempty report;
 - every C entry has a nonempty string `surface` without control or format
   characters; at least three surfaces are distinct after trimming and ignoring
-  case. A/B reports need no surface field;
+  case. Each independent C reviewer names one surface; repeated reports cannot
+  inflate its count. A/B reports need no surface field;
 - the reviews' lenses together include `correctness` and `architecture`, plus
   `buk-source-ergonomics` when a changed path is Buk source (`.buk`), under
   `language/`, `std/` or `dogfood/`, `AGENTS.md`, `AI.md`, a Buk code standard,
