@@ -18,18 +18,22 @@ entry. Stage 0 was written on 24 September 2026 at `origin/main` 45a7873.
 | 11 | No integer or float parsing, no HashMap: numeric columns and group-by wait. | Stage 0 counts only. | [PARSE-001](../../roadmap/slices/PARSE-001.md), [FLOAT-001](../../roadmap/slices/FLOAT-001.md), [HASHMAP-001](../../roadmap/slices/HASHMAP-001.md) |
 | 23 | `Std.Kernel` `Min`/`Max` take only `i32`; a `usize` column-width maximum has no Std helper. | A local `Larger[T] requires T: Ord + Copy` in `src/output.buk` (the Copy bound of GENERIC-COPY-BOUND-001). | [STD-MINMAX-001](../../roadmap/slices/STD-MINMAX-001.md) (lane S): generic `Min`/`Max` over `Ord + Copy` in `Std.Kernel.Functions` |
 
-PR67 (the SYNTAX-ERGO-001 bundle) closes rows 15 and 16: bsum no longer has
-the arm helper functions, uses statement and empty arm blocks, names the
-headings with text constants, calls their view members directly and uses
-prelude Result. The native bsum golden suite passes (`NativeDogfoodTests`).
-Explicit Main error reporting and exit mappings are preserved under
-D-2026-10-07-24.
+PR67 (the SYNTAX-ERGO-001 bundle) closes rows 12, 13, 15, 16 and 17:
+- 12 and 13: bsum uses statement and empty arm blocks and no longer has the
+  arm helper functions (`Nothing`, `Ignore`);
+- 15: the headings are text constants;
+- 16: `attempt` uses prelude Result without an import;
+- 17: the headings call their view members directly.
+
+The native bsum golden suite passes (`NativeDogfoodTests`). Explicit Main error
+reporting and exit mappings are preserved under D-2026-10-07-24, so row 14 stays
+open.
 
 ## Language and boilerplate
 
 | # | Pain point | Workaround in bsum | Owner |
 | --- | --- | --- | --- |
-| 14 | An application error union plus one `From` conformance per case. | `BsumError` and two `conform … to From` blocks in `src/main.buk`. | [DERIVE-001](../../roadmap/slices/DERIVE-001.md), [ERROR-COMPOSE-001](../../roadmap/slices/ERROR-COMPOSE-001.md); `Main() fails E` in [SYNTAX-ERGO-001](../../roadmap/slices/SYNTAX-ERGO-001.md) |
+| 14 | An application error union plus one `From` conformance per case. | `BsumError` and two `conform … to From` blocks in `src/main.buk`. | [DERIVE-001](../../roadmap/slices/DERIVE-001.md), [ERROR-COMPOSE-001](../../roadmap/slices/ERROR-COMPOSE-001.md). Fallible `Main` landed in SYNTAX-ERGO-001, but bsum keeps its explicit catches and exit mappings (D-2026-10-07-24), so it does not close this row. |
 
 ## Tooling
 

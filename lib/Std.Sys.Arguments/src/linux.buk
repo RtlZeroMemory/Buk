@@ -1,7 +1,5 @@
 module Std.Sys.Arguments;
 
-
-
 const NativeTextTerminator: u8 = 0;
 const FirstNativeUnit: usize = 0;
 const TerminatorUnitCount: usize = 1;

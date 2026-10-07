@@ -47,7 +47,6 @@ func Run(in storage: Allocator): i32 fails RiftError
     if arguments.GetPath(LeftArgument) is not .Some(left) { return Usage(); }
     if arguments.GetPath(RightArgument) is not .Some(right) { return Usage(); }
     return RunMode(mode, left, right);
-
 }
 
 func OperationalFailure(): i32

@@ -1,6 +1,5 @@
 module Std.Sync;
 
-
 import Std.Sys.Sync.Mutex.{NativeMutex, NativeMutexAcquire, NativeMutexCreate};
 import Std.Sys.Sync.RwLock.{NativeRwLock, NativeRwLockCreate};
 import Std.Sys.Threading.{CurrentThreadId};
