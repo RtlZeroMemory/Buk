@@ -122,9 +122,32 @@ Evidence run for every `done` row below: `7d0d9fed445b4b24b63ceb48727b99f9` 5390
 | T8 guarded arm whose guards all diverge lowered its value anyway (MIR013 in `ResidualCaptureNativeTests` captures, match-cleanup programs); stale residual fixture replace target (SEM086 `unknown interface 'From'` in set-small/set-owned) | done | MirLowering match arm (`valueEntered`), `NativeResidualPayloadTests` fixture | first seen in run `ac511cb31a8b4071ba4f52b99a20f48c` (3 failed / 272); fixed in run `7d0d9fed445b4b24b63ceb48727b99f9` 5390/0/5390; corpus `run/patterns/guard-diverging-arm.buk` | The first came from the generation-2 variant chain (PR66 marked its valueBlock unreachable; restored). The second was an import-migration leftover: the replace target still named `Option`. |
 | T9 `_ if panic` followed by an arm that moves an armed resource: MIR052 invalid cleanup disarm (pre-existing on origin/main `5b05b3e5`) | done | MirLowering match arms (`branchVariants` failure report, guard failure edge, `testEntered`) | commit `aacb660e`; run `0909a92f77ba4f0289054d50d577fc77` 4183/1/4184 (Category=Corpus, StdCore, BindingHir, Boolean, HirVerifier, NativeGeneric, NativeDogfood, CorpusTests; the one failure was the new case's header comment read as a directive), fixed at `d71d4641`, run `2a0852753c7e4549b5f2bf2eab451ff6/` 2/2 (`run/patterns/guard-diverging-irrefutable.buk`, `run/patterns/guard-diverging-arm.buk`) | The coordinator assigned it to this PR. Arms after an irrefutable arm whose guard cannot fail are never entered and are no longer lowered. |
 
+## Review round 1 findings (consolidation `.buk/reviews/syntax-ergo-001/consolidation-r1.md`)
+
+| ID | Disposition | Owner | Evidence | Notes |
+| --- | --- | --- | --- | --- |
+| P1 break/continue in a while condition miscompiled | implemented-unverified (gate follow-up open) | binder SEM398 (SE-W1, proposed), BoundFlow, HirFacts, HIR leavesLoop | commit `028f43d3`, `d008d794`; `fail/control/while-condition-loop-exit.buk`, `run/control/while-condition-nested-loop.buk`; run `95dcae710da043919b46a15b0ff1d8f4` 4361/2/4363 on `38a1fbf2` (only the two FactProducerGateTests failed) | The closure-body reset of `whileConditionDepth` pushed `bindRepeatedCallback/body` over the 60-line nested ceiling (gate failure, open). |
+| P2 alternative guard locals MIR009/MIR015 | done | MirLowering `renameGuardCopy`, `MirIdentityRename` | commit `1abe93ce`; `run/patterns/alternative-guard-locals.buk` (is/match/let/use, once-per-evaluation cleanup); run `95dcae710da043919b46a15b0ff1d8f4` 4361/2/4363 on `38a1fbf2` (only the two FactProducerGateTests failed) | ICE before the fix (MIR009, MIR015, MIR064 probes). |
+| P3 value-if as a block tail | done | Syntax `valueIfTail`, grammar.md | commit `38a1fbf2`; `run/control/value-if-block-tail.buk`, `fail/control/value-if-statement-tail.buk`; run `95dcae710da043919b46a15b0ff1d8f4` 4361/2/4363 on `38a1fbf2` (only the two FactProducerGateTests failed) | |
+| P4 value-if condition bound as a guard | implemented-unverified (gate follow-up open) | BodyBinding (pre-bound value-if condition), HirOwnershipVerification (`valueIf` shape) | commit `38a1fbf2`; `run/control/value-if-consuming-condition.buk`, `fail/control/value-if-condition-retires.buk` (SEM117 in else); run `95dcae710da043919b46a15b0ff1d8f4` 4361/2/4363 on `38a1fbf2` (only the two FactProducerGateTests failed) | The `valueIf` shape match in HirOwnershipVerification is a new catch-all site (gate failure, open: allowlist as `selects` or make exhaustive). |
+| P5 tail after divergence unchecked | done | BodyBinding ArmBlockExpression | commit `38a1fbf2`; `fail/control/unreachable-tail-checked.buk`; run `95dcae710da043919b46a15b0ff1d8f4` 4361/2/4363 on `38a1fbf2` (only the two FactProducerGateTests failed) | |
+| P6 discard vs BF-G3 | done | BodyBinding discard (`isMustDrop`, `bindLocalInitializer`) | commit `38a1fbf2`; `run/control/discard-generic-unbounded.buk`, `fail/control/discard-generic-mustdrop.buk`; `discard-generic-unknown` removed; control-patterns rule 8 and spec amended; run `95dcae710da043919b46a15b0ff1d8f4` 4361/2/4363 on `38a1fbf2` (only the two FactProducerGateTests failed) | Look T discard only reads the borrow (accepted). |
+| P7 value-if diagnostic wording | done | BodyBinding match join (`construct`, `branchNoun`) | commit `38a1fbf2`; `ExpressionInferenceTests.value if diagnostics name the if and report expected and found`; run `95dcae710da043919b46a15b0ff1d8f4` 4361/2/4363 on `38a1fbf2` (only the two FactProducerGateTests failed) | |
+| P8 ledger states per spec | open | ledgers | | |
+| P9 std.foundation evidence honesty | open | ledgers/claims | | |
+| P10 empty-product header leak | open | Syntax `emptyProductAllowed` | | |
+| P11 GC4 Look T through a value join (MIR032) | open | binder join transfer | | |
+| P12 test pins | open | tests | | |
+| P13 value-block result initialization | open | MirLowering HirBlockValue | | |
+| P14 reporter identity authentication | open | HIR/MIR entry reports | | |
+| P15 startup platform calls inventory rationale | open | compiler-architecture.json or decision log | | |
+| P16 tests/ prelude-import migration | open | corpus fixtures, idiom scan | | |
+| P17 document defects | open | decision log, PAIN-POINTS, Std/Rift padding | | |
+
 ## Log
 
 - 2026-10-07: takeover start at `1db8a1ad`; K1 merge of PR66.
 - 2026-10-07: rotation at `f74c8875` (handoff `.buk/rotation/handoff-g2.md`).
 - 2026-10-07: generation 2: T7 fixed at `da8fe167`, T8 at `865ae57d`, T9 at `aacb660e`; first T7 hypothesis (guard lowering order versus PR66) rejected: the guard structure matched PR66, the never-entered variant failure block was the cause.
 - 2026-10-08: A11 reconciled; `check` passed on `df95f1b2` after the fact-producer gate repairs (exhaustive `HirExpression.parts`, moved selection sites, size ceilings), regenerated locks and a whitespace fix; run `ef5cb70505254af78ddc850f0f5f6c11` 5419/0/5419 on `df95f1b2` (Corpus, Native, StdCore and the focused classes, FactProducerGateTests).
+- 2026-10-08: review round 1 (three tier-C reports blocked). Generation 2 fixed P1-P7 (commits `028f43d3`..`38a1fbf2`) and rotated at ~590k (handoff `.buk/rotation/handoff-g3.md`).
