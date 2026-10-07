@@ -141,6 +141,14 @@ module StableKey =
     let hasStep kind key =
         steps key |> List.exists (fun (_, stepKind, _) -> stepKind = kind)
 
+    /// True for a generic parameter of a conformance (`<conformance>/parameter/<name>`):
+    /// such a key is symbolic wherever it appears, like a declaration's parameter.
+    let isConformanceParameter key =
+        match steps key |> List.tryLast with
+        | Some(index, "parameter", _) when index + 2 = (segments key).Length ->
+            prefix key index |> Option.exists (hasStep "conformance")
+        | _ -> false
+
     /// The owner of a key that ends in the trailing leaf `name` (for example `<owner>/Self`).
     let ownerOfLeaf name key =
         let parts = segments key

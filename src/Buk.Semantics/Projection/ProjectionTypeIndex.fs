@@ -292,7 +292,13 @@ module internal ProjectionTypeIndex =
 
             for application in typeApplications do
                 application.ArgumentKeys
-                |> List.iter (fun argument -> depend argument application.TypeKey)
+                |> List.iter (fun argument ->
+                    depend argument application.TypeKey
+
+                    // A generic conformance head (`Boxed[T]` of `conform[T] Boxed[T]`)
+                    // has no layout: its parameter is a symbolic root.
+                    if StableKey.isConformanceParameter argument then
+                        symbolicTypes.Add argument |> ignore)
 
                 if not application.HoleIndexes.IsEmpty then
                     symbolicTypes.Add application.TypeKey |> ignore
