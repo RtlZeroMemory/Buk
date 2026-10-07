@@ -1,6 +1,6 @@
 // deps: Std.Kernel, Std.Memory
-// corpus: fail
-// expect-error: SEM150
+// corpus: run
+// expect-exit: 42
 module Main;
 struct Holder { Value: Box[Span[u8]]; }
 func Read(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }

@@ -22,6 +22,7 @@ module internal BorrowArguments =
     open BorrowPlaces
     open BorrowCalls
     open BorrowAffine
+    open BorrowRecovery
     open BorrowIssue
 
     /// The authority with which a call holds a place an argument lends. A Change, or a
@@ -379,20 +380,34 @@ module internal BorrowArguments =
     let private carriedFacts
         (context: ArgumentFactContext)
         (issuedByCall: LoanIssue -> ResizeArray<Place> -> bool)
+        pointId
         index
         (argument: MirValue)
         =
         let resultCarrier (place: Place) =
+            let followed = HashSet()
+
+            let rec createdResult (value: MirValue) =
+                match value.Kind with
+                | MirPass(_, _, _, _, nested)
+                | MirTransfer(_, _, nested)
+                | MirField(nested, _)
+                | MirCasePayload(nested, _, _, _) -> createdResult nested
+                | MirLoadLocal local when not (Map.containsKey local context.Origins.Snapshots) ->
+                    temporaryValue context followed local |> Option.exists createdResult
+                | _ ->
+                    match BorrowForms.call value with
+                    | ValueCall.InvokedCall _ -> true
+                    | ValueCall.DirectCall _
+                    | ValueCall.InterfaceCall _
+                    | ValueCall.CallableCall _
+                    | ValueCall.ScopeCall _ ->
+                        resolvedCall context.Origins value
+                        |> Option.exists (fun call -> borrowsResult call || not (resultTransfers call).IsEmpty)
+                    | ValueCall.NotACall -> false
+
             not (Map.containsKey place.Root context.Origins.Snapshots)
-            && Map.tryFind place.Root context.Origins.ArgumentTemporaries
-               |> Option.exists (fun stored ->
-                   match BorrowForms.call stored with
-                   | ValueCall.InvokedCall _ -> true
-                   | ValueCall.DirectCall _
-                   | ValueCall.InterfaceCall _
-                   | ValueCall.CallableCall _
-                   | ValueCall.ScopeCall _
-                   | ValueCall.NotACall -> false)
+            && temporaryValue context followed place.Root |> Option.exists createdResult
 
         let captured =
             captureDependencies context.Recovery context.Origins argument
@@ -416,7 +431,9 @@ module internal BorrowArguments =
                 not (context.State.RawPointerLoans.Contains issue.Loan)
                 && not (issuedByCall issue carriers)
                 && carriers
-                   |> Seq.exists (fun carrier -> observed |> List.exists (carries carrier)))
+                   |> Seq.exists (fun carrier ->
+                       observed |> List.exists (carries carrier)
+                       && carrierReaches context.Recovery context.State.CarrierOrigins issue carrier pointId))
             |> Seq.map (fun (issue, _) ->
                 { fact index true false (issue.Place, carriedAuthority issue.Kind) with
                     Carried = true })
@@ -443,6 +460,7 @@ module internal BorrowArguments =
     let private callFacts
         (context: ArgumentFactContext)
         issuedByCall
+        pointId
         ((signature: BoundarySignature), _, relations, _, arguments: MirValue list)
         =
         let modes =
@@ -472,7 +490,7 @@ module internal BorrowArguments =
 
             transientFacts context index passed
             @ createdFacts context index argument
-            @ carriedFacts context issuedByCall index argument
+            @ carriedFacts context issuedByCall pointId index argument
             @ lentFacts context index passing argument)
 
     // The argument rule of one function's calls (MIR066), built once from its facts; the
@@ -506,7 +524,7 @@ module internal BorrowArguments =
                 |> List.exists (fun retention ->
                     retention.IssuePoint = issue.Point && carriers.Contains retention.Target)
 
-            let facts = callFacts context issuedByCall call
+            let facts = callFacts context issuedByCall pointId call
 
             ArgumentAuthority.firstConflict Relations.placeOverlaps facts
             |> Option.iter (fun (earlier, later) ->

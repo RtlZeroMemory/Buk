@@ -1,7 +1,7 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM151 @ 18:22
-// An 'is' binding that owns storage and outlives its if block unmoved is rejected.
+// expect-exit: 42
+// A nested payload binding is checked the same way.
 module Main;
 
 union Holder { Full(List[u32]), Empty }
@@ -14,7 +14,6 @@ func Size(values: List[u32]): i32 { return 42; }
 export func Main(in storage: Allocator): i32
 {
     let held = Make() catch { _ => panic, };
-    var total = 0;
-    if held is .Full(values) { total = 42; }
-    return total;
+    let outer = Outer.Wrap(take held);
+    return match outer { .Wrap(.Full(values)) => 42, .Wrap(.Empty) => 1, .Other => 2, };
 }

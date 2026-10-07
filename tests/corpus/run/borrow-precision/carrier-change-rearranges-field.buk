@@ -1,0 +1,18 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+view struct Holder { Left: Span[u8]; Right: Span[u8]; }
+func Shift(change holder: Holder) { holder.Left = holder.Right; }
+func Head(s: Span[u8]): u8 { return match s.GetChecked(0) { .Some(v) => v, .None => 0, }; }
+export func Main(): i32 {
+    var a: [u8; 1] = [42];
+    var b: [u8; 1] = [3];
+    var holder = Holder { Left: a.AsSpan(), Right: a.AsSpan() };
+    holder.Left = b.AsSpan();
+    Shift(change holder);
+    holder.Right = b.AsSpan();
+    let read = i32.From(Head(holder.Left));
+    a[0] = 7;
+    return read;
+}

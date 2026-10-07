@@ -230,7 +230,8 @@ module internal BorrowCalls =
         | Some(MirCallableInvoke(callable, arguments, _, _, _)) -> callableValue context.Calls callable arguments, None
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, None))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, None)) ->
-            ownerCreation context.Calls.Definitions ownerType arguments, None
+            ownerCreation context.Calls.Definitions ownerType arguments,
+            ownerBackingCall context.Calls.Definitions ownerType arguments
         | Some(MirBoxCreate(_, ownerType, arguments, _, _, Some _))
         | Some(MirSystemBoxAllocate(_, ownerType, arguments, _, _, Some _)) ->
             None, ownerBackingCall context.Calls.Definitions ownerType arguments
@@ -417,6 +418,22 @@ module internal BorrowCalls =
         | _ -> source
 
 
+    /// The physical referent of an evaluated view operand. Nested views retain
+    /// their authenticated projections; unresolved operands remain unnameable.
+    let internal compilerKnownOperandPlace definitions directPlace affineValue value =
+        let rec source depth (value: MirValue) =
+            if depth >= QueryLimits.defaults.MaxDepth then
+                None
+            else
+                directPlace [] value
+                |> Option.orElseWith (fun () ->
+                    compilerKnownLoan definitions value
+                    |> Option.bind (fun (operand, _, _) ->
+                        source (depth + 1) operand
+                        |> Option.map (compilerKnownLoanSource affineValue value)))
+
+        source 0 value
+
     // Recovers the origins a borrow-capable value carries at one point. It walks
     // transfers, span narrowing, aggregate fields and, when `at` names a point,
     // the reaching definition of every borrow-capable local it loads. `reportsCall`
@@ -519,7 +536,15 @@ module internal BorrowCalls =
             | ValuePassing.PassedArgument(value = nested) -> nested
             | ValuePassing.NoPassingForm -> value
 
-        let passed = snapshotSource ignore snapshots visiting passed
+        // A Copy handle lends its referent value, not its snapshot's slot. Keep
+        // that evaluated carrier visible so ordinary store recovery forwards its
+        // payload dependencies; aggregate address passing still names the original place.
+        let passed =
+            if MirParameterPassing.borrowCapable typeDefinitions context.Boundary.FixedArrays passed.Type then
+                snapshotSource ignore snapshots visiting passed
+            else
+                passed
+
         let passed = checkedPredecessorValue blocks passed |> Option.defaultValue passed
 
         // Recover every lending result origin. Borrowed environments name their

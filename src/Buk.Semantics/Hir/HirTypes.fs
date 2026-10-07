@@ -1689,7 +1689,11 @@ module internal HirTypes =
             | HirStructuredCallbackScope _ -> true
             // A primitive operation that may panic or trap is an exit (the canonical table, BA4).
             | kind when
-                HirOperation.expressionEffect kind
+                HirOperation.expressionEffect
+                    (fun typeId ->
+                        Map.tryFind typeId fixedArrays
+                        |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                    kind
                 |> Option.exists (fun effect -> PrimitiveEffect.mayPanic effect || PrimitiveEffect.mayTrap effect)
                 ->
                 true

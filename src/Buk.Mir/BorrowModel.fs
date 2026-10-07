@@ -196,7 +196,11 @@ module internal BorrowModel =
           ReachingStores:
               Dictionary<
                   FunctionId * PointId * LocalId * PlaceProjection list,
-                  (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list * bool
+                  (PointId * MirValue * PlaceProjection list) list *
+                  bool *
+                  bool *
+                  (PointId * PointId * bool) list *
+                  bool
                >
           BorrowTypes: Set<TypeId>
           // The types whose values carry allocation backing although they hold no
@@ -236,6 +240,7 @@ module internal BorrowModel =
           Initializers: Map<LocalId, MirValue>
           Affine: AffineScope
           Snapshots: Map<LocalId, MirValue>
+          SnapshotPoints: Map<LocalId, PointId>
           // Compiler temporaries stored once with an evaluated value (a lent
           // non-addressable Copy argument, a materialized owned array): a call's argument
           // rules read the value evaluated there, as for a snapshot.
@@ -248,10 +253,21 @@ module internal BorrowModel =
         | DefinedAt of PointId
         | EntryOrigin
 
+    // The store occurrences carrying each loan. Forwarding, source expansion,
+    // argument authority and liveness consume the same reaching-definition facts.
+    type BorrowCarrierOrigins =
+        { StoreAt: Map<PointId, (PointId * LocalId) list>
+          ElementViewStores: Set<PointId>
+          IssuedCarriers: Dictionary<LoanId, Place list>
+          ForwardedAt: Dictionary<LoanId * LocalId, HashSet<PointId>>
+          EnteredEdges: Dictionary<LoanId * LocalId, HashSet<PointId * PointId>>
+          ForwardedEdges: Dictionary<LoanId * LocalId, HashSet<PointId * PointId>> }
+
     // Loan identities continue monotonically across collection and forwarding. Collections
     // are the same ordered buffers later consumed by export validation and the one solver.
     type BorrowCollectedLoans =
         { Issues: ResizeArray<LoanIssue * ResizeArray<Place>>
+          mutable CarrierOrigins: BorrowCarrierOrigins
           DisjointLoans: ResizeArray<LoanId * LoanId>
           SameAuthorityLoans: ResizeArray<LoanId * LoanId>
           SharedLoanBackings: ResizeArray<LoanId * BackingId>
@@ -282,29 +298,33 @@ module internal BorrowModel =
           mutable NextLoan: int }
 
     // Where one value's loans go (collectLoans): a store into a local, which the store's
-    // next execution overwrites, so its loans end there; or a retention into a Change
+    // next execution overwrites, so its loans end there. Callback stores preserve the
+    // value's field layout too, but enter through a completion edge rather than an
+    // instruction that can kill them. A retention into a Change
     // argument's place, a container the call adds to, so it ends nothing
     // (CARRIED-LOAN-CONTAINERS-001). A retained value's loans are carried by the whole
     // target place: its layout does not follow the stored value's.
     type LoanCarrier =
-        | StoredInto of LocalId * PointId
+        | StoredInto of Place * PointId option
         | RetainedInto of Place
 
     [<RequireQualifiedAccess>]
     module LoanCarrier =
         let at carrier (path: PlaceProjection list) =
             match carrier with
-            | StoredInto(local, _) -> { Root = local; Projections = path }
+            | StoredInto(place, _) ->
+                { place with
+                    Projections = place.Projections @ path }
             | RetainedInto place -> place
 
         let kill carrier =
             match carrier with
-            | StoredInto(_, point) -> Some point
+            | StoredInto(_, point) -> point
             | RetainedInto _ -> None
 
         let local carrier =
             match carrier with
-            | StoredInto(local, _) -> Some local
+            | StoredInto(place, _) -> Some place.Root
             | RetainedInto _ -> None
 
     // One retention of a call (RelationDescriptor.retentions): the Change argument place
@@ -324,6 +344,13 @@ module internal BorrowModel =
           StableOwnerTypes: Set<TypeId>
           OwnerPaths: BorrowOwnerPathState
           RepeatedAllocations: Dictionary<PointId, bool> }
+
+    let internal callableHolders typeDefinitions fixedArrays =
+        let holders =
+            System.Collections.Concurrent.ConcurrentDictionary<TypeId, Set<TypeId>>()
+
+        fun holder callableType ->
+            holders.GetOrAdd(callableType, typesHoldingCallable ignore typeDefinitions fixedArrays).Contains holder
 
     let internal boundaryLoanProgram
         (structureFor: MirFunction -> MirFunctionStructure)
@@ -381,7 +408,7 @@ module internal BorrowModel =
             perFunction (Set.difference sourceLocals parameters)
 
         let relationCatalog =
-            MirRelationInference.catalogWithWork ignore builtins typeDefinitions fixedArrays
+            MirRelationCatalog.catalogWithWork ignore builtins typeDefinitions fixedArrays
 
         { Builtins = builtins
           StructureFor = structureFor
@@ -411,12 +438,7 @@ module internal BorrowModel =
           BorrowTypes = relationCatalog.RelationTypes
           RelationCatalog = relationCatalog
           CallableTypes = relationCatalog.CallableTypes
-          CanHoldCallable =
-            let holders =
-                System.Collections.Concurrent.ConcurrentDictionary<TypeId, Set<TypeId>>()
-
-            fun holder callableType ->
-                holders.GetOrAdd(callableType, typesHoldingCallable ignore typeDefinitions fixedArrays).Contains holder
+          CanHoldCallable = callableHolders typeDefinitions fixedArrays
           StableOwnerTypes =
             SemanticTypeGraph.typesReaching
                 typeDefinitions.Keys

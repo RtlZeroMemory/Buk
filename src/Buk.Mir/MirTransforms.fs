@@ -634,7 +634,11 @@ module internal MirTransforms =
                     let block = blocks[pending.Dequeue()]
 
                     if
-                        blockHasCheckedIndex block
+                        blockHasCheckedIndex
+                            (fun typeId ->
+                                Map.tryFind typeId fixedArrays
+                                |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                            block
                         || (block.Instructions
                             |> List.exists (function
                                 | MirStoreLocal(_, { Kind = MirScratchAllocator _ }) -> true

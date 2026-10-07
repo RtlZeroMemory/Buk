@@ -53,7 +53,6 @@ type internal MirSubstitutionCatalog =
 
 module internal MirMaterialization =
     open MirFacts
-    open MirRelationInference
 
     let createSubstitutionCatalog
         (body: UncheckedMir)

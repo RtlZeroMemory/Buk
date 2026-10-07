@@ -412,9 +412,9 @@ module internal StorageBinding =
             deferGuarded BoundSmallListIntoIter (AppliedResult(BuiltinSmallListIterator, definition.Value.TypeId)) true
         | _ -> None
 
-    // Box.IntoInner takes an owned Box binding (tryLocalTransfer). A view borrows the
-    // Box it reads and a temporary has no binding to retire, so both are a located
-    // SEM207 rather than a missing member.
+    // Box.IntoInner consumes ownership. Local receivers retire through
+    // tryLocalTransfer; computed owners use the same transfer in the driver.
+    // A view lends its Box and cannot transfer ownership.
     let boxIntoInnerProblem tree range (tryOwnerDefinition: TypeId -> SemanticTypeDefinition option) kind name =
         let isBox owner =
             match tryOwnerDefinition owner |> Option.map _.Kind with
@@ -422,14 +422,6 @@ module internal StorageBinding =
             | _ -> false
 
         match kind, name with
-        | Some(BoxType _), "IntoInner" ->
-            Some(
-                diagnostic
-                    "SEM207"
-                    tree
-                    range
-                    "Box.IntoInner takes an owned Box binding; bind the Box to a local or Take parameter first"
-            )
         | Some(ViewType owner | MutViewType owner), "IntoInner" when isBox owner ->
             Some(diagnostic "SEM207" tree range "Box.IntoInner cannot take a Box through a view")
         | _ -> None

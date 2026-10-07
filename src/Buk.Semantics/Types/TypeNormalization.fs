@@ -422,7 +422,6 @@ module TypeNormalization =
 
     type Failure =
         | AllocatorTypeArgument
-        | BoxTypeArgument of template: TypeId
         | ConstructorApplicationFailure of ConstructorFailure
         | ExpandingValueLayout of template: TypeId
         | RecursiveAssociatedType of slot: TypeId
@@ -1050,16 +1049,6 @@ module TypeNormalization =
 
         if List.contains builtins.Allocator arguments then
             run.Failures.Add AllocatorTypeArgument
-
-        match template with
-        | DeclaredTemplate _ when
-            arguments
-            |> List.exists (fun argument ->
-                SemanticTypeCatalog.tryApplicationById catalog argument
-                |> Option.exists (fun application -> application.TemplateTypeId = builtins.Box))
-            ->
-            run.Failures.Add(BoxTypeArgument templateId)
-        | _ -> ()
 
         let normalized =
             match template with

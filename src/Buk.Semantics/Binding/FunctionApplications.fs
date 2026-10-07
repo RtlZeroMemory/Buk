@@ -279,33 +279,12 @@ module internal FunctionApplications =
                 template.Syntax.Range
                 $"generic parameter '{parameter.Name}' expects {parameter.Kind}, found {actual}")
 
-    // Called only after kind admission and the live allocator scan. Box lookup
-    // precedes substitution; neither branch resolves declarations or allocates IDs.
-    let prepareSourceArguments
-        tree
-        (applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
-        (template: FunctionHeader)
-        arguments
-        hasAllocator
-        allocatorArgumentsAdmitted
-        =
+    // Called only after kind admission and the live allocator scan. Capability
+    // rejection precedes substitution and allocates no identities.
+    let prepareSourceArguments tree (template: FunctionHeader) arguments hasAllocator allocatorArgumentsAdmitted =
         if hasAllocator && not allocatorArgumentsAdmitted then
             Error(
                 diagnostic "SEM148" tree template.Syntax.Range "Allocator cannot be used as a generic function argument"
-            )
-        elif
-            arguments
-            |> List.exists (fun typeId ->
-                match applications.TryGetValue typeId with
-                | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                | _ -> false)
-        then
-            Error(
-                diagnostic
-                    "SEM150"
-                    tree
-                    template.Syntax.Range
-                    "Box cannot be used as a generic function argument before owner provenance"
             )
         else
             Ok(appliedSubstitution template arguments)

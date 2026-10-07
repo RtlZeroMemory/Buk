@@ -25,6 +25,34 @@ module internal BorrowPlaces =
 
     open MirFacts
 
+    // Pure affine expression evaluation is shared by loan projection and boundary
+    // inference. Its caller owns which initializer locals are eligible there.
+    let rec internal affineValueFor blocks initializers ineligible visiting (value: MirValue) =
+        let value = checkedPredecessorValue blocks value |> Option.defaultValue value
+
+        match value.Kind with
+        | MirUnsignedConstant value -> Some(AffineConstant value)
+        | MirLoadLocal local when not (Set.contains local visiting) && not (ineligible local) ->
+            Map.tryFind local initializers
+            |> Option.bind (affineValueFor blocks initializers ineligible (Set.add local visiting))
+            |> Option.orElse (Some(AffineLocal local))
+        | MirBinary(left, MirAdd, right) ->
+            match
+                affineValueFor blocks initializers ineligible visiting left,
+                affineValueFor blocks initializers ineligible visiting right
+            with
+            | Some(AffineLocal local), Some(AffineConstant offset)
+            | Some(AffineConstant offset), Some(AffineLocal local) when offset <= uint64 System.Int64.MaxValue ->
+                Some(AffineLocalPlusConstant(local, int64 offset))
+            | Some(AffineLocalPlusConstant(local, current)), Some(AffineConstant offset)
+            | Some(AffineConstant offset), Some(AffineLocalPlusConstant(local, current)) when
+                offset <= uint64 System.Int64.MaxValue
+                && current <= System.Int64.MaxValue - int64 offset
+                ->
+                Some(AffineLocalPlusConstant(local, current + int64 offset))
+            | _ -> None
+        | _ -> None
+
     let internal startsWith (prefix: PlaceProjection list) (value: PlaceProjection list) =
         prefix.Length <= value.Length && List.take prefix.Length value = prefix
 
@@ -74,6 +102,19 @@ module internal BorrowPlaces =
 
     let internal place typeDefinitions projections value =
         placeWith (fun _ _ -> None) typeDefinitions projections value
+
+    // A computed view can preserve a place for accesses while still needing
+    // its producer's authority and backing rules during boundary inference.
+    let rec internal isStoredPlace (value: MirValue) =
+        match value.Kind with
+        | MirLoadLocal _ -> true
+        | MirField(nested, _)
+        | MirCasePayload(nested, _, _, _)
+        | MirPass(_, _, _, _, nested)
+        | MirTransfer(_, _, nested)
+        | MirOpaquePack(_, nested)
+        | MirErasedPack(_, _, nested) -> isStoredPlace nested
+        | _ -> false
 
     // Resolve named fixed-array elements through the same place algebra used for
     // fields and locals. Checked accesses are recovered from their success value.
@@ -229,6 +270,27 @@ module internal BorrowPlaces =
                     | _ -> None))
             |> Option.bind (fun payload -> typeAtPlace typeDefinitions fixedArrays payload rest)
 
+
+    /// Rebuild a structural projection in the invoking body. Indexed projections
+    /// need their original checked evaluation and cannot be invented from a place.
+    let rec internal projectedValue definitions arrays (value: MirValue) path =
+        match path with
+        | [] -> Some value
+        | projection :: rest ->
+            let kind =
+                match projection with
+                | FieldProjection field -> Some(MirField(value, field))
+                | CaseFieldProjection(caseId, field) -> Some(MirCasePayload(value, caseId, field, false))
+                | IndexProjection _
+                | RangeProjection _
+                | AffineIndexProjection _
+                | AffineRangeProjection _ -> None
+
+            Option.map2
+                (fun kind typeId -> { Kind = kind; Type = typeId })
+                kind
+                (typeAtPlace definitions arrays value.Type [ projection ])
+            |> Option.bind (fun selected -> projectedValue definitions arrays selected rest)
 
     let rec internal selectCarrierPath selection path =
         match selection, path with

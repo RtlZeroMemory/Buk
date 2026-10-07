@@ -121,7 +121,7 @@ type SummaryProductionTests() =
                      else
                          MirInvoke(fid (index + 1), [], BlockId.create 1, BlockId.create 2)))
 
-        let functions, slots = MirCallContracts.panicSummary rows [] [] []
+        let functions, slots = MirCallContracts.panicSummary Map.empty rows [] [] []
         Assert.Equal<Set<FunctionId>>(Set.ofList [ for index in 0 .. count - 1 -> fid index ], functions)
         Assert.Empty slots
 
@@ -143,7 +143,7 @@ type SummaryProductionTests() =
         let applications = [ application 10 11 false; application 11 12 true ]
 
         let firstFunctions, firstSlots =
-            MirCallContracts.panicSummary rows [] applications [ conformance [ binding 10 0 ] ]
+            MirCallContracts.panicSummary Map.empty rows [] applications [ conformance [ binding 10 0 ] ]
 
         Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 0; fid 1; fid 2 ], firstFunctions)
         Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 10; fid 11 ], firstSlots)
@@ -152,7 +152,12 @@ type SummaryProductionTests() =
             rows @ [ row 4 (MirInvoke(fid 0, [], BlockId.create 1, BlockId.create 2)) ]
 
         let functions, slots =
-            MirCallContracts.panicSummary extended [] applications [ conformance [ binding 10 0; binding 11 4 ] ]
+            MirCallContracts.panicSummary
+                Map.empty
+                extended
+                []
+                applications
+                [ conformance [ binding 10 0; binding 11 4 ] ]
 
         Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 0; fid 1; fid 2; fid 3; fid 4 ], functions)
         Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 10; fid 11; fid 12 ], slots)
@@ -173,7 +178,7 @@ type SummaryProductionTests() =
                 Kind = ExplicitFulfillment } ]
 
         let functions, slots =
-            MirCallContracts.panicSummary rows [] applications [ conformance bindings ]
+            MirCallContracts.panicSummary Map.empty rows [] applications [ conformance bindings ]
 
         Assert.Equal<Set<FunctionId>>(Set.singleton (fid 2), functions)
         Assert.Empty slots
@@ -182,7 +187,7 @@ type SummaryProductionTests() =
             rows @ [ row 1 (MirInvoke(fid 2, [], BlockId.create 1, BlockId.create 2)) ]
 
         let functions, slots =
-            MirCallContracts.panicSummary withCaller [] applications [ conformance bindings ]
+            MirCallContracts.panicSummary Map.empty withCaller [] applications [ conformance bindings ]
 
         Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 1; fid 2; fid 3 ], functions)
         Assert.Equal<Set<FunctionId>>(Set.singleton (fid 10), slots)
@@ -257,7 +262,7 @@ type SummaryProductionTests() =
               [ imported false; imported true; falseOnly ] ] do
             for applications in [ applications; List.rev applications ] do
                 let functions, slots =
-                    MirCallContracts.panicSummary rows imports applications conformances
+                    MirCallContracts.panicSummary Map.empty rows imports applications conformances
 
                 Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 1; fid 2; fid 3; fid 20 ], functions)
                 Assert.Equal<Set<FunctionId>>(Set.ofList [ fid 10; fid 11 ], slots)
@@ -348,7 +353,7 @@ type SummaryProductionTests() =
               Kind = ExplicitFulfillment }
 
         let functions, slots =
-            MirCallContracts.panicSummary rows [] [] [ conformance [ binding ] ]
+            MirCallContracts.panicSummary Map.empty rows [] [] [ conformance [ binding ] ]
 
         Assert.Equal<Set<FunctionId>>(
             Set.ofList [ for index in [ 0; 1; 2; 3; 5; 6; 7; 8; 9; 10; 14; 15; 18; 21 ] -> fid index ],
@@ -361,7 +366,7 @@ type SummaryProductionTests() =
             [ row 30 (MirInvoke(fid 31, [], success, failure))
               row 31 (MirInvoke(fid 30, [], success, failure)) ]
 
-        let functions, slots = MirCallContracts.panicSummary cyclic [] [] []
+        let functions, slots = MirCallContracts.panicSummary Map.empty cyclic [] [] []
         Assert.Empty functions
         Assert.Empty slots
 
@@ -377,13 +382,14 @@ type SummaryProductionTests() =
 
         Assert.Equal<Set<FunctionId>>(
             Set.ofList [ fid 30; fid 31 ],
-            MirCallContracts.panicSummary seeded [] [] [] |> fst
+            MirCallContracts.panicSummary Map.empty seeded [] [] [] |> fst
         )
 
         for duplicates in [ [ row 0 MirTrap; row 0 MirPanic ]; [ row 0 MirPanic; row 0 MirTrap ] ] do
             Assert.Equal<Set<FunctionId>>(
                 Set.ofList [ fid 0; fid 1 ],
-                MirCallContracts.panicSummary (duplicates @ [ rows[1] ]) [] [] [] |> fst
+                MirCallContracts.panicSummary Map.empty (duplicates @ [ rows[1] ]) [] [] []
+                |> fst
             )
 
     [<Fact; Trait("Category", "MIR")>]

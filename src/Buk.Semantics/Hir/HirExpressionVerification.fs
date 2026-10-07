@@ -109,6 +109,20 @@ module internal HirExpressionVerification =
             && (expressionStops handler || fresh handler)
         | _ -> false
 
+    // A fresh product's projected write token is consumed by exact-cover
+    // materialization in MIR. This proves the source owner independently of
+    // the binder; ordinary expression ownership still checks every operand.
+    let freshProjection isCopy isWriteToken isMustDrop (value: HirExpression) =
+        let rec owner (expression: HirExpression) selected =
+            match expression.Kind with
+            | HirField(receiver, _) -> owner receiver true
+            | _ ->
+                selected
+                && not (isMustDrop expression.Type)
+                && freshUseInitializer isCopy (fun _ -> true) expression
+
+        isWriteToken value.Type && owner value false
+
     let rec private patternHasTake (pattern: HirPattern) =
         match pattern with
         | HirBinding(_, true) -> true
@@ -1007,7 +1021,9 @@ module internal HirExpressionVerification =
         let rec placeRoot (candidate: HirExpression) =
             match candidate.Kind with
             | HirLocal local -> Some local
-            | HirField(receiver, _) -> placeRoot receiver
+            | HirField(receiver, _)
+            | HirBinary(receiver, HirFixedArrayIndex, _)
+            | HirUnary(HirViewRead, receiver) -> placeRoot receiver
             | _ -> None
 
         let singleFieldOwner (candidate: HirExpression) =
@@ -1973,6 +1989,11 @@ module internal HirExpressionVerification =
                 match Map.tryFind operand.Type typeDefinitions, operand.Kind with
                 | Some { Kind = HirBox payload }, HirTransfer(true, _, _) when payload = expression.Type ->
                     verifyExpression locals operand
+                | Some { Kind = HirBox payload }, HirTransfer(false, None, source) when
+                    payload = expression.Type
+                    && freshUseInitializer dispositionCopy (fun _ -> true) source
+                    ->
+                    verifyExpression locals source
                 | _ -> Error "HIR054 invalid Box.IntoInner"
             | HirUnary(HirSharedGet, operand) ->
                 match Map.tryFind operand.Type typeDefinitions, Map.tryFind expression.Type typeDefinitions with
@@ -2638,11 +2659,15 @@ module internal HirExpressionVerification =
                         then
                             receiverKind = Some(HirMutView arrayType)
                             || (receiverKind <> Some(HirView arrayType) && mutablePlace left)
-                        elif dispositionCopy array.ElementTypeId then
-                            expression.Type = array.ElementTypeId
-                        else
+                        elif
                             Map.tryFind expression.Type typeDefinitions
                             |> Option.exists (fun definition -> definition.Kind = HirView array.ElementTypeId)
+                        then
+                            // MIR materializes a computed array in its statement frame
+                            // before authenticating this shared element place.
+                            true
+                        else
+                            dispositionCopy array.ElementTypeId && expression.Type = array.ElementTypeId
 
                     if validResult then
                         verifyExpression locals left

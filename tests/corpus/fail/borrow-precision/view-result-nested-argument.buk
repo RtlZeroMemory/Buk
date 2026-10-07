@@ -1,0 +1,12 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM125
+module Main;
+func Keep(s: Span[u8]): Span[u8] { return s; }
+func Write(change a: [u8; 2], s: Span[u8]): i32 { a[0] = 7; return i32.Truncate(s.Count()); }
+export func Main(): i32
+{
+    var a: [u8; 2] = [35; 2];
+    let s = a.AsSpan();
+    return Write(change a, Keep(s));
+}

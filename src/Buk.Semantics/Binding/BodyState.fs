@@ -59,6 +59,7 @@ type internal BodyBindingState =
       mutable ActiveUnsafeReason: string option
       mutable ActiveScratch: Set<LocalId>
       ScratchBackings: Dictionary<LocalId, LocalId>
+      ScratchRegions: Dictionary<LocalId, Set<LocalId>>
       mutable BodyParameters: BoundParameter list
       mutable LookParameters: Set<LocalId>
       Locals: Dictionary<string, LocalBinding>
@@ -109,6 +110,7 @@ module internal BodyState =
           ActiveUnsafeReason = None
           ActiveScratch = Set.empty
           ScratchBackings = Dictionary<LocalId, LocalId>()
+          ScratchRegions = Dictionary<LocalId, Set<LocalId>>()
           BodyParameters = []
           LookParameters = Set.empty
           Locals = Dictionary<string, LocalBinding>(StringComparer.Ordinal)
@@ -192,6 +194,7 @@ module internal BodyState =
         else
             let localId, next = SemanticContext.addLocal bodyState.Context
             bodyState.Context <- next
+            bodyState.ScratchRegions[localId] <- bodyState.ActiveScratch
 
             bodyState.Locals.Add(
                 name,
@@ -789,7 +792,7 @@ module internal BodyState =
         then
             state.Errors.Add(diagnostic "SEM123" tree range "loop condition cannot retire a binding")
 
-    // Both loop forms reject retirement before cleanup consumption, then remove
+    // Both loop forms reject an unrestored retirement before cleanup consumption, then remove
     // body locals and intersect outer availability with its incoming snapshot.
     // While supplies post-condition retirement counts, but pre-condition cleanup
     // and availability snapshots, so condition and body effects stay distinct.
@@ -806,7 +809,7 @@ module internal BodyState =
         =
         if
             beforeRetirements
-            |> Map.exists (fun name count -> afterRetirements[name] > count)
+            |> Map.exists (fun name count -> afterRetirements[name] > count && not afterBody[name])
         then
             state.Errors.Add(diagnostic "SEM123" tree range "loop body cannot retire an outer binding")
 

@@ -4408,7 +4408,6 @@ module internal DeclarationCompletion =
 
                     FunctionApplications.prepareSourceArguments
                         state.Tree
-                        (DeclarationIndex.applicationsById state.SourceApplications)
                         template
                         arguments
                         hasAllocator

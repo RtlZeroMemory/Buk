@@ -70,7 +70,7 @@ type SharedWeakTests() =
             mir.FixedArrays |> List.map (fun array -> array.TypeId, array) |> Map.ofList
 
         let catalog =
-            MirRelationInference.catalogWithWork ignore (Helpers.builtins context) typeDefinitions fixedArrays
+            MirRelationCatalog.catalogWithWork ignore (Helpers.builtins context) typeDefinitions fixedArrays
 
         Assert.True(
             catalog.AllocationBackedTypes.Contains collectTemplate.Function.ResultType,
@@ -179,6 +179,35 @@ type SharedWeakTests() =
             |> Helpers.get
 
         Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "Native")>]
+    member _.``an expired Weak releases its held payload loan before its control block``() =
+        let root =
+            Helpers.tempKernelSourcePackage
+                "module Main; union Option[T] { None, Some(T) } func MakeWeak(payload: Span[u8], in storage: Allocator): Weak[Span[u8]] { use owner = Shared[Span[u8]].Create(payload) catch { _ => panic, }; return owner.Downgrade(); } func Unexpected(take owner: Shared[Span[u8]]): bool { owner.Release(); return false; } export func Main(in storage: Allocator): i32 { var bytes: [u8; 1] = [7]; use weak = MakeWeak(bytes.AsSpan()); bytes[0] = 42; let expired = match weak.Upgrade() { .None => true, .Some(owner) => Unexpected(take owner), }; if expired { return i32.From(bytes[0]); } return 0; }"
+
+        let artifact =
+            Service.build (Path.Combine(root, "buk.toml")) (Path.Combine(root, "out"))
+            |> Helpers.get
+
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+    [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "BorrowCore")>]
+    member _.``a retained claim preserves its held payload loan until its final read``() =
+        let bound =
+            Helpers.bindKernelFixture
+                (Helpers.semanticContext ())
+                "module Main; union Option[T] { None, Some(T) } func Widen(value: u8): i32 { return i32.From(value); } func MakeRetained(payload: Span[u8], in storage: Allocator): Shared[Span[u8]] { use owner = Shared[Span[u8]].Create(payload) catch { _ => panic, }; return owner.Retain(); } export func Main(in storage: Allocator): i32 { var bytes: [u8; 1] = [7]; use retained = MakeRetained(bytes.AsSpan()); bytes[0] = 42; let span: Span[u8] = retained.Get(); return match span.GetChecked(0) { .Some(value) => Widen(value), .None => 0, }; }"
+            |> Helpers.get
+
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            Hir.lower bound |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+
+        match Pipeline.tryAdmitSemanticGenericUnchecked id generic with
+        | Error problem -> Assert.StartsWith("MIR061", problem)
+        | Ok _ -> failwith "mutation overlapped a retained payload loan"
 
     [<Fact; Trait("Category", "SharedWeak"); Trait("Category", "Native")>]
     member _.``a retained claim keeps Shared backing live after its sibling releases``() =
@@ -513,6 +542,21 @@ type SharedWeakTests() =
 
             Projection.emit signer path projection |> Helpers.get |> ignore
 
+            let expectedDowngrade =
+                [ BackedBy({ Root = ResultRoot; Path = [] }, [ { Root = ParameterRoot 0; Path = [] } ]) ]
+
+            let declaration = projection.Declarations |> List.find (_.Name >> (=) "Downgrade")
+
+            let projectedRelations =
+                declaration.Relations
+                |> List.collect (fun hash ->
+                    projection.Relations
+                    |> List.find (fun relation -> relation.Hash = hash)
+                    |> _.Descriptor
+                    |> RelationDescriptor.relations)
+
+            Assert.Equal<BoundaryRelation list>(expectedDowngrade, projectedRelations)
+
             let dependency =
                 Service.loadSourceFreeDependency verifier package "test" path |> Helpers.get
 
@@ -526,6 +570,21 @@ type SharedWeakTests() =
                 |> Helpers.get
 
             Assert.NotEmpty compiled.Artifact.ObjectBytes
+
+            let imported =
+                compiled.ProjectionBound.ImportedFunctions
+                |> List.find (_.Name >> (=) "Downgrade")
+
+            let hirImported =
+                (Hir.value compiled.Hir).ImportedFunctions
+                |> List.find (fun function' -> function'.FunctionId = imported.FunctionId)
+
+            let mirImported =
+                (Pipeline.value compiled.Mir).ImportedFunctions
+                |> List.find (fun function' -> function'.FunctionId = imported.FunctionId)
+
+            for relations in [ imported.Relations; hirImported.Relations; mirImported.Relations ] do
+                Assert.Equal<BoundaryRelation list>(expectedDowngrade, RelationDescriptor.relations relations)
 
             let compileConsumer (sourceFile: int) (source: string) =
                 Service.compileSourceFreeConsumer

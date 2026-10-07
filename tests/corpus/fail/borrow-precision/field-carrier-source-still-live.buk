@@ -1,0 +1,14 @@
+// corpus: fail
+// deps: Std.Kernel
+// expect-error: SEM202
+module Main;
+struct Holder { S: Span[u8]; }
+export func Main(): i32
+{
+    var a: [u8; 2] = [35; 2];
+    let b: [u8; 1] = [7; 1];
+    var h = Holder { S: b.AsSpan() };
+    h.S = a.AsSpan();
+    a[0] = 7;
+    return i32.Truncate(h.S.Count());
+}

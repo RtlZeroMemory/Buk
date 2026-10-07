@@ -1,7 +1,7 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM151 @ 18:38
-// A nested payload binding is checked the same way.
+// expect-exit: 42
+// Observing the payload by Look still leaves it unmoved at the arm's end.
 module Main;
 
 union Holder { Full(List[u32]), Empty }
@@ -14,6 +14,5 @@ func Size(values: List[u32]): i32 { return 42; }
 export func Main(in storage: Allocator): i32
 {
     let held = Make() catch { _ => panic, };
-    let outer = Outer.Wrap(take held);
-    return match outer { .Wrap(.Full(values)) => 42, .Wrap(.Empty) => 1, .Other => 2, };
+    return match held { .Full(values) => Size(values), .Empty => 1, };
 }

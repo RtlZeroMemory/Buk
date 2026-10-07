@@ -1,0 +1,16 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+type Work = func take(): i32;
+func Head(s: Span[i32]): i32 { unsafe "the test spans are nonempty" { return s.AsPointer().Read(); } }
+func Save(take f: Work, ignored: i32): Work { return f; }
+export func Main(): i32 {
+    var a = [42, 11];
+    var b = [8, 23];
+    var current = a.AsSpan();
+    current = b.AsSpan();
+    let saved = Save([copy current] || Head(current), 0);
+    a[0] = 7;
+    if saved() != 8 or a[0] != 7 { return 1; }
+    return 42;
+}

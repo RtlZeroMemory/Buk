@@ -355,7 +355,13 @@ module internal FunctionSummaries =
 
                 // A primitive operation's panic and trap come from the canonical table (BA4).
                 let primitiveSafe kind =
-                    match BoundOperation.expressionEffect kind with
+                    match
+                        BoundOperation.expressionEffect
+                            (fun typeId ->
+                                SemanticTypeCatalog.tryFixedArray state.Catalog typeId
+                                |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                            kind
+                    with
                     | Some effect ->
                         (not requireNoPanic || not (PrimitiveEffect.mayPanic effect))
                         && (not requireNoTrap || not (PrimitiveEffect.mayTrap effect))
@@ -887,7 +893,11 @@ module internal FunctionSummaries =
         | BoundListReserve _ -> Some("List reservation", [ "may allocate" ])
         | BoundListAdd(inlineStorage, _, _, _, _, _, _) ->
             let panics =
-                BoundOperation.expressionEffect expression.Kind
+                BoundOperation.expressionEffect
+                    (fun typeId ->
+                        SemanticTypeCatalog.tryFixedArray state.Catalog typeId
+                        |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                    expression.Kind
                 |> Option.exists PrimitiveEffect.mayPanic
 
             let operation, allocation =
@@ -935,7 +945,11 @@ module internal FunctionSummaries =
         | BoundTryResult _
         | BoundAwait _
         | BoundScratchAllocator _ ->
-            BoundOperation.expressionEffect expression.Kind
+            BoundOperation.expressionEffect
+                (fun typeId ->
+                    SemanticTypeCatalog.tryFixedArray state.Catalog typeId
+                    |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                expression.Kind
             |> Option.map (fun effect ->
                 PrimitiveEffect.operationName effect,
                 effects true (not (PrimitiveEffect.mayPanic effect)) (not (PrimitiveEffect.mayTrap effect)) true)
@@ -1623,7 +1637,16 @@ module internal FunctionSummaries =
                         | BoundUnary(BoundBoxIntoInner, { Kind = BoundTransfer(true, _, { Kind = BoundLocal local }) }) when
                             local = parameter.LocalId
                             ->
-                            Set.add (Transferred value.Type) dispositions, dependencies
+                            // The original storage is consumed, and the payload's
+                            // registered static cleanup covers every later failure.
+                            // Environment discharge describes a taken callable itself;
+                            // it cannot certify an extracted container payload.
+                            let disposition =
+                                match target with
+                                | StaticCleanupTarget cleanup -> Discharged cleanup
+                                | CallableEnvironmentCleanupTarget _ -> Transferred value.Type
+
+                            Set.add disposition dispositions, dependencies
                         | _ -> dispositions, dependencies
                 | BoundDefer(_, target, captures, _) when
                     captures

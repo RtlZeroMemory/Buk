@@ -486,6 +486,56 @@ type MustDropUseTests() =
             Pipeline.tryAdmitUnchecked builtins forgedErasedDisposition
         )
 
+    [<Theory;
+      InlineData(false);
+      InlineData(true);
+      Trait("Category", "SemanticCore");
+      Trait("Category", "HIR");
+      Trait("Category", "MIR")>]
+    member _.``consuming storage into use publishes its exact cleanup disposition``(fromList: bool) =
+        let owner, initializer =
+            if fromList then
+                "List[R]", "OwnedArray[R].FromList(take incoming)"
+            else
+                "Box[R]", "incoming.IntoInner()"
+
+        let source =
+            $"module Main; union E {{ Bad }} @must_drop struct R {{ @cleanup func Close(take self) {{ return; }} }} func Go(take incoming: {owner}): i32 fails E {{ use payload = {initializer}; fail E.Bad; }} export func Main(): i32 {{ return 42; }}"
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+        let go = bound.Module.Functions |> List.find (_.Name >> (=) "Go")
+
+        let cleanup =
+            match
+                go.Body.Statements
+                |> List.tryPick (function
+                    | BoundUse(_, _, StaticCleanupTarget target, _, _) -> Some target
+                    | _ -> None)
+            with
+            | Some target -> target
+            | None -> failwith "the payload must have a statically authenticated cleanup"
+
+        let expected = [ 0, [ Discharged cleanup ] ]
+        Assert.Equal<(int * TakeFailureDisposition list) list>(expected, go.TakeFailureDispositions)
+        let hir = bound |> Hir.lower
+        let body = hir.Bodies |> List.find (_.FunctionId >> (=) go.FunctionId)
+        Assert.Equal<(int * TakeFailureDisposition list) list>(expected, body.TakeFailureDispositions)
+        let generic = hir |> Hir.verify builtins |> Helpers.get |> Pipeline.lower builtins
+        let mutable captured = None
+
+        generic
+        |> Pipeline.tryAdmitSemanticGenericUnchecked (fun body ->
+            captured <- Some body
+            body)
+        |> Helpers.get
+        |> ignore
+
+        let function' =
+            captured.Value.Functions |> List.find (_.FunctionId >> (=) go.FunctionId)
+
+        Assert.Equal<(int * TakeFailureDisposition list) list>(expected, function'.TakeFailureDispositions)
+
     [<Fact; Trait("Category", "SemanticCore")>]
     member _.``MIR checks each fallible Take failure branch``() =
         let context = Helpers.semanticContext ()

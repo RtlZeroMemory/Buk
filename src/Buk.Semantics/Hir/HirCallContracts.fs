@@ -485,7 +485,13 @@ module internal HirCallContracts =
 
                 // A primitive operation's panic and trap come from the canonical table (BA4).
                 let primitiveSafe kind =
-                    match HirOperation.expressionEffect kind with
+                    match
+                        HirOperation.expressionEffect
+                            (fun typeId ->
+                                Map.tryFind typeId fixedArrays
+                                |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                            kind
+                    with
                     | Some effect ->
                         (not requireNoPanic || not (PrimitiveEffect.mayPanic effect))
                         && (not requireNoTrap || not (PrimitiveEffect.mayTrap effect))
@@ -2065,7 +2071,15 @@ module internal HirCallContracts =
                         | HirUnary(HirBoxIntoInner, { Kind = HirTransfer(true, _, { Kind = HirLocal local }) }) when
                             local = parameterLocal
                             ->
-                            Set.add (Transferred value.Type) dispositions, dependencies
+                            // A registered payload cleanup discharges the consumed
+                            // container too. Callable environment discharge remains
+                            // restricted to the original callable owner.
+                            let disposition =
+                                match target with
+                                | StaticCleanupTarget cleanup -> Discharged cleanup
+                                | CallableEnvironmentCleanupTarget _ -> Transferred value.Type
+
+                            Set.add disposition dispositions, dependencies
                         | _ -> dispositions, dependencies
                 | HirDefer(_, target, captures, _) when
                     captures

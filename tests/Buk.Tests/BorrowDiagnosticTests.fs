@@ -494,3 +494,23 @@ type BorrowDiagnosticTests() =
 
             Assert.DoesNotContain("Copy bound", String.concat " " value.Notes)
         | other -> failwithf "expected consumer generic conflict: %A" other
+
+    [<Fact>]
+    member _.``callable mismatch exposes shared and exclusive result authority``() =
+        let source =
+            read "tests/corpus/fail/relations/g2a-bl-ra02b-generic-shared-on-writable.buk"
+
+        let value = rejected source |> diagnostic "SEM019"
+        Assert.Contains("SharedFrom(parameter0)", value.Message)
+        Assert.Contains("ExclusiveFrom(parameter0)", value.Message)
+        Assert.DoesNotContain("TypeId", value.Message)
+        Assert.Contains("UseShared[T](pick)", primary source value)
+
+    [<Theory; InlineData("g10-scratch-helper-owner-escape-store"); InlineData("g10b-helper-wrap-store-outer")>]
+    member _.``computed scratch owners preserve scope diagnostic identity and witnesses``(name: string) =
+        let source = read ("tests/corpus/fail/memory-safety/" + name + ".buk")
+        let value = rejected source |> diagnostic "SEM329"
+        Assert.Contains("temp", value.Message)
+        Assert.Contains("goes out of scope", value.Message)
+        Assert.Contains(value.Related, fun note -> note.Label.Contains("borrowed", StringComparison.Ordinal))
+        Assert.DoesNotContain(value.Notes, fun note -> note.Contains("clone", StringComparison.OrdinalIgnoreCase))

@@ -10,83 +10,11 @@ namespace Buk.Mir
 
 open Buk.Base
 open Buk.Semantics
+open System.Collections.Generic
 
-
-// The facts of one type-definition catalog that relation inference reads. They
-// depend only on the catalog, so a caller that infers many functions against one
-// catalog (a verification's BoundaryLoanProgram) builds them once; they are valid
-// only for the catalog they were built from.
-type internal RelationInferenceCatalog =
-    { RelationTypes: Set<TypeId>
-      AllocationBackedTypes: Set<TypeId>
-      // The types whose values can hold a callable, and with it a closure's capture
-      // dependencies (BA2, RR-10).
-      CallableTypes: Set<TypeId>
-      ViewTypes: Set<TypeId>
-      SharedCopyTypes: Set<TypeId>
-      FieldNames: Map<FieldId, string>
-      Cases: Map<CaseId, MirCaseDefinition> }
 
 module internal MirRelationInference =
     open MirFacts
-
-    /// Copy duplicates read-only carried descriptors, not the source slot's
-    /// exclusive authority. Both body inference and application completion read
-    /// this classification; writable or unresolved payloads never qualify.
-    let internal lendsShared
-        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (classifier: BorrowClassifier)
-        isCopy
-        typeId
-        =
-        (match Map.tryFind typeId typeDefinitions with
-         | Some { Kind = MirView _ | MirSpan _ | MirViewStruct } -> true
-         | Some _
-         | None -> false)
-        && isCopy typeId
-        && (BodylessReading.borrowedPaths classifier.BorrowShape typeId
-            |> Option.exists (fun paths -> not paths.IsEmpty && paths |> List.forall (snd >> not)))
-
-    let internal catalogWithWork
-        (checkWork: unit -> unit)
-        (builtins: BuiltinTypes)
-        (typeDefinitions: Map<TypeId, MirTypeDefinition>)
-        (fixedArrays: Map<TypeId, MirFixedArray>)
-        : RelationInferenceCatalog =
-        let classifier =
-            MirParameterPassing.borrowClassifier builtins.StringView (fun _ -> false) typeDefinitions fixedArrays
-
-        let copy = concreteCopyQuery builtins typeDefinitions fixedArrays
-
-        { RelationTypes = borrowReachableTypes true checkWork builtins typeDefinitions fixedArrays
-          AllocationBackedTypes = allocationBackedTypes checkWork typeDefinitions fixedArrays
-          CallableTypes = callableReachableTypes checkWork typeDefinitions fixedArrays
-          ViewTypes = borrowReachableTypes false checkWork builtins typeDefinitions fixedArrays
-          SharedCopyTypes =
-            Seq.append (Map.keys typeDefinitions) (Map.keys fixedArrays)
-            |> Seq.append [ builtins.StringView ]
-            |> Seq.filter (fun typeId ->
-                checkWork ()
-                lendsShared typeDefinitions classifier copy typeId)
-            |> Set.ofSeq
-          FieldNames =
-            seq {
-                for definition in Map.values typeDefinitions do
-                    checkWork ()
-                    yield! definition.Fields
-
-                    for case in definition.Cases do
-                        checkWork ()
-                        yield! case.Fields
-            }
-            |> mapWithWork checkWork (fun field -> field.FieldId, field.Name)
-          Cases =
-            typeDefinitions
-            |> Map.values
-            |> Seq.collect (fun definition ->
-                checkWork ()
-                definition.Cases)
-            |> mapWithWork checkWork (fun case -> case.CaseId, case) }
 
     // The local at the root of a place argument: a load, a pass of it, a field or an
     // element of it.
@@ -419,7 +347,8 @@ module internal MirRelationInference =
     // captures a closure or a deferred block holds by Change, which its body may store
     // into each other. `canHold` says whether a type's values can carry what a flow
     // moves; a capture flows only between captures whose types can.
-    let private partialRetentionFlows
+    let private partialRetentionFlowsAt
+        (graph: MirFunctionGraph)
         (builtins: BuiltinTypes)
         (typeDefinitions: Map<TypeId, MirTypeDefinition>)
         (canHold: TypeId -> bool)
@@ -431,64 +360,80 @@ module internal MirRelationInference =
         let uncalled = uncalledClosures function'
 
         [ for block in function'.Blocks do
-              for instruction in block.Instructions do
-                  match instruction with
-                  | MirStoreField(local, _, value) -> yield elementRoot local, value
-                  | MirRegisterCleanup _
-                  | MirDeclareLocal _
-                  | MirStoreLocal _
-                  | MirSnapshotLocal _
-                  | MirEvaluate _
-                  | MirRunCleanups _
-                  | MirRetireLocal _
-                  | MirStorageDead _
-                  | MirReserveArgument _
-                  | MirReleaseArgument _
-                  | MirStorageReclaim _
-                  | MirCancellationSnapshot _
-                  | MirSuspendPoint _ -> ()
+              for index, instruction in block.Instructions |> List.indexed do
+                  let point = graph.PointIds[block.Id, index]
 
-                  yield!
-                      deferredCaptures instruction
-                      |> List.map (fun (local, mode, typeId, _) ->
-                          Some local,
-                          mode,
-                          { Kind = MirLoadLocal local
-                            Type = typeId })
-                      |> captureFlows canHold (fun _ _ -> true)
+                  let flows =
+                      [ match instruction with
+                        | MirStoreField(local, _, value) -> yield elementRoot local, value
+                        | MirRegisterCleanup _
+                        | MirDeclareLocal _
+                        | MirStoreLocal _
+                        | MirSnapshotLocal _
+                        | MirEvaluate _
+                        | MirRunCleanups _
+                        | MirRetireLocal _
+                        | MirStorageDead _
+                        | MirReserveArgument _
+                        | MirReleaseArgument _
+                        | MirStorageReclaim _
+                        | MirCancellationSnapshot _
+                        | MirSuspendPoint _ -> ()
 
-                  for value in MirInstruction.values instruction |> List.collect callValues do
-                      if
-                          not (
-                              uncalled
-                              |> List.exists (fun closure -> LanguagePrimitives.PhysicalEquality closure value)
-                          )
-                      then
-                          yield! closureFlows value
+                        yield!
+                            deferredCaptures instruction
+                            |> List.map (fun (local, mode, typeId, _) ->
+                                Some local,
+                                mode,
+                                { Kind = MirLoadLocal local
+                                  Type = typeId })
+                            |> captureFlows canHold (fun _ _ -> true)
 
-                      match resolveCall value with
-                      | Some(signature, _, relations, arguments, _) ->
-                          yield! callFlows (signature, relations, arguments)
-                      | None -> ()
+                        for value in MirInstruction.values instruction |> List.collect callValues do
+                            if
+                                not (
+                                    uncalled
+                                    |> List.exists (fun closure -> LanguagePrimitives.PhysicalEquality closure value)
+                                )
+                            then
+                                yield! closureFlows value
 
-              for value in MirTerminator.blockValues block.Terminator |> List.collect callValues do
-                  yield! closureFlows value
+                            match resolveCall value with
+                            | Some(signature, _, relations, arguments, _) ->
+                                yield! callFlows (signature, relations, arguments)
+                            | None -> () ]
 
-              match MirFacts.mutatorRetention block.Terminator with
-              | Some call -> yield! callFlows call
-              | None ->
-                  let success =
-                      { Kind = MirInvokeSuccess block.Id
-                        Type = builtins.Unit }
+                  yield! flows |> List.map (fun (local, value) -> point, local, value)
 
-                  match block.Terminator with
-                  | Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirInterfaceInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirCallableInvoke _) ->
-                      match resolveCall success with
-                      | Some(signature, _, relations, arguments, _) ->
-                          yield! callFlows (signature, relations, arguments)
-                      | None -> ()
-                  | Some(MirReturn _ | MirFail _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirSmallListAdd _ | MirSmallListSet _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
-                  | None -> () ]
+              let point = graph.PointIds[block.Id, block.Instructions.Length]
+
+              let flows =
+                  [ for value in MirTerminator.blockValues block.Terminator |> List.collect callValues do
+                        yield! closureFlows value
+
+                    match MirFacts.mutatorRetention block.Terminator with
+                    | Some call -> yield! callFlows call
+                    | None ->
+                        let success =
+                            { Kind = MirInvokeSuccess block.Id
+                              Type = builtins.Unit }
+
+                        match block.Terminator with
+                        | Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirInterfaceInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirCallableInvoke _) ->
+                            match resolveCall success with
+                            | Some(signature, _, relations, arguments, _) ->
+                                yield! callFlows (signature, relations, arguments)
+                            | None -> ()
+                        | Some(MirReturn _ | MirFail _ | MirBoxCreate _ | MirSystemBoxAllocate _ | MirListReserve _ | MirSystemListReserve _ | MirSmallListAdd _ | MirSmallListSet _ | MirCheckedBinary _ | MirCheckedBinaryFailure _ | MirCheckedRefCount _ | MirTryResult _ | MirPanic | MirTrap | MirGoto _ | MirBranch _ | MirUnreachable)
+                        | None -> () ]
+
+              yield! flows |> List.map (fun (local, value) -> point, local, value) ]
+
+    let private partialRetentionFlows builtins typeDefinitions canHold resolveCall function' =
+        let graph = (MirFacts.functionStructures () function').Cfg.Graph.Value
+
+        partialRetentionFlowsAt graph builtins typeDefinitions canHold resolveCall function'
+        |> List.map (fun (_, local, value) -> local, value)
 
     /// A body's retention (BA8), inferred for its contract: a Change parameter keeps
     /// the Take and Look inputs (not write tokens) whose values, or values derived from
@@ -571,25 +516,201 @@ module internal MirRelationInference =
                         derived <- Map.add local next derived
                         changed <- true
 
-        flows
-        |> List.collect (fun (local, value) ->
-            match Map.tryFind local parameters with
-            | Some(root, parameter) when parameter.Mode = Change && canHold parameter.Type ->
+        // Exact local loads read the canonical reaching definitions at their use.
+        // Calls, retained partial writes and cycles keep the existing historical
+        // ceiling; this does not claim independent origins for computed results.
+        let graph = (MirFacts.functionStructures () function').Cfg.Graph.Value
+
+        let partial =
+            partialRetentionFlowsAt graph builtins typeDefinitions canHold resolveCall function'
+
+        let partialTargets =
+            partial |> List.map (fun (point, local, _) -> point, local) |> Set.ofList
+
+        let reaching = System.Collections.Generic.Dictionary<PointId * LocalId, _>()
+        let mutable work = 0
+
+        let rec mayChange local (value: MirValue) =
+            (match value.Kind with
+             | MirPass(_, Change, _, _, nested) -> rootLocal nested = Some local
+             // A loaded callback passed to a direct helper can mutate captured
+             // places. Without an environment proof this point remains unknown.
+             | _ when
+                 match BorrowForms.call value with
+                 | ValueCall.DirectCall _
+                 | ValueCall.InterfaceCall _
+                 | ValueCall.CallableCall _
+                 | ValueCall.ScopeCall _ -> true
+                 | ValueCall.InvokedCall _
+                 | ValueCall.NotACall -> false
+                 ->
+                 true
+             | _ -> false)
+            || (MirValue.children value |> List.exists (mayChange local))
+
+        let changedAt local point =
+            let _, values = graph.Entries[point]
+
+            partialTargets.Contains(point, local)
+            || (values |> List.exists (mayChange local))
+            || (match Map.tryFind point graph.Terminators with
+                | Some(Some(MirInvoke _ | MirInvokeNoPanic _ | MirInvokePanic _ | MirInvokeFailurePanic _ | MirInterfaceInvoke _ | MirInterfaceInvokeNoPanic _ | MirInterfaceInvokePanic _ | MirInterfaceInvokeFailurePanic _ | MirCallableInvoke _)) ->
+                    true
+                | _ -> false)
+
+        let storesAt point local =
+            match reaching.TryGetValue((point, local)) with
+            | true, result -> result
+            | _ ->
+                let result =
+                    MirStoreRecovery.reaching
+                        graph
+                        (fun local -> Map.containsKey local parameters)
+                        (changedAt local)
+                        (fun _ _ -> false)
+                        point
+                        local
+                        []
+
+                reaching.Add((point, local), result)
+                result
+
+        let immutable =
+            function'.Blocks
+            |> List.collect _.Instructions
+            |> List.choose (function
+                | MirDeclareLocal(local, false, _) -> Some local
+                | _ -> None)
+            |> Set.ofList
+
+        let constantInitializers =
+            wholeStores
+            |> List.groupBy fst
+            |> List.choose (fun (local, stores) ->
+                match stores with
+                | [ _, value ] when immutable.Contains local -> Some(local, value)
+                | _ -> None)
+            |> Map.ofList
+
+        let constantIndex value =
+            match
+                BorrowPlaces.affineValueFor
+                    blocks
+                    constantInitializers
+                    (fun local -> not (immutable.Contains local))
+                    Set.empty
+                    value
+            with
+            | Some(AffineConstant index) when index <= uint64 System.Int32.MaxValue -> Some(IndexProjection(int index))
+            | _ -> None
+
+        let childSelection selection projection =
+            match selection with
+            | [] -> Some []
+            | selected :: rest when BorrowPlaces.selectCarrierPath [ selected ] [ projection ] |> Option.isSome ->
+                Some rest
+            | _ -> None
+
+        let rec inputsAt point visiting selection (value: MirValue) =
+            work <- work + 1
+
+            if
+                work > QueryLimits.defaults.MaxMirWork
+                || Set.count visiting >= QueryLimits.defaults.MaxDepth
+            then
                 inputs value
+            elif not (canHold value.Type || value.Type = builtins.Allocator) then
+                Set.empty
+            else
+                match value.Kind with
+                | MirLoadLocal local ->
+                    let key = point, local
+
+                    if Set.contains key visiting then
+                        inputs value
+                    else
+                        let definitions, unknown, incoming, _, _ =
+                            MirStoreRecovery.reaching
+                                graph
+                                (fun local -> Map.containsKey local parameters)
+                                (changedAt local)
+                                (fun _ _ -> false)
+                                point
+                                local
+                                selection
+
+                        let found =
+                            definitions
+                            |> List.map (fun (definedAt, stored, path) ->
+                                let selected =
+                                    if BorrowPlaces.startsWith path selection then
+                                        List.skip path.Length selection
+                                    else
+                                        []
+
+                                inputsAt definedAt (Set.add key visiting) selected stored)
+                            |> Set.unionMany
+
+                        Set.union found (if unknown || incoming then inputs value else Set.empty)
+                | MirField(receiver, field) -> inputsAt point visiting (FieldProjection field :: selection) receiver
+                | MirPass(_, _, _, _, nested)
+                | MirTransfer(_, _, nested) -> inputsAt point visiting selection nested
+                | MirInvokeSuccess predecessor ->
+                    // Checked operators evaluate their operands at the predecessor,
+                    // before a later store or callback can change those operands.
+                    match checkedPredecessorValue blocks value, Map.tryFind predecessor blocks with
+                    | Some operation, Some block ->
+                        inputsAt graph.PointIds[predecessor, block.Instructions.Length] visiting selection operation
+                    | _ -> inputs value
+                | MirBinary(receiver, MirFixedArrayIndex, index) ->
+                    match constantIndex index with
+                    | Some projection -> inputsAt point visiting (projection :: selection) receiver
+                    | None -> inputs value
+                | MirProduct(_, fields) ->
+                    fields
+                    |> List.choose (fun (field, nested) ->
+                        childSelection selection (FieldProjection field)
+                        |> Option.map (fun selection -> inputsAt point visiting selection nested))
+                    |> Set.unionMany
+                | MirFixedArrayValue values ->
+                    values
+                    |> List.indexed
+                    |> List.choose (fun (index, nested) ->
+                        childSelection selection (IndexProjection index)
+                        |> Option.map (fun selection -> inputsAt point visiting selection nested))
+                    |> Set.unionMany
+                // Existing call/invoke result provenance remains conservative;
+                // result arguments are never re-read at a later consumer point.
+                | _ when BorrowForms.call value <> ValueCall.NotACall -> inputs value
+                | _ ->
+                    MirValue.children value
+                    |> List.map (inputsAt point visiting [])
+                    |> Set.unionMany
+
+        let pointFlows =
+            [ for block in function'.Blocks do
+                  for index, instruction in block.Instructions |> List.indexed do
+                      match MirInstruction.wholeDefinition instruction with
+                      | Some(local, value) -> yield graph.PointIds[block.Id, index], local, value
+                      | None -> () ]
+            @ partial
+
+        let survives point local =
+            graph.Exits
+            |> List.exists (fun exit ->
+                MirStoreRecovery.originReaches (fun at _ -> storesAt at local) ((=) point) (fun _ _ -> false) exit [])
+
+        pointFlows
+        |> List.collect (fun (point, local, value) ->
+            match Map.tryFind local parameters with
+            | Some(root, parameter) when parameter.Mode = Change && canHold parameter.Type && survives point local ->
+                inputsAt point Set.empty [] value
                 |> Set.remove root
                 |> Set.toList
                 |> List.map (fun source -> root, source)
             | _ -> [])
         |> List.groupBy fst
         |> List.map (fun (root, pairs) -> BackedBy(root, pairs |> List.map snd |> List.distinct |> List.sort))
-
-    // The facts of an operation that keeps only its operand's backing (a Shared
-    // Downgrade, a Weak Upgrade; MirOperation PreservePayloadDependencies false): the
-    // operand's backing facts, as BorrowForwarding forwards only its allocation backing
-    // loans (G10B2B: a Weak downgraded from a local Shared was MIR062).
-    let private backingFacts facts =
-        facts
-        |> Option.map (List.filter (fun (_, (_, origin)) -> origin = BackingOrigin))
 
     // An allocator lends no view (G10B2B): a result reached through an allocator input
     // lives in that allocator's storage, so the input only backs it (BackedBy), never a
@@ -672,6 +793,7 @@ module internal MirRelationInference =
         (fixedArrays: Map<TypeId, MirFixedArray>)
         resolveCall
         resolveOwnerBacking
+        (recovery: BorrowModel.BorrowRecoveryFacts option)
         allowPartial
         (function': MirFunction)
         (blocks: Map<BlockId, MirBlock>)
@@ -1001,6 +1123,7 @@ module internal MirRelationInference =
 
                 parameter.LocalId, ({ Root = root; Path = [] }, AccessOrigin mode))
 
+        let parameterEntryOrigins = origins
         let snapshots = snapshotSources checkWork function'
 
         // A Take parameter's origin stays Take through views of what it carries and
@@ -1556,24 +1679,157 @@ module internal MirRelationInference =
         // A derived view borrows what its operand borrows: the operand's origins when they
         // are known, else its facts (a local joined from a constructor or a payload has
         // facts but no origins). One definition for both readers.
-        let derivedFrom read source viewTarget =
-            match joinedOrigin source with
-            | Some sources -> Some(sources |> List.map (fun origin -> viewTarget, origin))
-            | None ->
-                read { Root = ResultRoot; Path = [] } source
-                |> Option.map (List.map (fun (_, origin: BoundaryPlace * InferredBorrowOrigin) -> viewTarget, origin))
+        let deriveOrigins value values =
+            values
+            |> Option.bind (fun values ->
+                values
+                |> List.fold
+                    (fun state (target, (source, mode)) ->
+                        Option.map2
+                            (fun values mode -> (target, (source, mode)) :: values)
+                            state
+                            (originMode value mode))
+                    (Some [])
+                |> Option.map (List.distinct >> List.sort))
 
-        let rec facts target (value: MirValue) =
+        let deriveAt (at: PointId option) value values =
+            if at.IsNone then values else deriveOrigins value values
+
+        let derivedFrom at joined read value source viewTarget =
+            (match joined source with
+             | Some sources -> Some(sources |> List.map (fun origin -> viewTarget, origin))
+             | None ->
+                 read { Root = ResultRoot; Path = [] } source
+                 |> Option.map (List.map (fun (_, origin: BoundaryPlace * InferredBorrowOrigin) -> viewTarget, origin)))
+            |> deriveAt at value
+
+        let joinedAt (at: PointId option) value =
+            if at.IsNone then joinedOrigin value else None
+
+        let entryFacts =
+            parameterEntryOrigins
+            |> Map.map (fun _ origin -> [ { Root = ResultRoot; Path = [] }, origin ])
+
+        let resultRoot = { Root = ResultRoot; Path = [] }
+
+        let readEntry carries target (origin: MirValue) =
+            if carries && callableOnly origin.Type then
+                Some []
+            else
+                place [] origin
+                |> Option.bind (fun source -> localRead target origin source entryFacts Map.empty |> Option.flatten)
+                |> Option.map (fun values ->
+                    if carries then
+                        values
+                        |> List.collect (fun (target, source) ->
+                            carriedFacts catalog inPlaceSources origin.Type target [ source ])
+                    else
+                        values)
+
+        // An owner parameter names its allocation independently of its payload.
+        // Derive only this entry source; converting every held payload fact would
+        // make a downgraded Weak keep the strong claim's access loans.
+        let readAllocationEntry (operation: MirValue) target (origin: MirValue) =
+            if catalog.AllocationBackedTypes.Contains origin.Type then
+                readEntry false target origin
+                |> deriveOrigins operation
+                |> Option.map (
+                    List.map (fun (target, source) -> target, InferredBorrowOrigin.transferredOn true source)
+                )
+            else
+                Some []
+
+        let allocationFacts operation facts =
+            facts
+            |> Option.map (
+                List.choose (fun ((target, (source, mode)) as fact) ->
+                    let inputOwnsAllocation =
+                        BoundarySignature.item function'.HasReceiver source (function'.Parameters |> List.map _.Type)
+                        |> Option.bind (fun typeId -> boundaryType typeId source.Path)
+                        |> Option.exists catalog.AllocationBackedTypes.Contains
+
+                    if mode = BackingOrigin then
+                        Some fact
+                    elif inputOwnsAllocation then
+                        originMode operation mode
+                        |> Option.map (fun mode -> target, InferredBorrowOrigin.transferredOn true (source, mode))
+                    else
+                        None)
+            )
+
+        let reading = HashSet<PointId * MirValue>()
+
+        let producerPoint at value =
+            match recovery, at with
+            | Some recovery, Some _ ->
+                let graph = BorrowRecovery.graphFor recovery.Boundary recovery.Graphs function'
+                BorrowRecovery.valueProducerPoint graph at value
+            | _ -> at
+
+        // The canonical recovery owns stores and callback completions. Interpret
+        // each recovered producer with the same boundary rules as historical facts.
+        let rec pointRead entry read at target (value: MirValue) =
+            match recovery with
+            | None -> None
+            | Some recovery when reading.Add(at, value) ->
+                let graph = BorrowRecovery.graphFor recovery.Boundary recovery.Graphs function'
+                let active = Set.singleton function'.FunctionId
+                let reportsCall value = relationCall value |> Option.isSome
+
+                let recovered =
+                    BorrowRecovery.recoverBoundaryValues recovery reportsCall active graph (Some at) (Some at) value
+                    |> List.distinct
+
+                let found =
+                    if recovered.IsEmpty || recovery.Problem.Problem.IsSome then
+                        None
+                    else
+                        recovered
+                        |> List.fold
+                            (fun accumulated (origin, prefix, selection, kind) ->
+                                let producer =
+                                    match kind with
+                                    | BorrowModel.EntryOrigin -> entry resultRoot origin
+                                    | BorrowModel.DefinedAt point -> read (Some point) resultRoot origin
+                                    | BorrowModel.RootOrigin -> read (Some at) resultRoot origin
+
+                                Option.map2
+                                    (@)
+                                    accumulated
+                                    (Option.map2
+                                        (fun prefix selection ->
+                                            producer
+                                            |> Option.map (
+                                                projectFacts
+                                                    { target with
+                                                        Path = target.Path @ prefix }
+                                                    selection
+                                            ))
+                                        (projectionNames prefix)
+                                        (projectionNames selection)
+                                     |> Option.flatten))
+                            (Some [])
+                        |> Option.map (List.distinct >> List.sort)
+
+                reading.Remove(at, value) |> ignore
+                found
+            | Some _ -> None
+
+        and factsAt (at: PointId option) target (value: MirValue) =
             checkWork ()
+            let at = producerPoint at value
 
             match place [] value with
+            | Some _ when at.IsSome && BorrowPlaces.isStoredPlace value ->
+                pointRead (readEntry true) factsAt at.Value target value
+            | Some _ when at.IsSome -> factsCore at target value
             | Some source when Set.contains source.Root unresolvedFactLocals -> None
             | Some source ->
                 localRead target value source localFacts retainedFacts
-                |> Option.defaultWith (fun () -> factsCore target value)
-            | None -> factsCore target value
+                |> Option.defaultWith (fun () -> factsCore at target value)
+            | None -> factsCore at target value
 
-        and factsCore target (value: MirValue) =
+        and factsCore at target (value: MirValue) =
             checkWork ()
 
             match relationCall value with
@@ -1585,9 +1841,9 @@ module internal MirRelationInference =
                         InferredBorrowOrigin.resultOrigins signature relations |> List.isEmpty))
                 ->
                 Some []
-            | Some call -> callFacts target call
+            | Some call -> callFacts at target call
             | None ->
-                match joinedOrigin value with
+                match joinedAt at value with
                 // A callable-only value with an origin is (part of) an input: its
                 // environment is not a source of what carries it (CallableContract.sources;
                 // stating that transfer is BA11's). Only a closure literal carries its
@@ -1604,13 +1860,56 @@ module internal MirRelationInference =
                     | Some(source, backing) when
                         backing.PreservePayloadDependencies && mayCarryRelation Set.empty value.Type
                         ->
-                        operationFacts target value source
+                        operationFacts at target value source true
                     | _ when not (mayCarryRelation Set.empty value.Type) || owned value -> Some []
-                    | Some(source, _) -> operationFacts target value source |> backingFacts
-                    | None -> factsComposite target value
+                    | Some(source, _) -> operationFacts at target value source false
+                    | None -> factsComposite at target value
 
-        and operationFacts target value source =
-            facts { Root = ResultRoot; Path = [] } source
+        and allocationFactsAt operation at target (value: MirValue) =
+            checkWork ()
+            let at = producerPoint at value
+
+            match place [] value, at with
+            | Some _, Some point when BorrowPlaces.isStoredPlace value ->
+                pointRead (readAllocationEntry operation) (allocationFactsAt operation) point target value
+            | _ ->
+                match resolveOwnerBacking value with
+                // The initializer also carries its payload's dependencies. Only
+                // the constructor's storage destination names this allocation.
+                | Some(signature, resultType, relations, arguments, isForeign) ->
+                    callFacts at target (signature, resultType, relations, arguments, isForeign, [])
+                | None ->
+                    match operationBacking value with
+                    | Some(source, _) -> operationFacts at target value source false
+                    | None ->
+                        match value.Kind with
+                        | MirPass(_, _, _, _, source)
+                        | MirTransfer(_, _, source)
+                        | MirAwait source -> allocationFactsAt operation at target source
+                        // A public call may state only an upper bound. Preserve
+                        // its backing and authenticated owner transfers; a Take
+                        // of a payload alone does not name the owner's allocation.
+                        | _ -> factsAt at target value |> allocationFacts operation
+
+        and operationFacts at target value source preservesPayload =
+            let allocation = allocationFactsAt value at resultRoot source
+
+            let carried =
+                if preservesPayload then
+                    let readEntry target (origin: MirValue) =
+                        if catalog.AllocationBackedTypes.Contains origin.Type then
+                            readAllocationEntry value target origin
+                        else
+                            readEntry true target origin
+
+                    match place [] source, at with
+                    | Some _, Some point when BorrowPlaces.isStoredPlace source ->
+                        pointRead readEntry factsAt point resultRoot source
+                    | _ -> factsAt at resultRoot source
+                else
+                    Some []
+
+            Option.map2 (@) allocation carried
             |> Option.map (
                 List.map (fun (nested, origin) ->
                     let result = operationBackingTarget target value
@@ -1618,24 +1917,27 @@ module internal MirRelationInference =
                     { result with
                         Path = result.Path @ nested.Path },
                     origin)
+                >> List.distinct
+                >> List.sort
             )
 
-        and factsComposite target (value: MirValue) =
+        and factsComposite at target (value: MirValue) =
             checkWork ()
 
             match value.Kind with
             // A started child's result holds only its work (returned on a failed start).
-            | MirBinary(_, (MirRetainedCallbackStart _ | MirStructuredChildStart _), work) -> sourceFacts target work
-            | MirClosedThunk(_, captures, _, _, _) -> closureFacts facts target captures
+            | MirBinary(_, (MirRetainedCallbackStart _ | MirStructuredChildStart _), work) ->
+                sourceFactsAt at target work
+            | MirClosedThunk(_, captures, _, _, _) -> closureFacts (factsAt at) target captures
             | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source)
-            | MirBinary(source, MirPointerOffset, _) -> facts target source
+            | MirBinary(source, MirPointerOffset, _) -> factsAt at target source
             | MirTransfer(_, _, nested)
             | MirPass(_, _, _, _, nested)
             | MirErasedPack(_, _, nested)
-            | MirAwait nested -> facts target nested
-            | MirInvokeSuccess _ -> checkedPredecessorValue blocks value |> Option.bind (facts target)
+            | MirAwait nested -> factsAt at target nested
+            | MirInvokeSuccess _ -> checkedPredecessorValue blocks value |> Option.bind (factsAt at target)
             | MirOpaquePack(_, nested) ->
-                facts { Root = ResultRoot; Path = [] } nested
+                factsAt at { Root = ResultRoot; Path = [] } nested
                 |> Option.map (List.map (fun (_, source) -> target, source))
             | MirProduct(_, fields) ->
                 fields
@@ -1645,13 +1947,13 @@ module internal MirRelationInference =
                         |> Option.bind (fun accumulated ->
                             Map.tryFind field fieldNames
                             |> Option.bind (fun name ->
-                                facts (fieldTarget target name) nested
+                                factsAt at (fieldTarget target name) nested
                                 |> Option.map (fun nestedFacts -> accumulated @ nestedFacts))))
                     (Some [])
             | MirFixedArrayValue values ->
                 values
-                |> List.fold (fun state nested -> Option.map2 (@) state (facts target nested)) (Some [])
-            | MirFixedArrayRepeat(nested, _) -> facts target nested
+                |> List.fold (fun state nested -> Option.map2 (@) state (factsAt at target nested)) (Some [])
+            | MirFixedArrayRepeat(nested, _) -> factsAt at target nested
             | MirSumCase(_, caseId, values) ->
                 Map.tryFind caseId cases
                 |> Option.bind (fun case ->
@@ -1660,7 +1962,8 @@ module internal MirRelationInference =
                         (fun state (field, value) ->
                             state
                             |> Option.bind (fun accumulated ->
-                                facts
+                                factsAt
+                                    at
                                     { target with
                                         Path =
                                             target.Path
@@ -1674,7 +1977,7 @@ module internal MirRelationInference =
             | MirField(nested, field) ->
                 Map.tryFind field fieldNames
                 |> Option.bind (fun name ->
-                    facts { Root = ResultRoot; Path = [] } nested
+                    factsAt at { Root = ResultRoot; Path = [] } nested
                     |> Option.map (projectFacts target [ name ]))
             | MirCasePayload(nested, caseId, field, _) ->
                 Map.tryFind caseId cases
@@ -1688,12 +1991,20 @@ module internal MirRelationInference =
 
                     path
                     |> Option.bind (fun path ->
-                        facts { Root = ResultRoot; Path = [] } nested
+                        factsAt at { Root = ResultRoot; Path = [] } nested
                         |> Option.map (projectFacts target path)))
-            | DerivedView(source, path) -> derivedFrom facts source (payloadTarget target path)
-            | _ -> None
+            | DerivedView(source, path) ->
+                derivedFrom at (joinedAt at) (factsAt at) value source (payloadTarget target path)
+            | _ ->
+                match value with
+                | TransparentBorrow source when at.IsSome -> factsAt at target source |> deriveAt at value
+                | _ -> None
 
-        and callFacts target ((signature: BoundarySignature), resultType, relations, arguments, isForeign, additional) =
+        and callFacts
+            at
+            target
+            ((signature: BoundarySignature), resultType, relations, arguments, isForeign, additional)
+            =
             checkWork ()
 
             let calls = (signature, resultType, relations, arguments, isForeign) :: additional
@@ -1710,7 +2021,11 @@ module internal MirRelationInference =
                 |> Option.bind (fun argument ->
                     // A Take carries the supplied value's dependencies; a lending
                     // source names the argument itself, including allocator inputs.
-                    let read = if kind = TransferOrigin then facts else sourceFacts
+                    let read =
+                        if kind = TransferOrigin then
+                            factsAt at
+                        else
+                            sourceFactsAt at
 
                     read { Root = ResultRoot; Path = [] } argument
                     |> Option.map (fun values ->
@@ -1754,23 +2069,27 @@ module internal MirRelationInference =
                                     (Some accumulated)))
                     (Some [])
 
-        and sourceFacts target (value: MirValue) =
+        and sourceFactsAt (at: PointId option) target (value: MirValue) =
             checkWork ()
+            let at = producerPoint at value
 
             match place [] value with
+            | Some _ when at.IsSome && BorrowPlaces.isStoredPlace value ->
+                pointRead (readEntry false) sourceFactsAt at.Value target value
+            | Some _ when at.IsSome -> sourceFactsCore at target value
             | Some source when Set.contains source.Root unresolvedSourceLocals -> None
             | Some source ->
                 localRead target value source sourceFactsByLocal retainedSourceFacts
-                |> Option.defaultWith (fun () -> sourceFactsCore target value)
-            | None -> sourceFactsCore target value
+                |> Option.defaultWith (fun () -> sourceFactsCore at target value)
+            | None -> sourceFactsCore at target value
 
-        and sourceFactsCore target (value: MirValue) =
+        and sourceFactsCore at target (value: MirValue) =
             checkWork ()
 
             match relationCall value with
-            | Some call -> callFacts target call
+            | Some call -> callFacts at target call
             | None ->
-                match joinedOrigin value with
+                match joinedAt at value with
                 | Some sources ->
                     let target = operationBackingTarget target value
                     Some(sources |> List.map (fun source -> target, source))
@@ -1779,26 +2098,27 @@ module internal MirRelationInference =
                     | Some(source, backing) when
                         backing.PreservePayloadDependencies && mayCarryRelation Set.empty value.Type
                         ->
-                        operationFacts target value source
+                        operationFacts at target value source true
                     | _ when not (mayCarryRelation Set.empty value.Type) || owned value -> Some []
-                    | Some(source, _) -> operationFacts target value source |> backingFacts
-                    | None -> sourceFactsComposite target value
+                    | Some(source, _) -> operationFacts at target value source false
+                    | None -> sourceFactsComposite at target value
 
-        and sourceFactsComposite target (value: MirValue) =
+        and sourceFactsComposite at target (value: MirValue) =
             checkWork ()
 
             match value.Kind with
-            | MirBinary(_, (MirRetainedCallbackStart _ | MirStructuredChildStart _), work) -> sourceFacts target work
-            | MirClosedThunk(_, captures, _, _, _) -> closureFacts sourceFacts target captures
+            | MirBinary(_, (MirRetainedCallbackStart _ | MirStructuredChildStart _), work) ->
+                sourceFactsAt at target work
+            | MirClosedThunk(_, captures, _, _, _) -> closureFacts (sourceFactsAt at) target captures
             | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source)
-            | MirBinary(source, MirPointerOffset, _) -> sourceFacts target source
+            | MirBinary(source, MirPointerOffset, _) -> sourceFactsAt at target source
             | MirTransfer(_, _, nested)
             | MirPass(_, _, _, _, nested)
             | MirErasedPack(_, _, nested)
-            | MirAwait nested -> sourceFacts target nested
-            | MirInvokeSuccess _ -> checkedPredecessorValue blocks value |> Option.bind (sourceFacts target)
+            | MirAwait nested -> sourceFactsAt at target nested
+            | MirInvokeSuccess _ -> checkedPredecessorValue blocks value |> Option.bind (sourceFactsAt at target)
             | MirOpaquePack(_, nested) ->
-                sourceFacts { Root = ResultRoot; Path = [] } nested
+                sourceFactsAt at { Root = ResultRoot; Path = [] } nested
                 |> Option.map (List.map (fun (_, source) -> target, source))
             | MirProduct(_, fields) ->
                 fields
@@ -1808,13 +2128,13 @@ module internal MirRelationInference =
                         |> Option.bind (fun accumulated ->
                             Map.tryFind field fieldNames
                             |> Option.bind (fun name ->
-                                sourceFacts (fieldTarget target name) nested
+                                sourceFactsAt at (fieldTarget target name) nested
                                 |> Option.map (fun nestedFacts -> accumulated @ nestedFacts))))
                     (Some [])
             | MirFixedArrayValue values ->
                 values
-                |> List.fold (fun state nested -> Option.map2 (@) state (sourceFacts target nested)) (Some [])
-            | MirFixedArrayRepeat(nested, _) -> sourceFacts target nested
+                |> List.fold (fun state nested -> Option.map2 (@) state (sourceFactsAt at target nested)) (Some [])
+            | MirFixedArrayRepeat(nested, _) -> sourceFactsAt at target nested
             | MirSumCase(_, caseId, values) ->
                 Map.tryFind caseId cases
                 |> Option.bind (fun case ->
@@ -1823,7 +2143,8 @@ module internal MirRelationInference =
                         (fun state (field, nested) ->
                             state
                             |> Option.bind (fun accumulated ->
-                                sourceFacts
+                                sourceFactsAt
+                                    at
                                     { target with
                                         Path =
                                             target.Path
@@ -1837,7 +2158,7 @@ module internal MirRelationInference =
             | MirField(nested, field) ->
                 Map.tryFind field fieldNames
                 |> Option.bind (fun name ->
-                    sourceFacts { Root = ResultRoot; Path = [] } nested
+                    sourceFactsAt at { Root = ResultRoot; Path = [] } nested
                     |> Option.map (projectFacts target [ name ]))
             | MirCasePayload(nested, caseId, field, _) ->
                 Map.tryFind caseId cases
@@ -1851,10 +2172,17 @@ module internal MirRelationInference =
 
                     path
                     |> Option.bind (fun path ->
-                        sourceFacts { Root = ResultRoot; Path = [] } nested
+                        sourceFactsAt at { Root = ResultRoot; Path = [] } nested
                         |> Option.map (projectFacts target path)))
-            | DerivedView(source, path) -> derivedFrom sourceFacts source (payloadTarget target path)
-            | _ -> None
+            | DerivedView(source, path) ->
+                derivedFrom at (joinedAt at) (sourceFactsAt at) value source (payloadTarget target path)
+            | _ ->
+                match value with
+                | TransparentBorrow source when at.IsSome -> sourceFactsAt at target source |> deriveAt at value
+                | _ -> None
+
+        let facts = factsAt None
+        let sourceFacts = sourceFactsAt None
 
         let mutable sourceFactsChanged = true
         let mutable sourceFactPasses = 0
@@ -1955,7 +2283,7 @@ module internal MirRelationInference =
             function'.Blocks
             |> List.choose (fun block ->
                 match block.Terminator with
-                | Some(MirReturn value) -> Some value
+                | Some(MirReturn value) -> Some(block, value)
                 | _ -> None)
 
         if
@@ -1967,7 +2295,20 @@ module internal MirRelationInference =
         else
             let result = { Root = ResultRoot; Path = [] }
 
-            let resolved = returned |> List.map (facts result)
+            // The boundary exports the value at this return, including callback
+            // replacements on its completed edge. Unknown origins still use the
+            // historical upper bound; no recovered origins never proves independence.
+            let atReturn (block: MirBlock) value =
+                let current =
+                    recovery
+                    |> Option.bind (fun recovery ->
+                        let graph = BorrowRecovery.graphFor recovery.Boundary recovery.Graphs function'
+                        let at = graph.PointIds[block.Id, block.Instructions.Length]
+                        factsAt (Some at) result value)
+
+                current |> Option.orElseWith (fun () -> facts result value)
+
+            let resolved = returned |> List.map (fun (block, value) -> atReturn block value)
 
             if
                 resolved |> List.forall Option.isNone
@@ -2010,7 +2351,15 @@ module internal MirRelationInference =
                                | MirRawPointer((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer),
                                                _)
                                | MirOpaque _ -> true
+                               | MirBox payload
+                               | MirList payload
+                               | MirShared payload
+                               | MirWeak payload
+                               | MirAtomic payload
+                               | MirSmallList(payload, _, _)
+                               | MirSmallListIterator payload
                                | MirOwnedArray payload -> addressBacked visiting payload
+                               | MirCallable _ -> true
                                | MirStruct
                                | MirViewStruct
                                | MirTuple _
@@ -2058,7 +2407,8 @@ module internal MirRelationInference =
         let blocks =
             function'.Blocks |> mapWithWork checkWork (fun block -> block.Id, block)
 
-        let catalog = catalogWithWork checkWork builtins typeDefinitions fixedArrays
+        let catalog =
+            MirRelationCatalog.catalogWithWork checkWork builtins typeDefinitions fixedArrays
 
         inferFrom
             checkWork
@@ -2068,6 +2418,7 @@ module internal MirRelationInference =
             fixedArrays
             resolveCall
             (fun _ -> None)
+            None
             allowPartial
             function'
             blocks
@@ -2083,6 +2434,7 @@ module internal MirRelationInference =
         fixedArrays
         resolveCall
         resolveOwnerBacking
+        recovery
         allowPartial
         (function': MirFunction)
         =
@@ -2096,6 +2448,7 @@ module internal MirRelationInference =
             fixedArrays
             resolveCall
             resolveOwnerBacking
+            recovery
             allowPartial
             function'
             blocks

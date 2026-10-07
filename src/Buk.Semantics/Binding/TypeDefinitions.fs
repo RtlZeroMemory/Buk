@@ -903,69 +903,7 @@ module internal TypeDefinitions =
             |> Option.map (fun definition -> storedFields definition |> List.map _.Type)
             |> Option.defaultValue [])
 
-    // Match MIR's stored-edge adapter: Shared/Weak claims and views are not
-    // recursively reclaimed storage. Unknown generic payloads remain open here;
-    // their concrete substituted definitions are checked at the same boundary.
-    let storageReachableTypes
-        (definitions: Map<TypeId, SemanticTypeDefinition>)
-        (arrays: Map<TypeId, SemanticFixedArray>)
-        =
-        SemanticTypeGraph.typesReaching
-            (Seq.append definitions.Keys arrays.Keys)
-            (fun typeId ->
-                match Map.tryFind typeId definitions with
-                | Some { Kind = SmallListType(payload, _, _) } -> [ payload ]
-                | Some definition -> storedFields definition |> List.map _.Type
-                | None when arrays.ContainsKey typeId && not (ConstantExtent.isZero arrays[typeId].Length) ->
-                    [ arrays[typeId].ElementTypeId ]
-                | None -> [])
-            (definitions.Values
-             |> Seq.filter (fun definition ->
-                 OwnershipObligations.semanticRepresentation definition.Kind definition.InlineOpaque
-                 |> OwnershipObligations.storageOwnerRoot)
-             |> Seq.map _.TypeId)
-
-    // Source binding and imported capsule completion share this admission rule.
-    // The caller supplies its completed layer's representation and stored edges;
-    // missing source provenance stays unlocated rather than guessing a position.
-    let boxPayloadProblems
-        fileId
-        (storage: Set<TypeId>)
-        representations
-        (origins: IReadOnlyDictionary<TypeId, TextRange>)
-        =
-        representations
-        |> Seq.choose (fun (typeId, representation) ->
-            match representation with
-            | BuiltinRepresentation(BuiltinTypeIdentity.Box, [ payload ]) when storage.Contains payload ->
-                let origin =
-                    match origins.TryGetValue typeId with
-                    | true, origin when not (SyntheticOrigin.isSynthetic origin) -> Some origin
-                    | false, _ -> None
-                    | true, _ -> None
-
-                Some
-                    { Id = "SEM150"
-                      Category = Semantic
-                      Stage = "binding"
-                      FileId = origin |> Option.map (fun _ -> fileId)
-                      Range = origin
-                      Message = "Box payload containing storage is not admitted before payload discharge"
-                      Related = []
-                      Notes = [] }
-            | BuiltinRepresentation _
-            | DeclaredRepresentation
-            | OpaqueRepresentation _
-            | ErasedRepresentation -> None)
-        |> Seq.toList
-
-    let storageProblems
-        tree
-        (builtins: BuiltinTypes)
-        (applicationsById: IReadOnlyDictionary<TypeId, TypeApplicationDraft>)
-        (valueCycles: Set<TypeId>)
-        (definition: SemanticTypeDefinition)
-        =
+    let storageProblems tree (builtins: BuiltinTypes) (valueCycles: Set<TypeId>) (definition: SemanticTypeDefinition) =
         let errors = ResizeArray<Diagnostic>()
         let storedFields = storedFields definition
 
@@ -979,21 +917,6 @@ module internal TypeDefinitions =
             && (storedFields |> List.exists (fun field -> field.Type = builtins.Allocator))
         then
             errors.Add(diagnostic "SEM148" tree definition.Origin "Allocator cannot be stored in a user type")
-
-        if
-            storedFields
-            |> List.exists (fun field ->
-                match applicationsById.TryGetValue field.Type with
-                | true, { Template = BuiltinTemplate BuiltinBox } -> true
-                | _ -> false)
-        then
-            errors.Add(
-                diagnostic
-                    "SEM150"
-                    tree
-                    definition.Origin
-                    "Box storage in user-defined values is not admitted before payload discharge"
-            )
 
         if valueCycles.Contains definition.TypeId then
             errors.Add(

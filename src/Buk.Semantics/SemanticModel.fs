@@ -1053,9 +1053,11 @@ module BoundOperation =
 
     /// The primitive effect of an expression's own operation, or None for a form that is not a
     /// primitive operation (calls, callable calls, panic and trap have their own contracts).
-    let expressionEffect (kind: BoundExpressionKind) =
+    let expressionEffect (arrayLength: TypeId -> uint64 option) (kind: BoundExpressionKind) =
         match kind with
         | BoundUnary(operation, _) -> Some(unaryEffect operation)
+        | BoundBinary(left, BoundFixedArrayIndex, { Kind = BoundUnsignedConstant index }) ->
+            Some(PrimitiveEffect.checkedIndex (arrayLength left.Type) (Some index))
         | BoundBinary(_, operation, _) -> Some(binaryEffect operation)
         | BoundListAdd(false, _, _, _, _, _, _) -> Some PrimitiveEffect.CheckedCapacity
         | BoundScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion
@@ -2415,6 +2417,49 @@ module CompilerPrimitiveContract =
 /// The semantic catalog's EL1 type view, shared by the binder's readings.
 [<RequireQualifiedAccess>]
 module SemanticBorrowTypes =
+    // A builtin application's borrowed view does not depend on materialized
+    // members. Keep its template reading with the same semantic kind owner so
+    // structural interning can read an authenticated application before layout.
+    let tryBuiltinView identity arguments =
+        match identity, arguments with
+        | (BuiltinTypeIdentity.View | BuiltinTypeIdentity.Span | BuiltinTypeIdentity.Ptr | BuiltinTypeIdentity.MutPtr | BuiltinTypeIdentity.NullablePtr | BuiltinTypeIdentity.NullableMutPtr),
+          [ _ ] -> Some(BorrowLeaf false)
+        | (BuiltinTypeIdentity.MutView | BuiltinTypeIdentity.MutableSpan), [ _ ] -> Some(BorrowLeaf true)
+        | (BuiltinTypeIdentity.Box | BuiltinTypeIdentity.List | BuiltinTypeIdentity.SmallList | BuiltinTypeIdentity.SmallListIterator | BuiltinTypeIdentity.OwnedArray | BuiltinTypeIdentity.Atomic | BuiltinTypeIdentity.Shared),
+          payload :: _ -> Some(BorrowLender(Some [ payload ]))
+        | BuiltinTypeIdentity.Weak, [ payload ] -> Some(BorrowPlain(Some [ payload ]))
+        | (BuiltinTypeIdentity.Out | BuiltinTypeIdentity.OutPtr | BuiltinTypeIdentity.Uninit), [ _ ] ->
+            Some(BorrowPlain(Some []))
+        | _ -> None
+
+    let private builtinKind =
+        function
+        | ViewType value -> Some(BuiltinTypeIdentity.View, [ value ])
+        | SpanType value -> Some(BuiltinTypeIdentity.Span, [ value ])
+        | MutViewType value -> Some(BuiltinTypeIdentity.MutView, [ value ])
+        | MutableSpanType value -> Some(BuiltinTypeIdentity.MutableSpan, [ value ])
+        | BoxType value -> Some(BuiltinTypeIdentity.Box, [ value ])
+        | ListType value -> Some(BuiltinTypeIdentity.List, [ value ])
+        | SmallListType(value, storage, _) -> Some(BuiltinTypeIdentity.SmallList, [ value; storage ])
+        | SmallListIteratorType value -> Some(BuiltinTypeIdentity.SmallListIterator, [ value ])
+        | OwnedArrayType value -> Some(BuiltinTypeIdentity.OwnedArray, [ value ])
+        | AtomicType value -> Some(BuiltinTypeIdentity.Atomic, [ value ])
+        | SharedType value -> Some(BuiltinTypeIdentity.Shared, [ value ])
+        | WeakType value -> Some(BuiltinTypeIdentity.Weak, [ value ])
+        | RawPointerType(kind, value) ->
+            let identity =
+                match kind with
+                | ReadPointer -> BuiltinTypeIdentity.Ptr
+                | MutablePointer -> BuiltinTypeIdentity.MutPtr
+                | NullableReadPointer -> BuiltinTypeIdentity.NullablePtr
+                | NullableMutablePointer -> BuiltinTypeIdentity.NullableMutPtr
+                | OutValue -> BuiltinTypeIdentity.Out
+                | OutPointer -> BuiltinTypeIdentity.OutPtr
+                | Uninitialized -> BuiltinTypeIdentity.Uninit
+
+            Some(identity, [ value ])
+        | _ -> None
+
     let describe (definition: SemanticTypeDefinition) =
         let fields (values: SemanticField list) =
             values |> List.map (fun field -> field.Name, field.Type)
@@ -2422,33 +2467,37 @@ module SemanticBorrowTypes =
         let cases () =
             definition.Cases |> List.map (fun case -> case.Name, fields case.Fields)
 
-        match definition.Kind with
-        | ViewType _
-        | SpanType _ -> BorrowLeaf false
-        | MutViewType _
-        | MutableSpanType _ -> BorrowLeaf true
-        | RawPointerType((ReadPointer | MutablePointer | NullableReadPointer | NullableMutablePointer), _) ->
-            BorrowLeaf false
-        | ViewStructType -> BorrowComposite(true, false, fields definition.Fields, cases (), [])
-        | StructType
-        | UnionType
-        | EnumType -> BorrowComposite(false, false, fields definition.Fields, cases (), [])
-        | TupleType elements -> BorrowComposite(false, false, fields definition.Fields, cases (), elements)
-        | OpaqueType representation ->
-            BorrowComposite(false, true, fields definition.Fields, cases (), [ representation ])
-        | BoxType payload
-        | ListType payload
-        | SmallListType(payload, _, _)
-        | SmallListIteratorType payload
-        | OwnedArrayType payload
-        | AtomicType payload
-        | SharedType payload -> BorrowLender(Some [ payload ])
-        | CallableType _ -> BorrowLender None
-        | WeakType payload -> BorrowPlain(Some [ payload ])
-        | ErasedInterfaceType _ -> BorrowPlain None
-        | FlagsEnumType
-        | RawPointerType _
-        | CFunctionPointerType _ -> BorrowPlain(Some [])
+        match
+            builtinKind definition.Kind
+            |> Option.bind (fun (identity, values) -> tryBuiltinView identity values)
+        with
+        | Some view -> view
+        | None ->
+            match definition.Kind with
+            | ViewStructType -> BorrowComposite(true, false, fields definition.Fields, cases (), [])
+            | StructType
+            | UnionType
+            | EnumType -> BorrowComposite(false, false, fields definition.Fields, cases (), [])
+            | TupleType elements -> BorrowComposite(false, false, fields definition.Fields, cases (), elements)
+            | OpaqueType representation ->
+                BorrowComposite(false, true, fields definition.Fields, cases (), [ representation ])
+            | CallableType _ -> BorrowLender None
+            | ErasedInterfaceType _ -> BorrowPlain None
+            | FlagsEnumType
+            | CFunctionPointerType _ -> BorrowPlain(Some [])
+            | ViewType _
+            | SpanType _
+            | MutViewType _
+            | MutableSpanType _
+            | BoxType _
+            | ListType _
+            | SmallListType _
+            | SmallListIteratorType _
+            | OwnedArrayType _
+            | AtomicType _
+            | SharedType _
+            | WeakType _
+            | RawPointerType _ -> invalidOp "builtin kind has no semantic borrowed view"
 
     /// The binder's one write-token test: a directly held MutView or MutableSpan, which
     /// lends exclusive referent authority when passed by Look (OD2b).

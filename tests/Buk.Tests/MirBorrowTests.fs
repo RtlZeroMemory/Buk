@@ -1540,3 +1540,124 @@ type MirBorrowTests() =
         match Hir.verify builtins forgedCapsule with
         | Error message -> Assert.Contains("HIR027", message)
         | Ok _ -> failwith "forged indexed Change aliases crossed opaque HIR admission"
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    [<InlineData("g2a-caller-callback-alias-overwritten")>]
+    [<InlineData("g2a-caller-callback-index-independent")>]
+    member _.``callback final stores preserve only reaching captured sources``(name: string) =
+        let root = Helpers.repositoryRoot System.AppContext.BaseDirectory
+
+        let source =
+            System.IO.File.ReadAllText(
+                System.IO.Path.Combine(root, "tests", "corpus", "run", "borrow-precision", name + ".buk")
+            )
+
+        let bound = Helpers.bind source |> Helpers.get
+        let builtins = Helpers.builtins bound.Module.Context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let conflicts = Pipeline.borrowConflictsWithWork ignore generic
+        Assert.True(conflicts.IsEmpty, sprintf "%A\ncontracts=%A" conflicts (Pipeline.contracts generic).Functions)
+
+        generic
+        |> MirText.instantiate
+        |> Result.bind MirText.specialize
+        |> Result.bind MirText.primitive
+        |> Result.bind MirText.codegenReady
+        |> Helpers.get
+        |> ignore
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    [<InlineData("scratch-change-overwrite-preallocated")>]
+    [<InlineData("g10b2b-g10b2b-param-allocator-overwritten-valid")>]
+    [<InlineData("g2c-capture-view-store-field-valid")>]
+    [<InlineData("callback-transitive-local-replacement")>]
+    [<InlineData("w05-fixed-array-element-other-index-valid")>]
+    [<InlineData("closure-copy-before-later-argument")>]
+    [<InlineData("closure-copy-after-replacement")>]
+    [<InlineData("callback-repeated-view-definition")>]
+    member _.``final carrier replacements preserve exact loan lifetimes``(name: string) =
+        let root = Helpers.repositoryRoot System.AppContext.BaseDirectory
+
+        let source =
+            System.IO.File.ReadAllText(
+                System.IO.Path.Combine(root, "tests", "corpus", "run", "borrow-precision", name + ".buk")
+            )
+
+        let context = Helpers.semanticContext ()
+
+        let source =
+            source
+                .Replace("import Std.Kernel.{Range};", "")
+                .Replace(
+                    "module Main;",
+                    "module Main; union Option[T] { None, Some(T) } struct Range[T] { Start: T; End: T; }"
+                )
+
+        let bound = Helpers.bindKernelFixture context source |> Helpers.get
+        let builtins = Helpers.builtins context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        let conflicts = Pipeline.borrowConflictsWithWork ignore generic
+
+        let result =
+            generic
+            |> MirText.instantiate
+            |> Result.bind MirText.specialize
+            |> Result.bind MirText.primitive
+            |> Result.bind MirText.codegenReady
+
+        Assert.True(Result.isOk result && conflicts.IsEmpty, sprintf "%A\n%A" result conflicts)
+
+        if name = "g2c-capture-view-store-field-valid" then
+            let carry = bound.Module.Functions |> List.find (_.Name >> (=) "Carry")
+            let target = { Root = ResultRoot; Path = [ "S" ] }
+            let right = { Root = ParameterRoot 1; Path = [] }
+
+            let expected =
+                RelationDescriptor.create [ ExclusiveBorrow(target, [ right ]); BackedBy(target, [ right ]) ]
+                |> Helpers.get
+
+            Assert.Equal(expected, (Pipeline.contracts generic).Functions[carry.FunctionId].Relations)
+
+    [<Theory; Trait("Category", "MIR"); Trait("Category", "BorrowCore")>]
+    [<InlineData("closure-copy-before-later-argument", "if Head(current)", "a[0] = 7; if Head(current)")>]
+    [<InlineData("callback-repeated-view-definition", "if Head(chosen)", "a[0] = 7; if Head(chosen)")>]
+    member _.``captured copies keep their actual construction referent``(name: string, before: string, after: string) =
+        let root = Helpers.repositoryRoot System.AppContext.BaseDirectory
+
+        let source =
+            System.IO.File.ReadAllText(
+                System.IO.Path.Combine(root, "tests", "corpus", "run", "borrow-precision", name + ".buk")
+            )
+
+        let source =
+            source
+                .Replace(before, after)
+                .Replace("import Std.Kernel.{Range};", "")
+                .Replace("module Main;", "module Main; struct Range[T] { Start: T; End: T; }")
+
+        let context = Helpers.semanticContext ()
+        let bound = Helpers.bindKernelFixture context source |> Helpers.get
+        let builtins = Helpers.builtins context
+
+        let generic =
+            bound
+            |> Hir.lower
+            |> Hir.verify builtins
+            |> Helpers.get
+            |> Pipeline.lower builtins
+
+        Assert.NotEmpty(Pipeline.borrowConflictsWithWork ignore generic)

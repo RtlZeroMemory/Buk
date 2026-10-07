@@ -240,6 +240,7 @@ module internal BorrowExports =
             origins.Boundary.FixedArrays
             (inferenceCall origins)
             (BorrowCalls.initializerStorageBacking origins)
+            (Some recovery)
             false
             { function' with
                 Blocks =
@@ -768,6 +769,7 @@ module internal BorrowExports =
                 carriers
                 |> Seq.tryFind (fun carrier ->
                     returned |> List.exists (carries carrier)
+                    && carrierReaches recovery context.State.CarrierOrigins issue carrier at.Value
                     && not (authenticatesReturnedLoan value carrier issue))
                 |> Option.map (fun carrier -> issue, carrier))
             |> Seq.toList

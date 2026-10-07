@@ -1,6 +1,6 @@
 // corpus: fail
-// expect-error: SEM202 @ 11:51
-// expect-error: SEM202 @ 11:69
+// expect-error: SEM125 @ 11:51
+// Former oracle: SEM202 @ 11:69
 // Mirror of tests/borrow-matrix/w05/fixed-array-element-alias-of-alias.buk.
 // W05: an alias of a whole-holder alias keeps the reborrow of `h.A` in its element read (base: wrong code).
 module Main;

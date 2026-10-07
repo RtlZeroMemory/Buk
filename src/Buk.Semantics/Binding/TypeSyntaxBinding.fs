@@ -927,10 +927,6 @@ module internal TypeSyntaxBinding =
             match failure with
             | TypeNormalization.AllocatorTypeArgument ->
                 "SEM148", anchor, "Allocator cannot be stored in a generic type"
-            | TypeNormalization.BoxTypeArgument template ->
-                "SEM150",
-                templateRange template,
-                "Box cannot be used as a generic type argument before owner provenance"
             | TypeNormalization.ExpandingValueLayout template ->
                 "SEM080", templateRange template, "generic application has expanding recursive value layout"
             | TypeNormalization.ConstructorApplicationFailure(TypeNormalization.InvalidConstructorApplication message) ->

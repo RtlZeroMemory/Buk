@@ -1752,10 +1752,25 @@ module internal LlvmPrimitives =
             if index >= length || index > uint64 UInt32.MaxValue then
                 invalidOp "verified fixed-array projection is outside its fixed extent"
 
-            let inner =
-                builder.BuildExtractValue(emitValue functionState array, 0u, "array_projection")
+            match mirTypes.TryGetValue value.Type with
+            | true, { Kind = MirView payload }
+            | true, { Kind = MirMutView payload } ->
+                let innerType = LLVMTypeRef.CreateArray2(llvmType payload, length)
 
-            builder.BuildExtractValue(inner, uint32 index, "array_item")
+                let storage =
+                    builder.BuildStructGEP2(llvmType array.Type, addressOf functionState array, 0u, "array_storage")
+
+                builder.BuildGEP2(
+                    innerType,
+                    storage,
+                    [| zero64; LLVMValueRef.CreateConstInt(context.Int64Type, index, false) |],
+                    "array_element_address"
+                )
+            | _ ->
+                let inner =
+                    builder.BuildExtractValue(emitValue functionState array, 0u, "array_projection")
+
+                builder.BuildExtractValue(inner, uint32 index, "array_item")
         | MirBinary(_, MirFixedArrayIndex, _) -> invalidOp "dynamic fixed-array index reached LLVM value emission"
         | MirBinary(operand, MirSmallListDrain, { Kind = MirCall(target, captures) }) ->
             let payload, storageType, capacity =

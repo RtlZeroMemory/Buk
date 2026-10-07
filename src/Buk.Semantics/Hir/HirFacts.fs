@@ -518,9 +518,14 @@ module internal HirFacts =
             |> List.map (fun (slot, targets) -> slot, targets |> List.map _.Target)
             |> Map.ofList
 
+        let arrayLength typeId =
+            program.FixedArrays
+            |> List.tryFind (fun array -> array.TypeId = typeId)
+            |> Option.bind (fun array -> ConstantExtent.tryValue array.Length)
+
         // A primitive operation's own panic and trap come from the canonical table (BA4).
         let primitiveFacts kind =
-            match HirOperation.expressionEffect kind with
+            match HirOperation.expressionEffect arrayLength kind with
             | Some effect -> PrimitiveEffect.mayPanic effect, PrimitiveEffect.mayTrap effect
             | None -> false, false
 

@@ -84,9 +84,8 @@ type GenericCopyBoundTests() =
             [ "Buk.Std.Kernel", false; "gcb-ord", true ]
         |> ignore
 
-    // A capability or a storage owner never reaches the Copy bound: an Allocator is not an
-    // admitted generic argument (SEM148) and a Box is not admitted in a user value (SEM150), so
-    // the spec's capability-field cell cannot occur; both are rejected before instantiation.
+    // Capabilities are not generic values (SEM148); a Box is a value whose owning
+    // descriptor fails the Copy bound (SEM095), including after generic substitution.
     [<Fact; Trait("Category", "Native")>]
     member _.``capabilities and storage owners never reach the Copy bound``() =
         let rejected (source: string) (code: string) =
@@ -100,7 +99,7 @@ type GenericCopyBoundTests() =
 
         rejected
             "module Main; func Identity[T](value: T): T requires T: Copy { return value; } func Run(in storage: Allocator): i32 fails AllocError { let box = Box[i32].Create(42); let duplicate = Identity[Box[i32]](box); return 42; } export func Main(in storage: Allocator): i32 { return 42; }"
-            "SEM150"
+            "SEM095"
 
     [<Fact; Trait("Category", "Native"); Trait("Category", "Projection")>]
     member _.``a move only argument to a Copy bound is refused at the consumer call on both paths``() =

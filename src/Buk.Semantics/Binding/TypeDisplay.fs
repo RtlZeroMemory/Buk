@@ -76,7 +76,46 @@ module internal TypeDisplay =
                         |> Option.map (fun failure -> $" fails {spell visiting failure}")
                         |> Option.defaultValue ""
 
-                    $"{unsafePrefix}{scope}func{invocation}({parameters}){result}{failure}"
+                    let place (value: BoundaryPlace) =
+                        let root =
+                            match value.Root with
+                            | ReceiverRoot
+                            | EnvironmentRoot -> "self"
+                            | ResultRoot -> "result"
+                            | ParameterRoot index -> $"parameter{index}"
+
+                        root + (value.Path |> List.map (fun field -> "." + field) |> String.concat "")
+
+                    let relations =
+                        if (RelationDescriptor.relations contract.Relations).IsEmpty then
+                            ""
+                        else
+                            let description =
+                                RelationDescriptor.presentation place contract.Relations
+                                |> Option.defaultWith (fun () ->
+                                    RelationDescriptor.relations contract.Relations
+                                    |> List.map string
+                                    |> String.concat "; ")
+
+                            $" [relation {description}]"
+
+                    let restrictions =
+                        [ if contract.NoAlloc then
+                              "noalloc"
+                          if contract.NonBlocking then
+                              "nonblocking"
+                          if contract.NoPanic then
+                              "nopanic"
+                          if contract.NoTrap then
+                              "notrap"
+                          if contract.Effects <> EffectDomain.universe then
+                              let domains = contract.Effects |> Seq.map EffectDomain.name |> String.concat ", "
+                              $"effects({domains})" ]
+                        |> String.concat " "
+
+                    let restrictions = if restrictions = "" then "" else " [" + restrictions + "]"
+
+                    $"{unsafePrefix}{scope}func{invocation}({parameters}){result}{failure}{relations}{restrictions}"
 
                 let extent =
                     function

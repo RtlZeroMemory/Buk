@@ -1,0 +1,17 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Run(change out: u8): i32
+{
+    var buffer: [u8; 4] = [42; 4];
+    defer { out = buffer[0]; }
+    buffer[1] = 3;
+    return 0;
+}
+export func Main(): i32
+{
+    var o: u8 = 0;
+    let r = Run(change o);
+    return r + i32.From(o);
+}

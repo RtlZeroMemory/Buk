@@ -274,7 +274,7 @@ module internal ArgumentBinding =
                 diagnostic "SEM124" tree (expressionRange operand) "indexed elements cannot be taken out of their owner"
             )
 
-    let fieldTake tree (state: BodyBindingState) operand (root: Token option) =
+    let fieldTake tree (state: BodyBindingState) (root: Token option) =
         match root with
         | Some token ->
             let local = state.Locals[token.Text]
@@ -286,14 +286,9 @@ module internal ArgumentBinding =
             else
                 BodyState.transferAuthority tree state token.Range local
                 |> Result.map (fun () -> Take, true)
-        | None ->
-            Error(
-                diagnostic
-                    "SEM124"
-                    tree
-                    (expressionRange operand)
-                    "field transfer requires consuming its single-field owner"
-            )
+        // The driver binds a computed receiver once, then proves a fresh owner
+        // before admitting the pass. A stored multi-field owner still fails there.
+        | None -> Ok(Take, false)
 
     let pass (state: BodyBindingState) index mode retires syntax (value: BoundExpression) =
         let disarm =

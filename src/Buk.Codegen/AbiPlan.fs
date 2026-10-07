@@ -87,7 +87,13 @@ module internal AbiPlanning =
                                 | Some MirPanic
                                 | Some(MirCheckedBinary _) -> true
                                 | Some(MirCheckedRefCount _) -> true
-                                | _ -> Pipeline.blockHasCheckedIndex block))
+                                | _ ->
+                                    Pipeline.blockHasCheckedIndex
+                                        (fun typeId ->
+                                            body.FixedArrays
+                                            |> List.tryFind (fun array -> array.TypeId = typeId)
+                                            |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                                        block))
                     then
                         Some function'.FunctionId
                     else

@@ -1,6 +1,6 @@
-// corpus: fail
+// corpus: run
 // deps: Std.Kernel, Std.Memory
-// expect-error: SEM151 @ 17:31
+// expect-exit: 42
 // An owned List payload bound by a match arm and left unmoved is one located diagnostic.
 module Main;
 

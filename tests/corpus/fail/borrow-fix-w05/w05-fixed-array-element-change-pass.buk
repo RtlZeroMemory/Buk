@@ -1,6 +1,6 @@
 // corpus: fail
-// expect-error: SEM202 @ 11:40
-// expect-error: SEM202 @ 11:67
+// expect-error: SEM125 @ 11:40
+// Former oracle: SEM202 @ 11:67
 // Mirror of tests/borrow-matrix/w05/fixed-array-element-change-pass.buk.
 // W05: a Change pass of the element `change s.A[0]` of a whole-holder alias with `h.A[0]` is rejected (base: wrong code).
 module Main;

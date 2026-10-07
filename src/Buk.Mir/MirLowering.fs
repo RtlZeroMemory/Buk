@@ -649,7 +649,6 @@ module internal MirLowering =
                 MirValue.isProducedInPlace value
                 && block.Terminator.IsNone
                 && not (isCopy value.Type)
-                && requiresCleanupWith true value.Type
             then
                 let local = allocateLocal ()
                 addSourceInstruction origin block (MirDeclareLocal(local, false, value.Type))
@@ -1188,7 +1187,11 @@ module internal MirLowering =
                         elif rest.IsEmpty && not keepLentPlace && isCopy value.Type && carriesView value.Type then
                             // A checked result needs a carrier at call entry. Ordinary
                             // operands already expose their existing loan facts.
-                            block, snapshotValue false expression.Origin block value
+                            block, snapshotValue (runsCode expression) expression.Origin block value
+                        elif rest.IsEmpty && not keepLentPlace && isCopy value.Type && runsCode expression then
+                            // A completed argument computation has its own point:
+                            // input loans end before the consumer's call accesses.
+                            sequenceValue expression.Origin block value
                         elif rest.IsEmpty || keepLentPlace then
                             block, value
                         else
@@ -1623,7 +1626,13 @@ module internal MirLowering =
             | HirInterfaceMethodAddress(subject, interfaceId, target, arguments) ->
                 result (MirInterfaceMethodAddress(subject, interfaceId, target, arguments))
             | HirTransfer(retires, disarm, transferred) ->
+                let source = transferred
                 let block, transferred = lowerExpression block transferred
+
+                let retires =
+                    match retires, disarm, source.Kind, transferred.Kind with
+                    | false, None, HirField _, MirLoadLocal _ when not (isCopy transferred.Type) -> true
+                    | _ -> retires
 
                 block,
                 { Kind = MirTransfer(retires, disarm, transferred)
@@ -1664,6 +1673,9 @@ module internal MirLowering =
                         ->
                         true
                     | Take, false, None, HirTryResult _, MirLoadLocal _ when not (isCopy passed.Type) -> true
+                    // Exact-cover decomposition materializes the selected token
+                    // of a fresh product in its own local. The consumer moves it.
+                    | Take, false, None, HirField _, MirLoadLocal _ when not (isCopy passed.Type) -> true
                     | _ -> retires
 
                 block,
@@ -3001,7 +3013,17 @@ module internal MirLowering =
                     | HirSpanSlice -> MirSpanSlice
                     | HirMutableSpanSlice -> MirMutableSpanSlice
 
-                if block.Terminator.IsSome || not (requiresCheckedTerminator operation) then
+                if
+                    block.Terminator.IsSome
+                    || not (
+                        MirOperation.valueEffect
+                            (fun typeId ->
+                                Map.tryFind typeId fixedArrays
+                                |> Option.bind (fun array -> ConstantExtent.tryValue array.Length))
+                            (MirBinary(left, operation, right))
+                        |> Option.exists PrimitiveEffect.mayPanic
+                    )
+                then
                     block,
                     { Kind = MirBinary(left, operation, right)
                       Type = expression.Type }

@@ -1,0 +1,13 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory
+// expect-exit: 42
+// Exact surviving probe: tests/borrow-matrix/box-take/list-payload.buk
+module Main;
+export func Main(in storage: Allocator): i32
+{
+    let l = List[u8].Create(4) catch { _ => panic, };
+    let b = Box[List[u8]].Create(take l) catch { _ => panic, };
+    let r = b.IntoInner();
+    if r.Capacity() < 4 { return 1; }
+    return 42;
+}

@@ -341,6 +341,13 @@ module internal MirBorrow =
     // The empty loan collections of one function's pipeline.
     let private emptyCollectedLoans localTypes : BorrowCollectedLoans =
         { Issues = ResizeArray<LoanIssue * ResizeArray<Place>>()
+          CarrierOrigins =
+            { StoreAt = Map.empty
+              ElementViewStores = Set.empty
+              IssuedCarriers = Dictionary()
+              ForwardedAt = Dictionary()
+              EnteredEdges = Dictionary()
+              ForwardedEdges = Dictionary() }
           DisjointLoans = ResizeArray<LoanId * LoanId>()
           SameAuthorityLoans = ResizeArray()
           SharedLoanBackings = ResizeArray<LoanId * BackingId>()
@@ -383,7 +390,32 @@ module internal MirBorrow =
               Conformances = program.Conformances
               CallReadings = callReadings () }
 
-        let recoveryGraphs = Dictionary<FunctionId, BorrowStoreGraph>()
+        let recoveryProblem: BorrowRecoveryProblem = { Problem = None; Rule = None }
+
+        let scopeBodyCaptures =
+            if program.ScopeBodies.Contains function'.FunctionId then
+                Map.tryFind function'.FunctionId program.ClosureCaptures
+                |> Option.defaultValue Set.empty
+                |> Some
+            else
+                None
+
+        let recoveryFacts =
+            createFacts
+                program.Builtins
+                program.TypeParameters
+                program.CopyBound
+                program.Copy
+                program.RelationCatalog
+                program.CanHoldCallable
+                canonicalDisjointFunctionId
+                scopeBodyCaptures
+                boundaryFacts
+                mutableLocals
+                function'
+                recoveryProblem
+
+        let recoveryGraphs = recoveryFacts.Graphs
         let graph = graphShapeFor boundaryFacts recoveryGraphs function'
         let blocks = graph.BlocksById
         let pointIds = graph.PointIds
@@ -397,10 +429,16 @@ module internal MirBorrow =
               Initializers = graph.Initializers
               Affine = affine
               Snapshots = snapshotSources ignore function'
+              SnapshotPoints =
+                entries
+                |> List.choose (fun (point, _, instruction, _) ->
+                    match instruction with
+                    | Some(MirSnapshotLocal(local, _)) -> Some(local, point)
+                    | _ -> None)
+                |> Map.ofList
               ArgumentTemporaries = argumentTemporaries program mutableLocals function' }
 
         let collectedLoans = emptyCollectedLoans graph.LocalTypes
-        let recoveryProblem: BorrowRecoveryProblem = { Problem = None; Rule = None }
         rejectUnmaterializedInitializers originFacts mutableLocals pointIds function' entries recoveryProblem
 
         let backingClaimByLocal =
@@ -408,37 +446,6 @@ module internal MirBorrow =
 
         let invokedEnvironments =
             (graphFor boundaryFacts recoveryGraphs function').Environments
-
-        let recoveryFacts: BorrowRecoveryFacts =
-            { Builtins = program.Builtins
-              TypeParameters = program.TypeParameters
-              CopyBound = program.CopyBound
-              Copy = program.Copy
-              CanonicalDisjointFunctionId = canonicalDisjointFunctionId
-              Boundary = boundaryFacts
-              Function = function'
-              Graphs = recoveryGraphs
-              ReachingStores =
-                Dictionary<
-                    FunctionId * PointId * LocalId * PlaceProjection list,
-                    (PointId * MirValue * PlaceProjection list) list * bool * bool * PointId list * bool
-                 >()
-              BorrowTypes = program.BorrowTypes
-              AllocationBackedTypes = program.RelationCatalog.AllocationBackedTypes
-              CallableTypes = program.CallableTypes
-              CanHoldCallable = program.CanHoldCallable
-              Blocks = blocks
-              StoreCounts = graph.StoreCounts
-              MutableLocals = mutableLocals
-              ScopeBodyCaptures =
-                if program.ScopeBodies.Contains function'.FunctionId then
-                    Map.tryFind function'.FunctionId program.ClosureCaptures
-                    |> Option.defaultValue Set.empty
-                    |> Some
-                else
-                    None
-              PointIds = pointIds
-              Problem = recoveryProblem }
 
         let ownerPathState: BorrowOwnerPathState = { Work = 0; Cutoff = false }
         let repeatedAllocations = Dictionary<PointId, bool>()

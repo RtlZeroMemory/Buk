@@ -1,0 +1,23 @@
+// corpus: run
+// deps: Std.Kernel, Std.Memory, Std.Sync
+// expect-exit: 42
+// Exact surviving probe: tests/borrow-matrix/defer-alias/into-inner-failure-path.buk
+module Main;
+import Std.Sync.{LoadOrder, RmwOrder};
+struct Flag { Hit: Atomic[i32]; }
+@must_drop struct Handle
+{
+    F: Shared[Flag];
+    N: i32;
+    @cleanup func Close(take self) { return match self { Handle { F: f, N: n } => Mark(take f), }; }
+}
+func Mark(take f: Shared[Flag]) { let v = f.Get(); v.Hit.FetchAdd(1, RmwOrder.AcqRel); f.Release(); }
+func Hits(flag: Shared[Flag]): i32 { return flag.Get().Hit.Load(LoadOrder.Acquire); }
+func Mk(flag: Shared[Flag], in storage: Allocator): Box[Handle] { return Box[Handle].Create(Handle { F: flag.Retain(), N: 1 }) catch { _ => panic, }; }
+func Unwrap[T](take b: Box[T]): T requires T: MustDrop { return b.IntoInner(); }
+func DropH(take h: Handle) { use u = take h; }
+struct Pair { H: Handle; K: i32; }
+export func Main(in storage: Allocator): i32 { use flag = Shared[Flag].Create(Flag { Hit: Atomic[i32].Create(41) }) catch { _ => panic, }; Run(flag); return Hits(flag); }
+union E { Bad }
+func Go(take b: Box[Handle], c: bool): i32 fails E { use h = b.IntoInner(); if c { fail E.Bad; } return 1; }
+func Run(flag: Shared[Flag], in storage: Allocator) { let r = Go(Mk(flag), true) catch { _ => 0, }; }

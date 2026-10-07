@@ -12,8 +12,12 @@ namespace Buk.Tests
 open System
 open System.Diagnostics
 open System.IO
+open System.Text
+open Buk.Base
 open Buk.Compiler
+open Buk.Mir
 open Buk.Project
+open Buk.Semantics
 open Xunit
 
 [<Trait("Category", "Async")>]
@@ -291,12 +295,324 @@ export func Main(in storage: Allocator): i32 {
             (RuntimeSupport.expectExit 42)
 
 
+    [<Theory; InlineData(false, false); InlineData(false, true); InlineData(true, false); InlineData(true, true)>]
+    member _.``consumed storage payload use discharges once on return and typed failure``
+        (fromList: bool, failHere: bool)
+        =
+        let owner, initializer, make =
+            if fromList then
+                "List[Resource]",
+                "OwnedArray[Resource].FromList(take incoming)",
+                "use items = List[Resource].Create(1) catch { _ => trap, }; items.AddReserved(Resource { View: span }); return take items;"
+            else
+                "Box[Resource]",
+                "incoming.IntoInner()",
+                "return Box[Resource].Create(Resource { View: span }) catch { _ => trap, };"
+
+        let source =
+            $"""@link(test) module Main;
+import Std.Kernel.{{Discharge}};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+union E {{ Bad }}
+@must_drop struct Resource {{
+    View: Span[u8];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {{
+        unsafe "count semantic cleanup separately from backing release" {{ mark_cleanup(7); }}
+    }}
+}}
+enum ResourceDischarge {{ Value }}
+conform ResourceDischarge to Discharge[Resource] {{
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] {{ value.Close(); }}
+}}
+func Head(s: Span[u8]): u8 {{ return match s.GetChecked(0) {{ .Some(value) => value, .None => 0, }}; }}
+func Make(span: Span[u8], using policy: ResourceDischarge, in storage: Allocator): {owner} {{
+    unsafe "tag the transferred carrier" {{ tag_next(2); }}
+    {make}
+}}
+func Go(take incoming: {owner}, failHere: bool): i32 fails E {{
+    use payload = {initializer};
+    if failHere {{ fail E.Bad; }}
+    return 42;
+}}
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 {{
+    unsafe "tag the independently live referent" {{ tag_next(1); }}
+    let values = OwnedArray[u8].Create(1, |i| 42) catch {{ _ => trap, }};
+    let actual = Go(Make(values.AsSpan()), {if failHere then "true" else "false"}) catch {{ _ => 42, }};
+    unsafe "the carrier and payload are discharged while the referent stays live" {{
+        if actual != 42 or cleanup_count() != 1 or frees(2) != 1 or frees(1) != 0 {{ return 1; }}
+    }}
+    return i32.From(Head(values.AsSpan()));
+}}
+export func Main(in storage: Allocator): i32 {{
+    let policy = ResourceDischarge.Value;
+    let actual = Run(policy: policy);
+    unsafe "every owner has one final release on both controlled exits" {{
+        if actual != 42 or cleanup_count() != 1 or frees(1) != 1 or frees(2) != 1 {{ return 2; }}
+        if duplicate_frees() != 0 or allocation_errors() != 0 {{ return 3; }}
+    }}
+    return actual;
+}}"""
+
+        RuntimeSupport.buildAndRunRuntimeWithNative
+            $"use-consumed-storage-{fromList}-{failHere}"
+            source
+            (allocationOracle.Replace("tag <= 4", "tag <= 2"))
+            (RuntimeSupport.expectExit 42)
+
+    [<Theory;
+      InlineData(false, false);
+      InlineData(false, true);
+      InlineData(true, false);
+      InlineData(true, true);
+      Trait("Category", "Native");
+      Trait("Category", "Projection")>]
+    member _.``source free consumed storage helpers transport exact cleanup and execute both exits``
+        (fromList: bool, failHere: bool)
+        =
+        Helpers.withArtifactRoot $"use-storage-import-{fromList}-{failHere}" (fun root ->
+            let repository = Helpers.repositoryRoot AppContext.BaseDirectory
+            let target = Target.admittedHost () |> Helpers.get
+            let library = Path.Combine(root, "carrier")
+
+            for directory in
+                [ Path.Combine(root, "src")
+                  Path.Combine(library, "src")
+                  Path.Combine(library, "vendor") ] do
+                Directory.CreateDirectory directory |> ignore
+
+            let producerPath = Path.Combine(library, "src", "carrier.buk")
+
+            File.WriteAllText(
+                producerPath,
+                """@link(test) module Carrier;
+import Std.Kernel.{Discharge};
+export extern unsafe func tag_next(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func frees(tag: i32): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func mark_cleanup(value: i32): C.Void [noalloc, no_panic, no_trap];
+export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
+export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
+export union E { Bad }
+@must_drop export struct Resource {
+    View: Span[u8];
+    @cleanup func Close(take self) [noalloc, no_panic, no_trap] {
+        unsafe "count semantic cleanup separately from backing release" { mark_cleanup(7); }
+    }
+}
+export enum ResourceDischarge { Value }
+conform ResourceDischarge to Discharge[Resource] {
+    func Discharge(take value: Resource) [noalloc, no_panic, no_trap] { value.Close(); }
+}
+export func Tag(value: i32) [noalloc, no_panic, no_trap] { unsafe "tag one test owner" { tag_next(value); } }
+export func Frees(tag: i32): i32 [noalloc, no_panic, no_trap] { unsafe "observe backing release" { return frees(tag); } }
+export func Cleanups(): i32 [noalloc, no_panic, no_trap] { unsafe "observe semantic discharge" { return cleanup_count(); } }
+export func Errors(): i32 [noalloc, no_trap] { unsafe "observe allocation errors" { return allocation_errors() + duplicate_frees(); } }
+export func MakeBox(span: Span[u8], in storage: Allocator): Box[Resource] {
+    Tag(2);
+    return Box[Resource].Create(Resource { View: span }) catch { _ => trap, };
+}
+export func MakeList(span: Span[u8], using policy: ResourceDischarge, in storage: Allocator): List[Resource] {
+    Tag(2);
+    use items = List[Resource].Create(1) catch { _ => trap, };
+    items.AddReserved(Resource { View: span });
+    return take items;
+}
+export func GoBox(take incoming: Box[Resource], failHere: bool): i32 fails E {
+    use payload = incoming.IntoInner();
+    if failHere { fail E.Bad; }
+    return 42;
+}
+export func GoList(take incoming: List[Resource], failHere: bool): i32 fails E {
+    use payload = OwnedArray[Resource].FromList(take incoming);
+    if failHere { fail E.Bad; }
+    return 42;
+}
+            """
+            )
+
+            let helper = if fromList then "GoList" else "GoBox"
+
+            let make =
+                if fromList then
+                    "MakeList(values.AsSpan(), policy: policy)"
+                else
+                    "MakeBox(values.AsSpan())"
+
+            let consumer =
+                $"""module Main;
+import Carrier.{{Resource,ResourceDischarge,MakeBox,MakeList,GoBox,GoList,Tag,Frees,Cleanups,Errors}};
+func Head(s: Span[u8]): u8 {{ return match s.GetChecked(0) {{ .Some(value) => value, .None => 0, }}; }}
+func Run(using policy: ResourceDischarge, in storage: Allocator): i32 {{
+    Tag(1);
+    let values = OwnedArray[u8].Create(1, |i| 42) catch {{ _ => trap, }};
+    let actual = {helper}({make}, {if failHere then "true" else "false"}) catch {{ _ => 42, }};
+    if actual != 42 or Cleanups() != 1 or Frees(2) != 1 or Frees(1) != 0 {{ return 1; }}
+    return i32.From(Head(values.AsSpan()));
+}}
+export func Main(in storage: Allocator): i32 {{
+    let policy = ResourceDischarge.Value;
+    let actual = Run(policy: policy);
+    if actual != 42 or Cleanups() != 1 or Frees(1) != 1 or Frees(2) != 1 or Errors() != 0 {{ return 2; }}
+    return actual;
+}}"""
+
+            let consumerPath = Path.Combine(root, "src", "main.buk")
+            File.WriteAllText(consumerPath, consumer)
+            let extension = if OperatingSystem.IsWindows() then ".obj" else ".o"
+            let nativeSource = Path.Combine(library, "vendor", "oracle.c")
+            let nativeObject = Path.Combine(library, "vendor", "oracle" + extension)
+            File.WriteAllText(nativeSource, allocationOracle.Replace("tag <= 4", "tag <= 2"))
+
+            let start =
+                ProcessStartInfo(Helpers.nativeCCompiler (), UseShellExecute = false, RedirectStandardError = true)
+
+            Helpers.nativeCCompileArguments nativeSource nativeObject
+            |> List.iter start.ArgumentList.Add
+
+            use compiler = Process.Start start
+            let error = compiler.StandardError.ReadToEnd()
+            compiler.WaitForExit()
+            Assert.True(compiler.ExitCode = 0, error)
+
+            let kernelFrom directory =
+                Path.GetRelativePath(directory, Path.Combine(repository, "lib", "Std.Kernel")).Replace('\\', '/')
+
+            File.WriteAllText(
+                Path.Combine(library, "buk.toml"),
+                $"""[package]
+name = "precision-carrier"
+kind = "library"
+root = "src"
+[dependencies]
+kernel = {{ path = "{kernelFrom library}" }}
+[unsafe]
+reasons = "strict"
+raw_ffi = "audited"
+raw_ffi_modules = ["Carrier"]
+[native.test]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.test.targets."{target.Triple}"]
+order = [{{ input = "oracle" }}]
+[native.test.targets."{target.Triple}".inputs.oracle]
+kind = "object-file"
+path = "vendor/oracle{extension}"
+            """
+            )
+
+            let manifest = Path.Combine(root, "buk.toml")
+
+            File.WriteAllText(
+                manifest,
+                $"""[package]
+name = "precision-consumer"
+kind = "executable"
+root = "src"
+entry = "src/main.buk"
+[dependencies]
+carrier = {{ path = "carrier" }}
+kernel = {{ path = "{kernelFrom root}" }}
+            """
+            )
+
+            Service.grantResolvedAuthority manifest [ "precision-carrier"; "Buk.Std.Kernel" ]
+            |> Helpers.get
+            |> ignore
+
+            let output = Path.Combine(root, "out")
+            let artifact = Service.build manifest output |> Helpers.get
+            Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+            File.Delete producerPath
+            File.Delete consumerPath
+            Assert.False(File.Exists producerPath)
+            Assert.False(File.Exists consumerPath)
+
+            let compiled =
+                Service.compilePublishedSourceFree
+                    target
+                    (SourceFileId.create 1)
+                    (Encoding.UTF8.GetBytes consumer)
+                    [ StableKey.create "precision-carrier" |> Helpers.get,
+                      Path.Combine(output, "precision-carrier.bki"),
+                      true
+                      StableKey.create "Buk.Std.Kernel" |> Helpers.get,
+                      Path.Combine(output, "Buk.Std.Kernel.bki"),
+                      true ]
+                |> Helpers.get
+
+            for name in [ "GoBox"; "GoList" ] do
+                let declaration = compiled.ProjectionDeclarations |> List.find (_.Name >> (=) name)
+
+                let cleanupKey =
+                    match declaration.Shape with
+                    | FunctionDeclaration { TakeFailureDispositions = [ 0, [ DischargedContract key ] ] } -> key
+                    | other -> failwithf "expected one transported discharge for %s, got %A" name other
+
+                let imported =
+                    compiled.ProjectionBound.ImportedFunctions
+                    |> List.find (fun function' ->
+                        function'.DeclarationKey = StableKey.value declaration.DeclarationKey)
+
+                let cleanup =
+                    match imported.TakeFailureDispositions with
+                    | [ 0, [ Discharged cleanup ] ] -> cleanup
+                    | other -> failwithf "expected one imported discharge for %s, got %A" name other
+
+                let cleanupHeader =
+                    compiled.ProjectionBound.ImportedFunctions
+                    |> List.find (fun function' -> function'.FunctionId = cleanup)
+
+                Assert.True cleanupHeader.IsCleanup
+                Assert.Equal(StableKey.value cleanupKey, cleanupHeader.DeclarationKey)
+
+                let hir =
+                    (Hir.value compiled.Hir).ImportedFunctions
+                    |> List.find (fun function' -> function'.FunctionId = imported.FunctionId)
+
+                Assert.Equal<(int * TakeFailureDisposition list) list>(
+                    imported.TakeFailureDispositions,
+                    hir.TakeFailureDispositions
+                )
+                // MIR keeps reachable imports. Each theory row calls one helper;
+                // both transported HIR contracts are checked above.
+                if name = (if fromList then "GoList" else "GoBox") then
+                    let mir =
+                        (Pipeline.value compiled.Mir).ImportedFunctions
+                        |> List.find (fun function' -> function'.FunctionId = imported.FunctionId)
+
+                    Assert.Equal<(int * TakeFailureDisposition list) list>(
+                        imported.TakeFailureDispositions,
+                        mir.TakeFailureDispositions
+                    )
+
+            let executable =
+                NativeSupport.linkPublishedConsumer
+                    artifact
+                    compiled.Artifact.ObjectBytes
+                    [ nativeObject ]
+                    (Path.Combine(root, "source-free"))
+
+            Assert.Equal(42, Helpers.run executable))
+
     [<Theory;
       InlineData("box");
       InlineData("list");
       InlineData("fixed-box");
       InlineData("temporary-box");
-      InlineData("temporary-array-box")>]
+      InlineData("temporary-array-box");
+      InlineData("box-list");
+      InlineData("nested-box");
+      InlineData("generic-box");
+      InlineData("field-box");
+      InlineData("generic-field-box")>]
     member _.``result carrier identity preserves payload backing and exactly one final reclaim``(shape: string) =
         let carrier =
             match shape with
@@ -310,6 +626,16 @@ export func Main(in storage: Allocator): i32 {
                 "let read = i32.From(Head(Make(a.AsSpan()).Get())); unsafe \"the temporary Box ends with its observing statement\" { if frees(2) != 1 { return 4; } }"
             | "temporary-array-box" ->
                 "let read = i32.From(Head(MakeArray(a.AsSpan())[0].Get())); unsafe \"the temporary array reclaims its Box with the statement\" { if frees(2) != 1 { return 4; } }"
+            | "box-list" ->
+                "var items = List[Span[u8]].Create(1) catch { _ => trap, }; items.AddReserved(a.AsSpan()); unsafe \"tag the outer Box separately from its list payload\" { tag_next(3); } let box = Box[List[Span[u8]]].Create(take items) catch { _ => trap, }; let result = Id(take box); let payload = result.IntoInner(); let read = match payload.AsSpan().GetChecked(0) { .Some(s) => i32.From(Head(s)), .None => 0, };"
+            | "nested-box" ->
+                "let inner = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, }; unsafe \"tag the outer Box separately from its Box payload\" { tag_next(3); } let box = Box[Box[Span[u8]]].Create(take inner) catch { _ => trap, }; let result = box.IntoInner(); let read = i32.From(Head(result.IntoInner()));"
+            | "generic-box" ->
+                "let box = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, }; let result = Id[Box[Span[u8]]](take box); let read = i32.From(Head(result.IntoInner()));"
+            | "field-box" ->
+                "let box = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, }; let holder = Holder { Value: take box }; let result = Id(take holder); let read = i32.From(Head(result.Value.Get()));"
+            | "generic-field-box" ->
+                "let box = Box[Span[u8]].Create(a.AsSpan()) catch { _ => trap, }; let holder = Wrapper[Box[Span[u8]]] { Value: take box }; let result = Id(take holder); let read = i32.From(Head(result.Value.Get()));"
             | other -> failwithf "unknown carrier fixture %s" other
 
         let source =
@@ -320,6 +646,8 @@ export extern unsafe func allocation_errors(): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func duplicate_frees(): i32 [noalloc, no_panic, no_trap];
 export extern unsafe func cleanup_count(): i32 [noalloc, no_panic, no_trap];
 func Id[T](take value: T): T { return value; }
+struct Holder { Value: Box[Span[u8]]; }
+struct Wrapper[T] { Value: T; }
 func Identity(take value: Box[Span[u8]]): Box[Span[u8]] { return value; }
 func Make(s: Span[u8], in storage: Allocator): Box[Span[u8]] { return Box[Span[u8]].Create(s) catch { _ => trap, }; }
 func MakeArray(s: Span[u8], in storage: Allocator): [Box[Span[u8]]; 1] { return [Make(s)]; }
@@ -345,8 +673,22 @@ export func Main(in storage: Allocator): i32 {
 
         RuntimeSupport.buildAndRunRuntimeWithNative
             $"relation-carrier-{shape}"
-            (source.Replace("CARRIER", carrier))
-            (allocationOracle.Replace("tag <= 4", "tag <= 2"))
+            (source
+                .Replace("CARRIER", carrier)
+                .Replace(
+                    "if allocation_errors() != 0 or duplicate_frees() != 0 or cleanup_count() != 0",
+                    (if shape = "box-list" || shape = "nested-box" then
+                         "if frees(3) != 1 or allocation_errors() != 0 or duplicate_frees() != 0 or cleanup_count() != 0"
+                     else
+                         "if allocation_errors() != 0 or duplicate_frees() != 0 or cleanup_count() != 0")
+                ))
+            (allocationOracle.Replace(
+                "tag <= 4",
+                (if shape = "box-list" || shape = "nested-box" then
+                     "tag <= 3"
+                 else
+                     "tag <= 2")
+            ))
             (RuntimeSupport.expectExit 42)
 
     [<Fact>]

@@ -335,9 +335,11 @@ module HirOperation =
 
     /// The primitive effect of an expression's own operation, or None for a form that is not a
     /// primitive operation (calls, callable calls, panic and trap have their own contracts).
-    let expressionEffect (kind: HirExpressionKind) =
+    let expressionEffect (arrayLength: TypeId -> uint64 option) (kind: HirExpressionKind) =
         match kind with
         | HirUnary(operation, _) -> Some(unaryEffect operation)
+        | HirBinary(left, HirFixedArrayIndex, { Kind = HirUnsignedConstant index }) ->
+            Some(PrimitiveEffect.checkedIndex (arrayLength left.Type) (Some index))
         | HirBinary(_, operation, _) -> Some(binaryEffect operation)
         | HirListAdd(false, _, _, _, _, _, _) -> Some PrimitiveEffect.CheckedCapacity
         | HirScratchAllocator _ -> Some PrimitiveEffect.ScratchExhaustion

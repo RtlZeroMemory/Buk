@@ -375,7 +375,19 @@ module internal MirValueVerification =
         let rec place (candidate: MirValue) =
             match candidate.Kind with
             | MirLoadLocal _ -> true
-            | MirField(receiver, _) -> place receiver
+            | MirField(receiver, _) ->
+                place receiver
+                || (Map.tryFind receiver.Type typeDefinitions
+                    |> Option.exists (fun definition ->
+                        match definition.Kind with
+                        | MirView _
+                        | MirMutView _ -> true
+                        | _ -> false))
+            | MirUnary(MirViewRead, address) ->
+                match Map.tryFind address.Type typeDefinitions with
+                | Some { Kind = MirView payload }
+                | Some { Kind = MirMutView payload } -> payload = candidate.Type
+                | _ -> false
             | _ -> false
 
         let mutablePlace = MirFacts.mutablePlace typeDefinitions mutableLocals
@@ -1428,11 +1440,13 @@ module internal MirValueVerification =
                             then
                                 receiverKind = Some(MirMutView arrayType)
                                 || (receiverKind <> Some(MirView arrayType) && mutablePlace left)
-                            elif isCopy array.ElementTypeId then
-                                value.Type = array.ElementTypeId
-                            else
+                            elif
                                 Map.tryFind value.Type typeDefinitions
                                 |> Option.exists (fun definition -> definition.Kind = MirView array.ElementTypeId)
+                            then
+                                true // The source place was authenticated above.
+                            else
+                                isCopy array.ElementTypeId && value.Type = array.ElementTypeId
 
                         if validResult then
                             verify left |> Result.bind (fun () -> verify right)

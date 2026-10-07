@@ -975,10 +975,6 @@ module internal MirContracts =
                 | None when application.TemplateTypeId = builtins.Box ->
                     application.Arguments.Length <> 1
                     || application.Arguments.Head = builtins.Allocator
-                    || (body.TypeApplications
-                        |> List.exists (fun nested ->
-                            nested.TypeId = application.Arguments.Head
-                            && nested.TemplateTypeId = builtins.Box))
                     || not application.FieldIds.IsEmpty
                     || not application.CaseIds.IsEmpty
                 | None when
@@ -1039,11 +1035,6 @@ module internal MirContracts =
 
                     application.Arguments.Length <> template.Parameters.Length
                     || List.contains builtins.Allocator application.Arguments
-                    || (application.Arguments
-                        |> List.exists (fun typeId ->
-                            body.TypeApplications
-                            |> List.exists (fun nested ->
-                                nested.TypeId = typeId && nested.TemplateTypeId = builtins.Box)))
                     || not (validMapping fields application.FieldIds)
                     || not (validMapping (template.Definition.Cases |> List.map _.CaseId) application.CaseIds)))
         || (body.FunctionApplications |> List.map _.FunctionId |> Set.ofList |> Set.count)
@@ -3507,17 +3498,10 @@ module internal MirContracts =
           ClosureEnvironmentOwners = closureEnvironmentOwners
           InvalidScopedCallableEscape = invalidScopedCallableEscape }
 
-    let invalidTypeShape
-        (types: MirTypeFacts)
-        (structural: MirStructuralMetadataFacts)
-        (definition: MirTypeDefinition)
-        =
+    let invalidTypeShape (types: MirTypeFacts) (definition: MirTypeDefinition) =
         let builtins = types.Builtins
         let validTypes = types.ValidTypes
         let fixedArrays = types.FixedArrays
-
-        let containsBox _ typeId =
-            structural.StorageReachableTypes.Contains typeId
 
         (match definition.Kind with
          | MirStruct
@@ -3572,7 +3556,6 @@ module internal MirContracts =
              || not definition.Cases.IsEmpty
              || not (validTypes.Contains payload)
              || payload = builtins.Allocator
-             || containsBox Set.empty payload
          | MirList payload
          | MirOwnedArray payload
          | MirShared payload
@@ -3641,7 +3624,7 @@ module internal MirContracts =
         let effectFunctionSafe = effectFunctionSafe types calls
         let functionNonBlocking = functionNonBlocking types calls
         let functionBodyEffectFacts = functionBodyEffectFacts types
-        let invalidTypeShape = invalidTypeShape types structural
+        let invalidTypeShape = invalidTypeShape types
         let valueCycles = structural.ValueCycles
         let closureEnvironmentOwners = structural.ClosureEnvironmentOwners
         let invalidScopedCallableEscape = structural.InvalidScopedCallableEscape

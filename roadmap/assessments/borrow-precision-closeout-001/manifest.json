@@ -1,0 +1,1130 @@
+{
+  "schemaVersion": "buk.borrow-precision-manifest.v1",
+  "date": "2026-10-07",
+  "base": "0cbfa430f99d99785c2aa35963a9ba7008d99e4f",
+  "note": "Initial finite census. Pending rows do not claim defects or clearance; dispositions and requirement coverage are completed from exact current probes and canonical contracts.",
+  "findings": [
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/er01-nested-storage-let.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "StorageBinding / nested-control edge cleanup",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/f03-failure-payload-take.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "FR03 / G2B4 public failure-root relations",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/f09-carried-loan-consumed-by-nested-call.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "BorrowArguments.carriedFacts / BorrowIssue.carriesImportedLoan (FR08)",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/f18-take-range-slice-temporary.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "range binding / ArgumentBinding (G6 FR11)",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/fx03-generic-box-mustdrop.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM166"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "generic application bounds / BF-G3",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/fx06-scope-child-body-view-body-write.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "closure environment escape / BF-G12",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i13-field-of-elem-asspan.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "place source through indexed element / G6B FR25",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/i18-llvm-ownedarray-stringview-nostd.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "LlvmTypes.sizeOf consuming Codegen.ValueLayout.tryBuiltin",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/md02-mustdrop-temp-field.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "MustDrop temporary observation",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/ra02b-generic-shared-on-writable.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM359"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "generic callable argument compatibility / CallableContract.admits",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vt03-mutview-field-of-view-match.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "BA10 / shared-holder token reading",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vt04-owned-array-field-asmutablespan.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "OwnedArray initializer and numeric conversion binding",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw01-slot-set.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "VIEW-WRITE-001",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw02-span-index-write-look.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "VIEW-WRITE-001",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw03-let-token-write.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "VIEW-WRITE-001",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw04-span-read-index.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "VIEW-WRITE-001 / Span indexed surface",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/vw05-slot-get.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "VIEW-WRITE-001",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-backlog-2026-09-probes/w05-thread-scope-take-capture-callable.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM125",
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "frame-local callable escape / BF-G12",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-astra-probes/c04-p51-stringmap-failure-payload.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "FR03 / G2B4 public failure-root relations",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr11-scratch-escape-take-capture.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM329"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "frame-local closure and allocator backing export",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr12-look-closure-taken-into-child.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM125",
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "frame-local closure escape / BF-G12",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr15b-generic-iterator-pull.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "G2B4 / generic associated ItemRelation completion",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr15d-generic-iterator-first-item.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "G2B4 / generic associated ItemRelation completion",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr19a-view-field-store-local-var.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "BorrowForwarding local stored-loan recovery",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr19b-view-field-store-fresh.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "BorrowForwarding local stored-loan recovery",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr21-token-reach-flow-insensitive.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 7,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "BorrowTokenReach through mutable stores",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr23-token-var-reassigned-old-reborrow.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "RELATION-INFER-REASSIGN-001 / token descriptor dependencies",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr26-affine-var-pair-change.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "BorrowAffine / BorrowArguments overlap",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr28-defer-constant-index.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "BA13 / effect proof for constant in-bounds index",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr29-template-look-before-change.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "BA12 template checking / ArgumentAuthority",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr30b-take-then-look-sem117.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM125"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "binding retirement / BodyBinding",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr31-view-item-token-field-alias.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 4,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "VIEW-TOKEN-EDGE-001 / shared View token field reading",
+      "evidence": []
+    },
+    {
+      "id": "roadmap/assessments/borrow-re-review-2026-09-probes/rr45-generic-callable-result-nested-argument.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualification": null,
+      "disposition": "pending-reconciliation",
+      "mechanism": "CALLABLE-RESULT-BACKING-001 / BorrowCalls.closureEnvironmentPlaces, BorrowExports and statement temporary recovery",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/box-take/argument-keep-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM354"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "an IntoInner result passed straight to a borrowing call reads as a computed argument (statement temporary); binding it first is accepted",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/box-take/assign-field-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a local view struct's field store of a carried loan is SEM351 for every source (`v.A = s` with a Span local too); IntoInner follows that rule",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/box-take/list-payload.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM150"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "nested storage in a Box payload stays SEM150 (BF-G10R2) until its discharge lands; IntoInner itself is in place",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/box-take/temporary-receiver.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM207"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "interim limit: IntoInner on a temporary Box is not admitted yet (follow-up in HANDOFF)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/defer-alias/into-inner-failure-path.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "IntoInner of a taken Box inside a fallible function (even with no fail statement on the path) makes the caller's Box argument escape (G4B2B5 verification F3; located, not fixed here)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g10/g10-rr11-unrelated-owner-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM329"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "the binder's syntactic scratch rule rejects every returned expression that names the scratch allocator; the MIR backing rule accepts it (RR-11 binder retirement, open)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g10b/g10b-option-store-inner-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM329"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "the binder's syntactic scratch rule rejects an Option declared inside the scratch block and assigned .Some(take values); the MIR backing rule accepts it (G10B2B: SEM329 retirement)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g10b2/g10b2-overwritten-in-block-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "storesLocalAllocation is flow-insensitive: a scratch allocation retained into a Change parameter and overwritten inside the block still counts as escaping (accepted on base 11704fc5; the direct-store twin is SEM329 on base; G10B2B: flow-sensitive carriers with the SEM329 retirement)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g10b2b/g10b2b-param-allocator-overwritten-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM202"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a call retention's loan is not ended when its target is overwritten (RetainedInto carriers have no kill), so `outer` replaced inside the block still keeps the scratch allocator; the Put twin (take a scratch result, then overwrite) is SEM202 on base b739891d too (G10B2B backlog: flow-sensitive retention carriers)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g1c/ie40-scope-fail-span-escape.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "IE-40 open, not closure retention (G2c checked): a failure value carrying a borrow has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure), the mechanism of FR-03, queued in G2b (BORROW-FIX-G2B); rejected either way",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g1c/ie40-scope-fail-span-read-after.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "IE-40 open, not closure retention (G2c checked): a failure value carrying a borrow has no relation slot (BorrowExports.authenticateFailure rejects every borrowed failure), the mechanism of FR-03, queued in G2b (BORROW-FIX-G2B)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2a/bl-i13-field-of-elem-asspan.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM124"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "FR-25: the binder (PlaceBinding) rejects a span of an array inside an indexed element because the borrow checker has no place source through an element index; not contained in BorrowIssue (routed to G5)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2a/caller-callback-alias-overwritten.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM202"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "not closure retention (G2c checked: the same body inlined or as a helper is also SEM202): MirRelationInference.inferRetentions joins every store into a local flow-insensitively, so the overwritten alias's earlier value still reaches the store (store-order precision of retention inference)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2a/caller-callback-index-independent.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM202"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "not closure retention (G2c checked: the same body inlined or as a helper is also SEM202): MirRelationInference.inferRetentions has no constant-index precision, so a store into another element reaches the destination's (constant-index precision of retention inference)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2b2/rr15b-generic-iterator-pull.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM202",
+        "SEM202",
+        "SEM202"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "RR-15b (G4B2B5: the MIR061 internal error is gone; the exclusive slot loan of the shared item now yields a false SEM202): the awaited item is inferred now (was MIR062); the P3c completion of Pull[Cursor] reads the Change iterator's field Items as an exclusive source of the shared item; the iterator is not a Copy value, so the item's forwarded dependency is the conformance's associated relation, not RR-14's copy rule (G2b-2 follow-up, backlog)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2b2/rr15d-generic-iterator-first-item.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM202"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "RR-15d (G4B2B5: the MIR061 internal error is gone; the exclusive slot loan of the shared item now yields a false SEM202): the awaited item is inferred now (was MIR062); the P3c completion of FirstItem[Cursor] reads the Change iterator's field Items as an exclusive source of the shared item; not a Copy value, so not RR-14's copy rule (G2b-2 follow-up, backlog)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2b3/fr03-c04-p51-stringmap-failure-payload.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "FR-03 needs a caller-side failure relation: the caller issues no argument loans into a MirInvokeFailure value, so authenticateFailure keeps every parameter-backed failure payload fail-closed (follow-up slice after the round; G2B3 HANDOFF)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2b3/fr03-failure-payload-take.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "FR-03 needs a caller-side failure relation: the caller issues no argument loans into a MirInvokeFailure value, so authenticateFailure keeps every parameter-backed failure payload fail-closed (follow-up slice after the round; G2B3 HANDOFF)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/capture-view-store-field-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "the creator rejects returning chosen after the closure stored a view of right into a FIELD of its Change capture: the callback store into a capture field does not reach the creator's result relation (whole-capture stores do, G2c)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/capture-view-store-field.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "the creator rejects returning chosen after the closure stored a view of right into a FIELD of its Change capture: the callback store into a capture field does not reach the creator's result relation (whole-capture stores do, G2c); rejected either way",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/capture-view-store-shared-conflict.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a view of a captured OWNER (an array captured by reference) stored between captures stays a closure escape: the creator does not name it as a view of the array (BorrowRecovery.creatorNamesView covers views through view captures, G2c); rejected either way",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/capture-view-store-shared-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a view of a captured OWNER (an array captured by reference) stored between captures stays a closure escape: the creator does not name it as a view of the array (BorrowRecovery.creatorNamesView covers views through view captures, G2c)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/capture-view-store-transitive-conflict.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": [
+          "SEM202"
+        ],
+        "accept": null,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "the closure re-points right and then stores a view of right into chosen: the creator fails closed (SEM351) where SEM202 is the aim; rejected either way",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/capture-view-store-transitive-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "the closure re-points right and then stores a view of right into chosen: a view of a capture the same invocation re-points has no loan the creator can order, so the creator fails closed (BorrowIssue.issueCallbackStoredViews; it was MIR061 before the G2c review fix)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2c/flow-closure-return-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "not closure retention: Get's result derives from its callable argument, so storing it into destination escapes the closure environment of this frame (the G12 frame rule); a result relation to the closure's captures rather than its environment is backlog",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2c4/field-self-reslice.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a view struct's fields hold separate referents, so a reslice of one field stored back is checked as an escape (G2c4 admits only a view descriptor or StringView parameter's whole referent)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g2c4/self-reslice-through-local.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM202"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a loan of a view parameter stays on the parameter, so the reslice held in t conflicts with the store back into out (SEM351 on base); the direct `out = Slice(out)` is accepted (G2c4)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g3b4/fr27-loop-carried-update.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM123"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a loop-carried with-update; the general loop-retire rule, the base also rejects the carrier form `c = take c with { Retries: ... }` in a loop (backlog)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g4b/r9-nested-token-match.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 7,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM207"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "match on a holder field with a write-token payload consumes instead of reborrowing (G4B2)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g4b/t2-token-match-write-depth1.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 7,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM207"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "match on a holder field with a write-token payload consumes instead of reborrowing (G4B2)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g4b/z5-var-field-is-set-through-binding.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 0,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM202"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a mutating storage member through a BA10 exclusive alias is refused by the storage mutable-receiver check (StorageBinding); `Fill(change a)` through the same alias is accepted (follow-up)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g4b/z6-list-field-is-add-through-binding.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 0,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM202"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a mutating storage member through a BA10 exclusive alias is refused by the storage mutable-receiver check (StorageBinding); `Fill(change a)` through the same alias is accepted (follow-up)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2b4/addreserved-owned-temporary-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a call result passed straight to List.AddReserved is read as a borrowed escape (G4B2B2B backlog; open after G4B2B4)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2b4/addreserved-view-temporary-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a call result passed straight to List.AddReserved is read as a borrowed escape (G4B2B2B backlog; open after G4B2B4)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2b4/field-store-product-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a held token stored into a local's field is read as an escape (G4B2B3 backlog; open after G4B2B4)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2b4/field-store-token-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a held token stored into a local's field is read as an escape (G4B2B3 backlog; open after G4B2B4)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2b5/fresh-span-take-argument-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM124"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a field of a call result passed straight by Take is a located binder limitation (unchanged by G4B2B5)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2b5/whole-alias-reassigned-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 84,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM125"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "a whole reassignment of a carrier does not end the loans its old value carried (the same for `var s = h.Span; s = ...` and `var s = a.AsMutableSpan(); s = ...` on the base)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/g4b2c/i3v2-change-param-field-narrow-in-place-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 7,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM351"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "base parity: the forwarding check reads an exclusive subslice stored back into its own Change-parameter field as an escape (the G4B2C store rule itself excludes this overwrite)",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/t1/closure-in-both-packages",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 42,
+        "reason": null
+      },
+      "qualificationOutcome": "internal",
+      "diagnosticIds": [
+        null
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "CALLABLE-THUNK-LINK-001",
+      "evidence": []
+    },
+    {
+      "id": "tests/borrow-matrix/w05/fixed-array-element-other-index-valid.buk",
+      "canonicalExpected": {
+        "kind": "verdict",
+        "reject": null,
+        "accept": 49,
+        "reason": null
+      },
+      "qualificationOutcome": "rejected",
+      "diagnosticIds": [
+        "SEM202",
+        "SEM202"
+      ],
+      "disposition": "pending-reconciliation",
+      "mechanism": "the whole-holder reborrow of `var s = h` sits on the whole field `h.A`, not per element, so the element view `s.A[0]` keeps it live and `h.A[1]` conflicts; the base accepted this order but already rejected the swapped order `W2(h.A[1], s.A[0])` (one verdict per spelling, BA9). Follow-up: per-element held-token reborrows in BorrowIssue.",
+      "evidence": []
+    }
+  ],
+  "requirements": [
+    "RELATION-ANY-SOURCE-002 complete surviving scope",
+    "CALLABLE-IDENTITY-EL1-001 complete acceptance",
+    "EDGE-RECLAIM-001 remaining scope",
+    "FR07 callable overwrite",
+    "FR08 scalar nested argument",
+    "FR25 indexed-field place",
+    "BA13 constant-index effects",
+    "DIAG-003 borrow-specific survivors"
+  ]
+}

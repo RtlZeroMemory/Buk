@@ -41,6 +41,23 @@ type HktTests() =
         Assert.Equal(last, selected)
         Assert.Equal(context, next)
         Assert.Equal(Some first, SemanticTypeCatalog.tryFixedArray catalog first |> Option.map _.TypeId)
+        let firstAlias, context = SemanticContext.addType next
+        let lastAlias, _ = SemanticContext.addType context
+        let builtins = SemanticContext.builtins context
+
+        for typeId in [ firstAlias; lastAlias ] do
+            SemanticTypeCatalog.registerApplicationAlias
+                catalog
+                { TypeId = typeId
+                  TemplateTypeId = builtins.Span
+                  Arguments = [ builtins.U8 ] }
+
+        Assert.Equal(Some firstAlias, SemanticTypeCatalog.tryApplication catalog builtins.Span [ builtins.U8 ])
+        let maps = SemanticTypeCatalog.completeIdentities catalog builtins ignore
+        Assert.Empty maps.Types
+        Assert.Equal(Some firstAlias, SemanticTypeCatalog.tryApplication catalog builtins.Span [ builtins.U8 ])
+        Assert.True(SemanticTypeCatalog.tryApplicationById catalog lastAlias |> Option.isSome)
+        Assert.Equal(Some last, SemanticTypeCatalog.tryFixedArrayByShape catalog element (KnownExtent 3UL))
 
     [<Fact; Trait("Category", "HKT")>]
     member _.``constructor parameters bind applications without runtime representation``() =

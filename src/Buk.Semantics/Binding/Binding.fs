@@ -804,9 +804,7 @@ module Binding =
                     let valueCycles = TypeDefinitions.valueLayoutCycles definitionsById
 
                     for definition in Seq.append ordinaryTypes (TypeDefinitions.applications applicationDefinitions) do
-                        errors.AddRange(
-                            TypeDefinitions.storageProblems tree builtins applicationsById valueCycles definition
-                        )
+                        errors.AddRange(TypeDefinitions.storageProblems tree builtins valueCycles definition)
 
                     for header in headers do
                         errors.AddRange(
@@ -1253,21 +1251,6 @@ module Binding =
                                       |> Seq.map DeclarationContracts.definitionForErased ]
                                 |> Seq.map (fun definition -> definition.TypeId, definition)
                                 |> Map.ofSeq
-
-                            errors.AddRange(
-                                TypeDefinitions.boxPayloadProblems
-                                    tree.FileId
-                                    (TypeDefinitions.storageReachableTypes
-                                        definitionsById
-                                        (fixedArrays |> Seq.map (fun array -> array.TypeId, array) |> Map.ofSeq))
-                                    (definitionsById.Values
-                                     |> Seq.map (fun definition ->
-                                         definition.TypeId,
-                                         OwnershipObligations.semanticRepresentation
-                                             definition.Kind
-                                             definition.InlineOpaque))
-                                    declarationState.TypeApplicationOrigins
-                            )
 
                             let closureEnvironmentTemplates =
                                 Seq.append
