@@ -40,6 +40,11 @@ export view struct View[T]
 export view struct MutView[T]
 {
     export unsafe func FromRaw(pointer: MutPtr[T]): MutView[T];
+    export func Get(self): T requires T: Copy;
+    // Set requires an obligation-free payload; it reclaims the old storage.
+    export func Set(self, take value: T);
+    // Replace transfers the old payload to its caller for explicit disposition.
+    export func Replace(self, take value: T): T;
 }
 
 // FromRaw is the one raw-to-safe reconstruction family. It is unsafe and

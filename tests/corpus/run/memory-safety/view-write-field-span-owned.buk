@@ -1,0 +1,15 @@
+// corpus: run
+// expect-exit: 42
+// A span write through a field of an owned var writes the referent.
+module Main;
+
+view struct Holder { Span: MutableSpan[u8]; }
+
+export func Main(): i32
+{
+    var bytes: [u8; 2] = [0; 2];
+    var holder = Holder { Span: bytes.AsMutableSpan() };
+    holder.Span[0] = 40;
+    holder.Span[1] = 2;
+    return i32.From(bytes[0]) + i32.From(bytes[1]);
+}

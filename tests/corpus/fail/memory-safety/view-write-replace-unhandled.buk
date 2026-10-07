@@ -1,0 +1,12 @@
+// corpus: fail
+// expect-error: SEM167
+module Main;
+
+@must_drop struct Resource
+{
+    Value: i32;
+    @cleanup func Close(take self) { return; }
+}
+
+func Write(slot: MutView[Resource]) { slot.Replace(Resource { Value: 2 }); }
+export func Main(): i32 { return 42; }

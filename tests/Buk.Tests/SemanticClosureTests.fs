@@ -335,7 +335,8 @@ type SemanticClosureTests() =
 
         let forgeMirInstruction =
             function
-            | MirStoreLocal(local, value) -> MirStoreLocal(local, forgeMirValue value)
+            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                MirStoreLocal(local, forgeMirValue value)
             | MirEvaluate value -> MirEvaluate(forgeMirValue value)
             | instruction -> instruction
 
@@ -932,7 +933,7 @@ type SemanticClosureTests() =
                 |> List.collect (fun block ->
                     (block.Instructions
                      |> List.choose (function
-                         | MirStoreLocal(_, value)
+                         | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                          | MirEvaluate value -> Some value
                          | _ -> None))
                     @ (block.Terminator
@@ -1092,7 +1093,8 @@ type SemanticClosureTests() =
                                                 Instructions =
                                                     block.Instructions
                                                     |> List.map (function
-                                                        | MirStoreLocal(local, value) ->
+                                                        | (MirInitializeLocal(local, value) | MirStoreLocal(local,
+                                                                                                            value)) ->
                                                             MirStoreLocal(local, forgeMirValue value)
                                                         | instruction -> instruction)
                                                 Terminator = forgeTerminator block.Terminator }) }) })

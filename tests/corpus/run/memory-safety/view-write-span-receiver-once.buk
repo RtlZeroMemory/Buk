@@ -1,0 +1,19 @@
+// corpus: run
+// expect-exit: 42
+// The computed receiver runs once before the checked compound assignment.
+module Main;
+
+func TakeSpan(change bytes: [u8; 1], change calls: i32): MutableSpan[u8]
+{
+    calls += 1;
+    return bytes.AsMutableSpan();
+}
+
+export func Main(): i32
+{
+    var bytes: [u8; 1] = [41; 1];
+    var calls: i32 = 0;
+    TakeSpan(change bytes, change calls)[0] += 1;
+    if calls != 1 { return 1; }
+    return i32.From(bytes[0]);
+}

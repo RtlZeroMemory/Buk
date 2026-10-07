@@ -241,7 +241,7 @@ module internal MirAuthority =
         let instructionSignatures =
             function
             | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
+            | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
             | MirStoreField(_, _, value)
             | MirEvaluate value -> concurrencySignatures value
             | _ -> []
@@ -960,7 +960,7 @@ module internal MirAuthority =
         let unsafeTargetsInInstruction =
             function
             | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
+            | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
             | MirStoreField(_, _, value)
             | MirEvaluate value -> unsafeTargetsInValue value
             | _ -> []

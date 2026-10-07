@@ -259,7 +259,9 @@ module internal BorrowSolve =
         for _, afterPoint, instruction, _ in entries do
             match instruction, afterPoint with
             | Some(MirSnapshotLocal(local, value)), Some createdAt
-            | Some(MirStoreLocal(local, value)), Some createdAt when isStableBackingType value.Type ->
+            | Some((MirInitializeLocal(local, value) | MirStoreLocal(local, value))), Some createdAt when
+                isStableBackingType value.Type
+                ->
                 match retainedSource value with
                 | Some source when backingClaimByLocal.ContainsKey source.Root ->
                     let _, backing, _ = backingClaimByLocal[source.Root]

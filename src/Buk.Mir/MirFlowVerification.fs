@@ -875,7 +875,8 @@ module internal MirFlowVerification =
                     |> List.choose (fun instruction ->
                         match instruction with
                         | MirSnapshotLocal(stored, value)
-                        | MirStoreLocal(stored, value) when stored = local -> Some value
+                        | (MirInitializeLocal(stored, value) | MirStoreLocal(stored, value)) when stored = local ->
+                            Some value
                         | _ -> None))
 
             not stores.IsEmpty && stores |> List.forall (fun value -> value.Type = typeId)
@@ -890,10 +891,12 @@ module internal MirFlowVerification =
                 match
                     block.Instructions |> List.tryItem (index + 1), block.Instructions |> List.tryItem (index + 2)
                 with
-                | Some(MirStoreLocal(stored, value)), Some(MirRegisterCleanup(_, MirStaticCleanup(owner, ownerType, _)))
-                | Some(MirStoreLocal(stored, value)),
+                | Some((MirInitializeLocal(stored, value) | MirStoreLocal(stored, value))),
+                  Some(MirRegisterCleanup(_, MirStaticCleanup(owner, ownerType, _)))
+                | Some((MirInitializeLocal(stored, value) | MirStoreLocal(stored, value))),
                   Some(MirRegisterCleanup(_, MirIntrinsicCleanup(owner, ownerType, _)))
-                | Some(MirStoreLocal(stored, value)), Some(MirRegisterCleanup(_, MirCallableCleanup(owner, ownerType))) ->
+                | Some((MirInitializeLocal(stored, value) | MirStoreLocal(stored, value))),
+                  Some(MirRegisterCleanup(_, MirCallableCleanup(owner, ownerType))) ->
                     stored = local
                     && owner = local
                     && ownerType = typeId
@@ -911,7 +914,7 @@ module internal MirFlowVerification =
                            | MirUnary(MirOwnedArrayFromList,
                                       { Kind = MirPass(_, Take, true, _, { Kind = MirLoadLocal _ }) }) -> true
                            | _ -> false)
-                | Some(MirStoreLocal(stored, value)), _ ->
+                | Some((MirInitializeLocal(stored, value) | MirStoreLocal(stored, value))), _ ->
                     not mutable'
                     && stored = local
                     && value.Type = typeId
@@ -1134,7 +1137,7 @@ module internal MirFlowVerification =
                                 |> List.forall (function
                                     | MirStorageReclaim _ -> true
                                     | MirSnapshotLocal(local, value)
-                                    | MirStoreLocal(local, value) ->
+                                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                         mutableLocals.Contains local
                                         && Map.tryFind local locals = Some value.Type
                                         && validCleanupValue value
@@ -1741,6 +1744,7 @@ module internal MirFlowVerification =
                             let consumesLeft, consumesRight =
                                 match operation with
                                 | MirFixedArrayIntoIter -> true, false
+                                | MirViewReplace
                                 | MirListAddReserved
                                 | MirRetainedCallbackStart _
                                 | MirScopeSpawn _
@@ -1932,10 +1936,17 @@ module internal MirFlowVerification =
                     let retiringSnapshot (value: MirValue) =
                         retirementCopy value.Type && claimInvokeOwners true value
 
-                    let checkInstruction (state: MirBlockState) instructionIndex instruction =
+                    let checkInstruction (state: MirBlockState) instructionIndex (instruction: MirInstruction) =
                         let mutable assigned = state.Assigned
                         let mutable available = state.Available
                         let mutable facts = state.Facts
+
+                        if instruction.IsMirInitializeLocal then
+                            MirInstruction.wholeDefinition instruction
+                            |> Option.iter (fun (local, _) ->
+                                if assigned.Contains local then
+                                    setProblem flowState
+                                    <| Some "MIR015 initialization requires fresh local storage")
 
                         if flowState.Problem.IsNone then
                             match instruction with
@@ -1979,7 +1990,9 @@ module internal MirFlowVerification =
                                     | _, Error error -> setProblem flowState <| Some error
                             | MirSnapshotLocal _ ->
                                 setProblem flowState <| Some "MIR015 unresolved or invalid Copy snapshot"
-                            | MirStoreLocal(local, ({ Kind = MirScratchAllocator(owner, _) } as value)) when
+                            | (MirInitializeLocal(local, ({ Kind = MirScratchAllocator(owner, _) } as value)) | MirStoreLocal(local,
+                                                                                                                              ({ Kind = MirScratchAllocator(owner,
+                                                                                                                                                            _) } as value))) when
                                 local = owner
                                 && Map.tryFind local locals = Some builtins.Allocator
                                 && not (assigned.Contains local)
@@ -1989,7 +2002,7 @@ module internal MirFlowVerification =
                                 | Ok() ->
                                     assigned <- Set.add local assigned
                                     available <- Set.add local available
-                            | MirStoreLocal(local, value) when
+                            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) when
                                 value.Type <> builtins.Allocator && Map.tryFind local locals = Some value.Type
                                 ->
                                 if not (claimInvokeOwners true value) then

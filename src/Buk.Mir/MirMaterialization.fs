@@ -2602,6 +2602,7 @@ module internal MirMaterialization =
                         | MirSnapshotLocal(localId, stored) ->
                             let stored = value stored
                             MirSnapshotLocal(local localId, stored)
+                        | MirInitializeLocal(localId, stored) -> MirInitializeLocal(local localId, value stored)
                         | MirStoreLocal(localId, stored) -> MirStoreLocal(local localId, value stored)
                         | MirStoreField(localId, path, stored) ->
                             MirStoreField(

@@ -1,0 +1,20 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+// A MutView held in a field of a Change parameter writes its referent, not the token.
+module Main;
+
+import Std.Kernel.{Option};
+
+view struct Holder { Slot: MutView[u8]; }
+
+func Write(change holder: Holder) { holder.Slot.Set(42); }
+
+export func Main(): i32
+{
+    var bytes: [u8; 1] = [0; 1];
+    let slot = match bytes.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    var holder = Holder { Slot: slot };
+    Write(change holder);
+    return i32.From(bytes[0]);
+}

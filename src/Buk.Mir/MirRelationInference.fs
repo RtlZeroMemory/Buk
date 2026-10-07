@@ -117,7 +117,7 @@ module internal MirRelationInference =
             SameOrigin source
         | MirUnary(_, source) -> UnaryOperandOrigin source
         | MirBinary(source,
-                    (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex | MirPointerOffset),
+                    (MirSpanPrefix | MirSpanSuffix | MirSpanSlice | MirMutableSpanSlice | MirMutableSpanSplitAt | MirMutableSpanGetDisjointMut | MirFixedArrayIndex | MirPointerOffset | MirViewReplace),
                     _)
         | MirBinary(source, (MirSpanFromRaw _ | MirMutableSpanFromRaw _), _) -> SameOrigin source
         | MirBinary _
@@ -168,7 +168,11 @@ module internal MirRelationInference =
             [ for block in function'.Blocks do
                   for instruction in block.Instructions do
                       match instruction with
-                      | MirStoreLocal(local, stored) ->
+                      | MirSnapshotLocal(local, stored) when MirParameterPassing.writeToken typeDefinitions stored.Type ->
+                          match rootLocal stored with
+                          | Some root -> yield local, root
+                          | None -> ()
+                      | (MirInitializeLocal(local, stored) | MirStoreLocal(local, stored)) ->
                           match MirFacts.checkedPredecessorValue blocks stored |> Option.defaultValue stored with
                           | { Kind = MirBinary(_, MirFixedArrayIndex, _) } as address when
                               (match Map.tryFind address.Type typeDefinitions with
@@ -197,7 +201,7 @@ module internal MirRelationInference =
         | MirRegisterCleanup(_,
                              (MirStaticCleanup _ | MirIntrinsicCleanup _ | MirCallableCleanup _ | MirStaticPlaceCleanup _ | MirIntrinsicPlaceCleanup _ | MirCallablePlaceCleanup _))
         | MirDeclareLocal _
-        | MirStoreLocal _
+        | (MirInitializeLocal _ | MirStoreLocal _)
         | MirSnapshotLocal _
         | MirStoreField _
         | MirEvaluate _
@@ -436,7 +440,7 @@ module internal MirRelationInference =
                   | MirStoreField(local, _, value) -> yield elementRoot local, value
                   | MirRegisterCleanup _
                   | MirDeclareLocal _
-                  | MirStoreLocal _
+                  | (MirInitializeLocal _ | MirStoreLocal _)
                   | MirSnapshotLocal _
                   | MirEvaluate _
                   | MirRunCleanups _
@@ -447,6 +451,11 @@ module internal MirRelationInference =
                   | MirStorageReclaim _
                   | MirCancellationSnapshot _
                   | MirSuspendPoint _ -> ()
+
+                  for receiver, incoming in MirInstruction.values instruction |> List.collect MirOperation.payloadWrites do
+                      match rootLocal receiver with
+                      | Some local -> yield elementRoot local, incoming
+                      | None -> ()
 
                   yield!
                       deferredCaptures instruction
@@ -522,7 +531,7 @@ module internal MirRelationInference =
                   for instruction in block.Instructions do
                       match instruction with
                       | MirSnapshotLocal(local, value)
-                      | MirStoreLocal(local, value) -> yield local, value
+                      | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) -> yield local, value
                       | _ -> () ]
 
         let flows =
@@ -952,7 +961,7 @@ module internal MirRelationInference =
             instructions
             |> List.choose (function
                 | MirSnapshotLocal(local, value)
-                | MirStoreLocal(local, value) -> Some(local, value)
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) -> Some(local, value)
                 | _ -> None)
             |> List.groupBy fst
             |> List.choose (fun (local, stores) ->
@@ -1124,7 +1133,7 @@ module internal MirRelationInference =
             instructions
             |> List.choose (function
                 | MirSnapshotLocal(local, _)
-                | MirStoreLocal(local, _) -> Some local
+                | (MirInitializeLocal(local, _) | MirStoreLocal(local, _)) -> Some local
                 | _ -> None)
             |> List.countBy id
             |> Map.ofList
@@ -1164,7 +1173,7 @@ module internal MirRelationInference =
 
                 match instruction with
                 | MirSnapshotLocal(local, value)
-                | MirStoreLocal(local, value) when
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) when
                     Map.tryFind local storeCounts = Some 1
                     && not (parameterLocals.Contains local)
                     && not (Map.containsKey local origins)
@@ -1628,7 +1637,7 @@ module internal MirRelationInference =
             | MirBinary(_, (MirRetainedCallbackStart _ | MirStructuredChildStart _), work) -> sourceFacts target work
             | MirClosedThunk(_, captures, _, _, _) -> closureFacts facts target captures
             | MirUnary((MirPointerNullable | MirAssumeNonNull | MirPointerReinterpret), source)
-            | MirBinary(source, MirPointerOffset, _) -> facts target source
+            | MirBinary(source, (MirPointerOffset | MirViewReplace), _) -> facts target source
             | MirTransfer(_, _, nested)
             | MirPass(_, _, _, _, nested)
             | MirErasedPack(_, _, nested)

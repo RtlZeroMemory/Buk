@@ -1,0 +1,19 @@
+// corpus: run
+// expect-exit: 42
+// deps: Std.Kernel
+module Main;
+struct P { X: i32; }
+view struct Holder { Slot: MutView[P]; }
+func Read(h: View[Holder], flag: bool): i32
+{
+    let s = match flag { true => h.Slot, false => h.Slot, };
+    return s.X;
+}
+export func Main(): i32
+{
+    var ps: [P; 1] = [P { X: 42 }];
+    var m = ps.AsMutableSpan();
+    let slot = match m.GetMutChecked(0) { .Some(x) => x, .None => trap, };
+    let hold: [Holder; 1] = [Holder { Slot: slot }];
+    return match hold.AsSpan().GetChecked(0) { .None => 0, .Some(v) => Read(v, true), };
+}

@@ -99,7 +99,8 @@ module internal MirCleanupVerification =
                 |> List.choose (fun (index, instruction) ->
                     match instruction with
                     | MirSnapshotLocal(local, value)
-                    | MirStoreLocal(local, value) -> Some(local, value, movingStores.Contains(block.Id, index))
+                    | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                        Some(local, value, movingStores.Contains(block.Id, index))
                     | _ -> None))
 
         let mutable borrowed = Set.union direct changeRoots
@@ -137,7 +138,7 @@ module internal MirCleanupVerification =
         |> List.exists (fun block ->
             block.Instructions
             |> List.exists (function
-                | MirStoreLocal(local, value)
+                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value))
                 | MirSnapshotLocal(local, value) ->
                     aliases.Contains local
                     && Set.contains value.Type storageTypes
@@ -499,7 +500,7 @@ module internal MirCleanupVerification =
         let evaluateInstruction stack =
             function
             | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
+            | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
             | MirStoreField(_, _, value)
             | MirEvaluate value -> evaluateValue stack value
             | _ -> stack
@@ -541,7 +542,7 @@ module internal MirCleanupVerification =
         let instructionRetirements =
             function
             | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
+            | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
             | MirStoreField(_, _, value)
             | MirEvaluate value -> retiredLocals value
             | MirRetireLocal(local, _) -> [ local ]
@@ -589,7 +590,7 @@ module internal MirCleanupVerification =
                         let used =
                             match instruction with
                             | MirSnapshotLocal(_, value)
-                            | MirStoreLocal(_, value)
+                            | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                             | MirEvaluate value -> valueLocals value
                             | MirStoreField(local, _, value) -> local :: valueLocals value
                             | _ -> []
@@ -609,7 +610,7 @@ module internal MirCleanupVerification =
                         if
                             match instruction with
                             | MirSnapshotLocal(target, value)
-                            | MirStoreLocal(target, value) ->
+                            | (MirInitializeLocal(target, value) | MirStoreLocal(target, value)) ->
                                 heldPlaces value
                                 |> List.exists (fun (source, heldType) ->
                                     source <> target
@@ -625,10 +626,13 @@ module internal MirCleanupVerification =
 
                         match instruction with
                         | MirSnapshotLocal(local, _)
-                        | MirStoreLocal(local, _) when (staticOwners before).Contains local ->
+                        | (MirInitializeLocal(local, _) | MirStoreLocal(local, _)) when
+                            (staticOwners before).Contains local
+                            ->
                             problem <- Some "MIR052 active cleanup owner is overwritten"
                         | MirSnapshotLocal(local, _)
-                        | MirStoreLocal(local, _) -> cleaned <- Set.remove local cleaned
+                        | (MirInitializeLocal(local, _) | MirStoreLocal(local, _)) ->
+                            cleaned <- Set.remove local cleaned
                         | MirRegisterCleanup(_, MirStaticCleanup(owner, _, _))
                         | MirRegisterCleanup(_, MirIntrinsicCleanup(owner, _, _)) when
                             (staticOwners stack).Contains owner || cleaned.Contains owner
@@ -943,6 +947,8 @@ module internal MirCleanupVerification =
         | MirUnary((MirListDischargeRemaining | MirSmallListDischargeRemaining | MirSharedRelease | MirWeakRelease | MirCallableDischarge | MirRetainedCallbackFinish _),
                    nested) -> validTransferValue true nested
         | MirBinary(left, MirFixedArrayIntoIter, right) -> owned left && validTransferValue false right
+        | MirBinary(left, MirViewReplace, right) ->
+            ordered [ left; right ] && validTransferValue false left && owned right
         | MirBinary(left, MirRetainedCallbackStart _, right) ->
             validTransferValue false left && validTransferValue true right
         | MirBinary(left, (MirScopeSpawn _ | MirStructuredChildStart _), right) ->
@@ -1097,7 +1103,8 @@ module internal MirCleanupVerification =
 
     let projectionPair (context: MirRetirementFacts) (block: MirBlock) local ownerType index =
         match block.Instructions |> List.tryItem index, block.Instructions |> List.tryItem (index + 1) with
-        | Some(MirDeclareLocal(target, _, targetType)), Some(MirStoreLocal(stored, value)) when
+        | Some(MirDeclareLocal(target, _, targetType)),
+          Some((MirInitializeLocal(stored, value) | MirStoreLocal(stored, value))) when
             target = stored && targetType = value.Type
             ->
             projectionPath context local ownerType value
@@ -1187,7 +1194,9 @@ module internal MirCleanupVerification =
             |> List.indexed
             |> List.choose (fun (index, instruction) ->
                 match instruction with
-                | MirStoreLocal(_, value) when validAggregateProjectionStore expectedPhase context block index value ->
+                | (MirInitializeLocal(_, value) | MirStoreLocal(_, value)) when
+                    validAggregateProjectionStore expectedPhase context block index value
+                    ->
                     Some(block.Id, index)
                 | _ -> None))
         |> Set.ofList
@@ -1267,11 +1276,14 @@ module internal MirCleanupVerification =
                         && (block.Instructions
                             |> List.skipWhile (function
                                 | MirSnapshotLocal(stored, _)
-                                | MirStoreLocal(stored, _) when stored = local -> false
+                                | (MirInitializeLocal(stored, _) | MirStoreLocal(stored, _)) when stored = local ->
+                                    false
                                 | _ -> true)
                             |> function
                                 | MirSnapshotLocal(stored, _) :: rest
-                                | MirStoreLocal(stored, _) :: rest when stored = local ->
+                                | (MirInitializeLocal(stored, _) | MirStoreLocal(stored, _)) :: rest when
+                                    stored = local
+                                    ->
                                     rest
                                     |> List.forall (function
                                         | MirRunCleanups _ -> true
@@ -1317,7 +1329,9 @@ module internal MirCleanupVerification =
                             && (incoming
                                 |> List.forall (fun predecessor ->
                                     match predecessor.Instructions |> List.tryLast with
-                                    | Some(MirStoreLocal(stored, candidate)) when stored = target ->
+                                    | Some((MirInitializeLocal(stored, candidate) | MirStoreLocal(stored, candidate))) when
+                                        stored = target
+                                        ->
                                         match candidate.Kind with
                                         | MirTransfer(true, _, { Kind = MirLoadLocal candidateSource }) ->
                                             candidateSource <> target && validTransferValue true candidate
@@ -1400,7 +1414,7 @@ module internal MirCleanupVerification =
                          |> List.exists (fun (index, instruction) ->
                              match instruction with
                              | MirSnapshotLocal(_, value) -> not (validTransferValue false value)
-                             | MirStoreLocal(local, value) ->
+                             | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
                                  let declaredLater =
                                      block.Instructions
                                      |> List.skip (index + 1)

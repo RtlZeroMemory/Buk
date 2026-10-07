@@ -1415,30 +1415,39 @@ module internal MirValueVerification =
 
                     let arrayType =
                         match receiverKind with
-                        | Some(MirView payload)
-                        | Some(MirMutView payload) -> payload
+                        | Some(MirView payload | MirMutView payload) -> payload
                         | _ -> left.Type
 
-                    match Map.tryFind arrayType fixedArrays with
-                    | Some array when right.Type = builtins.USize && place left ->
+                    let element =
+                        match Map.tryFind arrayType typeDefinitions |> Option.map _.Kind with
+                        | Some(MirSpan payload) -> Some(payload, false)
+                        | Some(MirMutableSpan payload) -> Some(payload, true)
+                        | _ ->
+                            Map.tryFind arrayType fixedArrays
+                            |> Option.map (fun array ->
+                                array.ElementTypeId,
+                                (receiverKind = Some(MirMutView arrayType)
+                                 || (receiverKind <> Some(MirView arrayType) && mutablePlace left)))
+
+                    match element with
+                    | Some(payload, writable) when right.Type = builtins.USize && place left ->
                         let validResult =
                             if
                                 Map.tryFind value.Type typeDefinitions
-                                |> Option.exists (fun definition -> definition.Kind = MirMutView array.ElementTypeId)
+                                |> Option.exists (fun definition -> definition.Kind = MirMutView payload)
                             then
-                                receiverKind = Some(MirMutView arrayType)
-                                || (receiverKind <> Some(MirView arrayType) && mutablePlace left)
-                            elif isCopy array.ElementTypeId then
-                                value.Type = array.ElementTypeId
+                                writable
+                            elif isCopy payload then
+                                value.Type = payload
                             else
                                 Map.tryFind value.Type typeDefinitions
-                                |> Option.exists (fun definition -> definition.Kind = MirView array.ElementTypeId)
+                                |> Option.exists (fun definition -> definition.Kind = MirView payload)
 
                         if validResult then
                             verify left |> Result.bind (fun () -> verify right)
                         else
-                            Error "MIR073 invalid fixed-array index result"
-                    | _ -> Error "MIR073 invalid fixed-array index"
+                            Error "MIR073 invalid element index result"
+                    | _ -> Error "MIR073 invalid element index"
                 | MirBinary(storage, MirRetainedCallbackStart primitiveTarget, operand) ->
                     let validSpawn =
                         hasConcurrencySignature
@@ -1781,6 +1790,11 @@ module internal MirValueVerification =
                             |> List.tryFind Result.isError
                             |> Option.defaultValue (Ok()))
                     | _ -> Error "MIR078 invalid Scope.Spawn"
+                | MirBinary(left, MirViewReplace, right) ->
+                    match Map.tryFind left.Type typeDefinitions with
+                    | Some { Kind = MirMutView payload } when right.Type = payload && value.Type = payload && place left ->
+                        verify left |> Result.bind (fun () -> verify right)
+                    | _ -> Error "MIR079 invalid authenticated view update"
                 | MirBinary(left, MirPointerWrite, right) ->
                     match Map.tryFind left.Type typeDefinitions with
                     | Some { Kind = MirRawPointer(MutablePointer, payload) } when
@@ -2270,7 +2284,7 @@ module internal MirValueVerification =
                             // View/MutView of its declared type.
                             let heldToken =
                                 match Map.tryFind field.Type typeDefinitions |> Option.map _.Kind with
-                                | Some(MirView _ | MirMutView _) -> true
+                                | Some(MirView _ | MirMutView _ | MirMutableSpan _) -> true
                                 | _ -> false
 
                             let expectedTypes =

@@ -439,7 +439,7 @@ module internal BorrowAccesses =
                                     Projections = place.FieldPath |> List.map (snd >> FieldProjection) }
                           | Some(MirStorageReclaim _)
                           | Some(MirDeclareLocal _)
-                          | Some(MirStoreLocal _)
+                          | Some((MirInitializeLocal _ | MirStoreLocal _))
                           | Some(MirSnapshotLocal _)
                           | Some(MirEvaluate _)
                           | Some(MirRegisterCleanup _)
@@ -464,76 +464,53 @@ module internal BorrowAccesses =
 
         uses
 
-    // A local declared anew on every trip through a loop no longer carries
-    // the preceding trip's view. A redeclaration on a cycle through the issue
-    // cuts the old loan only when every carrier root is redeclared on that
-    // cycle before it; an outer carrier, or one redeclared only after it,
-    // keeps the loan live (DECLARATION-KILL-001).
-    let private addDeclarationKills (accessPass: AccessPass) =
-        let function' = accessPass.Recovery.Function
-        let pointIds = accessPass.Recovery.PointIds
-        let point block index = pointIds[(block, index)]
+    // Ending the storage of every carrier ends that loan's lifetime. The same
+    // lowering-owned event handles ordinary exits and cyclic redeclaration:
+    // a later declaration starts fresh storage, rather than killing an old loan
+    // merely because another trip happens to declare a local with the same ID.
+    let private addScopeKills (accessPass: AccessPass) =
         let issues = accessPass.State.Issues
         let loanKills = accessPass.State.LoanKills
         let successorsByPoint = accessPass.SuccessorsByPoint
-        let predecessorsByPoint = accessPass.PredecessorsByPoint
         let useCarriers = useCarriers accessPass
+        let reachable = reachableIn accessPass "scope-end loan kill recovery"
 
-        let declarations =
+        let scopeEnds =
             accessPass.Entries
             |> List.choose (fun (pointId, _, instruction, _) ->
                 instruction
-                |> Option.bind MirInstruction.declaration
-                |> Option.map (fun (local, _, _) -> local, pointId))
+                |> Option.bind MirInstruction.storageEnd
+                |> Option.map (fun local -> local, pointId))
 
-        let declarationPoints =
-            declarations
+        let endingPoints =
+            scopeEnds
             |> List.groupBy fst
             |> Map.ofList
             |> Map.map (fun _ -> List.map snd >> Set.ofList)
 
-        let entryPoint = point function'.Blocks.Head.Id 0
-        let withoutDeclaration = Dictionary<PointId, Set<PointId>>()
-        let beforeRedeclaration = Dictionary<PointId * LocalId, Set<PointId>>()
-        let reachable = reachableIn accessPass "loop declaration kill recovery"
+        let beforeEnd = Dictionary<PointId * LocalId, Set<PointId>>()
 
-        let reachableWithout declaration =
-            match withoutDeclaration.TryGetValue declaration with
+        let reachableBeforeEnd issuePoint root =
+            match beforeEnd.TryGetValue((issuePoint, root)) with
             | true, points -> points
             | _ ->
-                let points = reachable successorsByPoint ((=) declaration) entryPoint
-                withoutDeclaration.Add(declaration, points)
-                points
-
-        // The points an issue reaches before the root is declared again.
-        let reachableBeforeRedeclaration issuePoint root =
-            match beforeRedeclaration.TryGetValue((issuePoint, root)) with
-            | true, points -> points
-            | _ ->
-                let redeclared = Map.tryFind root declarationPoints |> Option.defaultValue Set.empty
-
-                let points = reachable successorsByPoint redeclared.Contains issuePoint
-                beforeRedeclaration.Add((issuePoint, root), points)
+                let ends = Map.tryFind root endingPoints |> Option.defaultValue Set.empty
+                let points = reachable successorsByPoint ends.Contains issuePoint
+                beforeEnd.Add((issuePoint, root), points)
                 points
 
         for issue, carriers in issues do
-            let forward = reachable successorsByPoint (fun _ -> false) issue.Point
-            let backward = reachable predecessorsByPoint (fun _ -> false) issue.Point
             let roots = useCarriers issue carriers |> List.map _.Root |> List.distinct
 
-            declarations
-            |> List.filter (fun (local, declaration) ->
-                List.contains local roots
-                && forward.Contains declaration
-                && backward.Contains declaration
-                && not ((reachableWithout declaration).Contains issue.Point)
-                && roots
-                   |> List.forall (fun root ->
-                       root = local
-                       || not ((reachableBeforeRedeclaration issue.Point root).Contains declaration)))
-            |> List.map snd
-            |> List.distinct
-            |> List.iter (fun declaration -> loanKills.Add(issue.Loan, declaration))
+            for local, ending in scopeEnds do
+                if
+                    List.contains local roots
+                    && (reachableBeforeEnd issue.Point local).Contains ending
+                    && roots
+                       |> List.forall (fun root ->
+                           root = local || not ((reachableBeforeEnd issue.Point root).Contains ending))
+                then
+                    loanKills.Add(issue.Loan, ending)
 
     // The child's reservation of one place: exclusive (a Change) or shared.
     let private reserveStructuredChild (accessPass: AccessPass) pointId afterPoint exclusive source =
@@ -859,36 +836,6 @@ module internal BorrowAccesses =
                 | _ -> ()
 
         structuredWork
-
-    // A scoped local's storage ends at each MirStorageDead, where every live
-    // loan of it conflicts. The store that initializes its next declaration
-    // (a loop's next trip) begins new storage, so it is not a second write
-    // of the old one.
-    let private scopedInitializers (accessPass: AccessPass) =
-        let function' = accessPass.Recovery.Function
-        let pointIds = accessPass.Recovery.PointIds
-        let point block index = pointIds[(block, index)]
-
-        let scoped =
-            function'.Blocks
-            |> Seq.collect _.Instructions
-            |> Seq.choose MirInstruction.storageEnd
-            |> Set.ofSeq
-
-        function'.Blocks
-        |> Seq.collect (fun block ->
-            block.Instructions
-            |> List.pairwise
-            |> List.indexed
-            |> List.choose (fun (index, (declaration, store)) ->
-                // A store (not a snapshot) right after the declaration of a scoped local.
-                match MirInstruction.declaration declaration, MirInstruction.wholeDefinition store with
-                | Some(declared, _, _), Some(stored, _) when
-                    declared = stored && store.IsMirStoreLocal && scoped.Contains stored
-                    ->
-                    Some(point block.Id (index + 1))
-                | _ -> None))
-        |> HashSet
 
     // The caller access of a Take operand (D-2): a retiring Take of a named place
     // transfers it to a new owner, and a non-retiring one copies it, which reads it.
@@ -1357,10 +1304,11 @@ module internal BorrowAccesses =
             | MirScratchAllocator _ -> []
 
         match instruction with
-        | Some(MirStoreLocal(root, value)) when not (Set.contains root captured) -> moves root false value
+        | Some((MirInitializeLocal(root, value) | MirStoreLocal(root, value))) when not (Set.contains root captured) ->
+            moves root false value
         | Some(MirStoreField(root, path, value)) when not (Set.contains root captured) && not (viewed path) ->
             moves root false value
-        | Some(MirStoreLocal _)
+        | Some((MirInitializeLocal _ | MirStoreLocal _))
         | Some(MirStoreField _)
         | Some(MirDeclareLocal _)
         | Some(MirSnapshotLocal _)
@@ -1861,7 +1809,6 @@ module internal BorrowAccesses =
 
     let private addInstructionAccesses
         (accessPass: AccessPass)
-        (scopedInitializers: HashSet<PointId>)
         (loanUses: (LoanId * PointId) list)
         pointId
         (instruction: MirInstruction option)
@@ -1944,19 +1891,19 @@ module internal BorrowAccesses =
                       Place = backingPlace
                       Kind = WriteThroughAccess carrier }
         | Some(MirSnapshotLocal(local, _))
-        | Some(MirStoreLocal(local, _)) when not (scopedInitializers.Contains pointId) ->
+        | Some(MirStoreLocal(local, _)) ->
             accesses.Add
                 { Point = pointId
                   Place = { Root = local; Projections = [] }
                   Kind = WriteAccess }
-        // A scoped initializer's store initializes fresh storage (scopedInitializers): no write
+        // A lowering-owned initializer begins fresh storage (independently checked by flow): no write
         // of an earlier value. Declarations, evaluations (their values' accesses come from
         // addValueAccesses), cleanup registration and runs, cancellation snapshots and
         // suspension points (demands come from addSuspensionDemands) access no place
         // themselves. An argument window's markers access nothing: its loan comes from
         // addArgumentWindows. Retirement above checks loans without moving payloads again.
         | Some(MirSnapshotLocal _)
-        | Some(MirStoreLocal _)
+        | Some((MirInitializeLocal _ | MirStoreLocal _))
         | Some(MirDeclareLocal _)
         | Some(MirEvaluate _)
         | Some(MirRegisterCleanup _)
@@ -1981,11 +1928,7 @@ module internal BorrowAccesses =
 
     // Every entry's suspension demands, reads, value, terminator and instruction
     // accesses, in entry order.
-    let private addEntryAccesses
-        (rules: CallAccessRules)
-        (scopedInitializers: HashSet<PointId>)
-        (loanUses: (LoanId * PointId) list)
-        =
+    let private addEntryAccesses (rules: CallAccessRules) (loanUses: (LoanId * PointId) list) =
         let accessPass = rules.Pass
         let terminatorCall = terminatorCall accessPass.Origins.Boundary
         let plannedSuspensions = plannedSuspensions accessPass
@@ -2008,7 +1951,7 @@ module internal BorrowAccesses =
                 addValueAccesses rules stableMoves pointId value
 
             addTerminatorAccesses rules pointId terminator terminatorCall
-            addInstructionAccesses accessPass scopedInitializers loanUses pointId instruction
+            addInstructionAccesses accessPass loanUses pointId instruction
 
     // The arrays each iterator root owns (WC-13): the arrays the stores of the root
     // moved through a consuming iterator (stableBackingMoves), with their points, closed
@@ -2372,13 +2315,19 @@ module internal BorrowAccesses =
         : GeneratedAccesses =
         let accessPass = accessPass origins recovery state accessFacts entries
         addIndexedReservations accessPass (indexedConsumers accessPass)
-        let storeKills = addStoreKills accessPass
-        let loanUses = loanUses accessPass storeKills
-        addDeclarationKills accessPass
+        addStoreKills accessPass |> ignore
+        addScopeKills accessPass
+
+        let lifetimeKills =
+            state.LoanKills
+            |> Seq.groupBy fst
+            |> Seq.map (fun (loan, kills) -> loan, kills |> Seq.map snd |> Set.ofSeq)
+            |> Map.ofSeq
+
+        let loanUses = loanUses accessPass lifetimeKills
         let structuredWork = addStructuredChildReservations accessPass
         let loanUses = loanUses @ addArgumentWindows accessPass
-        let scopedInitializers = scopedInitializers accessPass
-        addEntryAccesses (callAccessRules accessPass structuredWork) scopedInitializers loanUses
+        addEntryAccesses (callAccessRules accessPass structuredWork) loanUses
         let sharedBackingReleases = addStableOwnerAccesses accessPass
 
         freshenAffineIndices

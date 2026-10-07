@@ -1,0 +1,16 @@
+// corpus: run
+// deps: Std.Kernel
+// expect-exit: 42
+module Main;
+func Read[T](values: Span[T]): T requires T: Copy { return values[0]; }
+func Fill[T](values: MutableSpan[T], value: T) requires T: Copy { values[0] = value; }
+func CopySlot[T](slot: MutView[T], value: T): T requires T: Copy {
+    slot.Set(value);
+    return slot.Get();
+}
+export func Main(): i32 {
+    var bytes: [u8; 1] = [1];
+    Fill[u8](bytes.AsMutableSpan(), 20);
+    let answer = match bytes.GetMutChecked(0) { .Some(slot) => CopySlot[u8](slot, 22), .None => 0, };
+    return i32.From(answer) + i32.From(Read[u8](bytes.AsSpan())) - 2;
+}

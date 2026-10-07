@@ -329,6 +329,8 @@ module internal BorrowTokenReach =
             | ExclusivePartitionUse -> [ TokenUse.Write use'.Operand ]
             // An in-place mutation's receiver is an owner or an iterator, never a
             // write token: its write is the receiver access BorrowAccesses records.
+            | ReceiverMutationUse when MirParameterPassing.writeToken typeDefinitions use'.Operand.Type ->
+                [ TokenUse.Write use'.Operand ]
             | ReceiverMutationUse
             | NoExclusiveUse -> [])
 

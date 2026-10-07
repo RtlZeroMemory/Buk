@@ -108,8 +108,12 @@ order or choose Panic versus Trap from a method name.
 
 `MirSnapshotLocal` evaluates a compiler-created operand temporary once while
 retaining its original argument place for boundary borrowing contracts. Ordinary
-reads use the stored value; a source-authored binding uses `MirStoreLocal` and
-keeps its normal detached-value semantics. Snapshot destinations are immutable
+reads use the stored value; a source-authored binding uses `MirInitializeLocal`
+and keeps its normal detached-value semantics. `MirStoreLocal` overwrites an
+existing local. Lowering emits `MirInitializeLocal` only for fresh, declared
+storage; independent flow admission rejects a second initialization before a
+storage end or new declaration. Borrow accesses read the incoming value but
+do not infer an overwrite of prior storage from declaration adjacency. Snapshot destinations are immutable
 and have one definition after their declaration in the same block. An unresolved
 generic snapshot is restricted to a local observation in SemanticGeneric. The existing instantiation owner retains storage
 for Copy instantiations and removes the temporary for non-Copy Look aliases.
@@ -124,8 +128,24 @@ the function exit instead. The borrow solver treats it as the end of the
 local's storage: every live loan of the local conflicts there (SEM202, "goes
 out of scope"). The store that initializes the local's next declaration on a
 loop's next trip begins new storage and is not a second write of the old one.
-It changes no ownership, cleanup or value fact and emits no code; frame slots
-carry no lifetime markers yet.
+The event removes the local's available value and ends a loan whose every
+carrier has left scope. A carrier that survives in an outer local keeps its
+loan live; redeclaring an ID alone never kills it. Scope ends emit no code;
+frame slots carry no lifetime markers yet. Pattern bindings retain their exact
+name ranges through Bound/HIR and MIR local origins for source diagnostics;
+synthetic and rehydrated bindings retain synthetic origins. Named bindings in
+short-circuit operands belong to the enclosing source scope; only expression
+temporaries end at the operand exits. For negated, `or`, guard and value tests,
+a scope end at a partially initialized join moves to initialized incoming CFG
+edges. Admission still requires an assigned local at every storage end.
+
+`MirViewReplace` exchanges a `MutView[T]` payload and returns its previous
+owner. It has no old-payload reclaim: the returned owner receives the ordinary
+disposition. Its receiver snapshot fixes evaluation order and its result has a
+separate carrier. Set uses the existing authenticated empty-path field store
+and StorageReclaim rule. Payload observations recover dependencies from the
+reached storage; writes retain the incoming payload's dependencies there.
+Parameter retention still follows the existing Change contract (BA8).
 
 Source `and`/`or` lower through ordinary CFG branches, never eager binary
 evaluation. The shared condition lowerer routes If, While, match-arm conditions

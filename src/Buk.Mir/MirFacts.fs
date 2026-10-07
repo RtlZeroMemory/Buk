@@ -1435,7 +1435,7 @@ module internal MirFacts =
         let instruction =
             function
             | MirSnapshotLocal(_, value)
-            | MirStoreLocal(_, value)
+            | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
             | MirStoreField(_, _, value)
             | MirEvaluate value -> valueHasCheckedIndex value
             | _ -> false
@@ -1578,12 +1578,12 @@ module internal MirFacts =
             | Some { Kind = MirMutView payload } -> Map.tryFind payload typeDefinitions
             | definition -> definition
 
-        // A held tuple's elements are destructured, not lent; an element projected through
-        // a view of the tuple (BA10's exclusive field loan of a tuple field) is a view of
-        // that element's place, lent as the view is.
+        // A token projected from a held struct or tuple lends its referent authority.
+        // TokenReach independently downgrades a shared holder; projection alone grants
+        // no descriptor mutation or transfer authority.
         let structOwner typeId =
             match Map.tryFind typeId typeDefinitions |> Option.map _.Kind, owner typeId |> Option.map _.Kind with
-            | _, Some(MirStruct | MirViewStruct)
+            | _, Some(MirStruct | MirViewStruct | MirTuple _)
             | Some(MirView _ | MirMutView _), Some(MirTuple _) -> true
             | _ -> false
 
@@ -2289,7 +2289,7 @@ module internal MirFacts =
             let instructionFacts =
                 function
                 | MirSnapshotLocal(_, value)
-                | MirStoreLocal(_, value)
+                | (MirInitializeLocal(_, value) | MirStoreLocal(_, value))
                 | MirStoreField(_, _, value)
                 | MirEvaluate value -> valueFacts value
                 | MirRegisterCleanup(_, MirDeferredThunk(target, _))

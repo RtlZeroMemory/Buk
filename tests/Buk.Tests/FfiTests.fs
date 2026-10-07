@@ -497,7 +497,9 @@ type FfiTests() =
                 body.Blocks
                 |> List.collect _.Instructions
                 |> List.pick (function
-                    | MirStoreLocal(local, ({ Kind = MirInvokeSuccess _ } as value)) -> Some(local, value)
+                    | (MirInitializeLocal(local, ({ Kind = MirInvokeSuccess _ } as value)) | MirStoreLocal(local,
+                                                                                                           ({ Kind = MirInvokeSuccess _ } as value))) ->
+                        Some(local, value)
                     | _ -> None)
 
             for delayed in [ false; true ] do
@@ -518,7 +520,9 @@ type FfiTests() =
                     let instructions =
                         block.Instructions
                         |> List.collect (function
-                            | MirStoreLocal(candidate, _) as instruction when candidate = local ->
+                            | (MirInitializeLocal(candidate, _) | MirStoreLocal(candidate, _)) as instruction when
+                                candidate = local
+                                ->
                                 if delayed then
                                     [ MirEvaluate
                                           { Kind = MirUnitConstant
@@ -526,7 +530,7 @@ type FfiTests() =
                                       instruction ]
                                 else
                                     []
-                            | MirStoreLocal(target, value) when not delayed ->
+                            | (MirInitializeLocal(target, value) | MirStoreLocal(target, value)) when not delayed ->
                                 [ MirStoreLocal(target, substitute value) ]
                             | instruction -> [ instruction ])
 
@@ -1143,7 +1147,8 @@ type FfiTests() =
                                     Instructions =
                                         block.Instructions
                                         |> List.map (function
-                                            | MirStoreLocal(local, value) -> MirStoreLocal(local, forge value)
+                                            | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                                                MirStoreLocal(local, forge value)
                                             | MirSnapshotLocal(local, value) -> MirSnapshotLocal(local, forge value)
                                             | instruction -> instruction)
                                     Terminator =
@@ -1797,7 +1802,8 @@ export func Main(): i32 {
                                         Instructions =
                                             block.Instructions
                                             |> List.map (function
-                                                | MirStoreLocal(local, value) -> MirStoreLocal(local, rewrite value)
+                                                | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                                                    MirStoreLocal(local, rewrite value)
                                                 | instruction -> instruction) }) }) }
 
         match Pipeline.tryAdmitSemanticGenericUnchecked forgeMir generic with
@@ -3764,7 +3770,8 @@ root = "src"
                                 let instructions =
                                     block.Instructions
                                     |> List.map (function
-                                        | MirStoreLocal(local, value) -> MirStoreLocal(local, rewriteMir value)
+                                        | (MirInitializeLocal(local, value) | MirStoreLocal(local, value)) ->
+                                            MirStoreLocal(local, rewriteMir value)
                                         | MirSnapshotLocal(local, value) -> MirSnapshotLocal(local, rewriteMir value)
                                         | MirEvaluate value -> MirEvaluate(rewriteMir value)
                                         | instruction -> instruction)
@@ -4026,6 +4033,8 @@ name = "{sdkName}"
       InlineData("fresh-projection");
       InlineData("nested-product");
       InlineData("nested-sum");
+      InlineData("view-writes");
+      InlineData("view-replace-resource");
       Trait("Category", "MemorySafety");
       Trait("Category", "Native");
       Trait("Category", "AggregateEdges")>]
@@ -4160,9 +4169,9 @@ export func Main(in storage: Allocator): i32 {
             File.WriteAllText(
                 cSource,
                 (if OperatingSystem.IsWindows() then
-                     "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static unsigned char pool[4096]; static SIZE_T next; static int frees; static int allocations; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; next = (next + 15) & ~(SIZE_T)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; allocations += 1; return result; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; } int free_count(void) { return frees; } int allocation_count(void) { return allocations; }"
+                     "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static unsigned char pool[4096]; static SIZE_T next; static int frees; static int allocations; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; next = (next + 15) & ~(SIZE_T)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; allocations += 1; return result; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; } int free_count(void) { return frees; } int allocation_count(void) { return allocations; } static int receivers; static int cleanups; static int trace; void mark_receiver(void) { receivers += 1; } int receiver_count(void) { return receivers; } void mark_cleanup(int value) { cleanups += 1; trace = trace * 100 + value; } int cleanup_count(void) { return cleanups; } int cleanup_trace(void) { return trace; }"
                  else
-                     "typedef unsigned long size_t; static unsigned char pool[4096]; static size_t next; static int frees; static int allocations; void* malloc(size_t bytes) { next = (next + 15) & ~(size_t)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; allocations += 1; return result; } void* realloc(void* value, size_t bytes) { (void)value; (void)bytes; return (void*)0; } void free(void* value) { (void)value; frees += 1; } int free_count(void) { return frees; } int allocation_count(void) { return allocations; }")
+                     "typedef unsigned long size_t; static unsigned char pool[4096]; static size_t next; static int frees; static int allocations; void* malloc(size_t bytes) { next = (next + 15) & ~(size_t)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; allocations += 1; return result; } void* realloc(void* value, size_t bytes) { (void)value; (void)bytes; return (void*)0; } void free(void* value) { (void)value; frees += 1; } int free_count(void) { return frees; } int allocation_count(void) { return allocations; } static int receivers; static int cleanups; static int trace; void mark_receiver(void) { receivers += 1; } int receiver_count(void) { return receivers; } void mark_cleanup(int value) { cleanups += 1; trace = trace * 100 + value; } int cleanup_count(void) { return cleanups; } int cleanup_trace(void) { return trace; }")
             )
 
             let run tool arguments =
@@ -4895,3 +4904,134 @@ safe = {{ path = "../safe" }}
 
         childProcess.WaitForExit()
         Assert.Equal(0, childProcess.ExitCode)
+
+    [<Fact; Trait("Category", "MemorySafety"); Trait("Category", "Native"); Trait("Category", "Projection")>]
+    member _.``generic Replace returns one old owner for cleanup from source and source-free``() =
+        let program =
+            """module Main;
+import Write.Model.{FreeCount, SwapSlot};
+func Make(count: usize, in storage: Allocator): OwnedArray[u8] fails AllocError {
+    var values = List[u8].Create(count);
+    while values.Count() < count { values.AddReserved(7); }
+    return OwnedArray[u8].FromList(take values);
+}
+func SwapOnce(slot: MutView[OwnedArray[u8]], in storage: Allocator): usize fails AllocError {
+    let next = Make(3);
+    let old = SwapSlot[OwnedArray[u8]](slot, take next);
+    return old.Count();
+}
+func Run(in storage: Allocator): i32 fails AllocError {
+    let first = Make(2);
+    var items: [OwnedArray[u8]; 1] = [take first];
+    let slot = match items.GetMutChecked(0) { .Some(value) => value, .None => panic, };
+    let before = FreeCount();
+    let oldCount = SwapOnce(slot);
+    let after = FreeCount();
+    if oldCount == 2 and after - before == 1 { return 42; }
+    return 0;
+}
+export func Main(in storage: Allocator): i32 { return Run() catch { _ => 0, }; }"""
+
+        let app = Helpers.tempKernelSourcePackage program
+        let root = Path.GetDirectoryName app
+        let library = Path.Combine(root, "write")
+        Directory.CreateDirectory(Path.Combine(library, "src")) |> ignore
+        Directory.CreateDirectory(Path.Combine(library, "vendor")) |> ignore
+        let librarySource = Path.Combine(library, "src", "model.buk")
+
+        File.WriteAllText(
+            librarySource,
+            "@link(test) module Write.Model; export extern unsafe func free_count(): i32 [noalloc, no_panic, no_trap]; export func FreeCount(): i32 { return unsafe \"observe old owner cleanup through the native test boundary\" { free_count() }; } export func SwapSlot[T](slot: MutView[T], take next: T): T { return slot.Replace(take next); }"
+        )
+
+        let cSource = Path.Combine(library, "cleanup.c")
+
+        let objectName =
+            if OperatingSystem.IsWindows() then
+                "cleanup.obj"
+            else
+                "cleanup.o"
+
+        let cObject = Path.Combine(library, "vendor", objectName)
+
+        File.WriteAllText(
+            cSource,
+            if OperatingSystem.IsWindows() then
+                "typedef unsigned long DWORD; typedef unsigned long long SIZE_T; static unsigned char pool[4096]; static SIZE_T next; static int frees; void* GetProcessHeap(void) { return (void*)1; } void* HeapAlloc(void* heap, DWORD flags, SIZE_T bytes) { (void)heap; (void)flags; next = (next + 15) & ~(SIZE_T)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; return result; } void* HeapReAlloc(void* heap, DWORD flags, void* value, SIZE_T bytes) { (void)heap; (void)flags; (void)value; (void)bytes; return (void*)0; } int HeapFree(void* heap, DWORD flags, void* value) { (void)heap; (void)flags; (void)value; frees += 1; return 1; } int free_count(void) { return frees; }"
+            else
+                "typedef unsigned long size_t; static unsigned char pool[4096]; static size_t next; static int frees; void* malloc(size_t bytes) { next = (next + 15) & ~(size_t)15; if (next + bytes > sizeof(pool)) return (void*)0; void* result = pool + next; next += bytes; return result; } void* realloc(void* value, size_t bytes) { (void)value; (void)bytes; return (void*)0; } void free(void* value) { (void)value; frees += 1; } int free_count(void) { return frees; }"
+        )
+
+        let start =
+            ProcessStartInfo(Helpers.nativeCCompiler (), UseShellExecute = false, RedirectStandardError = true)
+
+        Helpers.nativeCCompileArguments cSource cObject
+        |> List.iter start.ArgumentList.Add
+
+        use child = Process.Start start
+        let error = child.StandardError.ReadToEnd()
+        child.WaitForExit()
+        Assert.True(child.ExitCode = 0, error)
+
+        let target = Target.admittedHost () |> Helpers.get
+        let manifest = Path.Combine(app, "buk.toml")
+
+        File.WriteAllText(
+            Path.Combine(library, "buk.toml"),
+            $"""[package]
+name = "writemodel"
+kind = "library"
+root = "src"
+[dependencies]
+kernel = {{ path = "../Std.Kernel" }}
+[unsafe]
+raw_ffi = "audited"
+raw_ffi_modules = ["Write.Model"]
+[native.test]
+headers = []
+include_roots = []
+defines = []
+clang_options = []
+treaties = []
+[native.test.targets."{target.Triple}"]
+order = [{{ input = "cleanup" }}]
+[native.test.targets."{target.Triple}".inputs.cleanup]
+kind = "object-file"
+path = "vendor/{objectName}"
+"""
+        )
+
+        File.AppendAllText(manifest, "write = { path = \"../write\" }\n")
+
+        Service.grantResolvedAuthority manifest [ "Buk.Std.Kernel"; "writemodel" ]
+        |> Helpers.get
+        |> ignore
+
+        let output = Path.Combine(app, "out")
+        let artifact = Service.build manifest output |> Helpers.get
+        Assert.Equal(42, Helpers.run artifact.ExecutablePath)
+
+        let consumer = File.ReadAllText(Path.Combine(app, "src", "main.buk"))
+        File.Delete librarySource
+        File.Delete(Path.Combine(app, "src", "main.buk"))
+
+        let bundle =
+            [ StableKey.create "writemodel" |> Helpers.get, Path.Combine(output, "writemodel.bki"), true
+              StableKey.create "Buk.Std.Kernel" |> Helpers.get, Path.Combine(output, "Buk.Std.Kernel.bki"), true ]
+
+        let compiled =
+            Service.compilePublishedSourceFree
+                target
+                (SourceFileId.create 1)
+                (System.Text.Encoding.UTF8.GetBytes consumer)
+                bundle
+            |> Helpers.get
+
+        let executable =
+            NativeSupport.linkPublishedConsumer
+                artifact
+                compiled.Artifact.ObjectBytes
+                [ cObject ]
+                (Path.Combine(app, "source-free"))
+
+        Assert.Equal(42, Helpers.run executable)

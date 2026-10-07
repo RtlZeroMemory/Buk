@@ -261,6 +261,8 @@ module internal ProjectionRehydration =
             | "fixed-array-get-checked" -> Some HirFixedArrayGetChecked
             | "fixed-array-get-mut-checked" -> Some HirFixedArrayGetMutChecked
             | "fixed-array-index" -> Some HirFixedArrayIndex
+            | "view-set" -> Some HirViewSet
+            | "view-replace" -> Some HirViewReplace
             | "fixed-array-into-iter" -> Some HirFixedArrayIntoIter
             | "list-get-checked" -> Some HirListGetChecked
             | "list-add-reserved" -> Some HirListAddReserved
@@ -276,7 +278,8 @@ module internal ProjectionRehydration =
             match node.Kind, node.Keys, node.Numbers, node.Flags, node.Texts, node.Children with
             | "pattern.wildcard", [], [], [], [], [] -> Ok HirWildcard
             | "pattern.binding", [], [ index ], [ take ], [], [] ->
-                local index |> Result.map (fun local -> HirBinding(local, take))
+                local index
+                |> Result.map (fun local -> HirBinding(local, take, Buk.SourceSyntax.SyntheticOrigin.range))
             | "pattern.scalar-signed", [ typeKey ], [ lower; upper ], [], [], [] ->
                 required resolveType "type" typeKey
                 |> Result.map (fun typeId ->
