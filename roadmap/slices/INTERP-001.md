@@ -8,7 +8,7 @@
 | Unblocks | readable output, test messages, logging |
 | Decisions | P2 |
 | Profile | stdlib-core |
-| Status | implementation active; focused Windows evidence recorded; integration/review/S3 pending |
+| Status | landed |
 
 ## Goal
 

@@ -54,7 +54,7 @@ T4's 277 rows:
 | H5 | Linux ABI/link/runtime | open | AbiPlan, LinkPlan, LLVM | | The `linux-test` run is scheduled near-final. The two allocation shims were made portable for it (`ef8af88b`, T5). |
 | H6 | Source-free real typed writer failure and owner cleanup | done (Windows) | NativeCollectionTests | T2/T4: `generic interpolation report surfaces typed sink failure and releases owners with sources deleted` | Covers nested generic Report/Inner, typed `SinkError.Full(at)`, an exact written prefix, padded signed zero, `.2` precision and one owner release on both routes. Runs from source and with the library and Kernel sources deleted. |
 | H7 | Final independent review, attestation, S3 | dependency(coordinator) | coordinator | | |
-| H8 | Docs and ledgers reconciled to executed evidence | open | language/types.md, language/c-abi.md, std/formatting.md, language/syntax.md, status ledgers | | Done in the final candidate. |
+| H8 | Docs and ledgers reconciled to executed evidence | done (pre-merge candidate) | language/types.md, language/c-abi.md, std/formatting.md, language/syntax.md, status ledgers | | Specs `Status: landed`; CONTEXT.md and project-state gaps removed; roadmap lane rows; ledger rows stay `implemented` (no S3 receipt yet), pending-review blockers removed, Linux not claimed. Merge deltas rechecked after PR69/PR67. |
 | H9 | Predecessor merges PR69, PR67 | dependency(PR69, PR67) | coordinator | | PR66 is merged (`a2d95a5f`). |
 
 ## Resolved diagnoses carried from the handoff
@@ -84,7 +84,7 @@ T4's 277 rows:
 | F8 | Literal spelling, inference, located negatives | done | T4 `contextual-inference`, `decimal-text`, `fail/floats/malformed-exponent`, `fail/floats/eq-conformance` | |
 | F9 | Numeric policy recognizes float tokens | done | T4 NumericPolicyTests 135/135; N1 | |
 | F10 | Flagship statistics (D23) | done (Windows) | T4 `bsum statistics example combines exact totals before rounded division` | |
-| F11 | Docs/ledger `lang.floats` | open | | H8 |
+| F11 | Docs/ledger `lang.floats` | done | language/types.md, language/c-abi.md; `lang.floats` implemented | H8 |
 
 ## INTERP-001 acceptance
 
@@ -98,7 +98,7 @@ T4's 277 rows:
 | I6 | Once-only left-to-right evaluation before the first write; loans from capture | done | T4 `capture-once`, `later-hole-move`, `later-hole-mutation`, `alias-keeps-loan`, `interpolation evaluates…` | |
 | I7 | `String.Format` with named storage and failure | done (Windows) | T4/T5 `owned interpolation allocates only named storage…`, corpus `owned-materialization` | |
 | I8 | First-party adoption: bsum, Weave; Rift kept direct (D22); Std.Testing has no assembled output | done | T4 `bsum…` (4), `Weave…`, `Rift reports directly without allocation…` (3) | Rift interpolation is out-of-scope(GENERIC-EFFECT-001). |
-| I9 | Docs/ledgers | open | | H8 |
+| I9 | Docs/ledgers | done | std/formatting.md, language/syntax.md; `lang.interpolation`, `std.text-output` implemented | H8 |
 
 ## Numeric-policy capacity (coordinator decisions B and A)
 

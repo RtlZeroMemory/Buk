@@ -8,7 +8,7 @@
 | Unblocks | PARSE-001 (float parse/format), JSON numbers, temporal durations, the data-processing product focus |
 | Decisions | P2 |
 | Profile | stdlib-core |
-| Status | implementation active; focused Windows evidence recorded; integration/review/S3 pending |
+| Status | landed |
 
 ## Goal
 

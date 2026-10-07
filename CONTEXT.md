@@ -44,16 +44,17 @@ Missing today:
 - pattern alternatives `a | b` (PATTERN-ALTERNATIVE-001);
 - text constants (TEXT-CONST-001) and `Result` in the prelude
   (PRELUDE-RESULT-001), both ratified on 25 September 2026;
-- number parsing;
+- number parsing (PARSE-001);
 - HashMap and Arena;
 - a Buk test framework;
 - a formatter and an LSP.
 
-The paired FLOAT-001 / INTERP-001 candidate implements IEEE floats, static
-formatting and typed interpolation with focused Windows and source-free
-evidence. Its [acceptance manifest](roadmap/assessments/float-interpolation-001/README.md)
-records the finite scope; integration, final reviews and S3 publication remain
-pending. Generic noalloc inference and Rift report adoption stay with
+FLOAT-001 / INTERP-001 landed IEEE `f32`/`f64`, static float formatting and
+typed `$"…"` interpolation (`WriteFormat`, `AppendFormat`, `String.Format` with
+named storage); the [acceptance manifest](roadmap/assessments/float-interpolation-001/README.md)
+and [completion matrix](roadmap/assessments/float-interpolation-001/completion-matrix.md)
+record the finite scope and evidence. Linux native execution is not claimed.
+Generic noalloc inference and Rift report adoption stay with
 GENERIC-EFFECT-001.
 
 ## Where truth lives
