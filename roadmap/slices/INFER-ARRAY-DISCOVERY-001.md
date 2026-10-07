@@ -4,11 +4,11 @@
 | --- | --- |
 | Lane | G |
 | Minimum review tier | C |
-| Depends on | INFER-CALL-ANCHOR-001 first W4 part |
+| Depends on | landed PR62; implemented within INFER-CALL-ANCHOR-001 |
 | Unblocks | completion of LA1 for inline list/repeat arrays and their default provenance |
 | Decisions | LA1, CORE-INFERENCE-001 delayed integer defaulting, W4; no new public semantics |
 | Profile | stdlib-core |
-| Status | queued immediate W4 remainder, before CALLABLE-THUNK-LINK-001 |
+| Status | absorbed into INFER-CALL-ANCHOR-001 by direct owner authorization on 7 October 2026; same PR and strict publication gates |
 
 ## Goal and partition
 
@@ -21,9 +21,11 @@ simultaneous i32 default batch and exact fixed-type/range rules.
 The [parent slice](INFER-CALL-ANCHOR-001.md) retains structural matching of
 already typed arrays, selected unary/member results, indexed reads and receiver
 evidence reuse. Its unfinished inline-list discovery branch and solely dependent
-hooks were extracted as a whole under W4. This follow-up is required to finish
-the parent objective and is the next delivery task; it is not an optional later
-improvement or a change to LA1.
+hooks were extracted as a whole under W4 on 6 October. On 7 October the owner
+explicitly instructed: "Do the inline array discovery here (i grant permission)
+and notice this in PR description." This supersedes the separate-delivery
+boundary: this document preserves the array acceptance contract and historical
+inputs, and the parent implements it in the same worktree and PR. LA1 is unchanged.
 
 ## Owners and invariants
 
@@ -32,7 +34,7 @@ improvement or a change to LA1.
   child types as immutable evidence; contextualize only unresolved children.
   Neither a new anchor nor a default batch may rediscover solved child trees.
 - Read normalized repeat extents through the existing
-  `DeclarationCompletion.resolveConstantExtentWithConstraints`,
+  `DeclarationCompletion.resolveConstantExtentWithBudget`,
   ConstantBinding/Meta and SemanticTypeCatalog owners. BodyBinding supplies
   declaration-only queries with synchronized canonical context. Do not create
   another constant evaluator, infer an unknown const family, or allocate a
@@ -90,15 +92,16 @@ Session admission/capacity results and native results remain distinct.
 
 ## Publication and queue
 
-Use a fresh separate Sol6.1 XHIGH session and slice-start worktree after the
-parent first part lands. This spec does not authorize that session to start now.
-Follow the restored strict harness, tier-C independent reviews and W4 cap,
+The direct owner instruction above authorizes implementation here, superseding
+the earlier separate-session requirement. Reuse the parent worktree and same
+three independent reviewers; preserve every earlier report and failed execution
+under its original identity. Follow the restored strict harness, tier-C reviews,
 matching grants and authentic `validate -Profile stdlib-core` receipt. Keep
 proven process-local Windows settings from the parent. No full-suite surrogate,
 new broad performance campaign or borrow census. Land authority stays with the
 orchestrator.
 
-Delivery: parent first part -> this required remainder ->
+Delivery: parent including this inline-array contract ->
 CALLABLE-THUNK-LINK-001 -> REVIEW-TIERS-001 -> reconciled MEMORY-SAFETY-003 and
 the existing precision queue. Closure linkage, associated-family inversion,
 literal widening, mutable-view writes and new failure/execution inference stay

@@ -107,20 +107,28 @@ A separately typed `seed: i32` remains an exact SEM019 argument conflict beside
 an i64 span; its value is never retyped. Two independently typed incompatible
 arguments remain conflicts. Only `Same(1, 2)` without an anchor defaults to i32.
 
-LA1 also requires independently typed elements inside inline list/repeat arrays
-to anchor siblings. The current W4 first part implements the selected/typed-shape
-and indexed examples above; inline discovery is the required
-[INFER-ARRAY-DISCOVERY-001 remainder](../roadmap/slices/INFER-ARRAY-DISCOVERY-001.md):
+Independently typed elements inside inline list/repeat arrays also anchor siblings:
 
 ```buk
 let big: i64 = 1;
-let list = PickFixed([2, big, 3], 40); // LA1 requires i64
-let repeat = PickFixed([big; 3], 40); // LA1 requires i64
+let list = PickFixed([2, big, 3], 40); // i64
+let repeat = PickFixed([big; 3], 40); // i64
 ```
 
-These inline forms may currently reject SEM019 at the typed element after the
-sibling defaults to i32. That implementation gap and missing defaulted-literal
-provenance remain with the immediate remainder; the inference rule is unchanged.
+Discovery retains independently fixed children within one inference region and
+contextualizes unresolved children under their common element contract. Repeat
+extents use the same normalized constant owner and cumulative body budget as
+ordinary repeats. Runtime bindings shadow constants even when their types match.
+Earlier lexical constants inside fresh callbacks retain their normalized values;
+inner constant declarations shadow outer constants through the same scope owner.
+The ordinary binder evaluates each list element once in source order and the
+repeat operand once, including at extent zero, and checks extent, Copy, backing
+and cleanup rules. Discovery never evaluates runtime values.
+
+A bind-only element may still supply no independent discovery evidence. If
+actual integer defaults then conflict with a later fixed result, related spans
+identify the literals that defaulted to i32. Existing typed i32 values never
+invent default origins. The simultaneous default law is unchanged.
 
 ## Ready callbacks and output evidence
 

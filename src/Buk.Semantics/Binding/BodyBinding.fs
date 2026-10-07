@@ -1109,6 +1109,12 @@ module internal BodyBinding =
             let discoveryQueries () : ExpressionInference.Discovery =
                 let scope = BodyState.constantScope bodyState
 
+                let constantScope runtimeNames constants =
+                    let scope =
+                        Map.fold (fun scope name value -> Map.add name (Some value) scope) scope constants
+
+                    Set.fold (fun scope name -> Map.add name None scope) scope runtimeNames
+
                 { Tree = bodyTree
                   Builtins = builtins
                   CheckWork = declarationState.CheckInferenceWork
@@ -1121,9 +1127,15 @@ module internal BodyBinding =
                   Definition = tryDefinition
                   AuthenticatedTypes = bodyAuthenticatedTypes
                   Applications = bodyApplications
-                  ResolveType = bodyResolveTypeExpression scope >> Result.toOption
+                  ResolveType =
+                    fun runtimeNames constants syntax ->
+                        bodyResolveTypeExpression (constantScope runtimeNames constants) syntax
+                        |> Result.toOption
                   ContextualNominal = DeclarationCompletion.contextualNominal declarationState
-                  ResolveAnnotation = Some >> bodyResolveType scope >> Result.toOption
+                  ResolveAnnotation =
+                    fun runtimeNames constants syntax ->
+                        bodyResolveType (constantScope runtimeNames constants) (Some syntax)
+                        |> Result.toOption
                   SelectMember = fun owner name -> resolveOwned true owner name |> Result.toOption |> Option.flatten
                   UnaryResult = discoverUnaryResult
                   IndexResult =
@@ -1145,8 +1157,63 @@ module internal BodyBinding =
                                     else
                                         bodyRequestBuiltinApplication BuiltinView array.ElementTypeId)
                             | Choice2Of2 _ -> None)
+                  FixedArrayShape = bodyTryFixedArray
+                  FixedArray = bodyRequestFixedArray
+                  RuntimeNames = bodyState.Locals.Keys |> Set.ofSeq
+                  BindConstant =
+                    fun runtimeNames constants syntax ->
+                        let scope = constantScope runtimeNames constants
+
+                        synchronize (fun () ->
+                            let declared =
+                                syntax.Type
+                                |> Option.map (fun annotation ->
+                                    bodyResolveType scope (Some annotation) |> Result.map Some)
+                                |> Option.defaultValue (Ok None)
+
+                            let parameters =
+                                SemanticTypeCatalog.parameters declarationState.TypeCatalog
+                                |> Seq.filter (fun parameter ->
+                                    substitution |> Map.exists (fun _ typeId -> typeId = parameter.TypeId))
+                                |> Seq.toList
+
+                            declared
+                            |> Result.bind (fun declared ->
+                                DeclarationCompletion.bindConstantExpressionWithConstraints
+                                    declarationState
+                                    bindInitializer
+                                    header.Constraints
+                                    None
+                                    (scope, parameters, substitution, None, declared, syntax.Value, syntax.Range)
+                                |> Result.bind (
+                                    ConstantBinding.evaluateLocalInitializer
+                                        bodyState.ConstantBudget
+                                        builtins
+                                        describeType
+                                        bodyTree
+                                        syntax.Range
+                                        declared
+                                )))
+                        |> Result.toOption
+                  RepeatExtent =
+                    fun runtimeNames constants length ->
+                        let constantScope = constantScope runtimeNames constants
+
+                        synchronize (fun () ->
+                            DeclarationCompletion.resolveConstantExtentWithBudget
+                                declarationState
+                                bindInitializer
+                                header.Constraints
+                                bodyState.ConstantBudget
+                                constantScope
+                                substitution
+                                "SEM215"
+                                length)
+                        |> Result.toOption
                   SelectCall =
-                    fun locals syntax ->
+                    fun runtimeNames constants locals syntax ->
+                        let scope = constantScope runtimeNames constants
+
                         match syntax with
                         | NameExpression name when Map.containsKey name.Text locals -> None
                         | NameExpression name ->
@@ -1212,13 +1279,13 @@ module internal BodyBinding =
                   Callable = bodyRequestCallableType
                   Record = moduleState.ExpressionInferenceFacts.Add
                   Nominal =
-                    fun syntax ->
+                    fun runtimeNames constants syntax ->
                         synchronize (fun () ->
                             DeclarationCompletion.selectedNominal
                                 declarationState
                                 bindInitializer
                                 header.Constraints
-                                scope
+                                (constantScope runtimeNames constants)
                                 substitution
                                 syntax)
                   ApplyNominal =
@@ -3775,7 +3842,7 @@ module internal BodyBinding =
                 let resolveConstructionType typeExpression =
                     let queries = discoveryQueries ()
 
-                    match queries.Nominal typeExpression with
+                    match queries.Nominal queries.RuntimeNames Map.empty typeExpression with
                     | None ->
                         match queries.ContextualNominal typeExpression bodyState.ExpectedType with
                         | Some typeId -> Ok typeId
@@ -3787,7 +3854,9 @@ module internal BodyBinding =
                             else
                                 match syntax with
                                 | CallExpression(callee, arguments, _) ->
-                                    match queries.SelectCall (discoveryLocals ()) callee with
+                                    match
+                                        queries.SelectCall queries.RuntimeNames Map.empty (discoveryLocals ()) callee
+                                    with
                                     | Some(target, supplied) ->
                                         ExpressionInference.discoverCall
                                             queries
@@ -4056,6 +4125,32 @@ module internal BodyBinding =
                                     ArgumentBinding.copiedField bodyTree operand value (isCopy value.Type)
                                 | _ -> Ok value)
                             |> Result.map (ArgumentBinding.retireExplicit bodyState expectedMode syntax)
+                            |> Result.mapError (fun problem ->
+                                if problem.Id <> "SEM019" then
+                                    problem
+                                else
+                                    // Discovery records actual defaults, never guesses
+                                    // from an i32 solution. Keep the ordinary conflict
+                                    // and locate the literal that preceded it.
+                                    let defaults =
+                                        moduleState.ExpressionInferenceFacts
+                                        |> Seq.rev
+                                        |> Seq.tryFind (fun fact ->
+                                            fact.Region = range && fact.SelectedName = name.Text)
+                                        |> Option.map (fun fact ->
+                                            fact.Evidence
+                                            |> List.choose (fun (role, span) ->
+                                                if role = "integer default: i32" then
+                                                    Some
+                                                        { Span = span
+                                                          Label =
+                                                            "integer literal defaulted to i32 before this conflict" }
+                                                else
+                                                    None))
+                                        |> Option.defaultValue []
+
+                                    { problem with
+                                        Related = problem.Related @ defaults })
 
                         // A selected slot owns its expected type; the enclosing
                         // result annotation is not the argument's source origin.
@@ -9066,6 +9161,15 @@ module internal BodyBinding =
                                         subject.Type
                                         arm.Pattern
 
+                                let queries =
+                                    { queries with
+                                        RuntimeNames =
+                                            PatternBinding.foldBindings
+                                                queries.CheckWork
+                                                (fun names name -> Set.add name.Text names)
+                                                queries.RuntimeNames
+                                                arm.Pattern }
+
                                 discover queries scope None arm.Value
                                 |> Result.toOption
                                 |> Option.flatten
@@ -9131,6 +9235,7 @@ module internal BodyBinding =
                                             locals
                                             subject.Type
                                             arm.Pattern,
+                                        arm.Pattern,
                                         arm.Value)
                                     |> fun arms -> ExpressionInference.discoverTupleJoinAnchor queries arms range
                                     |> Result.toOption

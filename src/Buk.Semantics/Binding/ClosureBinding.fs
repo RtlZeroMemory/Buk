@@ -165,12 +165,15 @@ module internal ClosureBinding =
         closureParameters.Length = expectedParameters.Length
         && (bindings |> List.forall Option.isSome)
 
-    // Discovery carries names and types only, never LocalIds or capture state.
+    // Discovery carries names, types and admitted scalar constants, never LocalIds or capture state.
     // A local initializer closes at its statement; later returns cannot solve it.
     // Nested closure bodies are visited only by their own contextual discovery.
     let resultEvidence
         checkWork
         discover
+        bindLocal
+        bindConstant
+        maskPattern
         resolveAnnotation
         (definition: TypeId -> SemanticTypeDefinition option)
         unitType
@@ -197,24 +200,22 @@ module internal ClosureBinding =
                 | ReturnStatement(Some value, _) -> witness scope value
                 | ReturnStatement(None, _) -> witnesses.Add unitType
                 | BindingStatement(_, Some name, annotation, value, _) ->
-                    let annotation = annotation |> Option.bind resolveAnnotation
+                    let annotation = annotation |> Option.bind (resolveAnnotation scope)
 
-                    match discover scope annotation value with
-                    | Some typeId -> scope <- Map.add name.Text typeId scope
-                    | None -> scope <- Map.remove name.Text scope
+                    scope <- bindLocal scope name (discover scope annotation value)
                 | TupleBindingStatement(_, names, value, _) ->
                     match discover scope None value |> Option.bind definition with
                     | Some { Kind = TupleType types } when names.Length = types.Length ->
                         scope <-
                             List.zip names types
-                            |> List.fold (fun scope (name, typeId) -> Map.add name.Text typeId scope) scope
-                    | _ -> scope <- names |> List.fold (fun scope name -> Map.remove name.Text scope) scope
+                            |> List.fold (fun scope (name, typeId) -> bindLocal scope name (Some typeId)) scope
+                    | _ -> scope <- names |> List.fold (fun scope name -> bindLocal scope name None) scope
+                | ConstantStatement constant -> scope <- bindConstant scope constant
                 | IfStatement(_, yes, no, _, _) ->
                     statements scope yes
                     statements scope no
                 | ForStatement(pattern, _, body, _)
-                | AwaitForStatement(pattern, _, body, _) ->
-                    statements (PatternBinding.maskEvidence checkWork scope pattern) body
+                | AwaitForStatement(pattern, _, body, _) -> statements (maskPattern scope pattern) body
                 | WhileStatement(_, body, _)
                 | LoopStatement(body, _)
                 | BlockStatement(body, _)

@@ -159,10 +159,13 @@ type CompilerCliTests() =
     member _.``every accepted command form parses independent of flag order``(arguments: string, expected: string) =
         Assert.Equal(expected, describe (arguments.Split '|'))
 
-    [<Fact; Trait("Category", "Query"); Trait("Category", "Inference")>]
-    member _.``edited structural call anchors agree in fresh and retained sessions``() =
+    [<Theory; Trait("Category", "Query"); Trait("Category", "Inference")>]
+    [<InlineData("Span[T]", "data.AsSpan()")>]
+    [<InlineData("[T; 3]", "[data[0], 2, 3]")>]
+    [<InlineData("[T; 3]", "[data[0]; 3]")>]
+    member _.``edited structural call anchors agree in fresh and retained sessions``(contract: string, array: string) =
         let source =
-            "module Main; func Pick[T](values: Span[T], seed: T): T requires T: Copy { return seed; } export func Main(): i32 { let data: [i64; 3] = [1,2,3]; let value = Pick(seed: 300, values: data.AsSpan()); let expected: i64 = value; if expected > 0 { return 42; } return 1; }"
+            $"module Main; func Pick[T](values: {contract}, seed: T): T requires T: Copy {{ return seed; }} export func Main(): i32 {{ let data: [i64; 3] = [1,2,3]; let value = Pick(seed: 300, values: {array}); let expected: i64 = value; if expected > 0 {{ return 42; }} return 1; }}"
 
         let root = Helpers.tempSourcePackage source
 

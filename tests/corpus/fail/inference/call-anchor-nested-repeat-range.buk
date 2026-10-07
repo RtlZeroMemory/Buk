@@ -1,0 +1,10 @@
+// corpus: fail
+// expect-error: SEM006 @8:18
+module Main;
+func Pick[T](values: [T; 2], seed: T): T requires T: Copy { return seed; }
+export func Main(): i32
+{
+    let byte: u8 = 1;
+    Pick([[byte, 300]; 2], [byte, byte]);
+    return 42;
+}

@@ -1,0 +1,3 @@
+// corpus: run
+// expect-exit: 42
+module Main; func Use[T](value: T): i32 { return 42; } export func Main(): i32 { let big: i64 = 1; return Use([[[[[[[[[[[[[[[[[[[[big]]]]]]]]]]]]]]]]]]]]); }

@@ -1,0 +1,10 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+func Count[T](value: T): i32 { return 42; }
+export func Main(): i32
+{
+    let element: i64 = 1;
+    let value: [[[[[[[[[[[[[[[[[[[[i64; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1]; 1] = [[[[[[[[[[[[[[[[[[[[element]]]]]]]]]]]]]]]]]]]];
+    return Count(value);
+}

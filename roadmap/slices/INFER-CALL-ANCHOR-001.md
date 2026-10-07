@@ -8,7 +8,7 @@
 | Unblocks | generic span and array algorithms called with a literal seed, floor or default (`Largest(values.AsSpan(), 0)` over `List[i64]`) without a typed `let` |
 | Decisions | LA1 (owner ruling, 2026-09-26), CORE-INFERENCE-001 with the delayed integer defaulting amendment ([local inference](../../language/inference.md)), P2, OG1 |
 | Profile | stdlib-core |
-| Status | partial W4 split: retained call-anchor part integrated onto landed PR62; targeted integration recheck and strict publication pending; inline arrays required next |
+| Status | integrated onto landed PR62; owner authorized inline arrays in this same PR on 7 October 2026; expanded review and strict publication pending |
 
 ## Goal
 
@@ -95,7 +95,7 @@ the new corpus cases.
 `dogfood/bsum` may drop typed `let` bindings that exist only to anchor a
 literal seed, if it has any.
 
-## W4 partition and implemented scope (6 October 2026)
+## Historical W4 partition (6 October 2026)
 
 The whole LA1 goal above remains the intended contract. The two completed review
 rounds left inline-array discovery unfinished. The orchestrator applied W4:
@@ -216,9 +216,10 @@ typed-array equations. It introduces no inline list/repeat discovery or repeated
 child-reuse repair. Combined focused checks, exact-tree targeted reports and one
 authentic final stdlib-core receipt are still required. Their new evidence belongs
 under `.buk/reviews/infer-call-anchor-001/pr62-integration/`; all older evidence
-keeps its original identity.
+keeps its original identity. This paragraph records the partial integration
+checkpoint; the direct owner scope change below supersedes its publication boundary.
 
-The combined focused check passed238/238 with zero skips (`focused.log`, actual
+The partial combined focused check passed238/238 with zero skips (`focused.log`, actual
 TRX `6a0a3b6615d54e2181f671651653d41b`): all twelve retained call-anchor cases,
 all nine new PR62 tuple/match cases and existing match corpus controls, eight
 unchanged ReadExact and eight unchanged ReadUpTo native tests, 53 closure-context
@@ -228,3 +229,54 @@ branch/MustDrop and memoized capacity neighbors. No integration source repair or
 new regression was necessary. This clears the original eight failures in the
 combined focused execution; reviewers and terminal S3 must still clear the final
 candidate before publication.
+
+## Owner-authorized inline arrays (7 October 2026)
+
+After the partial integration's focused238/238 run, exact-tree clear reviews and
+Full build, but before grants or terminal S3, the owner explicitly instructed:
+"Do the inline array discovery here (i grant permission) and notice this in PR
+description." This supersedes the W4 separate-delivery boundary. The
+[array spec](INFER-ARRAY-DISCOVERY-001.md) remains the acceptance/history owner
+and is absorbed into this same worktree and PR. Checkpoint
+`dd1b4feaa72a8d82b0c94a0702ef71def100c5c9` is preserved at
+`codex/infer-call-anchor-001-pre-inline`; its reports remain partial-scope
+evidence and are never relabelled as expanded-candidate clearance.
+
+ExpressionInference now discovers list and repeat array shapes through the
+existing structural equation owner. Region-local slots retain independently
+concrete child facts under the exact immutable type/runtime-shadow/constant scope and
+inference domain. Successful contextual array summaries additionally require
+the same expected type and integer-default eligibility. Only unresolved children
+are revisited; unsuccessful/contextual child facts do not become independent
+anchors. The catalog interns only closed array types. A fixed element may anchor
+bind-only siblings; ordinary binding still validates every child and exact extent.
+
+Repeat extents share DeclarationCompletion's isolated typed-constant initializer
+and ConstantBinding/Meta normalization, under the current cumulative body
+constant budget. Earlier lexical constants in fresh callbacks retain normalized
+scalar facts, including an inner constant with a different value from its outer
+namesake. Runtime parameter, pattern and local names mask outer constants
+even when their types match. PatternBinding owns the shared source-name fold;
+ClosureBinding threads immutable scope facts without allocating runtime locals.
+Discovery evaluates no runtime operand and discharges no ownership or cleanup.
+Actual integer-default source spans accompany inference facts and SEM083/SEM019
+conflicts; a typed i32 value supplies no invented default origin.
+
+The eleven preserved assessment bodies are promoted to permanent run/fail corpus
+with their intended native42 and located SEM006/SEM019 outcomes. The original
+assessment files and evidence.json retain their historical bytes and identities.
+Additional controls cover bind-only siblings, u8 boundaries, empty lists, zero
+repeats and source-order effects, equal-typed constant shadows, exact construction
+failures, actual default provenance, source-free list/repeat application, edited
+anchors and cumulative list/repeat work/cancellation at depth20. No work limit,
+constant evaluator, primitive or value binder is added.
+
+Expanded-candidate evidence belongs under
+`.buk/reviews/infer-call-anchor-001/inline-array/`. The same three reviewers must
+clear the final committed tree, followed by a real Full build, grants and one
+authentic stdlib-core receipt. The PR description must record the direct owner
+authorization and absorbed array scope. Delivery then continues with
+CALLABLE-THUNK-LINK-001, REVIEW-TIERS-001 and the existing reconciled memory-safety
+remainder; no separate inline-array worker is required. Linkage, associated-family
+inversion, mutable-view writes, literal widening and new failure/execution
+inference remain outside this change.

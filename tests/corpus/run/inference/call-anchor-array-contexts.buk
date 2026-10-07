@@ -1,0 +1,46 @@
+// corpus: run
+// expect-exit: 42
+module Main;
+
+const Count: usize = 3;
+func Pick[T](values: [T; Count], seed: T): T requires T: Copy { return seed; }
+func Pick0[T](values: [T; 0], seed: T): T requires T: Copy { return seed; }
+func Pick2[T](values: [T; 2], seed: T): T requires T: Copy { return seed; }
+func Make[T](func make(): T): T { return make(); }
+func Stamp(change trace: i32, marker: i32, value: i64): i64
+{ trace = trace * 10 + marker; return value; }
+
+export func Main(): i32
+{
+    let big: i64 = 1;
+    let byte: u8 = 1;
+    let work: func(i64): i64 = |value| value;
+    let pending = Pick([big, work(2), 3], 40);
+    let pendingFirst = Pick(seed: 40, values: [work(2), big, 3]);
+    let repeated = Pick(seed: 40, values: [big; Count - 1 + 1]);
+    let lexical = Make(|| { const Base: usize = 1; const Count: usize = Base + 1; return Pick2([big; Count], 40); });
+    let lexicalExpected: i64 = lexical;
+    let bytes: [u8; 2] = [1, 2];
+    let nested = Pick2([[1, 2], bytes], [40, 41]);
+    let nestedReverse = Pick2([bytes, [1, 2]], [40, 41]);
+    let nestedRepeat = Pick2([[1, 2]; 2], bytes);
+    let nestedRepeatReverse = Pick2(seed: bytes, values: [[1, 2]; 2]);
+    let pendingNested = Pick2([[big, big], [work(1), 2]], [40, 41]);
+    let pendingNestedReverse = Pick2([[work(1), 2], [big, big]], [40, 41]);
+    let pendingNestedRepeat = Pick2([[work(1), 2]; 2], [big, big]);
+    let boundaryList = Pick([byte, 2, 3], 255);
+    let boundaryRepeat = Pick(seed: 255, values: [byte; Count]);
+    let empty = Pick0([], big);
+    let plain = Pick([1, 2, 3], 40);
+    let expected: i32 = plain;
+    var trace: i32 = 0;
+    let a = Pick(seed: Stamp(change trace, 1, 40), values: [Stamp(change trace, 2, 1); Count]);
+    let b = Pick([Stamp(change trace, 3, 1), Stamp(change trace, 4, 2), 3], 40);
+    let c = Pick0([Stamp(change trace, 5, 9); 0], 40);
+    if pending + pendingFirst + repeated == 120 and boundaryList == 255 and boundaryRepeat == 255
+       and nested[0] == 40 and nestedReverse[1] == 41 and nestedRepeat[0] == 1 and nestedRepeatReverse[1] == 2
+       and pendingNested[0] == 40 and pendingNestedReverse[1] == 41 and pendingNestedRepeat[0] == big
+       and empty == big and expected == 40 and lexicalExpected == 40 and a + b + c == 120 and trace == 12345
+    { return 42; }
+    return 1;
+}

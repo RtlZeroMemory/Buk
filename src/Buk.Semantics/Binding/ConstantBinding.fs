@@ -291,18 +291,23 @@ module internal ConstantBinding =
 
     // Required generic arguments share the declaration budget and the ordinary
     // typed expression evaluator; the catalog owns normalized value identities.
-    let requestArgument state catalog context builtins (tree: SyntaxTree) (value: BoundExpression) =
-        Meta.constantTermOfExpression state.Budget builtins tree.FileId value
+    let budget state = state.Budget
+
+    let requestArgumentWithBudget budget catalog context builtins (tree: SyntaxTree) (value: BoundExpression) =
+        Meta.constantTermOfExpression budget builtins tree.FileId value
         |> Result.bind (fun term ->
             SemanticTypeCatalog.requestConstantArgument
                 catalog
                 context
-                state.Budget
+                budget
                 builtins
                 tree.FileId
                 value.Origin
                 Map.empty
                 term)
+
+    let requestArgument state catalog context builtins tree value =
+        requestArgumentWithBudget state.Budget catalog context builtins tree value
 
     // Recipe adapters keep the declaration budget inside its owning state.
     let normalizeRecipe state builtins (tree: SyntaxTree) substitution (value: BoundExpression) =

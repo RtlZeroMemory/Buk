@@ -25,6 +25,124 @@ type ExpressionInferenceTests() =
         | Error diagnostics -> Assert.NotEmpty diagnostics
         | Ok _ -> failwith "expression without a principal local contract was admitted"
 
+    [<Theory; Trait("Category", "Inference"); Trait("Category", "Constants")>]
+    [<InlineData("func Run[T,R](input: T, func step(T): R): R { return step(input); }",
+                 "let count: usize = 3; let result = Run(count, |Count| [1; Count]);")>]
+    [<InlineData("", "let count: usize = 3; let result = match count { Count => [1; Count], };")>]
+    [<InlineData("func Run[T,R](input: T, func step(T): R): R { return step(input); }",
+                 "let count: usize = 3; let result = Run(count, |item| { let Count: usize = item; return [1; Count]; });")>]
+    member _.``inline repeat discovery preserves equal typed runtime const shadows``
+        (declarations: string, body: string)
+        =
+        let source =
+            $"module Main; const Count: usize = 3; {declarations} export func Main(): i32 {{ {body} return 42; }}"
+
+        Assert.Empty((Helpers.parse source).Diagnostics)
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun problem -> problem.Id = "SEM322")
+        | Ok _ -> failwith "runtime repeat extent captured an outer same-typed constant"
+
+    [<Theory; Trait("Category", "Inference"); Trait("Category", "Constants")>]
+    [<InlineData("let values: [i64; Count] = Fresh(); return values;", "[i64; 1]")>]
+    [<InlineData("return Fresh[[i64; Count]]();", "[i64; 1]")>]
+    [<InlineData("return Boxed[[i64; Count]] { Value: Fresh() };", "Boxed[[i64; 1]]")>]
+    member _.``fresh callback constants qualify every declaration query``(body: string, expected: string) =
+        let source =
+            $"module Main; const Count: usize = 3; struct Boxed[T] {{ Value: T; }} func Fresh[T](): T {{ panic; }} func Make[T](func make(): T): T {{ return make(); }} export func Main(): i32 {{ let result = Make(|| {{ const Count: usize = 1; {body} }}); let expected: {expected} = result; return 42; }}"
+
+        verify source |> ignore
+
+    [<Theory; Trait("Category", "Inference"); Trait("Category", "Constants")>]
+    [<InlineData("func Use[T](value: T): i32 { return 42; }", "return Use([]);", "SEM213")>]
+    [<InlineData("func Use[T](value: [T; 2]): i32 { return 42; }", "return Use[i32]([1; 3]);", "SEM216")>]
+    [<InlineData("func Use[T](value: [T; 2]): i32 { return 42; }", "return Use[i32]([1, 2, 3]);", "SEM391")>]
+    [<InlineData("@move_only struct Owned { Value: i32; } func Use[T](value: [T; 0]): i32 { return 42; }",
+                 "let value = Owned { Value: 42 }; return Use([take value; 0]);",
+                 "SEM217")>]
+    member _.``inline array discovery keeps ordinary construction boundaries``
+        (declarations: string, body: string, expected: string)
+        =
+        let source = $"module Main; {declarations} export func Main(): i32 {{ {body} }}"
+        Assert.Empty((Helpers.parse source).Diagnostics)
+
+        match Helpers.bind source with
+        | Error diagnostics -> Assert.Contains(diagnostics, fun problem -> problem.Id = expected)
+        | Ok _ -> failwith "invalid inline construction was admitted"
+
+    [<Theory; Trait("Category", "Inference")>]
+    [<InlineData(false)>]
+    [<InlineData(true)>]
+    member _.``default conflicts locate actual integer default origins``(nested: bool) =
+        let call =
+            if nested then
+                "Pair(Same(7, 8), Pick(0, |item| byte, 0))"
+            else
+                "Pick(0, |item| byte, 0)"
+
+        let source =
+            $"module Main; func Same[T](left: T, right: T): T requires T: Copy {{ return right; }} func Pair[A,B](left: A, right: B): i32 {{ return 42; }} func Pick[T](value: T, func step(T): T, seed: T): T {{ return step(value); }} export func Main(): i32 {{ let byte: u8 = 1; let result = {call}; return 42; }}"
+
+        match Helpers.bind source with
+        | Error diagnostics ->
+            let problem = diagnostics |> List.find (fun problem -> problem.Id = "SEM083")
+
+            let defaults =
+                problem.Related
+                |> List.filter (fun related -> related.Label.Contains("defaulted to i32"))
+
+            Assert.Equal(2, defaults.Length)
+
+            let expected =
+                [ source.IndexOf("Pick(0", System.StringComparison.Ordinal) + "Pick(".Length
+                  source.IndexOf(", 0)", System.StringComparison.Ordinal) + 2 ]
+
+            Assert.Equal<int list>(expected, defaults |> List.map _.Span.Start |> List.sort)
+            Assert.Equal(defaults.Length, defaults |> List.map _.Span |> List.distinct |> List.length)
+
+            for related in defaults do
+                Assert.Equal("0", source.Substring(related.Span.Start, related.Span.Length))
+        | Ok _ -> failwith "simultaneous default conflict was admitted"
+
+    [<Fact; Trait("Category", "Inference")>]
+    member _.``fixed conflicts never invent integer defaults from i32 values``() =
+        let source =
+            "module Main; func Same[T](left: T, right: T): T requires T: Copy { return right; } export func Main(): i32 { let big: i64 = 1; let small: i32 = 1; let result = Same(big, small); return 42; }"
+
+        match Helpers.bind source with
+        | Error diagnostics ->
+            let problem = diagnostics |> List.find (fun problem -> problem.Id = "SEM019")
+            Assert.Equal("Same(big, small)", source.Substring(problem.Range.Value.Start, problem.Range.Value.Length))
+            Assert.Contains("i64", problem.Message)
+            Assert.Contains("i32", problem.Message)
+
+            for problem in diagnostics do
+                Assert.DoesNotContain(problem.Related, fun related -> related.Label.Contains("defaulted to i32"))
+        | Ok _ -> failwith "fixed value was retyped"
+
+    [<Fact; Trait("Category", "Inference")>]
+    member _.``bind only array conflicts retain actual default origins``() =
+        let source =
+            "module Main; func Pick[T](values: [T; 3], seed: T): T requires T: Copy { return seed; } export func Main(): i32 { let work: func(i64): i64 = |value| value; let result = Pick([work(1), 2, 3], 40); return 42; }"
+
+        Assert.Empty((Helpers.parse source).Diagnostics)
+
+        match Helpers.bind source with
+        | Error diagnostics ->
+            Assert.True(diagnostics |> List.exists (fun problem -> problem.Id = "SEM019"), sprintf "%A" diagnostics)
+            let problem = diagnostics |> List.find (fun problem -> problem.Id = "SEM019")
+
+            let defaults =
+                problem.Related
+                |> List.filter (fun related -> related.Label.Contains("defaulted to i32"))
+
+            let start = source.IndexOf(", 2, 3], 40);", System.StringComparison.Ordinal)
+
+            Assert.Equal<int list>([ start + 2; start + 5; start + 9 ], defaults |> List.map _.Span.Start |> List.sort)
+            Assert.Equal<int list>([ 1; 1; 2 ], defaults |> List.sortBy _.Span.Start |> List.map _.Span.Length)
+            Assert.Equal(defaults.Length, defaults |> List.map _.Span |> List.distinct |> List.length)
+        | Ok _ -> failwith "bind-only fixed result was retyped after defaults"
+
     [<Theory; Trait("Category", "SemanticCore"); Trait("Category", "Callable")>]
     [<InlineData("var", "change action", true)>]
     [<InlineData("var", "action", false)>]

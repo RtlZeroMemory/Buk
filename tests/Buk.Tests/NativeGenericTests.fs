@@ -46,7 +46,7 @@ type NativeGenericTests() =
         )
 
         let source =
-            "module Main; import Anchors.{Find,Wrap,Fixed}; export func Main(): i32 { let data: [i64; 3] = [1,2,3]; let value = Wrap(fallback: 0, value: Find()); let fixed = Fixed(data, 40); if value == 42 and fixed == 40 { return 42; } return 1; }"
+            "module Main; import Anchors.{Find,Wrap,Fixed}; export func Main(): i32 { let data: [i64; 3] = [1,2,3]; let value = Wrap(fallback: 0, value: Find()); let fixed = Fixed(data, 40); let listed = Fixed([data[0], 2, 3], 40); let repeated = Fixed(seed: 40, values: [data[0]; 3]); if value == 42 and fixed == 40 and listed == 40 and repeated == 40 { return 42; } return 1; }"
 
         let appSource = Path.Combine(app, "src", "main.buk")
         File.WriteAllText(appSource, source)

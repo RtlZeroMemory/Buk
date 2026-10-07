@@ -365,13 +365,23 @@ module internal ExpressionInference =
           Definition: TypeId -> SemanticTypeDefinition option
           AuthenticatedTypes: Map<AuthenticatedTypeIdentity, TypeId>
           Applications: IReadOnlyDictionary<TypeId, TypeApplicationDraft>
-          ResolveType: ExpressionSyntax -> TypeId option
+          ResolveType: Set<string> -> Map<string, BoundExpression> -> ExpressionSyntax -> TypeId option
           ContextualNominal: ExpressionSyntax -> TypeId option -> TypeId option
-          ResolveAnnotation: TypeSyntax -> TypeId option
-          SelectCall: Map<string, TypeId> -> ExpressionSyntax -> (FunctionHeader * TypeId option list) option
+          ResolveAnnotation: Set<string> -> Map<string, BoundExpression> -> TypeSyntax -> TypeId option
+          SelectCall:
+              Set<string>
+                  -> Map<string, BoundExpression>
+                  -> Map<string, TypeId>
+                  -> ExpressionSyntax
+                  -> (FunctionHeader * TypeId option list) option
           SelectMember: TypeId -> Token -> FunctionHeader option
           UnaryResult: ExpressionSyntax -> TypeId -> Token -> TypeId option
           IndexResult: TypeId -> BracketItemSyntax -> TypeId option
+          FixedArrayShape: TypeId -> SemanticFixedArray option
+          FixedArray: TypeId -> ConstantExtent -> TypeId
+          RuntimeNames: Set<string>
+          BindConstant: Set<string> -> Map<string, BoundExpression> -> ConstantSyntax -> BoundExpression option
+          RepeatExtent: Set<string> -> Map<string, BoundExpression> -> ExpressionSyntax -> ConstantExtent option
           Substitute: (TypeId * TypeId) list -> TypeId -> TypeId
           Infer:
               FunctionHeader
@@ -384,7 +394,11 @@ module internal ExpressionInference =
           Tuple: TypeId list -> TypeId
           Callable: CallableContract -> TypeId
           Record: ExpressionInferenceFact -> unit
-          Nominal: ExpressionSyntax -> (TypeHeader * SemanticTypeDefinition * TypeId option list) option
+          Nominal:
+              Set<string>
+                  -> Map<string, BoundExpression>
+                  -> ExpressionSyntax
+                  -> (TypeHeader * SemanticTypeDefinition * TypeId option list) option
           ApplyNominal: TypeHeader -> TypeId list -> TypeId
           InferNominal:
               TypeHeader
@@ -404,12 +418,106 @@ module internal ExpressionInference =
         | Fixed of TypeId
         | Components of JoinEvidence list
 
+    // TypeIds alone cannot distinguish a runtime parameter from an equal-typed
+    // constant it shadows. This immutable scope also qualifies array evidence.
+    type private DiscoveryScope =
+        { Types: Map<string, TypeId>
+          RuntimeNames: Set<string>
+          Constants: Map<string, BoundExpression> }
+
+    let private scope (queries: Discovery) locals =
+        { Types = locals
+          RuntimeNames = queries.RuntimeNames
+          Constants = Map.empty }
+
     // One region owns its pending slots. Solved slots never re-run discovery;
     // unresolved slots are retried only after a substitution grows. Nested work
     // uses the same request callback, so neither nesting nor wide calls reset it.
     let private discovery queries entryRange =
         let mutable problem = None
         let mutable inferenceTypes = Set.empty
+        let integerDefaults = HashSet<TextRange>()
+
+        let defaultsIn range =
+            integerDefaults
+            |> Seq.filter (fun span -> span.Start >= range.Start && TextRange.finish span <= TextRange.finish range)
+            |> Seq.sortBy _.Start
+
+        // Facts live only in this discovery region. Independent slots never
+        // rewalk solved children; completed arrays are reusable only for the
+        // same scope, inference domain, expected type and default eligibility.
+        let arrayChildren =
+            Dictionary<struct (TextRange * DiscoveryScope * Set<TypeId>), TypeId option list>()
+
+        let arrayResults =
+            Dictionary<struct (TextRange * DiscoveryScope * Set<TypeId> * TypeId option * bool), TypeId>()
+
+        let repeatExtents =
+            Dictionary<struct (TextRange * DiscoveryScope * Set<TypeId>), ConstantExtent>()
+
+        let constants =
+            Dictionary<struct (TextRange * DiscoveryScope * Set<TypeId>), BoundExpression>()
+
+        let bindLocal locals (name: Token) typeId =
+            { Types =
+                match typeId with
+                | Some typeId -> Map.add name.Text typeId locals.Types
+                | None -> Map.remove name.Text locals.Types
+              RuntimeNames = Set.add name.Text locals.RuntimeNames
+              Constants = Map.remove name.Text locals.Constants }
+
+        let bindConstant locals (syntax: ConstantSyntax) =
+            match syntax.Name with
+            | None -> locals
+            | Some name ->
+                let key = struct (syntax.Range, locals, inferenceTypes)
+
+                let value =
+                    match constants.TryGetValue key with
+                    | true, value -> Some value
+                    | _ ->
+                        queries.BindConstant locals.RuntimeNames locals.Constants syntax
+                        |> Option.map (fun value ->
+                            constants[key] <- value
+                            value)
+
+                match value with
+                | Some value ->
+                    { Types = Map.add name.Text value.Type locals.Types
+                      RuntimeNames = Set.remove name.Text locals.RuntimeNames
+                      Constants = Map.add name.Text value locals.Constants }
+                | None -> bindLocal locals name None
+
+        let maskScope locals pattern =
+            { Types = PatternBinding.maskEvidence queries.CheckWork locals.Types pattern
+              RuntimeNames =
+                PatternBinding.foldBindings
+                    queries.CheckWork
+                    (fun names name -> Set.add name.Text names)
+                    locals.RuntimeNames
+                    pattern
+              Constants =
+                PatternBinding.foldBindings
+                    queries.CheckWork
+                    (fun constants name -> Map.remove name.Text constants)
+                    locals.Constants
+                    pattern }
+
+        let armScope locals subjectType pattern =
+            let masked = maskScope locals pattern
+
+            { masked with
+                Types =
+                    PatternBinding.armEvidence
+                        queries.CheckWork
+                        queries.Definition
+                        queries.View
+                        locals.Types
+                        subjectType
+                        pattern }
+
+        let resolveAnnotation locals syntax =
+            queries.ResolveAnnotation locals.RuntimeNames locals.Constants syntax
 
         let concrete genericIds typeId =
             not (queries.Contains (Set.difference genericIds queries.RigidTypes) typeId)
@@ -518,12 +626,13 @@ module internal ExpressionInference =
             queries.CheckWork()
 
             match syntax with
-            | NameExpression name -> Map.tryFind name.Text locals
-            | IntegerExpression _ ->
+            | NameExpression name -> Map.tryFind name.Text locals.Types
+            | IntegerExpression token ->
                 expected
                 |> Option.filter (NumericBinding.isInteger queries.Builtins)
                 |> Option.orElseWith (fun () ->
                     if allowIntegerDefault then
+                        integerDefaults.Add token.Range |> ignore
                         Some queries.Builtins.I32
                     else
                         None)
@@ -616,7 +725,7 @@ module internal ExpressionInference =
                         |> Option.bind (fun _ -> None)
                     | _ -> None
             | ProductExpression(owner, fields, range) ->
-                match queries.Nominal owner with
+                match queries.Nominal locals.RuntimeNames locals.Constants owner with
                 | Some(header, definition, explicit) ->
                     let fields =
                         fields
@@ -628,8 +737,24 @@ module internal ExpressionInference =
                                 |> Option.map (fun field -> field.Type, value)))
 
                     nominal allowIntegerDefault locals header explicit expected fields range
-                | None -> queries.ResolveType owner
+                | None -> queries.ResolveType locals.RuntimeNames locals.Constants owner
             | WithUpdateExpression(_, owner, _, _) -> expression allowIntegerDefault locals expected owner
+            | FixedArrayExpression(values, _) ->
+                array allowIntegerDefault locals expected syntax values (KnownExtent(uint64 values.Length))
+            | FixedArrayRepeatExpression(value, length, range) ->
+                let key = struct (range, locals, inferenceTypes)
+
+                let extent =
+                    match repeatExtents.TryGetValue key with
+                    | true, extent -> Some extent
+                    | _ ->
+                        queries.RepeatExtent locals.RuntimeNames locals.Constants length
+                        |> Option.map (fun extent ->
+                            repeatExtents[key] <- extent
+                            extent)
+
+                extent
+                |> Option.bind (array allowIntegerDefault locals expected syntax [ value ])
             | BracketExpression(owner, [ item ], _) ->
                 expression allowIntegerDefault locals None owner
                 |> Option.bind (fun ownerType -> queries.IndexResult ownerType item)
@@ -658,9 +783,9 @@ module internal ExpressionInference =
                         | _ when queries.IsCopy field.Type -> field.Type
                         | _ -> lend field.Type)
                 | None ->
-                    match queries.Nominal owner with
+                    match queries.Nominal locals.RuntimeNames locals.Constants owner with
                     | Some(header, _, explicit) -> nominal allowIntegerDefault locals header explicit expected [] range
-                    | None -> queries.ResolveType owner
+                    | None -> queries.ResolveType locals.RuntimeNames locals.Constants owner
             | CaseExpression _ -> expected
             | CallExpression(CaseExpression _, _, _) -> expected
             | CallExpression(callee, values, range) ->
@@ -692,7 +817,7 @@ module internal ExpressionInference =
                                 Some ownerType,
                                 owner :: values))
                         |> Option.orElseWith (fun () ->
-                            queries.SelectCall locals callee
+                            queries.SelectCall locals.RuntimeNames locals.Constants locals.Types callee
                             |> Option.map (fun (target, explicit) -> target, explicit, None, values))
 
                 match unaryResult, selected with
@@ -706,7 +831,7 @@ module internal ExpressionInference =
                 | None, None ->
                     match callee with
                     | MemberExpression(owner, Some name, _) ->
-                        match queries.Nominal owner with
+                        match queries.Nominal locals.RuntimeNames locals.Constants owner with
                         | Some(header, definition, explicit) ->
                             match
                                 definition.Cases
@@ -725,7 +850,8 @@ module internal ExpressionInference =
                             | None -> nominal allowIntegerDefault locals header explicit expected [] range
                         | None ->
                             queries.ContextualNominal owner expected
-                            |> Option.orElseWith (fun () -> queries.ResolveType owner)
+                            |> Option.orElseWith (fun () ->
+                                queries.ResolveType locals.RuntimeNames locals.Constants owner)
                     | _ -> None
             | ClosureExpression(_, parameters, body, _) ->
                 match expected |> Option.bind queries.Definition with
@@ -735,11 +861,13 @@ module internal ExpressionInference =
                         |> List.forall (fun (parameter, typeId) ->
                             match parameter.Type with
                             | None -> true
-                            | Some annotation -> queries.ResolveAnnotation annotation = Some typeId))
+                            | Some annotation -> resolveAnnotation locals annotation = Some typeId))
                     ->
                     let scope =
                         List.zip parameters contract.ParameterTypes
-                        |> List.fold (fun scope (parameter, typeId) -> Map.add parameter.Name.Text typeId scope) locals
+                        |> List.fold
+                            (fun scope (parameter, typeId) -> bindLocal scope parameter.Name (Some typeId))
+                            locals
 
                     let resultContext =
                         if concrete inferenceTypes contract.ResultType then
@@ -750,7 +878,10 @@ module internal ExpressionInference =
                     ClosureBinding.resultEvidence
                         queries.CheckWork
                         (expression allowIntegerDefault)
-                        queries.ResolveAnnotation
+                        bindLocal
+                        bindConstant
+                        maskScope
+                        resolveAnnotation
                         queries.Definition
                         queries.Builtins.Unit
                         scope
@@ -770,11 +901,7 @@ module internal ExpressionInference =
                     |> Option.orElseWith (fun () ->
                         arms
                         |> List.tryPick (fun arm ->
-                            expression
-                                false
-                                (PatternBinding.maskEvidence queries.CheckWork locals arm.Pattern)
-                                None
-                                arm.Value
+                            expression false (maskScope locals arm.Pattern) None arm.Value
                             |> Option.filter (isNever >> not)))
                     |> Option.orElseWith (fun () ->
                         if allowIntegerDefault then
@@ -787,18 +914,10 @@ module internal ExpressionInference =
                 | None ->
                     let subjectType = expression false locals None subject
 
-                    let armScope arm =
+                    let scopeForArm arm =
                         subjectType
-                        |> Option.map (fun subjectType ->
-                            PatternBinding.armEvidence
-                                queries.CheckWork
-                                queries.Definition
-                                queries.View
-                                locals
-                                subjectType
-                                arm.Pattern)
-                        |> Option.defaultWith (fun () ->
-                            PatternBinding.maskEvidence queries.CheckWork locals arm.Pattern)
+                        |> Option.map (fun subjectType -> armScope locals subjectType arm.Pattern)
+                        |> Option.defaultWith (fun () -> maskScope locals arm.Pattern)
 
                     // A `fail`, `panic` or `trap` arm supplies no type and needs none, as
                     // in the binder's join.
@@ -810,15 +929,76 @@ module internal ExpressionInference =
                         | _ -> false
 
                     let anchor, _ =
-                        joinEvidence allowIntegerDefault Missing (arms |> List.map (fun arm -> armScope arm, arm.Value))
+                        joinEvidence
+                            allowIntegerDefault
+                            Missing
+                            (arms |> List.map (fun arm -> scopeForArm arm, arm.Value))
 
                     evidenceType anchor
                     |> Option.filter (fun anchor ->
                         arms
                         |> List.forall (fun arm ->
                             diverges arm
-                            || expression allowIntegerDefault (armScope arm) (Some anchor) arm.Value = Some anchor))
+                            || expression allowIntegerDefault (scopeForArm arm) (Some anchor) arm.Value = Some anchor))
             | _ -> None
+
+        and array allow locals expected syntax values extent =
+            let range = expressionRange syntax
+            let key = struct (range, locals, inferenceTypes)
+            let resultKey = struct (range, locals, inferenceTypes, expected, allow)
+
+            match arrayResults.TryGetValue resultKey with
+            | true, result -> Some result
+            | _ ->
+                let prior =
+                    match arrayChildren.TryGetValue key with
+                    | true, children -> children
+                    | _ -> List.replicate values.Length None
+
+                let initial =
+                    List.map2
+                        (fun known value ->
+                            known
+                            |> Option.orElseWith (fun () ->
+                                expression false locals None value |> Option.filter (concrete inferenceTypes)))
+                        prior
+                        values
+
+                arrayChildren[key] <- initial
+
+                let context =
+                    expected
+                    |> Option.bind queries.FixedArrayShape
+                    |> Option.map _.ElementTypeId
+                    |> Option.orElseWith (fun () ->
+                        match initial |> List.choose id |> List.distinct with
+                        | [ anchor ] -> Some anchor
+                        | _ -> None)
+
+                let completed =
+                    if context.IsSome || allow then
+                        List.map2
+                            (fun known value ->
+                                known |> Option.orElseWith (fun () -> expression allow locals context value))
+                            initial
+                            values
+                    else
+                        initial
+
+                let element =
+                    match completed |> List.choose id |> List.distinct with
+                    // A fixed element anchors bind-only siblings too. The shape
+                    // contains no holes; ordinary binding still checks every value.
+                    | [ element ] -> Some element
+                    | [] when values.IsEmpty -> context
+                    | _ -> None
+
+                element
+                |> Option.filter (concrete inferenceTypes)
+                |> Option.map (fun element ->
+                    let result = queries.FixedArray element extent
+                    arrayResults[resultKey] <- result
+                    result)
 
         // Discover structural positions before any default, then revisit them
         // with the joined component context. Nested matches share that context
@@ -848,16 +1028,8 @@ module internal ExpressionInference =
                 |> List.map (fun arm ->
                     let scope =
                         subjectType
-                        |> Option.map (fun subjectType ->
-                            PatternBinding.armEvidence
-                                queries.CheckWork
-                                queries.Definition
-                                queries.View
-                                locals
-                                subjectType
-                                arm.Pattern)
-                        |> Option.defaultWith (fun () ->
-                            PatternBinding.maskEvidence queries.CheckWork locals arm.Pattern)
+                        |> Option.map (fun subjectType -> armScope locals subjectType arm.Pattern)
+                        |> Option.defaultWith (fun () -> maskScope locals arm.Pattern)
 
                     scope, arm.Value)
                 |> joinEvidence allow expected
@@ -1062,7 +1234,22 @@ module internal ExpressionInference =
                         // callback, explicit and result conflicts retain SEM083 here.
                         fixedConflict <- true
                         inferred <- fixedArguments
-                    | Error(error, _) -> problem <- Some { error with Range = Some range }
+                    | Error(error, _) ->
+                        let defaults =
+                            if error.Id = "SEM083" then
+                                defaultsIn range
+                                |> Seq.map (fun span ->
+                                    { Span = span
+                                      Label = "integer literal defaulted to i32 before this conflict" })
+                                |> Seq.toList
+                            else
+                                []
+
+                        problem <-
+                            Some
+                                { error with
+                                    Range = Some range
+                                    Related = error.Related @ defaults }
                     | Ok result -> inferred <- result
 
                     let supplied =
@@ -1143,7 +1330,9 @@ module internal ExpressionInference =
                                           | ClosureExpression _ -> "callback result"
                                           | _ -> "argument"
 
-                                      yield $"{role}: {target.ParameterNames[index]}", expressionRange syntax ] }
+                                      yield $"{role}: {target.ParameterNames[index]}", expressionRange syntax
+                              for span in defaultsIn range do
+                                  yield "integer default: i32", span ] }
 
                 // MapIterator[Self, Item, ...] stays open until the callback
                 // result fills Item. Keep Self/associated substitutions so the
@@ -1156,7 +1345,7 @@ module internal ExpressionInference =
         let _, call, _, _, problem = discovery queries range
 
         let result =
-            call true locals receiver target explicitArguments expected arguments range
+            call true (scope queries locals) receiver target explicitArguments expected arguments range
 
         match problem (), result with
         | Some error, _ -> Error error
@@ -1165,7 +1354,7 @@ module internal ExpressionInference =
 
     let discoverExpression queries locals expected syntax =
         let expression, _, _, _, problem = discovery queries (expressionRange syntax)
-        let result = expression true locals expected syntax
+        let result = expression true (scope queries locals) expected syntax
 
         match problem () with
         | Some error -> Error error
@@ -1173,7 +1362,7 @@ module internal ExpressionInference =
 
     let discoverExpressionWithoutIntegerDefaults queries locals expected syntax =
         let expression, _, _, _, problem = discovery queries (expressionRange syntax)
-        let result = expression false locals expected syntax
+        let result = expression false (scope queries locals) expected syntax
 
         match problem () with
         | Some error -> Error error
@@ -1184,6 +1373,23 @@ module internal ExpressionInference =
     // not an anchor; ordinary binding retains its existing scheduling boundary.
     let discoverTupleJoinAnchor queries arms range =
         let _, _, join, toType, problem = discovery queries range
+
+        let arms =
+            arms
+            |> List.map (fun (locals, pattern, value) ->
+                let scope = scope queries locals
+
+                let runtimeNames =
+                    PatternBinding.foldBindings
+                        queries.CheckWork
+                        (fun names name -> Set.add name.Text names)
+                        scope.RuntimeNames
+                        pattern
+
+                { scope with
+                    RuntimeNames = runtimeNames },
+                value)
+
         let evidence, initial = join false Missing arms
 
         let rec hasFixed evidence =

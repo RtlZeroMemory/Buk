@@ -1,5 +1,13 @@
 # W4 inline-array discovery remainder — 6 October 2026
 
+> **Historical assessment.** On 7 October the owner explicitly authorized inline
+> array discovery in the same INFER-CALL-ANCHOR-001 PR. The
+> [array contract](../../slices/INFER-ARRAY-DISCOVERY-001.md) is absorbed there;
+> the split disposition below records 6 October history. Original probe bodies,
+> manifests, report hashes and evidence.json remain unchanged. Permanent corpus
+> copies now exercise their intended outcomes; expanded-candidate results and
+> reviews are recorded separately under the parent's `inline-array` evidence.
+
 This is the preserved unfinished part of
 [INFER-CALL-ANCHOR-001](../../slices/INFER-CALL-ANCHOR-001.md), owned by
 [INFER-ARRAY-DISCOVERY-001](../../slices/INFER-ARRAY-DISCOVERY-001.md) before

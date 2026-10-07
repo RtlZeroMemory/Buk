@@ -5066,6 +5066,28 @@ module internal DeclarationCompletion =
         code
         expression
         =
+        resolveConstantExtentWithBudget
+            state
+            bindInitializer
+            constraints
+            (ConstantBinding.budget state.ConstantState)
+            constantScope
+            substitution
+            code
+            expression
+
+    // Annotations use the declaration budget; repeat discovery shares the live
+    // body's budget. Both use this one typed constant/normalization owner.
+    and resolveConstantExtentWithBudget
+        (state: State)
+        (bindInitializer: InitializerRequest -> InitializerBindingResult)
+        constraints
+        budget
+        constantScope
+        substitution
+        code
+        expression
+        =
         let parameters =
             SemanticTypeCatalog.parameters state.TypeCatalog
             |> Seq.filter (fun parameter -> substitution |> Map.exists (fun _ typeId -> typeId = parameter.TypeId))
@@ -5083,8 +5105,8 @@ module internal DeclarationCompletion =
         |> Result.bind (fun value ->
             match value.Kind with
             | _ when value.Type = state.Builtins.USize ->
-                ConstantBinding.requestArgument
-                    state.ConstantState
+                ConstantBinding.requestArgumentWithBudget
+                    budget
                     state.TypeCatalog
                     state.Context
                     state.Builtins

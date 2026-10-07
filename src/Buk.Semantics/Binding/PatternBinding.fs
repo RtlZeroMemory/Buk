@@ -125,17 +125,21 @@ module internal PatternBinding =
             && (borrowedSubject || (heldToken && isWriteToken binding.Type)))
         |> Seq.iter (fun binding -> binding.Borrowed <- true)
 
-    // Unknown iteration subjects must mask their names, never capture an outer
-    // same-named type as evidence. Ordinary binding later types the iteration.
-    let rec maskEvidence checkWork locals pattern =
+    // Type evidence and constant lookup share this pattern-name owner. Runtime
+    // bindings must mask an outer const even when both have the same type.
+    let rec foldBindings checkWork bind locals pattern =
         checkWork ()
 
         match pattern with
-        | BindingPattern(name, _) -> Map.remove name.Text locals
+        | BindingPattern(name, _) -> bind locals name
         | CasePattern(_, _, children, _)
-        | TuplePattern(children, _) -> List.fold (maskEvidence checkWork) locals children
-        | ProductPattern(_, fields, _, _) -> fields |> List.map snd |> List.fold (maskEvidence checkWork) locals
+        | TuplePattern(children, _) -> List.fold (foldBindings checkWork bind) locals children
+        | ProductPattern(_, fields, _, _) -> fields |> List.map snd |> List.fold (foldBindings checkWork bind) locals
         | _ -> locals
+
+    // Unknown iteration subjects cannot capture an outer same-named type.
+    let maskEvidence checkWork locals pattern =
+        foldBindings checkWork (fun scope name -> Map.remove name.Text scope) locals pattern
     // Discovery projects only declared child types into an immutable arm scope.
     // Ordinary prepare below remains responsible for pattern validity and locals.
     let rec evidenceScope

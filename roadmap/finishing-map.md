@@ -31,7 +31,7 @@ updates this page in the same change; a deviation needs only that record.
   its dated assessment preserves failed executions and deferred scope.
 - PR61 landed [CALLABLE-RESULT-BACKING-001](slices/CALLABLE-RESULT-BACKING-001.md) at `3ea58608`.
 - PR62 landed [INFER-MATCH-TUPLE-JOIN-001](slices/INFER-MATCH-TUPLE-JOIN-001.md) at `50b43756`, closing the nested tuple/match prerequisite of the retained call-anchor part.
-- Current: partial INFER-CALL-ANCHOR-001; required next INFER-ARRAY-DISCOVERY-001,
+- Current: INFER-CALL-ANCHOR-001 including INFER-ARRAY-DISCOVERY-001 by direct owner authorization on 7 October,
   then CALLABLE-THUNK-LINK-001, REVIEW-TIERS-001 and the
   existing MEMORY-SAFETY-003 umbrella after reconciling its old findings.
   The roadmap queues later precision groups after removing umbrella overlap.
@@ -56,8 +56,8 @@ Borrow, ownership, verifiers, internal errors.
 | Where | Slices |
 | --- | --- |
 | Landed | memory safety (wave 3: [MEMORY-SAFETY-001](slices/MEMORY-SAFETY-001.md), [MEMORY-SAFETY-002](slices/MEMORY-SAFETY-002.md), [RELATION-ANY-SOURCE-001](slices/RELATION-ANY-SOURCE-001.md)), generic crashes and literal joins (wave 3: [GENERIC-CATCH-ARGUMENT-001](slices/GENERIC-CATCH-ARGUMENT-001.md), [GENERIC-CONFORMANCE-DEFAULT-001](slices/GENERIC-CONFORMANCE-DEFAULT-001.md), [MATCH-LITERAL-JOIN-001](slices/MATCH-LITERAL-JOIN-001.md), [NESTED-EXHAUSTIVE-001](slices/NESTED-EXHAUSTIVE-001.md)), view soundness ([VIEW-SELF-COPY-001](slices/VIEW-SELF-COPY-001.md)), scalar coverage re-proof ([SCALAR-PATTERN-001](slices/SCALAR-PATTERN-001.md)), diagnostics ([DIAG-002](slices/DIAG-002.md), [CONFORM-DIAG-001](slices/CONFORM-DIAG-001.md)) |
-| Delivery order | [INFER-CALL-ANCHOR-001](slices/INFER-CALL-ANCHOR-001.md) first W4 part, required [INFER-ARRAY-DISCOVERY-001](slices/INFER-ARRAY-DISCOVERY-001.md), [CALLABLE-THUNK-LINK-001](slices/CALLABLE-THUNK-LINK-001.md), [REVIEW-TIERS-001](slices/REVIEW-TIERS-001.md), the reconciled [MEMORY-SAFETY-003](slices/MEMORY-SAFETY-003.md) remainder and the roadmap's later precision queue; [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md) remains a prerequisite of GENERIC-IFACE-001 |
-| Era 1 | [CALLABLE-THUNK-LINK-001](slices/CALLABLE-THUNK-LINK-001.md) (OOS-01, scheduled after landed PR61/PR62 and both INFER-CALL-ANCHOR-001 / INFER-ARRAY-DISCOVERY-001; strict harness restored, BOX-TAKE-PAYLOAD-001 landed), [HIR-MATCH-COVERAGE-001](slices/HIR-MATCH-COVERAGE-001.md), [FFI-SYMBOL-LINK-001](slices/FFI-SYMBOL-LINK-001.md), [RAW-RECONSTRUCTION-DIAG-001](slices/RAW-RECONSTRUCTION-DIAG-001.md), [DIAG-003](slices/DIAG-003.md) |
+| Delivery order | [INFER-CALL-ANCHOR-001](slices/INFER-CALL-ANCHOR-001.md) including the authorized [inline-array contract](slices/INFER-ARRAY-DISCOVERY-001.md), [CALLABLE-THUNK-LINK-001](slices/CALLABLE-THUNK-LINK-001.md), [REVIEW-TIERS-001](slices/REVIEW-TIERS-001.md), the reconciled [MEMORY-SAFETY-003](slices/MEMORY-SAFETY-003.md) remainder and the roadmap's later precision queue; [UNSAFE-CAPSULE-CALL-001](slices/UNSAFE-CAPSULE-CALL-001.md) remains a prerequisite of GENERIC-IFACE-001 |
+| Era 1 | [CALLABLE-THUNK-LINK-001](slices/CALLABLE-THUNK-LINK-001.md) (OOS-01, scheduled after landed PR61/PR62 and INFER-CALL-ANCHOR-001 including inline arrays; strict harness restored, BOX-TAKE-PAYLOAD-001 landed), [HIR-MATCH-COVERAGE-001](slices/HIR-MATCH-COVERAGE-001.md), [FFI-SYMBOL-LINK-001](slices/FFI-SYMBOL-LINK-001.md), [RAW-RECONSTRUCTION-DIAG-001](slices/RAW-RECONSTRUCTION-DIAG-001.md), [DIAG-003](slices/DIAG-003.md) |
 | Era 2 | explain service with failure sites |
 | Era 4 | advanced borrow precision (`BORROW-FINISH-001`; `BKI-INFERENCE-001` frozen, P4) |
 

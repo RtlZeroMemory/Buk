@@ -2307,6 +2307,99 @@ type QueryTests() =
 
         Assert.Equal<string list>([ "alternate" ], executor.Dependencies parent)
 
+    [<Theory; InlineData(false); InlineData(true); Trait("Category", "Query"); Trait("Category", "Inference")>]
+    member _.``nested inline arrays keep request capacity cancellation and fresh evidence``(repeat: bool) =
+        let source depth =
+            let value =
+                [ 1..depth ]
+                |> List.fold (fun value _ -> if repeat then $"[{value}; Count]" else $"[{value}]") "big"
+
+            $"module Main; const Count: usize = 1; func Use[T](value: T): i32 {{ return 42; }} export func Main(): i32 {{ let big: i64 = 1; return Use({value}); }}"
+
+        let bind text check =
+            Binding.bindPackageModuleWithWork
+                check
+                "Main"
+                None
+                None
+                None
+                (Helpers.semanticContext ())
+                (Helpers.parse text)
+
+        let measure text =
+            let mutable work = 0
+            let bound = bind text (fun () -> work <- work + 1) |> Helpers.get
+            bound, work
+
+        let expanded = source 20
+        let root = Helpers.tempSourcePackage expanded
+        let manifest = Path.Combine(root, "buk.toml")
+
+        Service.codegenUnitRequest manifest CancellationToken.None QueryLimits.defaults
+        |> Helpers.get
+        |> ignore
+
+        let _, singleWork = measure (source 1)
+        let reference, fullWork = measure expanded
+        Assert.True(fullWork > singleWork)
+
+        let limited =
+            { QueryLimits.defaults with
+                MaxInferenceWork = singleWork }
+
+        let rejected () =
+            match Service.codegenUnitRequest manifest CancellationToken.None limited with
+            | Error(CompilationCapacity capacity) ->
+                Assert.Equal("inference-work", capacity.Limit)
+                Assert.Equal("BindModule:entry", capacity.Key)
+                Assert.Equal(int64 singleWork + 1L, capacity.Observed)
+                capacity
+            | other -> failwithf "expected nested array capacity crossing, got %A" other
+
+        Assert.Equal(rejected (), rejected ())
+
+        let queries = QueryExecutor()
+        let key = QueryKey.create<BoundModule> "array-inference-cancellation"
+        let fingerprint = sprintf "%A" >> ContentHash.ofString
+        use cancellation = new CancellationTokenSource()
+        let midpoint = fullWork / 2
+        let mutable checks = 0
+
+        let cancelled =
+            queries.Evaluate(
+                key,
+                cancellation.Token,
+                (fun () ->
+                    bind expanded (fun () ->
+                        checks <- checks + 1
+
+                        if checks = midpoint then
+                            cancellation.Cancel()
+
+                        queries.CheckWork(cancellation.Token, "inference-work", fullWork))),
+                fingerprint
+            )
+
+        Assert.Equal(Error QueryError.Cancelled, cancelled)
+        Assert.Equal(midpoint, checks)
+        Assert.Equal(0, queries.Statistics().CacheEntries)
+        Assert.Equal(0, queries.Statistics().ActiveObservations)
+        queries.BeginRequest()
+
+        let fresh =
+            queries.Evaluate(
+                key,
+                CancellationToken.None,
+                (fun () ->
+                    bind expanded (fun () -> queries.CheckWork(CancellationToken.None, "inference-work", fullWork))),
+                fingerprint
+            )
+            |> Helpers.get
+
+        Assert.Equal(fingerprint reference, fingerprint fresh)
+        Assert.Equal(int64 fullWork, queries.Statistics().RequestWork["inference-work"])
+        Assert.Equal(Recomputed, (queries.Record key).Value.Disposition)
+
     [<Theory;
       InlineData(false, false);
       InlineData(true, false);

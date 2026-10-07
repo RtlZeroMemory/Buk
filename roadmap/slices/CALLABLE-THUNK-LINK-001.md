@@ -4,11 +4,11 @@
 | --- | --- |
 | Lane | C |
 | Minimum review tier | C (LLVM callable lowering and package linkage) |
-| Depends on | CALLABLE-RESULT-BACKING-001 and INFER-MATCH-TUPLE-JOIN-001 landed as PR61/PR62; INFER-CALL-ANCHOR-001, INFER-ARRAY-DISCOVERY-001; BORROW-FIX-ROUND-001 and BOX-TAKE-PAYLOAD-001 landed; strict harness restored |
+| Depends on | CALLABLE-RESULT-BACKING-001 and INFER-MATCH-TUPLE-JOIN-001 landed as PR61/PR62; INFER-CALL-ANCHOR-001 including the absorbed INFER-ARRAY-DISCOVERY-001 contract; BORROW-FIX-ROUND-001 and BOX-TAKE-PAYLOAD-001 landed; strict harness restored |
 | Unblocks | closure literals in a library and its consumer |
 | Decisions | BA18 requires the existing OOS-01 exception to be explicitly scheduled before closeout |
 | Profile | stdlib-core |
-| Status | queued after both W4 inference parts (INFER-CALL-ANCHOR-001 then INFER-ARRAY-DISCOVERY-001), before REVIEW-TIERS-001 |
+| Status | queued after INFER-CALL-ANCHOR-001 including owner-authorized inline arrays, before REVIEW-TIERS-001 |
 
 ## Problem and owner
 
