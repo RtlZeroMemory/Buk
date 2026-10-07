@@ -2141,6 +2141,32 @@ module internal HirOwnershipVerification =
             | _ -> [])
         |> Set.ofList
 
+    // The owners a non-cleanup body must dispose of before it completes: incoming Take
+    // parameters that are MustDrop (or non-Copy in a fallible body) and surviving
+    // negated `is` bindings with the same obligation.
+    let private bodyRequiredOwners context verifyingBody isMustDrop isCopy (body: HirBody) =
+        if body.IsCleanup then
+            Set.empty
+        else
+            let parameters =
+                body.Parameters
+                |> List.filter (fun parameter ->
+                    parameter.Mode = Take
+                    && (isMustDrop parameter.Type
+                        || (body.FailureType.IsSome && not (isCopy parameter.Type))))
+                |> List.map _.LocalId
+                |> Set.ofList
+
+            // A surviving negated binding has the same obligation as an
+            // incoming Take owner. Copy bindings carry no failure disposition.
+            let borrowed =
+                HirExpressionVerification.borrowedOwnershipLocalsWithFacts context verifyingBody
+
+            let patternOwners =
+                negatedPatternOwners context verifyingBody isMustDrop isCopy body borrowed
+
+            Set.union parameters patternOwners
+
     let verifyBody (context: HirBodyVerificationContext) (body: HirBody) =
         let builtins = context.Builtins
         let fixedArrays = context.FixedArrays
@@ -2251,28 +2277,7 @@ module internal HirOwnershipVerification =
 
             let available = body.Parameters |> List.map _.LocalId |> Set.ofList
 
-            let required =
-                if body.IsCleanup then
-                    Set.empty
-                else
-                    let parameters =
-                        body.Parameters
-                        |> List.filter (fun parameter ->
-                            parameter.Mode = Take
-                            && (isMustDrop parameter.Type
-                                || (body.FailureType.IsSome && not (isCopy parameter.Type))))
-                        |> List.map _.LocalId
-                        |> Set.ofList
-
-                    // A surviving negated binding has the same obligation as an
-                    // incoming Take owner. Copy bindings carry no failure disposition.
-                    let borrowed =
-                        HirExpressionVerification.borrowedOwnershipLocalsWithFacts context verifyingBody
-
-                    let patternOwners =
-                        negatedPatternOwners context verifyingBody isMustDrop isCopy body borrowed
-
-                    Set.union parameters patternOwners
+            let required = bodyRequiredOwners context verifyingBody isMustDrop isCopy body
 
             verifyStatements body.ResultType body.FailureType locals 0 body.Statements
             |> Result.bind (fun _ ->
